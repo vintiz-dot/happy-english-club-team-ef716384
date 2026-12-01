@@ -91,6 +91,18 @@ def accuracy(rows: list[dict], s: dict = voice.SETTINGS) -> dict:
     return out
 
 
+TEACHER_KINDS = (None, "voice")
+
+
+def teacher_voice_rows(rows: list[dict], marks: dict | None = None) -> list[dict]:
+    """D13: only a TEACHER's answer to an ordinary voice group measures the engine. Rows of enrolment, roll-call and
+    reading groups (suggested by a tap, their score a one-voice figure, not a print's) and automatic answers are left
+    out, including rows written before rows said so (the Lark engine's enrolment keys, lark_engine.json)."""
+    enrol = {(rid, k) for rid, m in (marks or {}).items() for k in m.get("enrol") or []}
+    return [r for r in rows if r.get("kind") in TEACHER_KINDS and r.get("source") != "auto"
+            and (r.get("rid"), r.get("g")) not in enrol]
+
+
 def engine_rows(rows: list[dict], marks: dict, engine: str) -> list[dict]:
     """The calibration rows of one engine: "lark" = recordings multimic.py made (its enrolment groups left out: a tap
     suggested them, not a voice), "old" = every other recording, "all" = everything."""
@@ -281,7 +293,10 @@ def enrolment_row(sid: str, vp) -> dict:
     return {"student_id": sid, "seconds": round(vp.seconds(), 1), "samples": len(smp),
             "lessons": len({x.get("rid") for x in smp if x.get("rid")}),
             "newest": max(days) if days else None,
-            "roll_call_s": round(sum(float(x.get("s", 0)) for x in smp if x.get("c") in ("read", "talk")), 1)}
+            "roll_call_s": round(sum(float(x.get("s", 0)) for x in smp if x.get("c") in ROLL_CALL_PARTS), 1)}
+
+
+ROLL_CALL_PARTS = ("read", "talk", "script")   # a daily reading (1 Dec 2026) is a roll-call sample too
 
 
 def build_snapshot(rows: list[dict], vps: dict, s: dict = voice.SETTINGS, marks: dict | None = None,
@@ -289,6 +304,8 @@ def build_snapshot(rows: list[dict], vps: dict, s: dict = voice.SETTINGS, marks:
     """What Admin > Voices shows from this laptop: each model's accuracy (counts and rates), each child's SECONDS of
     voice on file, the settings, and (with marks) the Lark engine's health. No voiceprint, no embedding, no audio, no
     name: the database refuses anything else."""
+    rows = teacher_voice_rows(rows, marks)
+    seg_rows = teacher_voice_rows(seg_rows or [], marks)
     out = {
         "accuracy": accuracy(rows, s),
         "enrolment": [enrolment_row(sid, vp) for sid, vp in sorted(vps.items())],
@@ -321,6 +338,11 @@ def publish(api) -> dict:
             else:
                 raise
     return api.rpc("lesson_monitor_publish_voice_stats", {"p_stats": snap})
+
+
+def daily_calibrate(today=None) -> bool:
+    """Once a day (nightly's upkeep): the calibration fitted again in shadow (calibrate()). Filled in below."""
+    return False
 
 
 def _confirm(text: str, yes: bool) -> bool:

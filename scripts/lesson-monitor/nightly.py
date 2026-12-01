@@ -595,25 +595,138 @@ def _lark_finish(api, row, body: dict, lark, window, guard):
 
 
 # ------------------------------------------------------------------ voices
-def prepare_voice(api) -> dict | None:
-    """Once per run: which children may have a voiceprint, delete every other, learn from the
-    teacher's answers since the last run. Off (None) when the database has no voiceprint step."""
-    from supa import ApiError
-    try:
-        allowed = {r["student_id"] for r in (api.rpc("lesson_monitor_voiceprint_allowed") or [])}
-    except ApiError as e:
-        pc.log(f"voices: off (the voiceprint consent list could not be read, HTTP {e.status})")
-        return None
+# A database a step behind this code (a migration not pasted yet): a missing function (PostgREST 404 / PGRST202,
+# Postgres 42883) or column (42703). Such a call falls back to what the job did before, and says so ONCE a run.
+_MISSING_LOGGED: set[str] = set()
+
+
+def db_missing(e) -> bool:
+    """True when an error says the database lacks a function, table or column (not pasted yet)."""
+    st = int(getattr(e, "status", 0) or 0)
+    msg = str(getattr(e, "message", "") or e)
+    return st == 404 or any(k in msg for k in ("PGRST202", "PGRST204", "42883", "42703", "42P01", "Could not find",
+                                               "does not exist", "schema cache"))
+
+
+def log_missing_once(what: str, line: str) -> None:
+    if what not in _MISSING_LOGGED:
+        _MISSING_LOGGED.add(what)
+        pc.log(line)
+
+
+# Learning every batch (owner, 1 Dec 2026): the teacher's answers, a withdrawn consent and an answer taken back
+# reached the VM only when its service restarted. Now they are read on every --watch poll that finds a lesson to
+# work on, and at least every UPKEEP_EVERY_S.
+UPKEEP_EVERY_S = 15 * 60
+_UPKEEP: dict = {"at": None}
+
+
+def _read_allowed(api) -> set[str]:
+    return {r["student_id"] for r in (api.rpc("lesson_monitor_voiceprint_allowed") or [])}
+
+
+def _upkeep(api, ctx: dict, allowed: set[str]) -> dict:
+    """Consent sync, old pending groups out, answers taken back (untrain), answers learned. Returns counts."""
+    ctx["allowed"] = allowed
     gone = voiceprints.sync_allowed(allowed)
     if gone:
         pc.log(f"voices: {gone} voiceprint file(s) deleted (consent withdrawn or not recorded)")
     old = voiceprints.expire_pending(date.today())
     if old:
         pc.log(f"voices: {old} unanswered lessons' voice groups past 30 days deleted")
+    un = untrain(api)
+    learned = learn_from_answers(api, ctx)
+    cal = daily_calibration()
+    return {"gone": gone, "untrained": un, "learned": learned, "calibrated": cal}
+
+
+def prepare_voice(api) -> dict | None:
+    """Once per run: which children may have a voiceprint, delete every other, learn from the
+    teacher's answers since the last run. Off (None) when the database has no voiceprint step."""
+    from supa import ApiError
+    try:
+        allowed = _read_allowed(api)
+    except ApiError as e:
+        pc.log(f"voices: off (the voiceprint consent list could not be read, HTTP {e.status})")
+        return None
     ctx = {"allowed": allowed, "embedders": None}
-    learn_from_answers(api, ctx)
+    _upkeep(api, ctx, allowed)
+    _UPKEEP["at"] = time.monotonic()
     publish_voice_stats(api)
     return ctx
+
+
+def voice_upkeep(api, ctx: dict | None, force: bool = False, clock=time.monotonic) -> bool:
+    """Between lessons (--watch): the same as the start's voice step, at most every UPKEEP_EVERY_S unless forced (a
+    poll that found a lesson to work on). Never stops the watch: a consent list that cannot be read now leaves the
+    voiceprints as they are and is asked again next time. Returns whether it ran."""
+    if ctx is None:
+        return False
+    now = clock()
+    last = _UPKEEP.get("at")
+    if not force and last is not None and now - last < UPKEEP_EVERY_S:
+        return False
+    _UPKEEP["at"] = now
+    try:
+        allowed = _read_allowed(api)
+    except Exception as e:  # noqa: BLE001 - a dropped line: nothing learned now, asked again at the next look
+        pc.log(f"voices: consent list not read now ({type(e).__name__}); learning waits for the next look")
+        return False
+    try:
+        n = _upkeep(api, ctx, allowed)
+    except Exception as e:  # noqa: BLE001 - never ends the watch
+        pc.log(f"voices: upkeep failed: error_{type(e).__name__.lower()}"[:120])
+        return False
+    if n["gone"] or n["untrained"] or n["learned"] or n["calibrated"]:
+        publish_voice_stats(api)
+    return True
+
+
+def untrain(api) -> int:
+    """Answers taken back (D5): when a teacher clears or changes an answer the VM had already learned, the database
+    keeps a tombstone (lesson_monitor_voice_untrains); that group's samples come out of every voiceprint of every model
+    here, then the tombstones are marked done. A database without the list (not pasted yet) changes nothing. A
+    tombstone that says when it was made ("made_at") keeps samples learned clearly after it (a newer answer)."""
+    try:
+        rows = api.rpc("lesson_monitor_voice_untrains") or []
+    except Exception as e:  # noqa: BLE001 - best effort; the next look tries again
+        if db_missing(e):
+            log_missing_once("untrains", "voices: the database has no untrain list yet (20261201170000 not pasted); "
+                                         "a changed answer is still relearned, a cleared one waits")
+        else:
+            pc.log(f"voices: untrain list not read: error_{type(e).__name__.lower()}"[:120])
+        return 0
+    ids, n = [], 0
+    for r in rows if isinstance(rows, list) else []:
+        rid, g = r.get("recording_id"), r.get("group_key")
+        if rid and g:
+            n += voiceprints.remove_tag(str(rid), str(g), before=r.get("made_at"))
+            try:
+                import autoteach
+                autoteach.note_untrained(str(rid), str(g))
+            except Exception:  # noqa: BLE001
+                pass
+        if r.get("id") is not None:
+            ids.append(int(r["id"]))
+    if ids:
+        try:
+            api.rpc("lesson_monitor_voice_untrained", {"p_ids": ids})
+        except Exception as e:  # noqa: BLE001 - asked again next time; removing twice removes nothing
+            pc.log(f"voices: untrain not marked done: error_{type(e).__name__.lower()}"[:120])
+    if rows:
+        pc.log(f"voices: {len(rows)} answer(s) taken back, {n} voice sample(s) removed")
+    return n
+
+
+def daily_calibration() -> bool:
+    """Once a day: the calibration is fitted again in shadow, and promoted only when the blind held-out check passes
+    (voice_admin.calibrate). Never stops anything. Returns whether a new fit was written."""
+    try:
+        import voice_admin
+        return bool(voice_admin.daily_calibrate())
+    except Exception as e:  # noqa: BLE001
+        pc.log(f"voices: calibration not fitted: error_{type(e).__name__.lower()}"[:120])
+        return False
 
 
 def publish_voice_stats(api) -> None:
@@ -626,18 +739,54 @@ def publish_voice_stats(api) -> None:
         pc.log(f"voices: numbers not published: error_{type(e).__name__.lower()}"[:120])
 
 
-def _calibration_rows(rid: str, a: dict, g: dict | None, shown_model: str) -> list[dict]:
+def _engine_marks() -> dict:
+    try:
+        import multimic
+        return multimic.engine_marks()
+    except Exception:  # noqa: BLE001 - an unreadable state file: kinds come from the answers and pending files only
+        return {}
+
+
+def group_kind(rid: str, a: dict, g: dict | None, marks: dict | None = None) -> str:
+    """'voice' | 'enrol' | 'roll_call' | 'reading' of one answered group: the database's own kind when it sends one
+    (20261201170000), else the pending file's, else what older files show (a roll call's parts, the Lark engine's
+    enrolment keys)."""
+    k = a.get("kind") or (g or {}).get("kind")
+    if k in ("voice", "enrol", "roll_call", "reading"):
+        return k
+    if (g or {}).get("parts"):
+        return "reading" if any(p.get("c") == "script" for p in g["parts"]) else "roll_call"
+    m = (marks or {}).get(rid) or {}
+    if a.get("group_key") in (m.get("enrol") or []):
+        return "enrol"
+    return "voice"
+
+
+def answered_by_auto(a: dict) -> bool:
+    return a.get("answer_source") == "auto"
+
+
+def _calibration_rows(rid: str, a: dict, g: dict | None, shown_model: str, kind: str = "voice") -> list[dict]:
     """One row per model for one answered group: numbers and ids only. Groups kept before several models ran
-    (no hidden guesses) give one ECAPA row from the suggestion the teacher was shown, as before."""
+    (no hidden guesses) give one ECAPA row from the suggestion the teacher was shown, as before.
+    Only a TEACHER's answer to an ordinary voice group is a calibration row (D13): an enrolment, roll-call or reading
+    group was suggested by a tap, not by a voice, and an automatic answer is the engine agreeing with itself."""
+    if kind != "voice" or answered_by_auto(a):
+        return []
     answered_child = a.get("answer") == "child"
     base = {"rid": rid, "g": a["group_key"], "answer": a.get("answer"), "student": a.get("student_id")}
     rows = []
     guesses = (g or {}).get("guess") or {}
     for model, gs in guesses.items():
         shown = bool(g.get("shown")) and model == shown_model
-        rows.append(dict(base, model=model, shown=shown, blind=bool(g.get("blind")), best=gs["best"], score=gs["score"],
-                         second=gs.get("second"), sec=g.get("s"),
-                         agreed=bool(answered_child and a.get("student_id") == gs["best"])))
+        r = dict(base, model=model, shown=shown, blind=bool(g.get("blind")), best=gs["best"], score=gs["score"],
+                 second=gs.get("second"), sec=g.get("s"),
+                 agreed=bool(answered_child and a.get("student_id") == gs["best"]))
+        if gs.get("z") is not None:     # AS-norm in shadow (scoring.py): recorded beside the raw score
+            r["z"] = gs["z"]
+        if gs.get("p") is not None:     # calibration in shadow or live
+            r["p"] = gs["p"]
+        rows.append(r)
     if not rows and a.get("suggested_student"):
         rows.append(dict(base, model=voiceprints.DEFAULT_MODEL, shown=True, blind=False, best=a["suggested_student"],
                          score=a.get("suggested_score"), second=None, sec=(g or {}).get("s"),
@@ -645,10 +794,23 @@ def _calibration_rows(rid: str, a: dict, g: dict | None, shown_model: str) -> li
     return rows
 
 
+def _note_audit(rid: str, a: dict, g: dict | None) -> None:
+    """A teacher's answer to a reading the engine would have taught itself (a check) or did teach (a correction):
+    counted for auto-teach's circuit breaker (autoteach.py). Never stops the learning."""
+    if not g or not (g.get("eligible") or g.get("auto")):
+        return
+    try:
+        import autoteach
+        autoteach.note_teacher_answer(rid, a["group_key"], g, a)
+    except Exception as e:  # noqa: BLE001
+        pc.log(f"voices: auto-teach audit not noted: error_{type(e).__name__.lower()}"[:120])
+
+
 def learn_from_answers(api, ctx: dict) -> int:
     """The teacher's answers in the app become voice samples of the child they named, in every model's
     voiceprint (only a child whose voiceprint consent stands), and score every model's hidden guess.
-    A changed answer first takes the old samples back out."""
+    A changed answer first takes the old samples back out. An automatic answer (a daily reading the engine named
+    itself, autoteach.py) whose samples were not added at the time is learned as "auto" samples, never scored."""
     from supa import ApiError
     try:
         answers = api.rpc("lesson_monitor_voice_answers", {"p_limit": 500}) or []
@@ -659,27 +821,34 @@ def learn_from_answers(api, ctx: dict) -> int:
     for a in answers:
         by_rec.setdefault(a["recording_id"], []).append(a)
     learned = 0
+    marks = _engine_marks() if answers else {}
     for rid, rows in by_rec.items():
         pending = voiceprints.load_pending(rid) or {}
         pend = pending.get("groups", {})
         shown_model = pending.get("shown_model") or voiceprints.DEFAULT_MODEL
+        ch = voiceprints.channel_of(pending, rid in marks and str(marks[rid].get("engine", "")).startswith("lark"))
         for a in rows:
             voiceprints.remove_tag(rid, a["group_key"])
             g = pend.get(a["group_key"])
+            kind = group_kind(rid, a, g, marks)
+            auto = answered_by_auto(a)
+            if not auto:
+                _note_audit(rid, a, g)
             if a.get("may_learn") and g and a.get("student_id") in ctx["allowed"]:
                 taught = 0
                 # a voice roll call's group gives one sample per part (read, talk); any other group its one vector.
                 # Every sample carries the lesson's date, so a print can be seen to need renewing.
                 for model, items in voiceprints.group_samples(g).items():
                     try:
-                        taught += voiceprints.add(a["student_id"], items, "answer", rid, a["group_key"], model,
-                                                  day=pending.get("session_date"))
+                        taught += voiceprints.add(a["student_id"], items, "auto" if auto else "answer", rid,
+                                                  a["group_key"], model, day=pending.get("session_date"), ch=ch)
                     except ValueError:
                         continue
                 learned += 1 if taught else 0
-            for row in _calibration_rows(rid, a, g, shown_model):
+            for row in _calibration_rows(rid, a, g, shown_model, kind):
                 voiceprints.note_calibration(row)
-        _lark_segment_calibration(rid, rows, {k for k, g in pend.items() if g.get("blind")})
+        _lark_segment_calibration(rid, [a for a in rows if not answered_by_auto(a)],
+                                  {k for k, g in pend.items() if g.get("blind")})
         try:
             api.rpc("lesson_monitor_voice_learned", {"p_recording": rid, "p_groups": [a["group_key"] for a in rows]})
         except ApiError:
@@ -982,6 +1151,14 @@ def main(argv=None) -> int:
             model = _phone_uploads(api, model, transcribe)
         if not a.watch or a.list or pc.stopped():
             return 0
+        if a.watch and not a.list:
+            if VOICE is None:  # the consent list could not be read at the start: tried again every 15 minutes
+                now = time.monotonic()
+                if _UPKEEP.get("at") is None or now - _UPKEEP["at"] >= UPKEEP_EVERY_S:
+                    _UPKEEP["at"] = now
+                    VOICE = prepare_voice(api)
+            else:
+                voice_upkeep(api, VOICE)
         if a.stop_after_done and _BATCH_WORK[0]:
             pc.log("watch: the matching recording has been handled; stopping")
             return 0
@@ -1084,6 +1261,9 @@ def _run_batch(api, a, step0, model, progress, transcribe):
         _BATCH_WORK[0] += 1
     if not tonight.process:
         return model
+    if a.watch and VOICE is not None:
+        # a poll that found a lesson: the newest answers, consents and taken-back answers before it is scored
+        voice_upkeep(api, VOICE, force=True)
     if model is None:
         model = transcribe.load_model()
 

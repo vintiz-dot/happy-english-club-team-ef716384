@@ -151,22 +151,66 @@ def load_all(model: str = DEFAULT_MODEL) -> dict[str, Voiceprint]:
     return {vp.student_id: vp for vp in load_every() if vp.model == model}
 
 
+MAX_AUTO_SHARE = 0.5     # samples a daily reading taught by itself (src "auto") are at most half of a print
+
+
+def capped(samples: list) -> list:
+    """The samples a print keeps: the newest MAX_SAMPLES, but when over the cap the oldest AUTO samples go first
+    (a print must never become mostly the engine's own decisions), and auto samples stay at most MAX_AUTO_SHARE of
+    what is kept. With no auto sample this is exactly "the newest MAX_SAMPLES", as before."""
+    out = list(samples)
+    if len(out) > MAX_SAMPLES:
+        drop = len(out) - MAX_SAMPLES
+        gone = set([i for i, x in enumerate(out) if x.get("src") == "auto"][:drop])
+        out = [x for i, x in enumerate(out) if i not in gone][-MAX_SAMPLES:]
+    # auto <= half of what is kept  <=>  auto <= the other samples; the oldest auto samples go
+    autos = [i for i, x in enumerate(out) if x.get("src") == "auto"]
+    others = len(out) - len(autos)
+    if len(autos) > others:
+        gone = set(autos[: len(autos) - others])
+        out = [x for i, x in enumerate(out) if i not in gone]
+    return out
+
+
 def save(vp: Voiceprint) -> None:
     _write(_path(vp.student_id, vp.model),
            {"student_id": vp.student_id, "model": MODEL if vp.model == DEFAULT_MODEL else vp.model,
-            "samples": vp.samples[-MAX_SAMPLES:]})
+            "samples": capped(vp.samples)})
+
+
+def channel(x: dict) -> str:
+    """Where a sample was heard: "lark" (a child's own Lark mic) or "room" (the S500 room mic; every sample saved
+    before 1 Dec 2026, when samples began to say, came from there or from a tap)."""
+    return "lark" if x.get("ch") == "lark" else "room"
+
+
+def channel_of(pending: dict, lark_engine: bool = False) -> str:
+    """The channel of a lesson's pending groups: the file's own "ch" (since 1 Dec 2026), else the Lark engine's
+    record of the recording, else the room mic."""
+    ch = (pending or {}).get("ch")
+    if ch in ("lark", "room"):
+        return ch
+    return "lark" if lark_engine else "room"
+
+
+def _now_iso() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def add(student_id: str, items: list[tuple], src: str, rid: str, group: str | None = None,
-        model: str = DEFAULT_MODEL, day: str | None = None) -> int:
+        model: str = DEFAULT_MODEL, day: str | None = None, ch: str | None = None) -> int:
     """Add samples to one child's voiceprint of one model; the same lesson's earlier samples of the same kind are replaced.
-    items: (vector, seconds) or (vector, seconds, part) - part "read" / "talk" for a voice roll call (rollcall.py), kept
-    as "c" so each condition stays its own sample. day: the lesson's date (YYYY-MM-DD), kept as "d" (30 Nov 2026: a
-    print whose newest sample is old is renewed; samples saved before then carry no date)."""
+    items: (vector, seconds) or (vector, seconds, part) - part "read" / "talk" / "script" for a voice roll call or a
+    daily reading (rollcall.py), kept as "c" so each condition stays its own sample. day: the lesson's date
+    (YYYY-MM-DD), kept as "d" (30 Nov 2026: a print whose newest sample is old is renewed; samples saved before then
+    carry no date). src: "tap" (old engine), "answer" (a teacher's answer) or "auto" (a daily reading the engine taught
+    by itself, autoteach.py). ch: "lark" / "room" (1 Dec 2026), kept as "ch"; "t" is when it was learned (UTC)."""
     if not items:
         return 0
     vp = load(student_id, model) or Voiceprint(student_id, model=model)
     vp.samples = [x for x in vp.samples if not (x.get("rid") == rid and x.get("g") == group and x.get("src") == src)]
+    t = _now_iso()
     for it in items:
         vec, secs = it[0], it[1]
         v = np.asarray(vec, dtype=np.float64)
@@ -177,16 +221,37 @@ def add(student_id: str, items: list[tuple], src: str, rid: str, group: str | No
                 smp["c"] = str(it[2])
             if day:
                 smp["d"] = str(day)[:10]
+            if ch in ("lark", "room"):
+                smp["ch"] = ch
+            smp["t"] = t
             vp.samples.append(smp)
     save(vp)
     return len(items)
 
 
-def remove_tag(rid: str, group: str) -> int:
-    """Take one voice group's samples back out of every voiceprint of every model (a teacher changed the answer)."""
+UNTRAIN_MARGIN_S = 60.0   # a sample learned this soon after a taken-back answer's tombstone may still be the old one
+
+
+def _learned_after(x: dict, before) -> bool:
+    """True when sample x was learned clearly after `before` (a tombstone's time): a newer answer, kept."""
+    if not before or not x.get("t"):
+        return False
+    from datetime import datetime, timedelta
+    try:
+        b = datetime.fromisoformat(str(before).replace("Z", "+00:00"))
+        t = datetime.fromisoformat(str(x["t"]).replace("Z", "+00:00"))
+        return t >= b + timedelta(seconds=UNTRAIN_MARGIN_S)
+    except (ValueError, TypeError):
+        return False
+
+
+def remove_tag(rid: str, group: str, before=None) -> int:
+    """Take one voice group's samples back out of every voiceprint of every model (a teacher changed the answer).
+    before: a tombstone's time; samples learned clearly after it (a newer answer to the same group) stay. Without it
+    every sample of the group goes (unsure is removed: precision first)."""
     n = 0
     for vp in load_every():
-        keep = [x for x in vp.samples if not (x.get("rid") == rid and x.get("g") == group)]
+        keep = [x for x in vp.samples if not (x.get("rid") == rid and x.get("g") == group and not _learned_after(x, before))]
         if len(keep) != len(vp.samples):
             n += len(vp.samples) - len(keep)
             vp.samples = keep
@@ -236,10 +301,17 @@ def centroids(allowed: set[str] | None = None, min_seconds: float = 0.0, model: 
 
 
 # ------------------------------------------------------------------ a lesson's groups, until answered
-def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = DEFAULT_MODEL) -> None:
+PENDING_EXTRAS = ("kind", "eligible", "auto", "wait", "detail", "student")
+
+
+def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = DEFAULT_MODEL, ch: str | None = None) -> None:
     """groups: {key: (vector, seconds)} or {key: (vector, seconds, extra)}. extra holds
     "vecs" {model: vector}, "guess" {model: {best, score, second}}, "blind" (a suggestion was held back on
-    purpose) and "shown" (a suggestion was sent to the database). A plain (vector, seconds) is one ECAPA vector."""
+    purpose) and "shown" (a suggestion was sent to the database). A plain (vector, seconds) is one ECAPA vector.
+    Since 1 Dec 2026 also (sealed here, never sent): "kind" (voice / enrol / roll_call / reading), and for a daily
+    reading the auto-teach decision: "eligible" (it would have taught itself; a check sends it to the teacher, like a
+    blind group), "auto" (the child it taught), "wait" (the code), "detail" (numbers), "student" (the tapped child).
+    ch: the lesson's channel ("lark" for the Lark engine, "room" for the old one), kept for the samples it teaches."""
     out = {}
     for k, v in groups.items():
         vec, secs = v[0], v[1]
@@ -255,8 +327,32 @@ def save_pending(rid: str, session_date: str, groups: dict, shown_model: str = D
         if parts:
             d["parts"] = [{"c": p.get("part"), "s": round(float(p.get("seconds") or 0), 2),
                            "es": {m: [round(float(a), 5) for a in e] for m, e in p["vecs"].items()}} for p in parts]
+        for key in PENDING_EXTRAS:
+            if x.get(key) not in (None, False, "", {}):
+                d[key] = x[key]
         out[k] = d
-    _write(pending_dir() / f"{rid}.vp", {"rid": rid, "session_date": session_date, "shown_model": shown_model, "groups": out})
+    doc = {"rid": rid, "session_date": session_date, "shown_model": shown_model, "groups": out}
+    if ch in ("lark", "room"):
+        doc["ch"] = ch
+    _write(pending_dir() / f"{rid}.vp", doc)
+
+
+def update_pending(rid: str, key: str, **fields) -> bool:
+    """Set fields on one pending group (e.g. "auto": the child a reading taught). False when there is no such group."""
+    p = pending_dir() / f"{rid}.vp"
+    if not p.exists():
+        return False
+    d = _read(p)
+    g = (d.get("groups") or {}).get(key)
+    if g is None:
+        return False
+    for k, v in fields.items():
+        if v is None:
+            g.pop(k, None)
+        else:
+            g[k] = v
+    _write(p, d)
+    return True
 
 
 def group_vectors(g: dict) -> dict[str, list]:
