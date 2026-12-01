@@ -14,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
-import { dayjs, monthKey } from "@/lib/date";
+import { dayjs, monthKey, todayKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
 import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
@@ -167,11 +167,15 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const userId = user?.id ?? null;
   // Each family or month read gets a number; an answer to an older one is dropped.
   const balanceRun = useRef(0);
+  // The receipt date starts as today in Hanoi (todayKey), never the UTC day: between 00:00 and 07:00
+  // Hanoi the UTC day is yesterday, and on the 1st last month (C7, R10-FINANCE Minor 1). The default it
+  // was last given, so a dialog opened on a later day moves it on unless the admin typed a date.
+  const dateDefault = useRef(todayKey());
 
   const [formData, setFormData] = useState({
     amount: "",
     method: "Bank Transfer",
-    occurredAt: new Date().toISOString().slice(0, 10),
+    occurredAt: dateDefault.current,
     memo: "",
     month: monthKey(),
     // The one thing done with money beyond what the family owes: it goes on
@@ -219,6 +223,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       loadFamilies();
       // Batch Payment may have held a family since this dialog last read the holds.
       setHoldsState(readGuard(sessionGuardStorage()));
+      // Opened on a later day than the form was last reset (a tab left open overnight): today's date,
+      // unless the admin typed one. Display default only; what is sent is the field as shown.
+      const was = dateDefault.current;
+      const today = todayKey();
+      dateDefault.current = today;
+      setFormData((prev) => (prev.occurredAt === was ? { ...prev, occurredAt: today } : prev));
     }
   }, [open]);
 
@@ -566,10 +576,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const resetForm = () => {
     setSelectedFamilyId("");
     setSiblings([]);
+    dateDefault.current = todayKey();
     setFormData({
       amount: "",
       method: "Bank Transfer",
-      occurredAt: new Date().toISOString().slice(0, 10),
+      occurredAt: dateDefault.current,
       memo: "",
       month: monthKey(),
       leftoverHandling: "credit_next_bill",

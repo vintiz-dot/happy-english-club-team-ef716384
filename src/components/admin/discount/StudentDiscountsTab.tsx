@@ -32,6 +32,7 @@ import { PlaceholderCard } from "@/components/ui/loading";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { formatVND } from "@/lib/money";
+import { nowBangkok, todayKey } from "@/lib/date";
 
 interface StudentDiscountsTabProps {
   studentId: string;
@@ -106,9 +107,9 @@ export function StudentDiscountsTab({ studentId }: StudentDiscountsTabProps) {
 
   const endAssignmentMutation = useMutation({
     mutationFn: async (assignmentId: string) => {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const effectiveTo = yesterday.toISOString().slice(0, 10);
+      // Yesterday in Hanoi (C7, R10-FINANCE Minor 1): the UTC slice of the device's yesterday named the
+      // day before that between 00:00 and 07:00 Hanoi.
+      const effectiveTo = nowBangkok().subtract(1, "day").format("YYYY-MM-DD");
       return change("set_end", { id: assignmentId, effective_to: effectiveTo });
     },
     onSuccess: (status) => {
@@ -138,7 +139,7 @@ export function StudentDiscountsTab({ studentId }: StudentDiscountsTabProps) {
   });
 
   const getStatus = (assignment: any) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayKey();
     if (assignment.effective_to && assignment.effective_to < today) {
       return { label: "Ended", variant: "secondary" as const };
     }

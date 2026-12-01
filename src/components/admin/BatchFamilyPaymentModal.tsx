@@ -23,7 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
-import { dayjs, monthKey } from "@/lib/date";
+import { dayjs, monthKey, todayKey } from "@/lib/date";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
@@ -293,9 +293,13 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     }
   };
 
+  // The receipt date starts as today in Hanoi (todayKey), never the UTC day: between 00:00 and 07:00
+  // Hanoi the UTC day is yesterday, and on the 1st last month (C7, R10-FINANCE Minor 1). The default it
+  // was last given, so a dialog opened on a later day moves it on unless the admin typed a date.
+  const dateDefault = useRef(todayKey());
   const [sharedSettings, setSharedSettings] = useState({
     method: "Bank Transfer",
-    occurredAt: new Date().toISOString().slice(0, 10),
+    occurredAt: dateDefault.current,
     memo: "",
     month: monthKey(),
   });
@@ -342,6 +346,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       setSkippedAtRun([]);
       setUnclearSent(new Map());
       setRetryNote(null);
+      // Opened on a later day (a tab left open overnight): today's date, unless the admin typed one.
+      const was = dateDefault.current;
+      const today = todayKey();
+      dateDefault.current = today;
+      setSharedSettings((prev) => (prev.occurredAt === was ? { ...prev, occurredAt: today } : prev));
     }
   }, [open]);
 
