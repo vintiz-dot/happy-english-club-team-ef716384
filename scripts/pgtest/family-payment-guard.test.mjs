@@ -632,11 +632,8 @@ console.log("\n20. Sign-out forgets that admin's payments in flight, and no one 
   eq("no user id: nothing forgotten", g.readAllInFlight(s).map((x) => x.key), [K2]);
   eq("in node (no window) the sign-out call is a quiet no-op", (() => { try { g.forgetSignedOutPayments(ADMIN_A); return true; } catch { return false; } })(), true);
   const auth = read("src/hooks/useAuth.tsx");
-  const signOut = auth.slice(auth.indexOf("const signOut = async"), auth.indexOf("const value = useMemo"));
-  ok("useAuth's signOut makes the one call, with the signed-in admin's id, before signing out",
-    /forgetSignedOutPayments\(authState\.user\?\.id\);/.test(signOut)
-      && signOut.indexOf("forgetSignedOutPayments(") < signOut.indexOf("supabase.auth.signOut("));
-  ok("  and only that call (one import from the guard)", (auth.match(/forgetSignedOutPayments/g) || []).length === 2 && /import \{ forgetSignedOutPayments \} from "@\/lib\/familyPaymentGuard";/.test(auth));
+  ok("useAuth's signOut does NOT forget payments in flight (C5 lead review: owner-scoped reads already hide them; forgetting lets the same admin credit twice)",
+    !/forgetSignedOutPayments|forgetInFlightOf/.test(auth));
 }
 
 console.log("\n21. An entry is forgotten only by its own key, or by the person saying 'I have checked'");

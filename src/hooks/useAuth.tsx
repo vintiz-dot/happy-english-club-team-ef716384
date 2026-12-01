@@ -3,7 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { User, Session } from "@supabase/supabase-js";
 import { useNavigate } from "react-router-dom";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
-import { forgetSignedOutPayments } from "@/lib/familyPaymentGuard";
 
 type UserRole = "admin" | "teacher" | "family" | "student";
 
@@ -115,9 +114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     setStudentId(undefined);
-    // Family payments this admin sent with no confirmed answer are forgotten in this browser, so
-    // the next person at a shared desk is never offered them (Aurelia C5, R8-FINANCE Major 1).
-    forgetSignedOutPayments(authState.user?.id);
+    // Family payments in flight are NOT forgotten here (C5 lead review): an entry belongs to the admin who sent it and
+    // only that admin reads it, so the next person at a shared desk never sees it; forgetting it would let the same
+    // admin, signed in again, credit the family a second time with no warning.
     try {
       // This device only (owner, 21 Nov 2026). The default scope is "global",
       // which revoked every session of the account: signing out on a phone
