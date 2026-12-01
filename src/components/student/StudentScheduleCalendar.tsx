@@ -377,8 +377,10 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
   const lookAheadFrom = endDate.add(1, "day").format("YYYY-MM-DD");
   const spans = data?.enrollments ?? [];
   const lookAhead = isThisMonth && !!data && !nextInMonth && spans.length > 0 && lookAheadFrom <= lookAheadTo;
+  // the enrolments are in the key, so a new class or a transfer (the month read refetched) is looked for again
+  const spansKey = spans.map((e) => `${e.class_id}:${e.start_date}:${e.end_date ?? ""}`).join(",");
   const ahead = useQuery({
-    queryKey: ["student-next-class", studentId, lookAheadFrom, lookAheadTo],
+    queryKey: ["student-next-class", studentId, lookAheadFrom, lookAheadTo, spansKey],
     enabled: lookAhead,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
