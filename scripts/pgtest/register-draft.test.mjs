@@ -153,6 +153,17 @@ off();
 D.setOutcome("ses-1", null);
 ok("an unsubscribed listener hears nothing more", heard === 5);
 eq("cleared", D.getOutcome("ses-1"), null);
+// C4 (R6 Minor 12): the last save's outcome is the signed-in person's. A person arriving keeps what is there
+// (the session loads after the page); a person leaving or replaced by another loses it.
+D.setOutcome("ses-o", { kind: "saved", at: NOW, heldRefused: false });
+D.bindOutcomesTo(null);
+D.bindOutcomesTo("teacher-a");
+ok("a person arriving keeps the outcome already there", D.getOutcome("ses-o") !== null);
+D.bindOutcomesTo("teacher-b");
+eq("another teacher on the same tab does not read it", D.getOutcome("ses-o"), null);
+D.setOutcome("ses-o", { kind: "saved", at: NOW, heldRefused: false });
+D.bindOutcomesTo(null);
+eq("signing out clears it", D.getOutcome("ses-o"), null);
 
 // ---------------------------------------------------------------- 6. the note beside a roster action
 console.log("6. the note: saving, still saving, not saved, changes kept, saved at");
