@@ -29,6 +29,7 @@ import { MicHealth } from "./MicHealth";
 import { RollCallResults } from "@/components/voiceRollCall/RollCallResults";
 import { ChildSpeaking } from "./ChildSpeaking";
 import { MonitorNotice } from "./speakerKinds";
+import { VOICE_GROUPS_FRAME } from "./voiceGroupsFrame";
 
 /**
  * The lesson workspace (Project Aurelia, LI-INTEGRATION): one lesson's report and everything recorded for
@@ -72,19 +73,8 @@ export function readWorkspaceView(raw: string | null): WorkspaceView {
 /** The regions above which the player sits: each can seek. */
 const PLAYER_VIEWS: WorkspaceView[] = ["recording", "noticed", "speakers"];
 
-/**
- * VoiceGroups (the pilot's file) inside the workspace's Section: its outer card goes, and each group's bordered
- * box becomes a hairline row, so Who spoke reads like the regions around it. Nothing is hidden; the inner
- * change for its owner is in docs/project-aurelia/status/C1-LI.md ("Needs the lead").
- */
-const VOICE_GROUPS_FRAME = cn(
-  "[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none",
-  "[&_[data-voice-group]]:rounded-none [&_[data-voice-group]]:border-x-0 [&_[data-voice-group]]:border-t-0 [&_[data-voice-group]]:border-b",
-  "[&_[data-voice-group]]:border-hec-line [&_[data-voice-group]]:bg-transparent [&_[data-voice-group]]:px-0 [&_[data-voice-group]]:pb-4",
-  // Aurelia C4 (R6 Minor 12), until VoiceGroups' owner changes the file itself: in the workspace its "Another child"
-  // list and each group's Play buttons are 44 px, and its saving mark stands still (no spin; it keeps its name "Saving").
-  "[&_select]:min-h-hec-target [&_[data-group-spans]_button]:min-h-hec-target [&_.animate-spin]:animate-none",
-);
+// VOICE_GROUPS_FRAME (./voiceGroupsFrame): VoiceGroups (the pilot's file) inside the workspace's Section, flat, with
+// 44 px controls and a still saving mark; the pilot reader applies the same targets (Aurelia C5, R8 Minor 6).
 
 /**
  * VoiceGroups (the pilot's file, unchanged) drawn again only when its own props change (Aurelia C3, R6 Minor 8): the
