@@ -652,8 +652,8 @@ export default function TeacherBooks() {
                   </button>
                 )}
 
-                {/* Overlaid classroom tools launcher */}
-                <ClassroomToolsLauncher />
+                {/* Overlaid classroom tools launcher: inside the box that goes full screen, so it stays on the book. */}
+                {activeTab === "present" && <ClassroomToolsLauncher />}
               </div>
             </div>
           ) : (
@@ -763,6 +763,10 @@ export default function TeacherBooks() {
           </Card>
         </TabsContent>
         </Tabs>
+        {/* This page hides the app's navigation, and with it the Layout's classroom tools button. Every other
+            tab (Lesson Decks and the deck player opened from it) gets it here; the Presenter tab has its own,
+            inside the box that goes full screen. One at a time, never two. */}
+        {!(activeTab === "present" && activeBook) && <ClassroomToolsLauncher />}
       </div>
 
       {/* CRUD dialog modal */}
