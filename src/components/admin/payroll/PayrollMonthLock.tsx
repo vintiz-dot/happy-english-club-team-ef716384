@@ -436,7 +436,8 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
           ) : (
             <Button size="sm" variant="outline" className="min-h-hec-target" disabled={carry.isPending} onClick={() => carry.mutateAsync().catch(() => {})}>
               <ArrowRightLeft className="mr-2 h-4 w-4" aria-hidden="true" />
-              {carry.isPending ? "Carrying…" : `Carry into ${dayjs(`${nextOpenMonth(month)}-01`).format("MMM YYYY")}`}
+              {/* The month in full, as everywhere else on this screen (C7, R10 Minor 9; the button's label only, not the reason it writes). */}
+              {carry.isPending ? "Carrying…" : `Carry into ${dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}`}
             </Button>
           )}
         </div>

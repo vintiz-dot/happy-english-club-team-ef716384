@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { formatVND } from "@/lib/money";
+import { todayKey } from "@/lib/date";
 
 interface AssignDiscountModalProps {
   open: boolean;
@@ -23,7 +24,7 @@ interface AssignDiscountModalProps {
 export function AssignDiscountModal({ open, onOpenChange, studentId, onSuccess }: AssignDiscountModalProps) {
   const [mode, setMode] = useState<"existing" | "custom">("existing");
   const [discountDefId, setDiscountDefId] = useState("");
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [effectiveFrom, setEffectiveFrom] = useState(() => todayKey());
   const [effectiveTo, setEffectiveTo] = useState("");
   const [memo, setMemo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -64,7 +65,7 @@ export function AssignDiscountModal({ open, onOpenChange, studentId, onSuccess }
 
   const reset = () => {
     setDiscountDefId("");
-    setEffectiveFrom(new Date().toISOString().slice(0, 10));
+    setEffectiveFrom(todayKey());
     setEffectiveTo("");
     setMemo("");
     setCustomName("");

@@ -22,11 +22,13 @@
 //                              two back     closed, nothing changed: per-lesson amounts shown
 //                              three back   payroll answered with no row for her: "No paid lessons"
 //                              four back    open, Lost Income not sent and no lesson list: "figure unavailable", list missing
+//                            &earned=none (C7, R10-FINANCE Minor 6): this month's row comes WITHOUT totalAmountActual, so
+//                              Amount Earned is the quiet "Figure unavailable" (the C6 TCH fix) on the first screen
 //   c1-teacher-profile-payroll /teachers/tch-ha?tab=payroll: a closed month corrected after the close (admin's view)
 //   c1-checks-cannot-run     /admin?tab=reports&view=checks: two bill problems, the attendance check cannot run
 //   c1-checks-incomplete-none the same with no bill problems: "No problems found so far", never "Nothing needs you"
 import { ME } from "../fixtures";
-import { hanoiMonth, iso } from "../helpers";
+import { hanoiMonth, iso, param } from "../helpers";
 import { adminWorld } from "./adminWorld";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -208,7 +210,10 @@ function teacherPayroll(body: any) {
   if (m === localMonth(0)) {
     // Open: 6 held (1.620.000 ₫) + 2 scheduled (+540.000 ₫) = 2.160.000 ₫. Another teacher's row rides along and is never drawn.
     const other = { ...base(20, 0), teacherId: "teacher-other", totalAmountActual: 99_000_000, totalAmountProjected: 99_000_000 };
-    return { data: { locked: false, payrollData: [other, base(6, 2)] }, error: null };
+    const own: any = base(6, 2);
+    // &earned=none (C7): the function sends no earned figure for her: "Figure unavailable", never 0 ₫.
+    if (param("earned") === "none") delete own.totalAmountActual;
+    return { data: { locked: false, payrollData: [other, own] }, error: null };
   }
   if (m === localMonth(1)) {
     // Closed at 8 lessons, 2.160.000 ₫; one lesson added after the close: worked out today 9 lessons, 2.430.000 ₫.

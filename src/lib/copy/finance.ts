@@ -154,7 +154,7 @@ export const CLOSING_NOT_KNOWN = {
   badge: "Closing not known",
   title: (month: string) => `Whether ${month} is closed is not known`,
   body: (n: number, month: string) =>
-    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once ${n === 1 ? "that child" : "they"} can be priced.`,
+    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "is" : "are"} not in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once ${n === 1 ? "that child" : "they"} can be priced.`,
   /** In the Close dialog when the Summary has not read the month in this visit (C4, R7 Minor 2). */
   summaryFirstTitle: (month: string) => `Read the Summary for ${month} first`,
   summaryFirst: (month: string) =>
@@ -163,9 +163,9 @@ export const CLOSING_NOT_KNOWN = {
   summaryFailedTitle: (month: string) => `The Summary could not read ${month}`,
   summaryFailed: (month: string) =>
     `Closing needs the Summary's read of ${month}, and its last read failed, so whether every billed child was priced is not known. Open the Summary and read it again; Close is offered here as soon as it has read the month.`,
-  /** In the Close dialog, when the Summary's last read found this. */
+  /** In the Close dialog, when the Summary's last read found this. C7 (R10 Minor 7): "is not in the closing copy", not "no row". */
   close: (n: number, month: string) =>
-    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} that could not be priced, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
+    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} that could not be priced and ${n === 1 ? "is" : "are"} not in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
 } as const;
 
 /**
@@ -216,7 +216,7 @@ export const UNPRICED = {
     `The figures shown are the month's closing copy, which includes ${n === 1 ? "this child" : "them"}. The live figures (Show live) and the drift leave them out. Nothing was changed.`,
   /** The closing copy is on screen but lacks some of them too. */
   snapshotLacks: (missing: number) =>
-    `The month's closing copy has no row for ${missing === 1 ? "one of them" : `${missing} of them`} either, so the figures below leave ${missing === 1 ? "that child" : "those children"} out as well, and Net profit is not worked out. Nothing was changed.`,
+    `${missing === 1 ? "One of them is" : `${missing} of them are`} not in the month's closing copy either, so the figures below leave ${missing === 1 ? "that child" : "those children"} out as well, and Net profit is not worked out. Nothing was changed.`,
   namesFailed: "Their names could not be read.",
 } as const;
 
@@ -321,6 +321,8 @@ export const FAMILY_BATCH_RUN = {
   recordOffRunGoing: "Record is off: a Batch Payment run is still finishing in this tab (see the top of this dialog). A new run can start when it has ended.",
   /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
   recordReading: "Record",
+  /** The footer's Record while a hold or a run keeps it off: no figure on a button that cannot be pressed (C7, R10 Minor 3). */
+  recordOff: "Record is off",
   recordFamilies: (n: number) => `Record ${n} ${n === 1 ? "family" : "families"}`,
   notSent: (n: number) => `(${n} not sent)`,
   /** Results (C5, R8 Major 4): the total on its own row. */
@@ -346,6 +348,7 @@ export const FAMILY_BATCH_RUN_VI = {
     `Chưa thể ghi: ${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại. Những gì có thể làm được nói ở đó; hoặc đặt số tiền về 0.`,
   recordOffRunGoing: "Chưa thể ghi: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này (xem đầu hộp thoại). Có thể bắt đầu đợt mới khi đợt đó kết thúc.",
   recordReading: "Ghi",
+  recordOff: "Chưa thể ghi",
   recordFamilies: (n: number) => `Ghi ${n} gia đình`,
   notSent: (n: number) => `(${n} không gửi)`,
   recordedInAll: "Tổng đã ghi",

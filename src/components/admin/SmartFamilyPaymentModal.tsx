@@ -14,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
-import { dayjs, monthKey } from "@/lib/date";
+import { dayjs, monthKey, todayKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
 import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
@@ -47,6 +47,7 @@ import {
   holdsAfter,
   isHeld,
   isWaitAnswer,
+  monthsInWords,
   newRetryKey,
   readBatchRuns,
   readFamilyPaymentError,
@@ -167,11 +168,15 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const userId = user?.id ?? null;
   // Each family or month read gets a number; an answer to an older one is dropped.
   const balanceRun = useRef(0);
+  // The receipt date starts as today in Hanoi (todayKey), never the UTC day: between 00:00 and 07:00
+  // Hanoi the UTC day is yesterday, and on the 1st last month (C7, R10-FINANCE Minor 1). The default it
+  // was last given, so a dialog opened on a later day moves it on unless the admin typed a date.
+  const dateDefault = useRef(todayKey());
 
   const [formData, setFormData] = useState({
     amount: "",
     method: "Bank Transfer",
-    occurredAt: new Date().toISOString().slice(0, 10),
+    occurredAt: dateDefault.current,
     memo: "",
     month: monthKey(),
     // The one thing done with money beyond what the family owes: it goes on
@@ -219,6 +224,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       loadFamilies();
       // Batch Payment may have held a family since this dialog last read the holds.
       setHoldsState(readGuard(sessionGuardStorage()));
+      // Opened on a later day than the form was last reset (a tab left open overnight): today's date,
+      // unless the admin typed one. Display default only; what is sent is the field as shown.
+      const was = dateDefault.current;
+      const today = todayKey();
+      dateDefault.current = today;
+      setFormData((prev) => (prev.occurredAt === was ? { ...prev, occurredAt: today } : prev));
     }
   }, [open]);
 
@@ -467,9 +478,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       setSubmitError({ message, month: sentFor, outcome, wait });
       if (wait) {
         // Only asked to wait (429): nothing was recorded, and the same payment can go in a minute (C6).
-        toast.warning(`${FAMILY_PAYMENT_WAIT} ${message}`);
+        // The function's sentence names the month as 2026-11: shown in words (C7, R10 Minor 7). Read as sent.
+        toast.warning(`${FAMILY_PAYMENT_WAIT} ${monthsInWords(message)}`);
       } else if (outcome === "refused") {
-        toast.error(message);
+        toast.error(monthsInWords(message));
       } else {
         // Never red: it may have been recorded. The family and month is held until Recorded is checked.
         toast.warning(outcome === "already" ? FAMILY_PAYMENT_HOLD.toastAlready(sentForLabel) : FAMILY_PAYMENT_HOLD.toastUnknown(sentForLabel));
@@ -552,7 +564,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           // Recorded under this key and deleted since: nothing outstanding; a new press is a new payment.
           settle();
           setSubmitError({ message, month: attempt.month, outcome: "refused" });
-          toast.error(message);
+          toast.error(monthsInWords(message));
           return;
         }
         setSubmitError({ message: `${FAMILY_PAYMENT_RETRY.stillUnclear(label)} (${message})`, month: attempt.month, outcome: "unknown" });
@@ -566,10 +578,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const resetForm = () => {
     setSelectedFamilyId("");
     setSiblings([]);
+    dateDefault.current = todayKey();
     setFormData({
       amount: "",
       method: "Bank Transfer",
-      occurredAt: new Date().toISOString().slice(0, 10),
+      occurredAt: dateDefault.current,
       memo: "",
       month: monthKey(),
       leftoverHandling: "credit_next_bill",
@@ -648,6 +661,36 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 )}
               </>
             )}
+
+            {/* The chosen family and month is held (C3, R6 Major 2): an earlier press here or in
+                Batch Payment got no clear answer. ONE panel says it (C4, R7 Minor 3: it was said
+                four times): what happened, what to do, the function's own sentence, the Recorded
+                link. Retry, when the press is still in memory, is the footer's primary. The
+                amount stays on screen; Record stays off. A family held by something listed at the
+                top says who sent it (R9 Minor 4). C7 (R10 Minor 3): straight under the Family select,
+                before the two month fields, so it is in the first screen at 1280 under the panel
+                (C6 put it under the month confirmation, still below the fold). It names the month. */}
+            {heldNow && !loading && (
+              <div id="smart-family-held-reason" role="status" data-family-held="" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+                {heldOnlyByPending ? (
+                  <p className="font-medium text-hec-warn">
+                    {pendingHold ? pendingHoldSentence(pendingHold, selectedFamilyName, formMonthLabel) : FAMILY_PAYMENT_PENDING.holdsRecord(selectedFamilyName, formMonthLabel)}
+                  </p>
+                ) : (
+                  <>
+                    <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
+                    <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+                    {submitError && submitError.outcome !== "refused" ? (
+                      <p className="text-hec-caption text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
+                    ) : null}
+                    <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
+                      {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
+                      <span className="sr-only"> ({selectedFamilyName})</span>
+                    </TextLink>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Month Selection */}
@@ -662,35 +705,6 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           </div>
 
           {tuitionMonth.field}
-
-          {/* The chosen family and month is held (C3, R6 Major 2): an earlier press here or in
-              Batch Payment got no clear answer. ONE panel says it (C4, R7 Minor 3: it was said
-              four times): what happened, what to do, the function's own sentence, the Recorded
-              link. Retry, when the press is still in memory, is the footer's primary. The
-              amount stays on screen; Record stays off. C6 (R9 Major 1): drawn right under the
-              family and month it is about, not by the footer below the dialog's fold; a family
-              held by something listed at the top says who sent it (R9 Minor 4). */}
-          {heldNow && !loading && (
-            <div id="smart-family-held-reason" role="status" data-family-held="" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
-              {heldOnlyByPending ? (
-                <p className="font-medium text-hec-warn">
-                  {pendingHold ? pendingHoldSentence(pendingHold, selectedFamilyName, formMonthLabel) : FAMILY_PAYMENT_PENDING.holdsRecord(selectedFamilyName, formMonthLabel)}
-                </p>
-              ) : (
-                <>
-                  <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
-                  <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
-                  {submitError && submitError.outcome !== "refused" ? (
-                    <p className="text-hec-caption text-hec-ink-soft">{submitError.message}</p>
-                  ) : null}
-                  <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
-                    {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
-                    <span className="sr-only"> ({selectedFamilyName})</span>
-                  </TextLink>
-                </>
-              )}
-            </div>
-          )}
 
           {/* Each child's balance */}
           {selectedFamilyId && (
@@ -988,21 +1002,21 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           {submitError && !loading && submitError.outcome === "refused" && submitError.wait && (
             <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
               <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_WAIT}</p>
-              <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
+              <p className="mt-1 text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
             </div>
           )}
           {/* A refusal that provably wrote nothing is red (C3); the press may be corrected and sent again. */}
           {submitError && !loading && submitError.outcome === "refused" && !submitError.wait && (
             <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
               <p className="font-medium text-hec-danger">{FAMILY_PAYMENT_OUTCOME.refused}</p>
-              <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
+              <p className="mt-1 text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
             </div>
           )}
           {/* No answer or already recorded on a family that is not held (a hold was not kept): amber. */}
           {submitError && !loading && submitError.outcome !== "refused" && !heldNow && (
             <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
               <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_OUTCOME[submitError.outcome]}</p>
-              <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
+              <p className="mt-1 text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
             </div>
           )}
 

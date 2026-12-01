@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { formatVND } from "@/lib/money";
+import { todayKey } from "@/lib/date";
 import { showSeal } from "@/components/fx/showSeal";
 import { invalidateAdminHomeAfterPayment } from "@/lib/paymentRefresh";
 
@@ -55,7 +56,7 @@ export function FamilyPaymentModal({ open, onClose }: FamilyPaymentModalProps) {
     month: "",
     amount: "",
     method: "Bank Transfer",
-    occurredAt: new Date().toISOString().slice(0, 10),
+    occurredAt: todayKey(),
     memo: "",
     allocationMode: "oldest-first" as "oldest-first" | "pro-rata" | "manual",
     // The one thing done with money beyond what the bills owe: it goes on
@@ -283,7 +284,7 @@ export function FamilyPaymentModal({ open, onClose }: FamilyPaymentModalProps) {
       month: "",
       amount: "",
       method: "Bank Transfer",
-      occurredAt: new Date().toISOString().slice(0, 10),
+      occurredAt: todayKey(),
       memo: "",
       allocationMode: "oldest-first",
       leftoverHandling: "credit_next_bill",

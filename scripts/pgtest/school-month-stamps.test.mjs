@@ -62,5 +62,67 @@ const walk = (dir) => {
 walk(join(ROOT, "src"));
 ok("src/ stamps no other month in UTC", JSON.stringify(found) === JSON.stringify(ALLOWED), JSON.stringify(found));
 
+// 4. The DAY too, in the screens that take money (C7-FIN, R10-FINANCE Minor 1). Both family payment dialogs
+// pre-filled the receipt date with `new Date().toISOString().slice(0, 10)`: between 00:00 and 07:00 Hanoi that
+// is yesterday (on the 1st, last month), and the payment's date is its cash and bank legs' date and the month
+// Reports > Checks files the receipt under. Every "today" in a payment or finance file comes from todayKey()
+// (or nowBangkok()) in src/lib/date.ts. A UTC day stamp is allowed only where it does not mean "today", each
+// with its reason below.
+const dayAt = (iso) => dayjs(iso).tz().format("YYYY-MM-DD");
+ok("00:30 Hanoi on 1 Dec is 1 Dec (todayKey's rule)", dayAt("2026-11-30T17:30:00Z") === "2026-12-01", dayAt("2026-11-30T17:30:00Z"));
+ok("  the UTC slice would have said 30 Nov (last month)", new Date("2026-11-30T17:30:00Z").toISOString().slice(0, 10) === "2026-11-30");
+ok("todayKey formats today in the default zone", /export function todayKey\(\) \{\s*return dayjs\(\)\.tz\(\)\.format\("YYYY-MM-DD"\);/.test(date));
+
+const UTC_DAY = /toISOString\(\)\.(?:slice|substring|substr)\(0, ?10\)|toISOString\(\)\.split\(\s*['"]T['"]\s*\)\[0\]/;
+// A file is a payment or finance file by its name or its folder. The list is worked out from the tree, so a new
+// finance file is covered the day it is added.
+const FINANCE_NAME = /(payment|payroll|tuition|financ|invoice|ledger|expendit|discount|refund|settle|reconcil|money|payhistory|payrate|closemonth|sibling|receipt|statement|bill|quickpay|checkproblems)/i;
+const FINANCE_DIRS = ["src/components/admin/finance/", "src/components/admin/payroll/", "src/components/admin/discount/", "src/components/admin/reports/", "src/components/admin/invoice/", "src/lib/finance/"];
+const isFinance = (rel) => FINANCE_NAME.test(rel.split("/").pop()) || FINANCE_DIRS.some((d) => rel.startsWith(d));
+/** The UTC day stamps that do not mean "today", by file: the line's text and why it stays. */
+const DAY_ALLOWED = {
+  "src/lib/finance/monthRoster.ts": [
+    { line: "const monthEnd = new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);", why: "the last day of a NAMED month, built with Date.UTC and read back in UTC: no clock, no zone" },
+  ],
+  "src/lib/payHistory.ts": [
+    { line: "return d.toISOString().slice(0, 10);", why: "addDays: arithmetic on a YYYY-MM-DD string done in UTC on purpose (no offset creeps in); a registered Deno mirror pair, kept byte-identical" },
+  ],
+};
+const financeFiles = [];
+const dayFound = {};
+const walkDays = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) { walkDays(p); continue; }
+    if (!/\.(ts|tsx)$/.test(name)) continue;
+    const rel = relative(ROOT, p).split("\\").join("/");
+    if (!isFinance(rel)) continue;
+    financeFiles.push(rel);
+    const lines = readFileSync(p, "utf8").split(/\r?\n/).filter((l) => UTC_DAY.test(l)).map((l) => l.trim());
+    if (lines.length) dayFound[rel] = lines;
+  }
+};
+walkDays(join(ROOT, "src"));
+ok("the scan reads the finance tree (not nothing)", financeFiles.length >= 60
+  && ["src/components/admin/SmartFamilyPaymentModal.tsx", "src/components/admin/BatchFamilyPaymentModal.tsx", "src/components/admin/discount/AssignDiscountModal.tsx", "src/lib/finance/paymentChecks.ts"].every((f) => financeFiles.includes(f)),
+  `${financeFiles.length} files`);
+const unexplained = Object.entries(dayFound).flatMap(([f, lines]) =>
+  lines.filter((l) => !(DAY_ALLOWED[f] ?? []).some((a) => a.line === l)).map((l) => `${f}: ${l}`));
+ok("no payment or finance file stamps a UTC day as today", unexplained.length === 0, unexplained.join(" | "));
+const stale = Object.entries(DAY_ALLOWED).flatMap(([f, list]) => list.filter((a) => !(dayFound[f] ?? []).includes(a.line)).map((a) => `${f}: ${a.line}`));
+ok("  every allowed UTC day is still there and still has its reason (the allow-list cannot go stale)", stale.length === 0
+  && Object.values(DAY_ALLOWED).flat().every((a) => a.why.length > 20), stale.join(" | "));
+// The rule finds what it is meant to find (a check that could never fail proves nothing).
+ok("  the pattern catches each UTC day form", ["new Date().toISOString().slice(0, 10)", "d.toISOString().slice(0,10)", "x.toISOString().split('T')[0]", 'x.toISOString().split("T")[0]', "x.toISOString().substring(0, 10)"].every((t) => UTC_DAY.test(t))
+  && !UTC_DAY.test("todayKey()") && !UTC_DAY.test("new Date().toISOString().slice(0, 7)"));
+
+for (const f of ["src/components/admin/SmartFamilyPaymentModal.tsx", "src/components/admin/BatchFamilyPaymentModal.tsx"]) {
+  const s = read(f);
+  ok(`${f.split("/").pop()}: the receipt date starts as todayKey() and is moved on when opened on a later day`,
+    /import \{[^}]*\btodayKey\b[^}]*\} from "@\/lib\/date"/.test(s) && /const dateDefault = useRef\(todayKey\(\)\);/.test(s)
+      && /occurredAt: dateDefault\.current,/.test(s) && /occurredAt === was \? \{ \.\.\.prev, occurredAt: today \} : prev/.test(s));
+  ok("  and still sends the date as the field shows it (the payload is unchanged)", /occurredAt: new Date\((formData|sharedSettings)\.occurredAt\)\.toISOString\(\),/.test(s));
+}
+
 console.log(`\nschool-month-stamps: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

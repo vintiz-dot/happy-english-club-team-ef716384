@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { INPUT_TEXT } from "@/lib/moneyInputs";
+import { todayKey } from "@/lib/date";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 
@@ -50,8 +51,9 @@ export function EditEnrollmentDiscountModal({
   const [discountValue, setDiscountValue] = useState<string>(enrollment.discount_value?.toString() || "");
   const [discountCadence, setDiscountCadence] = useState<string>(enrollment.discount_cadence || "");
   // D4 step 3B (G-14): a discount changes FROM A DATE by default - the months
-  // before it keep what they were charged. Today unless the admin picks another day.
-  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  // before it keep what they were charged. Today unless the admin picks another day: today in Hanoi
+  // (todayKey), not the device's day (C7, R10-FINANCE Minor 1).
+  const today = () => todayKey();
   const [fromDate, setFromDate] = useState<string>(today());
   const [whole, setWhole] = useState(false);
 

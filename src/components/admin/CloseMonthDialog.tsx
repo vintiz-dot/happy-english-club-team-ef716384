@@ -377,7 +377,8 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
             <div className="space-y-2 rounded-hec-md border border-hec-line bg-hec-sunken p-4">
               {/* The same set the sentence above names (R2 m12); the count is unchanged. */}
               <Row label="Billed students" value={totalTargets} />
-              <Row label="Already closed" value={alreadyClosedCount} hint="Skipped unless re-close is enabled" />
+              {/* Front-desk words (C7, R10 Minor 7): what the admin does, not a setting being "enabled". */}
+              <Row label="Already closed" value={alreadyClosedCount} hint="Left as they are unless you tick Re-close" />
               {/* Front-desk words (C6, R9 Minor 7): the closing copy, not "snapshot". */}
               <Row label="To be saved in the closing copy" value={willActuallyWrite} bold />
             </div>
@@ -410,10 +411,11 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           {alreadyClosedCount > 0 && (
             <div className={`space-y-2 rounded-hec-md border p-4 ${closeBlocked ? "border-hec-line bg-hec-sunken" : "border-hec-warn/30 bg-hec-warn-tint"}`} data-reclose-blocked={closeBlocked ? "" : undefined}>
               <div className={`flex items-center gap-2 text-hec-small font-medium ${closeBlocked ? "text-hec-ink-soft" : "text-hec-warn"}`}>
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {/* No warning sign on an option that cannot be taken (C7, R10 Minor 7). */}
+                {closeBlocked ? null : <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />}
                 {alreadyClosedCount} student{alreadyClosedCount === 1 ? "" : "s"} already in the closing copy
               </div>
-              <label className="flex min-h-hec-target cursor-pointer items-start gap-3 text-hec-small text-hec-ink">
+              <label className={`flex min-h-hec-target items-start gap-3 text-hec-small ${closeBlocked ? "cursor-not-allowed text-hec-ink-soft" : "cursor-pointer text-hec-ink"}`}>
                 <Checkbox
                   checked={allowSupersede}
                   onCheckedChange={(v) => setAllowSupersede(!!v)}
