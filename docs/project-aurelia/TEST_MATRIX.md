@@ -51,6 +51,13 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Production build | `vite build` | 1 Dec | `b1a6ee8e`'s tree | built in 6 min 13 s |
 | Deployed content check | wrangler + chunk grep | 1 Dec | `b1a6ee8e` | https://abdbffd0.happy-class-mate.pages.dev; the week grid's key, the in-flight payment store, the 2 kB home route chunk |
 | Page loads | `aurelia-cont-vitals.mjs` (CDP, throttled phone) | 1 Dec | `b1a6ee8e` | bare address signed out: 1,016 kB / 27 files (was 1,892 / 120) |
+| **Round C5 + checkpoint 7 review fixes (checkpoint 8)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 1 Dec | the C5 merge | 34,355 / 156 suites, 2 failed: `tuition bill check` (date-bound, not Aurelia) and `app typecheck` (fixed in `c6-lead`) |
+| The suites the fixes touch | `ONLY=` 14 suites | 1 Dec | `08257796` | 1,363 assertions, 0 failed; `finance-reception-navigation` 2/2 |
+| Suites shared with the materials push | `ONLY=` 7 suites | 1 Dec | `194632c6` | 257 assertions, 0 failed |
+| App type-check | `tsc -p tsconfig.app.json` | 1 Dec | `194632c6` | exit 0 |
+| Production build | `vite build` | 1 Dec | `08257796` | built in 8 min 57 s |
+| Deployed content | wrangler + chunk grep | 1 Dec | `194632c6` | https://087b05de.happy-class-mate.pages.dev; entry 626,877 bytes with no framer-motion; the week key, the payment panel, the draft flush |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

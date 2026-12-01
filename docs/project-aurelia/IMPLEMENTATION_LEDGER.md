@@ -1,4 +1,66 @@
-Aurelia review ready: checkpoint 7 (`b1a6ee8e`, round C4, 1 Dec 2026); the last integrated candidate marked final review ready is `60ace62e` below. R8 re-reviews of C4 next.
+Aurelia final review ready: integrated candidate `194632c6` (1 Dec 2026, https://087b05de.happy-class-mate.pages.dev), checkpoint 8 = round C5 + the checkpoint 7 review fixes. Earlier candidates below for history.
+
+## Aurelia final review ready: the integrated candidate `194632c6` (1 Dec 2026), checkpoint 8 = round C5 + the checkpoint 7 review fixes
+
+- **Base SHA** `b1a6ee8e` (checkpoint 7). **Implementation SHA** `194632c6` on main, deployed at **https://087b05de.happy-class-mate.pages.dev** (Cloudflare Production, source `194632c`; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: success).
+- **Deployed content checks:**
+  - the entry `index-yuR-TItg.js` is 626,877 bytes, holding no framer-motion (it was 863 kB);
+  - `GlobalCalendar-DDWhAsM5.js` holds "Numbered boxes";
+  - `SmartFamilyPaymentModal-PHpSjIlN.js` holds "Check Recorded payments for";
+  - `homeworkDraft-z5e1uFyj.js` holds the `pagehide` flush.
+- **What it holds**, in `git log --first-parent b1a6ee8e..194632c6`:
+  - the R8 reviews (`reviews/R8-*.md`, scores in `QUALITY_SCORECARD.md`);
+  - six corrective builders (`aurelia/c5-{tch,fam,stu,adm,fin,li}`, status `status/C5-*.md`);
+  - the lead's code review of the round, which fixed one important finding: signing out no longer forgets unresolved family payments (`f4bad720`);
+  - the page arrival animation no longer leaves a transform that captured fixed children (`index.css`);
+  - the checkpoint 7 review fixes on `aurelia/c6-lead`;
+  - merges of other sessions' main (materials entry `892f69f9`, Flipbooks tools button `5b00111d`, the analysis test fix `cd438999`).
+
+### The checkpoint 7 review, finding by finding
+
+| Severity | Finding | What changed | Evidence |
+|---|---|---|---|
+| High | A homework draft lost its last sentence on a reload within 400 ms | `homeworkDraft.ts`: `pagehide` / `beforeunload` / `visibilitychange` (hidden) flush the pending draft at once (localStorage writes are synchronous there) | `student-homework` 53/53, new case: a second sentence typed and reloaded inside the debounce comes back (`09d7b27d`) |
+| Medium | Admin > teacher > Payroll opened November at 00:30 on 1 Dec | the month defaults follow Hanoi (`monthKey()`), not UTC, in TeacherProfile, TAProfileDrawer, InvoiceStatusManager, ManualTuitionRecalc and PointsBreakdownChart; the month option lists in TeacherProfileOverview and TAProfileDrawer use `nowBangkok()` and no longer overflow on the 31st. Two places that WRITE a month (ParticipationPoints, ClassSettings) keep UTC for now (KNOWN_ISSUES A40) | type-check; the deployed bundle |
+| Medium | The transcript's speaker key: 4.39:1 and 2.97:1 text, eight wrongly grouped dt/dd | `speakerKinds.tsx`: each group is one `<dt>` (the mark inside it) and one `<dd>`; the meanings, the counts and the line under the key are in full ink (15:1). The lead could not reproduce the two ratios: every text in the key measured ≥ 7.5:1 light and ≥ 9.6:1 dark in the preview, so the reviewer's elements are worth naming if they remain | `lesson-workspace` 610/610 (`9ed40bd7`) |
+| Medium | Mobile sign-in: Lighthouse 79, LCP 3.51 s (gates 90 and 2.5 s) | **Improved, not met.** framer-motion left the entry: it came only from one 240 ms fade in `useAgeBand`, now Web Animations. The profile picker (with the family and student copy), the announcements and the recorder's boot mount only after a first sign-in. The admin unlock gate loads only on an admin route. The entry went from 863 kB to 626 kB raw (−27 %). Local production builds, throttled phone profile, a busy machine: bare address LCP 7.6 → 4.2 s, sign-in FCP 3.6 → 2.5 s, JS 1,015 → 837 kB. Sign-in's LCP is the access-card line, painted after the Auth chunk; reaching 2.5 s needs a sign-in that paints before the app's JavaScript (a prerendered form) or a much smaller shell (KNOWN_ISSUES A41) | `PERFORMANCE_REPORT.md` section 6 |
+| Medium | Recovery: signing out while the reset form was open landed on sign-in, and the explanation disappeared | Fixed in `9b4b961c` (pushed after `b1a6ee8e`): the SIGNED_OUT redirect skips `/auth/reset-password`, so the page shows its own "no longer signed in" notice with the way on | `navigation-reachability`, `breadcrumbs` |
+| Low | The pending-payment fixture seeded sessionStorage while the dialog read localStorage | Fixed in C5-FIN: the fixture seeds the in-flight store, owned by the preview's admin; `&pending=recorded,notrecorded,unknown,aged,legacy,other`, `&keep=1`, `&batchrun=going`, `&big=1` | `family-payment-guard` 340/340; capture `r9/finance/pending-notrec-1280.png` shows the panel with Check Recorded as the primary and Send again second |
+| - | Two regression checks fail on `b1a6ee8e` | `analysis claude fallback`: fixed on main by the phone-upload session (`cd438999`). `tuition bill check`: a date-bound test (1-5 Dec the hourly run logs two months; the test counts the whole run log), clears on 6 Dec; its owner (the money-gate session, offline) has the diagnosis. Neither is a data exposure | - |
+
+### Round C5 (from the R8 reviews), the Majors
+
+- **Finance:**
+  - A payment kept in flight belongs to the admin who sent it. "Send again" is offered only within 30 minutes. An entry is dropped after 3 days. Opening Recorded forgets nothing. An entry goes only by its own key or by "I have checked". "Check Recorded payments" is the primary action, and the wording no longer promises the money cannot be recorded twice. Sign-out keeps the entries: the lead's review fix.
+  - Batch stops before the next family when its dialog closes or on Back. It runs once per tab and never over kept entries.
+  - Batch's total is never cut.
+  - The single-payment paths refresh the admin home's balances.
+- **Admin:**
+  - The Schedule at 1024 opens at today's first lesson, with today's lessons in the first screen (seen in `r9/admin/week2-1024.png`).
+  - The class page's Next lessons follows the register and opens the sheet in place.
+  - The admin home's register state refreshes after a save.
+- **Student:** the video sheet has one primary that follows the recorder ("Record my video" … "Send this one" / "Try again"). Failures show once, in a panel. Vietnamese follows the band everywhere.
+- **Family:** a family whose children have all left sees their bills with a plain sentence, never "No children are linked". A left child still to pay is pointed to beside the current child.
+- **Lesson report:** the Report region opens with its readiness: "N things to fix · Show me the first", "Ready to approve", "Approved … / Changed since". On a phone, Rebuild is no longer the first control. The privacy sentences show only where they apply.
+- **Teacher:** the classroom-tools tab is 44 px with no 1.5 s polling. The home links sit on one line where they fit.
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `tsc --noEmit -p tsconfig.app.json` | `194632c6` | exit 0 (a type error after the C5-LI merge was fixed in `c6-lead`) |
+| `node scripts/pgtest/run.mjs` (full) | the C5 merge, before the review fixes | 34,355 assertions across 156 suites. 2 failed: `tuition bill check` (the date, above) and `app typecheck` (the C5-LI type error, since fixed) |
+| `ONLY=` the 14 suites the review fixes touch | `08257796` | 1,363 assertions, 0 failed: app typecheck, student homework 53, journey 29, lesson workspace 610, family learning navigation, navigation reachability 113, teacher pages c1 84, register draft 96, family payment guard 340, retry key 72, teacher payroll totals 20, schedule grid c5adm, breadcrumbs 27, nav sections 26; `finance-reception-navigation` 2/2 |
+| `ONLY=` the suites shared with the materials push | `194632c6` | 257 assertions, 0 failed, with `materials entry` 18 |
+| `node scripts/run-bun-tests.mjs` | C5 | 286 pass, 1 fail: `familyDashboardBatch` calls a plain `git show`, which the FAT32 E: drive refuses; environment only (287/287 on C:) |
+| `vite build` | `08257796` tree | built in 8 min 57 s |
+| `design-tokens-check` | `08257796` | PASS |
+| Lead code review (`code-review` medium) of the C5 diff | `cbca4e58` | 1 important finding (sign-out forgot unresolved payments), fixed in `f4bad720`; 1 nit (the 3-day drop), kept as the R8 brief asked |
+
+- **Screenshots, R9 set:** 85 under `E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r9\<area>\`. The finance rows were retaken with their `screen=` parameter. Four pages that scroll themselves on arrival came out blank in headless Chrome: `c5fam-tuition-left-1280`, `c5li-report-refused-approve-1280`, `c5li-record-jump-1280`, `home-today-1024`.
+- **Not deployed, on purpose:** `smart-family-payment`'s refusal of a payment when any child's balance cannot be read (R8-FINANCE Minor 8). The code is on main and tested in `family-payment-retry-key` section 10. It waits for the owner's or the money-gate session's yes. Until then the live v10 drops an unread child, and the screens refuse that state first.
+- **Still unverified:** authenticated journeys on the deploy (no test login), authenticated performance and INP, a screen-reader and keyboard pass by a person, a native Vietnamese reader, motion watched at normal speed, and 200 % zoom on every portal.
+- **Rollback:** Cloudflare Pages "Rollback" to https://abdbffd0.happy-class-mate.pages.dev (`b1a6ee8e`), or `git revert -m 1` of the six `aurelia/c5-*` merges and `aurelia/c6-lead`. No migration and no deployed function changed.
 
 ## Aurelia review ready: checkpoint 7, round C4 from the R7 reviews (1 Dec 2026)
 
@@ -86,7 +148,7 @@ Aurelia review ready: checkpoint 7 (`b1a6ee8e`, round C4, 1 Dec 2026); the last 
 
 - **Rollback:** Cloudflare Pages "Rollback" to https://607bee0c.happy-class-mate.pages.dev (`60ace62e`), or `git revert -m 1` of the six `aurelia/c4-*` merges. The function v10 stays: it accepts requests without a key.
 
-## Aurelia final review ready: the integrated candidate (30 Nov 2026)
+## (Superseded by `194632c6` above) Aurelia final review ready: the integrated candidate of 30 Nov 2026
 
 - **Base SHA** `0cce513d` (live before this continuation; the brief's baseline `c13b75c8` is its ancestor). **Implementation SHA (integrated candidate)** `60ace62e`, deployed at **https://607bee0c.happy-class-mate.pages.dev** (Cloudflare Production, source `60ace62`; deployed content: `UnderlineTabs-BJBr_zXS.js` contains `countSuffix`, `Admin-7j7QWI5M.js` contains `countSuffix:"unread"`). GitHub check-runs at `60ace62e`: `Cloudflare Pages` success, `deploy` success, `report-build-status` success.
 - **How it got there:** the three rounds were first integrated as `e332df72` (https://5fe246f0.happy-class-mate.pages.dev; `TeacherLessonReportReview-CQzgeHQp.js` contains "Approve and share", `AttendanceDrawer-DHiceDDU.js` contains `hec-register-draft:v2`). Its full regression run had one failed suite, `finance and reception navigation`: C3-ADM (`96bd41a9`) had put "· N unread" inside the Reception Feedback tab's label, so the suite could no longer find a tab named "Feedback". `e8139a2c` keeps the label plain and puts "N unread" in the tab's count (a new optional `countSuffix` on `UnderlineTabs`; the words on screen are unchanged). After it, only merges of other sessions' work from `origin/main` (`44a571bb`: class-highlight clips made 1080p in the browser, reception TV music bundled in the TV app; `60ace62e`: recorder re-arms a lesson armed but never started after a reload), plus docs: `8229d79b` (escapes two quoted JSX lines that broke GitHub Pages' Jekyll since checkpoint 5: Pages `build` failure at `a9920a2f`..`e332df72`, success from `8229d79b`; the app never depended on it), `797b7c54` (scorecard R6), then this entry.
