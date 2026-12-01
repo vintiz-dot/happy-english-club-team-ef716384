@@ -39,6 +39,17 @@
  *       the row was written with. A sheet that closes after the moment says it as the page shows again. The row and
  *       its rule (first hand-in before 23:59 of the due date) are unchanged.
  *   S3  every toast here gives the Vietnamese only to the bands that read it (as the check-in and the catalogue do).
+ *
+ * C5 STU (R8-STUDENT, 1 Dec 2026), presentation and flow only; the upload, the upsert, the bonus row and every read
+ * keep their arguments:
+ *   V1  a video homework gets the sheet's foot too (`sendSlot`, and `asideSlot` for "Choose a video"), so its one
+ *       primary is in view at the thumb, and its form reports "form" like the written one.
+ *   V2  a failed send has ONE way to send again: the primary reads "Try again"; the panel above it only says what
+ *       happened (it had its own Try again, which did the same thing).
+ *   V4  a failure is said by its panel (or the too-big line) alone: no toast lands on the sheet's foot beside it.
+ *   V5  the panels, the read-back failure, the photo-again and too-big lines and every Try again follow the band's
+ *       rule (Bi), like the toasts.
+ *   V7  a file that is not a photo is called a file ("Your file did not upload."), chosen from the file itself.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -64,6 +75,7 @@ import { cn } from "@/lib/utils";
 import { isShrinkablePhoto, shrinkPhoto } from "@/lib/shrinkPhoto";
 import { hasAnswerText, useHomeworkDraft, useInitialDraft } from "@/lib/homeworkDraft";
 import { handedWhen } from "@/components/student/homework/handedWhen";
+import { FailPanel } from "@/components/student/homework/FailPanel";
 import VideoHomeworkSubmission, { useVideoHomework, type VideoHandInPhase } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
@@ -82,6 +94,8 @@ interface HomeworkSubmissionProps {
   homework?: any;
   /** where the one primary button goes (the dialog's pinned foot); not given = drawn in the form, as before */
   sendSlot?: HTMLElement | null;
+  /** where a secondary goes beside that primary (a video's "Choose a video"); not given = in the form */
+  asideSlot?: HTMLElement | null;
   /** told whenever the state changes (form, waiting, result, graded; "other" for a quiz, and for a video's recorder) */
   onPhaseChange?: (phase: SubmissionPhase) => void;
   /** the live homework list's last read failed, and its retry (the saved result is read back from that list) */
@@ -114,14 +128,22 @@ function stagedError(stage: SendStage, cause?: unknown): StagedError {
 const stageOf = (error: unknown): SendStage =>
   error && typeof error === "object" && "stage" in error ? ((error as StagedError).stage ?? "other") : "other";
 
-const FAIL_WORDS: Record<SendStage, { title: StudentCopyKey; body: StudentCopyKey | null }> = {
-  upload: { title: "hwd.failUploadTitle", body: "hwd.failUploadBody" },
-  save: { title: "hwd.failSaveTitle", body: "hwd.failSaveBody" },
-  tooBig: { title: "hwd.tooBig", body: null },
-  other: { title: "hwd.failTitle", body: "hwd.failBody" },
-};
-
 const IMAGE_FILE = /\.(jpe?g|png|webp|gif)$/i;
+
+/** A photo is called a photo; anything else the child chose (a PDF, a document) a file (C5 STU, R8 V7). */
+const isPhoto = (name: string | null | undefined, type?: string) => (type ?? "").startsWith("image/") || IMAGE_FILE.test(name ?? "");
+
+/** What a failed step says, in the school's words; "photo" or "file" by what was chosen (R8 V7). */
+function failWords(stage: SendStage, photo: boolean): { title: StudentCopyKey; body: StudentCopyKey | null } {
+  if (stage === "upload") {
+    return photo
+      ? { title: "hwd.failUploadTitle", body: "hwd.failUploadBody" }
+      : { title: "hwd.failUploadFileTitle", body: "hwd.failUploadFileBody" };
+  }
+  if (stage === "save") return { title: "hwd.failSaveTitle", body: photo ? "hwd.failSaveBody" : "hwd.failSaveFileBody" };
+  if (stage === "tooBig") return { title: "hwd.tooBig", body: null };
+  return { title: "hwd.failTitle", body: "hwd.failBody" };
+}
 
 /** The early-bonus row this hand-in wrote, for the saved result's line (C4 STU, R7 S2). */
 interface BonusWritten {
@@ -145,12 +167,9 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
     if (kind === "loading") onPhaseChange?.("loading");
     else if (kind === "quiz") onPhaseChange?.("other");
   }, [kind, onPhaseChange]);
-  // C4 STU (R7 S1): the video's states map onto the sheet's: its recorder holds its own buttons ("other": the foot
-  // keeps only the way back); waiting, the saved result and the teacher's report are the written flow's own phases.
-  const onVideoPhase = useCallback(
-    (p: VideoHandInPhase) => onPhaseChange?.(p === "form" ? "other" : p),
-    [onPhaseChange],
-  );
+  // C4 STU (R7 S1): the video's states map onto the sheet's: waiting, the saved result and the teacher's report are the
+  // written flow's own phases. C5 STU (R8 V1): its form is "form" too, now that its one primary is at the sheet's foot.
+  const onVideoPhase = useCallback((p: VideoHandInPhase) => onPhaseChange?.(p), [onPhaseChange]);
   // a skeleton the size of the answer box (not nothing), so the dialog does not jump when the lookups end
   if (kind === "loading") return <SkeletonText lines={4} label={en("hwd.preparing")} />;
   if (kind === "quiz" && quiz) {
@@ -165,6 +184,9 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
         // the homework closes after the moment, as the written flow does. No `kid`: the recorder follows the band.
         onSuccess={props.stayOnResult ? undefined : props.onSuccess}
         onPhaseChange={onVideoPhase}
+        // C5 STU (R8 V1): the sheet's foot holds the recorder's one primary, and "Choose a video" beside it
+        sendSlot={props.sendSlot}
+        asideSlot={props.asideSlot}
       />
     );
   }
@@ -450,19 +472,17 @@ function WrittenHomeworkSubmission({
     },
     onError: (error: unknown) => {
       // STU-PAGES-R3 (m17): the child is never shown the server's own words (in English, "Permission denied ...").
-      // The in-form alert below says which step failed and offers Try again; the toast says the same short line.
-      // The server's text stays in the console for whoever looks into it.
+      // The in-form alert below says which step failed, and the primary then reads "Try again" (C5 STU, R8 V2). No
+      // toast beside it (R8 V4: it landed on the sheet's foot and a screen reader heard it twice). The server's text
+      // stays in the console for whoever looks into it.
       console.error("Homework submission error:", error);
-      const stage = stageOf(error);
-      if (stage === "tooBig") {
+      if (stageOf(error) === "tooBig") {
         // the file must change: it is taken off, the form says why (the text stays)
         setFile(null);
         setPhotoAgain(null);
         uploaded.current = null;
         setTooBig(true);
       }
-      const words = FAIL_WORDS[stage];
-      toast.error(en(words.title), sayLine(words.title));
     },
   });
 
@@ -490,8 +510,8 @@ function WrittenHomeworkSubmission({
     // A phone photo is shrunk before it is uploaded and checked again then, so only a file that cannot be shrunk is
     // refused here for its size.
     if (selectedFile.size > MAX_BYTES && !isShrinkablePhoto(selectedFile.type, selectedFile.size)) {
+      // said by the line under the photo box alone (R8 V4)
       setTooBig(true);
-      toast.error(en("hwd.tooBig"), sayLine("hwd.tooBig"));
       return;
     }
     setTooBig(false);
@@ -505,6 +525,8 @@ function WrittenHomeworkSubmission({
     setFile(null);
     setPhotoAgain(null);
     uploaded.current = null;
+    // the failure was about the file that is gone: its panel goes with it
+    if (uploadMutation.isError) uploadMutation.reset();
   };
 
   const downloadFile = async () => {
@@ -531,10 +553,15 @@ function WrittenHomeworkSubmission({
   };
 
   const pinned = sendSlot !== undefined;
+  /** a send failed (not for the file's size): the one primary is how to send again (R8 V2) */
+  const retrying = !!failedStage && failedStage !== "tooBig";
   const sendLabel = sending ? (
-    en("hwd.sending")
+    <Bi k="hwd.sending" viClassName="text-hec-on-action/80" />
   ) : (
-    <Bi k={isSent ? "hwd.sendAgain" : "hwd.send"} viClassName="text-hec-on-action/80" />
+    <>
+      {retrying && <RotateCw className="h-5 w-5 shrink-0" aria-hidden />}
+      <Bi k={retrying ? "hwd.retry" : isSent ? "hwd.sendAgain" : "hwd.send"} viClassName="text-hec-on-action/80" />
+    </>
   );
   const sendButton =
     pinned && !canSend && !sending ? (
@@ -693,18 +720,16 @@ function WrittenHomeworkSubmission({
             <div role="alert" className="space-y-3">
               <div className="space-y-1">
                 <p className="text-hec-body font-semibold text-hec-ink">
-                  {en("hwd.readbackFailTitle")}
-                  <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{vi("hwd.readbackFailTitle")}</span>
+                  <Bi k="hwd.readbackFailTitle" />
                 </p>
                 <p className="text-hec-small text-hec-ink-soft">
-                  {en("hwd.readbackFailBody")}
-                  <span lang="vi" className="block">{vi("hwd.readbackFailBody")}</span>
+                  <Bi k="hwd.readbackFailBody" />
                 </p>
               </div>
               {onRetryList && (
                 <button type="button" onClick={onRetryList} disabled={listRetrying} className={cn(SECONDARY, pressClass, FOCUS)}>
                   <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-                  {listRetrying ? en("next.retrying") : en("hwd.retry")}
+                  <Bi k={listRetrying ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" />
                 </button>
               )}
             </div>
@@ -748,7 +773,8 @@ function WrittenHomeworkSubmission({
   }
 
   // phase === "form"
-  const fail = failedStage && failedStage !== "tooBig" ? FAIL_WORDS[failedStage] : null;
+  const fail = failedStage && failedStage !== "tooBig" ? failWords(failedStage, isPhoto(file?.name, file?.type)) : null;
+  const againKey: StudentCopyKey = isPhoto(photoAgain) ? "hwd.photoAgain" : "hwd.fileAgain";
   return (
     <>
       {momentLayer}
@@ -802,10 +828,7 @@ function WrittenHomeworkSubmission({
           {photoAgain && !file && (
             <p role="status" className="flex items-start gap-2 rounded-hec-md border border-hec-line-strong bg-hec-sunken px-4 py-3 text-hec-small text-hec-ink">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <span className="min-w-0 whitespace-normal break-words">
-                {en("hwd.photoAgain", { name: photoAgain })}
-                <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{vi("hwd.photoAgain", { name: photoAgain })}</span>
-              </span>
+              <Bi k={againKey} vars={{ name: photoAgain }} className="min-w-0 whitespace-normal break-words" viClassName="text-hec-caption" />
             </p>
           )}
           {file ? (
@@ -813,7 +836,10 @@ function WrittenHomeworkSubmission({
               <FileText className="h-6 w-6 shrink-0 text-hec-leaf" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block whitespace-normal break-words text-hec-body font-medium text-hec-ink">{file.name}</span>
-                <span className="block text-hec-caption text-hec-ink-soft">{(file.size / 1024).toFixed(0)} KB · {en("hwd.ready")}</span>
+                <span className="block text-hec-caption text-hec-ink-soft">
+                  {(file.size / 1024).toFixed(0)} KB · {en("hwd.ready")}
+                  {beneath && <span lang="vi" className="block">{vi("hwd.ready")}</span>}
+                </span>
               </span>
               <button
                 type="button"
@@ -821,7 +847,7 @@ function WrittenHomeworkSubmission({
                 disabled={sending}
                 className={cn("min-h-hec-target shrink-0 rounded-hec-md px-3 text-hec-small font-medium text-hec-ink hover:bg-hec-sunken disabled:opacity-50", FOCUS)}
               >
-                {en("hwd.remove")}
+                <Bi k="hwd.remove" viClassName="text-hec-caption" />
               </button>
             </div>
           ) : (
@@ -840,48 +866,23 @@ function WrittenHomeworkSubmission({
           {tooBig && (
             <p role="alert" className="flex items-start gap-2 text-hec-small text-hec-ink">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
-              <span className="min-w-0">
-                {en("hwd.tooBig")}
-                <span lang="vi" className="block text-hec-caption text-hec-ink-soft">{vi("hwd.tooBig")}</span>
-              </span>
+              <Bi k="hwd.tooBig" className="min-w-0" viClassName="text-hec-caption" />
             </p>
           )}
           {existingSubmission?.file_name && !file && (
             <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS)}>
               <FileText className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="min-w-0 whitespace-normal break-words text-left">{en("hwd.sentBefore")}: {existingSubmission.file_name}</span>
+              <span className="min-w-0 whitespace-normal break-words text-left">
+                {en("hwd.sentBefore")}: {existingSubmission.file_name}
+                {beneath && <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{vi("hwd.sentBefore")}</span>}
+              </span>
             </button>
           )}
         </div>
 
-        {/* A send that failed says which step failed and offers the same send again; the answer and the photo stay. */}
-        {fail && (
-          <div ref={alertRef} role="alert" className="flex scroll-mb-24 flex-col gap-3 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-start gap-2">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-hec-danger" aria-hidden />
-              <div className="min-w-0 space-y-1">
-                <p className="text-hec-body font-semibold text-hec-ink">
-                  {en(fail.title)}
-                  <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{vi(fail.title)}</span>
-                </p>
-                {fail.body && (
-                  <p className="text-hec-small text-hec-ink-soft">
-                    {en(fail.body)}
-                    <span lang="vi" className="block">{vi(fail.body)}</span>
-                  </p>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={send}
-              className={cn(SECONDARY, pressClass, FOCUS, "shrink-0 justify-center")}
-            >
-              <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-              {en("hwd.retry")}
-            </button>
-          </div>
-        )}
+        {/* A send that failed says which step failed; the answer and the photo stay, and the one primary below (or at the
+            sheet's foot) now reads "Try again" (R8 V2). The panel is the only thing that says it (V4). */}
+        {fail && <FailPanel ref={alertRef} title={fail.title} body={fail.body} className="scroll-mb-24" />}
 
         {!canSend && (
           <p id={`${answerId}-hint`} className="text-center text-hec-small text-hec-ink-soft">
