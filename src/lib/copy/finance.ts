@@ -144,7 +144,11 @@ export const CLOSING_NOT_KNOWN = {
   /** In the Close dialog when the Summary has not read the month in this visit (C4, R7 Minor 2). */
   summaryFirstTitle: (month: string) => `Read the Summary for ${month} first`,
   summaryFirst: (month: string) =>
-    `Closing waits until the Summary has read ${month} in this visit: only that read tells whether a billed child could not be priced and would be left out of the closing copy. Open the Summary; Close is offered here as soon as it has read the month.`,
+    `Closing needs the Summary's latest read of ${month}: only that read tells whether a billed child could not be priced and would be left out of the closing copy. Open the Summary; Close is offered here as soon as it has read the month.`,
+  /** The Summary's read of the month failed (no figures kept from an earlier read). */
+  summaryFailedTitle: (month: string) => `The Summary could not read ${month}`,
+  summaryFailed: (month: string) =>
+    `Closing needs the Summary's read of ${month}, and its last read failed, so whether every billed child was priced is not known. Open the Summary and read it again; Close is offered here as soon as it has read the month.`,
   /** In the Close dialog, when the Summary's last read found this. */
   close: (n: number, month: string) =>
     `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} the tuition function could not price, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,

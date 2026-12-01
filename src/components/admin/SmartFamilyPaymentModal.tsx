@@ -174,14 +174,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     return data;
   };
 
-  const familyName = (id: string) => families.find((f) => f.id === id)?.name ?? "A family";
-
   // Payments sent before this page was left (C4, R7 Major 3): asked about with their own
   // keys each time the dialog opens; Send again uses the same key.
   const pending = usePendingFamilyPayments({
     open,
     send: sendSmartFamilyPayment,
-    nameOf: familyName,
+    nameOf: (id) => families.find((f) => f.id === id)?.name ?? null,
     onSettled: (entry) => releaseHold(entry.familyId, entry.month),
     queryClient,
   });
@@ -261,6 +259,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const loadSiblingBalances = async () => {
     const run = ++balanceRun.current;
     const month = formData.month;
+    // The previous family's or month's balances go at once: nothing (Settle All, the preview,
+    // Record) may be worked out from them while the new ones are read (C4 review).
+    setSiblings([]);
     setLoadingBalances(true);
     setChildrenFailed(false);
     try {
@@ -561,7 +562,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Payments sent before this page was left, asked about first (C4, R7 Major 3). */}
-          <PendingFamilyPaymentsPanel pending={pending} nameOf={familyName} onCheckRecorded={checkRecorded} />
+          <PendingFamilyPaymentsPanel pending={pending} onCheckRecorded={checkRecorded} />
 
           {/* Family */}
           <div className="space-y-3">
@@ -933,7 +934,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           )}
 
           <DialogFooter className="sm:flex-wrap">
-            <Button type="button" variant="outline" onClick={handleClose} disabled={loading || retrying} className="min-h-hec-target">
+            <Button type="button" variant="outline" onClick={handleClose} disabled={loading || retrying || pending.sending} className="min-h-hec-target">
               Close without recording
             </Button>
             {/* A35: the held press is still in memory with its key, so the safe way on is to

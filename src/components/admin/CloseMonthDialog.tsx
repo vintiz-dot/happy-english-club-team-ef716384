@@ -39,24 +39,31 @@ function chunk<T>(arr: T[], size: number): T[][] {
  * What the Summary's last read of this month says about closing (useFinanceOverview
  * `closingNotKnown`, C3, QA-ENGINEERING-3), read from the cache the Summary fills, never
  * fetched here. A state only.
- * - `read`: the Summary has read this month in this visit. Until it has, whether a billed
+ * - `read`: the page holds the Summary's read of this month. Until it does, whether a billed
  *   child is unpriced and missing from the closing copy cannot be told, so Close waits for
  *   it (C4, R7 Minor 2: Close opened from Recorded before the Summary was read was offered).
+ * - `failed`: no read is held because the Summary's last read failed (said apart, C4 review).
  * - `notKnown`: how many billed children it found unpriced AND missing from a closing copy
  *   that exists: whether the month is closed is then not known, and Close is not offered.
  * FinanceTab reads the same, so its header says Close, not Re-close, while it is not known.
  */
-export function useClosingKnown(month: string): { read: boolean; notKnown: number } {
+export function useClosingKnown(month: string): { read: boolean; failed: boolean; notKnown: number } {
   const queryClient = useQueryClient();
   const readCache = useCallback(() => {
-    const d = queryClient.getQueryData<{ closingNotKnown?: boolean; unpricedOutsideSnapshot?: string[] }>(["finance-overview", month]);
-    return { read: d !== undefined && d !== null, notKnown: d?.closingNotKnown ? Math.max(1, d.unpricedOutsideSnapshot?.length ?? 0) : 0 };
+    const key = ["finance-overview", month];
+    const d = queryClient.getQueryData<{ closingNotKnown?: boolean; unpricedOutsideSnapshot?: string[] }>(key);
+    const read = d !== undefined && d !== null;
+    return {
+      read,
+      failed: !read && queryClient.getQueryState(key)?.status === "error",
+      notKnown: d?.closingNotKnown ? Math.max(1, d.unpricedOutsideSnapshot?.length ?? 0) : 0,
+    };
   }, [queryClient, month]);
   const [state, setState] = useState(readCache);
   useEffect(() => {
     const update = () => {
       const next = readCache();
-      setState((prev) => (prev.read === next.read && prev.notKnown === next.notKnown ? prev : next));
+      setState((prev) => (prev.read === next.read && prev.failed === next.failed && prev.notKnown === next.notKnown ? prev : next));
     };
     update();
     return queryClient.getQueryCache().subscribe(update);
@@ -254,7 +261,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   // The Summary found a billed child unpriced and missing from the month's closing copy:
   // whether the month is closed is not known, and a close now would leave the child out
   // again (C3, QA-ENGINEERING-3). Close is not offered; the reason is said above it.
-  const { read: summaryRead, notKnown: notKnownCount } = useClosingKnown(month);
+  const { read: summaryRead, failed: summaryFailed, notKnown: notKnownCount } = useClosingKnown(month);
   const closeDisabled =
     closeMutation.isPending ||
     counting ||
@@ -390,9 +397,13 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
             <div role="status" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
               <p className="flex items-start gap-2 font-medium text-hec-warn">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0">{CLOSING_NOT_KNOWN.summaryFirstTitle(formatMonthLabel(month))}</span>
+                <span className="min-w-0">
+                  {summaryFailed ? CLOSING_NOT_KNOWN.summaryFailedTitle(formatMonthLabel(month)) : CLOSING_NOT_KNOWN.summaryFirstTitle(formatMonthLabel(month))}
+                </span>
               </p>
-              <p className="mt-1 text-hec-ink-soft">{CLOSING_NOT_KNOWN.summaryFirst(formatMonthLabel(month))}</p>
+              <p className="mt-1 text-hec-ink-soft">
+                {summaryFailed ? CLOSING_NOT_KNOWN.summaryFailed(formatMonthLabel(month)) : CLOSING_NOT_KNOWN.summaryFirst(formatMonthLabel(month))}
+              </p>
               <TextLink
                 to={`/admin?tab=finance&sub=summary&month=${encodeURIComponent(month)}`}
                 onClick={onClose}

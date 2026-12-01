@@ -234,14 +234,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
   const queryClient = useQueryClient();
 
-  const familyName = (id: string) => families.find((f) => f.id === id)?.name ?? "A family";
-
   // Payments sent before this page was left (C4, R7 Major 3): asked about with their own
   // keys each time the dialog opens; Send again uses the same key.
   const pending = usePendingFamilyPayments({
     open,
     send: sendSmartFamilyPayment,
-    nameOf: familyName,
+    nameOf: (id) => families.find((f) => f.id === id)?.name ?? null,
     onSettled: (entry) => releaseHolds([entry.familyId], entry.month),
     queryClient,
   });
@@ -619,7 +617,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       for (const r of pendingResults) {
         const sent = unclearSent.get(r.familyId)!;
         try {
-          const data = await sendSmartFamilyPayment(sent);
+          // Paced on the payment limit like the first run (C4 review): a 429 is refused before
+          // anything is read, so the same body, key included, goes again after the wait.
+          const data = await sendWithPace(() => sendSmartFamilyPayment(sent), r.familyName);
           if (afterResend({ data }, sent.idempotencyKey) === "recorded") {
             updates.set(r.familyId, { success: true, outcome: "recorded", allocationsCount: data?.allocations?.length || 0, error: undefined, repeat: data?.repeat === true });
             settled.push(r.familyId);
@@ -732,7 +732,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           {/* Payments sent before this page was left, asked about first (C4, R7 Major 3). */}
           {(step === "select" || step === "configure") && pending.items.length > 0 && (
             <div className="py-2">
-              <PendingFamilyPaymentsPanel pending={pending} nameOf={familyName} onCheckRecorded={checkRecorded} />
+              <PendingFamilyPaymentsPanel pending={pending} onCheckRecorded={checkRecorded} />
             </div>
           )}
 
@@ -1119,6 +1119,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     {retrying ? FAMILY_PAYMENT_RETRY.busy : FAMILY_PAYMENT_RETRY.batchButton(retryableCount)}
                   </Button>
                   <p className="text-hec-caption text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.retryHow(resultsMonthLabel)}</p>
+                  {/* A Retry paced on the payment limit says so while it waits (C4). */}
+                  {retrying && payWait && payWaitSeconds > 0 && (
+                    <p role="status" className="text-hec-small font-medium text-hec-warn">
+                      {FAMILY_BALANCES.paymentWaiting(payWaitSeconds, payWait.family)}
+                    </p>
+                  )}
                 </div>
               )}
               {retryNote && (

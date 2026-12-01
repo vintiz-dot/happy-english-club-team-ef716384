@@ -23,6 +23,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/aurelia";
 import { showSeal } from "@/components/fx/showSeal";
+import { supabase } from "@/integrations/supabase/client";
+import { retryAfterSeconds } from "@/lib/familyBalanceRead";
 import { formatVND } from "@/lib/money";
 import { dayjs } from "@/lib/date";
 import {
@@ -94,13 +96,19 @@ export interface PendingFamilyPayments {
   sending: boolean;
   sendAgain: (key: string) => Promise<void>;
   askAgain: (key: string) => Promise<void>;
+  /** The family's name for the panel ("A family" when it could not be read). */
+  nameOf: (familyId: string) => string;
 }
+
+/** How many times one lookup or Send again waits for the function's limit (10 a minute) before it is reported. */
+const PENDING_MAX_WAITS = 3;
 
 /**
  * The payments left in flight, asked about once each time `open` becomes true. `send` is the
- * dialog's call to smart-family-payment (throws with `.body` on an error answer); `nameOf`
- * gives the family's name for the words and Batch's default memo; `onSettled` lifts the
- * dialog's hold for that family and month.
+ * dialog's call to smart-family-payment (throws with `.status` and `.body` on an error answer);
+ * `nameOf` gives the family's name from the dialog's own list; `onSettled` lifts the dialog's
+ * hold for that family and month. The family names of the payments found are also read here,
+ * by id (the dialogs list only families with two or more active children).
  */
 export function usePendingFamilyPayments({
   open,
@@ -111,19 +119,30 @@ export function usePendingFamilyPayments({
 }: {
   open: boolean;
   send: (body: Record<string, unknown>) => Promise<any>;
-  nameOf: (familyId: string) => string;
+  nameOf: (familyId: string) => string | null;
   onSettled: (entry: InFlightPayment) => void;
   queryClient: QueryClient;
 }): PendingFamilyPayments {
   const [items, setItems] = useState<PendingItem[]>([]);
+  // The names of the families with a payment in flight, read by id when the dialog opens.
+  const [names, setNames] = useState<Map<string, string>>(new Map());
   // The latest callbacks, so the lookups started on open use the dialog's current ones.
   const latest = useRef({ send, nameOf, onSettled });
   latest.current = { send, nameOf, onSettled };
   const run = useRef(0);
+  // Keys with a lookup or a Send again on its way: a second press does nothing (C4 review).
+  const busyKeys = useRef(new Set<string>());
 
   const patch = useCallback((key: string, next: Partial<PendingItem>) => {
     setItems((prev) => prev.map((it) => (it.entry.key === key ? { ...it, ...next } : it)));
   }, []);
+
+  /** The family's name, or null when neither the dialog's list nor the read by id has it. */
+  const knownName = useCallback(
+    (familyId: string): string | null => names.get(familyId) ?? latest.current.nameOf(familyId),
+    [names],
+  );
+  const shownName = useCallback((familyId: string) => knownName(familyId) ?? "A family", [knownName]);
 
   const settle = useCallback((entry: InFlightPayment) => {
     forgetInFlight(sessionGuardStorage(), entry.key);
@@ -131,11 +150,31 @@ export function usePendingFamilyPayments({
     invalidateAfterFamilyPayment(queryClient);
   }, [queryClient]);
 
+  /**
+   * One call, waiting when the function says "too many" (429: answered before anything is
+   * read or written) and trying again, with the wait said on the item. Any other answer is
+   * the call's own; a 429 after every wait is thrown as it came.
+   */
+  const paced = useCallback(async <T,>(call: () => Promise<T>, key: string, token: number): Promise<T> => {
+    for (let waits = 0; ; waits++) {
+      try {
+        return await call();
+      } catch (e: any) {
+        if (e?.status !== 429 || waits >= PENDING_MAX_WAITS || token !== run.current) throw e;
+        const seconds = retryAfterSeconds(429, e?.body ?? null) ?? 30;
+        patch(key, { note: FAMILY_PAYMENT_PENDING.waiting(seconds) });
+        await new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+        if (token !== run.current) throw e;
+        patch(key, { note: null });
+      }
+    }
+  }, [patch]);
+
   /** One lookup with the key: writes nothing on any deploy. */
   const ask = useCallback(async (entry: InFlightPayment, token: number) => {
     let body: unknown = null;
     try {
-      body = await latest.current.send(retryKeyLookup(entry.key));
+      body = await paced(() => latest.current.send(retryKeyLookup(entry.key)), entry.key, token);
     } catch (e: any) {
       body = e?.body ?? null;
     }
@@ -143,19 +182,37 @@ export function usePendingFamilyPayments({
     const state = readPendingLookup(body, entry.key);
     patch(entry.key, { state, note: null });
     if (settled(state)) settle(entry);
-  }, [patch, settle]);
+  }, [patch, settle, paced]);
 
   // On open: read what is still in flight and ask about each, one after another (each
-  // lookup spends one of the function's 10 calls a minute).
+  // lookup spends one of the function's 10 calls a minute; a 429 waits, never "not confirmed").
   useEffect(() => {
     if (!open) return;
     const token = ++run.current;
     const found = readInFlight(sessionGuardStorage()).sort((a, b) => a.sentAt - b.sentAt);
     setItems(found.map((entry) => ({ entry, state: "asking", note: null, recordedOnce: false })));
+    if (found.length > 0) {
+      // Names by id, for the words and for Batch's default memo on a Send again (a read only).
+      const ids = [...new Set(found.map((e) => e.familyId))];
+      void (async () => {
+        try {
+          const { data, error } = await supabase.from("families").select("id, name").in("id", ids);
+          if (token !== run.current || error || !data) return;
+          setNames(new Map((data as { id: string; name: string | null }[]).filter((f) => !!f.name).map((f) => [f.id, f.name as string])));
+        } catch {
+          // names stay the dialog's own; a missing one reads "A family"
+        }
+      })();
+    }
     void (async () => {
       for (const entry of found) {
         if (token !== run.current) return;
-        await ask(entry, token);
+        busyKeys.current.add(entry.key);
+        try {
+          await ask(entry, token);
+        } finally {
+          busyKeys.current.delete(entry.key);
+        }
       }
     })();
     return () => {
@@ -166,28 +223,37 @@ export function usePendingFamilyPayments({
 
   const askAgain = useCallback(async (key: string) => {
     const item = items.find((it) => it.entry.key === key);
-    if (!item || item.state === "asking" || item.state === "sending") return;
-    patch(key, { state: "asking", note: null });
-    await ask(item.entry, run.current);
+    if (!item || item.state === "asking" || item.state === "sending" || busyKeys.current.has(key)) return;
+    busyKeys.current.add(key);
+    try {
+      patch(key, { state: "asking", note: null });
+      await ask(item.entry, run.current);
+    } finally {
+      busyKeys.current.delete(key);
+    }
   }, [items, patch, ask]);
 
   /** The same payment, with its own key: recorded at most once by a function that keys payments. */
   const sendAgain = useCallback(async (key: string) => {
     const item = items.find((it) => it.entry.key === key);
     if (!item || (item.state !== "not-recorded" && item.state !== "unknown")) return;
+    if (busyKeys.current.has(key)) return;
+    busyKeys.current.add(key);
     const before = item.state;
     const entry = item.entry;
     const label = dayjs(`${entry.month}-01`).format("MMMM YYYY");
-    const memo = entry.memo === "batch-default" ? batchDefaultMemo(latest.current.nameOf(entry.familyId)) : "";
+    // Batch's default memo is made again only from a name that is known; otherwise none.
+    const family = knownName(entry.familyId);
+    const memo = entry.memo === "batch-default" && family ? batchDefaultMemo(family) : "";
     const token = run.current;
     patch(key, { state: "sending", note: null });
     try {
-      const data = await latest.current.send(resendBody(entry, memo) as unknown as Record<string, unknown>);
+      const data = await paced(() => latest.current.send(resendBody(entry, memo) as unknown as Record<string, unknown>), key, token);
       if (token !== run.current) return;
       if (afterResend({ data }, entry.key) === "recorded") {
-        patch(key, { state: "recorded", recordedOnce: data?.repeat === true });
+        patch(key, { state: "recorded", recordedOnce: data?.repeat === true, note: null });
         settle(entry);
-        toast.success(`Family payment recorded for ${latest.current.nameOf(entry.familyId)}, ${label}`
+        toast.success(`Family payment recorded for ${family ?? "the family"}, ${label}`
           + (data?.repeat === true ? `. ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""));
         showSeal("Recorded");
         return;
@@ -201,15 +267,17 @@ export function usePendingFamilyPayments({
         return;
       }
       patch(key, { state: before, note: `${FAMILY_PAYMENT_RETRY.stillUnclear(label)} (${e?.message || "No answer from the server"})` });
+    } finally {
+      busyKeys.current.delete(key);
     }
-  }, [items, patch, settle]);
+  }, [items, patch, settle, paced, knownName]);
 
   const pendingFor = useCallback(
     (familyId: string, month: string) => items.some((it) => it.entry.familyId === familyId && it.entry.month === month && !settled(it.state)),
     [items],
   );
 
-  return { items, pendingFor, sending: items.some((it) => it.state === "sending"), sendAgain, askAgain };
+  return { items, pendingFor, sending: items.some((it) => it.state === "sending"), sendAgain, askAgain, nameOf: shownName };
 }
 
 /** The id of an item's text, for a Record button's aria-describedby. */
@@ -228,11 +296,9 @@ const sentTime = (sentAt: number): string | null => {
  */
 export function PendingFamilyPaymentsPanel({
   pending,
-  nameOf,
   onCheckRecorded,
 }: {
   pending: PendingFamilyPayments;
-  nameOf: (familyId: string) => string;
   /** The Recorded link: the dialog releases the month (holds and in-flight entries) and closes. */
   onCheckRecorded: (month: string) => void;
 }) {
@@ -250,7 +316,7 @@ export function PendingFamilyPaymentsPanel({
       <ul className="space-y-3">
         {pending.items.map((it) => {
           const { entry } = it;
-          const family = nameOf(entry.familyId);
+          const family = pending.nameOf(entry.familyId);
           const month = dayjs(`${entry.month}-01`).format("MMMM YYYY");
           const amount = formatVND(entry.amount);
           const busy = it.state === "asking" || it.state === "sending";

@@ -327,7 +327,8 @@ console.log("\n10b. The dialogs retry only with the key, and lift a hold only wh
     /lookup = await sendSmartFamilyPayment\(retryKeyLookup\(firstKey\)\)/.test(bRetry)
       && /if \(afterLookup\(lookup, firstKey\) === "not-confirmed"\) \{[\s\S]*?return;\s*\}/.test(bRetry)
       && bRetry.indexOf('"not-confirmed"') < bRetry.indexOf("sendSmartFamilyPayment(sent)"));
-  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*try \{\s*const data = await sendSmartFamilyPayment\(sent\);/.test(bRetry));
+  // C4 (changed on purpose): the resend is paced on the payment limit (sendWithPace sends the same body again after a 429).
+  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await sendWithPace\(\(\) => sendSmartFamilyPayment\(sent\), r\.familyName\);/.test(bRetry));
   ok("  a family's hold is lifted only after a recorded or deleted answer",
     (bRetry.match(/settled\.push\(r\.familyId\)/g) || []).length === 2
       && /afterResend\(\{ data \}, sent\.idempotencyKey\) === "recorded"\) \{[^}]*\}\);\s*settled\.push/.test(bRetry)
@@ -461,6 +462,14 @@ console.log("\n14. The dialogs and the shared panel do it in that order");
     (sendAgain.match(/settle\(entry\);/g) || []).length === 2
       && /afterResend\(\{ data \}, entry\.key\) === "recorded"\) \{[\s\S]{0,120}settle\(entry\);/.test(sendAgain)
       && /afterResend\(\{ errorBody: e\?\.body \}, entry\.key\) === "deleted"\) \{[\s\S]{0,120}settle\(entry\);/.test(sendAgain));
+  ok("  a 429 on a lookup or a Send again waits and asks again (never read as 'not confirmed')",
+    /if \(e\?\.status !== 429 \|\| waits >= PENDING_MAX_WAITS \|\| token !== run\.current\) throw e;/.test(pend)
+      && /paced\(\(\) => latest\.current\.send\(retryKeyLookup\(entry\.key\)\), entry\.key, token\)/.test(pend)
+      && /paced\(\(\) => latest\.current\.send\(resendBody\(entry, memo\)/.test(pend));
+  ok("  a second press on the same payment does nothing while one is on its way", /if \(busyKeys\.current\.has\(key\)\) return;/.test(sendAgain));
+  ok("  Batch's default memo is made again only from a name that is known", /entry\.memo === "batch-default" && family \? batchDefaultMemo\(family\) : ""/.test(sendAgain));
+  ok("Record a family payment drops the previous family's balances before reading the next", /const loadSiblingBalances = async \(\) => \{[\s\S]{0,400}setSiblings\(\[\]\);\s*setLoadingBalances\(true\);/.test(single));
+  ok("Record a family payment cannot be closed while a Send again is on its way", /onClick=\{handleClose\} disabled=\{loading \|\| retrying \|\| pending\.sending\}/.test(single));
   ok("  a lookup settles only recorded and deleted", /const settled = \(s: ItemState\) => s === "recorded" \|\| s === "deleted";/.test(pend) && /if \(settled\(state\)\) settle\(entry\);/.test(pend));
   ok("  after a payment, the admin home's balances are read again", /"admin-balances-to-check"/.test(pend) && /invalidateAfterFamilyPayment\(queryClient\)/.test(single) && /invalidateAfterFamilyPayment\(queryClient\)/.test(batch));
 }

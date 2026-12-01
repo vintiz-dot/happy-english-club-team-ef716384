@@ -587,6 +587,8 @@ export const FAMILY_PAYMENT_PENDING = {
   sendAgain: (amount: string) => `Send ${amount} again`,
   sending: "Sending again…",
   askAgain: "Ask again",
+  /** The function asked to wait (429, answered before anything is read): asked again after. */
+  waiting: (seconds: number) => `The server asked to wait ${seconds} s; it is asked again after that. Nothing was sent.`,
   memoDropped: "The memo typed for it was not kept, so it goes without one.",
   /** On a held row or Record button whose family and month has a payment in flight. */
   holdsRecord: (family: string, month: string) =>
@@ -611,6 +613,7 @@ export const FAMILY_PAYMENT_PENDING_VI = {
   sendAgain: (amount: string) => `Gửi lại ${amount}`,
   sending: "Đang gửi lại…",
   askAgain: "Hỏi lại",
+  waiting: (seconds: number) => `Máy chủ yêu cầu chờ ${seconds} giây; sau đó sẽ hỏi lại. Chưa gửi gì.`,
   memoDropped: "Ghi chú đã nhập cho khoản này không được lưu, nên khoản được gửi không kèm ghi chú.",
   holdsRecord: (family: string, month: string) =>
     `Chưa thể ghi cho ${family}, ${month}: một khoản gửi trước khi rời trang đang được liệt kê ở trên. Hãy xử lý khoản đó trước.`,
