@@ -751,9 +751,11 @@ def group_kind(rid: str, a: dict, g: dict | None, marks: dict | None = None) -> 
     """'voice' | 'enrol' | 'roll_call' | 'reading' of one answered group: the database's own kind when it sends one
     (20261201170000), else the pending file's, else what older files show (a roll call's parts, the Lark engine's
     enrolment keys)."""
-    k = a.get("kind") or (g or {}).get("kind")
-    if k in ("voice", "enrol", "roll_call", "reading"):
-        return k
+    # the most specific wins: a database that defaulted an older group to 'voice' does not hide a roll call the
+    # pending file or the engine's record knows about
+    for k in (a.get("kind"), (g or {}).get("kind")):
+        if k in ("enrol", "roll_call", "reading"):
+            return k
     if (g or {}).get("parts"):
         return "reading" if any(p.get("c") == "script" for p in g["parts"]) else "roll_call"
     m = (marks or {}).get(rid) or {}

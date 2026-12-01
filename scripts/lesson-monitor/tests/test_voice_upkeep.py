@@ -197,6 +197,9 @@ def test_group_kind_from_the_database_the_pending_file_or_older_files():
     assert nightly.group_kind("r", {"group_key": "G1"}, {"parts": [{"c": "script"}]}) == "reading"
     assert nightly.group_kind("r", {"group_key": "G2"}, {}, {"r": {"enrol": ["G2"]}}) == "enrol"
     assert nightly.group_kind("r", {"group_key": "G3"}, {}) == "voice"
+    # a database that defaulted an older roll-call group to 'voice' does not hide it
+    assert nightly.group_kind("r", {"kind": "voice", "group_key": "G1"}, {"parts": [{"c": "talk"}]}) == "roll_call"
+    assert nightly.group_kind("r", {"kind": "voice", "group_key": "G2"}, {}, {"r": {"enrol": ["G2"]}}) == "enrol"
 
 
 def test_a_roll_call_answer_teaches_but_never_scores(pilot_root):
