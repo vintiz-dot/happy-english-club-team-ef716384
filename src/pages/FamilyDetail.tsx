@@ -76,14 +76,6 @@ const STATE_LINK = cn(
   FOCUS,
 );
 
-/**
- * A phone row's own title link, stretched over the row as RowItem stretches its `to` link (the row is one target, its
- * focus ring drawn round the row), for a link that carries history state (C6). With ROW_HOVER on the row.
- */
-const ROW_LINK_STRETCH =
-  "rounded-hec-sm after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-hec-ring";
-const ROW_HOVER = "transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60";
-
 /** The one child of the family a link names (the balance's bill links, the children rows). */
 interface Member {
   id: string;
@@ -576,14 +568,11 @@ const FamilyDetail = () => {
                       <RowItem
                         key={student.id}
                         // C6 (R9-ADMIN carried): the phone row carries the way back to this family, as the table's
-                        // link does (RowItem's `to` takes no history state, so the title is the row's own link,
-                        // stretched over the row exactly as RowItem stretches it, with its hover).
-                        className={ROW_HOVER}
-                        title={
-                          <Link to={`/students/${student.id}`} state={familyReturn} className={ROW_LINK_STRETCH}>
-                            {student.full_name}
-                          </Link>
-                        }
+                        // link does. C8 (R11-ADMIN consistency): through RowItem's own `to` and `state`, now that it
+                        // takes history state, instead of a copy of its stretched link and hover.
+                        to={`/students/${student.id}`}
+                        state={familyReturn}
+                        title={student.full_name}
                         trailing={
                           // The word only where it is the exception; the menu beside the name, above the row's link.
                           <span className="relative z-10 flex items-center gap-2">
