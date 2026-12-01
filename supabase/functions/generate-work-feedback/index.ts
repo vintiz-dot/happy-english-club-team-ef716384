@@ -33,9 +33,10 @@ const corsHeaders = {
 
 const MODEL = "gpt-4o-mini";
 
-// One click per scanned page in the smart-upload review queue; the busiest
-// teacher so far uploaded 25 pages in ten minutes.
-const GATE: SpendGate = { name: "generate-work-feedback", roles: STAFF_ROLES, limit: 40, windowMs: 10 * 60_000 };
+// One draft per scanned page in the smart-upload review queue. Since 1 Dec 2026 the queue drafts
+// a note by itself as each card comes into view (one at a time), so this matches ocr-student-work's
+// 60 a page read: 46 pages were approved on 30 Nov, 25 of them within ten minutes.
+const GATE: SpendGate = { name: "generate-work-feedback", roles: STAFF_ROLES, limit: 60, windowMs: 10 * 60_000 };
 
 function toBase64(buf: Uint8Array): string {
   let binary = "";
@@ -197,7 +198,13 @@ Deno.serve(async (req) => {
         { onConflict: "work_id" },
       );
     if (draftErr) {
-      return respond({ success: false, error: "The draft could not be saved: this work may have been reviewed meanwhile." }, 409);
+      // Logged: on 1 Dec 2026 eight of these were answered as "reviewed meanwhile" with nothing in
+      // the function's log to say so (Approve was pressed while the draft was being written).
+      console.error("generate-work-feedback: draft not saved:", draftErr.message);
+      if (/has been reviewed|is being reviewed/i.test(draftErr.message ?? "")) {
+        return respond({ success: false, error: "This work was approved or rejected while the note was being written, so the draft was not saved." }, 409);
+      }
+      return respond({ success: false, error: `The draft could not be saved: ${draftErr.message}` }, 500);
     }
 
     return respond({

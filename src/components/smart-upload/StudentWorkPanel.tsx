@@ -1,11 +1,15 @@
+import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { Loader2, User, Users, Link2 } from "lucide-react";
-import { TeamPicker } from "./pickers";
+import { AssignStudentCombobox, TeamPicker } from "./pickers";
 import { Dropzone } from "./Dropzone";
+import { ChildTiles } from "./ChildTiles";
 import type { StudentOption } from "./types";
+
+type TilesProps = Omit<ComponentProps<typeof ChildTiles>, "mode">;
 
 interface StudentWorkPanelProps {
   workMode: "individual" | "team";
@@ -14,29 +18,30 @@ interface StudentWorkPanelProps {
   students: StudentOption[];
   teamIds: string[];
   setTeamIds: (ids: string[]) => void;
+  tiles: TilesProps;
   linkTitle: string;
   setLinkTitle: (v: string) => void;
   linkUrl: string;
   setLinkUrl: (v: string) => void;
+  linkChildId: string;
+  setLinkChildId: (id: string) => void;
   submitLinkMutation: { isPending: boolean; mutate: () => void };
   runTeamPhoto: (files: FileList) => void;
-  runPipeline: (files: FileList, workflow: "general" | "vocab") => void;
+  /** Photos of several children at once: the assistant reads the names. */
+  runUnsorted: (files: FileList) => void;
 }
 
 const MODE_BUTTON =
   "flex min-h-hec-target items-center gap-2 rounded-hec-sm px-4 text-hec-small font-medium transition-colors duration-hec-hover ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
-/** The Student Work tab: individual or team photos, or a link (presentational: the page owns the handlers). */
+/** The Student Work tab: a tile per child, team photos, a pile to sort, or a link (presentational: the page owns the handlers). */
 export function StudentWorkPanel({
-  workMode, setWorkMode, classId, students, teamIds, setTeamIds,
-  linkTitle, setLinkTitle, linkUrl, setLinkUrl, submitLinkMutation, runTeamPhoto, runPipeline,
+  workMode, setWorkMode, classId, students, teamIds, setTeamIds, tiles,
+  linkTitle, setLinkTitle, linkUrl, setLinkUrl, linkChildId, setLinkChildId, submitLinkMutation, runTeamPhoto, runUnsorted,
 }: StudentWorkPanelProps) {
   const isTeam = workMode === "team";
-  const disabledReason = !classId
-    ? "Choose a class in step 1 first"
-    : isTeam && teamIds.length < 2
-      ? "Pick at least two team members above"
-      : null;
+  const noClass = !classId ? "Choose a class in step 1 first" : null;
+  const teamReason = noClass ?? (teamIds.length < 2 ? "Pick at least two team members above" : null);
 
   return (
     <div className="space-y-6">
@@ -62,23 +67,43 @@ export function StudentWorkPanel({
         </div>
       </div>
 
-      {isTeam && (
-        <div className="space-y-2">
-          <p className="text-hec-small font-medium text-hec-ink">Team members (choose two or more)</p>
-          <TeamPicker students={students} value={teamIds} onChange={setTeamIds} disabled={!classId} />
-        </div>
+      {isTeam ? (
+        <>
+          <div className="space-y-2">
+            <p className="text-hec-small font-medium text-hec-ink">Team members (choose two or more)</p>
+            <TeamPicker students={students} value={teamIds} onChange={setTeamIds} disabled={!classId} />
+          </div>
+          <Dropzone
+            title="Add photos of the team's work"
+            description="Each photo is attributed to every team member you chose. It appears on each of their profiles only after you approve it."
+            disabledReason={teamReason}
+            onFiles={runTeamPhoto}
+          />
+        </>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <p className="text-hec-small font-medium text-hec-ink">Tap a child to photograph their work</p>
+            <p className="text-hec-small text-hec-ink-soft">
+              The photo is filed to that child at once. It waits in the review list below until you approve it.
+            </p>
+            <ChildTiles {...tiles} mode="work" />
+          </div>
+          <details className="rounded-hec-md border border-hec-line p-3">
+            <summary className="min-h-hec-target cursor-pointer py-2 text-hec-small font-medium text-hec-ink">
+              Photos of several children at once
+            </summary>
+            <div className="pt-3">
+              <Dropzone
+                title="Add a pile of photos"
+                description="The assistant looks for each child's name on the page and suggests whose it is. You check the name before anything is published."
+                disabledReason={noClass}
+                onFiles={runUnsorted}
+              />
+            </div>
+          </details>
+        </>
       )}
-
-      <Dropzone
-        title={isTeam ? "Add photos of the team's work" : "Add photos of a child's work"}
-        description={
-          isTeam
-            ? "Each photo is attributed to every team member you chose. It appears on each of their profiles only after you approve it."
-            : "The assistant looks for the child's name on the page and suggests who it belongs to. You check the name before anything is published."
-        }
-        disabledReason={disabledReason}
-        onFiles={(files) => { isTeam ? runTeamPhoto(files) : runPipeline(files, "general"); }}
-      />
 
       <p className="text-hec-small text-hec-ink-soft">
         What happens to a photo: it is made smaller on this device, uploaded, then {isTeam ? "placed in the review list below" : "read by the assistant and placed in the review list below"}. Nothing is published until you approve it.
@@ -93,11 +118,16 @@ export function StudentWorkPanel({
           </p>
           <p className="text-hec-small text-hec-ink-soft">
             A Google Doc or Slides, Canva, a shared photo: anything with a web address.
-            {!isTeam && " Choose the child in step 1 or in the review list."}
           </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
-          <div className="space-y-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,14rem)_minmax(0,12rem)_minmax(0,1fr)_auto] lg:items-end">
+          {!isTeam ? (
+            <div className="min-w-0 space-y-2">
+              <Label>Whose work (optional)</Label>
+              <AssignStudentCombobox students={students} value={linkChildId} onChange={setLinkChildId} />
+            </div>
+          ) : null}
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="smart-upload-link-title">Title (optional)</Label>
             <Input
               id="smart-upload-link-title"
@@ -105,7 +135,7 @@ export function StudentWorkPanel({
               onChange={(e) => setLinkTitle(e.target.value)}
             />
           </div>
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label htmlFor="smart-upload-link-url">Web address</Label>
             <Input
               id="smart-upload-link-url"

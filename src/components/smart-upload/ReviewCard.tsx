@@ -5,7 +5,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge, Surface, NAME } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
 import { safeHttpUrl } from "@/lib/safeUrl";
-import { Loader2, CheckCircle2, XCircle, Sparkles, ImageIcon, Link2, RotateCw } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, Sparkles, ImageIcon, Link2, RotateCw, AlertTriangle } from "lucide-react";
+import { approveBlock, cardChild } from "@/lib/smartUpload/rules";
 import { AssignStudentCombobox } from "./pickers";
 import type { StudentOption } from "./types";
 
@@ -15,8 +16,11 @@ export interface ReviewCardProps {
   retryMutation: { isPending: boolean; variables?: any; mutate: (work: any) => void };
   approveVocabMutation: { isPending: boolean; variables?: any; mutate: (work: any) => void };
   reviewMutation: { isPending: boolean; variables?: any; mutate: (v: { work: any; decision: "approved" | "rejected" }) => void };
-  feedbackMutation: { isPending: boolean; mutate: (work: any) => void };
-  feedbackForId: string | null;
+  /** Notes being written by the assistant, by work id ("auto" when it started by itself). */
+  drafting: Record<string, "auto" | "manual">;
+  /** Why a draft could not be written, by work id (a plain line on the card, never a toast). */
+  draftErrors: Record<string, string>;
+  onDraft: (work: any) => void;
   vocabDrop: Record<string, string[]>;
   setVocabDrop: Dispatch<SetStateAction<Record<string, string[]>>>;
   assignableStudents: StudentOption[];
@@ -35,16 +39,21 @@ function kindWord(w: any): string {
 
 /** One piece of work in the review list: what it is, what the assistant made of it, and the decision (presentational). */
 export function ReviewCard({
-  work: w, signedUrl, retryMutation, approveVocabMutation, reviewMutation, feedbackMutation, feedbackForId,
+  work: w, signedUrl, retryMutation, approveVocabMutation, reviewMutation, drafting, draftErrors, onDraft,
   vocabDrop, setVocabDrop, assignableStudents, reviewStudent, setReviewStudent, reviewNotes, setReviewNotes,
 }: ReviewCardProps) {
   const title = w.original_filename || "Untitled work";
   const deciding = reviewMutation.isPending && reviewMutation.variables?.work?.id === w.id;
   const keepWords = (w.vocab_pending ?? []).filter((e: any) => e.status === "new" && !(vocabDrop[w.id] ?? []).includes(e.word));
   const noteIsAiDraft = reviewNotes[w.id] === undefined && w.teacher_notes == null && !!w.ai_draft;
-  // The same rule reviewMutation applies before approving (R1 m14): a child chosen here, or the row's own.
-  // Team rows carry their first member as student_id (runTeamPhoto), so they pass.
-  const childChosen = !!(reviewStudent[w.id] || w.student_id);
+  // Whose work: a child chosen at upload or here is the answer; the page's name is only a check
+  // (src/lib/smartUpload/rules.ts). Team rows carry their first member as student_id (runTeamPhoto).
+  const child = cardChild(w, reviewStudent[w.id], assignableStudents);
+  const pick = (id: string) => setReviewStudent((p) => ({ ...p, [w.id]: id }));
+  const isDrafting = !!drafting[w.id];
+  const draftError = draftErrors[w.id];
+  // Off while the note is being written, so the teacher reads it before the child can (1 Dec 2026).
+  const blocked = approveBlock(child, isDrafting, !!(reviewStudent[w.id] || w.student_id));
 
   return (
     <Surface padding="md" className="min-w-0 space-y-4">
@@ -83,11 +92,6 @@ export function ReviewCard({
           </div>
           {w.status === "failed" && (
             <p className="break-words text-hec-small text-hec-danger">{w.error_message || "The page could not be read."}</p>
-          )}
-          {w.detected_student_name && (
-            <p className="text-hec-small text-hec-ink-soft tabular-nums">
-              The assistant thinks this is {w.detected_student_name} ({Math.round((w.match_confidence || 0) * 100)}% sure). Check it below before you approve.
-            </p>
           )}
         </div>
       </div>
@@ -179,31 +183,55 @@ export function ReviewCard({
 
       {w.status === "needs_review" && w.workflow !== "vocab" && (
         <div className="space-y-4">
-          {w.is_teamwork ? (
+          {child.kind === "team" ? (
             <div className="space-y-1">
               <p className="text-hec-small font-medium text-hec-ink">Team</p>
               <p className="break-words text-hec-small text-hec-ink-soft">
                 {(w.member_student_ids || []).map((id: string) => assignableStudents.find((x) => x.id === id)?.full_name || "...").join(", ")}
               </p>
-              {/* A team row with no child on it: Approve is off, and this says why (R2, m14 edge). */}
-              {!childChosen ? (
-                <p id={`smart-upload-child-needed-${w.id}`} className="text-hec-caption text-hec-ink-soft">
-                  This team work has no child on it, so Approve stays off: it would have no profile to go to.
-                </p>
-              ) : null}
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-hec-small font-medium text-hec-ink">Which child is this? (check it before approving)</p>
+              <p className="text-hec-small font-medium text-hec-ink">
+                {child.kind === "none" ? "Which child is this?" : "Filed to"}
+              </p>
               <AssignStudentCombobox
                 students={assignableStudents}
                 value={reviewStudent[w.id] || w.student_id || ""}
-                onChange={(id) => setReviewStudent((p) => ({ ...p, [w.id]: id }))}
+                onChange={pick}
               />
-              {!childChosen ? (
-                <p id={`smart-upload-child-needed-${w.id}`} className="text-hec-caption text-hec-ink-soft">
-                  Choose the child first. Approve stays off until you do, so the work cannot go to the wrong profile.
-                </p>
+              {child.kind === "filed" && child.pageAgrees ? (
+                <p className="text-hec-caption text-hec-ink-soft">The name on the page is the same child.</p>
+              ) : null}
+              {child.kind === "none" && child.suggestion ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-hec-small text-hec-ink-soft tabular-nums">
+                    The page may say {child.suggestion.name} ({child.suggestion.pct}% sure).
+                  </p>
+                  <Button type="button" size="sm" variant="outline" className="min-h-hec-target" onClick={() => pick(child.suggestion!.id)}>
+                    It is {child.suggestion.name}
+                  </Button>
+                </div>
+              ) : null}
+              {child.kind === "conflict" ? (
+                <div className="space-y-2 rounded-hec-md border border-hec-warn bg-hec-warn-tint p-3">
+                  <p className="flex items-start gap-2 text-hec-small text-hec-ink tabular-nums">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden={true} />
+                    <span>
+                      The page seems to say {child.pageName} ({child.pct}% sure), but this was filed to {child.name ?? "another child"}. Whose work is it?
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" className="min-h-hec-target" onClick={() => pick(child.id)}>
+                      Keep {child.name ?? "the child it was filed to"}
+                    </Button>
+                    {child.pageChild ? (
+                      <Button type="button" size="sm" variant="outline" className="min-h-hec-target" onClick={() => pick(child.pageChild!.id)}>
+                        It is {child.pageChild.full_name}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
             </div>
           )}
@@ -215,25 +243,29 @@ export function ReviewCard({
             </div>
             <Textarea
               id={`smart-upload-note-${w.id}`}
-              placeholder="Write a note, or ask the assistant for a draft below"
+              placeholder={isDrafting ? "The assistant is writing a note..." : "Write a note, or ask the assistant for a draft below"}
               className="min-h-[96px]"
+              aria-busy={isDrafting}
               value={reviewNotes[w.id] ?? w.teacher_notes ?? w.ai_draft ?? ""}
               onChange={(e) => setReviewNotes((p) => ({ ...p, [w.id]: e.target.value }))}
             />
             <p className="text-hec-caption text-hec-ink-soft">
               A draft from the assistant is only a draft: read it and change it freely. The child sees the note only after you approve.
             </p>
+            {draftError ? (
+              <p role="status" className="break-words text-hec-small text-hec-danger">{draftError}</p>
+            ) : null}
             {w.storage_path && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="min-h-hec-target gap-2"
-                disabled={feedbackMutation.isPending}
-                onClick={() => feedbackMutation.mutate(w)}
+                disabled={isDrafting || !(reviewStudent[w.id] || w.student_id)}
+                onClick={() => onDraft(w)}
               >
-                {feedbackForId === w.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden={true} /> : <Sparkles className="h-4 w-4" aria-hidden={true} />}
-                {feedbackForId === w.id ? "Drafting..." : "Draft a note with the assistant"}
+                {isDrafting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden={true} /> : <Sparkles className="h-4 w-4" aria-hidden={true} />}
+                {isDrafting ? "Writing the note..." : w.ai_draft || reviewNotes[w.id] ? "Draft a new note with the assistant" : "Draft a note with the assistant"}
               </Button>
             )}
           </div>
@@ -242,12 +274,15 @@ export function ReviewCard({
             <p className="text-hec-small text-hec-ink-soft">
               When you approve, the child sees this work and your note on their profile.
             </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            {blocked ? (
+              <p id={`smart-upload-approve-blocked-${w.id}`} className="text-hec-caption text-hec-ink-soft">{blocked}</p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
               <Button
-                className="min-h-hec-target flex-1 gap-2"
-                // Off until a child is chosen (R1 m14); the reason is said under the picker.
-                disabled={reviewMutation.isPending || !childChosen}
-                aria-describedby={!childChosen ? `smart-upload-child-needed-${w.id}` : undefined}
+                className="min-h-hec-target h-auto min-w-[14rem] flex-1 gap-2 whitespace-normal py-2 text-center"
+                // Off until a child is settled (R1 m14) and while the note is being written; the reason is said above.
+                disabled={reviewMutation.isPending || !!blocked}
+                aria-describedby={blocked ? `smart-upload-approve-blocked-${w.id}` : undefined}
                 onClick={() => reviewMutation.mutate({ work: w, decision: "approved" })}
               >
                 <CheckCircle2 className="h-4 w-4" aria-hidden={true} />

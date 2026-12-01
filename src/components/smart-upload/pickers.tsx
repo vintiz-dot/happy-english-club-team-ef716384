@@ -34,7 +34,8 @@ export function AssignStudentCombobox({
           className="h-auto w-full justify-between py-2 font-normal"
         >
           <span className={cn("min-w-0 flex-1 whitespace-normal break-words text-left", selected ? "text-hec-ink" : "text-hec-ink-faint")}>
-            {selected ? selected.full_name : "Assign student…"}
+            {/* A child is on the work but the names are still loading: never "Assign" (it reads as unfiled). */}
+            {selected ? selected.full_name : value ? (students.length ? "A child who is not in this list" : "Loading the child's name...") : "Assign student…"}
           </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 text-hec-ink-soft" />
         </Button>
