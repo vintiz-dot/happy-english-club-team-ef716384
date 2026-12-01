@@ -27,17 +27,22 @@ import {
 } from "@/lib/leaderboard/board";
 import { useSchoolTerms } from "@/hooks/useClassBoard";
 import { useAuth } from "@/hooks/useAuth";
+import { familyTuitionCopy } from "@/lib/copy/familyTuition";
 import { cn } from "@/lib/utils";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
 
+// C5 FAM (R8 Minor 6): the Vietnamese words are the copy file's (drafts a reader can find), not typed here.
 const KINDS: Array<{ kind: PeriodKind; label: string; vi: string }> = [
-  { kind: "week", label: "Week", vi: "Tuần" },
-  { kind: "month", label: "Month", vi: "Tháng" },
-  { kind: "term", label: "Term", vi: "Học kỳ" },
-  { kind: "all", label: "All time", vi: "Mọi lúc" },
+  { kind: "week", label: familyTuitionCopy["period.week"].en, vi: familyTuitionCopy["period.week"].vi },
+  { kind: "month", label: familyTuitionCopy["period.month"].en, vi: familyTuitionCopy["period.month"].vi },
+  { kind: "term", label: familyTuitionCopy["period.term"].en, vi: familyTuitionCopy["period.term"].vi },
+  { kind: "all", label: familyTuitionCopy["period.all"].en, vi: familyTuitionCopy["period.all"].vi },
 ];
+
+const bi = (k: "period.label" | "period.whichWeek" | "period.whichTerm" | "period.whichMonth", family: boolean) =>
+  family ? `${familyTuitionCopy[k].en} · ${familyTuitionCopy[k].vi}` : familyTuitionCopy[k].en;
 
 /** The default: this month. */
 export const THIS_MONTH: PeriodChoice = { kind: "month", anchor: null };
@@ -75,7 +80,7 @@ export function PeriodPicker({
     <div className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>
       <div
         role="radiogroup"
-        aria-label={family ? "Period · Khoảng thời gian" : "Period"}
+        aria-label={bi("period.label", family)}
         className="inline-flex min-w-0 rounded-hec-md border border-hec-line bg-hec-raised p-0.5"
       >
         {kinds.map((k) => {
@@ -105,10 +110,7 @@ export function PeriodPicker({
       {options.length > 0 && (
         <Select value={selected} onValueChange={(anchor) => onChange({ kind: value.kind, anchor })}>
           <SelectTrigger
-            aria-label={
-              (value.kind === "week" ? "Which week" : value.kind === "term" ? "Which term" : "Which month") +
-              (family ? (value.kind === "week" ? " · Tuần nào" : value.kind === "term" ? " · Học kỳ nào" : " · Tháng nào") : "")
-            }
+            aria-label={bi(value.kind === "week" ? "period.whichWeek" : value.kind === "term" ? "period.whichTerm" : "period.whichMonth", family)}
             className="min-h-hec-target w-auto min-w-[9.5rem] rounded-hec-md border-hec-line-strong bg-hec-raised text-hec-small text-hec-ink focus:ring-0 focus:ring-offset-0"
           >
             <SelectValue />
