@@ -44,7 +44,9 @@ ok("laptop requests the draft with from_monitor after saving", /"from_monitor": 
   // 27 Nov 2026: after saving, the class report is followed (classwork.py: built once the lesson's class work is read)
   && /def follow_class_report[\s\S]*?request_lesson_report/.test(ny));
 ok("service-key transcript read needs admin-only + from_monitor + no transcript via RLS", /!monitorBody && isAdminOnly && fromMonitor/.test(ld));
-ok("service-key read is one lesson's report only", /from\("lesson_monitor_reports"\)\.select\("body"\)\.eq\("session_id", sid\)/.test(ld));
+// 30 Nov 2026 (d2859e4a): the read also takes recording_id, to see whether the class recorder started late.
+ok("service-key read is one lesson's report only",
+  /svc\.from\("lesson_monitor_reports"\)\.select\("body(, recording_id)?"\)\.eq\("session_id", sid\)\s*\.order\("made_at", \{ ascending: false \}\)\.limit\(1\)/.test(ld));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
