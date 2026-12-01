@@ -71,7 +71,10 @@ function videoState(homeworkId: string) {
     submission_type: "video",
     max_seconds: 120,
     title: "Say hello to your class (video)",
-    prompt: "<p>Say hello to your class. Tell us your name, your age and one thing you like. Speak for about one minute.</p>",
+    // C6 STU (R9-STUDENT W2): as production answers it. The rpc's prompt IS the homework's body ('prompt', h.body in
+    // 20261109090000_video_homework.sql), so this is hw-video's body in the homework list (fixtures.ts, the student
+    // block's default body), word for word. The sheet prints it as "1 What to do"; the cue card must not print it again.
+    prompt: "Do the pages in your book and be ready to read aloud.",
     looking_for: {
       summary: "Say hello: your name, your age and one thing you like.",
       criteria: ["Says their name and age", "One thing they like, with a reason", "Speaks clearly"],
