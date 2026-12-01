@@ -15,6 +15,7 @@ import { C1_TCH_DAY_SCREENS } from "./c1tchday";
 import { C1_AUTH_HOME_SCREENS } from "./c1authhome";
 import { C1_TCH_PAGES_SCREENS } from "./c1tchpages";
 import { C1_FIN_PAY_REP_SCREENS } from "./c1finpayrep";
+import { C4_TCH_SCREENS } from "./c4tch";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -35,4 +36,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C1_AUTH_HOME_SCREENS,
   ...C1_TCH_PAGES_SCREENS,
   ...C1_FIN_PAY_REP_SCREENS,
+  ...C4_TCH_SCREENS,
 };
