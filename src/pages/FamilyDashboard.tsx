@@ -51,6 +51,10 @@
  * Tuition asks for: childSelection.asksLeftChildren) and decides with Tuition's rule (childSelection.emptyRosterState):
  * a family whose children have all left is told so,
  * with one way to their bills, never "No children are linked"; a failed read says it could not check, with Try again.
+ *
+ * C7 FAM (R10 Major 1, Minor 2): that wiring is now useEmptyRoster and its states NobodyStudying, shared with the
+ * class reports, Homework and the Schedule (the bar's other destinations), and the has-left state says whether a bill
+ * is still to pay (the newest bill's trigger-kept carry, never an amount). The month is the school's clock (monthKey).
  */
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -59,9 +63,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
-import { Button } from "@/components/ui/button";
 import {
-  EmptyState,
   ErrorState,
   Page,
   UnderlineTabs,
@@ -81,12 +83,8 @@ import type { ShortCause } from "@/components/family/weekSentence";
 import { useChildSwitched } from "@/components/family/useChildSwitched";
 import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 import { ageLine } from "@/components/family/SiblingLinks";
-import { RetryNote } from "@/components/family/ChildPageStates";
-import { AllLeftHome, AllLeftNoBills } from "@/components/family/AllLeftStates";
-import { asksLeftChildren, emptyRosterState, leftChildrenWithBills, leftReadOf, monthsOffered } from "@/components/family/childSelection";
-import { useLeftChildren } from "@/components/family/tuition/useLeftChildren";
-import { billShownInMonth } from "@/lib/finance/monthRoster";
-import { dayjs } from "@/lib/date";
+import { NobodyStudying } from "@/components/family/AllLeftStates";
+import { useEmptyRoster } from "@/components/family/useEmptyRoster";
 
 // The points history (and its chart library) loads only when a parent opens it.
 const PointsHistoryDialog = lazy(() =>
@@ -556,15 +554,11 @@ function portraitExtraOf(c: ChildSummary): PortraitExtra {
   };
 }
 
-/** A bill holds money for a child who was not enrolled that month (lib/finance/monthRoster's one rule, as on Tuition). */
-const NOT_ENROLLED: Set<string> = new Set();
-
 const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
 const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
-const CHECK_AGAIN_LABEL = `${familyCopy["home.checkAgain"].en} · ${familyCopy["home.checkAgain"].vi}`;
 
 export default function FamilyDashboard() {
-  const { user, role, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const { studentId, setStudentId, isHydrated } = useStudentProfile();
   const { data: children = [], isLoading, isError, refetch, isFetching } = useChildren(user?.id);
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
@@ -599,39 +593,10 @@ export default function FamilyDashboard() {
   // Tuition's own question (useLeftChildren: this family's children who have left and their bills in the twelve months
   // Tuition offers; the logins Tuition asks for; the same cache entry Tuition reads) and decides with Tuition's own rule
   // (childSelection.emptyRosterState), so the two pages never contradict each other. A bill's figures stay Tuition's.
+  // C7 FAM (R10 Major 1): the wiring is now one hook shared with the class reports, Homework and the Schedule
+  // (useEmptyRoster: the same read, the same rule, the school's month), so no family page can answer differently.
   const noneStudying = ready && children.length === 0;
-  // A family login, or one whose role could not be read once the sign-in settled: Tuition's own rule.
-  const familyLogin = asksLeftChildren(role, authLoading);
-  const offered = monthsOffered(dayjs().format("YYYY-MM"));
-  const leftQuery = useLeftChildren({
-    userId: user?.id,
-    first: offered?.first ?? null,
-    last: offered?.last ?? null,
-    enabled: noneStudying && familyLogin,
-  });
-  const leftKids =
-    noneStudying && leftQuery.data && offered
-      ? leftChildrenWithBills({
-          students: leftQuery.data.students,
-          bills: leftQuery.data.bills,
-          rosterIds: [],
-          months: offered,
-          holdsMoney: (bill) => billShownInMonth(bill, NOT_ENROLLED),
-        })
-      : [];
-  const emptyState = noneStudying
-    ? emptyRosterState({
-        left: leftReadOf({
-          settling: authLoading,
-          asked: familyLogin,
-          answered: !!leftQuery.data,
-          failed: leftQuery.isError,
-          ids: leftKids.map((k) => k.id),
-        }),
-        leftCount: leftKids.length,
-        leftOnRecord: leftQuery.data?.students.length ?? 0,
-      })
-    : null;
+  const empty = useEmptyRoster(noneStudying);
   // C2 FAM (R5 Minor 6): a switch is a switch however it was made (a tab, the picker, Back): the shared rule that
   // Tuition and the reports use, so the announcement and the cross-fade follow the child, not the tabs alone.
   const switched = useChildSwitched(ready && children.length > 1 ? selected?.id ?? null : null);
@@ -700,8 +665,9 @@ export default function FamilyDashboard() {
           <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
         </h1>
 
-        {/* C6 FAM: also while the home asks whether children who have left are on record (never a guess meanwhile). */}
-        {(isLoading || emptyState === "pending") && (
+        {/* C6 FAM: also while the home asks whether children who have left are on record (never a guess meanwhile;
+            that wait is drawn by NobodyStudying below with the same skeleton). */}
+        {isLoading && (
           <PortraitSkeleton
             label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`}
             tabs={expectTabs}
@@ -720,45 +686,20 @@ export default function FamilyDashboard() {
           />
         )}
 
-        {/* C6 FAM (R9 Major 1): every child on the account has left: said, with one way to their bills on Tuition. */}
-        {emptyState === "allLeft" && <AllLeftHome kids={leftKids} />}
-
-        {/* R9 Minor 1: they have left, and none has a bill holding money in the twelve months read. */}
-        {emptyState === "allLeftNoBills" && <AllLeftNoBills students={leftQuery.data?.students ?? []} />}
-
-        {/* The read of children who have left failed: it cannot be said that nobody is linked; Try again. */}
-        {emptyState === "unchecked" && (
-          <RetryNote onRetry={() => { void leftQuery.refetch(); }} retrying={leftQuery.isFetching}>
-            <FamilyBi k="left.allLeftUnchecked" viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
-          </RetryNote>
-        )}
-
-        {/* "No children are linked" only when NEITHER a child studying now nor one who has left is on record. */}
-        {emptyState === "noChildren" && (
-          <EmptyState
-            as="h2"
-            kind="none"
-            title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
-            body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
-            // The one thing the page can do: look again once the office has linked the account (no contact is
-            // invented: the app holds no school phone or Zalo link). C6 FAM: "nobody linked" rests on both reads, so
-            // both are asked again.
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-hec-target"
-                onClick={() => {
-                  void refetch();
-                  if (familyLogin) void leftQuery.refetch();
-                }}
-                disabled={isFetching || leftQuery.isFetching}
-              >
-                {isFetching || leftQuery.isFetching ? RETRYING_LABEL : CHECK_AGAIN_LABEL}
-              </Button>
-            }
-          />
-        )}
+        {/* Nobody on the account studies now (C6 FAM, R9 Major 1; C7 FAM: the switch shared with the class reports,
+            Homework and the Schedule): the read still out (the portrait skeleton), every child has left (who, whether
+            anything is still to pay, one way to their bills on Tuition), they have left with no bill in twelve months,
+            the read failed (Try again), or nobody is on record at all: "No children are linked" with Check again, which
+            asks both reads the sentence rests on. */}
+        <NobodyStudying
+          empty={empty}
+          page="home"
+          pending={<PortraitSkeleton label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`} tabs={expectTabs} />}
+          onRetryRoster={() => {
+            void refetch();
+          }}
+          rosterRetrying={isFetching}
+        />
 
         {ready && children.length === 1 && selected && portraitOf(selected)}
 
