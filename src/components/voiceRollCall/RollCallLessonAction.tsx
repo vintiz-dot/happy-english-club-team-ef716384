@@ -11,10 +11,11 @@ import { useVoiceReadingToday } from "./useVoiceReadingToday";
  * short text at their own Lark mic.
  *
  * Shown only while the lesson is in progress and lesson_voice_reading_today says it applies (the lesson monitor is on
- * for the class and Lark mics are in use). Nothing at all otherwise, and nothing on any error of the call (before
- * 20261201170000 is pasted, or for someone who is not staff of the lesson), so a client ahead of the migration
- * degrades rather than breaks. Primary emphasis (the NOW card) is an OUTLINE button: the card keeps its one filled
- * primary. Secondary (a row of the day) is a quiet link.
+ * for the class and Lark mics are in use). "Done" counts the children who had their turn: a reading, or the full roll
+ * call that the page offers first to a child with no or a weak voiceprint. Nothing at all otherwise, and nothing when
+ * the first call fails (before 20261201170000 is pasted, or for someone who is not staff of the lesson), so a client
+ * ahead of the migration degrades rather than breaks. Primary emphasis (the NOW card) is an OUTLINE button: the card
+ * keeps its one filled primary. Secondary (a row of the day) is a quiet link.
  *
  * `state` is the day's LessonState (src/components/teacher/day/lessonState.ts); only its `kind` is read, so a
  * structural type keeps this file free of that module.
@@ -34,7 +35,9 @@ export function RollCallLessonAction({
 }): JSX.Element | null {
   const live = state?.kind === "in_progress";
   const q = useVoiceReadingToday(live ? sessionId : null, { poll: live });
-  if (!live || q.isError || !q.data || !q.data.applies) return null;
+  // Only the data decides: a failed 30 s poll keeps the last answer (react-query keeps data on a failed refetch), so
+  // the action does not blink off and on with the classroom Wi-Fi. A first call that fails leaves no data: nothing.
+  if (!live || !q.data || !q.data.applies) return null;
   const w = readingProgressWords(q.data, emphasis);
   const to = dailyReadingHref(sessionId);
   if (emphasis === "primary") {

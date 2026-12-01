@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useNameVoiceGroup } from "@/hooks/useLessonMonitor";
 import { useVoicePrintStatus } from "@/components/voiceRollCall/PrintStatusList";
 import {
-  byChild, partLabel, READING_CONFIRMATIONS, resultWords, rollCallResults, rollCallSummary, withGroupRows,
+  byChild, partLabel, quickYes, READING_CONFIRMATIONS, resultWords, rollCallResults, rollCallSummary, withGroupRows,
   type GroupAnswer, type RollCallResult,
 } from "@/lib/voiceRollCall";
 
@@ -20,8 +20,9 @@ const db = supabase as any;
  * roll_call), with the answer to the child's voice group read from the same rows "Name the voices" shows. A full
  * roll call reads "Ready to confirm", or why not and what to do next time. A daily reading (owner, 1 Dec 2026) reads
  * "Learned by itself" (with "Not <child>", which takes it back out) or "Waiting for you" with the reason and
- * "Yes, <child>" / "Not <child>". Nothing for a lesson without either. Staff only: the report is the lesson
- * teacher's.
+ * "Yes, <child>" / "Not <child>"; a reading that may be another child or voice (sounds like another child, another
+ * mic, two voices, models disagree, any reason this screen does not know) has no one-tap yes: the teacher listens and
+ * answers under Name the voices. Nothing for a lesson without either. Staff only: the report is the lesson teacher's.
  *
  * The rows handed in carry a fixed list of columns; the reading's own columns (kind, answer_source, wait_reason,
  * 20261201170000) are read here with select("*"), and their absence (before the migration) reads as a teacher's
@@ -148,12 +149,18 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
                   );
                 }
                 if (p.answer) return null;
+                // A one-tap yes only where the engine found nothing pointing at another child or voice: a yes is a
+                // confirmed sample that later readings are judged against. Otherwise the teacher listens and answers
+                // under Name the voices. "Not" never teaches, so it is always here.
+                const quick = quickYes(p);
                 return (
                   <div key={g} className="flex flex-wrap items-center gap-2">
-                    <TextLink onClick={() => listen(g)}>Listen</TextLink>
-                    <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={() => answer(g, k.childId, "yes", false)}>
-                      Yes, {child}
-                    </Button>
+                    <TextLink onClick={() => listen(g)}>{quick ? "Listen" : "Listen and answer"}</TextLink>
+                    {quick ? (
+                      <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={() => answer(g, k.childId, "yes", false)}>
+                        Yes, {child}
+                      </Button>
+                    ) : null}
                     <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={() => answer(g, k.childId, "not", false)}>
                       Not {child}
                     </Button>

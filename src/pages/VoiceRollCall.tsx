@@ -284,10 +284,13 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
   const scriptOf = (k: RosterChild) => scriptIn(childScriptBand(k.ageYears, classBand));
   const fullBandOf = (k: RosterChild): CardBand => bands[k.id] ?? cardBandOf(childScriptBand(k.ageYears, classBand));
 
-  const allKids = roster.data ?? [];
-  const taken = registerTaken(allKids);
-  const kids = useMemo(() => (daily ? dailyOrder(roster.data ?? [], registerTaken(roster.data ?? [])) : rollCallOrder(roster.data ?? [], today)),
-    [roster.data, today, daily]);
+  // The register counts as taken once a PERSON marked a child (lesson_voice_reading_today's register_taken): the hourly
+  // evidence job's own Present marks (marked_by NULL) are not a register, so the list and the lesson's count agree.
+  // Before the RPC sends it, any mark counts.
+  const rtTaken = rt?.registerTaken;
+  const taken = typeof rtTaken === "boolean" ? rtTaken : registerTaken(roster.data ?? []);
+  const kids = useMemo(() => (daily ? dailyOrder(roster.data ?? [], taken) : rollCallOrder(roster.data ?? [], today)),
+    [roster.data, today, daily, taken]);
   const nameOf = (id: string) => kids.find((k) => k.id === id)?.name ?? "a child";
   const live = recording.data?.status === "recording";
   const readSet = marks.data?.read ?? new Set<string>();
@@ -490,10 +493,13 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
       description={`Each child reads today's text at their own Lark mic, about ${SCRIPT_TARGET_S} seconds, while you stand back. A child's first ${READING_CONFIRMATIONS} readings wait for you on the lesson report; after that a clear reading teaches their voiceprint by itself.`}
       actions={<TextLink to={`/teacher/voice-roll-call/${sessionId}`}>Full roll call</TextLink>} />
   );
-  if (readingToday.isLoading || lesson.isLoading) {
+  // A reading or roll call under way stays on screen whatever the 30 s poll of today's reading does: a failed poll
+  // keeps the last answer (react-query keeps data on a failed refetch) and must never take Done or Cancel away.
+  if (runner) return <>{header}{runner}</>;
+  if (lesson.isLoading || (!rt && readingToday.isLoading)) {
     return <>{header}<SkeletonCard lines={4} label="Loading today's reading" /></>;
   }
-  if (readingToday.error || !rt) {
+  if (!rt) {
     const msg = readingToday.error ? (readingToday.error as Error).message : "";
     return (
       <>
@@ -513,7 +519,6 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
       </>
     );
   }
-  if (runner) return <>{header}{runner}</>;
 
   const canStart = !busy && live;
   return (
