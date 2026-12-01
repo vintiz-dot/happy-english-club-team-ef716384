@@ -947,14 +947,15 @@ const isRunFamily = (v: unknown): v is KeptRunFamily => {
   return !!f && typeof f === "object"
     && typeof f.familyId === "string" && f.familyId !== "" && !f.familyId.includes(":")
     && typeof f.amount === "number" && Number.isInteger(f.amount) && f.amount >= 0
-    && typeof f.state === "string" && RUN_STATES.includes(f.state as KeptRunFamilyState)
-    // C7: optional, so a run kept before it still reads; an older build reading this one ignores it.
-    && (f.key === undefined || (typeof f.key === "string" && UUID_RE.test(f.key)));
+    && typeof f.state === "string" && RUN_STATES.includes(f.state as KeptRunFamilyState);
+  // C7: `key` is optional and never decides whether a run is read: a run (and every hold it keeps) is never
+  // dropped for its key. A malformed one is left out (runFamilyFields); an older build ignores it.
 };
 
-/** One run family as it is kept: only its own fields (the key when it has one, lower case). */
+/** One run family as it is kept: only its own fields (the key when it is a well-formed uuid, lower case). */
 const runFamilyFields = (f: KeptRunFamily): KeptRunFamily => ({
-  familyId: f.familyId, amount: f.amount, state: f.state, ...(f.key ? { key: f.key.toLowerCase() } : {}),
+  familyId: f.familyId, amount: f.amount, state: f.state,
+  ...(typeof f.key === "string" && UUID_RE.test(f.key) ? { key: f.key.toLowerCase() } : {}),
 });
 
 const isKeptRun = (v: unknown): v is KeptBatchRun => {
