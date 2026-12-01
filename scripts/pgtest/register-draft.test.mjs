@@ -270,10 +270,11 @@ ok("while the sheet is open a failed save makes no toast: the one toast.error si
 ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true \}\);/.test(onErrorBlock));
 ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureLine\(failure, schoolHm\)\}/.test(drawer)
   && (drawer.match(/role="alert"/g) || []).length === 1);
-ok("when the read after a failed save fails too (the Save bar goes with the list), the read's error says the save's failure, and Try again takes the focus",
-  /const saveFailedNow = !saving && saveAllMutation\.isError && outcome\?\.kind === "failed" \? outcome : null;/.test(drawer)
-  && /\{saveFailedNow \? \([\s\S]{0,400}title="Not saved, and the register could not be read again"\s*body=\{`\$\{failureLine\(saveFailedNow, schoolHm\)\}/.test(drawer)
-  && /const lost = !active \|\| active === document\.body \|\| active === failRef\.current\?\.closest\('\[role="dialog"\]'\);/.test(drawer));
+// C7's "when the read after a failed save fails too, the list and the Save bar go" was R11's Major N1: section 10 holds
+// the opposite now (the rows, the marks, the search and the Save bar stay, with one note above them).
+ok("a failed read still moves a lost focus to the one action: the error's Try again with no rows, the Save bar's button with rows",
+  /const lost = !active \|\| active === document\.body \|\| active === titleRef\.current\?\.closest\('\[role="dialog"\]'\);/.test(drawer)
+  && /if \(studentsFailed\) \{\s*if \(active === titleRef\.current \|\| lost\) failRef\.current\?\.querySelector<HTMLElement>\("button"\)\?\.focus\(\);\s*\} else if \(lost\) \{\s*saveRef\.current\?\.focus\(\);/.test(drawer));
 ok("no 'the server said' is written in the sheet itself (comments aside)", !/the server said/.test(drawer.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
 ok("the closed-sheet toast names the lesson as the success toast does (one helper, the no-break space kept)",
   /const toastLesson = \(\): string => \{[\s\S]{0,200}`\$\{at\} lesson`/.test(drawer) && (drawer.match(/toastLesson\(\)/g) || []).length === 2);
@@ -299,5 +300,290 @@ ok("closing the attendance page's register focuses that row only when focus fell
 const rowNote = note({ kind: "failed", at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, 2);
 ok("the row's note says the same failure in its own words, never 'the server said'", rowNote?.kind === "failed" && !/server said/.test(rowNote.sentence) && /did not go through: No answer came back/.test(rowNote.sentence));
 
+// ---------------------------------------------------------------- 10. C8 TCH (R11 N1, N4, N5): a dropped connection
+console.log("10. C8 TCH: a failed re-read keeps the rows, the marks, the search and the Save bar, with one note above them");
+// R11 N1: on a classroom Wi-Fi with no internet the save fails AND the register's read after it fails. react-query's
+// isError is then true with the earlier rows still held, and C7 replaced every mark and the Save bar with an error that
+// never said the marks were kept and named "Save the register" while the button read "Try again".
+// (a) The words, pure.
+const NO_ANSWER_READ = { message: "TypeError: Failed to fetch", details: "", hint: "", code: "" };
+eq("a read that got no answer is the connection (Chrome, Firefox, Safari, and a function call)", [
+  W.readGotNoAnswer(NO_ANSWER_READ),
+  W.readGotNoAnswer({ message: "TypeError: NetworkError when attempting to fetch resource.", code: "" }),
+  W.readGotNoAnswer({ message: "TypeError: Load failed", code: "" }),
+  W.readGotNoAnswer({ name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} }),
+], [true, true, true, true]);
+eq("an answer with a code is never said to be the connection; nor is nothing", [
+  W.readGotNoAnswer({ message: "permission denied for table enrollments", code: "42501" }),
+  W.readGotNoAnswer({ message: "Failed to fetch", code: "PGRST301" }),
+  W.readGotNoAnswer(null),
+  W.readGotNoAnswer("TypeError: Failed to fetch"),
+], [false, false, false, false]);
+const CONN = "The connection is down: the register could not be read again.";
+eq("after a failed save with no connection: the connection, the marks kept on this device, and Try again by its label",
+  W.rereadFailedNote({ noAnswer: true, changed: 2, toSend: true, button: "Try again" }),
+  `${CONN} Your 2 changed marks are kept on this device. Once the connection is back, Try again sends them.`);
+eq("one changed mark, before any save: the button is named as it reads then",
+  W.rereadFailedNote({ noAnswer: true, changed: 1, toSend: true, button: "Save the register" }),
+  `${CONN} Your changed mark is kept on this device. Once the connection is back, Save the register sends them.`);
+eq("a failed save of unchanged marks: they are still here (nothing is kept, so 'kept' is not said)",
+  W.rereadFailedNote({ noAnswer: true, changed: 0, toSend: true, button: "Try again" }),
+  `${CONN} Your marks are still here. Once the connection is back, Try again sends them.`);
+eq("a read refused with a code: never 'the connection'",
+  W.rereadFailedNote({ noAnswer: false, changed: 2, toSend: true, button: "Try again" }),
+  "The register could not be read again. Your 2 changed marks are kept on this device. Try again sends them.");
+eq("nothing to send: the marks on screen are the last read's",
+  W.rereadFailedNote({ noAnswer: true, changed: 0, toSend: false, button: "Save the register" }),
+  `${CONN} The marks shown are the ones it held when it was last read.`);
+eq("no button named when none is given", W.rereadFailedNote({ noAnswer: true, changed: 2, toSend: true, button: null }), `${CONN} Your 2 changed marks are kept on this device.`);
+eq("a first read that failed, nothing kept: as before",
+  W.firstReadFailedText({ noAnswer: false, kept: 0, failedLine: null }),
+  { title: "The register could not be loaded", body: "Nothing was changed. Try again before marking." });
+eq("...with no answer: the connection is said first", W.firstReadFailedText({ noAnswer: true, kept: 0, failedLine: null }).body,
+  "No answer came back from the server. Check the connection. Nothing was changed. Try again before marking.");
+const savedLine = W.failureLine({ at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, hm);
+eq("marks kept on this device after a failed save: the save's line, then that they are kept and come back when read",
+  W.firstReadFailedText({ noAnswer: true, kept: 2, failedLine: savedLine }).body,
+  `${savedLine} Your 2 changed marks are kept on this device. Try again reads the register; your marks come back on it, ready to send.`);
+ok("no sentence of the first-read error names a button the sheet does not show then ('Save the register' is not on screen)",
+  [[false, 0, null], [true, 0, null], [true, 2, savedLine], [false, 1, null]].every(([n, k, l]) => !/Save the register/.test(W.firstReadFailedText({ noAnswer: n, kept: k, failedLine: l }).body)));
+
+// (b) The sheet's source: which failure hides what.
+const jsxAt = drawer.indexOf("  return (\n    <Sheet") >= 0 ? drawer.indexOf("  return (\n    <Sheet") : drawer.indexOf("  return (\r\n    <Sheet");
+const sheetJsx = drawer.slice(jsxAt);
+ok("the full-sheet error is only for a read with NO rows; a failed re-read with rows held is its own state",
+  /const studentsFailed = studentsReadFailed && !students;/.test(drawer) && /const rereadFailed = studentsReadFailed && !!students;/.test(drawer)
+  && /isError: studentsReadFailed,/.test(drawer));
+ok("the rows, the search and the Save bar are hidden only by the no-rows failure, never by any failed read",
+  jsxAt > 0 && !/studentsReadFailed/.test(sheetJsx)
+  && /\{!studentsFailed && filteredStudents\?\.map\(/.test(sheetJsx) && /\{canEdit && !studentsLoading && !studentsFailed && \(/.test(sheetJsx)
+  && /const listReady = !studentsLoading && !studentsFailed && !!students && students\.length > 0;/.test(drawer));
+ok("one note above the list, in an always-present polite live region, worded by rereadFailedNote",
+  /<div role="status" data-register-reread-failed=\{rereadNote \? "" : undefined\}>/.test(sheetJsx)
+  && sheetJsx.indexOf("data-register-reread-failed") < sheetJsx.indexOf('id="register-search"')
+  && (drawer.match(/rereadFailedNote\(/g) || []).length === 1);
+ok("the note names the Save bar's button by the label it shows (one value for both), and keeps it while Try again is sending",
+  /const sendLabel = failure \? "Try again" : "Save the register";/.test(drawer) && /\{saving \? "Saving…" : sendLabel\}/.test(sheetJsx)
+  && /if \(!saving\) restingSendLabel\.current = sendLabel;/.test(drawer) && /button: restingSendLabel\.current,/.test(drawer));
+ok("C7's full-sheet 'Not saved, and the register could not be read again' (and its 'then Save the register') is gone",
+  !/saveFailedNow/.test(drawer) && !/then Save the register sends your marks again/.test(drawer) && !/could not be read again"/.test(drawer));
+ok("the footer does not say the kept marks a second time while the note is up",
+  /\{!\(failure && rereadFailed\) && \(\s*<p/.test(sheetJsx) && /restoredCount > 0 && !rereadFailed && \(/.test(sheetJsx));
+ok("R11 N5: 'Discard changes' is its own line after the sentence, never inside it",
+  /\{unsavedCount > 0 && !saving && \(\s*<div className="flex">\s*<TextLink onClick=\{discardChanges\}>Discard changes<\/TextLink>\s*<\/div>/.test(sheetJsx)
+  && !/<p[^>]*>(?:(?!<\/p>)[\s\S])*<TextLink onClick=\{discardChanges\}>/.test(sheetJsx));
+ok("R11 N4: the three header cards start at their top from sm (titles on one line), the icon on the title's line",
+  (sheetJsx.match(/sm:w-full sm:flex-1 sm:items-start sm:gap-2 sm:px-3 sm:justify-start/g) || []).length === 3
+  && (sheetJsx.match(/className="h-5 w-5 shrink-0 sm:mt-0\.5" aria-hidden/g) || []).length === 3);
+ok("nothing about the save moved: still one mark-attendance call, the proof lock in the restore, Save disabled while saving",
+  (drawer.match(/invoke\("mark-attendance"/g) || []).length === 1 && /disabled=\{saving\}/.test(drawer)
+  && /restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
+
+// (c) The sheet itself, rendered (jsdom), over a fake client whose connection the test drops: the save AND the reads
+// after it get no answer. Checked on the DOM, not the source: the rows, the marks, the search and the Save bar stay.
+{
+  const { JSDOM } = await import("jsdom");
+  const { build } = await import("esbuild");
+  const { createRequire } = await import("node:module");
+  const requireHere = createRequire(import.meta.url);
+  const dom = new JSDOM('<!doctype html><html><body><main id="app"></main></body></html>', { url: "http://localhost/teacher/attendance", pretendToBeVisual: true });
+  const setGlobal = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  for (const name of ["window", "document", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "Node", "Element",
+    "getComputedStyle", "DocumentFragment", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "Event", "CustomEvent", "UIEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "PointerEvent"]) {
+    if (dom.window[name] !== undefined) setGlobal(name, dom.window[name]);
+  }
+  setGlobal("navigator", dom.window.navigator);
+  dom.window.matchMedia = () => ({ matches: false, media: "", addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  class NoResize { observe() {} unobserve() {} disconnect() {} }
+  dom.window.ResizeObserver = NoResize;
+  setGlobal("ResizeObserver", NoResize);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  // The sheet's own timers (the spoken mark, the 30 s clock) and react-query's answers land between this test's act()
+  // ticks; React's "not wrapped in act" warning for them says nothing about the sheet. Every other console error stays.
+  const consoleError = console.error;
+  console.error = (...args) => {
+    if (typeof args[0] === "string" && args[0].includes("not wrapped in act(")) return;
+    consoleError(...args);
+  };
+
+  // The fake client: three children, today's marks all Present; the connection as the test sets it in globalThis.__c8net.
+  const fakes = {
+    "@/integrations/supabase/client": `
+      const net = () => globalThis.__c8net;
+      const noAnswer = () => ({ data: null, error: { message: "TypeError: Failed to fetch", details: "", hint: "", code: "" } });
+      const KIDS = [["kid-1", "Nguyễn Hoàng Phương Thảo"], ["kid-2", "Trần Gia Bảo"], ["kid-3", "Lê Minh Châu"]];
+      const rows = {
+        enrollments: KIDS.map(([id, full_name]) => ({ student_id: id, start_date: "2026-01-05", end_date: null, students: { id, full_name } })),
+        attendance: KIDS.map(([id]) => ({ student_id: id, status: "Present" })),
+      };
+      function from(table) {
+        const q = {};
+        for (const m of ["select", "eq", "lte", "gte", "or", "in", "order", "limit", "neq", "is"]) q[m] = () => q;
+        for (const m of ["insert", "update", "upsert", "delete"]) q[m] = () => { throw new Error("unexpected write to " + table); };
+        q.then = (ok, bad) => {
+          const n = net(); n.reads += 1;
+          return Promise.resolve(n.readsDown ? noAnswer() : { data: JSON.parse(JSON.stringify(rows[table] || [])), error: null }).then(ok, bad);
+        };
+        return q;
+      }
+      export const supabase = {
+        from,
+        rpc: () => Promise.resolve(net().readsDown ? noAnswer() : { data: [], error: null }),
+        functions: {
+          invoke: async (name, opts) => {
+            const n = net(); n.saves.push({ name, body: opts && opts.body });
+            if (n.saveDown) return { data: null, error: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } };
+            return { data: { success: true, saved: ((opts && opts.body && opts.body.batch) || []).length, refused: [] }, error: null };
+          },
+        },
+        auth: { getUser: async () => ({ data: { user: { id: "user-c8" } }, error: null }) },
+        channel: () => { const ch = { on: () => ch, subscribe: () => ch }; return ch; },
+        removeChannel: () => Promise.resolve("ok"),
+      };
+    `,
+    "@/hooks/useAuth": `export const useAuth = () => ({ role: "teacher", user: { id: "user-c8" }, loading: false });`,
+    "@/hooks/useIvory": `import { createContext } from "react"; export const IvoryContext = createContext(true); export const useIvory = () => true;`,
+    // The register is open (its window is registerWindow's; not what this case is about).
+    "@/components/teacher/day/registerWindow": `export const registerWindow = () => ({ isOpen: true, notYet: false }); export const opensAtLabel = () => "";`,
+    "@/components/lessonReports/LessonPhotoCapture": "export default () => null;",
+    "@/components/admin/ParticipationPoints": "export const ParticipationPoints = () => null;",
+    "@/components/admin/session-guard/GuardDialog": "export const PayGuardDialog = () => null;",
+    "../SessionActionsModal": "export const SessionActionsModal = () => null;",
+  };
+  const out = mkdtempSync(join(tmpdir(), "register-draft-c8-"));
+  const bundle = join(out, "sheet.cjs");
+  await build({
+    absWorkingDir: repo, bundle: true, format: "cjs", platform: "node", jsx: "automatic", outfile: bundle, logLevel: "silent",
+    define: { "import.meta.env": JSON.stringify({ DEV: false, PROD: true, MODE: "test" }) },
+    stdin: { resolveDir: repo, loader: "ts", contents: `
+      export { default as AttendanceDrawer } from "./src/components/admin/class/AttendanceDrawer";
+      export { setOutcome, draftKey } from "./src/lib/registerDraft";
+    ` },
+    plugins: [{ name: "c8-register-fakes", setup(b) {
+      b.onResolve({ filter: /^(@\/|\.\.\/SessionActionsModal$)/ }, ({ path }) => (path in fakes ? { path, namespace: "c8-fake" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "c8-fake" }, ({ path }) => ({ contents: fakes[path], resolveDir: repo, loader: "tsx" }));
+      b.onResolve({ filter: /^(?:[^.@/]|@[^/])/ }, ({ path }) => ({ path: requireHere.resolve(path), external: true }));
+    } }],
+  });
+  const M = requireHere(bundle);
+  const { act, createElement: h } = requireHere("react");
+  const { createRoot } = requireHere("react-dom/client");
+  const { MemoryRouter } = requireHere("react-router-dom");
+  const { QueryClient, QueryClientProvider } = requireHere("@tanstack/react-query");
+
+  const today = new Date().toISOString().slice(0, 10);
+  const lesson = { id: "ses-c8", class_id: "cls-c8", class_name: "Sunflowers", date: today, start_time: "09:00:00", end_time: "10:30:00", status: "Scheduled" };
+  const tick = (ms = 20) => act(() => new Promise((r) => setTimeout(r, ms)));
+  const waitFor = async (cond, what, ms = 3000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      if (cond()) return true;
+      await tick();
+    }
+    ok(`(rendered) waited for ${what}`, false, "it never happened");
+    return false;
+  };
+  const q$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const buttonText = (re) => q$("button").find((b) => re.test((b.textContent || "").trim()));
+  const text = () => document.body.textContent || "";
+  const rows = () => q$("[data-student-id]");
+  const saveBar = () => buttonText(/^(Save the register|Try again|Saving…)$/);
+  const mount = async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+    const closed = { n: 0 };
+    await act(() => root.render(h(QueryClientProvider, { client }, h(MemoryRouter, null, h(M.AttendanceDrawer, { session: lesson, onClose: () => { closed.n += 1; } })))));
+    return { root, closed, unmount: () => act(() => root.unmount()) };
+  };
+
+  // Case 1: the connection drops after the marks are made; Save; the save and the re-read get no answer.
+  globalThis.__c8net = { readsDown: false, saveDown: false, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  const s1 = await mount();
+  await waitFor(() => rows().length === 3, "the three children");
+  const absent = (name) => q$('[role="radiogroup"]').find((g) => g.getAttribute("aria-label") === `${name}: mark`)?.querySelector('button[role="radio"]:nth-child(2)');
+  await act(() => absent("Trần Gia Bảo").click());
+  await act(() => q$('[role="radiogroup"]').find((g) => g.getAttribute("aria-label") === "Lê Minh Châu: mark").querySelector('button[role="radio"]:nth-child(3)').click());
+  eq("(rendered) two marks changed, said under the two children", rows().filter((r) => /Changed/.test(r.textContent)).length, 2);
+  globalThis.__c8net.readsDown = true;
+  globalThis.__c8net.saveDown = true;
+  const readsBefore = globalThis.__c8net.reads;
+  await act(() => saveBar().click());
+  await waitFor(() => !!document.querySelector("[data-register-reread-failed]") && globalThis.__c8net.reads > readsBefore, "the failed save's re-read to fail");
+  ok("(rendered) the save was sent and got no answer", globalThis.__c8net.saves.length === 1 && globalThis.__c8net.saves[0].name === "mark-attendance");
+  eq("(rendered) every child's row is still on screen", rows().length, 3);
+  ok("(rendered) the marks made are still the marks shown (Absent, Excused), each said Changed",
+    absent("Trần Gia Bảo")?.getAttribute("aria-checked") === "true"
+    && q$('[role="radiogroup"]').find((g) => g.getAttribute("aria-label") === "Lê Minh Châu: mark").querySelector('button[role="radio"]:nth-child(3)').getAttribute("aria-checked") === "true"
+    && rows().filter((r) => /Changed/.test(r.textContent)).length === 2);
+  ok("(rendered) the search is still there", !!document.querySelector('#register-search input[type="search"]'));
+  ok("(rendered) the Save bar is still there, its button reading Try again, enabled", saveBar()?.textContent.trim() === "Try again" && !saveBar().disabled);
+  const note = document.querySelector("[data-register-reread-failed]");
+  eq("(rendered) one note above the list says the connection, the kept marks, and Try again by its label", note?.textContent.trim(),
+    "The connection is down: the register could not be read again. Your 2 changed marks are kept on this device. Once the connection is back, Try again sends them.");
+  ok("(rendered) the note sits above the search and the rows", !!note && !!(note.compareDocumentPosition(document.querySelector("#register-search")) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)
+    && !!(note.compareDocumentPosition(rows()[0]) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
+  ok("(rendered) said once: no full-sheet error, no second 'still here' in the footer, no 'Save the register' named",
+    !/could not be loaded/.test(text()) && !/Your marks are still here/.test(text()) && !/Save the register/.test(text()));
+  ok("(rendered) the footer's alert is the save's own failure", (q$('[role="alert"]').map((a) => a.textContent).join(" ")).includes("the save did not go through: No answer came back from the server. Check the connection."));
+  ok("(rendered) Discard changes stays reachable", !!buttonText(/^Discard changes$/));
+  ok("(rendered) the two marks are kept on this device", D.draftCount(D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now())) === 2);
+  // Try again while the connection is still down: the same note, the same marks.
+  await act(() => saveBar().click());
+  await waitFor(() => globalThis.__c8net.saves.length === 2 && saveBar()?.textContent.trim() === "Try again", "a second failed try");
+  ok("(rendered) a second failed try keeps everything on screen and the note unchanged",
+    rows().length === 3 && document.querySelector("[data-register-reread-failed]")?.textContent.trim() === note?.textContent.trim());
+  // The connection is back: Try again sends the same marks, the server takes them, the sheet closes.
+  globalThis.__c8net.readsDown = false;
+  globalThis.__c8net.saveDown = false;
+  await act(() => saveBar().click());
+  await waitFor(() => s1.closed.n === 1, "the sheet to close after the save went through");
+  const sent = globalThis.__c8net.saves[2]?.body?.batch ?? [];
+  eq("(rendered) Try again sent the marks kept on screen", Object.fromEntries(sent.map((b) => [b.studentId, b.status])), { "kid-1": "Present", "kid-2": "Absent", "kid-3": "Excused" });
+  eq("(rendered) the kept copy goes once the server took the marks", D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now()), null);
+  await s1.unmount();
+
+  // Case 2: only the save fails (a blip; the re-read answers): C7's footer, which R11 kept as good, is unchanged.
+  globalThis.__c8net = { readsDown: false, saveDown: false, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  const s2 = await mount();
+  await waitFor(() => rows().length === 3, "the three children again");
+  await act(() => absent("Trần Gia Bảo").click());
+  globalThis.__c8net.saveDown = true;
+  await act(() => saveBar().click());
+  await waitFor(() => saveBar()?.textContent.trim() === "Try again" && globalThis.__c8net.reads > 2, "the blip's failure");
+  await tick(60);
+  ok("(rendered) a blip: no note, the footer says the marks are still here, Try again, and the alert",
+    !document.querySelector("[data-register-reread-failed]") && /Your marks are still here\. Try again sends them again\./.test(text())
+    && q$('[role="alert"]').length === 1 && rows().length === 3);
+  await s2.unmount();
+
+  // Case 3: the register is opened while the connection is down and nothing was ever read: the full-sheet error says
+  // the marks this device kept, and the save that did not go through; once it reads, they come back, ready to send.
+  globalThis.__c8net = { readsDown: true, saveDown: true, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  window.sessionStorage.setItem(M.draftKey("user-c8", "ses-c8"), JSON.stringify({
+    v: 2, userId: "user-c8", sessionId: "ses-c8", at: Date.now() - 60_000,
+    marks: { "kid-2": "Absent", "kid-3": "Excused" }, base: { "kid-2": "Present", "kid-3": "Present" },
+  }));
+  M.setOutcome("ses-c8", { kind: "failed", at: Date.now() - 60_000, message: W.NO_ANSWER_SENTENCE, fromServer: false });
+  const s3 = await mount();
+  await waitFor(() => /The register could not be loaded/.test(text()), "the first read's error");
+  ok("(rendered) no rows and no Save bar without a read", rows().length === 0 && !buttonText(/^(Save the register|Saving…)$/));
+  ok("(rendered) the error says the save that did not go through and the two marks kept on this device",
+    /the save did not go through: No answer came back from the server\. Check the connection\. Your 2 changed marks are kept on this device\. Try again reads the register; your marks come back on it, ready to send\./.test(text()));
+  globalThis.__c8net.readsDown = false;
+  await act(() => buttonText(/^Try again$/).click());
+  await waitFor(() => rows().length === 3, "the rows after Try again");
+  ok("(rendered) the kept marks came back on the list, and the Save bar's button reads Try again (the save failed before)",
+    rows().filter((r) => /Changed/.test(r.textContent)).length === 2 && saveBar()?.textContent.trim() === "Try again");
+  await s3.unmount();
+  M.setOutcome("ses-c8", null);
+  console.error = consoleError;
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+// Exit on purpose: jsdom's window and react-query's cache timers (section 10) would keep the process alive for minutes.
+process.exit(fail ? 1 : 0);
