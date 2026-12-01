@@ -21,6 +21,7 @@ import { C4_FIN_SCREENS } from "./c4fin";
 import { C4_STU_SCREENS } from "./c4stu";
 import { C4LI_SCREENS } from "./c4li";
 import { C4ADM_SCREENS } from "./c4adm";
+import { C5LI_SCREENS } from "./c5li";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -47,4 +48,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C4_STU_SCREENS,
   ...C4LI_SCREENS,
   ...C4ADM_SCREENS,
+  ...C5LI_SCREENS,
 };
