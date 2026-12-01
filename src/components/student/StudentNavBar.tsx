@@ -322,7 +322,7 @@ export function StudentNavBar() {
     >
       <div className="container relative mx-auto px-4">
         {canScrollLeft && (
-          <div className="pointer-events-none absolute bottom-0 left-4 top-0 z-20 flex items-center">
+          <div className="pointer-events-none absolute bottom-0 left-1 top-0 z-20 flex items-center">
             <div className="absolute inset-y-0 -left-1 w-16 bg-gradient-to-r from-hec-paper via-hec-paper/90 to-transparent" />
             <button
               type="button"
@@ -401,7 +401,7 @@ export function StudentNavBar() {
         </div>
 
         {canScrollRight && (
-          <div className="pointer-events-none absolute bottom-0 right-4 top-0 z-20 flex items-center justify-end">
+          <div className="pointer-events-none absolute bottom-0 right-1 top-0 z-20 flex items-center justify-end">
             <div className="absolute inset-y-0 -right-1 w-16 bg-gradient-to-l from-hec-paper via-hec-paper/90 to-transparent" />
             <button
               type="button"
