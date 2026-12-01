@@ -7,7 +7,9 @@
 //   c5li-report-problems        an undecided name suggestion and an empty quiz: "2 things to fix before approving" +
 //                               "Show me the first" first (its first screen differs from c5li-report's)
 //   c5li-report-approved        approved yesterday: "Approved for families on <date>"
-//   c5li-report-refused         Approve, then the database refuses, then "Not yet": the top says "Not approved yet: the
+//   c5li-report-changed         the same, then the title edited on the page: "Changed since it was approved: approve again
+//                               to share the changes" (never the green "Approved" over changes families have not seen)
+//   c5li-report-refused        Approve, then the database refuses, then "Not yet": the top says "Not approved yet: the
 //                               last try was refused" (never "Ready"); on a phone the bar says it with "Try again"
 //   c5li-report-refused-approve the same, scrolled to Approve and share: the error has no retry of its own
 //   c5li-approve-refused-dialog the refusal inside the dialog: focus is on "Not yet" (R8 Minor 3)
@@ -48,6 +50,7 @@ const PRESETS: Record<string, Record<string, string>> = {
   "c5li-report": { report: "ready" },
   "c5li-report-problems": { report: "problems" },
   "c5li-report-approved": { report: "approved" },
+  "c5li-report-changed": { report: "approved" },
   "c5li-report-refused": { report: "ready", approve: "refuse" },
   "c5li-report-refused-approve": { report: "ready", approve: "refuse" },
   "c5li-approve-refused-dialog": { report: "ready", approve: "refuse" },
@@ -96,6 +99,7 @@ export const C5LI_SCREENS: Record<string, ScreenDef> = {
   "c5li-report": lessonScreen("report"),
   "c5li-report-problems": lessonScreen("report"),
   "c5li-report-approved": lessonScreen("report"),
+  "c5li-report-changed": lessonScreen("report"),
   "c5li-report-refused": lessonScreen("report"),
   "c5li-report-refused-approve": lessonScreen("report"),
   "c5li-approve-refused-dialog": lessonScreen("report"),
@@ -124,6 +128,8 @@ type Step =
   | { press: string; within?: string }
   /** Press the visible, enabled element `click` (a CSS selector). */
   | { click: string }
+  /** Type `text` at the end of the input `type` (a CSS selector), as a person's keystrokes reach React. */
+  | { type: string; text: string }
   /** Wait until the page says `waitText`. */
   | { waitText: string }
   /** Bring the element with this id into view (top of the screen). */
@@ -138,6 +144,7 @@ const APPROVE: Step[] = [{ press: "Approve and share with families" }, { press: 
 const REFUSED: Step[] = [...APPROVE, { press: "Not yet", within: DIALOG }];
 
 const DRIVE: Record<string, Step[]> = {
+  "c5li-report-changed": [{ type: 'input[aria-label="Title"]', text: " (edited)" }, { top: true }],
   "c5li-report-refused": [...REFUSED, { top: true }],
   "c5li-report-refused-approve": [...REFUSED, { scrollTo: "lr-approve" }],
   "c5li-approve-refused-dialog": APPROVE,
@@ -163,6 +170,15 @@ function act(step: Step): boolean {
     const el = document.querySelector<HTMLElement>(step.click);
     if (!el || !visible(el) || (el as HTMLButtonElement).disabled) return false;
     el.click();
+    return true;
+  }
+  if ("type" in step) {
+    const input = document.querySelector<HTMLInputElement>(step.type);
+    if (!input || input.disabled) return false;
+    // React listens for the native setter's change: set it the way a keystroke does, then announce the input.
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, `${input.value}${step.text}`);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   }
   if ("waitText" in step) return document.body.textContent?.includes(step.waitText) ?? false;

@@ -959,6 +959,12 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
   eq("readiness: what is left to fix comes first, counted", [rr({ problems: 2 }).title, rr({ problems: 1 }).title, rr({ problems: 2, refused: true, classList: "failed" }).kind, rr({ problems: 2 }).short],
     ["2 things to fix before approving", "1 thing to fix before approving", "fix", "2 to fix"]);
   eq("readiness: a refusal is never 'Ready'", [rr({ refused: true }).kind, rr({ refused: true }).tone, rr({ refused: true }).short], ["refused", "neutral", "Not approved yet"]);
+  eq("readiness: a refusal is said only once Approve can run again (the class list first)",
+    [rr({ refused: true, classList: "loading" }).kind, rr({ refused: true, classList: "failed" }).kind, rr({ refused: true, classList: "lesson_failed" }).kind],
+    ["list_loading", "list_failed", "lesson_failed"]);
+  eq("readiness: approved, then edited here: never the green 'Approved' over changes families have not seen",
+    [rr({ approvedAt: "2026-11-29T10:42:00Z", edited: true }).kind, rr({ approvedAt: "2026-11-29T10:42:00Z", edited: true }).tone, rr({ edited: true }).kind],
+    ["changed", "neutral", "ready"]);
   eq("readiness: the lesson's details are waited for (the header says the failure)", [rr({ classList: "lesson_failed" }).title, rr({ classList: "lesson_failed" }).tone],
     ["Waiting for the lesson's details", "neutral"]);
   eq("readiness: the class list's states", ["loading", "failed", "no_lesson"].map((c) => rr({ classList: c }).kind), ["list_loading", "list_failed", "no_lesson"]);
@@ -983,6 +989,11 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
     && /size=\{row \? "sm" : "default"\}/.test(page));
   ok("the phone bar bleeds to both edges (the shell's and the page's gutters)", /sticky bottom-0 z-10 -mx-8 [^"]*px-8 [^"]*sm:-mx-12 sm:px-12 lg:hidden/.test(page));
   ok("the AI label and who sees it stay in words", /Draft written by the AI/.test(page) && /no family sees any of it until you approve/.test(page));
+  ok("the strip's Approve is an outline that waits for the class list (one filled button per region)",
+    /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready"\}/.test(page));
+  ok("an edit sets 'changed'; loading a run and approving clear it",
+    /const edit = \(fn: \(d: Draft\) => void\) => \{\s*setTouched\(true\);/.test(page) && /setReview=\{changeReview\}/.test(page)
+      && (page.match(/setTouched\(false\)/g) ?? []).length === 2 && /edited: touched/.test(page));
 }
 
 // C4 LI (R7 Minors 1 and 12): the real ConfirmDestructiveDialog, rendered in jsdom with a handler that has not answered.

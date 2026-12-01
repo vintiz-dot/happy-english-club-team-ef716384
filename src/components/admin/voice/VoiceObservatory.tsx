@@ -64,7 +64,7 @@ function Freshness({ o }: { o: Overview }) {
       {age.stale ? <StatusBadge tone="warn" icon={Clock}>{ago ? `Out of date: published ${ago}` : "Out of date"}</StatusBadge> : null}
       {age.stale ? (
         <span className="basis-full max-w-prose">
-          So the seconds of voice, the models' figures and the engine's health may be out of date. {why}
+          The seconds of voice, the models' figures and the engine's health may be out of date. {why}
         </span>
       ) : null}
     </>

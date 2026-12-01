@@ -93,8 +93,8 @@ export interface LifecycleInput {
   /** The caller could read the processing runs (only an admin can): without them a refusal reads as waiting. */
   runsVisible: boolean;
   /**
-   * Is the class switched on for the lesson monitor on the lesson's day, as read (monitorOnFor over the caller's own
-   * pilot classes)? Only "no" changes anything: a recording waiting to be transcribed then says it will not be, instead
+   * Will the lesson monitor take this class's lesson, as read (monitorOnFor over the caller's own pilot classes: switched
+   * on now, and the lesson inside its window)? Only "no" changes anything: a recording waiting to be transcribed then says it will not be, instead
    * of "waiting" (Aurelia C5, R8 Minor 1: the privacy line and the step must not disagree). Default "unknown".
    */
   monitorOn?: Tri;
@@ -290,8 +290,9 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       steps.push(step("transcribe", "Transcribed", "current", `The last attempt failed${i.runReason ? ` (${i.runReason})` : ""}.`, "It is tried again on the next processing run."));
     } else if (i.monitorOn === "no") {
       // queued, but the class is not switched on for the monitor that day (as read): nothing will take it (C5).
+      // Today's switch (or the class's window, which is per day): "not switched on", never "was not on that day".
       steps.push(step("transcribe", "Transcribed", "blocked",
-        "It will not be transcribed: the lesson monitor is not switched on for this class on the lesson's day.", "Paste a transcript if you have one."));
+        "It will not be transcribed: the lesson monitor is not switched on for this class.", "Paste a transcript if you have one."));
     } else if (reportReadable === "yes") {
       // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2).
       steps.push(step("transcribe", "Transcribed", "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
@@ -553,9 +554,11 @@ export function audioPrivacyOf(
 }
 
 /**
- * Is the class switched on for the lesson monitor on the lesson's day? From the caller's own pilot classes as already read
- * (lesson_monitor_my_classes: a class's row, `enabled`, `starts_on` / `ends_on`). "unknown" when they were not read, or
+ * Will the lesson monitor take this class's lesson? From the caller's own pilot classes as already read
+ * (lesson_monitor_my_classes: a class's row, `enabled`, `starts_on` / `ends_on`): "no" when the class is switched off NOW
+ * (a waiting lesson is then never taken) or the lesson's day is outside its window. "unknown" when they were not read, or
  * when the class has no row there (that list holds only the classes the caller stands for, so a missing row proves nothing).
+ * The words that use it say "not switched on for this class", never "was not on that day".
  */
 export function monitorOnFor(
   rows: { class_id: string; enabled: boolean; starts_on: string | null; ends_on: string | null }[] | null | undefined,
@@ -1434,7 +1437,7 @@ export function approvalSummary(c: ApprovalCounts): string[] {
 export type ClassListState = "ready" | "loading" | "failed" | "lesson_failed" | "no_lesson";
 
 export type ReadinessKind =
-  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "ready" | "not_approved";
+  | "fix" | "refused" | "lesson_failed" | "no_lesson" | "list_failed" | "list_loading" | "approved" | "changed" | "ready" | "not_approved";
 
 export interface ReportReadiness {
   kind: ReadinessKind;
@@ -1448,9 +1451,11 @@ export interface ReportReadiness {
 /**
  * Where a drafted report stands, said first in the Report region and in the phone's approval bar from ONE decision
  * (Aurelia C5, R8 Major 1 and Minor 2: the region's first screen said nothing about it, and after a refusal the page said
- * a green "Ready to approve" twice beside the failure). In order: what is left to fix; a refused approval (never "Ready"
- * beside it); the lesson's details, once, as waiting (the failure itself is said in the page header); the class list;
- * approved; ready. Someone who cannot approve (a TA) is told only whether it is approved.
+ * a green "Ready to approve" twice beside the failure). In order: what is left to fix; the lesson's details, once, as
+ * waiting (the failure itself is said in the page header); the class list; a refused approval (never "Ready" beside it,
+ * and said only once Approve can run again); approved, unless the draft was edited on this page since it was loaded
+ * (edits are saved nowhere until Approve, so families have not seen them: "changed"); ready. Someone who cannot approve
+ * (a TA) is told only whether it is approved.
  */
 export function reportReadiness(i: {
   problems: number;
@@ -1458,6 +1463,8 @@ export function reportReadiness(i: {
   refused: boolean;
   approvedAt: string | null;
   canEdit: boolean;
+  /** The draft or the review was changed on this page since it was loaded. Default false. */
+  edited?: boolean;
 }): ReportReadiness {
   const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
   const approved: ReportReadiness = {
@@ -1475,7 +1482,6 @@ export function reportReadiness(i: {
       short: `${i.problems} to fix`,
     };
   }
-  if (i.refused) return { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet" };
   if (i.classList === "lesson_failed") return { kind: "lesson_failed", tone: "neutral", title: "Waiting for the lesson's details", short: "Waiting for the lesson's details" };
   if (i.classList === "no_lesson") {
     return { kind: "no_lesson", tone: "danger", title: "This lesson could not be found, so its report cannot be approved", short: "This lesson could not be found" };
@@ -1484,6 +1490,10 @@ export function reportReadiness(i: {
     return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded" };
   }
   if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…" };
+  if (i.refused) return { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet" };
+  if (i.approvedAt && i.edited) {
+    return { kind: "changed", tone: "neutral", title: "Changed since it was approved: approve again to share the changes", short: "Changes not shared yet" };
+  }
   if (i.approvedAt) return approved;
   return { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve" };
 }

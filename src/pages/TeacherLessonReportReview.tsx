@@ -212,12 +212,17 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [review, setReview] = useState<Review>({ comments: {}, excluded: [], quiz: { include: true, due_date: null, points: 10, body: null } });
+  // Changed on this page since the draft was loaded (C5, review): edits are saved nowhere until Approve, so after an
+  // approval they are what families have NOT seen. Only the teacher's own changes set it; loading and approving clear it.
+  const [touched, setTouched] = useState(false);
+  const changeReview: typeof setReview = (v) => { setTouched(true); setReview(v); };
   const row = draftRow.data;
   const loadedRun = row?.status === "ready" ? row.run : null;
   useEffect(() => {
     if (loadedRun === null || !row) return;
     const d = readDraft(row.body);
     setDraft(d);
+    setTouched(false);
     setReview((r) => ({ ...r, comments: {}, excluded: d.students.filter((s) => s.attendance === "Absent").map((s) => s.student_id) }));
     // Load a run's draft once; a refetch of the same run must not wipe the teacher's edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,7 +243,10 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const classListRetrying = !!records.isFetching;
   const photoUrl = useMemo(() => new Map((photos.data ?? []).map((p) => [p.id, p.url])), [photos.data]);
 
-  const edit = (fn: (d: Draft) => void) => setDraft((d) => { if (!d) return d; const c = structuredClone(d); fn(c); return c; });
+  const edit = (fn: (d: Draft) => void) => {
+    setTouched(true);
+    setDraft((d) => { if (!d) return d; const c = structuredClone(d); fn(c); return c; });
+  };
   const canEdit = teacherCan.data === true;
   const problems = draft ? approvalProblems(draft, review) : [];
 
@@ -251,6 +259,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // Where the report stands: ONE decision for the region's first line and the phone's bar (C5, R8 Major 1 / Minor 2).
   const readiness = reportReadiness({
     problems: problems.length, classList, refused: !!approveFailure, approvedAt: approved.data?.approved_at ?? null, canEdit,
+    edited: touched,
   });
 
   const runBuild = async () => {
@@ -292,6 +301,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       throw new Error(WORDS.approveRefused);
     }
     toast.success("Report approved and shared with families. Downloading every child's report…");
+    // What families see now includes every change made here.
+    setTouched(false);
     // As soon as it is approved, fetch every child's PDF in one zip.
     void download.run(sessionId);
   };
@@ -356,9 +367,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       className={cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-hec-small font-medium text-hec-ink underline underline-offset-4 hover:text-hec-brass", FOCUS)}>
       Show me the first
     </button>
-  ) : readiness.kind === "ready" || readiness.kind === "refused" ? (
+  ) : readiness.kind === "ready" || readiness.kind === "refused" || readiness.kind === "changed" ? (
+    // An OUTLINE Approve: the region's one filled button stays at the end of the draft, after it has been read (C5 review).
     <div className="hidden lg:block">
-      <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending} disabled={false} onClick={onApprove} />
+      <ApproveButton outline again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending}
+        disabled={classList !== "ready"} onClick={onApprove} />
     </div>
   ) : readiness.kind === "list_failed" ? (
     <Button type="button" variant="outline" className="hidden lg:inline-flex" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
@@ -371,13 +384,15 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     <div className="space-y-8">
       {draft ? (
         <ReadinessStrip readiness={readiness} action={readinessAction}
-          sub={approved.data && readiness.kind !== "approved"
-            ? `Families see the report approved on ${hanoiDateTime(approved.data.approved_at)}. Changes here reach them only when you approve again.`
-            : approved.data
-              ? "Changes here reach families only when you approve again."
-              : canEdit
-                ? "Not approved: no family sees any of it until you approve."
-                : "Not approved: no family sees any of it until the class's teacher approves it."} />
+          sub={!canEdit
+            ? approved.data
+              ? "Changes reach families only when the class's teacher approves again."
+              : "Not approved: no family sees any of it until the class's teacher approves it."
+            : approved.data && readiness.kind !== "approved"
+              ? `Families see the report approved on ${hanoiDateTime(approved.data.approved_at)}. Changes here reach them only when you approve again.`
+              : approved.data
+                ? "Changes here reach families only when you approve again."
+                : "Not approved: no family sees any of it until you approve."} />
       ) : setup}
 
       {buildFailure && (
@@ -557,7 +572,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   <li key={s.student_id} className="space-y-3 py-4">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                       <TickLabel checked={included} label={`Include ${name}`}
-                        onChange={(v) => setReview((r) => ({ ...r, excluded: v ? r.excluded.filter((x) => x !== s.student_id) : [...r.excluded, s.student_id] }))}>
+                        onChange={(v) => changeReview((r) => ({ ...r, excluded: v ? r.excluded.filter((x) => x !== s.student_id) : [...r.excluded, s.student_id] }))}>
                         <span className={cn(NAME, "text-hec-body font-medium text-hec-ink")}>{name}</span>
                       </TickLabel>
                       {s.attendance ? (
@@ -579,7 +594,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                         </div>
                         <Labelled label="Your comment for this family">
                           <Textarea rows={2} value={review.comments[s.student_id] ?? ""} aria-label={`Your comment for this family, ${name}`}
-                            onChange={(e) => setReview((r) => ({ ...r, comments: { ...r.comments, [s.student_id]: e.target.value } }))} />
+                            onChange={(e) => changeReview((r) => ({ ...r, comments: { ...r.comments, [s.student_id]: e.target.value } }))} />
                         </Labelled>
                         {s.name_moments.length > 0 && (
                           <div className="space-y-2">
@@ -719,7 +734,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             )}
           </EditorSection>
 
-          <QuizEditor draft={draft} review={review} setReview={setReview} edit={edit} objectives={draft.objectives.length} />
+          <QuizEditor draft={draft} review={review} setReview={changeReview} edit={edit} objectives={draft.objectives.length} />
 
           {canEdit && (
             <>
@@ -754,7 +769,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   {/* The state in words, from the same decision as the region's first line (reportReadiness). "Ready" is
                       said there and in the phone bar, never a third time here, and never beside a refusal (C5, R8 Minor 2). */}
                   {problems.length > 0 || readiness.kind === "refused" ? null
-                    : readiness.kind === "ready" || readiness.kind === "approved" ? (
+                    : readiness.kind === "ready" || readiness.kind === "approved" || readiness.kind === "changed" ? (
                       <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
                         <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" />
                         <span>Nothing is left to fix. You will see what goes to families before anything is sent.</span>
@@ -805,7 +820,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                       </span>
                     ) : (
                       <span className={cn(
-                        readiness.kind === "refused" ? "font-medium text-hec-ink"
+                        readiness.kind === "refused" || readiness.kind === "changed" ? "font-medium text-hec-ink"
                           : readiness.tone === "success" ? "text-hec-leaf"
                             : readiness.tone === "danger" ? "text-hec-danger" : "text-hec-ink-soft",
                       )}>{readiness.short}</span>
@@ -926,9 +941,13 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 }
 
 /** After a refusal (`retry`) the one way on says "Try again", named for what it does (C5, R8 Minor 2). */
-function ApproveButton({ again, retry = false, busy, disabled, onClick }: { again: boolean; retry?: boolean; busy: boolean; disabled: boolean; onClick: () => void }) {
+function ApproveButton({ again, retry = false, outline = false, busy, disabled, onClick }: {
+  again: boolean; retry?: boolean; busy: boolean; disabled: boolean; onClick: () => void;
+  /** The strip's copy at the top of the region: outline, so the region keeps one filled button. */
+  outline?: boolean;
+}) {
   return (
-    <Button type="button" className="w-full lg:w-auto" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined}
+    <Button type="button" variant={outline ? "outline" : "default"} className="w-full lg:w-auto" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined}
       aria-label={!busy && retry ? `Try again: ${again ? "approve again" : "approve and share with families"}` : undefined}>
       <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
       {busy ? "Approving…" : retry ? "Try again" : again ? "Approve again" : "Approve and share with families"}
@@ -943,7 +962,7 @@ function HeaderActions({ compact, children }: { compact: boolean; children: Reac
 
 const READINESS_ICON: Record<ReportReadiness["kind"], typeof CheckCircle2> = {
   fix: CircleAlert, refused: CircleAlert, lesson_failed: Hourglass, no_lesson: CircleAlert, list_failed: CircleAlert,
-  list_loading: Hourglass, approved: CheckCircle2, ready: CheckCircle2, not_approved: CircleDashed,
+  list_loading: Hourglass, approved: CheckCircle2, changed: CircleDashed, ready: CheckCircle2, not_approved: CircleDashed,
 };
 
 /**

@@ -19,7 +19,7 @@ export interface ProcessingLifecycleProps {
    */
   audio?: "present" | "deleted" | "none" | null;
   /**
-   * Is the class switched on for the lesson monitor on the lesson's day, as read (monitorOnFor)? "no" says the lesson's
+   * Will the lesson monitor take this class's lesson, as read (monitorOnFor)? "no" says the lesson's
    * audio stays (no report comes); "unknown" (default) says both cases with their conditions (Aurelia C5, R8 Minor 1).
    */
   monitorOn?: Tri;
