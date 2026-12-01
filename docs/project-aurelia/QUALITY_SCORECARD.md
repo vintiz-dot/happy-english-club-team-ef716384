@@ -4,6 +4,51 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C3: R7 independent re-reviews (1 Dec 2026, of the integrated candidate on main at `fefafc49`)
+
+Fresh reviewer agents (Opus), none of them a builder. They worked from 166 screenshots of `fefafc49` (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r7`) and the code. The shots are made-up data with reduced motion forced; for the first time they include 768, 1024, 1440 and 1920 px widths and 200 % zoom of each portal's key screen. Files: `reviews/R7-*.md`. **No Blocker anywhere, and no interface at its bar.** Corrective round C4 works from these files.
+
+| Interface | Bar | R6 | R7 | New Majors at R7 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 84 | 87 | - |
+| Student home, young and early | 95 | 87 | 88 | - |
+| Homework journey | 95 | 83.4 | 82 | video homework still hands in through the old flow (kid recorder for every band, sheet closes, server words, English-only Seal) |
+| Lessons and reports (student) | 90 | 79 | 79 | - |
+| Other student pages | 90 | 76 | 79 | - |
+| Family home | 95 | 80 | 80 | - |
+| Child's learning portrait | 95 | 84 | 85 | - |
+| Family tuition statement | 90 | 85 | 83 | a left child's bill says "Viewing:" another child; "still holds a charge" reads as owed (Vietnamese) with no paid / to-pay state |
+| Class reports and the sibling switch | 90 | 81.4 | 87.4 | - |
+| Family navigation | 90 | 81 | 79 | (Design consistency 3: header titles English only) |
+| Teacher home | 95 | 89 | 89 | "Projected" printed 0 for a missing total (fixed by the lead in `50dafda4`) |
+| Attendance page | 95 | 89.4 | 89.4 | - |
+| Register sheet | 95 | 85 | 88 | - |
+| Assignments and grading | 90 | 82 | 82 | - |
+| Class page, tools, materials | 90 | 80 | 83 | - |
+| Teacher navigation | 90 | 80 | 80 | - |
+| Teacher payroll page (first scored) | 90 | - | 86 | - |
+| Admin home | 95 | 85 | 83 | at 1024 px the Today column breaks names mid-word and the "Register not taken" badge becomes a three-line circle |
+| Directories and profiles | 90 | 79 | 84 | the student Overview's "Session rate" shows the class fee, never the enrolment's own rate |
+| Class workspace and Schedule | 90 | 77 | 78 | the week grid cuts names with "…" (the lead's `0f46f44c`; the house rule forbids it) and a long name stretches its box past the lesson's end |
+| Reception, requests, approvals, Level Defence, data | 90 | 77 | 83 | - |
+| Admin navigation | 90 | 83 | 83 | - |
+| Finance overview and tuition lists | 90 | 76 | 73 | the Finance title breaks letter by letter at 1024 px (C3's longer header button) |
+| Payment dialogs and recorded payments | 90 | 76 | 77 | a failed balance read shows as "Settled / No debt"; a payment in flight when the tab is lost leaves no hold |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 78 | 80 | - |
+| Reports and Checks | 90 | 77 | 80 | - |
+| Lesson workspace | 95 | 79 | 81 | - |
+| Lesson reports list and pilot reader | 90 | 82 | 75 | the pilot reader's privacy line ("overnight", "the school laptop", "30 days") is no longer true |
+| Voices admin | 95 | 85 | 82 | - |
+| Sign-in, reset, claim | 92 | 85 | 89.6 | - |
+| System screens and feedback | 92 | 83 | 86 | - |
+
+**What R7 says about the evidence:**
+
+- Several C3 states were not visible in the r7 shots. Some states need a click. Others the fixture dates move past: the finance "October" shots showed December, because the made-up months follow today's date. Several r7 files are byte-identical to r6.
+- Reviewers judged those states from code, and named each one. C4 makes every state it builds reachable by its address, so it can be photographed.
+- Score drops (admin home, the lesson reports list, Voices, tuition) mostly come from first-time captures (1024 px) or paths R6 never checked, not from C3 regressions.
+
 ## Round C2: R6 independent re-reviews (30 Nov 2026, of checkpoint 6 at `800907af`)
 
 Fresh reviewer agents (never a builder) from 113 screenshots of `800907af` (`scratchpad/aurelia-cont-shots/r6`) and the code; files `reviews/R6-*.md` and the engineering review `QA-ENGINEERING-3.md` (C2: **0 Blockers, 0 Majors**, 7 Minors, all routed or recorded). After R6 a third corrective round (C3, one builder per portal) fixed every R6 Major and most Minors; **C3 was checked by the suites, the type-check and the lead's reading, not re-reviewed**, so the R6 scores below are the latest independent judgment and C3's effect on them is not scored.
