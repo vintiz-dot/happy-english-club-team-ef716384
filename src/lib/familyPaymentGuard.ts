@@ -56,6 +56,22 @@ function monthOfKey(key: string): string {
   return at < 0 ? "" : key.slice(at + 1);
 }
 
+/**
+ * Where payments still in flight are kept (C4 lead, R7-FINANCE Major 3): localStorage, so a payment sent from a tab
+ * that was then CLOSED (not only reloaded) is still found and looked up by its key when a family dialog next opens,
+ * in any tab of this browser. What is kept is ids, the month, the amount, the method, the date and the key: no name
+ * and no memo. Falls back to this tab's sessionStorage where localStorage is refused. The holds stay per tab
+ * (sessionGuardStorage), as C3 decided.
+ */
+export function inFlightStorage(): GuardStorage | null {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) return window.localStorage;
+  } catch {
+    // refused: fall back to this tab
+  }
+  return sessionGuardStorage();
+}
+
 /** This tab's sessionStorage, or null where there is none or it cannot be reached. */
 export function sessionGuardStorage(): GuardStorage | null {
   try {
@@ -373,10 +389,10 @@ export const FAMILY_PAYMENT_RETRY = {
 // function records one key once (A35). A function that does not confirm keys gets no
 // resend: the payment stays held until Recorded is checked, as before.
 //
-// Kept in sessionStorage like the holds (this tab only), with ids, the month, the amount,
+// Kept in localStorage (inFlightStorage: a closed tab does not lose it), with ids, the month, the amount,
 // the method, the date and the key: no memo and no name (a memo may hold a name).
 
-/** The sessionStorage key for payments sent and not yet settled. A storage key is a contract: never rename it. */
+/** The storage key for payments sent and not yet settled (inFlightStorage). A storage key is a contract: never rename it. */
 export const FAMILY_PAYMENT_IN_FLIGHT_STORE = "hec.family-payment.in-flight";
 
 /**

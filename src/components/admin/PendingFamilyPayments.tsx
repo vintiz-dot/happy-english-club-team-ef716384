@@ -40,6 +40,7 @@ import {
   resendBody,
   retryKeyLookup,
   sessionGuardStorage,
+  inFlightStorage,
   type InFlightPayment,
   type PendingLookup,
 } from "@/lib/familyPaymentGuard";
@@ -144,7 +145,7 @@ export function usePendingFamilyPayments({
   const shownName = useCallback((familyId: string) => knownName(familyId) ?? "A family", [knownName]);
 
   const settle = useCallback((entry: InFlightPayment) => {
-    forgetInFlight(sessionGuardStorage(), entry.key);
+    forgetInFlight(inFlightStorage(), entry.key);
     latest.current.onSettled(entry);
     invalidateAfterFamilyPayment(queryClient);
   }, [queryClient]);
@@ -188,7 +189,7 @@ export function usePendingFamilyPayments({
   useEffect(() => {
     if (!open) return;
     const token = ++run.current;
-    const found = readInFlight(sessionGuardStorage()).sort((a, b) => a.sentAt - b.sentAt);
+    const found = readInFlight(inFlightStorage()).sort((a, b) => a.sentAt - b.sentAt);
     setItems(found.map((entry) => ({ entry, state: "asking", note: null, recordedOnce: false })));
     if (found.length > 0) {
       // Names by id, for the words and for Batch's default memo on a Send again (a read only).

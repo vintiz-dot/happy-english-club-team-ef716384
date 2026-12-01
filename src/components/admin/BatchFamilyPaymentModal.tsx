@@ -90,6 +90,7 @@ import {
   rememberInFlight,
   retryKeyLookup,
   sessionGuardStorage,
+  inFlightStorage,
   settlesInFlight,
   statusOfFunctionError,
   writeGuard,
@@ -182,7 +183,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // for every no-answer family of that month at once, its payments in flight included.
   const lookedAt = (month: string) => {
     setUnconfirmed((prev) => releaseMonth(prev, month));
-    forgetMonthInFlight(sessionGuardStorage(), month);
+    forgetMonthInFlight(inFlightStorage(), month);
   };
   // The payments of the last run that got no clear answer, as they were sent (keys
   // included), by family, while this dialog stays open: Retry sends exactly these
@@ -523,11 +524,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         };
         // Kept in this tab BEFORE it is sent (C4, R7 Major 3): a tab lost mid-run still
         // knows each payment on its way and its key; the next dialog asks about it first.
-        rememberInFlight(sessionGuardStorage(), body, sharedSettings.memo.trim() ? "typed" : "batch-default", Date.now());
+        rememberInFlight(inFlightStorage(), body, sharedSettings.memo.trim() ? "typed" : "batch-default", Date.now());
         sent = body;
         const data = await sendWithPace(() => sendSmartFamilyPayment(body), family.familyName);
         // A definite answer: no longer in flight.
-        forgetInFlight(sessionGuardStorage(), body.idempotencyKey);
+        forgetInFlight(inFlightStorage(), body.idempotencyKey);
 
         newResults.push({
           familyId: family.familyId,
@@ -556,7 +557,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           error: message,
         });
         // Refused or already recorded is a definite answer; no answer keeps it in flight, with its key.
-        if (sent && settlesInFlight(outcome)) forgetInFlight(sessionGuardStorage(), sent.idempotencyKey);
+        if (sent && settlesInFlight(outcome)) forgetInFlight(inFlightStorage(), sent.idempotencyKey);
         // No clear answer: kept, with its key, for Retry while this dialog is open.
         if (outcome === "unknown" && sent) newUnclear.set(family.familyId, sent);
       }
@@ -640,7 +641,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       setResults((prev) => prev.map((r) => (updates.has(r.familyId) ? { ...r, ...updates.get(r.familyId) } : r)));
       if (settled.length > 0) {
         releaseHolds(settled, month);
-        settled.forEach((id) => forgetInFlight(sessionGuardStorage(), unclearSent.get(id)?.idempotencyKey ?? ""));
+        settled.forEach((id) => forgetInFlight(inFlightStorage(), unclearSent.get(id)?.idempotencyKey ?? ""));
         setUnclearSent((prev) => {
           const next = new Map(prev);
           settled.forEach((id) => next.delete(id));

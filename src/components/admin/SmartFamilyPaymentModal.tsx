@@ -49,6 +49,7 @@ import {
   rememberInFlight,
   retryKeyLookup,
   sessionGuardStorage,
+  inFlightStorage,
   settlesInFlight,
   statusOfFunctionError,
   writeGuard,
@@ -363,7 +364,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // the dialog closes so the list shows.
   const checkRecorded = (month: string) => {
     setHolds((prev) => releaseMonth(prev, month));
-    forgetMonthInFlight(sessionGuardStorage(), month);
+    forgetMonthInFlight(inFlightStorage(), month);
     handleClose();
   };
 
@@ -409,12 +410,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       };
       // Kept in this tab BEFORE it is sent (C4, R7 Major 3): a tab lost on the way still
       // knows the payment and its key, and the next dialog asks about it first.
-      rememberInFlight(sessionGuardStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now());
+      rememberInFlight(inFlightStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now());
       sent = payload;
 
       const data = await sendSmartFamilyPayment(payload);
       // A definite answer: no longer in flight.
-      forgetInFlight(sessionGuardStorage(), payload.idempotencyKey);
+      forgetInFlight(inFlightStorage(), payload.idempotencyKey);
       showRecorded(data);
     } catch (error: any) {
       console.error("Error posting smart family payment:", error);
@@ -433,7 +434,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       }
       if (holdsAfter(outcome)) setHolds((prev) => holdFamily(prev, selectedFamilyId, sentFor));
       // Refused or already recorded is a definite answer; no answer keeps the payment in flight, with its key.
-      if (sent && settlesInFlight(outcome)) forgetInFlight(sessionGuardStorage(), sent.idempotencyKey);
+      if (sent && settlesInFlight(outcome)) forgetInFlight(inFlightStorage(), sent.idempotencyKey);
       // No clear answer: keep what was sent, with its key, for Retry while this dialog is open.
       if (outcome === "unknown" && sent) setUnclear({ familyId: selectedFamilyId, month: sentFor, body: sent });
     } finally {
@@ -472,7 +473,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     const label = dayjs(`${attempt.month}-01`).format("MMMM YYYY");
     const settle = () => {
       releaseHold(attempt.familyId, attempt.month);
-      forgetInFlight(sessionGuardStorage(), key);
+      forgetInFlight(inFlightStorage(), key);
       setUnclear(null);
     };
     setRetrying(true);
@@ -641,6 +642,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 <ul aria-labelledby="smart-family-balances-label" className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
                   {siblings.map((sibling, index) => {
                     const read = sibling.read;
+                    // The failed form of the read, named so its reason and detail are typed (the app's tsconfig does not narrow `!read.ok`).
+                    const failedRead = read !== null && !read.ok ? (read as Extract<BalanceRead, { ok: false }>) : null;
                     const discounts = discountsOf(read);
                     return (
                       <li key={sibling.id} className="p-3 space-y-2">
@@ -668,10 +671,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                         </div>
 
                         {/* A balance that could not be read: why, and Read again for this child (C4). */}
-                        {read !== null && !read.ok && (
+                        {failedRead && (
                           <div className="ml-9 space-y-1 text-hec-small">
-                            <p className="text-hec-ink-soft">{FAMILY_BALANCES.why[read.reason]}</p>
-                            {read.detail ? <p className="break-words text-hec-caption text-hec-ink-soft">{read.detail}</p> : null}
+                            <p className="text-hec-ink-soft">{FAMILY_BALANCES.why[failedRead.reason]}</p>
+                            {failedRead.detail ? <p className="break-words text-hec-caption text-hec-ink-soft">{failedRead.detail}</p> : null}
                             <Button type="button" variant="outline" size="sm" className="min-h-hec-target gap-2" onClick={() => void rereadChild(sibling.id)}>
                               <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                               {FAMILY_BALANCES.readAgain}
