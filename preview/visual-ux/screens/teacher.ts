@@ -214,6 +214,16 @@ export const TEACHER_SCREENS: Record<string, ScreenDef> = {
     build: lessonReport,
   },
   "teacher-class-reports": TEACHER_SCREEN("/teacher/class-reports", () => lessonReport()),
+  // Lesson decks & books (1 Dec 2026): opens on today's class; two class books and one shared book.
+  "teacher-books": TEACHER_SCREEN("/teacher/books", () => withWorld(() => ({
+    tables: {
+      teacher_flipbooks: EMPTY ? [] : [
+        { id: "fb-1", title: "Oxford Discover 1 Student Book", url: "https://example.com/book-1/", teacher_id: TEACHER_ID, class_id: C1.id, edition: "2e", page_offset: 0, created_at: iso(-30), updated_at: iso(-30) },
+        { id: "fb-2", title: "Oxford Discover 3 Student Book", url: "https://example.com/book-3/", teacher_id: TEACHER_ID, class_id: C2.id, edition: "2e", page_offset: 0, created_at: iso(-20), updated_at: iso(-20) },
+        { id: "fb-3", title: "Shared phonics book", url: "https://example.com/phonics/", teacher_id: TEACHER_ID, class_id: null, edition: null, page_offset: 0, created_at: iso(-10), updated_at: iso(-10) },
+      ],
+    },
+  }))),
   "teacher-resources": TEACHER_SCREEN("/teacher/resources", () => withWorld(() => ({
     tables: {
       resources: EMPTY ? [] : [

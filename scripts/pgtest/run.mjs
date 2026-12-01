@@ -191,6 +191,7 @@ const SUITES = [
   // the file - so this is the type check, not that.
   { name: "app typecheck", file: "app-typecheck.test.mjs", migrations: [] },
   { name: "nav sections", file: "nav-sections.test.mjs", migrations: [] },
+  { name: "materials entry", file: "materials-entry.test.mjs", migrations: [] },
   // Defend My Level: the combined case, the facts, standardized score bands.
   { name: "level defense", file: "level-defense.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).

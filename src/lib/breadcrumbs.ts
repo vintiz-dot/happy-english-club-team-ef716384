@@ -47,7 +47,7 @@ const ROUTE_LABELS: Record<string, string> = {
   assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
   "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
   speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", videos: "Video homework",
-  "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Flipbooks",
+  "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Lesson decks & books",
   "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
   "my-student-works": "My student works", "tuition-review": "Tuition review", "transcript-matching": "Transcript matching",
   phone: "Phone microphone",

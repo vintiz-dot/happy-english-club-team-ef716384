@@ -1,6 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { useTeacherClasses } from "@/hooks/useTeacherClasses";
+import { useTodayLessons } from "@/hooks/useTodayLessons";
+import { nowBangkok } from "@/lib/date";
+import { readPageContext, withClass } from "@/lib/teacherPageContext";
+import { LAST_CLASS_KEY, pickMaterialsClass, readMaterialsView, type MaterialsView } from "@/lib/materialsEntry";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -50,7 +55,6 @@ import {
   Minimize2,
   Settings,
   Presentation,
-  ArrowLeft,
   ExternalLink,
   AlertTriangle,
   CheckCircle2,
@@ -80,14 +84,15 @@ interface ClassItem {
 }
 
 export default function TeacherBooks() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const isAdmin = role === "admin";
   
   // Data State
   const [teacherId, setTeacherId] = useState<string | null>(null);
   const [flipbooks, setFlipbooks] = useState<Flipbook[]>([]);
-  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [allClasses, setAllClasses] = useState<ClassItem[]>([]);
   const [selectedBookId, setSelectedBookId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   // Once the books have loaded, a background reload must never swap the page for the spinner
@@ -97,7 +102,37 @@ export default function TeacherBooks() {
   // Fullscreen & Presentation State
   const [isFullscreen, setIsFullscreen] = useState(false);
   const presentationContainerRef = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState<string>("present");
+  // The view lives in the address (?view=decks|book|manage); the old "present" is the class book.
+  const view: MaterialsView = readMaterialsView(params.get("view"));
+  const setView = (v: string) => {
+    if (v === "book" && view !== "book") presentSoon.current = true;
+    setParams((prev) => { const next = new URLSearchParams(prev); next.set("view", v); return next; }, { replace: true });
+  };
+
+  // A teacher picks among their own classes (one shared read); an admin among every active class.
+  const teacherClassesQuery = useTeacherClasses();
+  const todayQuery = useTodayLessons();
+  const classes: ClassItem[] = !isAdmin && teacherClassesQuery.data
+    ? teacherClassesQuery.data.map((c) => ({ id: c.id, name: c.name }))
+    : allClasses;
+  const entryReady = isAdmin || (!teacherClassesQuery.isLoading && !todayQuery.isLoading);
+  const ctx = readPageContext(params);
+  const lastClassId = (() => { try { return localStorage.getItem(LAST_CLASS_KEY); } catch { return null; } })();
+  const now = nowBangkok();
+  const chosenClassId = entryReady
+    ? pickMaterialsClass({
+        urlClassId: ctx.classId,
+        classIds: classes.map((c) => c.id),
+        lessons: todayQuery.data ?? [],
+        nowMinutes: now.hour() * 60 + now.minute(),
+        lastClassId,
+      }).classId
+    : null;
+  // Only an id is remembered, never a name.
+  useEffect(() => {
+    if (!chosenClassId) return;
+    try { localStorage.setItem(LAST_CLASS_KEY, chosenClassId); } catch { /* private mode */ }
+  }, [chosenClassId]);
   // Set by a teacher's click (tab or book choice): the book then goes full screen on its own.
   const presentSoon = useRef(false);
 
@@ -237,7 +272,7 @@ export default function TeacherBooks() {
           .order("name");
 
         if (classesError) throw classesError;
-        setClasses(classesData || []);
+        setAllClasses(classesData || []);
 
       } catch (err: any) {
         console.error("Error loading flipbooks data:", err);
@@ -301,10 +336,10 @@ export default function TeacherBooks() {
   useEffect(() => {
     if (!presentSoon.current) return;
     presentSoon.current = false;
-    if (activeTab !== "present" || !selectedBookId || document.fullscreenElement) return;
+    if (view !== "book" || !selectedBookId || document.fullscreenElement) return;
     const el = presentationContainerRef.current;
-    el?.requestFullscreen?.({ navigationUI: "hide" }).catch(() => { /* refused: the "Present Fullscreen" button still works */ });
-  }, [activeTab, selectedBookId]);
+    el?.requestFullscreen?.({ navigationUI: "hide" }).catch(() => { /* refused: the "Present full screen" button still works */ });
+  }, [view, selectedBookId]);
 
   const exitPresentMode = () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
 
@@ -456,6 +491,17 @@ export default function TeacherBooks() {
     }
   };
 
+  // The class book view opens the chosen class's own book, not the first in the list.
+  const bookAutoKey = useRef("");
+  useEffect(() => {
+    if (!entryReady || flipbooks.length === 0) return;
+    const key = `${chosenClassId ?? ""}`;
+    if (bookAutoKey.current === key) return;
+    bookAutoKey.current = key;
+    const own = chosenClassId ? flipbooks.find((b) => b.class_id === chosenClassId) : null;
+    if (own) setSelectedBookId(own.id);
+  }, [entryReady, chosenClassId, flipbooks]);
+
   // Retrieve current active book
   const activeBook = flipbooks.find(b => b.id === selectedBookId);
 
@@ -478,13 +524,13 @@ export default function TeacherBooks() {
   const bookSrc = activeBook ? flipbookUrl(activeBook.url, shownPage) : "";
 
   // Return loading screen
-  if (loading && !hasLoadedRef.current) {
+  if ((loading && !hasLoadedRef.current) || !entryReady) {
     return (
-      <Layout title="Flipbooks & Presentations" hideNavigation={true}>
+      <Layout title="Lesson decks & books">
         <div className="flex h-[calc(100vh-4rem)] items-center justify-center">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-10 w-10 animate-spin text-hec-ink-soft" />
-            <p className="text-hec-body font-medium text-hec-ink-soft">Loading presentation center...</p>
+            <p className="text-hec-body font-medium text-hec-ink-soft">Loading your lessons...</p>
           </div>
         </div>
       </Layout>
@@ -492,69 +538,51 @@ export default function TeacherBooks() {
   }
 
   return (
-    <Layout title="Flipbooks & Presentations" hideNavigation={true}>
+    <Layout title="Lesson decks & books">
       <div className="min-h-screen bg-hec-paper p-4 md:p-6 flex flex-col w-full">
-        <Tabs value={activeTab} onValueChange={(v) => { if (v === "present" && v !== activeTab) presentSoon.current = true; setActiveTab(v); }} className="flex-1 flex flex-col min-h-0 gap-6 w-full">
+        <Tabs value={view} onValueChange={setView} className="flex-1 flex flex-col min-h-0 gap-6 w-full">
           {/* Back and Title Bar */}
           <div className="flex flex-col gap-4 border-b border-hec-line pb-4 shrink-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="shrink-0"
-                  // The embedded flipbook iframe pushes its internal page turns
-                  // into browser history, so history.back() traps the teacher on
-                  // this page. Navigate explicitly instead.
-                  onClick={() => navigate("/teacher/dashboard")}
-                  title="Return to LMS"
-                  aria-label="Return to LMS"
-                >
-                  <ArrowLeft className="h-5 w-5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Return to LMS</TooltipContent>
-            </Tooltip>
             <div className="min-w-0">
               <h1 className="font-display text-hec-h1 font-medium text-hec-ink flex items-center gap-2">
                 <BookOpen className="h-6 w-6 shrink-0 text-hec-ink-soft" />
-                Flipbook Presentation Center
+                Lesson decks &amp; books
               </h1>
               <p className="text-hec-small text-hec-ink-soft">
-                Manage external materials and present them full-screen with overlay toolbars.
+                Present today's lesson deck, or open the class book.
               </p>
             </div>
           </div>
 
           <div className="w-auto">
             <TabsList>
-              <TabsTrigger value="present">
-                <Presentation className="h-4 w-4" />
-                Presenter
-              </TabsTrigger>
               <TabsTrigger value="decks">
                 <Layers className="h-4 w-4" />
-                Lesson Decks
+                Lesson decks
+              </TabsTrigger>
+              <TabsTrigger value="book">
+                <Presentation className="h-4 w-4" />
+                Class book
               </TabsTrigger>
               <TabsTrigger value="manage">
                 <Settings className="h-4 w-4" />
-                Settings (CRUD)
+                Manage books
               </TabsTrigger>
             </TabsList>
           </div>
         </div>
 
-        {/* Tab 1: Presenter Mode */}
+        {/* Class book */}
         <TabsContent
-          value="present"
+          value="book"
           forceMount
           className="flex-1 flex flex-col gap-4 min-h-0 data-[state=inactive]:hidden"
         >
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 shrink-0">
             <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
               <Label htmlFor="active-book-select" className="text-hec-small font-medium text-hec-ink shrink-0">
-                Select Book:
+                Book:
               </Label>
               <Select value={selectedBookId} onValueChange={(v) => { if (v !== selectedBookId) presentSoon.current = true; setSelectedBookId(v); }}>
                 <SelectTrigger id="active-book-select" className="flex-1 md:max-w-md">
@@ -599,7 +627,7 @@ export default function TeacherBooks() {
                       className="flex-1 gap-2 md:flex-none"
                     >
                       <Maximize2 className="h-4 w-4" />
-                      Present Fullscreen
+                      Present full screen
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent className="max-w-xs">Show only the book, full screen. Pop-ups and redirects from the book's site are blocked. Esc to leave.</TooltipContent>
@@ -652,32 +680,34 @@ export default function TeacherBooks() {
                   </button>
                 )}
 
-                {/* Overlaid classroom tools launcher: inside the box that goes full screen, so it stays on the book. */}
-                {activeTab === "present" && <ClassroomToolsLauncher />}
+                {/* The layout carries the launcher; only a full-screen element needs its own (never two at once). */}
+                {isFullscreen && <ClassroomToolsLauncher />}
               </div>
             </div>
           ) : (
             <div className="flex-1 border border-dashed border-hec-line-strong rounded-hec-lg flex flex-col items-center justify-center p-8 text-center bg-hec-surface">
               <BookOpen className="h-12 w-12 text-hec-ink-faint mb-3" />
-              <h3 className="font-display text-hec-h2 font-medium text-hec-ink">No Book Selected</h3>
+              <h3 className="font-display text-hec-h2 font-medium text-hec-ink">No book chosen</h3>
               <p className="text-hec-small text-hec-ink-soft max-w-sm mt-1">
-                Select a book from the dropdown, or go to Settings to add new presentation materials.
+                Choose a book above, or add one under Manage books.
               </p>
               <Button
                 variant="outline"
                 className="mt-4 w-full sm:w-auto"
-                onClick={() => setActiveTab("manage")}
+                onClick={() => setView("manage")}
               >
-                Add Your First Book
+                Add a book
               </Button>
             </div>
           )}
         </TabsContent>
 
-        {/* Tab 2: Settings (CRUD) */}
+        {/* Lesson decks: opens on today's class */}
         <TabsContent value="decks" className="flex-1 min-h-0">
           <LessonDecksPanel
             classes={classes}
+            initialClassId={chosenClassId}
+            onClassChange={(id) => setParams((prev) => withClass(prev, id), { replace: true })}
             flipbooks={flipbooks.map((b) => ({ id: b.id, title: b.title, url: b.url, class_id: b.class_id, edition: b.edition ?? null, page_offset: b.page_offset ?? 0 }))}
           />
         </TabsContent>
@@ -763,10 +793,6 @@ export default function TeacherBooks() {
           </Card>
         </TabsContent>
         </Tabs>
-        {/* This page hides the app's navigation, and with it the Layout's classroom tools button. Every other
-            tab (Lesson Decks and the deck player opened from it) gets it here; the Presenter tab has its own,
-            inside the box that goes full screen. One at a time, never two. */}
-        {!(activeTab === "present" && activeBook) && <ClassroomToolsLauncher />}
       </div>
 
       {/* CRUD dialog modal */}
