@@ -198,7 +198,10 @@ export default function StudentLessonReports() {
       <FamilyBi k="reports.lead" viClassName="font-sans" />
     );
   // With nobody studying now the state below says it all; "each report was checked by a teacher" describes nothing.
-  const quietState = empty.state !== null && empty.state !== "pending";
+  // C8 FAM (R11 Minor 4): left out from the render the roster answers with nobody, the read of children who have left
+  // still out included, so the state never moves up by the description's height when that read answers (every state
+  // that read can end in leaves it out).
+  const quietState = empty.state !== null;
 
   return (
     <Layout title="Class reports">
