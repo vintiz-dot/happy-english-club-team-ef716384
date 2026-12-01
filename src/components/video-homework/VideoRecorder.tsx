@@ -3,6 +3,9 @@
  * 3-2-1, retakes as often as they like, and only the take they choose is
  * sent. No score or judgement appears here - pronunciation is measured
  * quietly for the teacher.
+ *
+ * C4 STU (R7-STUDENT S1): words only - no emoji and no "!" in its messages, and the Vietnamese beneath the
+ * messages in the easy layout. The camera, the recording, the frames and the file pick are unchanged.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
