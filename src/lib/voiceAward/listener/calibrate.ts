@@ -17,6 +17,27 @@ export const MAX_WAKE_SAMPLE_S = 1.2;
 const MIN_WAKE_SAMPLE_S = 0.15;
 /** Cap 0.5, not 0.6: commands are short (1-3 s) and score lower than the 3 s windows of the reading. */
 export const THRESHOLD_MIN = 0.35, THRESHOLD_MAX = 0.5;
+/** The short-clip threshold is learnt on windows this long (commands are 1-3 s). */
+const SHORT_WINDOW = Math.floor(1.5 * RATE);
+/** Margin under the lowest typical 1.5 s window (smaller than the 3 s margin: precision first). */
+const SHORT_MARGIN = 0.1;
+const MIN_SHORT_WINDOWS = 5;
+
+/**
+ * The threshold for clips of 1.5 s or less, from the 1.5 s windows' scores
+ * against the voiceprint: the least typical 20% are left out (a cough, a
+ * pupil), then the lowest kept score less 0.1, never above the 3 s threshold
+ * and never below the floor. Null when too few windows were mostly speech.
+ */
+export function shortThresholdFrom(scores: number[], threshold: number): number | null {
+  const ok = scores.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (ok.length < MIN_SHORT_WINDOWS) return null;
+  const drop = Math.min(Math.floor(ok.length * 0.2), ok.length - MIN_SHORT_WINDOWS);
+  const kept = ok.slice(Math.max(0, drop));
+  const low = kept[0];
+  const t = Math.min(threshold, Math.max(THRESHOLD_MIN, low - SHORT_MARGIN));
+  return Math.round(t * 1e4) / 1e4;
+}
 
 /** A wake template is the cepstra + deltas of one trimmed "HEC", as plain arrays for storage. */
 export function wakeTemplateOf(sample: Float32Array): { frames: Float32Array[]; seconds: number } | null {
@@ -143,7 +164,7 @@ export async function buildProfileCore(
   const embs: Float32Array[] = [];
   for (let i = 0; i < wins.length; i++) {
     embs.push(await embedder.embed(reading.subarray(wins[i], wins[i] + WINDOW)));
-    onProgress?.(0.05 + (0.9 * (i + 1)) / wins.length);
+    onProgress?.(0.05 + (0.6 * (i + 1)) / wins.length);
   }
   const mean = (list: Float32Array[]) => {
     const m = new Float32Array(list[0].length);
@@ -165,12 +186,31 @@ export async function buildProfileCore(
     return fail("The reading does not sound like one steady voice (a noisy room or more than one person talking). Try again in a quiet place.");
   }
   const threshold = Math.min(THRESHOLD_MAX, Math.max(THRESHOLD_MIN, minSelf - 0.15));
+
+  // Commands are 1-3 s, and a short clip scores lower against the voiceprint than a 3 s window
+  // (1 Dec 2026). So the same check on 1.5 s windows of the reading (no overlap, mostly speech)
+  // gives the threshold for short clips: never above the 3 s one, never below the floor.
+  const shortWins: number[] = [];
+  for (let s = 0; s + SHORT_WINDOW <= reading.length; s += SHORT_WINDOW) {
+    let sp = 0;
+    for (let f = Math.floor(s / MFCC_HOP); f < Math.floor((s + SHORT_WINDOW) / MFCC_HOP) && f < flags.length; f++) if (flags[f]) sp++;
+    if (sp >= 0.6 * (SHORT_WINDOW / MFCC_HOP)) shortWins.push(s);
+  }
+  const shortScores: number[] = [];
+  for (let i = 0; i < shortWins.length; i++) {
+    const e = await embedder.embed(reading.subarray(shortWins[i], shortWins[i] + SHORT_WINDOW));
+    shortScores.push(cosine(e, centre));
+    onProgress?.(0.65 + (0.3 * (i + 1)) / shortWins.length);
+  }
+  const shortThreshold = shortThresholdFrom(shortScores, threshold);
+
   const profile: VoiceprintProfile = {
-    version: 1,
+    version: 2,
     userId,
     createdAt: new Date().toISOString(),
     embedding: Array.from(centre, (v) => Math.round(v * 1e6) / 1e6),
     threshold,
+    ...(shortThreshold !== null ? { shortThreshold } : {}),
     wakeTemplates: wake.templates.map(toStored),
     wakeThreshold: wake.threshold,
     micLabel,

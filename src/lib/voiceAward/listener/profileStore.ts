@@ -2,7 +2,7 @@
  * The teacher's voice profile lives only in this browser: IndexedDB database
  * "hec-voice-award", object store "profiles", key = user id. It is never uploaded.
  */
-import type { VoiceprintProfile } from "../listenerApi";
+import { VOICEPRINT_PROFILE_VERSION, type VoiceprintProfile } from "../listenerApi";
 
 const DB = "hec-voice-award";
 const STORE = "profiles";
@@ -34,15 +34,29 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   }
 }
 
-export async function loadProfile(userId: string): Promise<VoiceprintProfile | null> {
+/**
+ * The voiceprint saved for this person, and whether it can be used. A version 1
+ * profile was recorded with noise suppression on (before 1 Dec 2026); the
+ * listener now hears the microphone with all processing off, so it is
+ * "outdated": the person sets up again (no voice award was ever saved, so
+ * nothing is lost).
+ */
+export async function loadProfileStatus(
+  userId: string,
+): Promise<{ profile: VoiceprintProfile | null; status: "ready" | "missing" | "outdated" }> {
   try {
     const v = await tx<unknown>("readonly", (s) => s.get(userId));
-    const p = v as VoiceprintProfile | undefined;
-    if (!p || p.version !== 1 || p.userId !== userId || !Array.isArray(p.embedding) || !Array.isArray(p.wakeTemplates)) return null;
-    return p;
+    const p = v as { version?: unknown; userId?: unknown; embedding?: unknown; wakeTemplates?: unknown } | undefined;
+    if (!p || p.userId !== userId || !Array.isArray(p.embedding) || !Array.isArray(p.wakeTemplates)) return { profile: null, status: "missing" };
+    if (p.version !== VOICEPRINT_PROFILE_VERSION) return { profile: null, status: "outdated" };
+    return { profile: v as VoiceprintProfile, status: "ready" };
   } catch {
-    return null;
+    return { profile: null, status: "missing" };
   }
+}
+
+export async function loadProfile(userId: string): Promise<VoiceprintProfile | null> {
+  return (await loadProfileStatus(userId)).profile;
 }
 
 export async function saveProfile(profile: VoiceprintProfile): Promise<void> {

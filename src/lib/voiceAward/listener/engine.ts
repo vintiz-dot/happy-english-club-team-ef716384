@@ -34,6 +34,20 @@ const WINDOW_FRAMES = 130;
 const RING_SECONDS = 20;
 const FEAT_RING = 1000;
 
+/**
+ * The teacher-check threshold for a clip of this length (1 Dec 2026): short
+ * clips score lower against the voiceprint, so a clip of 1.5 s or less is held
+ * to the profile's `shortThreshold` (learnt from 1.5 s windows of the reading),
+ * one of 3 s or more to `threshold`, and between the two it moves in a
+ * straight line. A profile without `shortThreshold` uses `threshold` for all.
+ */
+export function speakerThresholdFor(profile: Pick<VoiceprintProfile, "threshold" | "shortThreshold">, seconds: number): number {
+  const long = profile.threshold;
+  const short = typeof profile.shortThreshold === "number" && Number.isFinite(profile.shortThreshold) ? Math.min(profile.shortThreshold, long) : long;
+  const t = Math.max(0, Math.min(1, (seconds - 1.5) / 1.5));
+  return short + t * (long - short);
+}
+
 export interface EngineHooks {
   embed(wave: Float32Array): Promise<Float32Array>;
   /** Diagnostics only. */
@@ -105,6 +119,21 @@ export class ListenerEngine {
   }
 
   stop(): void { this.stopped = true; }
+
+  /**
+   * The sound had a gap (the microphone was opened again after a call, a
+   * locked screen or a pause on an iPhone): forget any half-heard command.
+   */
+  resync(): void {
+    if (this.stopped) return;
+    const was = this.phase;
+    this.phase = "listening";
+    this.pending = [];
+    this.vad.reset();
+    this.speechRun = 0; this.silenceRun = 99; this.gapBeforeRun = 99;
+    this.nextFrame = Math.ceil(this.total / MFCC_HOP);
+    if (was === "recording" && !this.paused) this.events.onState("listening");
+  }
 
   /** Number of wake checks run so far (for the tests). */
   get wakeChecks(): number { return this.checks; }
@@ -188,7 +217,7 @@ export class ListenerEngine {
     this.hooks.embed(fitForEmbedding(clip)).then(
       (emb) => {
         const score = cosine(emb, this.profile.embedding);
-        if (score >= this.profile.threshold) {
+        if (score >= speakerThresholdFor(this.profile, clip.length / RATE)) {
           const wavBase64 = floatToWavBase64(clip, RATE);
           const c: CommandClip = { wavBase64, durationMs: Math.round((clip.length / RATE) * 1000), speakerScore: score };
           this.events.onCommand(c);

@@ -4,16 +4,20 @@
  * calibrate, dtw, fbank, ...) are in their own files and are tested in node by
  * scripts/pgtest/voice-listener.test.mjs.
  *
- * Needs a user gesture before startRecording / startListener (Chrome keeps an
- * AudioContext suspended otherwise); call them from a click handler.
+ * Sound starts only after a tap: the caller passes the page's AudioContext,
+ * made and resumed inside one (src/lib/voiceAward/device.ts). Always on
+ * (1 Dec 2026): the listener keeps its engine and the voice model while the
+ * microphone comes and goes (an iPhone takes it away on a call or a locked
+ * screen; another part of the app may need it), so getting it back is quick.
  */
-import type { ListenerEvents, ListenerHandle, VoiceprintProfile } from "../listenerApi";
+import type { CaptureStats, ListenerEvents, ListenerHandle, MicOpenOptions, VoiceprintProfile } from "../listenerApi";
 import type { ListenerModule } from "../listenerApi";
-import { openMic, recordUntilStopped } from "./capture";
+import { setCaptureAudioSession } from "../device";
+import { MicError, openMic, startContinuousRecording, type Mic } from "./capture";
 import { buildProfileCore } from "./calibrate";
 import { ListenerEngine } from "./engine";
 import { getEmbedService } from "./embedClient";
-import { deleteProfile, loadProfile, saveProfile } from "./profileStore";
+import { deleteProfile, loadProfile, loadProfileStatus, saveProfile } from "./profileStore";
 
 const pct = (f: number) => Math.round(f * 100);
 
@@ -37,31 +41,37 @@ async function buildProfile(
   return buildProfileCore(userId, reading, wakeSamples, micLabel, embedder, (f) => onProgress?.(0.3 + f * 0.7));
 }
 
-export const VOICE_CHECK_STOPPED = "The voice check stopped working. Switch voice points off and on again.";
+export const VOICE_CHECK_STOPPED = "The voice check stopped working. Trying again.";
 
 function abortError(): Error {
-  const e = new Error("Stopped.");
-  e.name = "AbortError";
-  return e;
+  return new MicError("aborted", "Stopped.");
 }
 
 async function startListener(
   profile: VoiceprintProfile,
   events: ListenerEvents,
-  opts?: { deviceId?: string; signal?: AbortSignal },
+  opts: MicOpenOptions = {},
 ): Promise<ListenerHandle> {
-  const signal = opts?.signal;
+  const signal = opts.signal;
   if (signal?.aborted) throw abortError();
   events.onState("loading", "Starting the microphone");
-  // Open the microphone first, inside the click that asked for it (the model may take a while).
-  const mic = await openMic(opts?.deviceId);
+  setCaptureAudioSession(true);
+  // Open the microphone first, inside the tap that asked for it (the model may take a while).
+  let mic: Mic | null = await openMic(opts);
   let engine: ListenerEngine | null = null;
   let stopped = false;
+  const wire = (m: Mic) => {
+    m.onSamples = (s) => engine?.push(s);
+    m.onTrack = (st) => {
+      if (!stopped) events.onTrack?.(st);
+    };
+  };
   const teardown = () => {
     if (stopped) return;
     stopped = true;
     engine?.stop();
-    mic.close(); // stops every track, disconnects the worklet, closes the AudioContext
+    mic?.close(); // stops the track and disconnects; the page's AudioContext stays
+    mic = null;
   };
   // Aborting while the model loads releases the mic at once (the download itself carries on and is cached).
   let onAbort: (() => void) | null = null;
@@ -79,37 +89,58 @@ async function startListener(
     });
   } catch (e) {
     teardown();
-    if ((e as Error)?.name !== "AbortError") events.onState("error", e instanceof Error ? e.message : String(e));
     throw e;
   } finally {
     if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
   const eng = engine;
-  mic.onSamples = (s) => eng.push(s);
-  mic.onEnded = () => {
-    if (stopped) return;
-    events.onState("error", "The microphone was disconnected.");
-    teardown();
-  };
+  if (mic) wire(mic);
+  const ctx = opts.ctx ?? null;
   events.onState("listening");
   return {
     stop() { teardown(); },
     pause() { eng.pause(); },
     resume() { eng.resume(); },
+    releaseMic() {
+      const m = mic;
+      mic = null;
+      m?.close();
+    },
+    async restartMic(o?: { deviceId?: string }) {
+      if (stopped) throw abortError();
+      const old = mic;
+      mic = null;
+      old?.close();
+      const m = await openMic({ ctx: opts.ctx, deviceId: o?.deviceId ?? opts.deviceId, timeoutMs: opts.timeoutMs, onWaitingFocus: opts.onWaitingFocus });
+      if (stopped) {
+        m.close();
+        throw abortError();
+      }
+      mic = m;
+      wire(m);
+      eng.resync();
+    },
+    stats(): CaptureStats {
+      if (mic) return mic.stats();
+      return { trackState: null, trackMuted: false, contextState: ctx ? ctx.state : null, sinceAudioMs: Number.POSITIVE_INFINITY, label: null };
+    },
   };
 }
 
+const startRecording: ListenerModule["startRecording"] = (opts) => startContinuousRecording(opts ?? {});
+
 export const listener: ListenerModule = {
   loadProfile,
+  loadProfileStatus,
   saveProfile,
   deleteProfile,
-  startRecording: (opts) => recordUntilStopped(opts?.deviceId),
+  startRecording,
   buildProfile,
   startListener,
 };
 
-export { loadProfile, saveProfile, deleteProfile, buildProfile, startListener };
-export const startRecording: ListenerModule["startRecording"] = (opts) => recordUntilStopped(opts?.deviceId);
+export { loadProfile, loadProfileStatus, saveProfile, deleteProfile, buildProfile, startListener, startRecording };
+export { MicError } from "./capture";
 /** Starts downloading the model ahead of time (e.g. when the enrolment dialog opens). */
 export function preloadVoiceModel(onProgress?: (fraction: number) => void): Promise<void> {
   return getEmbedService(onProgress).then(() => undefined);

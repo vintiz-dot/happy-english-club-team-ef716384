@@ -25,29 +25,53 @@ export async function loadModelBytes(onProgress?: (fraction: number) => void, ur
   }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`The voice model could not be downloaded (${res.status}). Check the internet connection and try again.`);
-  const total = Number(res.headers.get("content-length")) || 26_530_309;
+  const declared = Number(res.headers.get("content-length")) || 0;
+  const total = declared || 26_530_309;
+  // 1 Dec 2026 (iPhone memory): the cache gets its own copy of the stream (res.clone()) while the
+  // bytes are read ONCE into a buffer of the declared size. Before, the parts, the joined copy and
+  // a slice for the cache were all held at once (about 80 MB on the main thread).
+  let cached: Promise<boolean> | null = null;
+  if (cache && res.body) {
+    try {
+      const copy = res.clone();
+      cached = cache.put(url, copy).then(() => true, () => false); // quota: it downloads again next time
+    } catch {
+      cached = null;
+    }
+  }
   let buf: ArrayBuffer;
   if (res.body) {
     const reader = res.body.getReader();
-    const parts: Uint8Array[] = [];
+    let all = new Uint8Array(declared > 0 ? declared : total);
     let got = 0;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      parts.push(value);
+      if (got + value.length > all.length) {
+        // More than declared (or no length given): grow once by half again.
+        const bigger = new Uint8Array(Math.max(got + value.length, Math.ceil(all.length * 1.5)));
+        bigger.set(all.subarray(0, got));
+        all = bigger;
+      }
+      all.set(value, got);
       got += value.length;
       onProgress?.(Math.min(0.99, got / total));
     }
-    const all = new Uint8Array(got);
-    let o = 0;
-    for (const p of parts) { all.set(p, o); o += p.length; }
-    buf = all.buffer;
+    buf = got === all.length ? all.buffer : all.slice(0, got).buffer;
   } else {
     buf = await res.arrayBuffer();
   }
-  if (buf.byteLength < MIN_MODEL_BYTES) throw new Error("The voice model download was cut short. Please try again.");
-  if (cache) {
-    try { await cache.put(url, new Response(buf.slice(0), { headers: { "content-type": "application/octet-stream" } })); } catch { /* quota: it will download again next time */ }
+  if (buf.byteLength < MIN_MODEL_BYTES) {
+    if (cache && cached) {
+      try { await cached; await cache.delete(url); } catch { /* nothing kept */ }
+    }
+    throw new Error("The voice model download was cut short. Please try again.");
+  }
+  if (cache && !cached) {
+    // No stream to copy (an old browser): keep the buffer itself.
+    try { await cache.put(url, new Response(buf.slice(0), { headers: { "content-type": "application/octet-stream" } })); } catch { /* quota */ }
+  } else if (cached) {
+    await cached;
   }
   onProgress?.(1);
   return buf;

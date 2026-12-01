@@ -10,9 +10,17 @@
  *     until it matches.
  *   - Teacher check: a WeSpeaker ResNet34 embedding (onnxruntime-web, model
  *     fetched once from Hugging Face and kept in Cache Storage) of a ~30 s
- *     reading; every command clip must score above the profile's threshold.
- *   - The profile (templates + embedding + threshold) stays on this device
+ *     reading; every command clip must score above the profile's threshold,
+ *     which depends on the clip's length (commands are 1-3 s).
+ *   - The profile (templates + embedding + thresholds) stays on this device
  *     (IndexedDB), keyed by the teacher's user id. It is never uploaded.
+ *
+ * Always on (1 Dec 2026): the microphone is opened with every kind of sound
+ * processing OFF (echo cancellation, noise suppression, gain control, voice
+ * isolation), the same as the class recorder and the noise meter ask, so the
+ * three can share the teacher's lapel microphone. A voiceprint made with the
+ * old settings (version 1) no longer matches what the listener hears, so it
+ * reads as "set up again".
  *
  * Pure types: no imports.
  */
@@ -23,19 +31,28 @@ export const VOICEPRINT_MODEL_URL =
 export const VOICEPRINT_MODEL_CREDIT =
   "Teacher voice check uses the WeSpeaker ResNet34 model (CC BY 4.0, wenet-e2e/wespeaker).";
 
+/** Version 2: recorded with all sound processing off (1 Dec 2026). Version 1 profiles read as outdated. */
+export const VOICEPRINT_PROFILE_VERSION = 2;
+
 export interface VoiceprintProfile {
-  version: 1;
+  version: 2;
   userId: string;
   createdAt: string;
   /** L2-normalised speaker embedding (256 numbers). */
   embedding: number[];
-  /** Cosine score a command clip must reach. Set at enrolment, never below 0.35. */
+  /** Cosine score a command clip of 3 s or more must reach. Set at enrolment, never below 0.35. */
   threshold: number;
+  /**
+   * Cosine score a clip of 1.5 s or less must reach, learnt from 1.5 s windows of the reading
+   * (short clips score lower). Between 1.5 and 3 s the threshold moves from this to `threshold`.
+   * Never above `threshold`, never below 0.35. Absent: `threshold` for every length.
+   */
+  shortThreshold?: number;
   /** One MFCC frame sequence per "HEC" sample: [sample][frame][coef]. */
   wakeTemplates: number[][][];
   /** DTW distance a segment must be under to count as "HEC". Set at enrolment. */
   wakeThreshold: number;
-  /** The microphone it was recorded with (MediaDeviceInfo.label), if known. */
+  /** The microphone it was recorded with (MediaStreamTrack.label), if known. */
   micLabel: string | null;
 }
 
@@ -69,21 +86,67 @@ export interface ListenerEvents {
   onRejected(reason: "not_teacher" | "too_short" | "too_long", score?: number): void;
   /** Mic level 0..1, about 15 times a second, for a meter. */
   onLevel?(rms: number): void;
+  /** The microphone track changed: iPhone mutes it on a call or a lock; "ended" = unplugged or taken away. */
+  onTrack?(state: "muted" | "unmuted" | "ended"): void;
+}
+
+/** What the capture looks like now (the provider's 3-second watchdog reads it). */
+export interface CaptureStats {
+  trackState: "live" | "ended" | null;
+  trackMuted: boolean;
+  contextState: string | null;
+  /** ms since the last block of sound reached the page. */
+  sinceAudioMs: number;
+  /** The microphone in use (MediaStreamTrack.label). */
+  label: string | null;
 }
 
 export interface ListenerHandle {
   stop(): void;
+  /** Laptop: keep the microphone, stop listening. */
   pause(): void;
   resume(): void;
+  /** iPhone: let the microphone go (the track is stopped), keeping the engine and the model. */
+  releaseMic(): void;
+  /** Open the microphone again (after releaseMic, a call, a locked screen). Rejects like startListener. */
+  restartMic(opts?: { deviceId?: string }): Promise<void>;
+  stats(): CaptureStats;
+}
+
+export interface MicOpenOptions {
+  deviceId?: string;
+  /** The page's AudioContext (made and resumed inside a tap). Without one, a context is made here. */
+  ctx?: AudioContext | null;
+  /** getUserMedia gives up after this long while the window has focus (default 8 s). */
+  timeoutMs?: number;
+  /** Called when the browser seems to hold the microphone until the window is clicked. */
+  onWaitingFocus?(): void;
+  signal?: AbortSignal;
+}
+
+/** One continuous recording: the enrolment dialog cuts the reading and the "HEC" samples out of it. */
+export interface ContinuousRecording {
+  /** Samples recorded so far (16 kHz); use it as a mark. */
+  now(): number;
+  /** A copy of samples [from, to). */
+  slice(from: number, to: number): Float32Array;
+  /** Mic level 0..1. */
+  level(): number;
+  /** The microphone in use (MediaStreamTrack.label). */
+  label: string | null;
+  /** Stops the microphone; the samples stay readable. */
+  stop(): void;
 }
 
 /** What src/lib/voiceAward/listener/index.ts exports. */
 export interface ListenerModule {
   loadProfile(userId: string): Promise<VoiceprintProfile | null>;
+  /** ready, missing, or outdated (made with the old microphone settings: set up again). */
+  loadProfileStatus(userId: string): Promise<{ profile: VoiceprintProfile | null; status: "ready" | "missing" | "outdated" }>;
   saveProfile(profile: VoiceprintProfile): Promise<void>;
   deleteProfile(userId: string): Promise<void>;
-  /** Records 16 kHz mono from the mic until stop(). */
-  startRecording(opts?: { deviceId?: string }): Promise<{ stop(): Promise<Float32Array>; level(): number }>;
+  /** Records 16 kHz mono from the mic until stop(). Call inside a tap (or pass the page's context). */
+  startRecording(opts?: MicOpenOptions): Promise<ContinuousRecording>;
   /** Builds a profile from a ~30 s reading and 5 "HEC" samples (16 kHz Float32). */
   buildProfile(
     userId: string,
@@ -96,6 +159,6 @@ export interface ListenerModule {
     profile: VoiceprintProfile,
     events: ListenerEvents,
     /** `signal` aborts a start still loading the model (mic released at once). */
-    opts?: { deviceId?: string; signal?: AbortSignal },
+    opts?: MicOpenOptions,
   ): Promise<ListenerHandle>;
 }
