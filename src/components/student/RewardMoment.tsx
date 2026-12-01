@@ -69,12 +69,14 @@ function useShortScreen(): boolean {
   const [short, setShort] = useState(query);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-    let list: MediaQueryList;
+    let found: MediaQueryList | null = null;
     try {
-      list = window.matchMedia(SHORT_SCREEN);
+      found = window.matchMedia(SHORT_SCREEN);
     } catch {
-      return undefined;
+      found = null;
     }
+    if (!found) return undefined;
+    const list = found;
     const update = () => setShort(list.matches);
     update();
     list.addEventListener?.("change", update);
