@@ -200,7 +200,8 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
     const audio = audioMime && audioChunks.current.length ? new Blob(audioChunks.current, { type: audioMime }) : null;
 
     if (duration < MIN_SECONDS) {
-      toast("That was very short! Try telling us a bit more 😊");
+      // C4 STU (R7 S1): no emoji and no "!" for a child; the Vietnamese beneath in the easy layout
+      toast("That was very short. Try telling us a bit more.", kid ? { description: "Video hơi ngắn. Con hãy nói thêm một chút nhé." } : undefined);
       await openCamera();
       return;
     }
@@ -229,7 +230,10 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
   const pickFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_UPLOAD_BYTES) {
-      toast.error("This video is too big (over 100 MB). Try a shorter one, or record it here.");
+      toast.error(
+        "This video is too big (over 100 MB). Try a shorter one, or record it here.",
+        kid ? { description: "Video này quá lớn (trên 100 MB). Hãy chọn video ngắn hơn, hoặc quay ngay tại đây." } : undefined,
+      );
       return;
     }
     const url = URL.createObjectURL(file);
@@ -241,7 +245,10 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
       v.src = url;
     });
     if (duration > maxSeconds + 15) {
-      toast.error(`This video is longer than ${Math.round(maxSeconds / 60)} minutes. Please choose a shorter one.`);
+      toast.error(
+        `This video is longer than ${Math.round(maxSeconds / 60)} minutes. Please choose a shorter one.`,
+        kid ? { description: `Video này dài hơn ${Math.round(maxSeconds / 60)} phút. Hãy chọn video ngắn hơn.` } : undefined,
+      );
       URL.revokeObjectURL(url);
       return;
     }
@@ -299,13 +306,13 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
       )}
       {inApp && (
         <div className={ivory ? "rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-body text-hec-ink" : "rounded-2xl border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm"}>
-          <p>📱 If the camera does not work, open this page in <strong>Chrome</strong> or <strong>Safari</strong>. You can also choose a video you already made.</p>
+          <p>If the camera does not work, open this page in <strong>Chrome</strong> or <strong>Safari</strong>. You can also choose a video you already made.</p>
           <p className={ivory ? "mt-1 text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground mt-1"}>Nếu máy quay không hoạt động, hãy mở trang này bằng Chrome hoặc Safari. Bạn cũng có thể chọn video đã quay sẵn.</p>
         </div>
       )}
       {cueCard && phase !== "review" && (
         <div className={ivory ? "rounded-hec-md border border-hec-line bg-hec-sunken p-3" : "rounded-2xl border-2 border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 p-3"}>
-          <p className={ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1"}>🎬 Your video is about</p>
+          <p className={ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1"}>Your video is about{kid && <span lang="vi" className="block font-normal">Video của con nói về</span>}</p>
           <p className={ivory ? (kid ? "text-hec-h3 text-hec-ink" : "text-hec-body text-hec-ink") : kid ? "text-lg leading-relaxed" : "text-sm leading-relaxed"}>{cueCard}</p>
           {kid && (
             <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-11" : "mt-2 h-9"} onClick={() => speak(cueCard)}>
@@ -336,7 +343,7 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
         {phase === "idle" && (
           <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
             <Camera className="h-10 w-10 opacity-80" />
-            <p className={ivory ? "text-hec-small" : "text-sm opacity-90"}>You can practise and record again as many times as you like.</p>
+            <p className={ivory ? "text-hec-small" : "text-sm opacity-90"}>You can practise and record again as many times as you like.{kid && <span lang="vi" className="block">Con có thể tập và quay lại bao nhiêu lần cũng được.</span>}</p>
           </div>
         )}
         {phase === "countdown" && (
