@@ -3,7 +3,7 @@ import { BadgeCheck, CircleDashed, CircleHelp, GraduationCap, Hand, Layers, Lock
 import { cn } from "@/lib/utils";
 import {
   CLASS_MEANING, CLASS_WORD, KIND_MEANING, SPEAKER_CLASSES, chipWords, reportsOpenFor, speakerClassOf,
-  type LineSpeaker, type SpeakerClass, type SpeakerKind,
+  type LineSpeaker, type SpeakerClass, type SpeakerKind, type Tri,
 } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 
@@ -131,17 +131,22 @@ export function SpeakerClassLegend({ counts, className }: { counts?: Record<Spea
 /**
  * The one honest line shown in place of a monitor panel when the caller cannot read the report.
  * `reportDays` is the window as read (lesson_monitor_settings); without it no number of days is printed.
+ * `reportReadable` "yes" (the caller is the lesson's own teacher, inside the window, and the read worked): an empty read
+ * means there is no report, so that is what it says, not who may open one (Aurelia C5, R8 Minor 4).
  */
-export function MonitorNotice({ access, what, reportDays }: { access: MonitorAccess; what: string; reportDays?: number | null }) {
+export function MonitorNotice({ access, what, reportDays, reportReadable }: { access: MonitorAccess; what: string; reportDays?: number | null; reportReadable?: Tri }) {
   if (access === "visible") return null;
+  const none = access === "none_readable" && reportReadable === "yes";
   const text = access === "not_own_teacher"
     ? `Only the lesson's own teacher can open the lesson monitor's ${what}. The office cannot, by design.`
     : access === "read_failed"
       ? `The lesson monitor's report could not be read, so its ${what} cannot be shown.`
-      : `No lesson monitor report you can open for this lesson. ${reportsOpenFor(reportDays)}`;
+      : none
+        ? "There is no lesson monitor report for this lesson."
+        : `No lesson monitor report you can open for this lesson. ${reportsOpenFor(reportDays)}`;
   return (
     <p className="flex items-start gap-2 rounded-hec-md bg-hec-sunken p-3 text-hec-small text-hec-ink-soft">
-      <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      {none ? <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /> : <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />}
       <span>{text}</span>
     </p>
   );

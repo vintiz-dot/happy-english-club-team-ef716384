@@ -16,7 +16,7 @@ import { useMyPilotClasses, useReport, useVoiceGroups, voiceGroupsReadFailed } f
 import { toReportView } from "@/lib/lessonMonitor";
 import { groupHints, groupSpans, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
 import {
-  groupParamOf, monitorView, parseSeekParam, processingAudio, recordingRowState, seekParamOf, transcriptInHand,
+  groupParamOf, monitorOnFor, monitorView, parseSeekParam, processingAudio, recordingRowState, seekParamOf, transcriptInHand,
   workspaceRegionOf, type GroupRowIn, type MonitorView,
 } from "@/lib/lessonWorkspace";
 import { CompactPlayer, Note, RecordingPanel } from "./RecordingPanel";
@@ -177,11 +177,11 @@ function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData;
     return (
       <div className="space-y-3">
         <Note className="mb-0" icon={icon} title={`${row.title}: ${row.stateWord.toLowerCase()}`} body={row.detail} />
-        {repeats ? null : <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} />}
+        {repeats ? null : <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} reportReadable={d.reportReadable} />}
       </div>
     );
   }
-  return <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} />;
+  return <MonitorNotice access={d.monitorAccess} what={what} reportDays={d.reportDays} reportReadable={d.reportReadable} />;
 }
 
 function RegionLoading() {
@@ -479,7 +479,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                 </Section>
               )}
               <WhatWasRecorded sessionId={sessionId} supersededByMonitor={visible && !!view0 && view0.lines.length > 0}
-                monitorHidden={!visible} />
+                monitorHidden={!visible} monitorNone={!visible && d.monitorAccess === "none_readable" && d.reportReadable === "yes"} />
               <LarkLeftOutFiles sessionId={sessionId} />
             </div>
           ) : null)}
@@ -576,6 +576,8 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                   is the page header's (one, not two). */}
               <ProcessingLifecycle lifecycle={d.lifecycle}
                 audio={processingAudio(d.audio, d.lifecycle.recordingSeen, inHand)}
+                // From the pilot classes the page already reads for a teacher (no new read); an admin's is unknown.
+                monitorOn={monitorOnFor(pilot.data, d.lesson?.classId, d.lesson?.date)}
                 onPaste={() => navigate(paste)} onRetry={retry} retrying={retrying}
                 headingAs="h2" divided={false} showChip={false} />
               <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" reportDays={d.reportDays} />
@@ -596,14 +598,20 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
  * would repeat it (and the talk range), so it waits behind a button; the transcript player above is the one
  * kept. Otherwise (pasted transcripts, taps, an admin or a TA) it is shown as it always was.
  */
-function WhatWasRecorded({ sessionId, supersededByMonitor, monitorHidden }: { sessionId: string; supersededByMonitor: boolean; monitorHidden: boolean }) {
+function WhatWasRecorded({ sessionId, supersededByMonitor, monitorHidden, monitorNone = false }: {
+  sessionId: string; supersededByMonitor: boolean; monitorHidden: boolean;
+  /** The caller could read a monitor report and none exists: the reason is that, not who they are (C5, R8 Minor 4). */
+  monitorNone?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const shown = !supersededByMonitor || open;
   return (
     <Section title="What was recorded" as="h2" size="md"
       description={supersededByMonitor
         ? "Who's-speaking taps, each child's attendance and points, and pasted transcripts. It also repeats the monitor's transcript shown above."
-        : monitorHidden
+        : monitorNone
+          ? "Who's-speaking taps, each child's attendance and points, and pasted transcripts, where any exist. There is no lesson monitor transcript for this lesson."
+          : monitorHidden
           // Its parts left empty are not shown (quietWhenEmpty): the line above already says what this login cannot see.
           ? "Who's-speaking taps, each child's attendance and points, and pasted transcripts, where any exist. The lesson monitor's transcript and talk time are not among these sources for this login."
           : "Who's-speaking taps, each child's attendance and points, and the transcript, whichever way it arrived."}

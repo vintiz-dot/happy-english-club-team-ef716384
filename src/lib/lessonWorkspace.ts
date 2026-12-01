@@ -192,9 +192,9 @@ const minutes = (s: number | null): string | null => (s != null && s >= 60 ? `${
  * says "Stopped" rather than "Failed" (the state, its tone and what comes next are unchanged).
  */
 const ABANDON_WORDS: Record<string, string> = {
-  switch_off: "The recorder was switched off for this class, so the recording stopped.",
-  session_canceled: "The lesson was cancelled, so the recording stopped.",
-  "deletion requested": "A deletion was asked for, so the recording stopped.",
+  switch_off: "The recorder was switched off for this class.",
+  session_canceled: "The lesson was cancelled.",
+  "deletion requested": "A deletion was asked for.",
   "never finished": "The recording never finished.",
   "stopped after the lesson window": "The recording was stopped after the lesson window.",
 };
