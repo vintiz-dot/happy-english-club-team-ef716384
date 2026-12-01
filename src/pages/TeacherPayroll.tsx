@@ -459,7 +459,7 @@ export default function TeacherPayroll() {
                             {projectedEarnings === null ? (
                               stillToComeUnavailable
                             ) : (
-                              <><span className="whitespace-nowrap">{`+${formatVND(projectedEarnings)}`}</span> from {scheduledLessons} scheduled</>
+                              <><span className="whitespace-nowrap">{`+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}</>
                             )}
                           </span>
                         </dt>
