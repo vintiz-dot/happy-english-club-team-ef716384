@@ -17,6 +17,7 @@ import { C1_TCH_PAGES_SCREENS } from "./c1tchpages";
 import { C1_FIN_PAY_REP_SCREENS } from "./c1finpayrep";
 import { C4_FAM_SCREENS } from "./c4fam";
 import { C5_FAM_SCREENS } from "./c5fam";
+import { C6_FAM_SCREENS } from "./c6fam";
 import { C4_TCH_SCREENS } from "./c4tch";
 import { C4_FIN_SCREENS } from "./c4fin";
 import { C4_STU_SCREENS } from "./c4stu";
@@ -48,6 +49,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C1_FIN_PAY_REP_SCREENS,
   ...C4_FAM_SCREENS,
   ...C5_FAM_SCREENS, // C5 FAM: the family states with a scroll anchor, the all-left family, the home's real id
+  ...C6_FAM_SCREENS, // C6 FAM: the all-left states from the top, the home with nobody studying now
   ...C4_TCH_SCREENS,
   ...C4_FIN_SCREENS, // C4-FIN: fin-periods again, months pinned (after C1FIN on purpose)
   ...C4_STU_SCREENS,
