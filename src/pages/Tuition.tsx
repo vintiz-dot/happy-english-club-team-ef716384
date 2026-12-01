@@ -188,7 +188,7 @@ function AdminTuition() {
  * replaced in the address by the child shown (the note stays for that child), its reason behind "Why?".
  */
 function ChildTuition() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { studentId: selected, setStudentId } = useStudentProfile();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
@@ -213,8 +213,10 @@ function ChildTuition() {
 
   // C3 FAM (R6 Major 2): this family's children who have left with a bill holding money in a month the page offers.
   // Asked only once the roster answered (a failed roster names nobody new); refused or failed: nothing said or added.
+  // Only a family login has children who have left (a child's own login reads none): no read, nothing to wait for.
+  const leftEnabled = live && role === "family";
   const offered = monthsOffered(currentMonth, month);
-  const leftQuery = useLeftChildren({ userId: user?.id, first: offered?.first ?? null, last: offered?.last ?? null, enabled: live });
+  const leftQuery = useLeftChildren({ userId: user?.id, first: offered?.first ?? null, last: offered?.last ?? null, enabled: leftEnabled });
   const leftKids =
     leftQuery.data && offered
       ? leftChildrenWithBills({
@@ -227,7 +229,9 @@ function ChildTuition() {
       : [];
   const left: LeftRead | undefined = !live
     ? undefined
-    : leftQuery.data
+    : !leftEnabled
+      ? { status: "ready", ids: [] }
+      : leftQuery.data
       ? { status: "ready", ids: leftKids.map((k) => k.id) }
       : leftQuery.isError
         ? { status: "failed" }

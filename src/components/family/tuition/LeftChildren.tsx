@@ -6,6 +6,7 @@
  * renders nothing when there is none, or when the read was refused or failed. No amount is shown here: the amount is
  * the statement's, from calculate-tuition, once the link is opened.
  */
+import type { MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { Section, StatusBadge } from "@/components/aurelia";
@@ -25,6 +26,22 @@ function leftChildSearch(search: string, id: string, month: string, currentMonth
   if (month === currentMonth) next.delete("month");
   else next.set("month", month);
   return `?${next.toString()}`;
+}
+
+/**
+ * C4 FAM (R7 Minor 3): the part sits below the whole statement, so following a left child would leave the parent at the
+ * bottom of a page whose top has just changed. Go to the top (instantly: no motion to switch off) and put focus on the
+ * page's heading, which is the child's name.
+ */
+function goToPageTop(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  window.scrollTo({ top: 0, behavior: "auto" });
+  window.setTimeout(() => {
+    const h1 = document.querySelector<HTMLElement>("main h1");
+    if (!h1) return;
+    h1.tabIndex = -1;
+    h1.focus({ preventScroll: true });
+  }, 0);
 }
 
 const OWING_KEY = { owing: "left.owing", clear: "left.clear", unknown: "left.unknown" } as const;
@@ -72,6 +89,7 @@ export function LeftChildren({
               <Link
                 to={{ pathname: location.pathname, search: leftChildSearch(location.search, kid.id, newest, currentMonth) }}
                 aria-current={current ? "page" : undefined}
+                onClick={goToPageTop}
                 className={cn(
                   "flex min-h-hec-target min-w-0 items-center justify-between gap-3 rounded-hec-sm py-3 text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
                   FOCUS,
