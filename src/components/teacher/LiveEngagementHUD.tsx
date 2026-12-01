@@ -6,6 +6,10 @@
  * colored by recency (who hasn't participated lately), today's point
  * totals, attendance state, and an engagement-balance meter. Every chip
  * opens the StudentActionPopover for zero-reload micro-actions.
+ *
+ * C6 (R9-TEACHER N6): only children marked Present or Late are "here" (an Excused child is not in the room, so is
+ * neither counted nor listed as quiet), and between lessons (no lesson of this class on now) the panel is still:
+ * "No lesson running", no live dot, no meter.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,6 +42,12 @@ const QUIET_MINUTES = 10;
 // one per ATTENDANCE_COALESCE_MS, however many marks arrive.
 const ATTENDANCE_COALESCE_MS = 2_000;
 
+/** Marked Present or Late: the children in the room. */
+function isHere(attendance: string | null): boolean {
+  const a = (attendance || "").toLowerCase();
+  return a === "present" || a === "late";
+}
+
 function minutesSince(iso: string | null): number | null {
   if (!iso) return null;
   return Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -56,7 +66,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
     return () => clearInterval(t);
   }, []);
 
-  const { data: students = [], isLoading, isError, refetch, isFetching } = useQuery<HudStudent[]>({
+  const { data: hud, isLoading, isError, refetch, isFetching } = useQuery<{ students: HudStudent[]; running: boolean }>({
     queryKey: ["live-hud", classId],
     enabled: !!classId,
     refetchInterval: 60_000, // realtime handles the fast path; this is the safety net
@@ -123,7 +133,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
         byStudent.set(t.student_id, cur);
       }
 
-      return (enrollRows || [])
+      const students: HudStudent[] = (enrollRows || [])
         .map((r: any) => r.students)
         .filter(Boolean)
         .map((s: any) => ({
@@ -134,8 +144,11 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           attendance: attendanceMap.get(s.id) ?? null,
         }))
         .sort((a: HudStudent, b: HudStudent) => a.name.localeCompare(b.name));
+      return { students, running: !!running };
     },
   });
+  const students = hud?.students ?? [];
+  const running = hud?.running ?? false;
 
   // Realtime: any point/attendance event in this class refreshes the HUD.
   const attendanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -171,7 +184,8 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
   }, [classId, queryClient]);
 
   const { active, quiet, balance, presentCount } = useMemo(() => {
-    const present = students.filter((s) => (s.attendance || "").toLowerCase() !== "absent");
+    // Present and Late only: Absent and Excused children are not in the room, and a child not marked yet is not counted.
+    const present = students.filter((s) => isHere(s.attendance));
     const engaged = present.filter((s) => {
       const m = minutesSince(s.lastActivityAt);
       return m !== null && m <= QUIET_MINUTES;
@@ -213,7 +227,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h2 id={`hud-title-${classId}`} className="flex items-center gap-2 font-sans text-hec-h3 font-semibold text-hec-ink">
-            <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-hec-leaf" aria-hidden />
+            <span className={cn("inline-flex h-2.5 w-2.5 shrink-0 rounded-full", running ? "bg-hec-leaf" : "bg-hec-ink-faint")} aria-hidden />
             Live engagement
           </h2>
           <button
@@ -230,26 +244,36 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             <ChevronDown aria-hidden="true" className={cn("h-4 w-4 transition-transform duration-hec-tab ease-hec", showChips && "rotate-180")} />
           </button>
         </div>
-        {/* The meter in words: colour is never the only carrier of the figure. */}
-        <p className="text-hec-small tabular-nums text-hec-ink-soft">
-          {active.length} of {presentCount} {presentCount === 1 ? "child" : "children"} engaged in the last {QUIET_MINUTES} minutes
-        </p>
-        {/* Engagement balance meter */}
-        <div className="h-2 rounded-full bg-hec-sunken overflow-hidden" aria-hidden="true">
-          {/* the meter grows with a transform, not a width (budget B4); instant at motion level "off" */}
-          <motion.div
-            initial={false}
-            animate={{ scaleX: Math.round(balance * 100) / 100 }}
-            transition={level === "off" ? { duration: 0 } : { duration: dur.page, ease }}
-            className={cn("h-full w-full origin-left rounded-full", balance >= 0.7 ? "bg-hec-leaf" : balance >= 0.4 ? "bg-hec-warn" : "bg-hec-danger")}
-          />
-        </div>
+        {running ? (
+          <>
+            {/* The meter in words: colour is never the only carrier of the figure. */}
+            <p className="text-hec-small tabular-nums text-hec-ink-soft">
+              {presentCount === 0
+                ? "No child is marked here yet."
+                : `${active.length} of ${presentCount} ${presentCount === 1 ? "child" : "children"} here engaged in the last ${QUIET_MINUTES} minutes`}
+            </p>
+            {/* Engagement balance meter */}
+            <div className="h-2 rounded-full bg-hec-sunken overflow-hidden" aria-hidden="true">
+              {/* the meter grows with a transform, not a width (budget B4); instant at motion level "off" */}
+              <motion.div
+                initial={false}
+                animate={{ scaleX: Math.round(balance * 100) / 100 }}
+                transition={level === "off" ? { duration: 0 } : { duration: dur.page, ease }}
+                className={cn("h-full w-full origin-left rounded-full", balance >= 0.7 ? "bg-hec-leaf" : balance >= 0.4 ? "bg-hec-warn" : "bg-hec-danger")}
+              />
+            </div>
+          </>
+        ) : (
+          // Between lessons: a still line, no meter and no live dot (a figure with no lesson behind it is not shown).
+          <p className="text-hec-small text-hec-ink-soft">No lesson running. Engagement shows here while a lesson of this class is on.</p>
+        )}
       </div>
       <div>
         <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden")}>
           {students.map((s) => {
             const mins = minutesSince(s.lastActivityAt);
-            const isAbsent = (s.attendance || "").toLowerCase() === "absent";
+            const att = (s.attendance || "").toLowerCase();
+            const isAbsent = att === "absent" || att === "excused";
             const recency =
               isAbsent ? "absent"
               : mins === null ? "none"
@@ -257,7 +281,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
               : mins <= QUIET_MINUTES ? "warm"
               : "cold";
             const hint =
-              isAbsent ? "Absent today"
+              isAbsent ? (att === "excused" ? "Excused today" : "Absent today")
               : mins === null ? "No activity yet this lesson"
               : `Last engaged ${mins} min ago · ${s.pointsToday} pts today`;
             // the hint is a tooltip (hover, keyboard focus, and a tap on touch screens),
@@ -286,7 +310,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                 <span className="min-w-0 whitespace-normal break-words hyphens-none">{s.name}</span>
                 {/* The chip's state in words, not colour alone. */}
                 {!isAbsent ? <span className="sr-only">{`, ${hint}`}</span> : null}
-                {isAbsent && <span className="text-hec-caption font-medium no-underline">Absent</span>}
+                {isAbsent && <span className="text-hec-caption font-medium no-underline">{att === "excused" ? "Excused" : "Absent"}</span>}
                 {s.pointsToday !== 0 && (
                   <span className={cn("font-semibold tabular-nums", s.pointsToday > 0 ? "text-hec-leaf" : "text-hec-danger")}>
                     {s.pointsToday > 0 ? `+${s.pointsToday}` : s.pointsToday}
