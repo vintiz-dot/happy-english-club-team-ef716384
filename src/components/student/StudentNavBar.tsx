@@ -338,10 +338,13 @@ export function StudentNavBar() {
           </div>
         )}
 
+        {/* C5 STU (R8-STUDENT V9): the rail reaches 12 px past the page's edge on each side, so the first item's WORDS
+            (not its box, which keeps its 12 px inner space and 44 px target) start on the edge the logo and the page
+            title share. A negative margin on the item itself would be clipped by this scroller. */}
         <div
           ref={railRef}
           onScroll={updateScrollState}
-          className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide"
+          className="-mx-3 flex items-stretch gap-1 overflow-x-auto scrollbar-hide"
         >
           {slots.map((slot) => {
             if (slot.kind === "link") {
