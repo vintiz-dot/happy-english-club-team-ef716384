@@ -674,29 +674,34 @@ def naming_samples(samples: list[dict], min_s: float) -> list[dict]:
     return lark if sum(float(x.get("s", 0)) for x in lark) >= min_s else list(samples)
 
 
-def print_samples(models, allowed: set[str], min_s: float, exclude_rid: str | None = None) -> dict:
+def print_samples(models, allowed: set[str], min_s: float, exclude_rid: str | None = None,
+                  floor_s: float | None = None) -> dict:
     """{model: {child: [sample dicts]}}: the samples prints_for names by (naming_samples), for children with
-    voiceprint consent and at least min_s of them."""
+    voiceprint consent and at least min_s of them. floor_s (default min_s): the seconds a child needs to be listed at
+    all; 0 lists every consenting child with any sample (auto-teach compares a reading with EVERY print, review F3),
+    still choosing the Lark samples once there are min_s of them."""
     import voiceprints
+    floor = min_s if floor_s is None else float(floor_s)
     out = {}
     for m in models:
         d = {}
         for sid, vp in voiceprints.load_all(m).items():
             smp = [x for x in vp.samples if exclude_rid is None or x.get("rid") != exclude_rid]
             smp = naming_samples(smp, min_s)
-            if sid in allowed and sum(x.get("s", 0) for x in smp) >= min_s and smp:
+            if sid in allowed and smp and sum(x.get("s", 0) for x in smp) >= floor:
                 d[sid] = smp
         out[m] = d
     return out
 
 
-def prints_for(models, allowed: set[str], min_s: float, exclude_rid: str | None = None) -> dict:
+def prints_for(models, allowed: set[str], min_s: float, exclude_rid: str | None = None,
+               floor_s: float | None = None) -> dict:
     """{model: {child: [unit vectors]}}: every sample of every consenting child known well enough (several per child),
     only the Lark-channel ones once a child has enough of them (naming_samples).
     exclude_rid: leave out the samples a lesson's own answers made (replay.py scores a lesson it must not have learned
-    from: a held-out lesson)."""
+    from: a held-out lesson). floor_s: as print_samples (0 = every child with any sample)."""
     return {m: {sid: [np.asarray(x["e"], dtype=np.float64) for x in smp] for sid, smp in d.items()}
-            for m, d in print_samples(models, allowed, min_s, exclude_rid).items()}
+            for m, d in print_samples(models, allowed, min_s, exclude_rid, floor_s).items()}
 
 
 def seats_in_lesson(entries: list[dict], row: dict, window) -> attribute.Seats:
@@ -825,7 +830,11 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     inside = [any(sid in offered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b in turns) for r in results]
     # the voice roll call: one group per child holding one sample per part, taught only by the teacher's answer; a
     # daily reading (part "script"): one group per reading, which may teach by itself (autoteach.py, below)
-    rgroups, rc_rows = rollcall.enrol_parts(lk.act, tracks, rturns, embedders, prints) if rturns and embedders else ([], [])
+    # a reading's "sounds like" is checked against EVERY consenting child's print, small ones included (review F3)
+    every_print = prints_for(list(embedders), allowed, voice.SETTINGS["enrol_min_s"], floor_s=0.0) \
+        if any(len(t) > 3 and t[3] == rollcall.SCRIPT for t in rturns) else None
+    rgroups, rc_rows = rollcall.enrol_parts(lk.act, tracks, rturns, embedders, prints,
+                                            reading_prints=every_print) if rturns and embedders else ([], [])
     roffered = {g["suggested"] for g in rgroups}
     inside = [i or any(t[0] in roffered and t[1] <= (r["a"] + r["e"]) / 2 < t[2] for t in rturns)
               for r, i in zip(results, inside)]
@@ -924,7 +933,8 @@ def reading_decisions(groups: list[dict], rid: str, models: list[str], allowed: 
     shown = voice.SETTINGS["shown_model"]
     order = [shown] + [m for m in models if m != shown]
     next_model = order[1] if len(order) > 1 else None
-    every = print_samples(order, allowed, voice.SETTINGS["enrol_min_s"])
+    # every consenting child with ANY sample (review F3): a child with one confirmed 15 s reading is compared too
+    every = print_samples(order, allowed, voice.SETTINGS["enrol_min_s"], floor_s=0.0)
     off = autoteach.breaker()["off"]
     for g in readings:
         sid = g["suggested"]

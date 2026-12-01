@@ -101,10 +101,13 @@ def _r(v, n=1):
 
 
 def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str, float, float, str]], embedders: dict,
-                prints: dict | None = None, s: dict = SETTINGS, shown: str | None = None) -> tuple[list[dict], list[dict]]:
+                prints: dict | None = None, s: dict = SETTINGS, shown: str | None = None,
+                reading_prints: dict | None = None) -> tuple[list[dict], list[dict]]:
     """(groups, rows). groups: one per child, in the shape enrol.enrol_groups gives, plus "parts" ([{"part", "seconds",
     "vecs"}], one sample each once confirmed) and "roll_call": True. rows: one per roll-call part, ids and numbers only;
-    a row of a kept group carries "_g" (the group itself) until name_rows() swaps it for the group's final key."""
+    a row of a kept group carries "_g" (the group itself) until name_rows() swaps it for the group's final key.
+    reading_prints: the prints a daily reading's "sounds like" is checked against, EVERY consenting child with any
+    sample (a reading may teach by itself, so a small print must count too; review F3); None = `prints`."""
     shown = shown or voice.SETTINGS["shown_model"]
     rows: list[dict] = []
     per: dict[str, dict] = {}
@@ -141,7 +144,8 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
     todo = [(c, s["min_speech_s"], "roll_call") for c in per.values()] + \
            [(c, s["script_min_speech_s"], "reading") for c in readings]
     for c, floor, kind in sorted(todo, key=lambda x: x[0]["first"]):
-        g = _part_group(c, floor, kind, audio, embedders, prints, s, shown)
+        pr = reading_prints if kind == "reading" and reading_prints is not None else prints
+        g = _part_group(c, floor, kind, audio, embedders, pr, s, shown)
         if g is not None:
             groups.append(g)
     return groups, rows

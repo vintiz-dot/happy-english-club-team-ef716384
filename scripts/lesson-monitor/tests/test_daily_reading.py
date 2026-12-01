@@ -196,6 +196,60 @@ def test_a_good_live_calibration_decides_instead_of_the_raw_rule():
     assert decide(calib=Calib((0.95, 0.002)))["why"] == "weak_match"
     assert decide(calib=Calib((0.995, 0.03)))["why"] == "close_to_other"
     assert decide(calib=Calib((0.995, 0.002)))["detail"]["calibration"] == "v3:live"
+    assert decide(calib=Calib((0.995, 0.002)), others={"ecapa": {}})["why"] == "no_others"
+
+
+def test_with_no_other_print_anywhere_a_reading_waits():
+    d = decide(others={"ecapa": {}})
+    assert d["why"] == "no_others" and not d["teach"] and not d["eligible"]
+    assert decide(others={})["why"] == "no_others"
+
+
+def _reading(v, key="G2"):
+    return {"key": key, "kind": "reading", "suggested": KA, "vecs": {"ecapa": v}, "vec": v,
+            "reading": {"mic": "mic2", "share": 0.9, "clean_s": 14.0, "one_voice": 0.9, "at": (20.0, 40.0)}}
+
+
+def test_a_reading_is_compared_with_a_child_whose_print_is_under_20_s(pilot_root):
+    """Review F3: KB has ONE confirmed 15 s reading, and the new reading is KB's voice, tapped as KA. KA's 36 s of
+    confirmed Lark samples match it at 0.89; KB's small print matches it at 1.0. It must wait, never teach KA."""
+    for i in range(3):
+        voiceprints.add(KA, [(e(1), 12.0, "script")], "answer", f"old{i}", "G1", ch="lark")
+    v = unit(e(1) + 0.5 * e(4))
+    voiceprints.add(KB, [(v, 15.0, "script")], "answer", "kb", "G1", ch="lark")
+    assert float(v @ e(1)) >= THR + autoteach.SETTINGS["raw_extra"]           # KA alone would have taught itself
+    g = _reading(v)
+    multimic.reading_decisions([g], "rec-x", ["ecapa"], {KA, KB}, None)
+    assert g["teach"] is False and g["wait"] == "close_to_other"
+    assert g["auto_decision"]["detail"]["other"] == pytest.approx(1.0, abs=1e-3)
+    # and with nobody else's print at all: it waits too
+    voiceprints.delete(KB)
+    g = _reading(v)
+    multimic.reading_decisions([g], "rec-x", ["ecapa"], {KA, KB}, None)
+    assert g["teach"] is False and g["wait"] == "no_others"
+
+
+def test_a_readings_sounds_like_counts_small_prints_and_a_roll_calls_does_not_change():
+    tracks, act = lesson({KA: ("mic2", [(20, 45)], 21)})
+    turn = [(KA, 19.0, 47.0, "script", "junior-07")]
+    v = rollcall.enrol_parts(act, tracks, turn, EMB)[0][0]["vec"]
+    small = {"ecapa": {KB: [v]}}                                              # KB: one small print, the same voice
+    groups, _ = rollcall.enrol_parts(act, tracks, turn, EMB, {"ecapa": {}}, reading_prints=small)
+    assert groups[0]["sounds_like"] == KB
+    groups, _ = rollcall.enrol_parts(act, tracks, turn, EMB, {"ecapa": {}})
+    assert "sounds_like" not in groups[0]
+    tracks, act = lesson({KA: ("mic2", [(20, 70)], 21)})                     # a roll call keeps its own prints
+    groups, _ = rollcall.enrol_parts(act, tracks, [(KA, 19.0, 72.0, "read")], EMB, {"ecapa": {}}, reading_prints=small)
+    assert groups and "sounds_like" not in groups[0]
+
+
+def test_every_child_with_any_sample_is_listed_with_floor_zero(pilot_root):
+    voiceprints.add(KA, [(e(1), 30.0)], "tap", "old", None)                       # room mic only
+    voiceprints.add(KB, [(e(2), 6.0, "script")], "answer", "r1", "G1", ch="lark")
+    assert set(multimic.prints_for(["ecapa"], {KA, KB}, 20.0)["ecapa"]) == {KA}
+    got = multimic.prints_for(["ecapa"], {KA, KB}, 20.0, floor_s=0.0)["ecapa"]
+    assert set(got) == {KA, KB}
+    assert set(multimic.prints_for(["ecapa"], {KA}, 20.0, floor_s=0.0)["ecapa"]) == {KA}   # consent still decides
 
 
 def test_only_teacher_confirmed_lark_samples_anchor_a_reading():

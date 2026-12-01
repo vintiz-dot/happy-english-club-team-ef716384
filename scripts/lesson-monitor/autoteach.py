@@ -12,6 +12,7 @@ doubtful about it. Anything doubtful waits for the teacher, with a code the app 
   no_print        the child has under 20 s of TEACHER-CONFIRMED samples heard on a Lark mic
   weak_match      not close enough to the child's own confirmed samples
   close_to_other  too close to another child's print (any consenting child in the school, not only the class)
+  no_others       no other child in the school has a voiceprint yet, so nothing shows it is not someone else
   models_disagree the next speaker model does not rank the child first
   auto_share      the print would become more than half automatic samples
   auto_off        the circuit breaker is off: too many automatic readings were found wrong
@@ -21,7 +22,9 @@ no_consent, not_reading, answered, not_suggested.
 
 ANCHORING (D7): the reading is scored ONLY against the child's teacher-confirmed Lark samples (src "answer", ch
 "lark"), never against automatic or tap samples, so a print cannot drift on its own decisions. Other children are
-scored against their whole print.
+scored against their whole print, EVERY consenting child with any sample at all (review F3, 1 Dec 2026: a child with
+one confirmed 15 s reading is exactly the roll-out case, and a sibling's small print must still be compared). With no
+other print anywhere the reading waits ("no_others"): a margin over nobody proves nothing.
 
 THE RULE (D8). Calibration live (scoring.Calibration) and able to judge a reading (fitted on raw scores):
 P(own) >= p_auto (0.99) and every other child's P <= 0.01. Otherwise the raw rule: own score >= the model's naming
@@ -55,7 +58,7 @@ SETTINGS = {
 }
 
 WAIT_CODES = ("not_one_voice", "short", "not_seat_mic", "sounds_like", "no_print", "weak_match", "close_to_other",
-              "models_disagree", "auto_share", "auto_off", "check")
+              "no_others", "models_disagree", "auto_share", "auto_off", "check")
 DB_WAIT_CODES = ("first_readings", "paused", "no_consent", "not_reading", "answered", "not_suggested")
 DETAIL_KEYS = ("score", "other", "margin", "clean_s", "mic", "share", "one_voice", "model", "calibration")
 
@@ -115,6 +118,8 @@ def decide(reading: dict, vecs: dict, child: str, own: dict, others: dict, *, sh
     oth = _scores(v, {c: vs for c, vs in (others.get(shown) or {}).items() if c != child}, s["top_k"])
     best_other = max(oth.values()) if oth else None
     det.update(score=_r(mine), other=_r(best_other), margin=_r(mine - best_other) if best_other is not None else None)
+    if best_other is None:
+        return wait("no_others")      # nobody to compare with: the margin would prove nothing (precision first)
     post = calib.reading_posteriors(shown, mine, oth, float(reading.get("clean_s") or 0.0)) if calib is not None else None
     if post is None:
         det["calibration"] = "raw"     # no live calibration, or one that cannot judge a reading: the raw rule
