@@ -95,7 +95,10 @@ ok("at step 4 one glyph (tightGlyph)", /tightGlyph\(\{ cancelled: statusKey === 
 ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));
 ok("the day count is two parts, each kept whole while it fits", /countParts\.lessons/.test(grid) && /<span className="inline-block">\{countParts\.off\}<\/span>/.test(grid));
 ok("'2 marked' never starts a line with its dot", !/`· \$\{event\.enrolled_count\} marked`/.test(grid.replace(/const metaText[^\n]*\n/, "")));
-ok("the box is never shorter than 240 px (the old 288 ran past a 768 px window)", /const MIN_BOX = 240;/.test(grid));
+// C8 (R11-ADMIN Major S15): the floor moved to gridLayout with the box's height rule (gridBoxHeight), which uses it.
+ok("the box is never shorter than 240 px (the old 288 ran past a 768 px window)",
+  /export const MIN_BOX = 240;/.test(src("src/components/calendar/lib/gridLayout.ts")) &&
+    G.gridBoxHeight({ viewport: 300, docTop: 0, stickyTop: 200, dayRow: 64, pxPerMin: PX }).height === 240);
 ok("the key's arrival re-fits the box in the same commit", /useLayoutEffect\(\(\) => \{\s*fitRef\.current\(true\);\s*\}, \[keySig\]\);/.test(grid));
 const cal = src("src/components/calendar/PremiumCalendar.tsx");
 ok("the boxes say a wrong length only where the chip is offered (R7-TEACHER N6)", /showVariance=\{showVarianceChip\}/.test(cal) && /timeBeforeTeacher=\{singleClass\}/.test(cal));
