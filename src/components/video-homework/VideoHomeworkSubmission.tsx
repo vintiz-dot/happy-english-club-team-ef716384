@@ -37,7 +37,7 @@ import { ShareVideoButton } from "./ShareVideoButton";
 import { VIDEO_BUCKET, extFor, videoDb, type RecordedTake } from "@/lib/video/recorder";
 import { withRetry } from "@/lib/video/kidVideo";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { SkeletonText } from "@/components/aurelia";
+import { ErrorState, SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { HandInMoment } from "@/components/student/HandInMoment";
 import { handedWhen } from "@/components/student/homework/handedWhen";
@@ -226,17 +226,25 @@ export default function VideoHomeworkSubmission({
       if (fnError) console.warn("analysis did not start:", fnError.message);
 
       // Tidy away the earlier take's files.
-      if (old?.video_path) {
-        const prefix = old.video_path.split("/").slice(0, 3).join("/");
-        const { data: files } = await supabase.storage.from(VIDEO_BUCKET).list(prefix);
-        if (files?.length) {
-          await supabase.storage.from(VIDEO_BUCKET).remove(files.map((f) => `${prefix}/${f.name}`));
+      // C4 STU (code review): the video is saved by now, so a hiccup in this tidy-up is logged, never reported as "not
+      // sent" (that offered Try again, which uploaded and analysed the same video a second time). Same calls as before.
+      try {
+        if (old?.video_path) {
+          const prefix = old.video_path.split("/").slice(0, 3).join("/");
+          const { data: files } = await supabase.storage.from(VIDEO_BUCKET).list(prefix);
+          if (files?.length) {
+            await supabase.storage.from(VIDEO_BUCKET).remove(files.map((f) => `${prefix}/${f.name}`));
+          }
         }
+      } catch (cleanUpError: unknown) {
+        console.warn("the earlier take was not tidied away:", cleanUpError);
       }
       setProgress(100);
     },
     onSuccess: () => {
       soundManager.play("questComplete");
+      // the recording is with the school now: nothing to send again, so its memory is let go
+      lastTake.current = null;
       setRecording(false);
       // the saved result shows once the read-back holds a video other than the one the school had before this send
       setSentFrom(heldBefore.current);
@@ -277,6 +285,15 @@ export default function VideoHomeworkSubmission({
   };
   const retry = () => {
     if (lastTake.current && !send.isPending) startSend(lastTake.current);
+  };
+  /**
+   * The recorder's take changed (a retake, a new recording, a video chosen from the phone): Try again would send the
+   * OLD take, so the failed send's panel goes and the recorder's own "Send this one" sends the new one (code review).
+   */
+  const onTakeChange = (take: RecordedTake | null) => {
+    if (take === lastTake.current) return;
+    lastTake.current = null;
+    if (send.isError) send.reset();
   };
 
   const sub = state?.submission ?? null;
@@ -323,9 +340,23 @@ export default function VideoHomeworkSubmission({
   );
 
   if (!state) {
-    // a skeleton the size of the answer (not nothing) while the video homework is read; nothing for a homework the
-    // read says is not a video one (the callers only draw this for a video homework)
-    return isLoading ? <SkeletonText lines={4} label={en("vhw.loading")} /> : null;
+    // a skeleton the size of the answer (not nothing) while the video homework is read; a failed read says so with
+    // Try again (never an empty space); nothing for a homework the read says is not a video one (the callers only
+    // draw this for a video homework)
+    if (isLoading) return <SkeletonText lines={4} label={en("vhw.loading")} />;
+    if (readFailed) {
+      return (
+        <ErrorState
+          title={<Bi k="next.error" />}
+          body={<Bi k="hwd.readbackFailBody" />}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+          retryLabel={en("next.retry")}
+          retryingLabel={en("next.retrying")}
+        />
+      );
+    }
+    return null;
   }
 
   // The cue card holds the homework itself; the "looking for" list sits above it.
@@ -477,6 +508,7 @@ export default function VideoHomeworkSubmission({
           cueCard={cue}
           vocabulary={state.looking_for?.vocabulary ?? []}
           onUse={startSend}
+          onTakeChange={onTakeChange}
           busy={send.isPending}
           kid={kid}
         />

@@ -37,9 +37,14 @@ interface Props {
   busy?: boolean;
   /** The easy layout for Grade 1-3: steps, big buttons, English with Vietnamese under it. */
   kid?: boolean;
+  /**
+   * Told whenever the take on screen changes (a recording, a chosen video, a retake: null). Optional: the caller of
+   * a failed send uses it so its Try again never sends an older take than the one on screen (C4 STU).
+   */
+  onTakeChange?: (take: RecordedTake | null) => void;
 }
 
-export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, busy, kid = false }: Props) {
+export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, busy, kid = false, onTakeChange }: Props) {
   const ivory = useIvory();
   const [phase, setPhase] = useState<Phase>("idle");
   const [count, setCount] = useState(3);
@@ -75,6 +80,13 @@ export function VideoRecorder({ maxSeconds, cueCard, vocabulary = [], onUse, bus
   useEffect(() => () => {
     if (takeUrl) URL.revokeObjectURL(takeUrl);
   }, [takeUrl]);
+
+  // The caller hears of a new take (or none) once per change; the newest callback is used, so it is never stale.
+  const takeListener = useRef(onTakeChange);
+  takeListener.current = onTakeChange;
+  useEffect(() => {
+    takeListener.current?.(take);
+  }, [take]);
 
   const openCamera = async (mode = facing) => {
     setCameraError(null);
