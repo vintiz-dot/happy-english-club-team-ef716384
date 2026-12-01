@@ -67,6 +67,12 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Tab underline | preview `?screen=auth`, Element.animate spy | 2 Dec | `e6aa6000` | one 200 ms FLIP from the old tab, no framer-motion loaded |
 | Sign-in timing | `aurelia-cont-vitals.mjs`, local builds before / after, alternated | 2 Dec | `641466b6` +/- A41 | JS 866 -> 753 kB; `PERFORMANCE_REPORT.md` 6.3 |
 | Deployed content | GitHub check-runs + chunk grep | 2 Dec | `ecd01f44` | https://3fd63c03.happy-class-mate.pages.dev; preload on /auth; "Go to Approve", "See their bills" |
+| **R10 reviews + round C7 (checkpoint 10)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 2 Dec | `4677a6ca` | 36,044 / 172 suites, 1 failed: `tuition bill check` (date-bound, 1-5 Dec) |
+| App type-check | `tsc -p tsconfig.app.json` | 2 Dec | `4677a6ca` | exit 0 |
+| CSP and the preload, live | sha256 of the served script vs the live header | 2 Dec | `18605fb7` | equal: `sha256-3QJhw2FG7X1PHP6S40P2z7WjFEdPwIn2eQBhW9nD0jM=` |
+| Builders' syntax | `c10-parse-check.mjs` on every changed .ts/.tsx (new this round) | 2 Dec | each C7 branch | clean |
+| Deployed content | GitHub check-runs + chunk grep | 2 Dec | `4677a6ca` | https://ccd98aa1.happy-class-mate.pages.dev; "Nothing here needs approving", "Replace the report families see?", "have left the school" |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

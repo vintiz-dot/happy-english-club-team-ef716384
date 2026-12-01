@@ -1,6 +1,54 @@
-Aurelia final review ready: integrated candidate `ecd01f44` (2 Dec 2026, https://3fd63c03.happy-class-mate.pages.dev), checkpoint 9 = the R9 reviews, corrective round C6, sign-in's critical path and the month stamps. Earlier candidates below for history.
+Aurelia final review ready: integrated candidate `4677a6ca` (2 Dec 2026, https://ccd98aa1.happy-class-mate.pages.dev), checkpoint 10 = the R10 reviews, corrective round C7 and the lead's R10 shell fixes. Earlier candidates below for history.
 
-## Aurelia final review ready: the integrated candidate `ecd01f44` (2 Dec 2026), checkpoint 9 = R9 reviews + round C6
+## Aurelia final review ready: the integrated candidate `4677a6ca` (2 Dec 2026), checkpoint 10 = R10 reviews + round C7
+
+- **Base SHA** `ecd01f44` (checkpoint 9). **Implementation SHA** `4677a6ca` on main, deployed at **https://ccd98aa1.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`). https://happy-class-mate.pages.dev serves the same entry.
+- **The first interface at its bar:** the family tuition statement, 91 against 90 (R10-FAMILY). Every other interface is still below; scores in `QUALITY_SCORECARD.md` (round C6).
+- **What it holds**, in `git log --first-parent ecd01f44..4677a6ca`:
+  - the R10 independent reviews (`reviews/R10-*.md`);
+  - the lead's R10 shell fixes (`18605fb7`, live and checked before the round merged);
+  - six corrective builders (`aurelia/c7-{stu,fam,fin,adm,li,tch}`, status `status/C7-*.md`) and the lead's integration lines (`4ba8817d`).
+
+### The R10 Majors, one by one
+
+| Interface | R10 Major | What changed | Evidence |
+|---|---|---|---|
+| Sign-in | the preload's inline script missing from the Content-Security-Policy | the script is the same text in every build (it reads this build's files from `<meta name="hec-sign-in-preload">`); its sha256 is pinned in `public/_headers` | `preload-sign-in` 34 (fails if the hash and the script differ); live: the served script's sha256 equals the pinned one in the live header (`18605fb7`) |
+| Lesson workspace | an approved report pinned a filled "Approve again" that would replace families' version, corrections included, with the AI draft | "nothing new" (approved, not rebuilt, not edited, not refused) offers Approve nowhere and `onApprove` refuses; Approve again only with something new, and then the bar, strip, section and a danger-tone dialog ("Replace the report families see?") say the corrections are not in this draft; the approval read loading or failed is its own state with every Approve disabled | `lesson-workspace` 707 |
+| Homework journey | the grade and level-up moments under the floating assistant | `RewardMoment` portalled to `<body>` at `z-[110]`; while any moment is up `<body>` carries `data-hec-moment` and the assistant hides (its conversation kept) | `student-band-portals` 36 (6 new cases fail on the old files) |
+| Class reports (family) | "No children are linked" to an all-left family | one hook (`useEmptyRoster`) and one switch (`NobodyStudying`) for the home and Class reports; the sentence drawn by one component only in the `noChildren` state, and a suite case fails if any other file draws it | `family-child-switch` 47 |
+| Register sheet | a failed save's toast over Try again, the failure said twice | the failure is a toast only once the sheet has closed; while open, the footer's one `role="alert"` says it; "the server said" only for the server's own words; the Toaster sits clear of the tools tab | `register-draft` 116 |
+| Directories and profiles | an ended class's dates drawn over its rate on a phone | From / To as two fields; `RowItem`'s numeric values wrap at their spaces, never over the next field | `schedule-grid-c7adm` 43 and the admin suites |
+
+Minors fixed in the same round are in each `status/C7-*.md`. Among them: the receipt date and discount dates pre-filled with Hanoi's day (`school-month-stamps` section 4 scans every finance file); a payment cut mid-run listed once; the NOW card's links counted per row (no orphan from 320 to 1920 px); the Schedule's "earlier" cue in its own line inside the day row; one details disclosure instead of three; sticky table heads below the shell's top bar (`--hec-sticky-top`); one list of public pages (the OAuth consent link keeps its request).
+
+### Click-through (preview: `node ../node_modules/vite/bin/vite.js --config preview/visual-ux/vite.config.ts --port 8094` from the repo; deploy: signed out only)
+
+1. https://ccd98aa1.happy-class-mate.pages.dev/auth: view the source: one `<meta name="hec-sign-in-preload">` and one `<script data-hec-preload="sign-in">`; the response's policy header carries `'sha256-3QJhw2FG7X1PHP6S40P2z7WjFEdPwIn2eQBhW9nD0jM='`.
+2. Preview `?screen=c7li-phone-first-approved` in the phone frame: "Approved <date>" and no Approve; `c7li-report-replace-dialog`: the danger-tone dialog naming the lost corrections.
+3. `?screen=c7stu-grade-young` (375): the grade moment above everything, no assistant button.
+4. `?screen=c7fam-reports&left=owing` (390): "The children on this account have left the school", the bill still to pay.
+5. `?screen=c7-register-failed`: the footer says it once; no toast over Try again.
+6. `?screen=c7adm-student-ended` (390): From / To and the rate readable.
+7. `?screen=fin-periods&sub=summary&month=2026-11&open=family&pending=notrecorded`: the panel first and focused; the receipt date shows today in Hanoi.
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `node scripts/pgtest/run.mjs` (full) | `4677a6ca` | 36,044 assertions across 172 suites; 1 failed: `tuition bill check` (date-bound, 1-5 Dec, the money session's) |
+| `tsc --noEmit -p tsconfig.app.json` | five branches merged (`4ba8817d` + c7-fin), then in the full run at `4677a6ca` | exit 0 |
+| The lead's shell fixes | `18605fb7` | app typecheck, nav sections 39, preload sign in 34, public paths 27, breadcrumbs 29, navigation reachability 115, family learning navigation, register draft 96, teacher pages c1 84, lesson workspace 651 |
+| Builders (each on its branch, parse check on every changed file) | branch heads | student-band-portals 36, student-homework 57, family-child-switch 47, register-draft 116, teacher-pages-c1 117, family-payment-guard 472, school-month-stamps 32, schedule-grid-c7adm 43, lesson-workspace 707, voice-admin 157 |
+| Cloudflare + GitHub checks | `4677a6ca` | success (4 of 4); the deploy and the main address serve the same entry (`index-BHfaQiOC.js`); `TeacherLessonReportReview-*.js` holds "Nothing here needs approving" and "Replace the report families see?", `family-*.js` "have left the school" |
+
+- **Not deployed, on purpose:** smart-family-payment's wait answer (KNOWN_ISSUES A43; the R10 finance review judged it safe).
+- **Screenshots, R11 set:** `E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r11\<area>\` (96 states of C7).
+- **Still unverified:** authenticated journeys on the deploy (no test login), authenticated performance and INP, a screen-reader and keyboard pass by a person, a native Vietnamese reader, motion at normal speed, 200 % zoom on every portal, a real iPhone.
+- **Rollback:** Cloudflare Pages "Rollback" to https://3fd63c03.happy-class-mate.pages.dev (`ecd01f44`), or `git revert -m 1` of the six `aurelia/c7-*` merges and `18605fb7` / `4ba8817d`. No migration and no deployed function changed.
+
+
+## (superseded by checkpoint 10) Aurelia final review ready: the integrated candidate `ecd01f44` (2 Dec 2026), checkpoint 9 = R9 reviews + round C6
 
 - **Base SHA** `194632c6` (checkpoint 8). **Implementation SHA** `ecd01f44` on main, deployed at **https://3fd63c03.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: success). https://happy-class-mate.pages.dev serves the same entry (`index-BGtBPVuP.js`).
 - **Deployed content checks:** `/auth` carries the sign-in preload script (`data-hec-preload="sign-in"`); `TeacherLessonReportReview-*.js` holds "Go to Approve"; `family-*.js` holds "See their bills"; `SmartFamilyPaymentModal-*.js` holds the kept-run store; the staff Layout chunk holds `overflow-x-clip` (checked on `81ca7578`'s deploy, unchanged since).

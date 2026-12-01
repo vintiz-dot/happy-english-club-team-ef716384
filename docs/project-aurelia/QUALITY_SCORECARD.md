@@ -4,6 +4,52 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C6: R10 independent re-reviews (2 Dec 2026, of checkpoint 9 at `ecd01f44`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r10 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r10`, 79 shots of the C6 states) beside r9 and r8, and the code at `208b345d`. Files: `reviews/R10-*.md`. **No Blocker. The first interface reaches its bar: the family tuition statement, 91 against 90.** Every R10 Major below was fixed in corrective round C7 (checkpoint 10, `4677a6ca`) or by the lead's shell fixes (`18605fb7`); C7 has not been re-reviewed yet.
+
+| Interface | Bar | R9 | R10 | New Majors at R10 (all fixed in C7 / the lead's shell fixes) |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 88 | 88 | - |
+| Student home, young and early | 95 | 91 | 91 | - |
+| Homework journey | 95 | 92.6 | 94 | the grade and level-up moments drawn under the floating assistant button (it stayed bright and tappable over the moment's only button); older than C6, first photographed now |
+| Lessons and reports (student) | 90 | 79 | 79 | - |
+| Other student pages | 90 | 83 | 83 | - |
+| Family home | 95 | 79.4 | 84 | - (R9's Major fixed and seen) |
+| Child's portrait | 95 | 89 | 89 | - |
+| **Family tuition** | 90 | 86 | **91 (PASS)** | - |
+| Class reports (family) | 90 | 87.4 | 85.4 | Class reports still told an all-left family "No children are linked" |
+| Family navigation | 90 | 84 | 85 | - (the phone bar fixed and seen) |
+| Teacher home | 95 | 92 | 93 | - |
+| Attendance page | 95 | 91 | 91 | - |
+| Register sheet | 95 | 92.4 | 85 | a failed save: the error toast sat on Try again and cut the failure line, and the failure was said twice |
+| Assignments and grading | 90 | 87.4 | 87.4 | - |
+| Class page, tools, materials | 90 | 87.4 | 87 | - |
+| Teacher navigation | 90 | 84 | 83 | - (the lead's plain "Classes" crumb was announced as a second current page; fixed) |
+| Teacher payroll page | 90 | 86 | 86 | - |
+| Admin home | 95 | 87 | 87 | - |
+| Directories and profiles | 90 | 87 | 83 | on a phone an ended class's dates were drawn over its session rate (older than C6) |
+| Class workspace and Schedule | 90 | 78 | 82 | - (R9's opening Major fixed and seen in all five week captures) |
+| Reception, requests, approvals, data | 90 | 85 | 88 | - |
+| Admin navigation | 90 | 85 | 88 | - |
+| Finance overview and tuition lists | 90 | 79 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 77 | 81.4 | - (no Major; the receipt date pre-filled in UTC was a Minor, fixed) |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 80 | 80 | - |
+| Reports and Checks | 90 | 80 | 80 | - |
+| Lesson workspace | 95 | 81.8 | 83.4 | on a phone an approved report pinned a filled "Approve again" that would replace what families see, the teacher's corrections included, with the unedited AI draft |
+| Lesson reports list and pilot reader | 90 | 86.4 | 87.4 | - |
+| Voices admin | 95 | 86.4 | 89.4 | - |
+| Sign-in, reset, claim, the bare address | 92 | 87.6 | 86.6 | the sign-in preload's inline script was missing from the Content-Security-Policy (a report on every page load; blocked once enforced). The lead's own; fixed and checked live (the served script's hash equals the pinned one) |
+| System screens and feedback | 92 | 88.4 | 90.4 | - |
+
+**Read plainly:**
+
+- The first PASS: the family tuition statement (91, bar 90), with no category under 4.
+- Thirteen of thirty-one rose, twelve held, six fell. The falls come from things seen for the first time (a failed save's toast, the Class reports page with nobody studying, an ended class on a phone, the class page by half a point), one from a lead change (the plain crumb announced as current), and sign-in's performance still rated 4.
+- Closest to their bars: homework journey 94 (95), teacher home 93 (95), the young home 91 (95), system screens 90.4 (92), Voices 89.4 (95).
+- The finance review judged the undeployed smart-family-payment wait answer safe to deploy (KNOWN_ISSUES A43).
+
 ## Round C5: R9 independent re-reviews (2 Dec 2026, of checkpoint 8 at `194632c6`)
 
 Fresh reviewer agents (Opus), none of them a builder, from the r9 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r9`, 85 shots of the C5 states, made-up data, reduced motion forced) beside r8 and r7, and the code at `16b17292`. Files: `reviews/R9-*.md`. **No Blocker anywhere; no interface at its bar.** Every R9 Major below was fixed in corrective round C6 (checkpoint 9, `ecd01f44`), which has not been re-reviewed yet.
