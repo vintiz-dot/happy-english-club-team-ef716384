@@ -400,16 +400,18 @@ export function StudentOverviewTab({
     boardClasses.length > 0 ? (
       <Section title="Points and rankings">
         <div className="space-y-10">
-          {/* Overall Points Summary - All Classes Combined */}
+          {/* Every class's points together, when the child is in more than one. C8 (R11-ADMIN Major P8): the class
+              names here are headed as "In class now" heads them (serif, the h2 size), above the block's own
+              figures and its chart, whose title is the chart frame's. */}
           {boardClasses.length > 1 && (
-            <div className="space-y-3">
-              <h3 className="text-hec-h3 font-medium text-hec-ink">All classes together</h3>
+            <div className="space-y-4">
+              <h3 className="font-display text-hec-h2 font-medium text-hec-ink">All classes together</h3>
               <PointsBreakdownChart studentId={student.id} />
             </div>
           )}
           {boardClasses.map((cls) => (
             <div key={cls.id} className="space-y-4">
-              <h3 className="whitespace-normal break-words text-hec-h3 font-medium text-hec-ink [hyphens:none]">{cls.name}</h3>
+              <h3 className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink [hyphens:none]">{cls.name}</h3>
               {/* Points breakdown for this specific class */}
               <PointsBreakdownChart studentId={student.id} classId={cls.id} />
               {/* The class board, once (Aurelia C1). The page used to show two boards per class: the
@@ -452,9 +454,13 @@ export function StudentOverviewTab({
                           <Tr key={enrollment.id}>
                             <Td>{enrollment.class?.name}</Td>
                             <Td>{enrollment.class?.default_teacher?.full_name || "Not set"}</Td>
+                            {/* C8 (R11-ADMIN Minor P7): each date stays on one line, so the range breaks only before
+                                "to" ("15 Jun / 2026 to 15 / Aug 2026" was read "2026 to 15"). */}
                             <Td className="tabular-nums">
-                              {shortDate(enrollment.start_date)}
-                              {enrollment.end_date ? ` to ${shortDate(enrollment.end_date)}` : " to now"}
+                              <span className="whitespace-nowrap">{shortDate(enrollment.start_date)}</span>{" "}
+                              <span className="whitespace-nowrap">
+                                {enrollment.end_date ? `to ${shortDate(enrollment.end_date)}` : "to now"}
+                              </span>
                             </Td>
                             {/* Wraps between its parts: the amount, then whose rate it is (C4, R7-ADMIN P2). */}
                             <TdNum className="whitespace-normal">
