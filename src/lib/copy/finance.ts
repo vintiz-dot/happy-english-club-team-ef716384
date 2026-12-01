@@ -287,11 +287,11 @@ export const FAMILY_BALANCES = {
 /**
  * Batch Payment's run (C5, R8-FINANCE Major 2 and Minor 3): one run at a time in a tab, stopped
  * before the next family when the dialog is closed or left, and no run while a family in it has
- * a payment kept in flight. `names` arrive joined; `month` in words.
+ * a payment kept in flight. `names` arrive joined, with their `count`; `month` in words.
  */
 export const FAMILY_BATCH_RUN = {
-  keptFound: (names: string, month: string) =>
-    `Not started: ${names} ${names.includes(" and ") ? "have" : "has"} a payment for ${month} you sent with no confirmed answer. It is listed at the top of this dialog: check it there first. Nothing was sent.`,
+  keptFound: (names: string, count: number, month: string) =>
+    `Not started: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} you sent with no confirmed answer. It is listed at the top of this dialog: check it there first. Nothing was sent.`,
   stillGoing: "Not started: a Batch Payment run is still finishing in this tab. Wait for it to end, then press Record again. Nothing was sent.",
   notReached: "not sent: the run was stopped before this family (the dialog was closed or left)",
   earlierTitle: "A Batch Payment run is still finishing in this tab",
@@ -302,11 +302,11 @@ export const FAMILY_BATCH_RUN = {
   processing:
     "Keep this page open until every family has an answer. Each payment is kept in this browser before it is sent, so one cut off is asked about the next time a family payment dialog opens. Closing or leaving this dialog stops the run before the next family.",
   /** Why Record is off: families this tab holds (their rows link to Recorded). */
-  recordOffHeld: (names: string, month: string) =>
-    `Record is off: ${names} ${names.includes(" and ") ? "have" : "has"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${names.includes(" and ") ? "their rows" : "its row"}, or set ${names.includes(" and ") ? "their amounts" : "its amount"} to 0.`,
+  recordOffHeld: (names: string, count: number, month: string) =>
+    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
   /** Why Record is off: families with a payment kept in flight (listed at the top). */
-  recordOffPending: (names: string, month: string) =>
-    `Record is off: ${names} ${names.includes(" and ") ? "have" : "has"} a payment for ${month} you sent with no confirmed answer. Each is listed at the top of this dialog: check Recorded payments there, or set ${names.includes(" and ") ? "their amounts" : "its amount"} to 0.`,
+  recordOffPending: (names: string, count: number, month: string) =>
+    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} you sent with no confirmed answer. Each is listed at the top of this dialog: check Recorded payments there, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
   /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
   recordReading: "Record",
   recordFamilies: (n: number) => `Record ${n} ${n === 1 ? "family" : "families"}`,
@@ -317,7 +317,7 @@ export const FAMILY_BATCH_RUN = {
 
 /** Vietnamese drafts of FAMILY_BATCH_RUN, for review. */
 export const FAMILY_BATCH_RUN_VI = {
-  keptFound: (names: string, month: string) =>
+  keptFound: (names: string, _count: number, month: string) =>
     `Chưa bắt đầu: ${names} có một khoản cho ${month} bạn đã gửi nhưng chưa có xác nhận. Khoản đó được liệt kê ở đầu hộp thoại: hãy kiểm tra ở đó trước. Chưa gửi gì.`,
   stillGoing: "Chưa bắt đầu: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này. Hãy chờ đợt đó xong rồi bấm Ghi lại. Chưa gửi gì.",
   notReached: "chưa gửi: đợt này đã dừng trước gia đình này (hộp thoại bị đóng hoặc rời đi)",
@@ -328,9 +328,9 @@ export const FAMILY_BATCH_RUN_VI = {
     + "Có thể bắt đầu đợt mới khi đợt này kết thúc. Khoản nào của đợt này bị mất câu trả lời sẽ được liệt kê trong \"Các khoản bạn đã gửi nhưng chưa có xác nhận\".",
   processing:
     "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
-  recordOffHeld: (names: string, month: string) =>
+  recordOffHeld: (names: string, _count: number, month: string) =>
     `Chưa thể ghi: ${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
-  recordOffPending: (names: string, month: string) =>
+  recordOffPending: (names: string, _count: number, month: string) =>
     `Chưa thể ghi: ${names} có một khoản cho ${month} bạn đã gửi nhưng chưa có xác nhận. Mỗi khoản được liệt kê ở đầu hộp thoại: hãy kiểm tra Khoản đã ghi ở đó, hoặc đặt số tiền về 0.`,
   recordReading: "Ghi",
   recordFamilies: (n: number) => `Ghi ${n} gia đình`,

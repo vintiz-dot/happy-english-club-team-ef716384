@@ -653,7 +653,11 @@ console.log("\n21. An entry is forgotten only by its own key, or by the person s
   ok("'I have checked: forget this' forgets that entry by its own key and lifts its family's hold, sending nothing",
     /forgetInFlight\(inFlightStorage\(\), item\.entry\.key\);\s*latest\.current\.onSettled\(item\.entry\);/.test(forget) && !/send\(/.test(forget));
   ok("  not while it is being asked about or sent", /if \(!item \|\| item\.state === "asking" \|\| item\.state === "sending" \|\| busyKeys\.current\.has\(key\)\) return;/.test(forget));
-  ok("  every unsettled entry offers it", /\{!busy && \(\s*<Button[\s\S]{0,200}onClick=\{\(\) => pending\.forget\(entry\.key\)\}/.test(pend));
+  // C5 review: a young entry may still be on its way in another tab; forgetting it would let a second payment through.
+  ok("  only an aged entry offers it, and the hook refuses it for a young one",
+    /\{!busy && aged && \(\s*<Button[\s\S]{0,200}onClick=\{\(\) => pending\.forget\(entry\.key\)\}/.test(pend)
+      && /if \(isYoungInFlight\(item\.entry, Date\.now\(\)\)\) return;/.test(forget)
+      && forget.indexOf("isYoungInFlight(") < forget.indexOf("forgetInFlight("));
   eq("  its words", g.FAMILY_PAYMENT_PENDING.forget, "I have checked: forget this");
   ok("the guard has no month-wide forget", !/export function (forgetMonthInFlight|releaseMonthInFlight)/.test(guardSrc));
   for (const [name, src] of [["Record a family payment", single], ["Batch Payment", batch]]) {
@@ -744,7 +748,11 @@ console.log("\n23. Batch Payment: the run stops when its dialog goes, and one ru
     /useSyncExternalStore\(subscribeBatchRun, currentBatchRun, currentBatchRun\)/.test(batch) && /const earlierRunGoing = !!tabRun && !processing;/.test(batch)
       && /FAMILY_BATCH_RUN\.earlierBody\(tabRun\.done, tabRun\.familyIds\.length, tabRun\.stopping\)/.test(batch));
   ok("families held or with a kept payment are listed by why: the row's link, or the panel at the top (R8 Minor 5)",
-    /FAMILY_BATCH_RUN\.recordOffHeld\(heldNames, monthLabel\)/.test(batch) && /FAMILY_BATCH_RUN\.recordOffPending\(pendingNames, monthLabel\)/.test(batch));
+    /FAMILY_BATCH_RUN\.recordOffHeld\(heldNames, heldList\.length, monthLabel\)/.test(batch) && /FAMILY_BATCH_RUN\.recordOffPending\(pendingNames, pendingList\.length, monthLabel\)/.test(batch));
+  ok("  singular and plural from the count, never from ' and ' in a name (C5 review)",
+    !/names\.includes\(" and "\)/.test(read("src/lib/copy/finance.ts")));
+  ok("a run stopped early shows no Seal (it is global, and families were left unsent; C5 review)",
+    /if \(!stoppedEarly && newResults\.length > 0 && newResults\.every\(r => r\.success\)\) showSeal\("Recorded"\);/.test(batch));
 }
 
 console.log("\n24. Batch's totals and footer: money never cut, no figure before the read");

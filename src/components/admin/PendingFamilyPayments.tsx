@@ -17,7 +17,9 @@
  * - older than that (or written before entries had an owner): "Sent at <time, date>, not
  *   confirmed", no Send again, Recorded payments and "I have checked: forget this";
  * - anything else (no answer, an older function that does not confirm keys): nothing is sent, the
- *   family stays held, Ask again, Recorded payments and "I have checked".
+ *   family stays held, Ask again and Recorded payments ("I have checked" once it is aged).
+ * "I have checked: forget this" is offered only for an aged entry: a young one may still be on its
+ * way in another tab, and forgetting it would let a second payment through while the first is sent.
  *
  * The dialog passes its own `send` (its one call to smart-family-payment), so a dialog
  * still has exactly one invoke of the function. Nothing here decides an amount.
@@ -278,6 +280,9 @@ export function usePendingFamilyPayments({
   const forget = useCallback((key: string) => {
     const item = items.find((it) => it.entry.key === key);
     if (!item || item.state === "asking" || item.state === "sending" || busyKeys.current.has(key)) return;
+    // Only once the 30 minutes have passed (C5 review): a young entry may still be on its way in
+    // another tab, and forgetting it would let a second payment through while the first is sent.
+    if (isYoungInFlight(item.entry, Date.now())) return;
     forgetInFlight(inFlightStorage(), item.entry.key);
     latest.current.onSettled(item.entry);
     setItems((prev) => prev.filter((it) => it.entry.key !== key));
@@ -475,7 +480,8 @@ export function PendingFamilyPaymentsPanel({
                       <span className="sr-only"> ({family}, {month})</span>
                     </Button>
                   )}
-                  {!busy && (
+                  {/* Only for an aged entry (past 30 minutes): a young one may still be on its way in another tab. */}
+                  {!busy && aged && (
                     <Button
                       type="button"
                       variant="ghost"

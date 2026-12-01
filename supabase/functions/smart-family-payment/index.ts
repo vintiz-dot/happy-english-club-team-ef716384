@@ -31,7 +31,7 @@
 //
 // A CHILD'S BALANCE THAT CANNOT BE READ IS REFUSED (Aurelia C5, R8-FINANCE
 // Minor 8). calculate-tuition answering an error, throwing, or answering
-// without a whole, non-negative carryOutDebt used to drop that child (or read
+// without a finite, non-negative carryOutDebt used to drop that child (or read
 // them as owing 0), so the payment went on the other children: a split the
 // screen never showed. Now the whole payment is refused with "The balance of N
 // of the family's M children for YYYY-MM could not be read. Nothing was
@@ -312,7 +312,7 @@ Deno.serve(async (req) => {
     const siblingBalances: SiblingBalance[] = [];
 
     // Parallel fetch for all siblings. A balance that could not be read (calculate-tuition
-    // answered an error, threw, or answered without a whole, non-negative carryOutDebt) is
+    // answered an error, threw, or answered without a finite, non-negative carryOutDebt) is
     // NOT a debt of 0 and the child is NOT left out: either would put the money on the other
     // children, a split the screen never showed. The payment is refused below, before anything
     // is written (Aurelia C5, R8-FINANCE Minor 8), the same rule the screens read balances by

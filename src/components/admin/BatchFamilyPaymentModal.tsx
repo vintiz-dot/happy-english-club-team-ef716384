@@ -555,7 +555,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     const kept = familiesWithKeptPayments(readInFlight(inFlightStorage(), userId, Date.now()), toProcess.map((f) => f.familyId), runMonth);
     if (kept.length > 0) {
       const names = toProcess.filter((f) => kept.includes(f.familyId)).map((f) => f.familyName);
-      toast.warning(FAMILY_BATCH_RUN.keptFound(joinNames(names), runMonthLabel));
+      toast.warning(FAMILY_BATCH_RUN.keptFound(joinNames(names), names.length, runMonthLabel));
       pending.reload();
       return;
     }
@@ -575,6 +575,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     const newUnclear = new Map<string, SentPayment>();
     setRetryNote(null);
     let completed = 0;
+    // Stopped before every family was sent (the dialog was closed or left): never a Seal then.
+    let stoppedEarly = false;
 
     try {
       // One family after another; the run stops before the next family once the dialog is
@@ -649,6 +651,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       }, () => stop.stopped);
 
       // Stopped early: the families not reached are listed as not sent, with the reason (never in silence).
+      stoppedEarly = run.stopped;
       if (run.stopped) {
         const reached = new Set(newResults.map((r) => r.familyId));
         setSkippedAtRun((prev) => [
@@ -666,8 +669,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     setResultsMonth(runMonth);
     setProcessing(false);
     setStep("results");
-    // every family's payment was recorded (the function answered yes for each)
-    if (newResults.length > 0 && newResults.every(r => r.success)) showSeal("Recorded");
+    // every family's payment was recorded (the function answered yes for each), and none was left
+    // unsent by a stop (C5 review: the Seal is global and would show on the page the admin moved to)
+    if (!stoppedEarly && newResults.length > 0 && newResults.every(r => r.success)) showSeal("Recorded");
 
     // Every list the payments changed, the admin home's balances included (C4).
     invalidateAfterFamilyPayment(queryClient);
@@ -770,10 +774,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   );
   // The same families, by why (C5, R8 Minor 5): a tab hold has its link on the row; a payment
   // kept in flight is checked in the panel at the top.
-  const heldNames = joinNames(waitingToBeChecked.filter((f) => isHeld(unconfirmed, f.familyId, sharedSettings.month)).map((f) => f.familyName));
-  const pendingNames = joinNames(waitingToBeChecked
+  const heldList = waitingToBeChecked.filter((f) => isHeld(unconfirmed, f.familyId, sharedSettings.month)).map((f) => f.familyName);
+  const pendingList = waitingToBeChecked
     .filter((f) => !isHeld(unconfirmed, f.familyId, sharedSettings.month) && pending.pendingFor(f.familyId, sharedSettings.month))
-    .map((f) => f.familyName));
+    .map((f) => f.familyName);
+  const heldNames = joinNames(heldList);
+  const pendingNames = joinNames(pendingList);
   const monthLabel = dayjs(`${sharedSettings.month}-01`).format("MMMM YYYY");
   // Opens Finance > Recorded for the month and counts as having looked (for every
   // no-answer family of that month); the dialog closes so the list is visible.
@@ -1159,8 +1165,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       at the top, where it is checked. */}
                   {waitingToBeChecked.length > 0 && (
                     <div className="space-y-1 text-hec-small text-hec-warn" role="status" data-batch-held="">
-                      {heldNames ? <p>{FAMILY_BATCH_RUN.recordOffHeld(heldNames, monthLabel)}</p> : null}
-                      {pendingNames ? <p>{FAMILY_BATCH_RUN.recordOffPending(pendingNames, monthLabel)}</p> : null}
+                      {heldNames ? <p>{FAMILY_BATCH_RUN.recordOffHeld(heldNames, heldList.length, monthLabel)}</p> : null}
+                      {pendingNames ? <p>{FAMILY_BATCH_RUN.recordOffPending(pendingNames, pendingList.length, monthLabel)}</p> : null}
                     </div>
                   )}
                 </>
