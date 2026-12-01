@@ -75,7 +75,9 @@ const TODAY_ID = "today";
  * level "full" without the OS's reduced-motion request, at once at "calm" or "off", as the Schedule's "Go to Sync
  * lessons") and its heading takes the focus; nothing is added to the history. From 1280 Today sits beside the
  * decisions, so the count is plain text there. The press target is 44 px tall by its padding, inside the sentence's
- * line (inline padding does not move the line).
+ * line. C7 (R10-ADMIN Minor H9): a button is laid out as an inline block, so its padding DID grow its line (35 px from
+ * that line to the next, 26 px elsewhere in the sentence); a negative margin the size of the padding cancels it in the
+ * line box and leaves the press area as it was.
  */
 function TodayCount({ n }: { n: number }) {
   const level = useMotionLevel();
@@ -100,7 +102,7 @@ function TodayCount({ n }: { n: number }) {
         type="button"
         onClick={goToToday}
         className={cn(
-          "inline rounded-hec-sm py-2.5 text-left font-medium text-hec-brass underline decoration-hec-brass/40 underline-offset-4 transition-colors duration-hec-hover ease-hec hover:decoration-hec-brass xl:hidden",
+          "-my-2.5 inline-block rounded-hec-sm py-2.5 text-left font-medium text-hec-brass underline decoration-hec-brass/40 underline-offset-4 transition-colors duration-hec-hover ease-hec hover:decoration-hec-brass xl:hidden",
           FOCUS,
         )}
       >
