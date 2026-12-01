@@ -42,7 +42,7 @@ Minors fixed in the same round are in each `status/C7-*.md`. Among them: the rec
 | Builders (each on its branch, parse check on every changed file) | branch heads | student-band-portals 36, student-homework 57, family-child-switch 47, register-draft 116, teacher-pages-c1 117, family-payment-guard 472, school-month-stamps 32, schedule-grid-c7adm 43, lesson-workspace 707, voice-admin 157 |
 | Cloudflare + GitHub checks | `4677a6ca` | success (4 of 4); the deploy and the main address serve the same entry (`index-BHfaQiOC.js`); `TeacherLessonReportReview-*.js` holds "Nothing here needs approving" and "Replace the report families see?", `family-*.js` "have left the school" |
 
-- **Not deployed, on purpose:** smart-family-payment's wait answer (KNOWN_ISSUES A43; the R10 finance review judged it safe).
+- **Deployed on the owner's yes (2 Dec 2026, after this checkpoint):** smart-family-payment **v12**, the wait answer (KNOWN_ISSUES A43; judged safe by R10 and R11 finance). `list_edge_functions` shows v12 ACTIVE with verify_jwt true; a POST without a token answers 401, OPTIONS 200. Deployed from main `58633df9` (`index.ts` and `_lib/rate-limit.ts`).
 - **Screenshots, R11 set:** `E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r11\<area>\` (96 states of C7).
 - **Still unverified:** authenticated journeys on the deploy (no test login), authenticated performance and INP, a screen-reader and keyboard pass by a person, a native Vietnamese reader, motion at normal speed, 200 % zoom on every portal, a real iPhone.
 - **Rollback:** Cloudflare Pages "Rollback" to https://3fd63c03.happy-class-mate.pages.dev (`ecd01f44`), or `git revert -m 1` of the six `aurelia/c7-*` merges and `18605fb7` / `4ba8817d`. No migration and no deployed function changed.
