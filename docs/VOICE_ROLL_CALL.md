@@ -67,11 +67,17 @@ The full roll call above (read + talk) stays for a child with no print or a weak
 
 **What the engine does with a reading** (`rollcall.py`, `autoteach.py`, migration `20261201170000`):
 - The mark has `roll_call_part` = 'script' and `script_id` (e.g. `junior-07`). The part runs to the next mark, at most
-  90 s. It needs 8 s of clean speech (a 25 s reading holds about 15 s), checked like a roll-call part (mic, one voice).
-  Because young children read short lines or word by word, a reading's speech counts from stretches of 0.8 s (not
-  1.5 s), and pauses of up to 0.6 s on the child's mic are bridged when no other mic leads in them (with sound of its
-  own) and the teacher is silent. Pauses are never counted, the voice vector comes from 3 s windows of the reading's
-  speech joined in order, and read / talk parts keep the 1.5 s rule.
+  90 s. It needs 8 s of clean speech (a 25 s reading holds about 15 s; a picture-band script needs 5 s, because its
+  5-6 lines read fluently hold 5.5-9 s, and under 8 s it never teaches by itself), checked like a roll-call part (mic,
+  one voice). Because young children read short lines or word by word, a reading's speech counts from stretches of
+  0.8 s (not 1.5 s), and pauses of up to 0.6 s on the child's mic are bridged when no other mic leads in them (with
+  sound of its own) and the teacher is silent. A bridged pause is not counted; a gap of under about 0.15 s of silence
+  is, as in every part. The voice vector comes from 3 s windows of the reading's speech joined in order, and read /
+  talk parts keep the 1.5 s rule.
+  A bridge joins whatever one mic hears, so a mic-mate's words would sit in every window: a reading is also cut in two
+  three ways (first / second half, alternate pieces, two groups by voice), each side embedded whole, and refused as
+  `not_one_voice` when the two sides of any cut fall under the one-voice bar (0.55). The weakest cut is the reading's
+  one-voice figure, which auto-teach needs at 0.65; the report row carries it (`split`, `split_cos`).
 - Each reading is its OWN voice group (kind `reading`), suggested as the tapped child, one sample once taught. The
   report row carries `part: "script"` and the `script_id`.
 - A reading is scored ONLY against the child's teacher-confirmed samples heard on a Lark mic (never against samples the

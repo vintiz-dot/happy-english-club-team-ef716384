@@ -33,9 +33,15 @@ talk, 20 s together) stays as it is for a child with no print or a weak one. Aft
 confirmed by the teacher, a reading may teach by itself (autoteach.py decides; the database checks again).
 A reading's clean speech is counted in its own way (script_stretches, review 1 Dec 2026): short lines and a beginner's
 word-by-word reading count, because a stretch needs only `script_min_window_s` of speech and pauses of up to
-`script_bridge_s` on the child's mic are bridged when no other mic leads in them and the teacher is silent; a pause is
-never counted or embedded, and the voice vector comes from 3 s windows of the reading's speech joined in order
-(script_windows). The read / talk parts keep enrol.clean_windows exactly.
+`script_bridge_s` on the child's mic are bridged when no other mic leads in them and the teacher is silent. A bridged
+pause is not counted or embedded; a gap the smoothing closes (under about 0.15 s of silence, as between syllables) is
+counted as speech, as in every other part. The voice vector comes from 3 s windows of the reading's speech joined in
+order (script_windows). Because a bridge joins whatever that ONE mic hears, two children sharing it would be joined
+too, and windows of words taken from across the reading all hold the same mix, which the one-voice check cannot see:
+so a reading is also split three ways into two sides, each embedded whole (first and second half, alternate pieces,
+two groups by voice; script_split), and refused as "not_one_voice" when the two sides of any split are not one voice
+by the same bar. A picture-band reading needs `picture_min_speech_s` (its 5-6 lines read fluently hold 5.5-9 s);
+under autoteach's own 8 s it always waits for the teacher. The read / talk parts keep enrol.clean_windows exactly.
 """
 from __future__ import annotations
 
@@ -56,7 +62,7 @@ SETTINGS = {
     "trim_s": 0.5,             # the tap comes a moment before the child starts
     "min_speech_s": enrol.SETTINGS["min_speech_s"],   # clean speech of one child in one lesson, both parts together
     "sounds_like_margin": 0.05,
-    "script_min_speech_s": 8.0,   # a daily reading: clean speech of the one reading
+    "script_min_speech_s": 8.0,   # a daily reading: clean speech of the one reading (picture band: see below)
     "script_max_part_s": 90.0,    # a daily reading's part ends here at the latest
     # How a daily reading's clean speech is found (review, 1 Dec 2026). enrol.clean_windows keeps only runs of 1.5 s,
     # but a picture-band line read fluently is about 1.5-2 s with a pause after it, and a beginner (Mars, ages 5-6)
@@ -65,12 +71,33 @@ SETTINGS = {
     # script_min_window_s of speech, and a pause of up to script_bridge_s between two pieces on the child's mic is
     # bridged when, in every frame of it, the teacher is silent and no other mic leads (a bridge never crosses a
     # classmate or the teacher; a mic leads a frame only with sound over its own floor, so hiss alone is a pause at
-    # every mic). Pauses are never counted or embedded: the reading's pieces are joined in order, pauses removed, into
-    # windows of script_window_s, because one 0.4 s word is too short for a steady voice vector. The one-voice check
-    # and sounds_like run on those windows as on any part.
+    # every mic). A bridged pause is never counted or embedded: the reading's pieces are joined in order, pauses
+    # removed, into windows of script_window_s, because one 0.4 s word is too short for a steady voice vector. The
+    # one-voice check and sounds_like run on those windows as on any part. A piece is the smoothed run, as in every
+    # part: a gap the smoothing closes (under about 0.15 s of silence, as between syllables; a 0.2 s gap between two
+    # words of lark_room's synthetic speech) is in the piece and counted. Counting only the frames the mic leads before
+    # the smoothing was tried and left: it drops every dip between syllables, and lark_synth's 25 s reading fell from
+    # 14.3 s to 7.6 s.
     "script_min_window_s": 0.8,
     "script_bridge_s": 0.6,
     "script_window_s": enrol.SETTINGS["window_s"],
+    # A bridge joins what ONE mic hears, so two children sharing that mic (4 mics, about 7 children) are joined too,
+    # and windows of words from across the reading all hold the same mix: the one-voice check (each window against
+    # their mean) reads 1.0 and sounds_like stays quiet (review, 1 Dec 2026). So a reading is split three ways into two
+    # sides, each side's audio embedded whole: first half / second half (one child, then another), alternate pieces
+    # (two children taking turns), and two groups by the pieces' own vectors (a mic-mate who chips in now and then).
+    # The two sides of every split must be one voice by enrol's one_voice_min, the bar a window must meet (and
+    # 1 - voice cluster_distance, the bar that joins two clips into one voice group); the weakest split is the
+    # reading's one-voice figure, so autoteach's own 0.65 applies to it too. A side under script_split_min_s (the
+    # shortest window the engine embeds) is not judged; a by-voice piece under script_unit_min_s is left out of the
+    # grouping only (too short to have a vector of its own; it stays in the reading).
+    "script_split_min_s": enrol.SETTINGS["min_window_s"],
+    "script_unit_min_s": 0.25,
+    # A picture-band script (picture-NN: grades 1-3) is 5 or 6 lines; read fluently that is 5.5-9 s of speech, under
+    # the 8 s floor. A picture reading needs this much instead, and still never teaches by itself under autoteach's own
+    # 8 s ("short"): it waits for the teacher, whose answer already teaches an ordinary voice group from 3 s
+    # (attribute offer_min_s). Other bands, and a reading whose script id is unknown, keep script_min_speech_s.
+    "picture_min_speech_s": 5.0,
 }
 
 
@@ -122,10 +149,11 @@ def _r(v, n=1):
 def script_stretches(act: dict, mic: str, a: float, b: float, s: dict = SETTINGS) -> list[list[tuple[float, float]]]:
     """A daily reading's clean speech on its mic: one list of pieces [(from, to), ...] per stretch, in lesson seconds,
     in order. A piece is a run of frames this mic leads (enrol.frame_leader, with sound of its own; smoothed as
-    enrol.clean_windows smooths it) with the teacher silent and no other mic leading. The next piece joins the stretch
-    when the pause before it is at most script_bridge_s and, in every frame of that pause, the teacher is silent and
-    no other mic leads; a stretch is kept when its pieces hold script_min_window_s of speech. A pause is never part of
-    a piece, so it is never counted or embedded."""
+    enrol.clean_windows smooths it, so a gap of under about 0.15 s of silence inside it is counted) with the teacher
+    silent and no other mic leading. The next piece joins the stretch when the pause before it is at most
+    script_bridge_s and, in every frame of that pause, the teacher is silent and no other mic leads; a stretch is kept
+    when its pieces hold script_min_window_s. A bridged pause is never part of a piece, so it is never counted or
+    embedded."""
     es = enrol.SETTINGS
     F = segments.FRAME_S
     i, j = int(a / F), int(b / F)
@@ -192,6 +220,89 @@ def _clip(x: np.ndarray, win: list[tuple[float, float]]) -> np.ndarray:
     return np.concatenate([x[int(t * SR): int(e * SR)] for t, e in win])
 
 
+def _secs(pieces: list[tuple[float, float]]) -> float:
+    return sum(e - t for t, e in pieces)
+
+
+def _vec(emb, x: np.ndarray, pieces: list[tuple[float, float]]) -> np.ndarray:
+    return voice.unit(np.asarray(emb.embed(_clip(x, pieces)), dtype=np.float64))
+
+
+def _units(stretches: list[list[tuple[float, float]]], W: float) -> list[tuple[float, float]]:
+    """A reading's pieces in order, a piece longer than W cut into W-second units (a fluent reader's long piece)."""
+    out = []
+    for t, e in (p for st in stretches for p in st):
+        while e - t > 1e-6:
+            n = min(e, t + W)
+            out.append((t, n))
+            t = n
+    return out
+
+
+def _by_voice(x: np.ndarray, units: list[tuple[float, float]], emb, s: dict) -> tuple[list, list] | None:
+    """The reading's units in two groups by their own vectors (2-means from the two least alike, weighted by
+    seconds; deterministic), each in time order; None with under 4 units long enough for a vector, or when every unit
+    falls in one group."""
+    us = [u for u in units if u[1] - u[0] >= s["script_unit_min_s"] - 1e-9]
+    if len(us) < 4:
+        return None
+    try:
+        V = np.array([_vec(emb, x, [u]) for u in us])
+    except Exception:  # noqa: BLE001 - a unit too short for this model: the other two splits still judge
+        return None
+    w = np.array([e - t for t, e in us])
+    a, b = np.unravel_index(int(np.argmin(V @ V.T)), (len(us), len(us)))
+    if a == b:
+        return None
+    cen, lab = np.vstack([V[a], V[b]]), None
+    for _ in range(20):
+        new = np.argmax(V @ cen.T, axis=1)
+        if new.min() == new.max():
+            return None
+        if lab is not None and np.array_equal(new, lab):
+            break
+        lab = new
+        cen = np.vstack([voice.unit((V[lab == g] * w[lab == g, None]).sum(axis=0)) for g in (0, 1)])
+    return [u for u, g in zip(us, lab) if g == 0], [u for u, g in zip(us, lab) if g == 1]
+
+
+def script_split(x: np.ndarray, stretches: list[list[tuple[float, float]]], emb,
+                 s: dict = SETTINGS) -> tuple[str | None, float | None]:
+    """(the split whose two sides agree least, their cosine): a reading's speech in two sides three ways, each side's
+    pieces joined in order and embedded whole: "halves" (the first and second half of its speech), "alternate"
+    (every other piece), "by_voice" (two groups by the pieces' own vectors). A side under script_split_min_s is not
+    judged; (None, None) when no split has two sides that long."""
+    units = _units(stretches, s["script_window_s"])
+    half = _secs(units) / 2
+    first, second, have = [], [], 0.0
+    for t, e in units:
+        if have >= half - 1e-9:
+            second.append((t, e))
+        elif have + (e - t) <= half + 1e-9:
+            first.append((t, e))
+            have += e - t
+        else:
+            c = t + (half - have)
+            first.append((t, c))
+            second.append((c, e))
+            have = half
+    splits = [("halves", (first, second)), ("alternate", (units[0::2], units[1::2]))]
+    bv = _by_voice(x, units, emb, s)
+    if bv is not None:
+        splits.append(("by_voice", bv))
+    worst: tuple[str | None, float | None] = (None, None)
+    m = s["script_split_min_s"] - 1e-9
+    for name, (p, q) in splits:
+        if _secs(p) < m or _secs(q) < m:
+            continue
+        c = float(_vec(emb, x, p) @ _vec(emb, x, q))
+        if worst[1] is None or not np.isfinite(c) or c < worst[1]:
+            worst = (name, c)
+            if not np.isfinite(c):
+                break
+    return worst
+
+
 def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str, float, float, str]], embedders: dict,
                 prints: dict | None = None, s: dict = SETTINGS, shown: str | None = None,
                 reading_prints: dict | None = None) -> tuple[list[dict], list[dict]]:
@@ -221,6 +332,7 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
             row["reason"] = "no_audio"
             continue
         # wins: the embedding windows, each a list of (from, to) pieces; spans: where the part can be heard
+        st = None
         if part == SCRIPT:
             st = script_stretches(act, mic, a, b, s)
             wins, spans = script_windows(st, s), [(x[0][0], x[-1][1]) for x in st]
@@ -232,7 +344,7 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
             row["reason"] = "too_little_speech"
             continue
         p = {"part": part, "mic": mic, "wins": wins, "spans": spans, "row": row, "share": d["share"],
-             "lead_db": d["lead_db"]}
+             "lead_db": d["lead_db"], "stretches": st}
         if part == SCRIPT:
             readings.append({"sid": sid, "parts": [p], "first": a, "script_id": row["script_id"]})
         else:
@@ -241,7 +353,7 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
 
     groups = []
     todo = [(c, s["min_speech_s"], "roll_call") for c in per.values()] + \
-           [(c, s["script_min_speech_s"], "reading") for c in readings]
+           [(c, script_floor(c["script_id"], s), "reading") for c in readings]
     for c, floor, kind in sorted(todo, key=lambda x: x[0]["first"]):
         pr = reading_prints if kind == "reading" and reading_prints is not None else prints
         g = _part_group(c, floor, kind, audio, embedders, pr, s, shown)
@@ -250,10 +362,17 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
     return groups, rows
 
 
+def script_floor(script: str | None, s: dict = SETTINGS) -> float:
+    """The clean speech a daily reading needs: picture_min_speech_s for a picture-band script, else
+    script_min_speech_s (an unknown script id included)."""
+    return s["picture_min_speech_s"] if str(script or "").startswith("picture-") else s["script_min_speech_s"]
+
+
 def _part_group(c: dict, floor: float, kind: str, audio: dict, embedders: dict, prints: dict | None, s: dict,
                 shown: str) -> dict | None:
     """One child's roll call (kind "roll_call": read + talk) or one daily reading (kind "reading") as a voice group,
-    or None with each part's row saying why (too_little_speech, not_one_voice)."""
+    or None with each part's row saying why (too_little_speech, not_one_voice). A reading is also split
+    (script_split): its one-voice figure is the weaker of the window check and the weakest split."""
     es = enrol.SETTINGS
     sid = c["sid"]
     secs = sum(e - t for p in c["parts"] for w in p["wins"] for t, e in w)
@@ -282,6 +401,16 @@ def _part_group(c: dict, floor: float, kind: str, audio: dict, embedders: dict, 
     if not np.isfinite(one) or one < es["one_voice_min"]:
         refuse("not_one_voice")
         return None
+    if kind == "reading":
+        # two children on one mic (a bridge joins them): each split's two sides must be one voice too
+        p0 = c["parts"][0]
+        name, cos = script_split(audio[p0["mic"]], p0["stretches"], embedders[shown], s)
+        if name is not None:
+            p0["row"].update(split=name, split_cos=_r(cos, 3))
+        if cos is None or not np.isfinite(cos) or cos < es["one_voice_min"]:
+            refuse("not_one_voice")
+            return None
+        one = min(one, cos)
     which = np.array([k for _, _, k in wins])
     parts = []
     for k, p in enumerate(c["parts"]):
