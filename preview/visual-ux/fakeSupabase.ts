@@ -545,7 +545,8 @@ const user = {
 const session = { access_token: "fake", refresh_token: "fake", expires_in: 3600, token_type: "bearer", user };
 // Signed-out screens: no session. The reset-password screen gets the recovery event after a moment
 // (&recovery=0 never sends it, so the "checking the link" state stays).
-const RECOVERY = SCREEN === "auth-reset" && param("recovery") !== "0";
+// C4 LI: the reset page's own preview screens (screens/c4li.ts) recover like auth-reset.
+const RECOVERY = (SCREEN === "auth-reset" || SCREEN === "c4li-reset-switch" || SCREEN === "c4li-reset-signedout") && param("recovery") !== "0";
 const currentSession = () => (SIGNED_OUT ? (RECOVERY && recovered ? session : null) : session);
 let recovered = false;
 // &login=ok|bad answers every sign-in, sign-up, reset and password change; nothing is stored or sent.
@@ -624,6 +625,9 @@ export const supabase: any = {
     onAuthStateChange: (cb: any) => {
       setTimeout(() => cb("INITIAL_SESSION", currentSession()), 0);
       if (RECOVERY) setTimeout(() => { recovered = true; cb("PASSWORD_RECOVERY", session); }, 600);
+      // C4 LI: while the reset form is open, &switch=1 another account signs in on this device; &switch=2 it signs out.
+      if (RECOVERY && param("switch") === "1") setTimeout(() => cb("SIGNED_IN", { ...session, user: { ...user, id: "user-other", email: "other@example.invalid" } }), 1500);
+      if (RECOVERY && param("switch") === "2") setTimeout(() => cb("SIGNED_OUT", null), 1500);
       return { data: { subscription: { unsubscribe() {} } } };
     },
     signOut: () => Promise.resolve({ error: null }),
