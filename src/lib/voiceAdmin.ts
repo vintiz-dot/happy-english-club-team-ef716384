@@ -86,7 +86,7 @@ export type ChildState = "withdrawn" | "no-voice" | "learning" | "compared";
 export interface ChildRow { id: string; name: string; state: ChildState; seconds: number | null; samples: number; fraction: number; recordedAt: string }
 const ORDER: Record<ChildState, number> = { learning: 0, "no-voice": 1, compared: 2, withdrawn: 3 };
 
-/** One row per child with a voiceprint consent record. seconds is null until the laptop has published. */
+/** One row per child with a voiceprint consent record. seconds is null until the lesson monitor has published. */
 export function childRows(o: Overview): ChildRow[] {
   const min = o.snapshot?.stats.settings?.enrol_min_s ?? VOICE_RULES.enrolMinS;
   const have = new Map((o.snapshot?.stats.enrolment ?? []).map((e) => [e.student_id, e]));

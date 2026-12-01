@@ -122,10 +122,12 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
             <span>No line</span>
           </li>
         </ul>
-        {/* The lapel alone is the computer's too (speakerClassOf), though the teacher's band is solid (R5 Minor 6). */}
+        {/* The lapel alone is the computer's too (speakerClassOf), though the teacher's band is solid (R5 Minor 6).
+            C4 (R5 Minor 7, rest): the seconds are said once, in the legend above; this line only says what the stripes
+            mean, and the list under it is the other measure, who decided each line. */}
         <p className="text-hec-small text-hec-ink-soft">
-          Line time by kind: {summary}. Striped kinds are the computer's, not a person's answer; so is a Teacher line
-          that only the teacher's lapel microphone carried (its chip says "lapel, not confirmed").
+          Striped kinds are the computer's, not a person's answer; so is a Teacher line that only
+          the teacher's lapel microphone carried (its chip says "lapel, not confirmed").{classes.length ? " Below, the same lines by who decided them:" : ""}
         </p>
         {classes.length ? (
           <ul className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Line time by kind of speaker">
