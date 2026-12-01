@@ -8,7 +8,9 @@
 //    were taken), and every view height from 60 to 800 px.
 // 2. The cue is never drawn over a box (boxUnderCue).
 // 3. Minor S3b and S10, the widths a box leaves for its text (BOX_PADDING, boxTextWidth, rowFits).
-// 4. Source checks on the files that draw and refresh them (which rule is used, not class strings).
+// 4.-8. Source checks on the files that draw and refresh them (which rule is used, not class strings): the opening in
+//    the component, the home's Today after a change (H8), the profile's weekly lessons (P5; classSlotsLine is pure and
+//    run here), the profiles' carried items, and the capturable states.
 // Pure: no database, no browser. Run: node scripts/pgtest/schedule-grid-c6adm.test.mjs
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import * as nodeModule from "node:module";
@@ -206,6 +208,59 @@ console.log("4. the opening in TimeGridView");
     /const endMin = Math\.min\(24 \* 60, lessonsEndMin \+ extendMin\);/.test(grid) && /\}, \[extendMin, anchorKey\]\);/.test(grid));
   ok("the person's own move of the grid stops the re-opening (wheel, touch, press, key)",
     /\["wheel", "touchstart", "pointerdown", "keydown"\]/.test(grid) && /opened\.current\.touched = true/.test(grid));
+}
+
+// ---------------------------------------------------------------- 5. the admin home's Today after a change (H8)
+console.log("5. what refreshes the admin home's Today (R9-ADMIN Minor H8)");
+{
+  const today = /queryKey: \["today-agenda"\] \}\)/;
+  const cal = src("src/components/schedule/GlobalCalendar.tsx");
+  ok("the home's Today key is still [\"today-agenda\", day]", /queryKey: \["today-agenda", today\]/.test(src("src/components/admin/TodayAgenda.tsx")));
+  ok("the Schedule's drag move (and its Undo, another checked move) refreshes Today",
+    /void refetch\(\);\s*refreshToday\(\);\s*\}\}\s*\/>\s*\)\}\s*\{payDialog/.test(cal) && today.test(cal));
+  ok("the pay check refreshes Today", /<PayGuardDialog[\s\S]{0,700}onDone=\{\(\) => \{\s*void refetch\(\);\s*refreshToday\(\);/.test(cal));
+  const schedule = src("src/pages/Schedule.tsx");
+  ok("Add a lesson and the month's sync refresh Today", (schedule.match(/invalidateQueries\(\{ queryKey: \["today-agenda"\] \}\)/g) || []).length === 2);
+  ok("a teacher's schedule transfer refreshes Today", today.test(src("src/components/admin/TeacherScheduleTransfer.tsx")));
+}
+
+// ---------------------------------------------------------------- 6. the profile's class facts (P5)
+console.log("6. the profile says the class's weekly lessons (R9-ADMIN Minor P5)");
+{
+  const S = await load("src/lib/classSlotsLine.ts");
+  const slot = (dayOfWeek, startTime, endTime) => ({ dayOfWeek, startTime, endTime });
+  eq("days and times, Monday first, as the class page writes them",
+    S.describeSlots([slot(3, "17:30:00", "19:00:00"), slot(1, "17:30", "19:00")]), "Mon 17:30-19:00, Wed 17:30-19:00");
+  eq("Sunday is the week's last day, as on the Schedule", S.describeSlots([slot(0, "15:00", "16:00"), slot(6, "15:00", "16:00")]), "Sat 15:00-16:00, Sun 15:00-16:00");
+  eq("no slots: nothing", S.describeSlots([]), null);
+  const overview = src("src/components/student/StudentOverviewTab.tsx");
+  ok("the profile's fact is \"Weekly lessons\" from the class page's own line; \"Lesson length\" only without slots",
+    /label="Weekly lessons"/.test(overview) && /describeSlots\(slots\)/.test(overview) && /label="Lesson length"/.test(overview) && !/label="Pattern"/.test(overview));
+  ok("the class page reads the same line", /import \{ describeSlots \} from "@\/lib\/classSlotsLine";/.test(src("src/pages/ClassDetail.tsx")) && !/function describeSlots/.test(src("src/pages/ClassDetail.tsx")));
+}
+
+// ---------------------------------------------------------------- 7. carried: the profiles' linked e-mail, the strips
+console.log("7. carried items in the profiles");
+{
+  const pages = ["src/pages/StudentDetail.tsx", "src/pages/FamilyDetail.tsx", "src/pages/TeacherProfile.tsx"].map(src);
+  ok("the three profiles find the linked e-mail through one held listUsers call", pages.every((p) => /linkedAccountEmail\(queryClient, data\./.test(p) && !/action: 'listUsers'/.test(p)));
+  const held = src("src/components/admin/profile/linkedAccountEmail.ts");
+  ok("held under Sign-in accounts' key (its changes mark it stale) and read again on a miss",
+    /\["admin-users", "linked-account-email"\]/.test(held) && /if \(!found && !readNow\)/.test(held) && /action: "listUsers"/.test(held));
+  ok("the record pages' tab strips carry the edge shade",
+    ["src/pages/StudentDetail.tsx", "src/pages/TeacherProfile.tsx", "src/pages/ClassDetail.tsx"].every((f) => /listClassName=\{TAB_STRIP_EDGE_CUE\}/.test(src(f))));
+}
+
+// ---------------------------------------------------------------- 8. capturable states
+console.log("8. every state by URL, with a way to stop the harness's scroll");
+{
+  const screens = src("preview/visual-ux/screens/c6adm.ts");
+  ok("the c6adm screens are registered", /import \{ C6ADM_SCREENS \} from "\.\/c6adm";/.test(src("preview/visual-ux/screens/index.ts")) && /\.\.\.C6ADM_SCREENS/.test(src("preview/visual-ux/screens/index.ts")));
+  for (const id of ["c6adm-schedule-week-2", "c6adm-schedule-week-3", "c6adm-schedule-day", "c6adm-home-today", "c6adm-student-weekly", "c6adm-student-ended", "c6adm-student-tabs", "c6adm-class-tabs"]) {
+    ok(`screen ${id}`, screens.includes(`"${id}"`));
+  }
+  ok("the harness scrolls the window, never scrollIntoView, and &scroll=0 stops it (c6adm and c5adm)",
+    [screens, src("preview/visual-ux/screens/c5adm.ts")].every((s) => /window\.scrollTo\(/.test(s) && !/scrollIntoView\(/.test(s) && /param\("scroll"\) === "0"/.test(s)));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
