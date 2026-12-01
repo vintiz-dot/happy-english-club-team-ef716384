@@ -6,6 +6,7 @@
  * whether there were 30 or more (basis "blind"). Below that no rate is shown.
  */
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import { Clock } from "lucide-react";
 import {
   ChartFrame,
   EmptyState,
@@ -24,8 +25,10 @@ import {
   Tr,
   chartTheme,
 } from "@/components/aurelia";
-import { BUCKET_MIN_NAMED_S, VOICE_RULES, modelComparison, reliabilityView, type Overview, type ReliabilityView, type SectionDiagnostic } from "@/lib/voiceAdmin";
-import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, secs, when } from "./voiceKit";
+import {
+  BUCKET_MIN_NAMED_S, VOICE_RULES, ageWords, modelComparison, reliabilityVerdict, reliabilityView, type Overview, type ReliabilityView, type SectionDiagnostic,
+} from "@/lib/voiceAdmin";
+import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, day, secs, when } from "./voiceKit";
 
 const pctText = (x: number | null): string => (x === null ? "–" : `${x.toFixed(1)}%`);
 
@@ -35,13 +38,20 @@ function bandWrong(b: { wrongPct: number | null; namedS: number }): string {
   return b.namedS > 0 ? `under ${BUCKET_MIN_NAMED_S} s named` : "nothing named";
 }
 
-function Verdict({ r }: { r: ReliabilityView }) {
-  if (r.state === "meets") return <StatusBadge tone="success">Meets the bar</StatusBadge>;
-  if (r.state === "does-not-meet") return <StatusBadge tone="danger">Does not meet the bar</StatusBadge>;
-  // no threshold reached the bar with 60 s named: failing, or too little named yet; the figures do not say which
-  if (r.state === "no-threshold") return <StatusBadge tone="warn">Bar not met on the answers so far</StatusBadge>;
-  if (r.state === "too-few-blind") return <StatusBadge tone="neutral">Not enough answers yet</StatusBadge>;
-  return <StatusBadge tone="neutral">Not reported</StatusBadge>;
+/**
+ * The region's verdict. On out-of-date figures it is a past verdict, dated and never green, with the age beside it
+ * (C4, R7 Minor 8: the page said green "Meets the bar" on figures 80 hours old).
+ */
+function Verdict({ r, diag }: { r: ReliabilityView; diag?: SectionDiagnostic }) {
+  const stale = diag?.state === "stale";
+  const v = reliabilityVerdict(r.state, { stale, on: day(r.publishedAt) });
+  const age = v.dated ? ageWords(diag?.ageHours) : null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <StatusBadge tone={v.tone} icon={v.dated ? Clock : undefined}>{v.text}</StatusBadge>
+      {v.dated ? <span className="text-hec-caption text-hec-warn">Out of date{age ? `: published ${age}` : ""}</span> : null}
+    </span>
+  );
 }
 
 function BucketChart({ r }: { r: ReliabilityView }) {
@@ -165,9 +175,9 @@ export function ReliabilitySection({ o, diag }: { o: Overview; diag?: SectionDia
       description={`The bar: of everything the engine names, at most ${VOICE_RULES.wrongPctLimit}% may be the wrong child (at least ${100 - VOICE_RULES.wrongPctLimit}% right). It is judged on blind answers only, where the teacher saw no guess, so a guess cannot lead the answer.`}
       // Beside the title from sm up; on a phone it sits under the description instead, so the title and the
       // description keep the full width (R2 finding 13b).
-      action={<span className="hidden sm:inline-flex"><Verdict r={r} /></span>}
+      action={<span className="hidden sm:inline-flex"><Verdict r={r} diag={diag} /></span>}
     >
-      <div className="mb-4 sm:hidden"><Verdict r={r} /></div>
+      <div className="mb-4 sm:hidden"><Verdict r={r} diag={diag} /></div>
       {/* The verdict above is this region's state; the facts add what it rests on, without saying it again. */}
       <SectionFacts d={diag} showState={false} />
       {r.state === "not-reported" ? (

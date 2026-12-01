@@ -13,8 +13,15 @@
  * still there: a destructive action must never look done when it was not
  * (Aurelia, 29 Nov 2026; it used to close and leave the failure to a toast).
  * A handler that returns nothing (a plain `mutate`) closes at once, as before.
+ *
+ * While the handler runs, the action button says `busyLabel` in words, with a still hourglass and
+ * `aria-busy`, and a polite status line says it once for a screen reader (Aurelia C4, R7 Minor 1). The
+ * shared Button is NOT handed the promise: it would hide the label behind its own spinner, which spins
+ * at the app's motion level "off" and leaves a busy button with no name. Props and tones are unchanged;
+ * `ConfirmDialog` is the same component under the name of what it now also does (confirm, not only delete).
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { Hourglass } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -107,12 +114,23 @@ export function ConfirmDestructiveDialog({
             variant={tone === "confirm" ? "default" : "destructive"}
             className="w-full sm:w-auto"
             disabled={busy}
-            onClick={confirm}
+            aria-busy={busy || undefined}
+            // The promise stays here (busy, failure, close); returned to Button it would draw a spinner over the words.
+            onClick={() => { void confirm(); }}
           >
-            {busy ? busyLabel : actionLabel}
+            {busy ? (
+              <>
+                <Hourglass aria-hidden="true" className="h-4 w-4" />
+                {busyLabel}
+              </>
+            ) : actionLabel}
           </Button>
         </AlertDialogFooter>
+        <p role="status" aria-live="polite" className="sr-only">{busy ? busyLabel : ""}</p>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
+
+/** The same dialog, named for what it also does now: confirming a deliberate step, not only a deletion. */
+export const ConfirmDialog = ConfirmDestructiveDialog;

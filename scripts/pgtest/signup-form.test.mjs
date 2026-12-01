@@ -91,13 +91,70 @@ ok("feedback: the chosen relation is an outline with a check, not the action fil
 ok("feedback: no looping spinner on Send", !/animate-spin/.test(fb));
 // C3 (R6 Minor 8): nothing chosen for the visitor; Send asks in place; a real radio group.
 ok("feedback: 'I am a...' starts with nothing chosen and goes back to nothing", /const \[relation, setRelation\] = useState\(""\);/.test(fb) && /setRelation\(""\);/.test(fb) && !/setRelation\("parent"\)/.test(fb));
+// C4 (R7 Minor 11), an intended change: Send checks the message AND the choice together and lists both in one alert,
+// before any insert (it used to report one per press); the rendered form below holds the behaviour.
 ok("feedback: with nothing chosen, Send asks in place before any insert",
-  /if \(!RELATIONS\.some\(\(r\) => r\.value === relation\)\) \{ setSendFailed\(false\); setError\(WORDS\.chooseRelation\); return; \}/.test(fb)
-  && fb.indexOf("WORDS.chooseRelation); return;") < fb.indexOf('from("reception_feedback").insert('));
+  /if \(!RELATIONS\.some\(\(r\) => r\.value === relation\)\) missing\.push\("relation"\);/.test(fb)
+  && /if \(missing\.length\) \{ setSendFailed\(false\); setError\(null\); setProblems\(missing\); return; \}/.test(fb)
+  && fb.indexOf("setProblems(missing); return;") < fb.indexOf('from("reception_feedback").insert('));
 ok("feedback: the choice is a radio group, not pressed toggles", /type="radio" name="fb-relation"/.test(fb) && !/aria-pressed=\{on\}/.test(fb));
+ok("feedback: the rating is a radio group too, not pressed toggles (C4)", /type="radio" name="fb-rating"/.test(fb) && !/aria-pressed/.test(fb));
 ok("feedback: after Send, focus goes to the thank-you", /if \(sent\) doneRef\.current\?\.focus\(\);/.test(fb));
 ok("feedback: the insert is the same row, with no read-back",
   /from\("reception_feedback"\)\.insert\(\{\s*name: name\.trim\(\) \|\| null, relation, rating: rating \|\| null, message: message\.trim\(\)\.slice\(0, 1000\),\s*contact: contact\.trim\(\) \|\| null, may_show: mayShow,\s*\}\)/.test(fb) && !/\}\)\s*\.select\(/.test(fb));
+
+// C4 LI (R7 Minor 11): the real form, rendered in jsdom over a stand-in client that only records inserts.
+{
+  const { JSDOM } = await import("jsdom");
+  const { build } = await import("esbuild");
+  const repo = new URL("../../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const out = await build({
+    absWorkingDir: repo, bundle: true, write: false, format: "iife", jsx: "automatic", logLevel: "silent",
+    alias: { "@": "./src" },
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
+    loader: { ".css": "empty", ".png": "empty", ".jpg": "empty", ".svg": "empty" },
+    plugins: [{ name: "c4li-feedback-client", setup(b) {
+      b.onResolve({ filter: /^@\/integrations\/supabase\/client$/ }, () => ({ path: "client", namespace: "c4li" }));
+      b.onLoad({ filter: /.*/, namespace: "c4li" }, () => ({ loader: "js", contents: `
+        window.__inserts = [];
+        export const supabase = { from: (t) => ({ insert: async (row) => { window.__inserts.push([t, row]); return { error: null }; } }) };
+      ` }));
+    } }],
+    stdin: { resolveDir: repo, loader: "tsx", contents: `
+      import { createRoot } from "react-dom/client";
+      import ReceptionFeedback from "@/pages/ReceptionFeedback";
+      createRoot(document.getElementById("app")).render(<ReceptionFeedback />);
+    ` },
+  });
+  const dom = new JSDOM('<div id="app"></div>', { url: "https://hec.test/feedback", runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  const quiet = console.log;
+  console.log = () => {};
+  try {
+    w.eval(out.outputFiles[0].text);
+    const doc = w.document;
+    const until = async (read) => { const end = Date.now() + 5000; do { const v = read(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } while (Date.now() < end); return null; };
+    const submit = await until(() => doc.querySelector('button[type="submit"]'));
+    console.log = quiet;
+    const stars = [...doc.querySelectorAll('input[type="radio"][name="fb-rating"]')];
+    ok("feedback (rendered): the rating is five native radios, each named by its number", stars.length === 5
+      && stars.every((s, i) => s.closest("label")?.textContent.includes(`${i + 1} ${i ? "stars" : "star"}`)) && !doc.querySelector("[aria-pressed]"));
+    submit.click();
+    const alert = await until(() => doc.querySelector('#fb-error[role="alert"]'));
+    const text = alert?.textContent ?? "";
+    ok("feedback (rendered): one Send lists BOTH problems in one alert, and sends nothing",
+      /Please write a few words\./.test(text) && /Please choose who you are/.test(text) && doc.querySelectorAll('[role="alert"]').length === 1
+        && w.__inserts.length === 0);
+    ok("feedback (rendered): the message and the choice are both marked invalid",
+      doc.getElementById("fb-message")?.getAttribute("aria-invalid") === "true"
+        && [...doc.querySelectorAll('input[name="fb-relation"]')].every((r) => r.getAttribute("aria-invalid") === "true"));
+  } finally {
+    console.log = quiet;
+    w.close();
+  }
+}
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -17,7 +17,7 @@ import { ErrorState, FOCUS, NAME, Page, PageHeader, Section, SkeletonText, Statu
 import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
-import { ReportStage, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
+import { DownloadFailed, ReportStage, downloadBusyLabel, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
 import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
@@ -51,6 +51,11 @@ import {
  * say a refusal in words; the server's own message sits behind "Details". Loading is shaped, building is said in
  * words, the AI's text is labelled a draft until a teacher approves it, and on a phone the approval stays in reach
  * with what is left to fix. The state, the edits, buildApproval and both calls (and their arguments) are unchanged.
+ *
+ * Aurelia C4 (R7 Minors 3, 4, 5): "Ready to approve" is said only with nothing to fix AND the class list in hand; while
+ * it loads the page says so, and a failed read (of the class list or of the lesson) is a failure with Try again, never
+ * "Lesson not found". One filled button per region (an accepted name suggestion is a pressed outline). Every field's
+ * spoken name starts with its visible label and says which child, objective, question, photo or item it belongs to.
  */
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 
@@ -120,6 +125,9 @@ function TickLabel({ checked, onChange, label, srLabel, children }: {
   );
 }
 
+/** A moment in words, for a control's spoken name: "at 5:12", or "from handed-in work". */
+const momentWords = (t: number) => (t >= 0 ? `at ${mmss(t)}` : "from handed-in work");
+
 /** A lesson time (seconds), in tabular figures; "work" for evidence from handed-in work. */
 function Moment({ t }: { t: number }) {
   return <span className="shrink-0 pt-0.5 text-hec-caption tabular-nums text-hec-ink-soft">{t >= 0 ? mmss(t) : "work"}</span>;
@@ -137,8 +145,9 @@ function ListEditor<T extends Record<string, any>>({ items, fields, blank, onCha
             <li key={i} className="flex items-start gap-2 py-3">
               <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
                 {fields.map((f) => {
+                  // The spoken name starts with the visible label and says which item it is (C4, R7 Minor 5).
                   const props = {
-                    value: String(it[f.key] ?? ""), "aria-label": f.label,
+                    value: String(it[f.key] ?? ""), "aria-label": `${f.label}, ${itemName} ${i + 1}`,
                     onChange: (e: { target: { value: string } }) => onChange(items.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x))),
                   };
                   return (
@@ -148,7 +157,7 @@ function ListEditor<T extends Record<string, any>>({ items, fields, blank, onCha
                   );
                 })}
               </div>
-              <Button type="button" variant="ghost" size="icon" className="mt-5 shrink-0" aria-label={`Remove this ${itemName}`}
+              <Button type="button" variant="ghost" size="icon" className="mt-5 shrink-0" aria-label={`Remove ${itemName} ${i + 1}`}
                 onClick={() => onChange(items.filter((_, j) => j !== i))}>
                 <Trash2 aria-hidden="true" className="h-4 w-4" />
               </Button>
@@ -207,6 +216,13 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const workIds = useMemo(() => [...new Set((draft?.students ?? []).flatMap((s) => s.work_ids))], [draft]);
   const records = useLessonRecords(lesson.data, workIds);
   const names = records.data?.names ?? {};
+  // C4 (R7 Minor 3): the class list (who is enrolled, by name) is what Approve needs. Its state is said in words: never
+  // "Ready to approve" while it loads or after its read failed, and a failed read is a failure with Try again.
+  const classList: "ready" | "loading" | "failed" | "no_lesson" = records.data ? "ready"
+    : records.isError || lesson.isError ? "failed"
+      : lesson.isSuccess && !lesson.data ? "no_lesson" : "loading";
+  const retryClassList = () => { if (lesson.isError) void lesson.refetch(); else void records.refetch(); };
+  const classListRetrying = lesson.isError ? lesson.isFetching : records.isFetching;
   const photoUrl = useMemo(() => new Map((photos.data ?? []).map((p) => [p.id, p.url])), [photos.data]);
 
   const edit = (fn: (d: Draft) => void) => setDraft((d) => { if (!d) return d; const c = structuredClone(d); fn(c); return c; });
@@ -361,6 +377,18 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       {draft && (
         <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
           <DraftStatus approvedAt={approved.data?.approved_at ?? null} />
+          {/* On a desktop the count of what is left to fix is said here too, not only after a dozen sections (C4, R7
+              "what would raise the score" 6). A phone has its approval bar. A link, not a second filled button. */}
+          {canEdit && problems.length > 0 ? (
+            <p className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-hec-small text-hec-danger lg:flex">
+              <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span className="font-medium">{problems.length === 1 ? "1 thing to fix before approving." : `${problems.length} things to fix before approving.`}</span>
+              <button type="button" onClick={() => jumpTo(problems[0])}
+                className={cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-hec-small font-medium text-hec-ink underline underline-offset-4 hover:text-hec-brass", FOCUS)}>
+                Show me the first
+              </button>
+            </p>
+          ) : null}
           <Sources draft={draft} model={row?.model ?? null} />
 
           <EditorSection id={FIX_ID.lesson} title="The lesson">
@@ -379,17 +407,17 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   <li key={i} className="space-y-2 py-3">
                     <div className="flex flex-wrap items-end gap-2">
                       <div className="grid min-w-0 flex-1 basis-64 gap-3 sm:grid-cols-2">
-                        <Labelled label="Objective"><Input value={o.text} aria-label="Objective" onChange={(e) => edit((d) => { d.objectives[i].text = e.target.value; })} /></Labelled>
-                        <Labelled label="Objective in Vietnamese"><Input value={o.text_vi} aria-label="Objective in Vietnamese" onChange={(e) => edit((d) => { d.objectives[i].text_vi = e.target.value; })} /></Labelled>
+                        <Labelled label="Objective"><Input value={o.text} aria-label={`Objective, number ${i + 1}`} onChange={(e) => edit((d) => { d.objectives[i].text = e.target.value; })} /></Labelled>
+                        <Labelled label="Objective in Vietnamese"><Input value={o.text_vi} aria-label={`Objective in Vietnamese, number ${i + 1}`} onChange={(e) => edit((d) => { d.objectives[i].text_vi = e.target.value; })} /></Labelled>
                       </div>
                       <div className="min-w-0 space-y-1">
                         <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Met</span>
                         <Select value={o.met} onValueChange={(v) => edit((d) => { d.objectives[i].met = v as Met; })}>
-                          <SelectTrigger className="w-32" aria-label="Met"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="w-32" aria-label={`Met, objective ${i + 1}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{MET.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
                         </Select>
                       </div>
-                      <Button type="button" variant="ghost" size="icon" aria-label="Remove objective" onClick={() => edit((d) => { d.objectives.splice(i, 1); })}>
+                      <Button type="button" variant="ghost" size="icon" aria-label={`Remove objective ${i + 1}`} onClick={() => edit((d) => { d.objectives.splice(i, 1); })}>
                         <Trash2 aria-hidden="true" className="h-4 w-4" />
                       </Button>
                     </div>
@@ -443,11 +471,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone="neutral" icon={null}>{g.kind}</StatusBadge>
                       <StatusBadge tone="neutral" icon={null}>{g.who === "class" ? "most of the class" : "some children"}</StatusBadge>
-                      <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label="Remove gap" onClick={() => edit((d) => { d.gaps.splice(i, 1); })}>
+                      <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label={`Remove gap ${i + 1}`} onClick={() => edit((d) => { d.gaps.splice(i, 1); })}>
                         <Trash2 aria-hidden="true" className="h-4 w-4" />
                       </Button>
                     </div>
-                    <Labelled label="Issue"><Input value={g.issue} aria-label="Issue" onChange={(e) => edit((d) => { d.gaps[i].issue = e.target.value; })} /></Labelled>
+                    <Labelled label="Issue"><Input value={g.issue} aria-label={`Issue, gap ${i + 1}`} onChange={(e) => edit((d) => { d.gaps[i].issue = e.target.value; })} /></Labelled>
                     {g.evidence.length > 0 && (
                       <ul className="space-y-1 border-l-2 border-hec-line pl-3 text-hec-small text-hec-ink">
                         {g.evidence.map((e, j) => (
@@ -456,7 +484,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                       </ul>
                     )}
                     <Labelled label="Suggestion for next time">
-                      <Textarea rows={2} value={g.suggestion} aria-label="Suggestion" onChange={(e) => edit((d) => { d.gaps[i].suggestion = e.target.value; })} />
+                      <Textarea rows={2} value={g.suggestion} aria-label={`Suggestion for next time, gap ${i + 1}`} onChange={(e) => edit((d) => { d.gaps[i].suggestion = e.target.value; })} />
                     </Labelled>
                   </li>
                 ))}
@@ -470,6 +498,16 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           </EditorSection>
 
           <EditorSection id={FIX_ID.children} title="Each child" note="A family sees only their own child's part. Untick a child to leave them out.">
+            {classList === "failed" ? (
+              <ErrorState className="mb-4" title="The class list could not be loaded"
+                body="Children show as “Child” until it loads, and the report cannot be approved without it. Nothing was sent to families."
+                onRetry={retryClassList} retrying={classListRetrying} />
+            ) : classList === "loading" ? (
+              <p role="status" aria-live="polite" className="mb-3 flex items-center gap-2 text-hec-small text-hec-ink-soft">
+                <Hourglass aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Loading the class list: the children's names follow.
+              </p>
+            ) : null}
             <ul className="divide-y divide-hec-line border-y border-hec-line">
               {draft.students.map((s, i) => {
                 const included = !review.excluded.includes(s.student_id);
@@ -493,14 +531,15 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                     </div>
                     {included && (
                       <>
+                        {/* Every spoken name starts with the visible label and names the child (C4, R7 Minor 5). */}
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <Labelled label="Highlight"><Textarea rows={2} value={s.highlight} aria-label="Highlight" onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} /></Labelled>
-                          <Labelled label="Highlight in Vietnamese"><Textarea rows={2} value={s.highlight_vi} aria-label="Highlight in Vietnamese" onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} /></Labelled>
-                          <Labelled label="Focus next"><Textarea rows={2} value={s.focus_next} aria-label="Focus next" onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} /></Labelled>
-                          <Labelled label="Focus next in Vietnamese"><Textarea rows={2} value={s.focus_next_vi} aria-label="Focus next in Vietnamese" onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} /></Labelled>
+                          <Labelled label="Highlight"><Textarea rows={2} value={s.highlight} aria-label={`Highlight, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} /></Labelled>
+                          <Labelled label="Highlight in Vietnamese"><Textarea rows={2} value={s.highlight_vi} aria-label={`Highlight in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} /></Labelled>
+                          <Labelled label="Focus next"><Textarea rows={2} value={s.focus_next} aria-label={`Focus next, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} /></Labelled>
+                          <Labelled label="Focus next in Vietnamese"><Textarea rows={2} value={s.focus_next_vi} aria-label={`Focus next in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} /></Labelled>
                         </div>
                         <Labelled label="Your comment for this family">
-                          <Textarea rows={2} value={review.comments[s.student_id] ?? ""} aria-label="Teacher comment"
+                          <Textarea rows={2} value={review.comments[s.student_id] ?? ""} aria-label={`Your comment for this family, ${name}`}
                             onChange={(e) => setReview((r) => ({ ...r, comments: { ...r.comments, [s.student_id]: e.target.value } }))} />
                         </Labelled>
                         {s.name_moments.length > 0 && (
@@ -522,11 +561,17 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                                     <span className="sr-only">{m.decision === "accepted" ? "Accepted." : "Deleted."}</span>
                                   ) : null}
                                   <span className="flex gap-2">
-                                    <Button type="button" size="sm" variant={m.decision === "accepted" ? "default" : "outline"} aria-pressed={m.decision === "accepted"}
+                                    {/* An accepted suggestion is a pressed OUTLINE with a tick on a leaf tint, not an ink fill
+                                        (C4, R7 Minor 4): Approve stays the region's one filled button. Each is named by its
+                                        moment and child (R7 Minor 5). */}
+                                    <Button type="button" size="sm" variant="outline" aria-pressed={m.decision === "accepted"}
+                                      aria-label={`Accept the name suggestion ${momentWords(m.t)} for ${name}`}
+                                      className={cn(m.decision === "accepted" && "border-hec-leaf bg-hec-leaf-tint text-hec-leaf hover:bg-hec-leaf-tint")}
                                       onClick={() => edit((d) => { d.students[i].name_moments[j].decision = "accepted"; })}>
                                       <Check aria-hidden="true" className="h-4 w-4" />Accept
                                     </Button>
                                     <Button type="button" size="sm" variant={m.decision === "deleted" ? "destructive-quiet" : "outline"} aria-pressed={m.decision === "deleted"}
+                                      aria-label={`Delete the name suggestion ${momentWords(m.t)} for ${name}`}
                                       onClick={() => edit((d) => { d.students[i].name_moments[j].decision = "deleted"; })}>
                                       <X aria-hidden="true" className="h-4 w-4" />Delete
                                     </Button>
@@ -597,8 +642,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <div className="space-y-2">
                 <h3 className="text-hec-body font-semibold text-hec-ink">Next lesson</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Labelled label="English"><Textarea rows={2} value={draft.parents.next_lesson.en} aria-label="Next lesson" onChange={(e) => edit((d) => { d.parents.next_lesson.en = e.target.value; })} /></Labelled>
-                  <Labelled label="Tiếng Việt"><Textarea rows={2} value={draft.parents.next_lesson.vi} aria-label="Next lesson in Vietnamese" onChange={(e) => edit((d) => { d.parents.next_lesson.vi = e.target.value; })} /></Labelled>
+                  <Labelled label="English"><Textarea rows={2} value={draft.parents.next_lesson.en} aria-label="English, next lesson" onChange={(e) => edit((d) => { d.parents.next_lesson.en = e.target.value; })} /></Labelled>
+                  <Labelled label="Tiếng Việt"><Textarea rows={2} value={draft.parents.next_lesson.vi} aria-label="Tiếng Việt, next lesson" onChange={(e) => edit((d) => { d.parents.next_lesson.vi = e.target.value; })} /></Labelled>
                 </div>
               </div>
               {draft.homework.length > 0 && (
@@ -626,8 +671,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                         : <span className="flex h-16 w-16 items-center justify-center rounded-hec-sm bg-hec-sunken p-1 text-center text-hec-caption text-hec-ink-soft">Photo deleted</span>}
                     </TickLabel>
                     <div className="grid min-w-0 flex-1 basis-56 gap-3 sm:grid-cols-2">
-                      <Labelled label="Caption"><Input value={p.caption} aria-label="Caption" onChange={(e) => edit((d) => { d.photos[i].caption = e.target.value; })} /></Labelled>
-                      <Labelled label="Caption in Vietnamese"><Input value={p.caption_vi} aria-label="Caption in Vietnamese" onChange={(e) => edit((d) => { d.photos[i].caption_vi = e.target.value; })} /></Labelled>
+                      <Labelled label="Caption"><Input value={p.caption} aria-label={`Caption, photo ${i + 1}`} onChange={(e) => edit((d) => { d.photos[i].caption = e.target.value; })} /></Labelled>
+                      <Labelled label="Caption in Vietnamese"><Input value={p.caption_vi} aria-label={`Caption in Vietnamese, photo ${i + 1}`} onChange={(e) => edit((d) => { d.photos[i].caption_vi = e.target.value; })} /></Labelled>
                     </div>
                   </li>
                 ))}
@@ -666,14 +711,35 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                         ))}
                       </ul>
                     </div>
-                  ) : (
+                  ) : null}
+                  {/* "Ready" only when nothing is left to fix AND the class list is in hand (C4, R7 Minor 3). */}
+                  {classList === "ready" ? (problems.length === 0 ? (
                     <p className="flex items-start gap-2 text-hec-small text-hec-leaf">
                       <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>Ready to approve. You will see what goes to families before anything is sent.</span>
                     </p>
+                  ) : null) : classList === "loading" ? (
+                    <p role="status" aria-live="polite" className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+                      <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>Loading the class list. Approve is ready once it has loaded.</span>
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <p className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-hec-small text-hec-danger">
+                        <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>{classList === "no_lesson"
+                          ? "This lesson could not be found, so its report cannot be approved."
+                          : "The class list could not be loaded, so the report cannot be approved yet. Nothing was sent to families."}</span>
+                      </p>
+                      {classList === "failed" ? (
+                        <Button type="button" variant="outline" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
+                          {classListRetrying ? "Trying again…" : "Load the class list again"}
+                        </Button>
+                      ) : null}
+                    </div>
                   )}
                   <div className="hidden lg:block">
-                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={problems.length > 0 || !records.data} onClick={onApprove} />
+                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={problems.length > 0 || classList !== "ready"} onClick={onApprove} />
                   </div>
                 </div>
               </EditorSection>
@@ -688,14 +754,23 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                         <span className="font-medium">{problems.length === 1 ? "1 to fix" : `${problems.length} to fix`}</span>
                         <span className="text-hec-ink-soft">: {problems[0]}</span>
                       </span>
-                    ) : (
+                    ) : classList === "ready" ? (
                       <span className="text-hec-leaf">Ready to approve</span>
+                    ) : classList === "loading" ? (
+                      <span className="text-hec-ink-soft">Loading the class list…</span>
+                    ) : (
+                      <span className="text-hec-danger">{classList === "no_lesson" ? "This lesson could not be found" : "The class list could not be loaded"}</span>
                     )}
                   </p>
                   {problems.length > 0 ? (
                     <Button type="button" variant="outline" onClick={() => jumpTo(problems[0])}>Show me</Button>
+                  ) : classList === "failed" ? (
+                    <Button type="button" variant="outline" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}
+                      aria-label={classListRetrying ? undefined : "Try again: load the class list"}>
+                      {classListRetrying ? "Trying again…" : "Try again"}
+                    </Button>
                   ) : (
-                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={!records.data} onClick={onApprove} />
+                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={classList !== "ready"} onClick={onApprove} />
                   )}
                 </div>
               </div>
@@ -717,7 +792,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           </TextLink>
           <PageHeader
             title="Lesson report"
-            description={L ? `${L.class_name} · ${lessonDay(L.date)} · ${String(L.start_time).slice(0, 5)}-${String(L.end_time).slice(0, 5)}` : lesson.isLoading ? "Loading…" : "Lesson not found"}
+            description={L ? `${L.class_name} · ${lessonDay(L.date)} · ${String(L.start_time).slice(0, 5)}-${String(L.end_time).slice(0, 5)}`
+              : lesson.isLoading ? "Loading…" : lesson.isError ? "The lesson's details could not be loaded" : "Lesson not found"}
             meta={(
               <>
                 <LessonLifecycleChip sessionId={sessionId} />
@@ -741,15 +817,20 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                 {approved.data && (
                   <Button variant="outline" onClick={() => { void download.run(sessionId); }} disabled={download.busy} aria-busy={download.busy || undefined}>
                     <Download aria-hidden="true" className="h-4 w-4" />
-                    {download.busy && download.progress?.total
-                      ? `Building ${download.progress.done + (download.progress.done < download.progress.total ? 1 : 0)} of ${download.progress.total}…`
-                      : download.busy ? "Preparing the reports…" : "Download all children's reports"}
+                    {download.busy ? downloadBusyLabel(download.progress) : "Download all children's reports"}
                   </Button>
                 )}
               </>
             ) : undefined}
           />
           <ReportStage stageRef={download.stageRef} />
+          <DownloadFailed failure={download.failure ?? null} />
+          {/* A failed read of the lesson is a failure with Try again, never "Lesson not found" (C4, R7 Minor 3). */}
+          {lesson.isError ? (
+            <ErrorState title="This lesson's details could not be loaded"
+              body="Its class, date and class list are needed to approve the report. The report families see is not affected."
+              onRetry={() => void lesson.refetch()} retrying={lesson.isFetching} />
+          ) : null}
         </div>
 
         <LessonWorkspace sessionId={sessionId} report={editor} />
@@ -853,7 +934,7 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                     <div className="space-y-1">
                       <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Kind</span>
                       <Select value={x.kind} onValueChange={(v) => edit((d) => { d.quiz.questions[i].kind = v as QuizKind; })}>
-                        <SelectTrigger className="w-36" aria-label="Kind"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="w-36" aria-label={`Kind, question ${i + 1}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="choice">Choice</SelectItem><SelectItem value="gap">Fill the gap</SelectItem><SelectItem value="order">Put in order</SelectItem>
                         </SelectContent>
@@ -863,7 +944,7 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                       <div className="space-y-1">
                         <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Objective</span>
                         <Select value={String(x.objective)} onValueChange={(v) => edit((d) => { d.quiz.questions[i].objective = Number(v); })}>
-                          <SelectTrigger className="w-36" aria-label="Objective"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="w-36" aria-label={`Objective, question ${i + 1}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{Array.from({ length: objectives }, (_, k) => <SelectItem key={k} value={String(k)}>Objective {k + 1}</SelectItem>)}</SelectContent>
                         </Select>
                       </div>
@@ -872,32 +953,33 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                       <Trash2 aria-hidden="true" className="h-4 w-4" />
                     </Button>
                   </div>
+                  {/* Each spoken name is the visible label, then which question (C4, R7 Minor 5). */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Labelled label={x.kind === "gap" ? "Question (___ for the gap)" : "Question"}>
-                      <Input value={x.prompt} aria-label="Question" onChange={(e) => edit((d) => { d.quiz.questions[i].prompt = e.target.value; })} />
+                      <Input value={x.prompt} aria-label={`${x.kind === "gap" ? "Question (___ for the gap)" : "Question"}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].prompt = e.target.value; })} />
                     </Labelled>
                     <Labelled label="Hint in Vietnamese">
-                      <Input value={x.prompt_vi} aria-label="Question in Vietnamese" onChange={(e) => edit((d) => { d.quiz.questions[i].prompt_vi = e.target.value; })} />
+                      <Input value={x.prompt_vi} aria-label={`Hint in Vietnamese, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].prompt_vi = e.target.value; })} />
                     </Labelled>
                   </div>
                   {x.kind !== "gap" && (
                     <Labelled label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}>
-                      <Textarea rows={3} value={x.options.join("\n")} aria-label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}
+                      <Textarea rows={3} value={x.options.join("\n")} aria-label={`${x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}, question ${i + 1}`}
                         onChange={(e) => edit((d) => { d.quiz.questions[i].options = e.target.value.split("\n"); })} />
                     </Labelled>
                   )}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Labelled label={x.kind === "order" ? "The sentence in order" : "Answer"}>
-                      <Input value={x.answer} aria-label="Answer" onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
+                      <Input value={x.answer} aria-label={`${x.kind === "order" ? "The sentence in order" : "Answer"}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
                     </Labelled>
                     {x.kind === "gap" && (
                       <Labelled label="Also accept (comma separated)">
-                        <Input value={(x.accept ?? []).join(", ")} aria-label="Also accept"
+                        <Input value={(x.accept ?? []).join(", ")} aria-label={`Also accept (comma separated), question ${i + 1}`}
                           onChange={(e) => edit((d) => { d.quiz.questions[i].accept = e.target.value.split(",").map((a) => a.trim()).filter(Boolean); })} />
                       </Labelled>
                     )}
-                    <Labelled label="Explanation"><Input value={x.explain} aria-label="Explanation" onChange={(e) => edit((d) => { d.quiz.questions[i].explain = e.target.value; })} /></Labelled>
-                    <Labelled label="Explanation in Vietnamese"><Input value={x.explain_vi} aria-label="Explanation in Vietnamese" onChange={(e) => edit((d) => { d.quiz.questions[i].explain_vi = e.target.value; })} /></Labelled>
+                    <Labelled label="Explanation"><Input value={x.explain} aria-label={`Explanation, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].explain = e.target.value; })} /></Labelled>
+                    <Labelled label="Explanation in Vietnamese"><Input value={x.explain_vi} aria-label={`Explanation in Vietnamese, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].explain_vi = e.target.value; })} /></Labelled>
                   </div>
                 </li>
               ))}

@@ -346,13 +346,36 @@ const base = () => ({
   eq("enrolment over a stale snapshot: the seconds' age says out of date, the consent list stays live", [enOld.state, enOld.published.stale], ["live", true]);
   eq("ageWords", [M.ageWords(0.5), M.ageWords(1), M.ageWords(10), M.ageWords(72), M.ageWords(null)], ["less than an hour ago", "1 hour ago", "10 hours ago", "3 days ago", null]);
   ok("a quiet engine has its own neutral word, never 'Out of date'", /quiet: \{ word: "No recent run", tone: "neutral"/.test(kit));
+  // C4 (R7 Minor 8), an intended change: the word is shorter, so a tile holds it ("Counted live; seconds out of date"
+  // wrapped to three lines); the region's facts say which part is out of date.
   ok("a live region with out-of-date published seconds warns, on its link and in its facts",
-    /if \(d\.state === "live" && d\.published\?\.stale\) return \{ word: "Counted live; seconds out of date", tone: "warn"/.test(kit)
+    /if \(d\.state === "live" && d\.published\?\.stale\) return \{ word: "Partly out of date", tone: "warn"/.test(kit)
     && /const s = diagnosticState\(d\)/.test(kit) && /diagnosticState\(d\)/.test(links));
   ok("the basis is said once for the page, not under every region",
     /\{BASIS_NOTE\}/.test(obs) && (obs.match(/BASIS_NOTE/g) ?? []).length === 2 && !/BASIS_WORDS/.test(kit) && !/What they rest on/.test(kit));
   ok("each region's facts give an age, not the publish time again", /ageWords\(d\.ageHours\)/.test(kit) && !/`\$\{at\}\$\{age/.test(kit));
-  ok("each region leads back to the list of regions", (obs.match(/<BackToRegions \/>/g) ?? []).length === 6 && /id=\{REGIONS_ANCHOR\}/.test(links));
+  // C4: each way back is named by its region, so six links read apart in a list of links (an intended change).
+  ok("each region leads back to the list of regions, named by its region",
+    (obs.match(/<BackToRegions from="[A-Z][a-z]+" \/>/g) ?? []).length === 6 && /id=\{REGIONS_ANCHOR\}/.test(links)
+    && /aria-label=\{from \? `Back to the regions, from \$\{from\}` : undefined\}/.test(links));
+  // C4 (R7 Minor 8): a verdict on out-of-date figures is a past one, dated, never green.
+  eq("the verdict on fresh figures",
+    ["meets", "does-not-meet", "no-threshold", "too-few-blind", "not-reported"].map((s) => M.reliabilityVerdict(s, { stale: false, on: "27 Nov 2026" })),
+    [{ tone: "success", text: "Meets the bar", dated: false }, { tone: "danger", text: "Does not meet the bar", dated: false },
+      { tone: "warn", text: "Bar not met on the answers so far", dated: false }, { tone: "neutral", text: "Not enough answers yet", dated: false },
+      { tone: "neutral", text: "Not reported", dated: false }]);
+  eq("the verdict on out-of-date figures: past tense, dated, never the success tone",
+    ["meets", "does-not-meet", "no-threshold", "too-few-blind"].map((s) => M.reliabilityVerdict(s, { stale: true, on: "27 Nov 2026" })),
+    [{ tone: "neutral", text: "Met the bar on 27 Nov 2026", dated: true }, { tone: "warn", text: "Did not meet the bar on 27 Nov 2026", dated: true },
+      { tone: "warn", text: "Bar not met on the answers to 27 Nov 2026", dated: true }, { tone: "neutral", text: "Not enough answers yet", dated: false }]);
+  const rel = readFileSync(resolve(repo, "src/components/admin/voice/ReliabilitySection.tsx"), "utf8");
+  ok("the region's badge reads the verdict through its freshness and says the age beside a dated one",
+    /reliabilityVerdict\(r\.state, \{ stale, on: day\(r\.publishedAt\) \}\)/.test(rel) && /const stale = diag\?\.state === "stale";/.test(rel)
+      && /Out of date\{age \? `: published \$\{age\}` : ""\}/.test(rel) && (rel.match(/<Verdict r=\{r\} diag=\{diag\} \/>/g) ?? []).length === 2);
+  ok("missing or out-of-date figures are said in the published line, not in a second paragraph above the tiles",
+    /function Freshness/.test(obs) && /basis-full max-w-prose/.test(obs) && !/!o\.snapshot \|\| stale \?/.test(obs));
+  eq("the setting-up steps say what is true now: no laptop, no overnight run, no command line",
+    M.nextSteps(base()).map((s) => /laptop|overnight|voice_admin\.py/.test(s.text)), [false, false, false, false, false, false]);
   ok("each region link carries a visible cue", /<ChevronDown aria-hidden="true"/.test(links));
   ok("the failed state prints no migration path; the database's words sit behind Details",
     !/supabase\/migrations|SQL editor/.test(obs) && /Details for the developer/.test(obs) && /if it keeps failing, tell the developer/.test(obs));

@@ -1,7 +1,7 @@
 /**
  * Admin > Voices (owner, 26 Nov 2026): the numbers behind the lesson monitor's voice step, read
  * into plain statements. It decides nothing about a child and prices nothing. The voiceprints
- * stay on the school laptop; this page sees only counts, rates and each child's SECONDS of voice.
+ * stay with the lesson monitor's engine; this page sees only counts, rates and each child's SECONDS of voice.
  * Source: lesson_monitor_voice_overview() (20261126090000), whose "snapshot" is what
  * scripts/lesson-monitor/voice_admin.py publish sent.
  *
@@ -86,7 +86,7 @@ export type ChildState = "withdrawn" | "no-voice" | "learning" | "compared";
 export interface ChildRow { id: string; name: string; state: ChildState; seconds: number | null; samples: number; fraction: number; recordedAt: string }
 const ORDER: Record<ChildState, number> = { learning: 0, "no-voice": 1, compared: 2, withdrawn: 3 };
 
-/** One row per child with a voiceprint consent record. seconds is null until the laptop has published. */
+/** One row per child with a voiceprint consent record. seconds is null until the lesson monitor has published. */
 export function childRows(o: Overview): ChildRow[] {
   const min = o.snapshot?.stats.settings?.enrol_min_s ?? VOICE_RULES.enrolMinS;
   const have = new Map((o.snapshot?.stats.enrolment ?? []).map((e) => [e.student_id, e]));
@@ -187,9 +187,11 @@ export function nextSteps(o: Overview): Step[] {
   const taught = o.snapshot?.stats.enrolment?.some((e) => e.seconds > 0) ?? false;
   return [
     { done: h.consented > 0, text: "Record each class's voiceprint consent (only with the signed line for every child)." },
-    { done: !!o.snapshot, text: "The laptop publishes its numbers (voice_admin.py publish, or one overnight run)." },
-    { done: taught, text: "Teach the laptop each child's voice: tap Who's speaking in a recorded lesson, about a minute per child." },
-    { done: h.reportsWithVoices > 0, text: "Run the overnight job on a lesson that was recorded after the voice code was installed." },
+    // Aurelia C4 (R7 Major 1, the same truth on this page): the lesson monitor runs on a server and takes a lesson within
+    // minutes, so no "laptop", no "overnight", and no command line (R6 Minor 7).
+    { done: !!o.snapshot, text: "The lesson monitor publishes its figures. It does so after each run; if none arrives, tell the developer." },
+    { done: taught, text: "Each child's voice is on file: a voice roll call in a recorded lesson, about 75 seconds per child at their own Lark mic. Only a teacher's answer adds a voice." },
+    { done: h.reportsWithVoices > 0, text: "A lesson recorded after the voice code was installed is processed with voice groups. The lesson monitor takes it within minutes of the recording." },
     { done: h.answered > 0, text: "Teachers answer the voice groups on the lesson monitor report (Yes, another child, Several, Me)." },
     { done: readyToChoose(o).answers >= VOICE_RULES.judgeAfter, text: `About ${VOICE_RULES.judgeAfter} answered groups, then compare the models and pick the one to show.` },
   ];
@@ -265,6 +267,28 @@ export function reliabilityView(o: Overview): ReliabilityView {
     coveragePct: c.seconds > 0 ? round1((100 * c.named_s) / c.seconds) : null,
     seconds: c.seconds, namedS: c.named_s, wrongS: c.wrong_s, buckets,
   };
+}
+
+/**
+ * The verdict badge's words and tone (Aurelia C4, R7 Minor 8). On figures older than VOICE_RULES.staleHours a verdict is
+ * a PAST one: in the past tense, dated by the day the figures were published (`on`, already formatted), and never in
+ * the success tone, so a stale state looks stale. `dated` tells the page to say the age beside it.
+ */
+export function reliabilityVerdict(state: ReliabilityState, fresh: { stale: boolean; on: string | null }): {
+  tone: "success" | "danger" | "warn" | "neutral"; text: string; dated: boolean;
+} {
+  const on = fresh.on ? ` on ${fresh.on}` : "";
+  if (fresh.stale) {
+    if (state === "meets") return { tone: "neutral", text: `Met the bar${on}`, dated: true };
+    if (state === "does-not-meet") return { tone: "warn", text: `Did not meet the bar${on}`, dated: true };
+    if (state === "no-threshold") return { tone: "warn", text: `Bar not met on the answers${fresh.on ? ` to ${fresh.on}` : " then"}`, dated: true };
+  }
+  if (state === "meets") return { tone: "success", text: "Meets the bar", dated: false };
+  if (state === "does-not-meet") return { tone: "danger", text: "Does not meet the bar", dated: false };
+  // no threshold reached the bar with 60 s named: failing, or too little named yet; the figures do not say which
+  if (state === "no-threshold") return { tone: "warn", text: "Bar not met on the answers so far", dated: false };
+  if (state === "too-few-blind") return { tone: "neutral", text: "Not enough answers yet", dated: false };
+  return { tone: "neutral", text: "Not reported", dated: false };
 }
 
 // ------------------------------------------------------------------ 2. teacher verification (the ground truth)

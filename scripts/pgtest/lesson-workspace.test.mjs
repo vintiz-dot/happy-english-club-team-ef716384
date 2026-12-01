@@ -531,8 +531,38 @@ console.log("=== the hook and the panels ===");
   ok("per-child seconds say they are not a measure of ability or effort", /not a measure of ability or effort/.test(child));
   const panels = ["RecordingPanel", "TranscriptPlayer", "SpeakerStrip", "ProcessingLifecycle", "MonitorFlags", "TargetWordsPanel", "MicHealth", "ChildSpeaking"]
     .map((n) => read(`src/components/lessonWorkspace/${n}.tsx`)).join("\n");
-  ok("no panel repeats the flagged audio claims", !/never leaves|school laptop|3 hours|kept only until/i.test(panels));
+  // C4 (R7 Major 1), an intended change: the audio's journey and its deletion are now said, in the owner's facts, from ONE
+  // place (MONITOR_PRIVACY in lessonMonitor.ts). No panel writes its own sentence about it.
+  ok("no panel restates where audio goes or how long it is kept on its own", !/never leaves|school laptop|3 hours|kept only until|overnight|Oracle|Groq/i.test(panels));
   ok("no panel draws a waveform", !/waveform\s*=|<path[^>]*wave|peaks/i.test(panels));
+}
+
+console.log("=== C4 LI (R7 Major 1): one privacy wording, the owner's facts, on both pages ===");
+{
+  const read = (f) => { try { return readFileSync(resolve(repo, f), "utf8"); } catch { return ""; } };
+  const P = M.MONITOR_PRIVACY;
+  ok("the wording names the cloud server, the transcription services and the 3-hour deletion",
+    /cloud server \(an Oracle virtual machine\)/.test(P.where) && /within a few minutes of the recording finishing/.test(P.where)
+      && /Groq and Cloudflare/.test(P.where) && /due for deletion 3 hours after its report is saved/.test(P.audio)
+      && /holding the lesson to add Lark mics/.test(P.audio) && /left-out mic file waits for a decision/.test(P.audio));
+  const all = `${P.who} ${P.where} ${P.audio}`;
+  ok("it says nothing the owner's record does not: no laptop, no night, no fixed days, no encryption, no 'never leaves'",
+    !/laptop|overnight|tonight|night|30 days|\bdays\b|encrypt|never leaves/i.test(all));
+  eq("a report's window only as read; none read is said as nothing",
+    [M.reportsDeletedAfter(14), M.reportsDeletedAfter(1), M.reportsDeletedAfter(null), M.reportsDeletedAfter(undefined), M.reportsDeletedAfter(0), M.reportsDeletedAfter(2.5)],
+    ["Reports are deleted 14 days after the lesson.", "Reports are deleted 1 day after the lesson.", null, null, null, null]);
+  ok("the old wording is gone", !("forYouOnly" in M.WORDING) && !("deleted30" in M.WORDING));
+  const pilot = read("src/pages/TeacherLessonReports.tsx");
+  ok("the pilot reader says the three sentences and the window as read, and no fixed 30 days",
+    /MONITOR_PRIVACY\.who/.test(pilot) && /MONITOR_PRIVACY\.where/.test(pilot) && /MONITOR_PRIVACY\.audio/.test(pilot)
+      && /reportsDeletedAfter\(reportDays\)/.test(pilot) && /useMonitorReportDays\(\)/.test(pilot)
+      && !/30 days|overnight|school laptop|the morning after/i.test(pilot));
+  const pl = read("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
+  ok("the workspace's Processing region says the same sentences, only with a recording",
+    /MONITOR_PRIVACY\.where\} \{MONITOR_PRIVACY\.audio\}/.test(pl) && /audio === "present" \|\| audio === "deleted"/.test(pl));
+  const hook = read("src/hooks/useLessonWorkspace.ts");
+  ok("the pilot's window is the workspace's own soft read of the settings (a read, as the caller)",
+    /export function useMonitorReportDays/.test(hook) && (hook.match(/from\("lesson_monitor_settings"\)\.select\("report_days"\)\.eq\("id", 1\)\.maybeSingle\(\)/g) ?? []).length === 2);
 }
 
 // ------------------------------------------------------------------ Aurelia C1 LI
@@ -826,8 +856,10 @@ console.log("=== C3 Major 1: the Report region's rules ===");
     /const args = buildApproval\(draft, review, \{\s*sessionId, enrolled: records\.data\.enrolled, workOwner: records\.data\.workOwner,\s*lessonPhotoIds: \(photos\.data \?\? \[\]\)\.map\(\(p\) => p\.id\), model: row\?\.model \?\? null,\s*\}\);\s*try \{\s*await approve\.mutateAsync\(args\);/.test(page)
     && (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
   ok("Absent reads red with its word", /tone=\{absent \? "danger" : "neutral"\}/.test(page) && /\/\^absent\$\/i\.test\(s\.attendance/.test(page));
-  ok("no spinner, no raw palette, no shadcn Badge, no font-mono, no card recipe, no browser-locale date",
-    !/animate-spin|Loader2/.test(page) && !/\b(text|bg|border)-(amber|red|green|blue|yellow|gray|slate|zinc|emerald|orange)-\d/.test(page)
+  // C4 (R7 Minor 12): "no spinner" is no longer claimed from the page's source text (its dialogs spun while this passed);
+  // the dialog's busy state is RENDERED below ("C4 LI: the confirm dialog's busy state, rendered").
+  ok("no raw palette, no shadcn Badge, no font-mono, no card recipe, no browser-locale date",
+    !/\b(text|bg|border)-(amber|red|green|blue|yellow|gray|slate|zinc|emerald|orange)-\d/.test(page)
     && !/@\/components\/ui\/badge/.test(page) && !/font-mono/.test(page) && !/const card = /.test(page) && !/toLocaleString\(\)/.test(page));
   ok("the AI's text is labelled a draft until approved", /Draft written by the AI/.test(page) && /no family sees any of it until you approve/.test(page));
   ok("loading is shaped, building is said in words", /<SkeletonText heading lines=\{3\} label="Loading this lesson's draft"/.test(page) && /Building the draft from the lesson's transcript/.test(page));
@@ -865,6 +897,78 @@ console.log("=== C3 review fixes: the jump lands on a field, each photo's tick h
   ok("the jump prefers a field and never the section's own switch", /textarea:not\(\[disabled\]\)'\)\s*\?\? scope\.querySelector<HTMLElement>\("\[data-add-item\]:not\(\[disabled\]\)"\)/.test(page)
     && (page.match(/data-add-item onClick/g) ?? []).length === 2);
   ok("each photo's share tick is named by its place and caption", /srLabel=\{`Share photo \$\{i \+ 1\} of \$\{draft\.photos\.length\}/.test(page));
+}
+
+// C4 LI (R7 Minors 1 and 12): the real ConfirmDestructiveDialog, rendered in jsdom with a handler that has not answered.
+// Its busy button must SAY the busy label (not a spinner over hidden words), be named by it, and stay open on a refusal.
+console.log("=== C4 LI: the confirm dialog's busy state, rendered ===");
+{
+  const { JSDOM } = await import("jsdom");
+  const out = await build({
+    absWorkingDir: repo, bundle: true, write: false, format: "iife", jsx: "automatic", logLevel: "silent",
+    alias: { "@": "./src" },
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
+    loader: { ".css": "empty", ".png": "empty", ".jpg": "empty", ".svg": "empty" },
+    stdin: {
+      resolveDir: repo, loader: "tsx", contents: `
+        import { useState } from "react";
+        import { createRoot } from "react-dom/client";
+        import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+        import { IvoryContext } from "@/hooks/useIvory";
+        function App() {
+          const [open, setOpen] = useState(true);
+          return (
+            <IvoryContext.Provider value={true}>
+              <ConfirmDestructiveDialog open={open} onOpenChange={setOpen} tone="confirm"
+                title="Approve and share this report with families?" description="Each family sees the class part and their own child's part."
+                keepLabel="Not yet" actionLabel="Approve and share" busyLabel="Approving…"
+                onConfirm={() => new Promise((ok, no) => { window.__settle = (good) => (good ? ok(undefined) : no(new Error("The report was not approved."))); })} />
+              <p id="state">{open ? "open" : "closed"}</p>
+            </IvoryContext.Provider>
+          );
+        }
+        createRoot(document.getElementById("app")).render(<App />);
+      `,
+    },
+  });
+  const dom = new JSDOM('<div id="app"></div>', { url: "https://hec.test/", runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.HTMLElement.prototype.hasPointerCapture = () => false;
+  const logged = console.log;
+  console.log = () => {}; // the click sound's "no Web Audio" line
+  try {
+    w.eval(out.outputFiles[0].text);
+    const doc = w.document;
+    const until = async (read) => { const end = Date.now() + 5000; do { const v = read(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } while (Date.now() < end); return null; };
+    const action = await until(() => [...doc.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent.trim() === "Approve and share"));
+    console.log = logged;
+    ok("the dialog renders its action", !!action);
+    if (action) {
+      action.click();
+      const busy = await until(() => action.getAttribute("aria-busy") === "true");
+      const dialog = doc.querySelector('[role="alertdialog"]');
+      ok("busy: the button is marked busy and blocked", !!busy && action.disabled);
+      eq("busy: the button's own words are the busy label (its accessible name)", action.textContent.trim(), "Approving…");
+      ok("busy: nothing spins and nothing is hidden behind a spinner",
+        !dialog.querySelector('.animate-spin, [class*="animate-spin"]') && !action.querySelector(".invisible, svg.lucide-loader-circle, svg.lucide-loader2"));
+      ok("busy: a polite status line says it once", [...dialog.querySelectorAll('[role="status"]')].some((s) => s.textContent === "Approving…"));
+      w.__settle(false);
+      const refused = await until(() => doc.body.textContent.includes("It did not work."));
+      ok("refused: the dialog stays open and says so, and the action is back", !!refused && !!doc.querySelector('[role="alertdialog"]')
+        && action.textContent.trim() === "Approve and share" && !action.disabled && action.getAttribute("aria-busy") === null);
+      action.click();
+      await until(() => action.getAttribute("aria-busy") === "true");
+      w.__settle(true);
+      const closed = await until(() => doc.getElementById("state")?.textContent === "closed");
+      ok("answered: the dialog closes only after the handler has finished", !!closed);
+    }
+  } finally {
+    console.log = logged;
+    w.close();
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

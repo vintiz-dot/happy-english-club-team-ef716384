@@ -21,6 +21,9 @@ import { PHOTO_KINDS, useAddLessonPhotos, useDeleteLessonPhoto, useLessonPhotos,
  * Aurelia C3 (R6 Major 1, the Report region): hec type and tokens, shaped loading, busy said in words (no spinner),
  * Delete asked in a named dialog that stays open until the server answers, failures in the house's words with the
  * server's own behind "Details", 44 px targets, captions that wrap. The upload and the delete calls are unchanged.
+ *
+ * Aurelia C4: "Take photo" is an outline button (R7 Minor 4: one filled button per region), and the two fields carry
+ * visible names that match what a screen reader says (R7 Minor 5).
  */
 export default function LessonPhotoCapture({ sessionId, classId, compact = false }: { sessionId: string; classId: string; compact?: boolean }) {
   const photos = useLessonPhotos(sessionId);
@@ -73,18 +76,25 @@ export default function LessonPhotoCapture({ sessionId, classId, compact = false
           Photos of the screen, whiteboard, worksheets or materials help write this lesson's report. Staff only until you share one in an approved report.
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="w-40" aria-label="What the photo shows"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {PHOTO_KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Input className="min-w-0 flex-1 basis-40" placeholder="Caption (optional)" maxLength={300}
-          value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />
+      {/* Each field has its name above it, the same words a screen reader says (C4, R7 Minor 5). */}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">What the photo shows</span>
+          <Select value={kind} onValueChange={setKind}>
+            <SelectTrigger className="w-40" aria-label="What the photo shows"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {PHOTO_KINDS.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <label className="block min-w-0 flex-1 basis-40 space-y-1">
+          <span className="block text-hec-caption font-medium text-hec-ink-soft">Caption for new photos (optional)</span>
+          <Input maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} />
+        </label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => camera.current?.click()} disabled={add.isPending} aria-busy={add.isPending || undefined}>
+        {/* Outline (C4, R7 Minor 4): the Report region keeps one filled button, Build report or Approve. */}
+        <Button type="button" variant="outline" onClick={() => camera.current?.click()} disabled={add.isPending} aria-busy={add.isPending || undefined}>
           <Camera aria-hidden="true" className="h-4 w-4" />
           {add.isPending ? "Adding the photos…" : "Take photo"}
         </Button>

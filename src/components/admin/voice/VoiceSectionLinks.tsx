@@ -1,7 +1,7 @@
 /**
  * Admin > Voices: a route to each of the six regions (Aurelia C1 LI, 30 Nov 2026), on a phone and on a desktop.
  * Each link names the region and the state of its figures in words and an icon (never colour alone): not
- * reported, out of date, up to date, counted live, or from the code (sectionDiagnostics in src/lib/voiceAdmin.ts).
+ * reported, out of date, up to date, counted live, or no figures (sectionDiagnostics in src/lib/voiceAdmin.ts).
  * A link moves the page to its region and focus with it; the address keeps the region (#voice-models), so a
  * reload or a shared link opens there. Presentation only: it reads nothing and writes nothing.
  */
@@ -32,13 +32,17 @@ export function goToSection(anchor: string, smooth: boolean): boolean {
 /** The links' own anchor, so each region can lead back to them (C2, R5 Minor 10). */
 export const REGIONS_ANCHOR = "voice-regions";
 
-/** At the end of a region: back to the list of regions (focus goes with it). */
-export function BackToRegions({ className }: { className?: string }) {
+/**
+ * At the end of a region: back to the list of regions (focus goes with it). `from` names the region in the spoken name,
+ * so the six links are told apart in a list of links (C4, R7: "Back to the regions, from Reliability").
+ */
+export function BackToRegions({ className, from }: { className?: string; from?: string }) {
   const level = useMotionLevel();
   return (
     <p className={cn("mt-4", className)}>
       <a
         href={`#${REGIONS_ANCHOR}`}
+        aria-label={from ? `Back to the regions, from ${from}` : undefined}
         onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
           if (goToSection(REGIONS_ANCHOR, level === "full")) e.preventDefault();
         }}
@@ -78,8 +82,9 @@ export function VoiceSectionLinks({ diagnostics, className }: { diagnostics: Sec
                     <span className="sr-only">Region {i + 1}: </span>{s.short}
                   </span>
                   {st && Icon ? (
-                    <span className={cn("inline-flex min-w-0 items-center gap-1 text-hec-caption", st.tone === "warn" ? "text-hec-warn" : "text-hec-ink-soft")}>
-                      <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    // The icon sits on the first line if the word wraps (C4, R7 Minor 8: it floated mid-tile).
+                    <span className={cn("inline-flex min-w-0 items-start gap-1 text-hec-caption", st.tone === "warn" ? "text-hec-warn" : "text-hec-ink-soft")}>
+                      <Icon aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span className="min-w-0 break-words">{st.word}</span>
                     </span>
                   ) : null}

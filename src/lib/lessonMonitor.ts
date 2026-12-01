@@ -1,7 +1,7 @@
 /**
  * The lesson monitor pilot's report, as the teacher's screen shows it
- * (docs/LESSON_MONITOR_DESIGN.md, Option A; made overnight by
- * scripts/lesson-monitor/report.py, schema "hec-lesson-monitor/1").
+ * (docs/LESSON_MONITOR_DESIGN.md, Option A; made by scripts/lesson-monitor/report.py
+ * a few minutes after the recording finishes, schema "hec-lesson-monitor/1").
  *
  * Pure: renaming and formatting over what the report already says. The
  * screen never recomputes a figure, never names a child, and shows every
@@ -13,9 +13,39 @@
 
 export const SCHEMA = "hec-lesson-monitor/1";
 
+/**
+ * Who can read a monitor report, where a lesson's audio goes and how long it is kept, in ONE place: the pilot reader
+ * (/teacher/lesson-reports) and the lesson workspace's Processing region both say these sentences (Aurelia C4, R7 Major
+ * 1: the old line named "the school laptop", "overnight" and a fixed 30 days, none of them true any more).
+ *
+ * Only the owner's own facts (AGENTS.md: "Lesson recorder audio", "One lesson report page", "Lesson monitor with four
+ * Lark mics", "A Lark file the engine left out", 24-30 Nov 2026): the monitor runs on an Oracle VM and takes a lesson
+ * within minutes of its recording finishing; it sends the audio to Groq and Cloudflare for the transcript; the audio is
+ * due for deletion 3 hours after the report is saved, and that deletion waits while a teacher holds the lesson for Lark
+ * mics or a left-out mic file waits for a decision. Nothing here claims encryption, and no report retention is said
+ * unless the page read it (reportsDeletedAfter). The owner is asked to confirm these sentences (HANDOFF.md, open
+ * decision 5, recorder privacy wording).
+ */
+export const MONITOR_PRIVACY = {
+  /** The database's rule (lesson_monitor_can_read_report): only the lesson's own teacher. Said to that teacher. */
+  who: "In this app only you can open these reports: not the office, not parents, not children.",
+  where: "The school's lesson monitor runs on a cloud server (an Oracle virtual machine). For a class it is switched on for, it takes each recorded lesson within a few minutes of the recording finishing, and sends the audio to transcription services (Groq and Cloudflare) to write the transcript.",
+  audio: "The lesson's audio is due for deletion 3 hours after its report is saved. The deletion waits while a teacher is holding the lesson to add Lark mics, or while a left-out mic file waits for a decision.",
+} as const;
+
+/**
+ * The report window as a sentence, from lesson_monitor_settings.report_days as read (the database deletes a report
+ * that many days after its lesson: lesson_monitor__purge_expired). null when it was not read: then nothing is said,
+ * never an assumed 30.
+ */
+export function reportsDeletedAfter(days: number | null | undefined): string | null {
+  return typeof days === "number" && Number.isInteger(days) && days >= 1
+    ? `Reports are deleted ${days} day${days === 1 ? "" : "s"} after the lesson.`
+    : null;
+}
+
 /** The design's wording (s.2, s.10), in one place so the screen and the tests agree. */
 export const WORDING = {
-  forYouOnly: "In this app only you can open these reports: not the office, not parents, not children. While the school laptop writes them overnight, whoever is sitting at that laptop could read what it writes.",
   uncertainLine: "Words may be wrong or missing.",
   fadedLine: "No matching sound here - this line may not be speech.",
   unwritten: (dur: string) => `The room had speech here that was not written down (about ${dur}). This is an estimate.`,
@@ -27,7 +57,6 @@ export const WORDING = {
   noTargets: "No target words for this lesson. You can type them before a lesson, below.",
   teacherMic: "T",
   readOnly: "The report is the computer's draft. You cannot edit it; you can delete it.",
-  deleted30: "Reports are deleted 30 days after the lesson.",
   sourceOf: { teacher: "the words you typed", homework: "the class's video homework word list", none: "" } as Record<string, string>,
 } as const;
 

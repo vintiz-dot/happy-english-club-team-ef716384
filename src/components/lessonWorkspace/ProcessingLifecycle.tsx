@@ -1,7 +1,8 @@
-import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleX, EyeOff, Hourglass, RotateCw, type LucideIcon } from "lucide-react";
+import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleX, EyeOff, Hourglass, RotateCw, ShieldCheck, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
+import { MONITOR_PRIVACY } from "@/lib/lessonMonitor";
 import type { Lifecycle, StepState } from "@/lib/lessonWorkspace";
 
 /**
@@ -100,6 +101,14 @@ export function ProcessingLifecycle({ lifecycle, audio, onPaste, onRetry, retryi
         })}
       </ol>
       {audio ? <p className="mt-4 text-hec-small text-hec-ink-soft">{AUDIO_WORD[audio]}</p> : null}
+      {audio === "present" || audio === "deleted" ? (
+        // Where a recording's audio goes and how long it is kept: the owner's facts, in the same words as the lesson
+        // monitor's own page (MONITOR_PRIVACY, src/lib/lessonMonitor.ts; Aurelia C4, R7 Major 1). Only with a recording.
+        <div className="mt-3 flex items-start gap-2 text-hec-caption text-hec-ink-soft">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <p className="min-w-0"><span className="font-medium text-hec-ink">Where the audio goes.</span> {MONITOR_PRIVACY.where} {MONITOR_PRIVACY.audio}</p>
+        </div>
+      ) : null}
       {lifecycle.caveat ? <p className="mt-2 text-hec-caption text-hec-ink-soft">{lifecycle.caveat}</p> : null}
       {(unread && onRetry) || (lifecycle.canPaste && onPaste) ? (
         <div className="mt-4 flex flex-wrap gap-3">

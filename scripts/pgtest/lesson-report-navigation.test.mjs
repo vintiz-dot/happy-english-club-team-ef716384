@@ -12,7 +12,8 @@ import { JSDOM } from "jsdom";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const require = createRequire(import.meta.url);
 const dom = new JSDOM('<main id="app"></main>', { url: "http://localhost" });
-for (const name of ["window", "document", "localStorage", "HTMLElement", "HTMLInputElement", "Node", "getComputedStyle"]) {
+// DocumentFragment: a full draft (C4 LI's "ready" lesson) draws the objectives' Select, whose content needs it.
+for (const name of ["window", "document", "localStorage", "HTMLElement", "HTMLInputElement", "Node", "getComputedStyle", "DocumentFragment"]) {
   globalThis[name] = dom.window[name];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,14 +23,22 @@ const { RouterProvider, createMemoryRouter } = require("react-router-dom");
 
 const fixtures = {
   "@/hooks/useLessonReport": `
+    // "ready": a draft with nothing left to fix (C4 LI, R7 Minor 3), so only the class list decides "Ready to approve".
+    const READY = {
+      lesson: {title: "ready", summary: "We named sea animals."},
+      objectives: [{text: "Name six sea animals", met: "yes"}, {text: "Use can / can't", met: "partly"}],
+      students: [{student_id: "kid-1", attendance: "Present", points: 3, name_moments: []}],
+      quiz: {title: "Quiz", questions: [{kind: "choice", prompt: "A dolphin can ___", options: ["swim", "fly"], answer: "swim"}]},
+    };
     export const useLessonDraft = id => ({data: id === "undrafted" ? null : {
-      status: "ready", session_id: id, run: 1, body: {lesson: {title: id}}
+      status: "ready", session_id: id, run: 1, body: id === "ready" ? READY : {lesson: {title: id}}
     }});
     export const useLessonReportTeacherCan = () => ({data: true});
     export const useLessonPhotos = () => ({data: []});
     export const useApprovedReport = () => ({data: null});
     export const useLessonInfo = () => ({data: null});
-    export const useLessonRecords = () => ({data: {names: {}}});
+    // The class list's read as the test sets it (globalThis.__records): failed, loading, or (default) read.
+    export const useLessonRecords = () => globalThis.__records ?? ({data: {names: {}}});
     export const useApproveReport = () => ({});
     export const useBuildDraft = () => ({});
   `,
@@ -48,8 +57,10 @@ const fixtures = {
     export const useNameVoiceGroup = useFeedback, useMyLessons = useMyPilotClasses;
     export const downloadChunk = () => { throw Error("unexpected audio download"); };
   `,
+  // C4 LI (R7 Major 1): the lesson monitor's page reads the report window as the workspace does.
+  "@/hooks/useLessonWorkspace": "export const useMonitorReportDays = () => ({data: 14});",
   "@/components/Layout": "export default ({children}) => children",
-  "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null",
+  "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => '';",
   "@/components/lessonReports/LessonPhotoCapture": "export default () => null",
   "@/components/lessonReports/LessonPlanPicker": "export default () => null",
   "@/components/lessonWorkspace/LessonWorkspace": `
@@ -106,7 +117,34 @@ try {
   assert.match(document.body.textContent, /No draft yet/);
   console.log("PASS A new lesson with the same run number, or no draft, starts with its own state");
 
+  // C4 LI (R7 Minors 3 and 12): rendered, not read from the source. A draft with nothing to fix is "Ready to approve"
+  // ONLY with the class list in hand; a failed read says so with a retry, a read under way says it is loading.
+  const approveButtons = () => [...document.querySelectorAll("button")].filter(b => /Approve and share with families/.test(b.textContent));
+  let refetched = 0;
+  globalThis.__records = {isError: true, error: new Error("permission denied for table enrollments"), isFetching: false, refetch: () => { refetched++; }};
+  await go("/teacher/lesson-report/ready");
+  assert.doesNotMatch(document.body.textContent, /Ready to approve/);
+  assert.match(document.body.textContent, /The class list could not be loaded/);
+  assert.ok(approveButtons().length >= 1 && approveButtons().every(b => b.disabled));
+  await act(() => [...document.querySelectorAll("button")].find(b => b.textContent === "Load the class list again").click());
+  assert.equal(refetched, 1);
+  globalThis.__records = {isPending: true, isFetching: true};
+  await go("/teacher/lesson-report/ready?view=report");
+  assert.doesNotMatch(document.body.textContent, /Ready to approve|could not be loaded/);
+  assert.match(document.body.textContent, /Loading the class list/);
+  assert.ok(approveButtons().every(b => b.disabled));
+  globalThis.__records = undefined;
+  await go("/teacher/lesson-report/ready");
+  assert.match(document.body.textContent, /Ready to approve/);
+  assert.ok(approveButtons().length >= 1 && approveButtons().every(b => !b.disabled));
+  console.log("PASS Ready to approve only with the class list; a failed read says so and retries");
+
   await go("/teacher/lesson-reports");
+  // C4 LI (R7 Major 1): the privacy line is the owner's facts, with the report window as read (14 here), never 30.
+  assert.match(document.body.textContent, /only you can open these reports: not the office, not parents, not children\. Reports are deleted 14 days after the lesson\./);
+  assert.match(document.body.textContent, /cloud server \(an Oracle virtual machine\)/);
+  assert.match(document.body.textContent, /due for deletion 3 hours after its report is saved/);
+  assert.doesNotMatch(document.body.textContent, /laptop|overnight|30 days/);
   const rows = [...document.querySelectorAll('ul[aria-label="Your lesson reports"] > li')];
   assert.equal(rows.length, 2);
   assert.equal(rows[0].querySelector("a").getAttribute("href"), "/teacher/lesson-report/first?view=recording");
@@ -119,7 +157,7 @@ try {
   assert.equal(router.state.location.pathname, "/teacher/lesson-report/first");
   assert.equal(router.state.location.search, "?view=recording");
   console.log("PASS Linked and unattached monitor recordings open their intended views");
-  console.log("3 passed, 0 failed");
+  console.log("4 passed, 0 failed");
 } finally {
   await act(() => root.unmount());
   rmSync(output, {recursive: true, force: true});

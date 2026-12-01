@@ -7,7 +7,7 @@
 import { Section } from "@/components/aurelia";
 import { ANCHOR_CLASS, Definition, anchorOf } from "./voiceKit";
 
-/** It holds no figures, so it carries no facts line; the section links call it "From the code" (C1 LI). */
+/** It holds no figures, so it carries no facts line; the section links call it "No figures" (C1 LI; worded so since C4). */
 export function PrivacySection() {
   return (
     <Section

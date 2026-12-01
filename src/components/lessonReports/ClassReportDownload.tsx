@@ -18,9 +18,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import JSZip from "jszip";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Hourglass } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
+import { serverDetail } from "@/lib/lessonWorkspace";
 import { supabase } from "@/integrations/supabase/client";
 import { attendanceLabel, hasLearned, metChip, type Bilingual, type LessonReportView } from "@/lib/lessonReportView";
 import { childReports, classReportDocData, reportFileNames, zipName, type ChildReport, type LessonMeta } from "@/lib/lessonReportBatch";
@@ -331,38 +333,74 @@ export function ReportStage({ stageRef }: { stageRef: React.RefObject<HTMLDivEle
   );
 }
 
+/**
+ * The download's busy words, ONE wording for the editor's header and every list row (Aurelia C4, R7 Minor 10): "Building
+ * 3 of 12…" while the PDFs are made, "Preparing the reports…" before the count is known. Never a bare "3/12".
+ */
+export function downloadBusyLabel(progress: BatchProgress | null): string {
+  if (progress?.total) {
+    const n = Math.min(progress.total, progress.done + (progress.done < progress.total ? 1 : 0));
+    return `Building ${n} of ${progress.total}…`;
+  }
+  return "Preparing the reports…";
+}
+
+/** What a failed download says on the page: the house's words, and the server's own message for "Details". */
+export interface DownloadFailure { detail: string | null }
+
 /** The run, with its toasts, for a button or an automatic start after approval. */
 export function useClassReportDownload() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<BatchProgress | null>(null);
+  const [failure, setFailure] = useState<DownloadFailure | null>(null);
   const run = async (sessionId: string) => {
     if (progress || !stageRef.current) return;
     setProgress({ done: 0, total: 0, current: "" });
+    setFailure(null);
     try {
       const { files, failed } = await downloadClassReports(sessionId, stageRef.current, setProgress);
       if (!files) toast.error("No report could be made", { description: failed.join(", ") });
       else toast.success(`Downloaded ${files} child report${files === 1 ? "" : "s"}`,
         failed.length ? { description: `Not included: ${failed.join(", ")}` } : undefined);
-    } catch (e: any) {
-      toast.error(e?.message ?? "The reports could not be downloaded");
+    } catch (e: unknown) {
+      // The house's words in the toast; the server's own message waits behind "Details" where the button is (C4, R7
+      // Minor 10: it used to be toasted raw).
+      toast.error("The reports could not be downloaded", { description: "Nothing was changed. Try again; if it keeps failing, tell the office." });
+      setFailure({ detail: serverDetail(e) });
     } finally {
       setProgress(null);
     }
   };
-  return { stageRef, progress, run, busy: progress !== null };
+  return { stageRef, progress, run, busy: progress !== null, failure };
 }
 
-export default function ClassReportDownloadButton({ sessionId, size = "default", label = "Download all children's reports" }: {
+/** A failed download, said beside its button: the house's words, the server's own behind "Details". */
+export function DownloadFailed({ failure, className }: { failure: DownloadFailure | null; className?: string }) {
+  if (!failure) return null;
+  return (
+    <div role="alert" className={`space-y-0.5 text-hec-small ${className ?? ""}`}>
+      <p className="text-hec-danger">The reports were not downloaded. Nothing was changed; try again.</p>
+      <ServerDetails detail={failure.detail} />
+    </div>
+  );
+}
+
+export default function ClassReportDownloadButton({ sessionId, size = "default", label = "Download all children's reports", context }: {
   sessionId: string; size?: "default" | "sm"; label?: string;
+  /** Which lesson, for the spoken name where the button repeats down a list ("Download reports, Kindy, 30 Nov 2026"). */
+  context?: string;
 }) {
   const d = useClassReportDownload();
+  // No spinner (C4, R7 Minor 10): a still hourglass and the editor's own words, "Building 3 of 12…".
   return (
     <>
-      <Button type="button" variant="outline" size={size} disabled={d.busy}
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); d.run(sessionId); }}>
-        {d.busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-        {d.busy && d.progress?.total ? `${d.progress.done}/${d.progress.total}` : label}
+      <Button type="button" variant="outline" size={size} disabled={d.busy} aria-busy={d.busy || undefined}
+        aria-label={!d.busy && context ? `${label}, ${context}` : undefined}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); void d.run(sessionId); }}>
+        {d.busy ? <Hourglass aria-hidden="true" className="h-4 w-4 mr-2" /> : <Download aria-hidden="true" className="h-4 w-4 mr-2" />}
+        {d.busy ? downloadBusyLabel(d.progress) : label}
       </Button>
+      <DownloadFailed failure={d.failure} className="basis-full" />
       <ReportStage stageRef={d.stageRef} />
     </>
   );
