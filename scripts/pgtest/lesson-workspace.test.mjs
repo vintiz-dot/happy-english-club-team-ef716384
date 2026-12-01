@@ -43,7 +43,8 @@ const keysSeen = new Set();
 const cases = [
   ["recording", { status: "recording" }, { record: "current", upload: "later", transcribe: "later" }, "record"],
   ["uploading", { status: "uploading" }, { record: "done", upload: "current", transcribe: "later" }, "upload"],
-  ["failed", { status: "abandoned", abandonReason: "switch_off" }, { record: "failed", upload: "blocked", transcribe: "blocked" }, "record"],
+  // C6 (R9 Minor 5), an intended change: a recording switched off is "stopped", its own state, not "failed".
+  ["failed", { status: "abandoned", abandonReason: "switch_off" }, { record: "stopped", upload: "blocked", transcribe: "blocked" }, "record"],
   ["queued", {}, { record: "done", upload: "done", transcribe: "current" }, "transcribe"],
   ["retry", { run: { outcome: "failed", reason: "oom" } }, { transcribe: "current" }, "transcribe"],
   ["refused", { run: { outcome: "refused", reason: "consent_missing" } }, { transcribe: "blocked" }, "transcribe"],
@@ -64,8 +65,10 @@ for (const [key, over, want, cur] of cases) {
 eq("every key recordedLessonState can return is covered", [...keysSeen].sort(), ["failed", "gone", "queued", "ready", "recording", "refused", "retry", "uploading"]);
 {
   const f = life({ status: "abandoned", abandonReason: "switch_off" });
-  eq("failed: danger tone", f.tone, "danger");
-  ok("failed: says how much was saved and what happens next", /50 min of audio were saved/.test(f.current.detail) && /paste a transcript/i.test(f.current.next));
+  // C6 (R9 Minor 5): stopped on purpose is neutral; a recording that truly failed stays danger.
+  eq("stopped on purpose: neutral tone, never danger", f.tone, "neutral");
+  eq("a recording that failed (no audio, never finished): danger", life({ status: "abandoned", abandonReason: "never finished", recordedS: 0 }).tone, "danger");
+  ok("stopped: says how much was saved and what happens next", /50 min of audio were saved/.test(f.current.detail) && /paste a transcript/i.test(f.current.next));
   const z = life({ recordedS: 0 });
   eq("complete with no audio: failed", st(z, "record"), "failed");
   ok("complete with no audio: says no audio was saved", /No audio was saved/.test(z.current.detail));
@@ -105,7 +108,8 @@ console.log("=== recordingRowState: one line per list row, in the lifecycle's ow
   eq("unreadable recording: nothing claimed", W.recordingRowState(unread), null);
   eq("recording now: the record step", [row({ status: "recording" }).step, row({ status: "recording" }).tone], ["record", "neutral"]);
   eq("uploading: the upload step", row({ status: "uploading" }).step, "upload");
-  eq("failed: the record step, danger", [row({ status: "abandoned", abandonReason: "switch_off" }).step, row({ status: "abandoned", abandonReason: "switch_off" }).tone], ["record", "danger"]);
+  eq("stopped: the record step, neutral (C6, R9 Minor 5)", [row({ status: "abandoned", abandonReason: "switch_off" }).step, row({ status: "abandoned", abandonReason: "switch_off" }).tone, row({ status: "abandoned", abandonReason: "switch_off" }).stateWord], ["record", "neutral", "Stopped"]);
+  eq("failed: the record step, danger", [row({ status: "abandoned", abandonReason: "never finished", recordedS: 0 }).step, row({ status: "abandoned", abandonReason: "never finished", recordedS: 0 }).tone], ["record", "danger"]);
   eq("stopped after the window with audio: queued for transcription, not failed (30 Nov 2026)", [row({ status: "abandoned", abandonReason: "stopped after the lesson window" }).step, row({ status: "abandoned", abandonReason: "stopped after the lesson window" }).detail], ["transcribe", "Waiting to be transcribed."]);
   eq("queued: the transcribe step, waiting", [row({}).step, row({}).detail], ["transcribe", "Waiting to be transcribed."]);
   eq("gone: transcribe will not happen, warn", [row({ audioDeleted: true }).step, row({ audioDeleted: true }).tone], ["transcribe", "warn"]);
@@ -440,7 +444,8 @@ console.log("=== round 3, ruling 2: 'waiting to be transcribed' only to a login 
     eq(`queued, ${who}: no caveat repeating it`, l.caveat, null);
   }
   const own = life({});
-  eq("queued, own teacher: still 'Waiting', in progress", [tr(own).state, tr(own).detail, own.headline], ["current", "Waiting to be transcribed.", "Transcribed: in progress"]);
+  // C6 (R9 Minor 6), an intended change: the step is named as a noun, so the chip no longer reads as done.
+  eq("queued, own teacher: still 'Waiting', in progress", [tr(own).state, tr(own).detail, own.headline], ["current", "Waiting to be transcribed.", "Transcription: in progress"]);
   eq("queued, own teacher: the row says waiting", W.recordingRowState(own).detail, "Waiting to be transcribed.");
   eq("retry (admin, from the run log) is still said as read", tr(life({ run: { outcome: "failed", reason: "oom" } }, { reportReadable: "no", runsVisible: true })).state, "current");
 }
@@ -902,9 +907,12 @@ console.log("=== C3 Major 1: the Report region's rules ===");
   ok("no raw palette, no shadcn Badge, no font-mono, no card recipe, no browser-locale date",
     !/\b(text|bg|border)-(amber|red|green|blue|yellow|gray|slate|zinc|emerald|orange)-\d/.test(page)
     && !/@\/components\/ui\/badge/.test(page) && !/font-mono/.test(page) && !/const card = /.test(page) && !/toLocaleString\(\)/.test(page));
-  ok("the AI's text is labelled a draft until approved", /Draft written by the AI/.test(page) && /no family sees any of it until you approve/.test(page));
+  // C6: the strip and the bar moved to components/lessonReports/ReportReadiness.tsx; the sub-line's words are reportReadiness's.
+  const readinessUi = read2("src/components/lessonReports/ReportReadiness.tsx");
+  ok("the AI's text is labelled a draft until approved", /Draft written by the AI/.test(readinessUi) && /No family sees any of it until you approve\./.test(src)
+    && /<ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} \/>/.test(page));
   ok("loading is shaped, building is said in words", /<SkeletonText heading lines=\{3\} label="Loading this lesson's draft"/.test(page) && /Building the draft from the lesson's transcript/.test(page));
-  ok("on a phone the approval bar takes the teacher to the first problem", /sticky bottom-0[^"]*lg:hidden/.test(page) && /jumpTo\(problems\[0\]\)/.test(page));
+  ok("on a phone the approval bar takes the teacher to the first problem", /sticky bottom-0[^"]*lg:hidden/.test(readinessUi) && /onShowMe=\{\(\) => jumpTo\(problems\[0\]\)\}/.test(page));
   ok("Build and Download stand only on the Report region", /const onReport = workspaceRegionOf\(params\.get\("view"\), params\.get\("t"\)\) === "report";/.test(page) && /actions=\{onReport && /.test(page));
   ok("the inputs the navigation suite types into keep their names", /aria-label="Title"/.test(page) && /aria-label="Points"/.test(page));
   const parts = [read2("src/components/lessonReports/LessonPhotoCapture.tsx"), read2("src/components/lessonReports/LessonPlanPicker.tsx")];
@@ -944,9 +952,10 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
 {
   const f = life({ status: "abandoned", abandonReason: "switch_off" });
   const r0 = f.steps.find((s) => s.id === "record");
-  eq("switched off: in words, never the code; 'Stopped', not 'Failed'; state, tone and next unchanged",
+  // C6 (R9 Minors 5 and 6), an intended change: its own state ("stopped"), neutral; the step named as a noun.
+  eq("switched off: in words, never the code; 'Stopped', not 'Failed'; neutral; next unchanged",
     [r0.state, r0.stateWord, f.tone, r0.detail, f.headline],
-    ["failed", "Stopped", "danger", "The recorder was switched off for this class. 50 min of audio were saved.", "Recorded in class: stopped"]);
+    ["stopped", "Stopped", "neutral", "The recorder was switched off for this class. 50 min of audio were saved.", "Recording in class: stopped"]);
   const u = life({ status: "abandoned", abandonReason: "unspecified", recordedS: 0 });
   eq("a reason the server did not name: 'did not finish', said as failed, never printed",
     [u.steps[0].stateWord, u.steps[0].detail], ["Failed", "The recording did not finish. No audio was saved."]);
@@ -965,8 +974,9 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
   eq("readiness: approved, then edited here: never the green 'Approved' over changes families have not seen",
     [rr({ approvedAt: "2026-11-29T10:42:00Z", edited: true }).kind, rr({ approvedAt: "2026-11-29T10:42:00Z", edited: true }).tone, rr({ edited: true }).kind],
     ["changed", "neutral", "ready"]);
-  eq("readiness: the lesson's details are waited for (the header says the failure)", [rr({ classList: "lesson_failed" }).title, rr({ classList: "lesson_failed" }).tone],
-    ["Waiting for the lesson's details", "neutral"]);
+  // C6 (R9 Minor 2), an intended change: nothing is loading, so it says what Approve needs and where Try again is.
+  eq("readiness: the lesson's details are needed (the header says the failure, with Try again)", [rr({ classList: "lesson_failed" }).title, rr({ classList: "lesson_failed" }).tone],
+    ["Approve needs the lesson's details: press Try again above", "neutral"]);
   eq("readiness: the class list's states", ["loading", "failed", "no_lesson"].map((c) => rr({ classList: c }).kind), ["list_loading", "list_failed", "no_lesson"]);
   eq("readiness: approved says when; ready says so", [rr({ approvedAt: "2026-11-29T10:42:00Z" }).title, rr({}).title, rr({}).tone],
     ["Approved for families on 29 Nov 2026, 17:42", "Ready to approve", "success"]);
@@ -979,21 +989,104 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
   const editorAt = page.indexOf("const editor = (");
   const strip = page.indexOf("<ReadinessStrip", editorAt), fieldset = page.indexOf("<fieldset", editorAt), setupAfter = page.indexOf("{draft ? setup : null}", editorAt);
   ok("with a draft the region opens with its state, then the draft, then the lesson's set-up",
-    editorAt > 0 && strip > editorAt && fieldset > strip && setupAfter > fieldset && /\{draft \? \(\s*<ReadinessStrip[\s\S]{0,900}\) : setup\}/.test(page));
+    editorAt > 0 && strip > editorAt && fieldset > strip && setupAfter > fieldset && /\{draft \? <ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} \/> : setup\}/.test(page));
+  const ui = read2("src/components/lessonReports/ReportReadiness.tsx");
   ok("the strip and the phone bar say one decision (reportReadiness)", /const readiness = reportReadiness\(\{/.test(page)
-    && /\{readiness\.short\}/.test(page) && /<ReadinessStrip readiness=\{readiness\}/.test(page));
+    && /\{readiness\.short\}/.test(ui) && /<ReadinessStrip readiness=\{readiness\}/.test(page) && /<ApprovalBar readiness=\{readiness\}/.test(page));
   ok("after a refusal the page's error keeps no retry of its own, and the one way on says 'Try again'",
     /<ErrorState title=\{WORDS\.approveFailedTitle\}\s*body=\{<><p>\{WORDS\.approveFailedBody\}<\/p><ServerDetails detail=\{approveFailure\.detail\} \/><\/>\} \/>/.test(page)
-      && /retry \? "Try again"/.test(page));
+      && /retry \? "Try again"/.test(ui));
   ok("on a phone Rebuild keeps its own width; Build report keeps the full width", /<HeaderActions compact=\{!\(canEdit && !row\)\}>/.test(page)
     && /size=\{row \? "sm" : "default"\}/.test(page));
-  ok("the phone bar bleeds to both edges (the shell's and the page's gutters)", /sticky bottom-0 z-10 -mx-8 [^"]*px-8 [^"]*sm:-mx-12 sm:px-12 lg:hidden/.test(page));
-  ok("the AI label and who sees it stay in words", /Draft written by the AI/.test(page) && /no family sees any of it until you approve/.test(page));
+  ok("the phone bar bleeds to both edges (the shell's and the page's gutters)", /sticky bottom-0 z-10 -mx-8 [^"]*px-8 [^"]*sm:-mx-12 sm:px-12 lg:hidden/.test(ui));
+  ok("the AI label and who sees it stay in words", /Draft written by the AI/.test(ui) && /No family sees any of it until you approve\./.test(src) && /\{readiness\.sub\}/.test(ui));
   ok("the strip's Approve is an outline that waits for the class list (one filled button per region)",
     /<ApproveButton outline again=\{!!approved\.data\}[^>]*\n?\s*disabled=\{classList !== "ready"\}/.test(page));
   ok("an edit sets 'changed'; loading a run and approving clear it",
     /const edit = \(fn: \(d: Draft\) => void\) => \{\s*setTouched\(true\);/.test(page) && /setReview=\{changeReview\}/.test(page)
       && (page.match(/setTouched\(false\)/g) ?? []).length === 2 && /edited: touched/.test(page));
+}
+
+console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approval, one sub-line, a stopped recording, Now: ===");
+{
+  const R0 = { problems: 0, classList: "ready", refused: false, approvedAt: null, canEdit: true };
+  const rr = (over) => W.reportReadiness({ ...R0, ...over });
+  const AT = "2026-11-29T10:42:00Z", LATER = "2026-11-30T02:00:00Z";
+  // Minor 3
+  eq("readiness: what is left to fix is warn, never danger; the failures stay danger",
+    [rr({ problems: 2 }).tone, rr({ classList: "failed" }).tone, rr({ classList: "no_lesson" }).tone], ["warn", "danger", "danger"]);
+  // Minor 1
+  const reb = rr({ approvedAt: AT, draftAt: LATER });
+  eq("readiness: a draft rebuilt after the approval is 'changed', worded as rebuilt, never the green Approved",
+    [reb.kind, reb.tone, reb.title, reb.short], ["changed", "neutral", "Rebuilt since it was approved: approve again to share it", "Rebuilt, not shared yet"]);
+  eq("…and says what families see instead", reb.sub, "Families see the report approved on 29 Nov 2026, 17:42, not this draft.");
+  eq("readiness: a draft written before (or at) the approval, or of unknown time, is approved",
+    [rr({ approvedAt: AT, draftAt: AT }).kind, rr({ approvedAt: AT, draftAt: "2026-11-28T10:00:00Z" }).kind, rr({ approvedAt: AT, draftAt: null }).kind, rr({ approvedAt: AT, draftAt: "soon" }).kind],
+    ["approved", "approved", "approved", "approved"]);
+  eq("readiness: edits on a rebuilt draft are still 'rebuilt' (families have seen none of it)", rr({ approvedAt: AT, draftAt: LATER, edited: true }).title,
+    "Rebuilt since it was approved: approve again to share it");
+  eq("readiness: a TA is told a rebuilt draft is not shared", [rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).kind, rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).title],
+    ["changed", "Rebuilt since it was approved: not shared with families yet"]);
+  ok("readiness: a reopened approved report says the page holds the AI's draft; approved on this page, that families see this version",
+    /^This page shows the AI's draft; families see the approved version/.test(rr({ approvedAt: AT }).sub) && /^Families see this version\./.test(rr({ approvedAt: AT, approvedHere: true }).sub)
+      && /^This page shows the AI's draft/.test(rr({ approvedAt: AT, canEdit: false }).sub));
+  // Minor 2
+  const subs = [rr({}), rr({ problems: 1 }), rr({ refused: true }), rr({ classList: "failed" }), rr({ classList: "lesson_failed" }), rr({ canEdit: false })].map((x) => x.sub);
+  ok("readiness: the sub-line never says 'Not approved' again", subs.every((s) => !/not approved/i.test(s)), JSON.stringify(subs));
+  eq("readiness: approving AGAIN refused is not 'not approved yet'", [rr({ refused: true, approvedAt: AT }).title, rr({ refused: true }).title],
+    ["Not approved again: the last try was refused", "Not approved yet: the last try was refused"]);
+  // Minors 5 and 6
+  eq("steps are named as nouns", Object.values(W.STEP_TITLE), ["Recording in class", "Upload", "Lark mics", "Transcription", "Lesson report draft", "Approval for families"]);
+  ok("no lifecycle headline uses a past participle as a step's name", [life({}), life({ status: "recording" }), life({ status: "uploading" }), life({ audioDeleted: true })]
+    .every((l) => !/^(Recorded in class|Uploaded|Transcribed|Approved for families):/.test(l.headline)));
+  const sw = life({ status: "abandoned", abandonReason: "switch_off" });
+  eq("a stopped recording: its own words after the stop, never 'a failed recording'",
+    [sw.steps.find((s) => s.id === "upload").detail, sw.steps.find((s) => s.id === "transcribe").detail],
+    ["Nothing is uploaded after the recorder was stopped.", "A stopped recording is not transcribed."]);
+  ok("a stopped recording: no step says 'failed'", sw.steps.every((s) => !/fail/i.test(`${s.stateWord} ${s.detail}`)));
+  eq("a stopped recording: only this lesson's no-report line", W.audioPrivacyOf("present", sw, "unknown"), { where: false, afterReport: false, noReport: false, noReportHere: true });
+  const nf = life({ status: "abandoned", abandonReason: "never finished", recordedS: 0 });
+  eq("a recording that failed keeps its words and its X", [st(nf, "record"), nf.steps.find((s) => s.id === "upload").detail], ["failed", "Nothing more is uploaded for a failed recording."]);
+  eq("runFailedWords: known codes in words, anything else 'did not finish', never printed",
+    ["error_timeouterror", "chunk_hash_mismatch", "ERROR_MEMORYERROR", "oom", "<b>x</b>", null].map((x) => W.runFailedWords(x)),
+    ["The last attempt did not finish: it took too long.", "The last attempt did not finish: a piece of the audio did not match what was uploaded.",
+      "The last attempt did not finish: the computer ran out of memory.", "The last attempt did not finish.", "The last attempt did not finish.", "The last attempt did not finish."]);
+  const rt = life({ run: { outcome: "failed", reason: "error_keyerror" } }, { runsVisible: true });
+  ok("a failed run: the step never prints the run's code", !/error_keyerror|\(/.test(rt.steps.find((s) => s.id === "transcribe").detail));
+  eq("nowWords: the step's own words, read on from 'Now:'",
+    [W.nowWords({ detail: "Waiting to be transcribed.", next: "The transcript appears here once it is saved." }), W.nowWords({ detail: "A draft is ready.", next: null }), W.nowWords({ detail: "2 of 3 mic tracks imported.", next: null })],
+    ["waiting to be transcribed. The transcript appears here once it is saved.", "a draft is ready.", "2 of 3 mic tracks imported."]);
+  const pl = read2("src/components/lessonWorkspace/ProcessingLifecycle.tsx");
+  ok("Processing: 'Now:' is followed by the step's own words, never its name", /<span className="font-semibold">Now:<\/span> \{nowWords\(cur\)\}/.test(pl) && !/Now: \{cur\.title\}/.test(pl));
+  ok("Processing: a stopped step has a stop mark in quiet ink", /stopped: \{ icon: CircleStop, cls: "text-hec-ink-soft" \}/.test(pl));
+  ok("refusal and switch sentences read on from 'Now:' (no second colon)", /It will not be transcribed, because/.test(src) && !/It will not be transcribed: /.test(src));
+
+  // Major 1
+  const page = read2("src/pages/TeacherLessonReportReview.tsx");
+  const ui = read2("src/components/lessonReports/ReportReadiness.tsx");
+  ok("Major 1: below lg the strip carries 'Go to Approve' where the bar holds the action (ready, changed, a failed class list)",
+    (page.match(/<QuietAction className="lg:hidden" onClick=\{goToApprove\}>Go to Approve<\/QuietAction>/g) ?? []).length === 2
+      && /readiness\.kind === "ready" \|\| readiness\.kind === "changed"/.test(page) && /const goToApprove = \(\) => \{ goToSection\(APPROVE_SECTION_ID, smoothJump\); \};/.test(page));
+  ok("Major 1: the bar is sticky to the bottom below lg, above the safe area, and the classroom-tools tab rises above it",
+    /data-tools-clear=""/.test(ui) && /sticky bottom-0 [^"]*pb-\[calc\(0\.75rem\+env\(safe-area-inset-bottom\)\)\][^"]*lg:hidden/.test(ui));
+  ok("Major 1: the links go to the Approve section by its one id", /<EditorSection id=\{APPROVE_SECTION_ID\} title="Approve and share"/.test(page) && /export const APPROVE_SECTION_ID = "lr-approve";/.test(ui));
+  // The root of Major 1 is the lead's (Layout.tsx): an overflow on <main> makes it the bar's scrollport, so it never pins.
+  // This case fails until that change is in the code it runs on.
+  const layout = read2("src/components/Layout.tsx");
+  const ivoryMain = /className=\{ivory \? "flex-1 ([^"]*)"/.exec(layout)?.[1] ?? "";
+  ok("Major 1 (Layout, the lead's change): the shell's <main> is not a scroll container, so the phone bar pins to the screen",
+    !!ivoryMain && !/\boverflow-(?:auto|scroll|hidden|y-auto|y-scroll|y-hidden|x-auto|x-scroll|x-hidden)\b/.test(ivoryMain), ivoryMain);
+  // Minors 4, 7, 2, 1
+  ok("Minor 4: the strip's state changes at once (no colour cross-fade)", /"space-y-2 rounded-hec-md border p-4 transition-none"/.test(ui)
+    && /const AT_ONCE = "transition-none \[&_\*\]:transition-none";/.test(ui) && (ui.match(/AT_ONCE/g) ?? []).length === 3);
+  ok("Minor 7: after a refusal the strip has 'See why', and the dialog's own button says 'Try again'",
+    /<QuietAction onClick=\{goToApprove\}>See why<\/QuietAction>/.test(page) && /actionLabel=\{approveFailure \? "Try again"/.test(page)
+      && /Try again now, or press Not yet to read the details on the page\./.test(page));
+  ok("Minor 2: a failed lesson read leaves the header's description empty; nothing says 'Waiting for the lesson's details'",
+    /lesson\.isError \? undefined : "Lesson not found"/.test(page) && !/Waiting for the lesson's details/.test(page + ui + src));
+  ok("Minor 1: the page passes when its draft was written and whether it was approved here", /edited: touched, draftAt, approvedHere,/.test(page)
+    && /setDraftAt\(row\.finished_at \?\? null\);/.test(page) && /setApprovedHere\(true\);/.test(page));
+  ok("Minor 3: the Approve section's list of fixes is warn too", /text-hec-small font-medium text-hec-warn/.test(page) && !/font-medium text-hec-danger/.test(page));
 }
 
 // C4 LI (R7 Minors 1 and 12): the real ConfirmDestructiveDialog, rendered in jsdom with a handler that has not answered.
@@ -1071,6 +1164,71 @@ console.log("=== C4 LI: the confirm dialog's busy state, rendered ===");
       const closed = await until(() => doc.getElementById("state")?.textContent === "closed");
       ok("answered: the dialog closes only after the handler has finished", !!closed);
     }
+  } finally {
+    console.log = logged;
+    w.close();
+  }
+}
+
+// C6 LI (R9 Major 1): the strip's "Go to Approve" and the phone bar, rendered. On a phone the strip no longer relies on the
+// bar being pinned: the link takes the teacher to the Approve section and puts focus on its heading. (Whether the bar
+// pins is the browser's; the Layout case above holds its cause.)
+console.log("=== C6 LI (R9 Major 1): Go to Approve and the phone bar, rendered ===");
+{
+  const { JSDOM } = await import("jsdom");
+  const out = await build({
+    absWorkingDir: repo, bundle: true, write: false, format: "iife", jsx: "automatic", logLevel: "silent",
+    alias: { "@": "./src" },
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
+    loader: { ".css": "empty", ".png": "empty", ".jpg": "empty", ".svg": "empty" },
+    stdin: {
+      resolveDir: repo, loader: "tsx", contents: `
+        import { createRoot } from "react-dom/client";
+        import { ApprovalBar, APPROVE_SECTION_ID, QuietAction, ReadinessStrip, goToSection } from "@/components/lessonReports/ReportReadiness";
+        const r = { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve", sub: "No family sees any of it until you approve." };
+        function App() {
+          return (
+            <div>
+              <ReadinessStrip readiness={r}
+                action={<QuietAction className="lg:hidden" onClick={() => { window.__went = goToSection(APPROVE_SECTION_ID, false); }}>Go to Approve</QuietAction>} />
+              <section id={APPROVE_SECTION_ID}><h2>Approve and share</h2><p>Nothing is left to fix.</p></section>
+              <ApprovalBar readiness={r} firstProblem={null} onShowMe={() => {}} onRetryList={() => {}} listRetrying={false}
+                approve={<button type="button">Approve and share with families</button>} />
+            </div>
+          );
+        }
+        createRoot(document.getElementById("app")).render(<App />);
+      `,
+    },
+  });
+  const dom = new JSDOM('<div id="app"></div>', { url: "https://hec.test/", runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window;
+  w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  w.HTMLElement.prototype.scrollIntoView = function () { w.__scrolled = this.id || this.tagName; };
+  const logged = console.log;
+  console.log = () => {}; // the click sound's "no Web Audio" line
+  try {
+    w.eval(out.outputFiles[0].text);
+    const doc = w.document;
+    const until = async (read) => { const end = Date.now() + 5000; do { const v = read(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } while (Date.now() < end); return null; };
+    const link = await until(() => [...doc.querySelectorAll("button")].find((b) => b.textContent.trim() === "Go to Approve"));
+    console.log = logged;
+    ok("the strip renders 'Go to Approve', for phones (lg:hidden), a 44 px target", !!link && /(^| )lg:hidden( |$)/.test(link.className) && /min-h-hec-target/.test(link.className));
+    if (link) {
+      link.click();
+      ok("pressing it brings the Approve section into view", w.__scrolled === "lr-approve" && w.__went === true, `scrolled: ${w.__scrolled}`);
+      const h2 = doc.querySelector("#lr-approve h2");
+      ok("…and puts focus on its heading, so a keyboard or screen-reader user lands there too", doc.activeElement === h2 && h2.getAttribute("tabindex") === "-1",
+        `active: ${doc.activeElement?.tagName}`);
+    }
+    const bar = doc.querySelector("[data-approval-bar]");
+    ok("the bar is marked for the classroom-tools tab and is sticky at the bottom below lg", !!bar && bar.hasAttribute("data-tools-clear")
+      && /(^| )sticky( |$)/.test(bar.className) && /(^| )bottom-0( |$)/.test(bar.className) && /(^| )lg:hidden( |$)/.test(bar.className));
+    ok("the bar says the state and holds Approve", !!bar && /Ready to approve/.test(bar.textContent) && /Approve and share with families/.test(bar.textContent));
+    const strip = doc.querySelector('[aria-label="Where this report stands"]');
+    ok("the strip's state changes at once (no colour transition on it or its title)", !!strip && /(^| )transition-none( |$)/.test(strip.className)
+      && /\[&_\*\]:transition-none/.test(strip.querySelector("p")?.className ?? "") && strip.getAttribute("data-readiness") === "ready");
   } finally {
     console.log = logged;
     w.close();
