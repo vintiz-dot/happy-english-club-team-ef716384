@@ -80,15 +80,17 @@ export const DIAGNOSTIC_STATE: Record<SectionDiagnostic["state"], { word: string
   // C2 (R5 Minor 11): the engine has not run for a week; neutral, never "out of date" by itself.
   quiet: { word: "No recent run", tone: "neutral", icon: Clock },
   live: { word: "Counted live", tone: "neutral", icon: Database },
-  static: { word: "From the code", tone: "neutral", icon: FileCode },
+  // C4 (R7): short enough for a region tile on one line ("From the code" wrapped); the region holds no figures.
+  static: { word: "No figures", tone: "neutral", icon: FileCode },
 };
 
 /**
  * The state a region's link and facts show: DIAGNOSTIC_STATE, except a live region whose published part is out of
  * date (Enrolment: the consent list is live, the seconds of voice on file are not), which says so in the warn tone.
+ * C4 (R7 Minor 8): "Partly out of date", short enough for a tile; the region's facts say which part.
  */
 export function diagnosticState(d: SectionDiagnostic): { word: string; tone: Tone; icon: LucideIcon } {
-  if (d.state === "live" && d.published?.stale) return { word: "Counted live; seconds out of date", tone: "warn", icon: Clock };
+  if (d.state === "live" && d.published?.stale) return { word: "Partly out of date", tone: "warn", icon: Clock };
   return DIAGNOSTIC_STATE[d.state];
 }
 
