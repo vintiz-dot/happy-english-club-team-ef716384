@@ -244,6 +244,32 @@ ok("nothing in the HUD is struck through, and Absent wears the register's danger
   !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
   && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
 ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span/.test(hud));
+// C8 TCH (R11 N6): two lessons of one class in a day. Recency counts only points given in the lesson running now.
+{
+  const at = (hhmm) => `2026-12-02T${hhmm}:00+07:00`; // the school's clock, as the lessons' times are stored
+  const second = Date.parse(at("14:00")); // the second lesson runs from 14:00
+  const rows = [
+    { student_id: "keen", points: 5, created_at: at("09:20") }, // the first lesson
+    { student_id: "keen", points: 3, created_at: at("09:55") },
+    { student_id: "late", points: 2, created_at: at("09:30") },
+    { student_id: "late", points: 4, created_at: at("14:06") }, // this lesson
+    { student_id: "odd", points: 1, created_at: null },
+  ];
+  const by = LC.pointsByChild(rows, second);
+  eq("the day's points are every row of the day", [by.get("keen").points, by.get("late").points, by.get("odd").points], [8, 6, 1]);
+  eq("recency is the running lesson's own: the first lesson's points do not count", [by.get("keen").last, by.get("late").last, by.get("odd").last], [null, at("14:06"), null]);
+  const now = Date.parse(at("14:10"));
+  const minutes = (iso) => (iso ? Math.floor((now - Date.parse(iso)) / 60000) : null);
+  const keenChip = chipOf("Present", minutes(by.get("keen").last), by.get("keen").points, true);
+  const neverChip = chipOf("Present", minutes(null), 0, true);
+  eq("in the second lesson, a child who took part only in the first looks like one with no point yet: neither is amber",
+    [keenChip.tone, keenChip.hint, neverChip.tone], ["none", "No activity yet this lesson", "none"]);
+  eq("...and a point in this lesson is judged as before", chipOf("Present", minutes(by.get("late").last), 6, true).tone, "hot");
+  eq("no lesson running: no recency at all", [...LC.pointsByChild(rows, null).values()].map((v) => v.last), [null, null, null]);
+  ok("the HUD tallies through pointsByChild from the running lesson's start on the school's clock",
+    /const lessonStartMs = running\?\.start_time \? dayjs\.tz\(`\$\{today\} \$\{running\.start_time\}`\)\.valueOf\(\) : null;/.test(hud)
+    && /const byStudent = pointsByChild\(txns \|\| \[\], lessonStartMs\);/.test(hud) && !/cur\.last = t\.created_at/.test(hud));
+}
 // R10 N8, N9: the class page's Materials tab and its phone tab strip.
 const materialsTab = classPage.slice(classPage.indexOf('<UnderlineTabsContent value="materials"'), classPage.indexOf('<UnderlineTabsContent value="settings"'));
 const groupTitles = [...classPage.matchAll(/^\s*title: "([^"]+)",\s*\n\s*links: \[/gm)].map((m) => m[1]);
@@ -267,6 +293,14 @@ ok("the statement's labels are sentence case and say lessons, here and in the de
   && (payroll.match(/\{STATEMENT_LABEL\.(held|hours|earned|projected|lost)\}/g) || []).length === 10);
 ok("lost income is a plain ink-soft row under a hairline, not a warn-tinted card inside the card",
   !/bg-hec-warn-tint/.test(payroll) && !/TrendingDown/.test(payroll) && /border-t border-hec-line pt-3 text-hec-ink-soft/.test(payroll));
+// C8 TCH (R11 N3): an unavailable projection is drawn as Earned's is, and its caption is a sentence.
+ok("no 'Figure unavailable from N scheduled lessons': the fallback is never put where an amount goes",
+  !/projectedEarnings === null \? FIGURE_UNAVAILABLE/.test(payroll) && /`\$\{scheduledLessons\} still scheduled; their amount is unavailable`/.test(payroll)
+  && /"No lessons still scheduled"/.test(payroll));
+ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size)",
+  (payroll.match(/<dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
+  && /projectedText === FIGURE_UNAVAILABLE \?/.test(payroll) && /earnedText === FIGURE_UNAVAILABLE \?/.test(payroll));
+ok("why the figures are unavailable is said once, under the statement's title", (payroll.match(/Payroll did not send this month's amounts; they show here once it does\./g) || []).length === 1);
 ok("the CSV keeps its column names", /\["Date", "Class", "Start Time", "End Time", "Status", "Duration \(hrs\)", "Paid", "Rate", "Amount"\]/.test(payroll) && /"Held Total"/.test(payroll) && /"Total Projected"/.test(payroll));
 ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");

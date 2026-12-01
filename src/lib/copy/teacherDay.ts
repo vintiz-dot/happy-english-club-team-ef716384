@@ -113,6 +113,62 @@ export function failureLine(
     : `At ${hm(failure.at)} the save did not go through: ${message}.`;
 }
 
+/**
+ * A read that got no answer at all (R11 N1). supabase-js turns a request that never completed into an error with no
+ * code and the browser's own words: "TypeError: Failed to fetch" (Chrome), "NetworkError when attempting to fetch
+ * resource" (Firefox), "Load failed" (Safari); a function call into a `FunctionsFetchError`. Anything with a code is an
+ * answer (a refusal, a missing column), not a dropped connection, and is never said to be one.
+ */
+export function readGotNoAnswer(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { code?: unknown; message?: unknown; name?: unknown };
+  if (e.name === "FunctionsFetchError") return true;
+  if (typeof e.code === "string" && e.code.trim() !== "") return false;
+  return typeof e.message === "string" && /failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(e.message);
+}
+
+/**
+ * The one note above the register's list when the register could not be read again while the rows it read before are
+ * still on screen (R11 N1). A classroom Wi-Fi with no internet fails the save AND the read after it; the list, the marks,
+ * the search and the Save bar stay, and this says, once, what happened, that the marks are kept, and which button sends
+ * them, by the label that button shows (`button`: "Try again" after a failed save, else "Save the register"; the sheet
+ * keeps that resting label while a retry is on its way, so the sentence does not change under the teacher; null names
+ * no button).
+ *  - `noAnswer`: the read got no answer at all (readGotNoAnswer): said as the connection.
+ *  - `changed`: marks on screen that are not the stored ones (kept on this device until the server takes them).
+ *  - `toSend`: there is something for the button to send (changed marks, or a save that did not go through).
+ */
+export function rereadFailedNote(o: { noAnswer: boolean; changed: number; toSend: boolean; button: string | null }): string {
+  const what = o.noAnswer
+    ? "The connection is down: the register could not be read again."
+    : "The register could not be read again.";
+  if (!o.toSend) return `${what} The marks shown are the ones it held when it was last read.`;
+  const kept = o.changed > 0
+    ? `Your ${o.changed === 1 ? "changed mark is" : `${o.changed} changed marks are`} kept on this device.`
+    : "Your marks are still here.";
+  if (!o.button) return `${what} ${kept}`;
+  return o.noAnswer
+    ? `${what} ${kept} Once the connection is back, ${o.button} sends them.`
+    : `${what} ${kept} ${o.button} sends them.`;
+}
+
+/**
+ * The register's read failed and there are no rows at all to show (a first read; R11 N1): the full-sheet error. When
+ * marks of this register are kept on this device (`kept`, the kept copy's count, for the person signed in) it says so,
+ * with this device's failed save first (`failedLine`, failureLine's sentence) when there was one: they come back on the
+ * list once a read succeeds. "Try again" is the error's own button, which reads the register.
+ */
+export function firstReadFailedText(o: { noAnswer: boolean; kept: number; failedLine: string | null }): { title: string; body: string } {
+  const title = "The register could not be loaded";
+  const connection = o.noAnswer ? `${NO_ANSWER_SENTENCE}. ` : "";
+  if (o.kept <= 0) return { title, body: `${connection}Nothing was changed. Try again before marking.` };
+  const kept = `Your ${o.kept === 1 ? "changed mark is" : `${o.kept} changed marks are`} kept on this device.`;
+  return {
+    title,
+    body: `${o.failedLine ? `${o.failedLine} ` : connection}${kept} Try again reads the register; your marks come back on it, ready to send.`,
+  };
+}
+
 export type NoteTone = "neutral" | "warn" | "danger" | "success";
 export type NoteKind = "saving" | "slow" | "failed" | "draft" | "saved";
 

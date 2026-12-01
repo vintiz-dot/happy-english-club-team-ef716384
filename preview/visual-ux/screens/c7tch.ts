@@ -7,7 +7,9 @@
 // not sonner's raw one) is mounted on the register screens, so a toast, if any is made, is seen in the app's skin.
 //
 //   c7-register-failed      /teacher/attendance?session=ses-c1-done   the register, two kept marks sent, the save fails:
-//                                                                     the footer alone says it (no toast over Try again)
+//                                                                     no toast over Try again. Since C8 (&fail=network,
+//                                                                     the default) the re-read fails too: the rows, marks,
+//                                                                     search and Save bar stay, one note above them
 //   c7-class-next-failed    /teacher/classes/cls-c1-sun?tab=calendar  the register opened from the calendar, the save
 //                                                                     fails, then the sheet is closed keeping the marks
 //                                                                     ("Close without saving"): Next lessons' row says
@@ -19,18 +21,38 @@
 //   c7-home-links-before    /teacher/dashboard (&lessons=soon)       the NOW card's four links before a lesson
 //   c7-home-links-during    /teacher/dashboard (&lessons=mix)        ...and while one runs (Leaderboard in Resources' place)
 //
+// C8 TCH (R11-TEACHER) adds, in this file so screens/index.ts needs no new line:
+//   c8-register-marking     /teacher/attendance?session=ses-c1-done   the register with two marks just tapped (nothing
+//                                                                     kept from earlier): "2 changes not saved"
+//   c8-register-saved-open  /teacher/attendance?session=ses-c1-done   saved (the server answered), then the lesson's row
+//                                                                     opened again: "Lesson held", "Saved at … from this device"
+//   c8-hud-between          /teacher/classes/cls-c1-sun?tab=calendar  Live engagement's chips shown, no lesson running:
+//                                                                     still chips with the day's points, Absent and
+//                                                                     Excused in the register's looks (R10 N5, N6)
+//   c8-hud-second-lesson    /teacher/classes/cls-c1-sun?tab=calendar  the class's SECOND lesson of the day running, chips
+//                                                                     shown: the first lesson's takers are not amber,
+//                                                                     a point given 2 minutes ago is (R11 N6)
+// and two flags: &fail=network now drops the CONNECTION (the save and the reads after it get no answer, R11 N1), and
+// &pointer=coarse (c8tch-pointer.ts, any screen) makes the page take its touch layout inside the phone frame (R11 N7).
+//
 // Parameters:
 //   &fail=network|server|refusal  (register screens) how the save fails: no answer at all (default; "the save did not
 //                                 go through: No answer came back from the server..."), the function's own sentence
 //                                 ("the server said: This lesson is more than a week old..."), or the old made-up 503.
+//                                 network: from that failed save on, the register's reads (enrollments, attendance) and
+//                                 the proof read get no answer either, as on a classroom Wi-Fi with no internet (R11 N1).
+//   &read=ok                      with &fail=network, the reads keep answering: only the save failed (a blip; C7's capture).
 //   &earned=none|sent             (payroll) none (default): every row of the answer loses its earned total.
 //   &holdtoast=0                  let a toast time out as in the app (held otherwise: a capture's moment is unknown).
 //   &autosave=0                   leave the register open and unpressed.
+//   &pointer=coarse               (any screen) the touch layout: see c8tch-pointer.ts.
 // At phone width use the frame: /phone.html?w=390&h=844&q=screen%3Dc7-class-next-failed
+import "./c8tch-pointer";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "@/components/ui/sonner";
-import { param, params, uuid } from "../helpers";
+import { hanoiHm, hanoiToday, param, params, uuid } from "../helpers";
+import { ME, buildDb } from "../fixtures";
 import { C1_TCH_DAY_SCREENS } from "./c1tchday";
 import { C1_FIN_PAY_REP_SCREENS } from "./c1finpayrep";
 import type { DbPart, ScreenDef } from "./types";
@@ -102,8 +124,25 @@ function failingSave(): (body: any) => any {
     return () => ({ httpError: [403, { error: "This lesson is more than a week old. Please ask an administrator to change it." }] });
   }
   if (kind === "refusal") return () => ({ httpError: [503, { error: "The server did not answer in time. Nothing was saved." }] });
-  // No answer at all: what a dropped classroom connection gives (functions-js FunctionsFetchError).
-  return () => ({ rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } });
+  // No answer at all (functions-js FunctionsFetchError). A dropped classroom connection takes the reads too: from this
+  // save on, the register's re-read and the proof read get no answer either (R11 N1; C7's capture failed only the save,
+  // which a dropped connection does not allow). &read=ok keeps the reads answering: the blip C7 captured.
+  return () => {
+    dropTheConnection();
+    return { rawError: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } };
+  };
+}
+
+/**
+ * What the dropped connection fails from the failed save on: the register's two reads and the proof read. The day's
+ * lessons (`sessions`) are left answering, so c7-class-next-failed still shows Next lessons' row after the sheet closes
+ * (nothing re-reads them meanwhile in the app either). The fake client checks its `fail` list on every read.
+ */
+const DROPPED_READS = ["enrollments", "attendance", "rpc:attendance_proof_for_session"];
+function dropTheConnection() {
+  if (param("read") === "ok") return;
+  const fail = buildDb().fail;
+  for (const name of DROPPED_READS) if (!fail.includes(name)) fail.push(name);
 }
 
 function derive(base: ScreenDef, preset: Record<string, string>, extra: Partial<ScreenDef> = {}, shape?: (part: DbPart) => DbPart, before?: () => void): ScreenDef {
@@ -162,6 +201,62 @@ function withoutEarned(part: DbPart): DbPart {
 const REGISTER = C1_TCH_DAY_SCREENS["c1-register"];
 const HOME = C1_TCH_DAY_SCREENS["c1-home"];
 
+// ---- C8 TCH helpers -----------------------------------------------------------------------------------------------
+/** One child's mark in the open register: the radio with that word in the child's group ("<name>: mark"). */
+const markOf = (name: string, mark: string) => (): HTMLElement | null => {
+  const s = sheet();
+  const group = s ? Array.from(s.querySelectorAll<HTMLElement>('[role="radiogroup"]')).find((g) => g.getAttribute("aria-label") === `${name}: mark`) : null;
+  return group ? Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')).find((r) => (r.textContent ?? "").trim() === mark) ?? null : null;
+};
+/** The attendance page's row of a lesson, once the sheet has closed. */
+const lessonRow = (id: string) => (): HTMLElement | null => (sheet() ? null : document.querySelector<HTMLElement>(`[data-register-row="${id}"]`));
+const showChildren = (): HTMLElement | null => buttonByText(document, /^Show the children/);
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+/** A point of today for a child of the Sunflowers class (point_transactions' own columns only). */
+const sunPoint = (i: number, studentId: string, points: number, ago: number, sessionId: string) => ({
+  id: `pt-c8-${i}`, student_id: studentId, class_id: CLASS_SUN, points, type: "participation", date: hanoiToday(), month: hanoiToday().slice(0, 7),
+  notes: null, homework_id: null, homework_title: null, session_id: sessionId, created_at: minutesAgo(ago), created_by: ME.userId,
+});
+const ABSENT_KID = "kid-c1-02"; // Trần Gia Bảo
+const EXCUSED_KID = "kid-c1-05"; // Vũ Ngọc Hà
+const SECOND_LESSON = "ses-c8-sun-now";
+
+/** The finished Sunflowers lesson (the first of the day) with one child Absent and one Excused, and points given in it. */
+function withSunMorning(part: DbPart): DbPart {
+  const t = part.tables ?? {};
+  const attendance = (t.attendance ?? []).map((a: any) =>
+    a.session_id === "ses-c1-done" && a.student_id === ABSENT_KID ? { ...a, status: "Absent", marked_by: ME.userId }
+      : a.session_id === "ses-c1-done" && a.student_id === EXCUSED_KID ? { ...a, status: "Excused", marked_by: ME.userId }
+        : a);
+  const points = [
+    sunPoint(1, "kid-c1-01", 5, 120, "ses-c1-done"), sunPoint(2, "kid-c1-03", 3, 110, "ses-c1-done"),
+    sunPoint(3, "kid-c1-04", 4, 95, "ses-c1-done"), sunPoint(4, "kid-c1-06", 2, 80, "ses-c1-done"),
+  ];
+  return { ...part, tables: { ...t, attendance, point_transactions: [...(t.point_transactions ?? []), ...points] } };
+}
+
+/** ...and the class's second lesson of the day running now: the same Absent and Excused, one point 2 minutes ago. */
+function withSunSecondLesson(part: DbPart): DbPart {
+  const p = withSunMorning(part);
+  const t = p.tables ?? {};
+  const first = (t.sessions ?? []).find((s: any) => s.id === "ses-c1-done");
+  if (!first) return p;
+  const second = { ...first, id: SECOND_LESSON, start_time: hanoiHm(-20), end_time: hanoiHm(70), status: "Scheduled" };
+  const marks = (t.attendance ?? [])
+    .filter((a: any) => a.session_id === "ses-c1-done")
+    .map((a: any) => ({ ...a, id: `att-${SECOND_LESSON}-${a.student_id}`, session_id: SECOND_LESSON }));
+  return {
+    ...p,
+    tables: {
+      ...t,
+      sessions: [...(t.sessions ?? []), second],
+      attendance: [...(t.attendance ?? []), ...marks],
+      point_transactions: [...(t.point_transactions ?? []), sunPoint(9, "kid-c1-08", 5, 2, SECOND_LESSON)],
+    },
+  };
+}
+
 export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   "c7-register-failed": derive(REGISTER, { draft: "1" }, {}, withFailingSave, () => {
     mountAppToaster();
@@ -181,4 +276,27 @@ export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   "c7-teacher-payroll-unavailable": derive(C1_FIN_PAY_REP_SCREENS["c1-teacher-payroll"], {}, {}, withoutEarned),
   "c7-home-links-before": derive(HOME, { lessons: "soon" }),
   "c7-home-links-during": derive(HOME, { lessons: "mix" }),
+
+  // ---- C8 TCH (R11-TEACHER) ----
+  // Two marks tapped as a teacher would, nothing kept from earlier: the Save bar's "2 changes not saved", the two
+  // "Changed" lines and "Discard changes" on its own line (R11 N5).
+  "c8-register-marking": derive(REGISTER, {}, {}, undefined, () => {
+    if (param("autosave") !== "0") autopilot("c8-register-marking", [markOf("Trần Gia Bảo", "Absent"), markOf("Vũ Ngọc Hà", "Excused")]);
+  }),
+  // Saved: the server answers, the sheet closes and the row says "Saved at"; then the row is opened again, so the sheet
+  // itself shows a saved register ("Lesson held", "Saved at … from this device").
+  "c8-register-saved-open": derive(REGISTER, { draft: "1", save: "ok" }, {}, undefined, () => {
+    if (param("autosave") !== "0") autopilot("c8-register-saved-open", [saveButton, lessonRow("ses-c1-done")]);
+  }),
+  // Live engagement with its chips shown. Between lessons (R10 N5, N6): every chip still, its words the day's points;
+  // Absent and Excused as the register draws them.
+  "c8-hud-between": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunMorning, () => {
+    if (param("autosave") !== "0") autopilot("c8-hud-between", [showChildren]);
+  }),
+  // The class's second lesson of the day is running (R11 N6): the first lesson's takers (Nguyễn Hoàng Phương Thảo…, Lê
+  // Minh Châu, Phạm Đức Duy, Đỗ Quang Huy) read "No activity yet this lesson" like the children with no point, not amber;
+  // Hoàng Gia Khánh's point 2 minutes ago is hot.
+  "c8-hud-second-lesson": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunSecondLesson, () => {
+    if (param("autosave") !== "0") autopilot("c8-hud-second-lesson", [showChildren]);
+  }),
 };

@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass, Search, X, Presentation } from "lucide-react";
+import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass, Search, X, Presentation, WifiOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import { toast } from "sonner";
@@ -30,8 +30,8 @@ import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
-import { failureLine, saveFailureOf } from "@/lib/copy/teacherDay";
-import { SLOW_SAVE_MS, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
+import { failureLine, firstReadFailedText, readGotNoAnswer, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
+import { SLOW_SAVE_MS, draftCount, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
 import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
   Dialog,
@@ -231,7 +231,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     data: students,
     refetch: refetchStudents,
     isLoading: studentsLoading,
-    isError: studentsFailed,
+    isError: studentsReadFailed,
+    error: studentsError,
     isFetching: studentsFetching,
   } = useQuery({
     queryKey: ["session-students", session?.id],
@@ -291,6 +292,14 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     },
     enabled: !!session?.id,
   });
+  // R11 N1. react-query's isError is true after ANY failed read, also a re-read that failed while the rows it read
+  // before are still held (on a classroom Wi-Fi with no internet the save and the read after it both fail). Two cases:
+  //  - studentsFailed: the read failed and there are no rows at all (a first read): the full-sheet error, nothing to mark;
+  //  - rereadFailed: a read failed while the earlier rows are held: the list, the marks, the search and the Save bar stay,
+  //    and one note above them says so (the marks are this sheet's state and kept on this device; nothing is lost).
+  const studentsFailed = studentsReadFailed && !students;
+  const rereadFailed = studentsReadFailed && !!students;
+  const readNoAnswer = studentsReadFailed && readGotNoAnswer(studentsError);
 
   const { data: teachers } = useQuery({
     queryKey: ["teachers-active-list"],
@@ -646,14 +655,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusOnListPending = useRef(false);
   const failRef = useRef<HTMLDivElement>(null);
-  // The read fails after the sheet opened (focus is still on the title): Try again takes it. So it does when the
-  // read after a failed save fails: the focused Save went with the list, and focus fell to the sheet or the page.
-  useEffect(() => {
-    if (!studentsFailed) return;
-    const active = document.activeElement;
-    const lost = !active || active === document.body || active === failRef.current?.closest('[role="dialog"]');
-    if (active === titleRef.current || lost) failRef.current?.querySelector<HTMLElement>("button")?.focus();
-  }, [studentsFailed]);
+  // The Save bar's one button (Save the register / Try again): it takes the focus back after a failed re-read (below).
+  const saveRef = useRef<HTMLButtonElement>(null);
   const firstMark = () => listRef.current?.querySelector<HTMLElement>('[data-register-chip][tabindex="0"]') ?? null;
   const onOpenAutoFocus = (e: Event) => {
     e.preventDefault();
@@ -684,7 +687,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
 
   // ---- Marks kept on this device (C1 TCH-DAY, R4 Minor 12: Back lost changed marks) ----
   // Seeded from the register's read, and ONLY from a read that succeeded (this runs only with its rows; a
-  // failed read hides the list and Save, as before). Where this register can be changed here, the marks this
+  // failed first read hides the list and Save, and a failed re-read changes no rows, so nothing is re-seeded and the
+  // marks on screen stay, R11 N1). Where this register can be changed here, the marks this
   // device kept and did not save (Back, a close, a reload) are put back: only for a child still in the read,
   // whose stored mark has not changed since, and never a mark the proof lock refuses. They show as not saved.
   const [restoredCount, setRestoredCount] = useState(0);
@@ -781,9 +785,49 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // The last save from this device did not go through, and its marks are still here to send again.
   const failure =
     !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
-  // This opening's save failed and the register's read after it failed too: the list and its Save bar are replaced by
-  // the read's error, which then says the save's failure as well (R10 N1: with no toast, nothing else would).
-  const saveFailedNow = !saving && saveAllMutation.isError && outcome?.kind === "failed" ? outcome : null;
+  // The Save bar's button, by the label it shows: the note above the list names it by this same label (R11 N1: C7's
+  // error named "Save the register" while the button read "Try again").
+  const sendLabel = failure ? "Try again" : "Save the register";
+  // The label the button rests at: while a save is on its way it reads "Saving…", and the note keeps naming the label it
+  // will read again (presentation only; nothing is decided from it).
+  const restingSendLabel = useRef(sendLabel);
+  if (!saving) restingSendLabel.current = sendLabel;
+  // R11 N1: the register's read failed again while its rows are held (the save failed too, or a refresh did). The rows,
+  // the marks and the Save bar stay; this is the one sentence above them that says so (no toast, no second copy below).
+  const rereadNote = rereadFailed
+    ? rereadFailedNote({
+        noAnswer: readNoAnswer,
+        changed: unsavedCount,
+        toSend: unsavedCount > 0 || failure !== null || saving,
+        button: restingSendLabel.current,
+      })
+    : null;
+  // A first read that failed with no rows to show: the full-sheet error. Marks this device kept for the register (a save
+  // that did not go through, a close without saving) are said to be kept: they come back on the list once it is read.
+  // A read of this device's storage only, for the person signed in, as the restore above reads it.
+  const keptWhileUnread = studentsFailed && canEdit && userId ? draftCount(readDraft(sessionStore(), userId, session.id, Date.now())) : 0;
+  const firstReadError = studentsFailed
+    ? firstReadFailedText({
+        noAnswer: readNoAnswer,
+        kept: keptWhileUnread,
+        failedLine: outcome?.kind === "failed" ? failureLine(outcome, schoolHm) : null,
+      })
+    : null;
+
+  // Focus after a failed read. A first read that fails after the sheet opened (focus is still on the title) gives it to
+  // the error's Try again (R6 Minor 2). A re-read that fails with the rows held keeps the list and the Save bar, so focus
+  // stays where the teacher left it; only when it fell to the page or the sheet (the Save button is disabled while it
+  // sends) does that button, the one action, take it back (R11 N1).
+  useEffect(() => {
+    if (!studentsReadFailed || saving) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active === titleRef.current?.closest('[role="dialog"]');
+    if (studentsFailed) {
+      if (active === titleRef.current || lost) failRef.current?.querySelector<HTMLElement>("button")?.focus();
+    } else if (lost) {
+      saveRef.current?.focus();
+    }
+  }, [studentsReadFailed, studentsFailed, saving]);
 
   // Save. No Seal (R6-TEACHER Major 1): a register is a repeated task, so its confirmation is the row's "Saved at
   // HH:MM" on the attendance page, or one quiet toast elsewhere, immediate, never a celebration after every lesson.
@@ -939,15 +983,17 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             primary). On a phone: ONE row of compact 44 px buttons with one-word labels ("Report", "Speaking",
             nothing wraps) and the search button beside them (R5 Major 2). From sm: cards with their captions, as many
             across as the sheet holds: at 11.5rem the three fit one row of the 672 px sheet (and from 640 px), so the
-            deck no longer sits alone on a second row (R10 N7); the search field sits below. */}
+            deck no longer sits alone on a second row (R10 N7); the search field sits below. From sm each card's content
+            starts at its top, not its middle, so the three titles share one line however many lines their captions take,
+            and the icon sits on the title's line (R11 N4). */}
         {((role === "admin" || role === "teacher") || listReady) && (
           <div className="mt-3 flex items-stretch gap-2 sm:mt-4 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(11.5rem,1fr))]">
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
                 time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
             {(role === "admin" || role === "teacher") && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:items-start sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link to={`/teacher/lesson-report/${session.id}`} onClick={leaveTo(`/teacher/lesson-report/${session.id}`)}>
-                  <FileText className="h-5 w-5 shrink-0" aria-hidden />
+                  <FileText className="h-5 w-5 shrink-0 sm:mt-0.5" aria-hidden />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">
                       <span className="sm:hidden"><span className="sr-only">Lesson </span>Report</span>
@@ -963,9 +1009,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             {(role === "admin" || role === "teacher")
               && session.status !== 'Canceled'
               && session.date === dayjs().tz('Asia/Bangkok').format('YYYY-MM-DD') && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:items-start sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link to={`/teacher/speakers/${session.id}`} onClick={leaveTo(`/teacher/speakers/${session.id}`)}>
-                  <Mic className="h-5 w-5 shrink-0" aria-hidden />
+                  <Mic className="h-5 w-5 shrink-0 sm:mt-0.5" aria-hidden />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">
                       <span className="sm:hidden"><span className="sr-only">Who's </span>Speaking</span>
@@ -980,12 +1026,12 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             {/* Lesson deck (1 Dec 2026): the deck for this class, opened on it with this lesson named in the address.
                 Always offered: the panel itself says when a class has no decks. */}
             {(role === "admin" || role === "teacher") && session.status !== 'Canceled' && session.class_id && (
-              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-auto justify-center gap-1.5 px-2 py-2 sm:w-full sm:flex-1 sm:items-start sm:gap-2 sm:px-3 sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
                 <Link
                   to={`/teacher/books?view=decks&class=${encodeURIComponent(session.class_id)}&session=${encodeURIComponent(session.id)}`}
                   onClick={leaveTo(`/teacher/books?view=decks&class=${encodeURIComponent(session.class_id)}&session=${encodeURIComponent(session.id)}`)}
                 >
-                  <Presentation className="h-5 w-5 shrink-0" aria-hidden />
+                  <Presentation className="h-5 w-5 shrink-0 sm:mt-0.5" aria-hidden />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">
                       <span className="sm:hidden"><span className="sr-only">Lesson </span>Deck</span>
@@ -1134,6 +1180,26 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           </div>
         )}
 
+        {/* R11 N1: the register could not be read again, and the rows it read before are still here (on a classroom
+            Wi-Fi with no internet the failed save's re-read fails too). The list, the marks, the search and the Save bar
+            stay; this one sentence, above them, says so: the connection (when no answer came back), that the marks are
+            kept on this device, and which button sends them, by its label. The footer does not say it again; its alert is
+            the save's own failure. The polite live region is always there (empty, it takes no space: the sheet is not a
+            flex or grid box), so the sentence is announced when it appears; its words do not change while Try again is
+            sending (restingSendLabel), so a retry is not announced twice. */}
+        <div role="status" data-register-reread-failed={rereadNote ? "" : undefined}>
+          {rereadNote && (
+            <p className="mt-3 flex items-start gap-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-3 py-2.5 text-hec-small font-medium text-hec-ink sm:mt-4">
+              {readNoAnswer ? (
+                <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
+              ) : (
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
+              )}
+              <span className="min-w-0">{rereadNote}</span>
+            </p>
+          )}
+        </div>
+
         <div className="mt-3 space-y-2 sm:mt-6 sm:space-y-4">
           {/* The search: only over a list that loaded and has children (R5 Major 1 / Minor 12). Never the first
               focus (onOpenAutoFocus). On a phone it is opened by the search button above (or stays open while it
@@ -1154,26 +1220,17 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           )}
 
           {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
-          {studentsFailed && (
+          {/* Only a read with NO rows at all replaces the list (R11 N1): a re-read that failed while rows are held keeps
+              them, with the note above. When this device kept marks for the register (a save that did not go through, a
+              close without saving), the error says they are kept and come back once it is read. */}
+          {studentsFailed && firstReadError && (
             <div ref={failRef}>
-              {saveFailedNow ? (
-                // The save failed and the read after it failed too (a dropped connection usually takes both): the
-                // Save bar is gone with the list, so the failure is said here, once. There is no toast while the sheet
-                // is open (R10 N1), so this is what keeps it from going unsaid.
-                <ErrorState
-                  title="Not saved, and the register could not be read again"
-                  body={`${failureLine(saveFailedNow, schoolHm)} Try again reads the register; then Save the register sends your marks again.`}
-                  onRetry={() => void refetchStudents()}
-                  retrying={studentsFetching}
-                />
-              ) : (
-                <ErrorState
-                  title="The register could not be loaded"
-                  body="Nothing was changed. Try again before marking."
-                  onRetry={() => void refetchStudents()}
-                  retrying={studentsFetching}
-                />
-              )}
+              <ErrorState
+                title={firstReadError.title}
+                body={firstReadError.body}
+                onRetry={() => void refetchStudents()}
+                retrying={studentsFetching}
+              />
             </div>
           )}
           {!studentsLoading && !studentsFailed && students && students.length === 0 && (
@@ -1245,7 +1302,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             ))}
           </div>
 
-          {/* No Save while the register is loading or failed: there are no marks on screen to save. */}
+          {/* No Save while the register is loading or its first read failed: there are no marks on screen to save. A re-read
+              that failed with the rows held keeps Save (R11 N1): the marks are on screen and Try again sends them. */}
           {canEdit && !studentsLoading && !studentsFailed && (
             <>
             {/* Kept in view at the bottom of the sheet while the list scrolls, so Save is always one thumb away.
@@ -1282,6 +1340,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 ) : null}
                 {tally && <span className="text-hec-small font-medium tabular-nums text-hec-ink">{tally}</span>}
               </div>
+              {/* The honest line. While the note above the list says the register could not be read again (R11 N1), the
+                  failure's "Your marks are still here…" and the "kept on this device from earlier" clause are not said
+                  a second time here: the note says it once, above. */}
+              {!(failure && rereadFailed) && (
               <p
                 className={cn(
                   "text-pretty text-hec-caption tabular-nums text-hec-ink-soft sm:text-hec-small",
@@ -1317,27 +1379,31 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 ) : (
                   "No child is enrolled on this date, so there are no marks to record."
                 )}
-                {/* Marks on screen that are not the stored ones can be put back (nothing is written). */}
-                {unsavedCount > 0 && !saving && (
-                  <>
-                    {" "}
-                    {restoredCount > 0 && (
-                      <span>{`${restoredCount === 1 ? "One mark was" : `${restoredCount} marks were`} kept on this device from earlier.`} </span>
-                    )}
-                    <TextLink onClick={discardChanges}>Discard changes</TextLink>
-                  </>
+                {unsavedCount > 0 && !saving && restoredCount > 0 && !rereadFailed && (
+                  <span>{` ${restoredCount === 1 ? "One mark was" : `${restoredCount} marks were`} kept on this device from earlier.`}</span>
                 )}
               </p>
+              )}
+              {/* Marks on screen that are not the stored ones can be put back (nothing is written). Its own line after
+                  the sentence has ended (R11 N5): inline, its 44 px box lifted the sentence's second line 33 px under the
+                  first and stranded "2 marks" at a line's end. It keeps its 44 px target here. */}
+              {unsavedCount > 0 && !saving && (
+                <div className="flex">
+                  <TextLink onClick={discardChanges}>Discard changes</TextLink>
+                </div>
+              )}
               </div>
               <Button
+                ref={saveRef}
                 onClick={() => void save()}
                 // Also while a save from an earlier opening of this register is still on its way: never two at once.
                 disabled={saving}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
-                {/* After a failure the one button is the retry: the same Save, sending the marks still on screen. */}
-                {saving ? "Saving…" : failure ? "Try again" : "Save the register"}
+                {/* After a failure the one button is the retry: the same Save, sending the marks still on screen. Its label
+                    is sendLabel, which the note above the list names it by (R11 N1). */}
+                {saving ? "Saving…" : sendLabel}
               </Button>
               </div>
               {/* What failed, in words (the button above is Try again): the marks stay on screen (they are no longer
@@ -1403,7 +1469,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           <DialogHeader>
             <DialogTitle>Your changes are not saved</DialogTitle>
             <DialogDescription>
-              {`${changesNotSaved(unsavedCount)}. If you close, they stay on this device and show as not saved when you open this register again. Nothing is saved until you press Save the register.`}
+              {/* The Save bar's button by the label it shows now ("Try again" after a failed save; R11 N1's rule). */}
+              {`${changesNotSaved(unsavedCount)}. If you close, they stay on this device and show as not saved when you open this register again. Nothing is saved until you press ${sendLabel}.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
