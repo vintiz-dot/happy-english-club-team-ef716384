@@ -15,8 +15,10 @@
  * pure state machine in src/lib/voiceAward/alwaysOn.ts; this file does the
  * browser work and reports back:
  *   - ONE listener per person per device: a Web Lock "hec-voice-listener:<user>";
- *     other windows say "Listening in another window". Never on the projector
- *     window (/board-window/*) or inside the iPhone app.
+ *     other windows say "Other window", and a tap on their pill (on an iPhone,
+ *     any tap in the tab) takes voice points over. "Off", "On" and a voiceprint
+ *     made or deleted in one window reach the others (storage events). Never
+ *     on the projector window (/board-window/*) or inside the iPhone app.
  *   - it stands aside while something else uses the microphone (micClaims.ts):
  *     the voice set-up, the phone microphone page, the Highlights recorder;
  *   - an iPhone that takes the microphone away (a call, a locked screen) is
