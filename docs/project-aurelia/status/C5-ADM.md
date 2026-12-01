@@ -1,4 +1,10 @@
-Where I am / next step: code written and committed on `aurelia/c5-adm`; code review (medium) and the suites next, then the hand-back. Nothing type-checked or rendered here (shared PC): the lead type-checks, registers the new suite and captures the URLs below.
+Where I am / next step: done. Every item of the C5 ADM brief is written and committed on `aurelia/c5-adm`; code review (medium, on this branch's diff) run and its findings fixed or explained (below). Suites run here: schedule-grid-c5adm 39/39 (new), register-draft 96/96, teacher-pages-c1 81/81, admin-balances 60/60, navigation-reachability 113/113, money-write-paths 20/20, reception-music 64/64. Not run: `scripts/finance-reception-navigation.test.mjs` (bundles with esbuild; its tablist name changed with R3). Nothing type-checked or rendered (shared PC). Next: the lead type-checks, registers the new suite in `run.mjs`, captures the URLs below and integrates.
+
+## Code review (medium) findings
+
+- Fixed: the Next lessons sheet now follows the refreshed row (it kept the row as pressed); a request with no date is listed last (it sorted first and took the filled button); the suite's path in `gridLayout.ts`'s header; the Today button's motion comment now says what the code does (smooth only at "full", as the Schedule's "Go to Sync lessons").
+- Explained, not changed: `openingScrollTop` judges the cue at the 8 px opening on purpose (a lesson ending in the 20 px between the two openings would get a cue over a box at 8 px; the 28 px gap never covers one, at a cost of at most 20 px), and counts every day shown (a phone scrolls sideways to the others).
+- For the lead: register `schedule-grid-c5adm.test.mjs` in `scripts/pgtest/run.mjs`.
 
 # C5 ADM: the administrator portal and the class page's lesson block, corrective round 5
 
