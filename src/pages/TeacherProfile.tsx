@@ -39,6 +39,7 @@ import {
 } from "@/components/admin/profile/ProfileHeader";
 import { teacherDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
 import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
+import { monthKey } from "@/lib/date";
 
 /** Tab ids. `/teachers/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
 const TEACHER_TABS = ["overview", "schedule", "classes", "payroll", "profile", "files", "audit", "diagnostics"] as const;
@@ -81,7 +82,7 @@ const TeacherProfile = () => {
   const { id } = useParams<{ id: string }>();
   const [showEditDrawer, setShowEditDrawer] = useState(false);
   const [showLinkDialog, setShowLinkDialog] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => monthKey()) /* the school's month (Hanoi), not UTC's: checkpoint 7 review */;
   const [tab, setTab] = useTabParam(TEACHER_TABS, "overview");
   // The way back (C2, one rule): the page that opened this one, else the teacher list as it was last left in this
   // tab (its search kept out of the address), else the plain list.

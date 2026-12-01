@@ -7,7 +7,6 @@ import { StudentProfileProvider } from "./contexts/StudentProfileContext";
 import { AgeBandRoot } from "@/hooks/useAgeBand";
 import { TimerProvider } from "./contexts/TimerContext";
 import { NoiseMeterProvider } from "./contexts/NoiseMeterContext";
-import ProfilePicker from "./components/ProfilePicker";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupGuard } from "./components/StartupGuard";
@@ -21,7 +20,19 @@ import { NavProgress } from "./components/NavProgress";
 import { RouteFallback } from "./components/RouteFallback";
 const AnnouncementRenderer = lazyRetry(() => import("./components/announcements/AnnouncementRenderer").then((m) => ({ default: m.AnnouncementRenderer })));
 const RecorderBoot = lazyRetry(() => import("./components/recorder/RecorderBoot").then((m) => ({ default: m.RecorderBoot })));
-import { AuthProvider } from "@/hooks/useAuth";
+// Checkpoint 7 review (mobile sign-in performance): the profile picker (and the family copy it reads) is its own chunk,
+// and it, the announcements and the recorder's boot mount from the first sign-in on: a signed-out first visit (the
+// sign-in page) downloads none of them. They stay mounted after a sign-out, so each still sees the user go.
+const ProfilePicker = lazyRetry(() => import("./components/ProfilePicker"));
+function AfterSignIn({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (user) setSeen(true);
+  }, [user]);
+  return seen || user ? <>{children}</> : null;
+}
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { IvoryScope } from "@/components/theme/IvoryScope";
 import { VoiceAwardProvider, useVoiceAward } from "./contexts/VoiceAwardContext";
 
@@ -149,9 +160,11 @@ function AppContent() {
             {/* The "Ivory" design system on migrated routes + the theme choice (src/lib/ivoryScope.ts) */}
             <IvoryScope>
             <NavProgress />
-            <ProfilePicker />
-            <Suspense fallback={null}><AnnouncementRenderer /></Suspense>
-            <Suspense fallback={null}><RecorderBoot /></Suspense>
+            <AfterSignIn>
+              <Suspense fallback={null}><ProfilePicker /></Suspense>
+              <Suspense fallback={null}><AnnouncementRenderer /></Suspense>
+              <Suspense fallback={null}><RecorderBoot /></Suspense>
+            </AfterSignIn>
             {/* The selected child's age band, readable by every page (src/hooks/useAgeBand.tsx). Draws nothing. */}
             <AgeBandRoot>
             <StartupGuard>

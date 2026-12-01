@@ -11,6 +11,7 @@ import { Calculator } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatVND } from "@/lib/money";
 import type { Json } from "@/integrations/supabase/types";
+import { monthKey } from "@/lib/date";
 
 interface Student {
   id: string;
@@ -76,7 +77,7 @@ function Compare({ before, after }: { before: Figures | null; after: Figures }) 
 export function ManualTuitionRecalc() {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState("");
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => monthKey()) /* the school's month (Hanoi), not UTC's: checkpoint 7 review */;
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [before, setBefore] = useState<Figures | null>(null);

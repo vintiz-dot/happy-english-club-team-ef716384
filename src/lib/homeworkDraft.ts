@@ -252,6 +252,27 @@ export function useHomeworkDraft({
   // closing the dialog inside the debounce keeps the last keystrokes
   useEffect(() => () => flush(), [flush]);
 
+  // A reload, a closed tab or a phone putting the browser away inside the debounce keeps the last keystrokes too
+  // (checkpoint 7 review, High: a second sentence typed and reloaded within 400 ms came back without it). The page's
+  // last moments run pagehide / beforeunload / visibilitychange, and localStorage writes there are synchronous.
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    const now = () => {
+      if (timer.current !== null) flush();
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") now();
+    };
+    window.addEventListener("pagehide", now);
+    window.addEventListener("beforeunload", now);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", now);
+      window.removeEventListener("beforeunload", now);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [flush]);
+
   const clear = useCallback(() => {
     if (timer.current !== null) {
       window.clearTimeout(timer.current);

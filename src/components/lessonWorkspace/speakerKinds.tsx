@@ -112,16 +112,19 @@ export function SpeakerChip({ speaker }: { speaker: LineSpeaker }) {
 export function SpeakerClassLegend({ counts, className }: { counts?: Record<SpeakerClass, number>; className?: string }) {
   return (
     <dl className={cn("grid gap-x-6 gap-y-2 sm:grid-cols-2", className)} aria-label="Kinds of speaker">
+      {/* Checkpoint 7 review (a11y): each group is a <div> holding exactly one <dt> and one <dd> (the mark sits inside
+          the term, hidden from the reader), so every label is programmatically tied to its meaning; the meaning and
+          the counts are in full ink, never under 4.5:1 whatever the surface. */}
       {SPEAKER_CLASSES.map((c) => (
-        <div key={c} className="flex min-w-0 items-start gap-2">
-          <ClassMark cls={c} className="mt-0.5" />
-          <div className="min-w-0">
-            <dt className="text-hec-small font-medium text-hec-ink">
+        <div key={c} className="min-w-0">
+          <dt className="flex min-w-0 items-start gap-2 text-hec-small font-medium text-hec-ink">
+            <ClassMark cls={c} className="mt-0.5" />
+            <span className="min-w-0">
               {CLASS_WORD[c]}
-              {counts ? <span className="ml-1 font-normal tabular-nums text-hec-ink-soft">({counts[c]} line{counts[c] === 1 ? "" : "s"})</span> : null}
-            </dt>
-            <dd className="text-hec-caption text-hec-ink-soft">{CLASS_MEANING[c]}</dd>
-          </div>
+              {counts ? <span className="ml-1 font-normal tabular-nums">({counts[c]} line{counts[c] === 1 ? "" : "s"})</span> : null}
+            </span>
+          </dt>
+          <dd className="ml-7 text-hec-caption text-hec-ink">{CLASS_MEANING[c]}</dd>
         </div>
       ))}
     </dl>

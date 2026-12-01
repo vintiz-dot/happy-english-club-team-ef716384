@@ -1,9 +1,11 @@
-import { ReactNode, useEffect } from "react";
+import { ReactNode, Suspense, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { AppLoader } from "./AppLoader";
-import { AdminUnlockGate } from "@/components/admin/AdminUnlockGate";
+import { lazyRetry } from "@/lib/lazyRetry";
+// The admin unlock gate is loaded only for an admin route (checkpoint 7 review: it was in every first page).
+const AdminUnlockGate = lazyRetry(() => import("@/components/admin/AdminUnlockGate").then((m) => ({ default: m.AdminUnlockGate })));
 
 type Role = "admin" | "teacher" | "family" | "student";
 
@@ -67,7 +69,7 @@ export function ProtectedRoute({ children, allowedRole }: ProtectedRouteProps) {
   // after the role check so a teacher is never asked to unlock something
   // they could not reach anyway.
   if (role === "admin" && allowed.includes("admin") && allowed.length === 1) {
-    return <AdminUnlockGate>{children}</AdminUnlockGate>;
+    return <Suspense fallback={<AppLoader />}><AdminUnlockGate>{children}</AdminUnlockGate></Suspense>;
   }
 
   return <>{children}</>;

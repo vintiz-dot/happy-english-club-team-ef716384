@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErrorState, SkeletonRows, Stat, StatRow } from "@/components/aurelia";
+import { nowBangkok } from "@/lib/date";
 
 /** The figure as the payroll calculation sent it, or null when it did not send one (never NaN, never a silent 0). */
 const figure = (value: unknown): number | null =>
@@ -37,11 +38,8 @@ export function TeacherProfileOverview({ teacherId, selectedMonth, onMonthChange
 
   // Generate month options
   const monthOptions = [];
-  for (let i = -3; i <= 3; i++) {
-    const d = new Date();
-    d.setMonth(d.getMonth() + i);
-    monthOptions.push(d.toISOString().slice(0, 7));
-  }
+  // The school's months (Hanoi), not UTC's, and no day-31 overflow (checkpoint 7 review).
+  for (let i = -3; i <= 3; i++) monthOptions.push(nowBangkok().startOf("month").add(i, "month").format("YYYY-MM"));
 
   const monthName = new Date(selectedMonth + "-01").toLocaleDateString("en-US", { year: "numeric", month: "long" });
 

@@ -133,7 +133,13 @@ const storage = {
   setItem: (k, v) => { store.set(k, String(v)); },
   removeItem: (k) => { store.delete(k); },
 };
-globalThis.window = { setTimeout, clearTimeout, localStorage: storage };
+const pageListeners = new Map();
+globalThis.window = {
+  setTimeout, clearTimeout, localStorage: storage,
+  addEventListener: (type, f) => { if (!pageListeners.has(type)) pageListeners.set(type, new Set()); pageListeners.get(type).add(f); },
+  removeEventListener: (type, f) => { pageListeners.get(type)?.delete(f); },
+};
+const firePage = (type) => { for (const f of [...(pageListeners.get(type) ?? [])]) f(); };
 const hooks = { refs: [], deps: [], cleanups: [], i: 0, e: 0, pending: [] };
 globalThis.__hecDraftReact = {
   useRef: (v) => { const k = hooks.i++; if (!hooks.refs[k]) hooks.refs[k] = { current: v }; return hooks.refs[k]; },
@@ -175,6 +181,23 @@ const unmount = () => { for (const c of hooks.cleanups) c?.(); hooks.refs = []; 
 const KEY = d.homeworkDraftKey("stu-1", "hw-1");
 const DAY = 24 * 60 * 60 * 1000;
 
+console.log("draft: a reload inside the debounce keeps the last sentence (checkpoint 7 review, High)");
+{
+  const props = { studentId: "stu-r", homeworkId: "hw-r", photoName: null, baseline: "", enabled: true };
+  const K = d.homeworkDraftKey("stu-r", "hw-r");
+  render({ ...props, text: "<p>First sentence.</p>" });
+  await new Promise((r) => setTimeout(r, d.DRAFT_DEBOUNCE_MS + 60));
+  ok("the first sentence is written after the pause", d.parseDraft(store.get(K) ?? null)?.text === "<p>First sentence.</p>");
+  render({ ...props, text: "<p>First sentence. Second sentence.</p>" });
+  firePage("pagehide");
+  ok("pagehide inside the 400 ms writes the second sentence at once", d.parseDraft(store.get(K) ?? null)?.text === "<p>First sentence. Second sentence.</p>");
+  render({ ...props, text: "<p>First sentence. Second sentence. Third.</p>" });
+  firePage("beforeunload");
+  ok("beforeunload does too", d.parseDraft(store.get(K) ?? null)?.text === "<p>First sentence. Second sentence. Third.</p>");
+  unmount();
+  ok("unmounting removes the page listeners", [...pageListeners.values()].every((set) => set.size === 0));
+  store.delete(K);
+}
 console.log("draft: nothing is written back after the hand-in was saved");
 {
   store.clear();

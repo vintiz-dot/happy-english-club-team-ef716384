@@ -63,7 +63,7 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
     privacy.afterReport ? MONITOR_PRIVACY.audio : null,
     privacy.noReport ? MONITOR_PRIVACY.noReport : null,
     privacy.noReportHere ? MONITOR_PRIVACY.noReportHere : null,
-  ].filter((s): s is string => !!s);
+  ].filter((s): s is NonNullable<typeof s> => !!s);
   return (
     <Section
       title={title}
