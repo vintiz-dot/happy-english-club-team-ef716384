@@ -565,7 +565,12 @@ export default function FamilyDashboard() {
   const shellRoster = useFamilyRoster();
   const expectTabs = shellRoster.expected > 1;
   const dobOf = (id: string): string | null => shellRoster.kids.find((k) => k.id === id)?.date_of_birth ?? null;
-  const reserveAge = shellRoster.roster.status === "pending" || shellRoster.kids.some((k) => ageLine(k.date_of_birth) !== null);
+  // C5 FAM (R8): once the age line's place has been held it stays held for this visit, so the tabs never shrink by a
+  // line when the roster answers with no date of birth for anyone (the row would jump under the parent's thumb).
+  const reserveNow = shellRoster.roster.status === "pending" || shellRoster.kids.some((k) => ageLine(k.date_of_birth) !== null);
+  const reserveHeld = useRef(false);
+  if (reserveNow && !isLoading && !isError) reserveHeld.current = true;
+  const reserveAge = reserveNow || reserveHeld.current;
 
   // The selected child is the app's one selection (StudentProfileContext, the header switcher's), so the tabs,
   // the switcher and the student pages a parent opens from here all name the same child.
