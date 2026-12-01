@@ -208,7 +208,7 @@ export const FINANCE_ACTIONS = {
   single: "Record a family payment",
   batch: "Batch Payment",
   /**
-   * `month` is "Oct 2026". A month with a closing copy says Re-close: the dialog explains what that does.
+   * `month` is "October 2026" (C4: was "Oct 2026"). A month with a closing copy says Re-close: the dialog explains what that does.
    * C4 (R7 Minor 2): FinanceTab passes false while the month's closing is "not known", so it says Close.
    */
   close: (month: string, hasCopy: boolean) => `${hasCopy ? "Re-close" : "Close"} ${month}`,

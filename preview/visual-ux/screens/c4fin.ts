@@ -271,7 +271,7 @@ function pressFromAddress() {
       steps.push(...confirmMonth(m));
     }
   } else if (open === "close") {
-    steps.push({ what: "Close", ready: () => buttonWhere((t) => /^(Re-close|Close) [A-Z][a-z]{2} \d{4}$/.test(t)), run: click });
+    steps.push({ what: "Close", ready: () => buttonWhere((t) => /^(Re-close|Close) [A-Z][a-z]+ \d{4}$/.test(t)), run: click });
   }
   let at = 0;
   const started = Date.now();

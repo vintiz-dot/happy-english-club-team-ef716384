@@ -90,7 +90,8 @@ test("Summary, Recorded, bulk invoices and close confirmation follow the selecte
   try {
     const picker = await until(() => doc.querySelector('[aria-label$="choose a month"]'), "No Summary month control");
     await selectMonth(dom, picker, "February 2022");
-    const close = await until(() => byText(doc, "button", "Close Feb 2022"), "Close action did not follow Summary");
+    // The header's Close names the month in words (C4, R7 Minor 9: was "Close Feb 2022").
+    const close = await until(() => byText(doc, "button", "Close February 2022"), "Close action did not follow Summary");
     close.click();
     await until(() => doc.querySelector('[role="dialog"]')?.textContent.includes("Close tuition for February 2022?"), "Close dialog used another period");
     byText(doc, "button", "Keep the month open").click();
@@ -102,7 +103,7 @@ test("Summary, Recorded, bulk invoices and close confirmation follow the selecte
     await until(() => doc.querySelector('[role="tabpanel"][data-state="active"]')?.textContent.includes("2022-02"), "Bulk invoices discarded the historical month");
     await selectMonth(dom, doc.querySelector('[aria-label$="choose a month"]'), "March 2022");
     await openTab(dom, "Summary");
-    await until(() => byText(doc, "button", "Close Mar 2022") && doc.querySelector('[aria-label="March 2022, choose a month"]'), "Bulk month did not propagate to Summary and Close");
+    await until(() => byText(doc, "button", "Close March 2022") && doc.querySelector('[aria-label="March 2022, choose a month"]'), "Bulk month did not propagate to Summary and Close");
   } finally {
     dom.window.finish?.(); dom.window.close();
   }

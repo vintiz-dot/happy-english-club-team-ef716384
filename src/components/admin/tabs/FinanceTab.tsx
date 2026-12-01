@@ -104,7 +104,9 @@ const FinanceTab = () => {
   // A month whose closing is "not known" (the Summary found a billed child unpriced and missing
   // from the copy) says Close, not Re-close (C4, R7 Minor 2); the dialog says why Close is off.
   const closing = useClosingKnown(currentMonth);
-  const closeLabel = FINANCE_ACTIONS.close(dayjs(currentMonth + "-01").format("MMM YYYY"), (monthCopy?.length ?? 0) > 0 && closing.notKnown === 0);
+  // The month in words, as the Summary, the month picker and the Close dialog say it (C4, R7 Minor 9:
+  // "Close Dec 2026" beside "December 2026"). The actions now have their own row, so it fits.
+  const closeLabel = FINANCE_ACTIONS.close(dayjs(currentMonth + "-01").format("MMMM YYYY"), (monthCopy?.length ?? 0) > 0 && closing.notKnown === 0);
   const period ={ value: currentMonth, onChange: setCurrentMonth };
   const monthPicker = (
     <MonthPicker {...period} minMonth={earliestMonth} maxMonth={lastPickableMonth()} />
