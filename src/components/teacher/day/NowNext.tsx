@@ -21,11 +21,12 @@
  * TCH-DAY): saving, still saving, not saved, changes kept, saved at; the
  * register button follows that note's own action ("Open and try again",
  * "Finish marking"), as the attendance page does. Under the actions, when the
- * page passes them, quiet links that carry this lesson's class (and the lesson
- * itself where the page takes it) to its other places: the roster, the lesson deck, resources,
- * homework to grade, and the leaderboard while the lesson runs (C2 TCH, R5
- * Major 3; the page builds them). The page leaves them out for a teaching
- * assistant, who sees what they saw before.
+ * page passes them, four quiet links that carry this lesson's class (and the
+ * lesson itself where the page takes it) to its other places: the roster, the
+ * lesson deck, resources (the leaderboard in its place while the lesson runs)
+ * and homework to grade (C2 TCH, R5 Major 3; quietLinks.ts builds them and
+ * says why four, R10 N2). The page leaves them out for a teaching assistant,
+ * who sees what they saw before.
  * Presentational: the page passes the lessons.
  */
 import { useRef } from "react";
@@ -40,12 +41,9 @@ import { KIND_ICON, type DayTimelineLesson } from "./DayTimeline";
 import { StateChange } from "./StateChange";
 import { RegisterNoteBadge } from "./RegisterNote";
 import { pickFocus, type LessonState, type RegisterNote } from "./lessonState";
+import { QUIET_LINKS_GRID, type LessonLink } from "./quietLinks";
 
-/** A quiet link from the hero lesson to another place, carrying its class or lesson. */
-export interface LessonLink {
-  label: string;
-  to: string;
-}
+export type { LessonLink } from "./quietLinks";
 
 type Dayjs = ReturnType<typeof dayjs>;
 
@@ -156,16 +154,20 @@ export function NowNext<T extends DayTimelineLesson>({
         {/* The page's one filled button lives here; the timeline below repeats this lesson without its buttons. */}
         <div className="flex flex-col gap-1 sm:shrink-0 2xl:items-end">
           <LessonActions sessionId={lesson.id} state={state} note={note} emphasis="primary" stretch className="2xl:justify-end" />
-          {/* Two columns below xl, an odd last link across both, so no link stands alone on a line (R9 N1: 1024 and a phone). From xl one wrapping row. */}
+          {/* Four links, always (quietLinks.ts): two rows of two below xl, one row of four from xl, so none stands
+              alone and the card keeps R9's height at 1024 (R10 N2). The daily voice reading, when there is one, is
+              its own line under them, never a fifth cell. */}
           {links && links.length > 0 && (
-            <p className="grid grid-cols-2 gap-x-4 xl:flex xl:flex-wrap xl:items-center 2xl:justify-end [&>a:last-child:nth-child(odd)]:col-span-2 xl:[&>a:last-child:nth-child(odd)]:col-span-1">
-              {links.map((l) => (
-                <TextLink key={l.to} to={l.to}>
-                  {l.label}
-                </TextLink>
-              ))}
+            <>
+              <p className={QUIET_LINKS_GRID}>
+                {links.map((l) => (
+                  <TextLink key={l.to} to={l.to}>
+                    {l.label}
+                  </TextLink>
+                ))}
+              </p>
               <RollCallLessonAction sessionId={lesson.id} state={state} emphasis="primary" />
-            </p>
+            </>
           )}
         </div>
       </div>

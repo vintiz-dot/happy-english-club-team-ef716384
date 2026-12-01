@@ -176,7 +176,8 @@ export function draftCount(draft: RegisterDraft | null): number {
 export type SaveOutcome =
   | { kind: "saving"; since: number }
   | { kind: "saved"; at: number; heldRefused: boolean }
-  | { kind: "failed"; at: number; message: string };
+  // `fromServer`: the message is the function's own sentence, as sent (R10 N4). Absent reads as the app's words.
+  | { kind: "failed"; at: number; message: string; fromServer?: boolean };
 
 const outcomes = new Map<string, SaveOutcome>();
 const listeners = new Set<() => void>();

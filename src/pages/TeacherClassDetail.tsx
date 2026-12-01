@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,6 +40,9 @@ export const CLASS_TAB_IDS = ["calendar", "roster", "leaderboard", "materials", 
 type ClassTabId = (typeof CLASS_TAB_IDS)[number];
 const isClassTab = (v: string | null): v is ClassTabId => !!v && (CLASS_TAB_IDS as readonly string[]).includes(v);
 
+/** The width of the tab strip's right-edge fade on a phone (2rem, the mask in listClassName below). */
+const TAB_FADE_PX = 32;
+
 /** A read inside the access check failed: the page cannot tell whether this teacher has access. */
 class AccessCheckFailed extends Error {}
 
@@ -78,6 +81,19 @@ export default function TeacherClassDetail() {
       window.removeEventListener("resize", update);
     };
   }, [tabsWrap]);
+
+  // The selected tab is brought clear of that fade, not only inside the strip's box (UnderlineTabs' own reveal runs
+  // first, as a child's layout effect): at 390 "Materials" sat under the fade and read as the dimmest tab (R10 N9).
+  // Phone only, where the fade is drawn; it moves the strip's own scroll, never focus or the page, and no animation.
+  useLayoutEffect(() => {
+    const list = tabsWrap?.querySelector<HTMLElement>('[role="tablist"]');
+    const tab = list?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    if (!list || !tab) return;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(min-width: 640px)").matches) return;
+    const over = tab.getBoundingClientRect().right - (list.getBoundingClientRect().right - TAB_FADE_PX);
+    const left = list.scrollWidth - list.clientWidth - list.scrollLeft;
+    if (over > 0 && left > 0) list.scrollLeft += Math.min(over, left);
+  }, [tabsWrap, activeTab]);
 
   // "Contact Admin": one notification in every admin's bell, worded by the
   // server (request_class_access, 20261122140000).
@@ -246,6 +262,36 @@ export default function TeacherClassDetail() {
   const attendanceTo = todaysFocus && todaysFocus.state.registerOpen ? registerHref(todaysFocus.lesson.id) : "/teacher/attendance";
   // The class this page is about, in the parameter the other pages read (`?class=`, readPageContext).
   const classParam = id ? encodeURIComponent(id) : "";
+  // The Materials tab's links, in three lists named as the menu names their pages (Teaching materials, Assignments
+  // with Class notes, Student work; R10 N8). R6 Minor 9 added Smart upload and the Vocabulary audit, which read ?class=.
+  const materialGroups: Array<{ id: string; title: string; links: Array<{ label: string; to: string }> }> = [
+    {
+      id: "teach",
+      title: "Teaching materials",
+      links: [
+        { label: "Lesson decks", to: `/teacher/books?view=decks&class=${classParam}` },
+        { label: "Class book", to: `/teacher/books?view=book&class=${classParam}` },
+        { label: "Resources", to: `/teacher/resources?class=${classParam}` },
+        { label: "Language support", to: "/teacher/language-support" },
+      ],
+    },
+    {
+      id: "homework",
+      title: "Homework and notes",
+      links: [
+        { label: "Assignments", to: `/teacher/assignments?tab=grade&class=${classParam}` },
+        { label: "Journal", to: `/teacher/journal?class=${classParam}` },
+      ],
+    },
+    {
+      id: "work",
+      title: "Student work",
+      links: [
+        { label: "Smart upload", to: `/teacher/smart-upload?class=${classParam}` },
+        { label: "Vocabulary audit", to: `/teacher/vocabulary-audit?class=${classParam}` },
+      ],
+    },
+  ];
 
   // While the class loads, the dashboard has already told us its name (its "My Classes" read is in the cache; nothing
   // is requested): the title is on screen from the first frame, which is what lets a Carry from the dashboard card land.
@@ -376,8 +422,9 @@ export default function TeacherClassDetail() {
           value={activeTab}
           onValueChange={setActiveTab}
           // On a phone the strip scrolls: the right edge fades so the cut-off tab reads as "more this way" (R1 m7),
-          // and only while there is more (R2 N10).
-          listClassName={tabsMore ? "[mask-image:linear-gradient(to_right,black_80%,transparent)] sm:[mask-image:none]" : undefined}
+          // and only while there is more (R2 N10). A fixed 2rem fade (TAB_FADE_PX), not the last fifth of the strip,
+          // so the selected tab can be scrolled clear of it (R10 N9).
+          listClassName={tabsMore ? "[mask-image:linear-gradient(to_right,black_calc(100%_-_2rem),transparent)] sm:[mask-image:none]" : undefined}
           items={[
             { value: "calendar", label: "Calendar" },
             { value: "roster", label: "Roster", count: rosterLoading || rosterFailed ? undefined : roster.length },
@@ -447,33 +494,32 @@ export default function TeacherClassDetail() {
             <ClassLeaderboardShared classId={id!} canManagePoints />
           </UnderlineTabsContent>
 
-          <UnderlineTabsContent value="materials">
-            {/* This tab has never listed anything. It now says so and says where materials live. */}
-            {/* Every link but Language support opens its page on THIS class (`?class=`, the parameter those pages read; R5 Major 3). That page reads no class, so the sentence says so (R9 N2). Words follow the menu: Resources, Language support. */}
-            <EmptyState
-              kind="none"
-              title="Open this class's materials"
-              body="Lesson decks, the class book, Assignments, Resources, the Journal, Smart upload and the Vocabulary audit open on this class. Language support is the school's picture sets: you choose the class there."
-              action={
-                <div className="space-y-2 text-center">
-                  <div className="flex flex-wrap justify-center gap-x-6">
-                    <TextLink to={`/teacher/books?view=decks&class=${classParam}`} arrow>Lesson decks</TextLink>
-                    <TextLink to={`/teacher/books?view=book&class=${classParam}`} arrow>Class book</TextLink>
-                    <TextLink to="/teacher/language-support" arrow>Language support</TextLink>
-                  </div>
-                  <div className="flex flex-wrap justify-center gap-x-6">
-                    <TextLink to={`/teacher/assignments?tab=grade&class=${classParam}`} arrow>Assignments</TextLink>
-                    <TextLink to={`/teacher/journal?class=${classParam}`} arrow>Journal</TextLink>
-                  </div>
-                  {/* R6 Minor 9: the two pages that read ?class= and were linked from the menu only. */}
-                  <div className="flex flex-wrap justify-center gap-x-6">
-                    <TextLink to={`/teacher/resources?class=${classParam}`} arrow>Resources</TextLink>
-                    <TextLink to={`/teacher/smart-upload?class=${classParam}`} arrow>Smart upload</TextLink>
-                    <TextLink to={`/teacher/vocabulary-audit?class=${classParam}`} arrow>Vocabulary audit</TextLink>
-                  </div>
-                </div>
-              }
-            />
+          <UnderlineTabsContent value="materials" className="space-y-6">
+            {/* A hub of links, not an empty page (R10 N8: it wore the empty state's inbox, named the seven pages in a
+                sentence and then listed them again in three unnamed centred rows). Now one clause, then three named
+                lists, left-aligned like the rest of the class page, under the menu's own section names. Every link
+                but Language support opens its page on THIS class (`?class=`, the parameter those pages read; R5 Major
+                3); that page reads no class, so the clause says so (R9 N2). */}
+            <p className="text-pretty text-hec-body text-hec-ink-soft">
+              Each opens on this class, except Language support, where you choose the class.
+            </p>
+            <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-3">
+              {materialGroups.map((group) => (
+                <section key={group.id} aria-labelledby={`materials-${group.id}`} className="min-w-0 space-y-1">
+                  {/* h2: the tab panel sits under the page's h1 (the other tabs' sections are h2 too). */}
+                  <h2 id={`materials-${group.id}`} className="font-sans text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+                    {group.title}
+                  </h2>
+                  <ul>
+                    {group.links.map((link) => (
+                      <li key={link.label}>
+                        <TextLink to={link.to} arrow>{link.label}</TextLink>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           </UnderlineTabsContent>
 
           <UnderlineTabsContent value="settings" className="space-y-4">

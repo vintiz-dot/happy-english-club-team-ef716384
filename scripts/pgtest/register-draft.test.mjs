@@ -224,7 +224,7 @@ ok("Save is still shown only after the register's read succeeded", /\{canEdit &&
 ok("kept marks are put back only with the read's rows, through the proof lock",
   /if \(!students\) return;[\s\S]{0,400}readDraft\([\s\S]{0,700}restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
 ok("the kept copy is cleared only after the server answered (after the error check)",
-  /if \(error\) throw new Error\(await functionRefusalText\(error, "Failed to save attendance"\)\);\s*\/\/[^\n]*\n[^\n]*\n\s*writeDraft\(sessionStore\(\), userId, session\.id, makeDraft\(userId, session\.id, /.test(drawer));
+  /if \(error\) throw await saveError\(error, await functionRefusalText\(error, "Failed to save attendance"\)\);\s*\/\/[^\n]*\n[^\n]*\n\s*writeDraft\(sessionStore\(\), userId, session\.id, makeDraft\(userId, session\.id, /.test(drawer));
 
 // ---------------------------------------------------------------- 8. C2 TCH: whose draft, first focus, search, one confirmation
 console.log("8. C2 TCH: the draft is the signed-in person's; the first focus is a mark; the search; one confirmation");
@@ -255,6 +255,49 @@ ok("no 'Register saved' toast beside the refused-Held warning, which already say
 ok("no Seal after a register save (the row's Saved at or the toast confirms it)",
   !/showSeal\(/.test(drawer.replace(/import \{ showSeal \}[^\n]*\n/, "")));
 ok("'Saved' only in the mutation's onSuccess", /onSuccess: \(kept\) => \{\s*\/\/[^\n]*\n\s*setOutcome\(session\.id, \{ kind: "saved"/.test(drawer) && (drawer.match(/kind: "saved"/g) || []).length === 1);
+
+// ---------------------------------------------------------------- 9. C7 TCH (R10 N1, N4): a failure said once, by whom
+console.log("9. C7 TCH: a failed save is said once while the sheet is open, and 'the server said' only for its words");
+// N1: the save mutation's onError. While the sheet is open its footer says the failure (badge, sentence, the
+// role="alert" line, Try again); a toast there lay on Try again and said it twice. Only a sheet closed while the save
+// was on its way gets a toast, the success path's rule.
+const saveBlock = drawer.slice(drawer.indexOf("const saveAllMutation = useMutation({"), drawer.indexOf("const swapTeacherMutation = useMutation({"));
+const onErrorBlock = saveBlock.slice(saveBlock.indexOf("onError: (error: any) => {"));
+ok("the save's onError is found", saveBlock.length > 0 && onErrorBlock.length > 0 && saveBlock.includes("mark-attendance"));
+ok("while the sheet is open a failed save makes no toast: the one toast.error sits under `if (!mountedRef.current)`",
+  (onErrorBlock.match(/toast\.(error|warning|success|message)\(/g) || []).length === 1
+  && /if \(!mountedRef\.current\) \{\s*const lesson = toastLesson\(\);\s*toast\.error\(/.test(onErrorBlock));
+ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true \}\);/.test(onErrorBlock));
+ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureLine\(failure, schoolHm\)\}/.test(drawer)
+  && (drawer.match(/role="alert"/g) || []).length === 1);
+ok("when the read after a failed save fails too (the Save bar goes with the list), the read's error says the save's failure, and Try again takes the focus",
+  /const saveFailedNow = !saving && saveAllMutation\.isError && outcome\?\.kind === "failed" \? outcome : null;/.test(drawer)
+  && /\{saveFailedNow \? \([\s\S]{0,400}title="Not saved, and the register could not be read again"\s*body=\{`\$\{failureLine\(saveFailedNow, schoolHm\)\}/.test(drawer)
+  && /const lost = !active \|\| active === document\.body \|\| active === failRef\.current\?\.closest\('\[role="dialog"\]'\);/.test(drawer));
+ok("no 'the server said' is written in the sheet itself (comments aside)", !/the server said/.test(drawer.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
+ok("the closed-sheet toast names the lesson as the success toast does (one helper, the no-break space kept)",
+  /const toastLesson = \(\): string => \{[\s\S]{0,200}`\$\{at\} lesson`/.test(drawer) && (drawer.match(/toastLesson\(\)/g) || []).length === 2);
+// N4: whose words. functionRefusalText returns the function's own `error` / `message` as sent, or the app's sentence.
+const proofBody = { code: "attendance_proof", children: [{ student_id: "a" }], error: "ATTENDANCE_PROOF: kid a" };
+eq("the function's own sentence: 'the server said'", W.saveFailureOf("Lesson is in a closed payroll month.", { error: "Lesson is in a closed payroll month." }, "FunctionsHttpError"), { message: "Lesson is in a closed payroll month.", fromServer: true });
+eq("its `message` when it sent no `error`", W.saveFailureOf("Try again later", { message: "Try again later" }, "FunctionsHttpError").fromServer, true);
+eq("a refusal the app words from a code is the app's", W.saveFailureOf("Minh Anh has points from this lesson, so ...", proofBody, "FunctionsHttpError").fromServer, false);
+eq("an answer with no sentence: the app's fallback, not the server's", W.saveFailureOf("Failed to save attendance", { ok: false }, "FunctionsHttpError"), { message: "Failed to save attendance", fromServer: false });
+eq("no answer at all (a dropped connection): said as such", W.saveFailureOf("Failed to save attendance", null, "FunctionsFetchError"), { message: W.NO_ANSWER_SENTENCE, fromServer: false });
+eq("a check made in the browser before sending is the app's", W.saveFailureOf("Cancelled lessons must remain Excused", null, "Error"), { message: "Cancelled lessons must remain Excused", fromServer: false });
+eq("a blank server sentence is never 'the server said'", W.saveFailureOf("", { error: "" }, "FunctionsHttpError").fromServer, false);
+eq("the line for the server's words", W.failureLine({ at: NOW, message: "Lesson is in a closed payroll month.", fromServer: true }, hm), "At 10:00 the server said: Lesson is in a closed payroll month.");
+eq("the line for the app's words (the rows' wording)", W.failureLine({ at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, hm), "At 10:00 the save did not go through: No answer came back from the server. Check the connection.");
+eq("an outcome from before C7 (no fromServer) never claims the server", W.failureLine({ at: NOW, message: "Failed to save attendance." }, hm), "At 10:00 the save did not go through: Failed to save attendance.");
+// R7's carry-over (R10 "Register focus after a ?session= sheet"): focus goes back to the lesson's row, never left on body.
+const attendancePage = src("src/pages/TeacherAttendance.tsx");
+const registerList = src("src/components/teacher/day/TodayRegisterList.tsx");
+ok("every register row says which lesson it is for focus to return to", (registerList.match(/data-register-row=\{lesson\.id\}/g) || []).length === 2);
+ok("closing the attendance page's register focuses that row only when focus fell to the body (a row-opened sheet already returns it)",
+  /const closedId = open\?\.id \?\? null;/.test(attendancePage) && /if \(active && active !== document\.body\) return;/.test(attendancePage)
+  && /el\.dataset\.registerRow === closedId/.test(attendancePage));
+const rowNote = note({ kind: "failed", at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, 2);
+ok("the row's note says the same failure in its own words, never 'the server said'", rowNote?.kind === "failed" && !/server said/.test(rowNote.sentence) && /did not go through: No answer came back/.test(rowNote.sentence));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

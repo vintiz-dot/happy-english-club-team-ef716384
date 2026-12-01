@@ -75,6 +75,44 @@ export function savedAt(hm: string): string {
 export const SLOW_SENTENCE =
   "This is taking longer than usual. Your marks stay on this device until the server answers; you can wait or close the register.";
 
+/** A save that got no answer at all (the request never completed): the app's words, never "the server said". */
+export const NO_ANSWER_SENTENCE = "No answer came back from the server. Check the connection";
+
+/**
+ * Why a register save did not go through, and whose words those are (R10 N4). `text` is the sentence the sheet has
+ * (functionRefusalText's); `body` the function's answer as read (null when none came back, or it was not JSON);
+ * `errorName` the client's error class. "The server said" belongs only to a sentence the function sent itself, shown
+ * as sent (its `error` or `message`). A refusal the app words from a code (the proof lock, a closed month) is the
+ * app's sentence; a request that got no answer at all says so, since the connection, not the office, is then the
+ * thing to check.
+ */
+export function saveFailureOf(
+  text: string,
+  body: unknown,
+  errorName?: string | null,
+): { message: string; fromServer: boolean } {
+  const b = body !== null && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const sentAsIs = (v: unknown) => typeof v === "string" && v.trim() !== "" && v === text;
+  if (b && (sentAsIs(b.error) || sentAsIs(b.message))) return { message: text, fromServer: true };
+  if (!b && errorName === "FunctionsFetchError") return { message: NO_ANSWER_SENTENCE, fromServer: false };
+  return { message: text, fromServer: false };
+}
+
+/**
+ * The register's failure line under Try again: "At 14:32 the server said: …" only for the server's own words,
+ * else "At 14:32 the save did not go through: …" (the rows' words for the same failure). A message's own full stop
+ * is not doubled.
+ */
+export function failureLine(
+  failure: { at: number; message: string; fromServer?: boolean },
+  hm: (ms: number) => string,
+): string {
+  const message = failure.message.replace(/[.\s]+$/, "");
+  return failure.fromServer
+    ? `At ${hm(failure.at)} the server said: ${message}.`
+    : `At ${hm(failure.at)} the save did not go through: ${message}.`;
+}
+
 export type NoteTone = "neutral" | "warn" | "danger" | "success";
 export type NoteKind = "saving" | "slow" | "failed" | "draft" | "saved";
 

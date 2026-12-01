@@ -145,11 +145,26 @@ ok("the home counts over the grading list's own classes (one read, one cache key
   && /\.or\("submission_type\.is\.null,submission_type\.neq\.video", \{ referencedTable: "homeworks" \}\)/.test(home)
   // QA-ENGINEERING-3 Minor 3: one counted read joined to its homework, never a list of every homework id
   && /homeworks!inner\(class_id, submission_type\)/.test(home) && !/\.in\("homework_id", homeworkIds\)/.test(home));
-ok("the home's hero links carry the class (and the lesson where the page takes it)",
-  /\/teacher\/resources\?class=\$\{encodeURIComponent\(l\.class_id\)\}/.test(home)
-  && /\/teacher\/assignments\?tab=grade&class=\$\{encodeURIComponent\(l\.class_id\)\}&session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)
-  && /\/teacher\/leaderboards\?session=\$\{encodeURIComponent\(l\.id\)\}/.test(home)
-  && /teacherProfile\?\.staffType === "teacher"/.test(home));
+// C7 TCH (R10 N2): the hero's links are built by quietLinks.ts; checked by what they are, not by the source text.
+const QL = await (async () => {
+  const o = await build({ entryPoints: [resolve(repo, "src/components/teacher/day/quietLinks.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const fq = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-ql-")), "module.mjs");
+  writeFileSync(fq, o.outputFiles[0].text);
+  return import(pathToFileURL(fq).href);
+})();
+const heroLesson = { id: "ses 9/x", class_id: "cls-t1" };
+const before = QL.heroLessonLinks(heroLesson, false);
+const during = QL.heroLessonLinks(heroLesson, true);
+eq("the home's hero links carry the class (and the lesson where the page takes it)", before.map((l) => l.to), [
+  "/teacher/classes/cls-t1?tab=roster",
+  "/teacher/books?view=decks&class=cls-t1&session=ses%209%2Fx",
+  "/teacher/resources?class=cls-t1",
+  "/teacher/assignments?tab=grade&class=cls-t1&session=ses%209%2Fx",
+]);
+eq("while the lesson runs the leaderboard takes Resources' place, on this lesson", during.map((l) => l.label), ["Class roster", "Lesson deck", "Leaderboard", "Homework to grade"]);
+eq("...opened on the lesson", during[2].to, "/teacher/leaderboards?session=ses%209%2Fx");
+ok("the page builds them with heroLessonLinks, for a teacher only (a teaching assistant sees none)",
+  /teacherProfile\?\.staffType === "teacher"\s*\?\s*\(l: DayLesson, state: LessonState\): LessonLink\[\] => heroLessonLinks\(l, state\.kind === "in_progress"\)\s*:\s*undefined/.test(home));
 const classPage = src("src/pages/TeacherClassDetail.tsx");
 ok("the class page's links carry the class; attendance opens today's open register",
   /\/teacher\/assignments\?tab=grade&class=\$\{classParam\}/.test(classPage) && /\/teacher\/resources\?class=\$\{classParam\}/.test(classPage)
@@ -176,13 +191,84 @@ ok("the tools button is an edge tab: it rises above a bottom bar, slides off con
   && /const peek = \(moneyPage \|\| place\.blocked\)/.test(launcher) && !/bottom-4 right-4/.test(launcher) && /transition-\[color,background-color,transform\]/.test(launcher));
 ok("the tools tab is 44 px wide and measures on change, never on a timer (R8 N2)",
   /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new ResizeObserver/.test(launcher) && !/new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
-ok("the Journal's clear button says what it does: it does not promise every class (R8 N8)",
-  !/clearLabel="Show every class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")) && /clearLabel="Choose another class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")));
-ok("the home's links are a two-column grid below xl with no orphan, one row from xl, and the daily reading sits among them (R9 N1)",
-  /grid grid-cols-2 gap-x-4 xl:flex xl:flex-wrap/.test(src("src/components/teacher/day/NowNext.tsx"))
-  && /\[&>a:last-child:nth-child\(odd\)\]:col-span-2/.test(src("src/components/teacher/day/NowNext.tsx"))
-  && /<RollCallLessonAction sessionId=\{lesson\.id\} state=\{state\} emphasis="primary" \/>/.test(src("src/components/teacher/day/NowNext.tsx")));
+// R8 N8 gave the Journal's note a "Choose another class" button; R10 N10: the class picker under it already does
+// that, so the note has no button at all, and where the picker's class came from is said under the picker.
+const journal = src("src/components/teacher/TeacherJournalViewEnhanced.tsx");
+ok("the Journal has one control for its class, the picker: no clear button that repeats it, none promising every class (R8 N8, R10 N10)",
+  !/clearLabel=/.test(journal) && !/onClear=/.test(journal)
+  && /\{linkNote\.kind !== "class" \? <PageContextNote note=\{linkNote\} what="the journal" instead="no class is chosen yet" \/> : null\}/.test(journal)
+  && /Chosen by the link to your lesson on \$\{linkNote\.lesson\}\./.test(journal) && /aria-describedby=\{fromLink \? "journal-class-from-link" : undefined\}/.test(journal));
+// C7 TCH (R10 N2, replacing R9 N1's class-string check): the links per row at each width the home is checked at,
+// counted from the grid class NowNext really uses. R9's card at 1024 had two rows of links (five wrapped as 3 + 2);
+// C6's grid made three (2 + 2 + 1, "Leaderboard" alone, the card 44 px taller).
+const nowNext = src("src/components/teacher/day/NowNext.tsx");
+const rowsAt = (links, width) => QL.linksPerRow(links.length, QL.columnsAt(QL.QUIET_LINKS_GRID, width));
+for (const [name, links] of [["before the lesson", before], ["while it runs", during]]) {
+  eq(`${name}: always ${QL.HERO_LINK_COUNT} links, an even number`, [links.length, links.length % 2], [QL.HERO_LINK_COUNT, 0]);
+  eq(`${name}: links per row at 390 / 768 / 1024 / 1280 / 1440`, [390, 768, 1024, 1280, 1440].map((w) => rowsAt(links, w)), [[2, 2], [2, 2], [2, 2], [4], [4]]);
+  ok(`${name}: no link alone on a row at any width from 320 to 1920`, Array.from({ length: 161 }, (_, i) => 320 + i * 10).every((w) => rowsAt(links, w).every((n) => n >= 2)));
+  ok(`${name}: at 1024 the links take no more rows than R9's two`, rowsAt(links, 1024).length <= 2);
+}
+eq("the row counter itself: five in two columns is the orphan R10 saw; four is not", [QL.linksPerRow(5, 2), QL.linksPerRow(4, 2), QL.linksPerRow(4, 4)], [[2, 2, 1], [2, 2], [4]]);
+eq("the column reader: base, breakpoint and repeat() forms", [QL.columnsAt("grid grid-cols-2 xl:grid-cols-[repeat(4,auto)]", 1279), QL.columnsAt("grid grid-cols-2 xl:grid-cols-[repeat(4,auto)]", 1280), QL.columnsAt("flex", 900), QL.columnsAt("grid-cols-1 sm:grid-cols-3", 640)], [2, 4, 1, 3]);
+ok("NowNext lays the links out with exactly that grid, and no odd-link span is left",
+  /<p className=\{QUIET_LINKS_GRID\}>\s*\{links\.map\(/.test(nowNext) && !/col-span-2/.test(nowNext) && !/xl:flex xl:flex-wrap/.test(nowNext));
+ok("the daily voice reading is its own line under the grid, never a fifth cell (R10 N2)",
+  /<\/p>\s*<RollCallLessonAction sessionId=\{lesson\.id\} state=\{state\} emphasis="primary" \/>/.test(nowNext)
+  && (nowNext.match(/<RollCallLessonAction /g) || []).length === 1);
 ok("the tools button never moves while a dialog is open", /\[role="dialog"\]\[data-state="open"\]/.test(launcher));
+
+// ---------------------------------------------------------------- C7 TCH (R10 N5, N6): Live engagement's chips
+console.log("C7 TCH: Live engagement's chips");
+const LC = await (async () => {
+  const o = await build({ entryPoints: [resolve(repo, "src/components/teacher/liveChip.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const fq = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-lc-")), "module.mjs");
+  writeFileSync(fq, o.outputFiles[0].text);
+  return import(pathToFileURL(fq).href);
+})();
+const chipOf = (attendance, minutesSinceLast, pointsToday, running) => LC.liveChip({ attendance, minutesSinceLast, pointsToday, running });
+// Between lessons: the morning's keen child and a child with no point today look alike, with the day's points in words.
+const keen = chipOf("Present", 180, 12, false);
+const quietAllDay = chipOf("Present", null, 0, false);
+eq("between lessons a child who took part earlier is not painted as a warning", [keen.tone, keen.dot, keen.hint], ["still", false, "12 points today"]);
+eq("...and a child with no point today looks the same, with no 'this lesson' when there is none", [quietAllDay.tone, quietAllDay.dot, quietAllDay.hint], ["still", false, "No points today"]);
+ok("between lessons no chip has a recency dot or a recency tone", [chipOf("Present", 2, 5, false), chipOf("Late", 8, 1, false), chipOf(null, 40, 3, false)].every((c) => c.tone === "still" && !c.dot && !/engaged|this lesson/.test(c.hint)));
+eq("one point is said in the singular", LC.pointsTodayWords(1), "1 point today");
+eq("while a lesson runs engagement is judged as before: hot, warm, cold, none", [chipOf("Present", 3, 4, true).tone, chipOf("Present", 9, 4, true).tone, chipOf("Present", 30, 4, true).tone, chipOf("Present", null, 0, true).tone], ["hot", "warm", "cold", "none"]);
+ok("...each with its dot and its words", [chipOf("Present", 3, 4, true), chipOf("Present", null, 0, true)].every((c) => c.dot) && chipOf("Present", 3, 4, true).hint === "Last engaged 3 min ago · 4 points today");
+eq("Absent: its own word, at any time", [chipOf("Absent", null, 0, true), chipOf("absent", 5, 2, false)].map((c) => [c.tone, c.mark, c.dot]), [["absent", "Absent", false], ["absent", "Absent", false]]);
+eq("Excused: its own tone and word, never Absent's", [chipOf("Excused", null, 0, true), chipOf("Excused", null, 0, false)].map((c) => [c.tone, c.mark, c.hint]), [["excused", "Excused", "Excused today"], ["excused", "Excused", "Excused today"]]);
+const hud = src("src/components/teacher/LiveEngagementHUD.tsx");
+ok("the HUD draws every chip from liveChip, with the lesson's running state", /liveChip\(\{\s*attendance: s\.attendance,\s*minutesSinceLast: minutesSince\(s\.lastActivityAt\),\s*pointsToday: s\.pointsToday,\s*running,\s*\}\)/.test(hud));
+ok("nothing in the HUD is struck through, and Absent wears the register's danger tone and ×, Excused its ⊖",
+  !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
+  && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
+ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span/.test(hud));
+// R10 N8, N9: the class page's Materials tab and its phone tab strip.
+const materialsTab = classPage.slice(classPage.indexOf('<UnderlineTabsContent value="materials"'), classPage.indexOf('<UnderlineTabsContent value="settings"'));
+const groupTitles = [...classPage.matchAll(/^\s*title: "([^"]+)",\s*\n\s*links: \[/gm)].map((m) => m[1]);
+ok("the Materials tab is a hub, not an empty state: no EmptyState, one clause, then named lists",
+  materialsTab.length > 0 && !/<EmptyState/.test(materialsTab)
+  && /Each opens on this class, except Language support, where you choose the class\./.test(materialsTab)
+  && /\{materialGroups\.map\(\(group\) => \(/.test(materialsTab) && /\{group\.title\}/.test(materialsTab) && !/justify-center|text-center/.test(materialsTab));
+eq("its three lists carry the menu's names", groupTitles, ["Teaching materials", "Homework and notes", "Student work"]);
+ok("every link but Language support carries the class", (classPage.match(/\{ label: "[^"]+", to: `\/teacher\/[^`]*class=\$\{classParam\}[^`]*` \}/g) || []).length === 7
+  && /\{ label: "Language support", to: "\/teacher\/language-support" \}/.test(classPage));
+ok("on a phone the tab strip fades over a fixed 2rem, and the selected tab is scrolled clear of it (R10 N9)",
+  /\[mask-image:linear-gradient\(to_right,black_calc\(100%_-_2rem\),transparent\)\]/.test(classPage) && /const TAB_FADE_PX = 32;/.test(classPage)
+  && /'\[role="tab"\]\[data-state="active"\]'/.test(classPage) && /list\.scrollLeft \+= Math\.min\(over, left\)/.test(classPage) && !/black_80%/.test(classPage));
+// R10 N11: the payroll statement.
+const payroll = src("src/pages/TeacherPayroll.tsx");
+const payrollShown = payroll.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+ok("the statement's labels are sentence case and say lessons, here and in the definitions",
+  /held: "Lessons held",\s*hours: "Hours",\s*earned: "Earned",\s*projected: "Projected for the month",\s*lost: "Lost income",/.test(payroll)
+  && !/>\s*(Held Sessions|Total Hours|Amount Earned|Projected Total|Lost Income|Session Details)\s*</.test(payrollShown)
+  && !/"(Session Details|No sessions scheduled for this month)"|Your sessions in/.test(payrollShown)
+  && (payroll.match(/\{STATEMENT_LABEL\.(held|hours|earned|projected|lost)\}/g) || []).length === 10);
+ok("lost income is a plain ink-soft row under a hairline, not a warn-tinted card inside the card",
+  !/bg-hec-warn-tint/.test(payroll) && !/TrendingDown/.test(payroll) && /border-t border-hec-line pt-3 text-hec-ink-soft/.test(payroll));
+ok("the CSV keeps its column names", /\["Date", "Class", "Start Time", "End Time", "Status", "Duration \(hrs\)", "Paid", "Rate", "Amount"\]/.test(payroll) && /"Held Total"/.test(payroll) && /"Total Projected"/.test(payroll));
+ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
 ok("the leaderboard keeps its class in the address (R6 Minor 10)", !/useState<string \| null>\(null\);\s*\n\s*const setSelectedClassId/.test(src("src/pages/TeacherLeaderboards.tsx"))

@@ -30,6 +30,7 @@ import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
+import { failureLine, saveFailureOf } from "@/lib/copy/teacherDay";
 import { SLOW_SAVE_MS, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
 import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
@@ -71,6 +72,23 @@ function writeTapHintSeen(): void {
   } catch {
     /* storage blocked: the hint is shown again next time, nothing else changes */
   }
+}
+
+/**
+ * A save's failure as an Error that also says whether its words are the function's own (R10 N4): "the server said"
+ * only then. The answer is read from a copy, as functionRefusalText reads it; nothing is sent or written.
+ */
+async function saveError(error: any, text: string): Promise<Error & { fromServer: boolean }> {
+  let body: unknown = null;
+  try {
+    const ctx = error?.context;
+    const src = typeof ctx?.clone === "function" ? ctx.clone() : ctx;
+    body = (await src?.json?.()) ?? null;
+  } catch {
+    body = null;
+  }
+  const failure = saveFailureOf(text, body, typeof error?.name === "string" ? error.name : null);
+  return Object.assign(new Error(failure.message), { fromServer: failure.fromServer });
 }
 
 /** Every word of the search in the child's name, accents and đ not needed ("nguyen" finds "Nguyễn"; R5 Minor 4). */
@@ -317,6 +335,14 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     if (r.data) setAttendance(Object.fromEntries(r.data.map((st: any) => [st.id, st.status])));
   };
 
+  // The lesson as a toast names it, "Sunflowers, 11:09 lesson": the start stays with the lesson, since a bare time after
+  // "saved" read as the time of the save (R9 N5). A no-break space keeps "lesson" from wrapping alone.
+  const toastLesson = (): string => {
+    const name = session.class_name || session.classes?.name;
+    const at = session.start_time?.slice(0, 5);
+    return [name, at ? `${at} lesson` : null].filter(Boolean).join(", ");
+  };
+
   const saveAllMutation = useMutation({
     mutationFn: async (entries: Record<string, string>) => {
       if (session.status === 'Canceled') throw new Error('Cancelled lessons must remain Excused');
@@ -327,8 +353,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       const { data, error } = await supabase.functions.invoke("mark-attendance", {
         body: { sessionId: session.id, batch },
       });
-      // D4: an old billed lesson answers 409 with its reason and next step.
-      if (error) throw new Error(await functionRefusalText(error, "Failed to save attendance"));
+      // D4: an old billed lesson answers 409 with its reason and next step. Whose words they are goes with them (R10 N4).
+      if (error) throw await saveError(error, await functionRefusalText(error, "Failed to save attendance"));
       // The server took these marks: the copy kept on this device goes (C1 TCH-DAY). Only a mark changed while
       // this save was on its way stays kept, as not saved. Storage only; the call above is unchanged.
       writeDraft(sessionStore(), userId, session.id, makeDraft(userId, session.id, attendanceRef.current, entries, Date.now()));
@@ -365,16 +391,20 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       if (kept) toast.warning(kept);
       // A refused Held flip has already said "The register was saved, but…": no second toast beside it (C4 review).
       else if (!heldRefusedRef.current && (confirm === "toast" || !mountedRef.current)) {
-        // The lesson's start stays with the lesson ("Sunflowers, 11:09 lesson"): a bare time after "saved" read as the time of the save (R9 N5). A no-break space keeps it from wrapping alone.
-        const name = session.class_name || session.classes?.name;
-        const at = session.start_time?.slice(0, 5);
-        const lesson = [name, at ? `${at} lesson` : null].filter(Boolean).join(", ");
+        const lesson = toastLesson();
         toast.success(lesson ? `Register saved · ${lesson}` : "Attendance saved");
       }
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to save attendance");
-      setOutcome(session.id, { kind: "failed", at: Date.now(), message: error?.message || "Failed to save attendance" });
+      const message: string = error?.message || "Failed to save attendance";
+      setOutcome(session.id, { kind: "failed", at: Date.now(), message, fromServer: error?.fromServer === true });
+      // While the sheet is open its own footer says it: the "Not saved" badge, the sentence, the alert and Try again.
+      // A toast there lay over that footer's Try again and said the failure a second time (R10 N1). Only a sheet
+      // closed while the save was on its way gets one, as a save that went through does: nothing else is left to say it.
+      if (!mountedRef.current) {
+        const lesson = toastLesson();
+        toast.error(lesson ? `Register not saved · ${lesson}` : "Attendance not saved", { description: `${message.replace(/[.\s]+$/, "")}.` });
+      }
       // The teacher's marks stay on screen and kept on this device, so Try again sends the same marks (C1 TCH-DAY;
       // they used to be put back to the stored ones). The register is read again so what the server holds is
       // known: if it took the marks after all, or someone saved meanwhile, the server's mark wins (restoreDraft).
@@ -616,9 +646,13 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusOnListPending = useRef(false);
   const failRef = useRef<HTMLDivElement>(null);
-  // The read fails after the sheet opened (focus is still on the title): Try again takes it.
+  // The read fails after the sheet opened (focus is still on the title): Try again takes it. So it does when the
+  // read after a failed save fails: the focused Save went with the list, and focus fell to the sheet or the page.
   useEffect(() => {
-    if (studentsFailed && document.activeElement === titleRef.current) failRef.current?.querySelector<HTMLElement>("button")?.focus();
+    if (!studentsFailed) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active === failRef.current?.closest('[role="dialog"]');
+    if (active === titleRef.current || lost) failRef.current?.querySelector<HTMLElement>("button")?.focus();
   }, [studentsFailed]);
   const firstMark = () => listRef.current?.querySelector<HTMLElement>('[data-register-chip][tabindex="0"]') ?? null;
   const onOpenAutoFocus = (e: Event) => {
@@ -747,6 +781,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // The last save from this device did not go through, and its marks are still here to send again.
   const failure =
     !saving && outcome?.kind === "failed" && (unsavedCount > 0 || (saveAllMutation.isError && !tookAfterAll)) ? outcome : null;
+  // This opening's save failed and the register's read after it failed too: the list and its Save bar are replaced by
+  // the read's error, which then says the save's failure as well (R10 N1: with no toast, nothing else would).
+  const saveFailedNow = !saving && saveAllMutation.isError && outcome?.kind === "failed" ? outcome : null;
 
   // Save. No Seal (R6-TEACHER Major 1): a register is a repeated task, so its confirmation is the row's "Saved at
   // HH:MM" on the attendance page, or one quiet toast elsewhere, immediate, never a celebration after every lesson.
@@ -754,7 +791,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     try {
       await saveAllAttendance();
     } catch {
-      // Said by the mutation's onError (toast) and by the status line; the sheet stays open.
+      // Said by the Save bar (badge, sentence, the alert, Try again); the sheet stays open. No toast while it is (R10 N1).
       return;
     }
   };
@@ -898,11 +935,13 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           </SheetDescription>
         </SheetHeader>
 
-        {/* The lesson's two other places, quiet (Save is the sheet's one primary). On a phone: ONE row of compact
-            44 px buttons with one-word labels ("Report", "Speaking", nothing wraps) and the search button beside
-            them (R5 Major 2). From sm: the two cards with their captions, as before; the search field sits below. */}
+        {/* The lesson's other places (report, who's speaking, the lesson deck), quiet (Save is the sheet's one
+            primary). On a phone: ONE row of compact 44 px buttons with one-word labels ("Report", "Speaking",
+            nothing wraps) and the search button beside them (R5 Major 2). From sm: cards with their captions, as many
+            across as the sheet holds: at 11.5rem the three fit one row of the 672 px sheet (and from 640 px), so the
+            deck no longer sits alone on a second row (R10 N7); the search field sits below. */}
         {((role === "admin" || role === "teacher") || listReady) && (
-          <div className="mt-3 flex items-stretch gap-2 sm:mt-4 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
+          <div className="mt-3 flex items-stretch gap-2 sm:mt-4 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(11.5rem,1fr))]">
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
                 time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
             {(role === "admin" || role === "teacher") && (
@@ -1117,12 +1156,24 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           {studentsLoading && <SkeletonRows rows={6} label="Loading the register" />}
           {studentsFailed && (
             <div ref={failRef}>
-              <ErrorState
-                title="The register could not be loaded"
-                body="Nothing was changed. Try again before marking."
-                onRetry={() => void refetchStudents()}
-                retrying={studentsFetching}
-              />
+              {saveFailedNow ? (
+                // The save failed and the read after it failed too (a dropped connection usually takes both): the
+                // Save bar is gone with the list, so the failure is said here, once. There is no toast while the sheet
+                // is open (R10 N1), so this is what keeps it from going unsaid.
+                <ErrorState
+                  title="Not saved, and the register could not be read again"
+                  body={`${failureLine(saveFailedNow, schoolHm)} Try again reads the register; then Save the register sends your marks again.`}
+                  onRetry={() => void refetchStudents()}
+                  retrying={studentsFetching}
+                />
+              ) : (
+                <ErrorState
+                  title="The register could not be loaded"
+                  body="Nothing was changed. Try again before marking."
+                  onRetry={() => void refetchStudents()}
+                  retrying={studentsFetching}
+                />
+              )}
             </div>
           )}
           {!studentsLoading && !studentsFailed && students && students.length === 0 && (
@@ -1291,13 +1342,13 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
               </div>
               {/* What failed, in words (the button above is Try again): the marks stay on screen (they are no longer
                   put back to the stored ones after a failure). Also shown when the sheet opens again after a save
-                  from this device failed, while its marks are still kept here. */}
+                  from this device failed, while its marks are still kept here. The ONE place the failure is said while
+                  the sheet is open (no toast beside it, R10 N1); "the server said" only for the server's own sentence,
+                  else "the save did not go through" (R10 N4). */}
               {failure && (
                 <p role="alert" className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  <span className="min-w-0">
-                    {`At ${schoolHm(failure.at)} the server said: ${failure.message.replace(/[.\s]+$/, "")}.`}
-                  </span>
+                  <span className="min-w-0">{failureLine(failure, schoolHm)}</span>
                 </p>
               )}
             </div>

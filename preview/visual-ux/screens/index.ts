@@ -30,6 +30,7 @@ import { C5ADM_SCREENS } from "./c5adm";
 import { C6ADM_SCREENS } from "./c6adm";
 import { C5LI_SCREENS } from "./c5li";
 import { C6_TCH_SCREENS } from "./c6tch";
+import { C7_TCH_SCREENS } from "./c7tch";
 import { C6LI_SCREENS } from "./c6li";
 import { VOICE_SCREENS } from "./voice";
 import { C6_STU_SCREENS } from "./c6stu";
@@ -67,6 +68,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C6ADM_SCREENS, // C6 ADM: the Schedule's opening at 1024/1280/1440, Today and the Ended table scrolled by the window
   ...C5LI_SCREENS,
   ...C6_TCH_SCREENS, // C6 TCH: the R9 teacher states (links, Materials, Next lessons failed save, engagement between lessons)
+  ...C7_TCH_SCREENS, // C7 TCH: R10's teacher states (a failed save said once, the row with the sheet closed, a uuid class, payroll unavailable)
   ...C6LI_SCREENS, // C6 LI: R9's states at first paint (a lift, never a scroll), and &lift= for any screen
   ...VOICE_SCREENS, // voice (1 Dec 2026): the daily reading, its lesson action, the report's voice part, voice points
   ...C6_STU_SCREENS, // C6 STU: no screens, only flags (&camera, &record, &readback, &thanks, &drive=join)

@@ -8,7 +8,7 @@ import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, Download, Lock, LockOpen, TrendingDown } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Lock, LockOpen } from "lucide-react";
 import {
   EmptyState,
   ErrorState,
@@ -43,6 +43,18 @@ const vnd = (amount: number | null) =>
 /** C4 (A38): a total calculate-payroll did not send is said in words, on the screen and in the CSV, never 0. */
 const FIGURE_UNAVAILABLE = "Figure unavailable";
 const csvTotal = (amount: number | null | undefined) => (amount === null ? "figure unavailable" : amount ?? 0);
+
+/**
+ * The statement's line names, here and in "What these figures are" (R10 N11: they were Title Case, "Held Sessions",
+ * "Amount Earned", where the app is in sentence case and says "lessons" everywhere else in the teacher's day).
+ */
+const STATEMENT_LABEL = {
+  held: "Lessons held",
+  hours: "Hours",
+  earned: "Earned",
+  projected: "Projected for the month",
+  lost: "Lost income",
+} as const;
 
 /** A real month no later than this one: the arrows never go past it, so neither does the address. */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -317,28 +329,30 @@ export default function TeacherPayroll() {
       : `${formatVND(amount)}`;
 
   // What each line of the statement counts, beside the statement from lg and
-  // under it on a phone (the figures are read first).
+  // under it on a phone (the figures are read first). The labels are the
+  // statement's own (STATEMENT_LABEL): sentence case, and "lessons", the word
+  // of the teacher's whole day (R10 N11). The CSV keeps its column names.
   const definitions = (
     <Section title="What these figures are" as="h3" size="md" divided={false}>
       <dl className="space-y-3 text-hec-small">
         <div>
-          <dt className="font-medium text-hec-ink">Held Sessions</dt>
+          <dt className="font-medium text-hec-ink">{STATEMENT_LABEL.held}</dt>
           <dd className="text-hec-ink-soft">{TEACHER_PAY_FIGURE.held}</dd>
         </div>
         <div>
-          <dt className="font-medium text-hec-ink">Total Hours</dt>
+          <dt className="font-medium text-hec-ink">{STATEMENT_LABEL.hours}</dt>
           <dd className="text-hec-ink-soft">{TEACHER_PAY_FIGURE.hours}</dd>
         </div>
         <div>
-          <dt className="font-medium text-hec-ink">Amount Earned</dt>
+          <dt className="font-medium text-hec-ink">{STATEMENT_LABEL.earned}</dt>
           <dd className="text-hec-ink-soft">{view?.closed ? TEACHER_PAY_FIGURE.earnedClosed : TEACHER_PAY_FIGURE.earnedOpen}</dd>
         </div>
         <div>
-          <dt className="font-medium text-hec-ink">Projected Total</dt>
+          <dt className="font-medium text-hec-ink">{STATEMENT_LABEL.projected}</dt>
           <dd className="text-hec-ink-soft">{TEACHER_PAY_FIGURE.projected}</dd>
         </div>
         <div>
-          <dt className="font-medium text-hec-ink">Lost Income</dt>
+          <dt className="font-medium text-hec-ink">{STATEMENT_LABEL.lost}</dt>
           <dd className="text-hec-ink-soft">{TEACHER_PAY_FIGURE.lost}</dd>
         </div>
       </dl>
@@ -354,7 +368,7 @@ export default function TeacherPayroll() {
           <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft" role="status">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-ink" aria-hidden="true" />
             <span>
-              This month is closed: Amount Earned is what it was paid at; the projection and Lost Income are worked out today.
+              This month is closed: Earned is what it was paid at; the projection and lost income are worked out today.
               {withheld && ` ${WITHHELD.teacher}`}
             </span>
           </p>
@@ -401,19 +415,19 @@ export default function TeacherPayroll() {
               ratio="7-5"
               asideLabel="What these figures are"
               main={
-                <Section title={`Statement for ${monthLabel}`} description={view.closed ? "Amount Earned is as paid when payroll closed the month; the lines under it are worked out today." : "What payroll has for you so far this month."} divided={false}>
+                <Section title={`Statement for ${monthLabel}`} description={view.closed ? "Earned is as paid when payroll closed the month; the lines under it are worked out today." : "What payroll has for you so far this month."} divided={false}>
                   <Surface>
                     <dl className="space-y-3 text-hec-body text-hec-ink">
                       <div className="flex items-baseline justify-between gap-4">
-                        <dt className="min-w-0 text-hec-ink-soft">Held Sessions</dt>
+                        <dt className="min-w-0 text-hec-ink-soft">{STATEMENT_LABEL.held}</dt>
                         <dd className="shrink-0 whitespace-nowrap tabular-nums">{heldSessionsCount}</dd>
                       </div>
                       <div className="flex items-baseline justify-between gap-4">
-                        <dt className="min-w-0 text-hec-ink-soft">Total Hours</dt>
+                        <dt className="min-w-0 text-hec-ink-soft">{STATEMENT_LABEL.hours}</dt>
                         <dd className="shrink-0 whitespace-nowrap tabular-nums">{totalHours.toFixed(1)}</dd>
                       </div>
                       <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
-                        <dt className="min-w-0 font-semibold">Amount Earned</dt>
+                        <dt className="min-w-0 font-semibold">{STATEMENT_LABEL.earned}</dt>
                         {/* A figure the function did not send is a quiet line at body size, never an h1-sized string (R7 N7, R9). */}
                         {earnedText === FIGURE_UNAVAILABLE ? (
                           <dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
@@ -426,23 +440,23 @@ export default function TeacherPayroll() {
                     <dl className="mt-6 space-y-3 border-t border-hec-line pt-4 text-hec-body text-hec-ink">
                       <div className="flex items-baseline justify-between gap-4">
                         <dt className="min-w-0 text-hec-ink-soft">
-                          Projected Total
+                          {STATEMENT_LABEL.projected}
                           <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                            <span className="whitespace-nowrap">{projectedEarnings === null ? FIGURE_UNAVAILABLE : `+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled
+                            <span className="whitespace-nowrap">{projectedEarnings === null ? FIGURE_UNAVAILABLE : `+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}
                           </span>
                         </dt>
                         <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected, { fallback: FIGURE_UNAVAILABLE })}</dd>
                       </div>
-                      <div className="-mx-2 flex items-baseline justify-between gap-4 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-2 py-2">
+                      {/* Money that is not pay: a plain row under a hairline, ink-soft, with its caption. It was a
+                          warn-tinted card inside the card, the most coloured thing on the statement (R10 N11); Earned
+                          is the statement's one emphasis. */}
+                      <div className="flex items-baseline justify-between gap-4 border-t border-hec-line pt-3 text-hec-ink-soft">
                         <dt className="min-w-0">
-                          <span className="flex items-center gap-1 font-medium text-hec-warn">
-                            <TrendingDown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            Lost Income
-                          </span>
-                          <span className="block text-hec-small tabular-nums text-hec-ink-soft">
+                          {STATEMENT_LABEL.lost}
+                          <span className="block text-hec-small tabular-nums">
                             {lostIncome
-                              ? `${lostIncome.sessions} cancelled (${lostIncome.quantityLabel || "0 h"})`
-                              : "Figure unavailable"}
+                              ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled (${lostIncome.quantityLabel || "0 h"}), not part of your pay`
+                              : FIGURE_UNAVAILABLE}
                           </span>
                         </dt>
                         <dd className="shrink-0 whitespace-nowrap tabular-nums">{vnd(lostIncome?.amount ?? null)}</dd>
@@ -467,7 +481,7 @@ export default function TeacherPayroll() {
               withheld={withheld}
             />
 
-            <Section id={sessionsId} className="scroll-mt-24" title="Session Details" description={`Every lesson payroll counts for ${monthLabel}: held ones are paid, scheduled ones are still to come.`}>
+            <Section id={sessionsId} className="scroll-mt-24" title="Lesson details" description={`Every lesson payroll counts for ${monthLabel}: held ones are paid, scheduled ones are still to come.`}>
               {withheld && !listMissing && view.sessions.length > 0 && (
                 <p className="mb-4 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink" role="note">
                   {WITHHELD.short}
@@ -485,11 +499,11 @@ export default function TeacherPayroll() {
                   }
                 />
               ) : view.sessions.length === 0 ? (
-                <EmptyState compact title="No sessions scheduled for this month" body="Lessons on your timetable for this month appear here." />
+                <EmptyState compact title="No lessons scheduled for this month" body="Lessons on your timetable for this month appear here." />
               ) : (
                 <>
                   <div className="hidden sm:block">
-                    <Table caption={`Your sessions in ${monthLabel}`}>
+                    <Table caption={`Your lessons in ${monthLabel}`}>
                       <Thead>
                         <tr>
                           <Th>Date</Th>
@@ -520,7 +534,7 @@ export default function TeacherPayroll() {
                       </Tbody>
                     </Table>
                   </div>
-                  <RowList className="sm:hidden" aria-label={`Your sessions in ${monthLabel}`}>
+                  <RowList className="sm:hidden" aria-label={`Your lessons in ${monthLabel}`}>
                     {view.sessions.map((session) => (
                       <RowItem
                         key={session.id}
