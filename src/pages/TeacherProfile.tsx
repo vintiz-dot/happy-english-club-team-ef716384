@@ -23,6 +23,7 @@ import {
   ProfileLoadFailed,
   ProfileNotFound,
   ProfileSkeleton,
+  TAB_STRIP_EDGE_CUE,
   initialsOf,
   isNoRow,
   shortDate,
@@ -279,7 +280,7 @@ const TeacherProfile = () => {
           />
 
           <ArrivalBeat index={4}>
-            <UnderlineTabs label="Teacher sections" items={TAB_ITEMS} value={tab} onValueChange={setTab}>
+            <UnderlineTabs label="Teacher sections" items={TAB_ITEMS} value={tab} onValueChange={setTab} listClassName={TAB_STRIP_EDGE_CUE}>
               <UnderlineTabsContent value="overview">
                 <TeacherProfileOverview teacherId={teacher.id} selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
               </UnderlineTabsContent>

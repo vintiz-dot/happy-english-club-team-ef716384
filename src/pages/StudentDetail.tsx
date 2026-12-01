@@ -30,6 +30,7 @@ import {
   ProfileLoadFailed,
   ProfileNotFound,
   ProfileSkeleton,
+  TAB_STRIP_EDGE_CUE,
   initialsOf,
   isNoRow,
   shortDate,
@@ -328,7 +329,7 @@ const StudentDetail = () => {
           />
 
           <ArrivalBeat index={4}>
-            <UnderlineTabs label="Student sections" items={TAB_ITEMS} value={tab} onValueChange={setTab}>
+            <UnderlineTabs label="Student sections" items={TAB_ITEMS} value={tab} onValueChange={setTab} listClassName={TAB_STRIP_EDGE_CUE}>
               <UnderlineTabsContent value="overview" className="space-y-8">
                 {/* Classes, details, family, points and each class's board (once). */}
                 <StudentOverviewTab student={student} onEdit={() => setEditOpen(true)} />

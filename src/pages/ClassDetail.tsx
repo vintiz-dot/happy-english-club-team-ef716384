@@ -28,7 +28,7 @@ import { ClassAdminActions } from "@/components/admin/class/ClassAdminActions";
 import { parseWeeklySlots } from "@/lib/classSchedule";
 // "Mon 17:30-19:00, Wed 17:30-19:00": the one line the student profile's class facts also show (C6, R9-ADMIN P5).
 import { describeSlots } from "@/lib/classSlotsLine";
-import { useTabParam } from "@/components/admin/profile/profileKit";
+import { TAB_STRIP_EDGE_CUE, useTabParam } from "@/components/admin/profile/profileKit";
 import { backState, classesDirectoryHref, readReturnTo, returnState } from "@/components/admin/class/returnPath";
 
 const TAB_ITEMS = [
@@ -202,7 +202,7 @@ const ClassDetail = () => {
           />
         </div>
 
-        <UnderlineTabs label="Class sections" items={TAB_ITEMS} value={tab} onValueChange={handleTabChange}>
+        <UnderlineTabs label="Class sections" items={TAB_ITEMS} value={tab} onValueChange={handleTabChange} listClassName={TAB_STRIP_EDGE_CUE}>
           <UnderlineTabsContent value="calendar">
             <ClassCalendar classId={id} />
           </UnderlineTabsContent>

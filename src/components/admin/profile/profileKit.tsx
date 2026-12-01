@@ -156,6 +156,16 @@ export function Fact({
   );
 }
 
+/**
+ * A record page's tab strip's edge cue (C6, R9-ADMIN carried): on a phone the strip scrolls sideways and the last tab
+ * in view was cut at the screen's edge ("Tuit", "Lead") with nothing to say more was there. A soft shade sits at
+ * whichever end has more to scroll to. Backgrounds only: two shades fixed to the strip's ends, and two page-coloured
+ * covers that travel with the tabs and hide a shade once its end is reached, so nothing measures, moves or animates,
+ * and a strip that fits shows no shade. Passed as UnderlineTabs' `listClassName`; the strip sits on the page (paper).
+ */
+export const TAB_STRIP_EDGE_CUE =
+  "[background:linear-gradient(to_right,hsl(var(--hec-paper))_40%,hsl(var(--hec-paper)/0))_left_center/1.5rem_100%_no-repeat_local,linear-gradient(to_left,hsl(var(--hec-paper))_40%,hsl(var(--hec-paper)/0))_right_center/1.5rem_100%_no-repeat_local,radial-gradient(farthest-side_at_0_50%,hsl(var(--hec-ink)/0.2),hsl(var(--hec-ink)/0))_left_center/0.75rem_100%_no-repeat_scroll,radial-gradient(farthest-side_at_100%_50%,hsl(var(--hec-ink)/0.2),hsl(var(--hec-ink)/0))_right_center/0.75rem_100%_no-repeat_scroll]";
+
 /** A definition list laid out in two columns from `sm`. */
 export function FactList({ children, className }: { children: React.ReactNode; className?: string }) {
   return <dl className={cn("grid gap-x-8 gap-y-4 sm:grid-cols-2", className)}>{children}</dl>;
