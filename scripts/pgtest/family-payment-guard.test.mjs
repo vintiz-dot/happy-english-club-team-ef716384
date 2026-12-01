@@ -59,6 +59,7 @@ ok("imports nothing", !/^\s*import\s/m.test(guardSrc));
 eq("the storage key is the one C2's Batch Payment guard used", g.FAMILY_PAYMENT_GUARD_STORE, KEY);
 eq("a hold is per family and month", g.guardKey(FAM_A, "2026-11"), A11);
 eq("no window (node): no storage, never a throw", g.sessionGuardStorage(), null);
+eq("no window (node): the in-flight store is none too, never a throw (C4 lead: localStorage, else this tab)", g.inFlightStorage(), null);
 
 console.log("\n2. Reading the holds");
 eq("no storage: none held", [...g.readGuard(null)], []);
@@ -433,26 +434,26 @@ console.log("\n14. The dialogs and the shared panel do it in that order");
   const pend = read("src/components/admin/PendingFamilyPayments.tsx");
   const singleSubmit = single.slice(single.indexOf("const handleSubmit"), single.indexOf("const showRecorded"));
   ok("Record a family payment keeps the payment BEFORE it sends it",
-    singleSubmit.indexOf("rememberInFlight(sessionGuardStorage(), payload") > 0
+    singleSubmit.indexOf("rememberInFlight(inFlightStorage(), payload") > 0
       && singleSubmit.indexOf("rememberInFlight(") < singleSubmit.indexOf("sendSmartFamilyPayment(payload)"));
-  ok("  clears it after the yes, before anything else", /const data = await sendSmartFamilyPayment\(payload\);\s*\/\/[^\n]*\n\s*forgetInFlight\(sessionGuardStorage\(\), payload\.idempotencyKey\);\s*showRecorded\(data\);/.test(singleSubmit));
-  ok("  clears it after a refusal or already recorded only", /if \(sent && settlesInFlight\(outcome\)\) forgetInFlight\(sessionGuardStorage\(\), sent\.idempotencyKey\);/.test(singleSubmit));
+  ok("  clears it after the yes, before anything else", /const data = await sendSmartFamilyPayment\(payload\);\s*\/\/[^\n]*\n\s*forgetInFlight\(inFlightStorage\(\), payload\.idempotencyKey\);\s*showRecorded\(data\);/.test(singleSubmit));
+  ok("  clears it after a refusal or already recorded only", /if \(sent && settlesInFlight\(outcome\)\) forgetInFlight\(inFlightStorage\(\), sent\.idempotencyKey\);/.test(singleSubmit));
   const batchRun = batch.slice(batch.indexOf("const processAllPayments"), batch.indexOf("const retryUnclear"));
   ok("Batch Payment keeps each family's payment BEFORE it sends it",
-    batchRun.indexOf("rememberInFlight(sessionGuardStorage(), body") > 0
+    batchRun.indexOf("rememberInFlight(inFlightStorage(), body") > 0
       && batchRun.indexOf("rememberInFlight(") < batchRun.indexOf("sendSmartFamilyPayment(body)"));
-  ok("  clears it after the yes", /sendSmartFamilyPayment\(body\), family\.familyName\);\s*\/\/[^\n]*\n\s*forgetInFlight\(sessionGuardStorage\(\), body\.idempotencyKey\);/.test(batchRun));
-  ok("  clears it after a refusal or already recorded only", /if \(sent && settlesInFlight\(outcome\)\) forgetInFlight\(sessionGuardStorage\(\), sent\.idempotencyKey\);/.test(batchRun));
+  ok("  clears it after the yes", /sendSmartFamilyPayment\(body\), family\.familyName\);\s*\/\/[^\n]*\n\s*forgetInFlight\(inFlightStorage\(\), body\.idempotencyKey\);/.test(batchRun));
+  ok("  clears it after a refusal or already recorded only", /if \(sent && settlesInFlight\(outcome\)\) forgetInFlight\(inFlightStorage\(\), sent\.idempotencyKey\);/.test(batchRun));
   ok("  waits on the payment service's 429 and sends the SAME body again (refused before anything is read)",
     /if \(e\?\.status !== 429 \|\| waits >= PAYMENT_MAX_WAITS\) throw e;/.test(batch) && /sendWithPace\(\(\) => sendSmartFamilyPayment\(body\)/.test(batchRun));
   for (const [name, src] of [["Record a family payment", single], ["Batch Payment", batch]]) {
     ok(`${name} asks about payments left in flight when it opens (the shared hook) and shows them`, /usePendingFamilyPayments\(\{\s*open,/.test(src) && /<PendingFamilyPaymentsPanel /.test(src));
     ok(`${name} asks before leaving while a payment is on its way`, /useLeaveGuard\(/.test(src));
-    ok(`${name}: the Recorded link forgets the month's payments in flight too`, /forgetMonthInFlight\(sessionGuardStorage\(\), month\)/.test(src));
+    ok(`${name}: the Recorded link forgets the month's payments in flight too`, /forgetMonthInFlight\(inFlightStorage\(\), month\)/.test(src));
     ok(`${name}: Record stays off for a family and month with a payment in flight`, /pending\.pendingFor\(/.test(src));
   }
   const openEffect = pend.slice(pend.indexOf("// On open:"), pend.indexOf("const askAgain"));
-  ok("the shared hook reads what is in flight when the dialog opens and asks with each one's own key", /readInFlight\(sessionGuardStorage\(\)\)/.test(openEffect) && /retryKeyLookup\(entry\.key\)/.test(pend));
+  ok("the shared hook reads what is in flight when the dialog opens and asks with each one's own key", /readInFlight\(inFlightStorage\(\)\)/.test(openEffect) && /retryKeyLookup\(entry\.key\)/.test(pend));
   const sendAgain = pend.slice(pend.indexOf("const sendAgain = useCallback"), pend.indexOf("const pendingFor = useCallback"));
   ok("  Send again only after the lookup said not recorded or could not say",
     /if \(!item \|\| \(item\.state !== "not-recorded" && item\.state !== "unknown"\)\) return;/.test(sendAgain));
