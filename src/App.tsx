@@ -79,6 +79,7 @@ const TeacherBooks = lazy(() => import("./pages/TeacherBooks"));
 const TeacherLanguageSupport = lazy(() => import("./pages/TeacherLanguageSupport"));
 const TeacherLessonReports = lazy(() => import("./pages/TeacherLessonReports"));
 const TeacherLessonReportReview = lazy(() => import("./pages/TeacherLessonReportReview"));
+const LessonHighlightsReview = lazy(() => import("./pages/LessonHighlightsReview"));
 // The class report and the lesson report are one page now (25 Nov 2026).
 const ClassReportRedirect = () => { const { sessionId } = useParams(); return <Navigate to={`/teacher/lesson-report/${sessionId}`} replace />; };
 const TranscriptMatching = lazy(() => import("./pages/TranscriptMatching"));
@@ -218,6 +219,7 @@ function AppContent() {
                   <Route path="/teacher/lesson-reports" element={<ProtectedRoute allowedRole={["teacher"]}><TeacherLessonReports /></ProtectedRoute>} />
                   <Route path="/teacher/class-reports" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassReports /></ProtectedRoute>} />
                   <Route path="/teacher/lesson-report/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLessonReportReview /></ProtectedRoute>} />
+                  <Route path="/teacher/lesson-highlights/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonHighlightsReview /></ProtectedRoute>} />
                   <Route path="/class-report/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassReportRedirect /></ProtectedRoute>} />
                   <Route path="/transcript-matching" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TranscriptMatching /></ProtectedRoute>} />
                   <Route path="/teacher/speakers" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonSpeakers /></ProtectedRoute>} />

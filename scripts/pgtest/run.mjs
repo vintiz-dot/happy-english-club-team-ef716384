@@ -329,6 +329,8 @@ const SUITES = [
   // Reception TV background music: kids' music when no lesson runs (music.js, reception-music, admin naming).
   { name: "reception music", file: "reception-music.test.mjs", migrations: [] },
   // Class highlights: teachers/TAs upload pending clips, only admins approve (reception TV).
+  // Reception lesson highlights (WP3): the pure card/recap/numbers/stars lib, the real reception-feed against a fake database, the TV files.
+  { name: "reception lesson cards", file: "reception-lesson-cards.test.mjs", migrations: [] },
   { name: "class highlights", file: "class-highlights.test.mjs", migrations: ["20261129090000_class_highlights.sql"] },
   {
     name: "reception display",
@@ -478,6 +480,8 @@ const SUITES = [
   { name: "voice roll call screens", file: "voice-roll-call-lib.test.mjs", migrations: [] },
   // Lesson highlights (1 Dec 2026, docs/LESSON_HIGHLIGHTS_BUILD.md WP0): stars, runs, cards, the staff's decision, the bell,
   // the lesson monitor's live queue and may-continue (no monitor run opened).
+  // The teacher's review page (WP2): tag sentences, card order, run wording, the TV window, polling, the one-tap plan.
+  { name: "lesson highlights view", file: "lesson-highlights-view.test.mjs", migrations: [] },
   { name: "lesson highlights db", file: "lesson-highlights-db.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261129090000_class_highlights.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261201180000_lesson_highlights.sql"] },
   {
     name: "assistant absence",

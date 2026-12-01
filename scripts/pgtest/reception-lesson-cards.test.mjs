@@ -380,7 +380,8 @@ ok("a quote is cut at three lines", /-webkit-line-clamp: 3/.test(read("public/re
 
 // run the TV's own sizing and grouping in Node: pull the pure helpers out of app.js
 {
-  const grab = (name) => { const m = appJs.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  }\\n`)); return m ? m[0] : ""; };
+  // \r?: a Windows checkout (core.autocrlf) has CRLF line ends.
+  const grab = (name) => { const m = appJs.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\r?\\n  }\\r?\\n`)); return m ? m[0] : ""; };
   const box = {};
   vm.runInNewContext(`${grab("quoteSize")}\n${grab("groupsOf")}\nresult = { quoteSize: quoteSize, groupsOf: groupsOf };`, box);
   const { quoteSize, groupsOf } = box.result;
