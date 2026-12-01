@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { Tooltip, TooltipProvider, TooltipTrigger, RichTooltipContent } from "@/components/ui/tooltip";
 import { StudentNavBar } from "@/components/student/StudentNavBar";
 import { FamilyNav } from "@/components/family/FamilyNav";
+import { familyShellTitle } from "@/components/family/familyTitle";
 import { AdminTopBar } from "@/components/AdminTopBar";
 import { ClassroomToolsLauncher } from "@/components/classroom-tools/ClassroomToolsLauncher";
 import { PWAInstallButton } from "./PWAInstallButton";
@@ -124,6 +125,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   // One name per page (round 2): the header and the browser tab say "Home" on every home page, and a home page's
   // tab by its own name, whatever title the page passes (src/lib/breadcrumbs.ts pageTitle).
   const shownTitle = pageTitle(location.pathname, location.search, title);
+  const familyTitle = role === "family" ? familyShellTitle(location.pathname, location.search) : null;
   useEffect(() => {
     if (typeof document === "undefined") return;
     // The class recorder page owns the tab title while it is open (DailyRecorder sets "Class recorder").
@@ -213,7 +215,11 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                 <img src="/favicon.jpg" alt="Happy English Club" className="h-10 w-10 shrink-0 rounded-full border border-hec-line object-cover" />
                 <div className="hidden min-w-0 sm:block">
                   {/* Not the page's h1 (each page has its own): the shell's name for where you are. */}
-                  <p className="font-display text-hec-h3 font-medium text-hec-ink">{shownTitle}</p>
+                  {/* C4 FAM (R7): a family's header says the page's name in both languages, as its menu does. */}
+                  <p className="font-display text-hec-h3 font-medium text-hec-ink">
+                    {familyTitle ? familyTitle.en : shownTitle}
+                    {familyTitle ? <span lang="vi" className="block font-sans text-hec-caption font-normal text-hec-ink-soft">{familyTitle.vi}</span> : null}
+                  </p>
                   <p className="hidden text-hec-caption text-hec-ink-soft md:block">Happy English Club</p>
                 </div>
               </div>
