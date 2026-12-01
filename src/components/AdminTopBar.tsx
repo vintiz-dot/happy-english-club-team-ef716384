@@ -118,6 +118,8 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
   return (
     <>
       <header
+        // Measured by Layout into --hec-sticky-top, so a page's own sticky parts stick below this bar, not under it.
+        data-hec-sticky-top=""
         className={
           ivory
             ? // DESIGN_SYSTEM s.15 top bar: solid paper and one hairline.
@@ -145,8 +147,12 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
                           >
                             {c.label}
                           </BreadcrumbLink>
-                        ) : (
+                        ) : isLast ? (
                           <BreadcrumbPage className={ivory ? "text-hec-small font-semibold text-hec-ink" : "font-semibold text-foreground"}>{c.label}</BreadcrumbPage>
+                        ) : (
+                          // A level with no page of its own (a teacher's "Classes"): plain text, quiet, and NOT the current page
+                          // (R10-TEACHER: BreadcrumbPage marked it aria-current and drew it like the page you are on).
+                          <span className={ivory ? "text-hec-small text-hec-ink-soft" : "text-muted-foreground"}>{c.label}</span>
                         )}
                       </BreadcrumbItem>
                       {!isLast && (

@@ -8,6 +8,11 @@
 // does not already preload. Every other address is untouched; nothing else changes.
 //
 // Kept as plain JS so scripts/pgtest/preload-sign-in.test.mjs can run it against a made-up bundle.
+//
+// Content-Security-Policy (R10-LI-AUTH Major 1): the inline script is the SAME text in every build, so its sha256 is
+// pinned once in public/_headers' script-src (preload-sign-in.test.mjs fails if they differ). The build's file
+// names, which change every build, travel in a <meta name="hec-sign-in-preload"> the script reads; a meta tag is
+// not a script and needs no hash.
 
 /** The chunk a module ends up in, by the module's path ending (forward slashes). */
 function chunkOf(chunks, ending) {
@@ -37,18 +42,32 @@ export function signInPreloads(bundle, page = "/src/pages/Auth.tsx") {
   return [...closure(auth, byName)].filter((f) => !loaded.has(f));
 }
 
-/** The inline script. ES5 on purpose: it runs before anything else, on every browser that can sign in. */
-export function signInPreloadScript(files, base = "/") {
-  const hrefs = JSON.stringify(files.map((f) => base + f));
-  return (
-    "(function(){try{" +
-    "var p=location.pathname,signedIn=false;" +
-    "try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&/^sb-.+-auth-token$/.test(k)){signedIn=true;break;}}}catch(e){}" +
-    "if(!(p==='/auth'||p==='/auth/'||(p==='/'&&!signedIn)))return;" +
-    "var h=" + hrefs + ";" +
-    "for(var j=0;j<h.length;j++){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h[j];document.head.appendChild(l);}" +
-    "}catch(e){}})();"
-  );
+/** Where the file list travels: a meta tag the script reads (not a script, so the policy needs no hash for it). */
+export const SIGN_IN_PRELOAD_META = "hec-sign-in-preload";
+
+/** The meta tag with this build's files, comma-separated, each from the site's base. */
+export function signInPreloadMeta(files, base = "/") {
+  const content = files.map((f) => base + f).join(",").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return `<meta name="${SIGN_IN_PRELOAD_META}" content="${content}">`;
+}
+
+/**
+ * The inline script: the same text in every build (its sha256 is pinned in public/_headers). ES5 on purpose: it runs
+ * before anything else, on every browser that can sign in. Only on sign-in, or the bare address with no saved session.
+ */
+export const SIGN_IN_PRELOAD_SCRIPT =
+  "(function(){try{" +
+  "var p=location.pathname,signedIn=false;" +
+  "try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&/^sb-.+-auth-token$/.test(k)){signedIn=true;break;}}}catch(e){}" +
+  "if(!(p==='/auth'||p==='/auth/'||(p==='/'&&!signedIn)))return;" +
+  "var m=document.querySelector('meta[name=\"" + "hec-sign-in-preload" + "\"]');if(!m)return;" +
+  "var h=(m.getAttribute('content')||'').split(',');" +
+  "for(var j=0;j<h.length;j++){if(!h[j])continue;var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h[j];document.head.appendChild(l);}" +
+  "}catch(e){}})();";
+
+/** Kept for the suite: the script no longer depends on the files. */
+export function signInPreloadScript() {
+  return SIGN_IN_PRELOAD_SCRIPT;
 }
 
 export function preloadSignIn(options = {}) {
@@ -65,8 +84,9 @@ export function preloadSignIn(options = {}) {
       handler(html, ctx) {
         const files = signInPreloads(ctx && ctx.bundle, page);
         if (!files.length) return html;
-        const tag = `<script data-hec-preload="sign-in">${signInPreloadScript(files, base)}</script>`;
-        return html.replace("</head>", `  ${tag}\n  </head>`);
+        // The meta first: the script reads it as soon as it runs.
+        const tags = `${signInPreloadMeta(files, base)}\n    <script data-hec-preload="sign-in">${SIGN_IN_PRELOAD_SCRIPT}</script>`;
+        return html.replace("</head>", `  ${tags}\n  </head>`);
       },
     },
   };

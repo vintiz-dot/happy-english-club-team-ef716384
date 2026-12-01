@@ -61,7 +61,8 @@ export const Thead = React.forwardRef<HTMLTableSectionElement, TheadProps>(
       ref={ref}
       className={cn(
         "bg-hec-surface shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]",
-        sticky && "sticky top-0 z-10",
+        // Below the shell's sticky header (Layout measures --hec-sticky-top), not under it (R10-ADMIN N8).
+        sticky && "sticky top-[var(--hec-sticky-top,0px)] z-10",
         className,
       )}
       {...rest}
@@ -269,7 +270,10 @@ export const RowItem = React.forwardRef<HTMLLIElement, RowItemProps>(
                 <dd
                   className={cn(
                     "text-hec-small text-hec-ink",
-                    f.numeric ? "whitespace-nowrap tabular-nums" : "whitespace-normal break-words",
+                    // A numeric value wraps at its spaces when its half-width cell is too narrow, never over the next
+                    // field (R10-ADMIN P6: an ended class's dates were drawn over its session rate on a phone). The
+                    // digits of one figure stay together; nothing is cut.
+                    f.numeric ? "whitespace-normal break-normal tabular-nums" : "whitespace-normal break-words",
                   )}
                 >
                   {f.value}

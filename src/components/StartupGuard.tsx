@@ -2,6 +2,7 @@ import { useEffect, useState, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLoader } from "./AppLoader";
+import { isPublicPath as isPublicPage } from "@/lib/publicPaths";
 
 interface StartupGuardProps {
   children: ReactNode;
@@ -16,12 +17,11 @@ interface StartupGuardProps {
  * redirecting them to the sign-in page they cannot use makes the printed
  * access card useless. Same reasoning for the password-reset landing page.
  */
-// /feedback: the reception QR code; parents AND visitors send feedback without a session (migration 20261116090000).
-const PUBLIC_PATHS = ["/", "/auth", "/auth/reset-password", "/claim", "/feedback"];
-
-// /watch/:token is a parent's secret link to approved videos - no sign-in.
-const isPublicPath = (path: string) =>
-  PUBLIC_PATHS.includes(path.replace(/\/+$/, "") || "/") || path.startsWith("/watch/");
+// ONE list of the public pages (src/lib/publicPaths.ts; R10-LI-AUTH): sign-in, reset, the access-card claim, the
+// reception feedback form, a parent's /watch/:token link, and the OAuth consent page, which sends a signed-out
+// visitor to sign-in itself WITH its request (`/auth?next=...`); bounced here first, the request was lost and the
+// connection never completed. The bare address is public on a cold load too (it sends the visitor on itself).
+const isPublicPath = (path: string) => (path.replace(/\/+$/, "") || "/") === "/" || isPublicPage(path);
 
 export function StartupGuard({ children }: StartupGuardProps) {
   const [isChecking, setIsChecking] = useState(true);

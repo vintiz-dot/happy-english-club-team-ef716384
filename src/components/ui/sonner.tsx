@@ -17,6 +17,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
+      // Clear of the classroom-tools tab (44 px at the right edge) and the sheets' footers (R9/R10-TEACHER: a toast sat on
+      // Try again and on the tab). On a phone sonner spans the width at its own 16 px; the bottom gap still lifts it.
+      offset={{ right: 64, bottom: 24 }}
+      mobileOffset={{ bottom: 72 }}
       className="toaster group"
       toastOptions={{
         classNames: {

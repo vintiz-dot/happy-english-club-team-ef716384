@@ -84,6 +84,11 @@ const rememberLastTab = (sectionId: string, path: string) => {
 // current item, which is what makes it one element moving instead of two appearing.
 let lastMarker: { pathname: string; search: string } | null = null;
 
+/** True while a scrolling box has more below its visible part (a pixel of rounding allowed). */
+function moreBelow(el: HTMLElement): boolean {
+  return el.scrollHeight - el.clientHeight - el.scrollTop > 1;
+}
+
 const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   const mainId = useId();
   const mobileNavId = useId();
@@ -103,6 +108,18 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
   // footer does not). After a page change the menu scrolls itself so the current entry is wholly visible; only the
   // menu moves, never the page.
   const sidebarNavRef = useRef<HTMLElement | null>(null);
+  const [navMoreBelow, setNavMoreBelow] = useState(false);
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+    const check = () => setNavMoreBelow(moreBelow(nav));
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(nav);
+    if (nav.firstElementChild) observer.observe(nav.firstElementChild);
+    return () => observer.disconnect();
+  }, [role]);
   // R9-ADMIN N6: measured once, the entry could still end under the footer when the menu's height settled later
   // (groups opening, the footer's name wrapping, fonts). It is measured again whenever the menu or its contents
   // change size, and a hidden entry is brought to the middle of the menu, not to its edge.
@@ -134,6 +151,29 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     for (const t of USER) nav.addEventListener(t, stop, { passive: true });
     return stop;
   }, [location.pathname, location.search]);
+  // --hec-sticky-top (R10-ADMIN N8, R10-LI-AUTH): the height of the shell's sticky header now on screen (the desktop top
+  // bar, the phone header, or the student/family block), so a page's sticky parts (table heads, the agenda's day
+  // headings) stick BELOW it instead of under it. Measured from whichever is displayed, and again when it changes size.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const measure = () => {
+      let top = 0;
+      document.querySelectorAll<HTMLElement>("[data-hec-sticky-top]").forEach((el) => {
+        if (el.offsetParent === null && getComputedStyle(el).position !== "fixed") return; // display: none
+        top = Math.max(top, Math.round(el.getBoundingClientRect().height));
+      });
+      root.style.setProperty("--hec-sticky-top", `${top}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    document.querySelectorAll<HTMLElement>("[data-hec-sticky-top]").forEach((el) => observer?.observe(el));
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [role, location.pathname]);
   const { data: identity } = useIdentity();
   const userName = identity?.name ?? "";
   const avatarUrl = identity?.avatarUrl ?? null;
@@ -258,7 +298,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           {/* R7-STUDENT S5: on the student and family shells the header and the menu row start on the same left edge as
               the page column (aurelia/Page "workspace", 72rem centred). Their inner `container` rows are held to that
               width plus their own padding; the borders and the paper stay full width. */}
-          <div className={cn("sticky top-0 z-50 bg-hec-paper", (role === "student" || role === "family") && "[&_.container]:max-w-[calc(72rem+2rem)]")}>
+          <div data-hec-sticky-top="" className={cn("sticky top-0 z-50 bg-hec-paper", (role === "student" || role === "family") && "[&_.container]:max-w-[calc(72rem+2rem)]")}>
           <header className="border-b border-hec-line bg-hec-paper">
             <div className="container mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:py-3">
               <div className="flex min-w-0 shrink-0 items-center gap-3">
@@ -377,7 +417,13 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         </div>
 
         {/* Navigation */}
-        <nav ref={sidebarNavRef} className="flex-1 p-2 space-y-1 overflow-y-auto">
+        <nav
+          ref={sidebarNavRef}
+          onScroll={(e) => setNavMoreBelow(moreBelow(e.currentTarget))}
+          // A soft fade at the foot while more of the menu is below (R10-ADMIN N10: the last entry was cut in half by the
+          // footer with nothing to say the menu scrolls). Gone once the end is in view.
+          className={cn("flex-1 p-2 space-y-1 overflow-y-auto", navMoreBelow && "[mask-image:linear-gradient(to_bottom,black_calc(100%-2.5rem),transparent)]")}
+        >
           <TooltipProvider delayDuration={100}>
             {navGroups.map((group) => {
               const entries = group.sections.map(entryOf);
@@ -546,6 +592,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile Header */}
         <header
+          data-hec-sticky-top=""
           className={ivory ? "md:hidden sticky top-0 z-50 border-b border-hec-line bg-hec-paper" : "md:hidden sticky top-0 z-50 border-b bg-card/95 backdrop-blur shadow-sm"}
           onKeyDown={(event) => {
             if (!mobileMenuOpen || event.key !== "Escape" || event.defaultPrevented) return;

@@ -36,5 +36,10 @@ const auth = src("src/hooks/useAuth.tsx");
 ok("useAuth keeps a public page and replaces the entry otherwise", /if \(typeof window === "undefined" \|\| !isPublicPath\(window\.location\.pathname\)\) navigate\("\/auth", \{ replace: true \}\);/.test(auth));
 ok("useAuth imports the helper", /from "@\/lib\/publicPaths"/.test(auth));
 
+// One list (R10-LI-AUTH): the startup guard reads the same module, so the OAuth consent page keeps its request.
+const guard = src("src/components/StartupGuard.tsx");
+ok("StartupGuard uses the shared list", /from "@\/lib\/publicPaths"/.test(guard) && !/const PUBLIC_PATHS = \[/.test(guard));
+ok("the OAuth consent page is public (it sends to /auth?next= itself)", isPublicPath("/.lovable/oauth/consent") && /\/auth\?next=/.test(src("src/pages/OAuthConsent.tsx")));
+
 console.log(`\npublic-paths: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

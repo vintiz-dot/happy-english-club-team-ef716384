@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
-import { signInPreloads, signInPreloadScript, preloadSignIn } from "../vite/preload-sign-in.mjs";
+import { createHash } from "node:crypto";
+import { signInPreloads, signInPreloadScript, signInPreloadMeta, SIGN_IN_PRELOAD_SCRIPT, preloadSignIn } from "../vite/preload-sign-in.mjs";
 
 const ROOT = new URL("../../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
@@ -36,8 +37,11 @@ eq("no bundle (dev server): nothing", signInPreloads(undefined), []);
 ok("an import cycle ends", signInPreloads(bundle).length === 3);
 
 // ---------------------------------------------------------------- 2. the script's rule
-const script = signInPreloadScript(["assets/Auth-A.js", "assets/ui-U.js"]);
-function run(pathname, storage = {}) {
+// The script reads the file list from <meta name="hec-sign-in-preload"> (R10-LI-AUTH Major 1: its text must not change
+// between builds, so the Content-Security-Policy can pin its hash).
+const script = signInPreloadScript();
+const FILES = "/assets/Auth-A.js,/assets/ui-U.js";
+function run(pathname, storage = {}, meta = FILES) {
   const added = [];
   const keys = Object.keys(storage);
   const ctx = {
@@ -46,6 +50,7 @@ function run(pathname, storage = {}) {
     document: {
       createElement: () => ({}),
       head: { appendChild: (l) => added.push(l) },
+      querySelector: (sel) => (sel === 'meta[name="hec-sign-in-preload"]' && meta !== null ? { getAttribute: () => meta } : null),
     },
   };
   vm.runInNewContext(script, ctx);
@@ -58,12 +63,24 @@ ok("the bare address, signed out: preloads (it sends the visitor to sign-in)", r
 ok("the bare address with a saved session: nothing (it goes to the person's home)", run("/").length === 2 && run("/", SESSION).length === 0);
 ok("another page: nothing", run("/admin").length === 0 && run("/teacher/dashboard", SESSION).length === 0);
 ok("the reset page: nothing (its own chunk)", run("/auth/reset-password").length === 0);
+ok("no meta tag (a dev build): nothing, no error", run("/auth", {}, null).length === 0);
+ok("an empty list: nothing", run("/auth", {}, "").length === 0);
 ok("storage that throws does not stop the page", (() => {
-  const ctx = { location: { pathname: "/" }, localStorage: { get length() { throw new Error("blocked"); } }, document: { createElement: () => ({}), head: { appendChild() {} } } };
+  const ctx = { location: { pathname: "/" }, localStorage: { get length() { throw new Error("blocked"); } }, document: { createElement: () => ({}), head: { appendChild() {} }, querySelector: () => null } };
   try { vm.runInNewContext(script, ctx); return true; } catch { return false; }
 })());
 ok("the script is ES5 (no arrow, let, const, template string)", !/=>|\blet\b|\bconst\b|`/.test(script));
-ok("a base path is honoured", signInPreloadScript(["a.js"], "/app/").includes('"/app/a.js"'));
+ok("the script is the same text whatever the files (one hash for every build)", signInPreloadScript() === SIGN_IN_PRELOAD_SCRIPT && !/assets\//.test(script));
+ok("a base path is honoured in the meta", signInPreloadMeta(["a.js"], "/app/").includes('content="/app/a.js"'));
+ok("the meta escapes quotes", !signInPreloadMeta(['a".js']).includes('a".js'));
+
+// The Content-Security-Policy pins the script's hash (public/_headers, script-src); without it the policy reports, and
+// once enforced blocks, the preload on every page.
+const sha = "sha256-" + createHash("sha256").update(SIGN_IN_PRELOAD_SCRIPT, "utf8").digest("base64");
+const headers = read("public/_headers");
+const policy = headers.split(/\r?\n/).find((l) => /Content-Security-Policy(-Report-Only)?:/.test(l)) ?? "";
+ok(`public/_headers' script-src allows the preload script (${sha})`, policy.includes(`'${sha}'`) && /script-src [^;]*'sha256-/.test(policy));
+ok("the policy line stays under Cloudflare's 2,000 characters", policy.length < 2000, String(policy.length));
 
 // ---------------------------------------------------------------- 3. the plugin writes it into the page
 const plugin = preloadSignIn();
@@ -71,6 +88,8 @@ const html = "<html><head><title>x</title></head><body></body></html>";
 const out = plugin.transformIndexHtml.handler(html, { bundle });
 ok("the plugin is build-only and runs after Vite's own html work", plugin.apply === "build" && plugin.transformIndexHtml.order === "post");
 ok("the page gets one inline script in its head", (out.match(/data-hec-preload="sign-in"/g) ?? []).length === 1 && out.indexOf("data-hec-preload") < out.indexOf("</head>"));
+ok("the meta comes before the script, with this build's files", out.indexOf('name="hec-sign-in-preload"') > 0 && out.indexOf('name="hec-sign-in-preload"') < out.indexOf("data-hec-preload") && out.includes('content="/assets/Auth-A.js,'));
+ok("the script written into the page is exactly the hashed text", out.includes(`<script data-hec-preload="sign-in">${SIGN_IN_PRELOAD_SCRIPT}</script>`));
 ok("without a bundle the page is untouched", plugin.transformIndexHtml.handler(html, {}) === html);
 ok("vite.config.ts uses it", /preloadSignIn\(\)/.test(read("vite.config.ts")) && /from "\.\/scripts\/vite\/preload-sign-in\.mjs"/.test(read("vite.config.ts")));
 

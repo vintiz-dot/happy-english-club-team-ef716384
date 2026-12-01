@@ -273,7 +273,8 @@ ok("payroll calendar: a /schedule link names its day only as ?date=", !/schedule
 ok("palette: no ?new=1 (no page reads it)", !/\?new=1/.test(src("src/components/AdminTopBar.tsx")));
 ok("'Open the bill' opens the child, not the whole-school list", !/\/tuition\?month=/.test(src("src/lib/checkProblems.ts")));
 ok("class fallback sends admins to the directory and teachers to their dashboard", src("src/pages/TeacherClassDetail.tsx").includes('role === "admin" ? "/admin?tab=classes" : "/teacher/dashboard"'));
-ok("/feedback is public for a signed-out visitor", /PUBLIC_PATHS = \[[^\]]*"\/feedback"/.test(src("src/components/StartupGuard.tsx")));
+// One list since checkpoint 10 (src/lib/publicPaths.ts, read by StartupGuard and useAuth; public-paths.test.mjs).
+ok("/feedback is public for a signed-out visitor", /PUBLIC_PATHS = \[[^\]]*"\/feedback"/.test(src("src/lib/publicPaths.ts")) && /from "@\/lib\/publicPaths"/.test(src("src/components/StartupGuard.tsx")));
 ok("the recorder's phone-microphone address is a link in a new tab", /href="\/teacher\/recorder\/phone" target="_blank" rel="noopener"/.test(src("src/components/recorder/SetupWizard.tsx")));
 
 console.log(`\n${pass} passed, ${fail} failed`);

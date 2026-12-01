@@ -79,6 +79,23 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
       );
     }, [active, still]);
 
+    // Keep the remembered spot current while this tab stays chosen (R10-LI-AUTH): a resize, a font arriving or the
+    // labels changing (a count) moves the tab, and the next glide must start where the line is now, not where it was.
+    React.useEffect(() => {
+      const strip = stripRef.current;
+      const tab = activeTabRef.current;
+      if (!strip || !tab || typeof ResizeObserver === "undefined") return;
+      const remember = () => {
+        const sb = strip.getBoundingClientRect();
+        const tb = tab.getBoundingClientRect();
+        if (tb.width > 0) lastSpot.current = { left: tb.left - sb.left + strip.scrollLeft, width: tb.width };
+      };
+      const observer = new ResizeObserver(remember);
+      observer.observe(strip);
+      observer.observe(tab);
+      return () => observer.disconnect();
+    }, [active]);
+
     React.useLayoutEffect(() => {
       const strip = stripRef.current;
       const tab = activeTabRef.current;
