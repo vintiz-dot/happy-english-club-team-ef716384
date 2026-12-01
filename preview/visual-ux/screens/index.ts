@@ -25,6 +25,7 @@ import { C4ADM_SCREENS } from "./c4adm";
 import { C5_STU_SCREENS } from "./c5stu";
 import { C5ADM_SCREENS } from "./c5adm";
 import { C5LI_SCREENS } from "./c5li";
+import { C6LI_SCREENS } from "./c6li";
 import { VOICE_SCREENS } from "./voice";
 import type { ScreenDef } from "./types";
 
@@ -56,5 +57,6 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C5_STU_SCREENS,
   ...C5ADM_SCREENS,
   ...C5LI_SCREENS,
+  ...C6LI_SCREENS, // C6 LI: R9's states at first paint (a lift, never a scroll), and &lift= for any screen
   ...VOICE_SCREENS, // voice (1 Dec 2026): the daily reading, its lesson action, the report's voice part, voice points
 };
