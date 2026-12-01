@@ -137,7 +137,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
         throw new Error("No students with active enrollments for this month.");
       }
       if (allowSupersede && !supersedeReason.trim()) {
-        throw new Error("A supersede reason is required when re-closing already-snapshotted months.");
+        throw new Error("Say why the month is closed again: it is required when re-closing.");
       }
 
       // 1) Pull live tuition for every target student via the existing
@@ -219,7 +219,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
         return;
       }
       toast.success(
-        `Closed ${formatMonthLabel(month)}: ${res.insertedCount} new, ${res.supersededCount} superseded, ${res.skippedCount} skipped.`,
+        `Closed ${formatMonthLabel(month)}: ${res.insertedCount} new, ${res.supersededCount} earlier copies replaced, ${res.skippedCount} skipped.`,
       );
       onClose();
       setCloseReason("");
@@ -288,7 +288,7 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
           </DialogTitle>
           <DialogDescription className="break-words">
             Closing keeps a fixed copy of each billed student's tuition for {formatMonthLabel(month)},
-            as the live tuition function reports it now: nothing is priced again and no earlier copy is
+            as the server prices it now: nothing is priced again later and no earlier copy is
             overwritten. This closes tuition only; payroll is closed separately in Payroll.
           </DialogDescription>
         </DialogHeader>
@@ -378,15 +378,16 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               {/* The same set the sentence above names (R2 m12); the count is unchanged. */}
               <Row label="Billed students" value={totalTargets} />
               <Row label="Already closed" value={alreadyClosedCount} hint="Skipped unless re-close is enabled" />
-              <Row label="To be snapshotted" value={willActuallyWrite} bold />
+              {/* Front-desk words (C6, R9 Minor 7): the closing copy, not "snapshot". */}
+              <Row label="To be saved in the closing copy" value={willActuallyWrite} bold />
             </div>
           )}
           {!counting && !countsUnknown && !closeBlocked && (
             <p className="break-words text-hec-small text-hec-ink-soft">
               {willActuallyWrite === 0
                 ? alreadyClosedCount > 0
-                  ? "Every student is already snapshotted. Tick \"Re-close anyway\" below to write a new version."
-                  : "There is no student to snapshot for this month."
+                  ? "Every student is already in the closing copy. Tick \"Re-close anyway\" below to write a new version."
+                  : "There is no student to save in the closing copy for this month."
                 : `Pressing "Close ${formatMonthLabel(month)}" saves the copy for the ${willActuallyWrite} student${willActuallyWrite === 1 ? "" : "s"} counted above.`}
             </p>
           )}
@@ -405,11 +406,12 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
             />
           </div>
 
+          {/* Neutral while Close is blocked (C6, R9 Minor 7): a disabled option does not draw the eye. */}
           {alreadyClosedCount > 0 && (
-            <div className="space-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4">
-              <div className="flex items-center gap-2 text-hec-small font-medium text-hec-warn">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                {alreadyClosedCount} student{alreadyClosedCount === 1 ? "" : "s"} already snapshotted
+            <div className={`space-y-2 rounded-hec-md border p-4 ${closeBlocked ? "border-hec-line bg-hec-sunken" : "border-hec-warn/30 bg-hec-warn-tint"}`} data-reclose-blocked={closeBlocked ? "" : undefined}>
+              <div className={`flex items-center gap-2 text-hec-small font-medium ${closeBlocked ? "text-hec-ink-soft" : "text-hec-warn"}`}>
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {alreadyClosedCount} student{alreadyClosedCount === 1 ? "" : "s"} already in the closing copy
               </div>
               <label className="flex min-h-hec-target cursor-pointer items-start gap-3 text-hec-small text-hec-ink">
                 <Checkbox
@@ -419,14 +421,14 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                   disabled={closeBlocked}
                 />
                 <span>
-                  Re-close anyway. Existing snapshots will be marked superseded (kept for audit) and a new
-                  version written.
+                  Re-close anyway. The earlier copies are kept and marked replaced (for audit), and a new
+                  version is written.
                 </span>
               </label>
               {allowSupersede && (
                 <div className="space-y-1">
                   <Label htmlFor="supersede-reason" className="text-hec-small font-medium text-hec-ink">
-                    Supersede reason (required)
+                    Why it is closed again (required)
                   </Label>
                   <Input
                     id="supersede-reason"
@@ -481,8 +483,8 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
                 </span>
               </p>
               <p className="text-hec-ink-soft">
-                Nothing was saved for {partialClose.failedCount === 1 ? "this student" : "these students"} in this close (the
-                tuition function answered with an error for them, or gave no answer for them). One who already had a closing copy of{" "}
+                Nothing was saved for {partialClose.failedCount === 1 ? "this student" : "these students"} in this close (they
+                could not be priced: the server answered with an error, or gave no answer, for them). One who already had a closing copy of{" "}
                 {formatMonthLabel(month)} keeps it, unchanged; one who had none is not frozen yet.
                 {partialClose.skipped > 0
                   ? ` ${partialClose.skipped} already closed student${partialClose.skipped === 1 ? " was" : "s were"} left as ${partialClose.skipped === 1 ? "it was" : "they were"}.`

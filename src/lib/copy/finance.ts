@@ -77,7 +77,7 @@ export const FIGURE = {
   collectedSnapshot: (rate: number, n: number) =>
     `${rate}% of Expected, as closed. The payments recorded on this month's bills of the ${n} student${n === 1 ? "" : "s"} in the closing copy, as they stood when the month closed. Recorded's Total recorded is today's, so it also counts anything recorded after the close.`,
   expected: (n: number) =>
-    `For each of the ${n} billed student${n === 1 ? "" : "s"}, worked out now by the tuition function: this month's charge, plus debt carried in, less credit carried in. Recorded's Payable adds up the same from the saved bills (refreshed hourly), so the two can differ until the bills are saved again.`,
+    `For each of the ${n} billed student${n === 1 ? "" : "s"}, worked out now by the server: this month's charge, plus debt carried in, less credit carried in. Recorded's Payable adds up the same from the saved bills (refreshed hourly), so the two can differ until the bills are saved again.`,
   expectedSnapshot: (n: number) =>
     `For each of the ${n} student${n === 1 ? "" : "s"} in the closing copy, as it stood at the close: the month's charge, plus debt carried in, less credit carried in. Recorded's Payable is today's, from the saved bills.`,
   /** `threshold` is LOST_REVENUE_THRESHOLD_VND, already formatted. */
@@ -154,7 +154,7 @@ export const CLOSING_NOT_KNOWN = {
   badge: "Closing not known",
   title: (month: string) => `Whether ${month} is closed is not known`,
   body: (n: number, month: string) =>
-    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once the tuition function answers for ${n === 1 ? "that child" : "them"}.`,
+    `${month} has a closing copy, but ${n === 1 ? "a billed child" : `${n} billed children`} could not be priced and ${n === 1 ? "has" : "have"} no row in it, so it cannot be told whether the month is closed for every billed child. The figures below are live and leave ${n === 1 ? "that child" : "them"} out; Net profit is not worked out. Closing waits until every child is priced: read again once ${n === 1 ? "that child" : "they"} can be priced.`,
   /** In the Close dialog when the Summary has not read the month in this visit (C4, R7 Minor 2). */
   summaryFirstTitle: (month: string) => `Read the Summary for ${month} first`,
   summaryFirst: (month: string) =>
@@ -165,7 +165,7 @@ export const CLOSING_NOT_KNOWN = {
     `Closing needs the Summary's read of ${month}, and its last read failed, so whether every billed child was priced is not known. Open the Summary and read it again; Close is offered here as soon as it has read the month.`,
   /** In the Close dialog, when the Summary's last read found this. */
   close: (n: number, month: string) =>
-    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} the tuition function could not price, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
+    `Closing is unavailable: the Summary's last read of ${month} found ${n === 1 ? "a billed child" : `${n} billed children`} that could not be priced, with no row in the month's closing copy, so whether ${month} is closed is not known. A close now would leave ${n === 1 ? "that child" : "them"} out again. Read the Summary again once every child is priced.`,
 } as const;
 
 /**
@@ -207,10 +207,10 @@ export const UNPRICED = {
     `${n} of ${of} billed ${of === 1 ? "child" : "children"} could not be priced for ${month}`,
   /** The live figures are on screen. */
   live: (n: number) =>
-    `The tuition function answered with an error for ${n === 1 ? "this child" : "these children"}, so every tuition figure below leaves them out: each is smaller by whatever ${n === 1 ? "this child is" : "these children are"} charged and paid. Net profit is not worked out until every child is priced. Nothing was changed.`,
+    `${n === 1 ? "This child" : "These children"} could not be priced (no answer came back for ${n === 1 ? "this child" : "them"}), so every tuition figure below leaves them out: each is smaller by whatever ${n === 1 ? "this child is" : "these children are"} charged and paid. Net profit is not worked out until every child is priced. Nothing was changed.`,
   /** A closed month shown live (Show live), whose closing copy holds every one of them: the net is the copy's. */
   liveOnClosed: (n: number) =>
-    `The tuition function answered with an error for ${n === 1 ? "this child" : "these children"}, so the live figures below leave them out. Net profit is the month's closing copy, which includes them. Nothing was changed.`,
+    `${n === 1 ? "This child" : "These children"} could not be priced (no answer came back for ${n === 1 ? "this child" : "them"}), so the live figures below leave them out. Net profit is the month's closing copy, which includes them. Nothing was changed.`,
   /** The closing copy is on screen and holds every one of them. */
   snapshotHas: (n: number) =>
     `The figures shown are the month's closing copy, which includes ${n === 1 ? "this child" : "them"}. The live figures (Show live) and the drift leave them out. Nothing was changed.`,
