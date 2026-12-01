@@ -14,7 +14,7 @@ import { groupQuickYes, isRollCallGroup, waitWords } from "@/lib/voiceRollCall";
  * "Voices in this lesson": the teacher names each voice group once (a child,
  * several voices, themself, or don't know). Every line of the group then
  * carries that name, and a named child with voiceprint consent becomes better
- * known to the laptop. The computer's suggestion is a question; nothing is
+ * known to the voice engine (the lesson monitor server). The computer's suggestion is a question; nothing is
  * named until the teacher answers.
  *
  * A group made by the voice roll call or a daily reading (kind 'roll_call' / 'reading', 20261201170000) carries the
