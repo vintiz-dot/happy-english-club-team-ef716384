@@ -149,6 +149,50 @@ export function gridBoxHeight({ viewport, docTop, stickyTop, dayRow, pxPerMin, p
   return { height: Math.max(MIN_BOX, Math.round(viewport - Math.max(0, stickyTop) - BOX_GAP)), mode: "window" };
 }
 
+/**
+ * A box sized to the window, made shorter only if its opening would otherwise run the axis on by empty hours (C8). A view
+ * nearly as tall as the axis leaves the opening one hour of room to move in (the axis ends an hour after the last
+ * lesson), and a single box across that hour (the weekend's 09:00-10:30 at 1280 x 800) left no place that cuts no box and
+ * keeps today's lesson whole: the opening rule's last resort added four empty evening hours. A few pixels less view
+ * slides that hour of room clear of the box. So: the tallest height from `height` down to `minHeight` (in `step` px)
+ * whose opening (openingPlan, the cue line as the grid would draw it) needs no added hours; `height` itself when none
+ * does (the rule's own last resort then stands). Pure, the same sums the grid makes when it opens.
+ */
+export function windowBoxHeight({
+  lessons,
+  first,
+  firstDay,
+  axis,
+  height,
+  dayRow,
+  minHeight,
+  step = 2,
+}: {
+  lessons: ReadonlyArray<GridLesson>;
+  /** The opening lesson's start (openingMinutes) and its day. */
+  first: number;
+  firstDay?: string;
+  /** The axis as drawn from the lessons, with no added hours. */
+  axis: GridAxis;
+  /** The box sized to the window (gridBoxHeight). */
+  height: number;
+  /** The day row without its cue line. */
+  dayRow: number;
+  /** Never below this (the four-hour floor). */
+  minHeight: number;
+  step?: number;
+}): number {
+  const body = (axis.endMin - axis.startMin) * axis.pxPerMin;
+  const start = Math.round(height);
+  for (let h = start; h >= minHeight; h -= Math.max(1, step)) {
+    const line = cueLineNeeded(lessons, axis.startMin, axis.pxPerMin, body + dayRow - h) ? CUE_LINE : 0;
+    const view = h - dayRow - line;
+    if (view <= 0) break;
+    if (openingPlan(lessons, first, axis, view, firstDay).extendMin === 0) return h;
+  }
+  return start;
+}
+
 /** The hours of the axis a box shows under its day row (and its cue line, when drawn), for the suites and the notes. */
 export function hoursInView(boxHeight: number, dayRow: number, cueLine: number, pxPerMin: number): number {
   return Math.max(0, boxHeight - dayRow - cueLine) / pxPerMin / 60;

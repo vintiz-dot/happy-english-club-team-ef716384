@@ -23,6 +23,8 @@ import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
 import {
   BOX_PADDING,
   CUE_LINE,
+  MIN_BOX,
+  USEFUL_HOURS,
   classNumbers,
   cueLineNeeded,
   endsAbove,
@@ -31,6 +33,7 @@ import {
   openingPlan,
   rowFits,
   tightGlyph,
+  windowBoxHeight,
   type BoxMode,
 } from "./lib/gridLayout";
 
@@ -640,16 +643,23 @@ export default function TimeGridView({
     const needed = cueLineNeeded(planLessons, startMin, PX_PER_MIN, el.scrollHeight - line - el.clientHeight);
     setCueRoom((was) => (was === needed ? was : needed));
   };
+  // The lesson the grid opens at: its start (openingMinutes) and the day it took it from (today, else the next day
+  // with a lesson, else the first shown); null when there is nothing to open at yet.
+  const openingAnchor = (): { first: number; firstDay: string } | null => {
+    const first = openingMinutes(events, todayKey);
+    if (first === null) return null;
+    const at = events.filter((e) => toMinutes(e.start_time) === first).map((e) => e.date).sort();
+    const firstDay = todayKey && at.includes(todayKey) ? todayKey : (todayKey && at.find((d) => d > todayKey)) || at[0];
+    return { first, firstDay };
+  };
   // Opens the grid for what is shown now; false when there is nothing to open at yet.
   const openGrid = (): boolean => {
     const el = scrollRef.current;
     if (!el) return false;
     measureCueRoom();
-    const first = openingMinutes(events, todayKey);
-    if (first === null) return false;
-    // The day `openingMinutes` took its time from: today, else the next day with a lesson, else the first shown.
-    const at = events.filter((e) => toMinutes(e.start_time) === first).map((e) => e.date).sort();
-    const firstDay = todayKey && at.includes(todayKey) ? todayKey : (todayKey && at.find((d) => d > todayKey)) || at[0];
+    const anchor = openingAnchor();
+    if (anchor === null) return false;
+    const { first, firstDay } = anchor;
     const plan = openingPlan(
       planLessons,
       first,
@@ -672,11 +682,27 @@ export default function TimeGridView({
     else measureCueRoom();
     readRef.current();
   };
+  // A box sized to the window, a little shorter if its opening would otherwise add empty hours (windowBoxHeight, C8).
+  const windowFit = (height: number, dayRow: number): number => {
+    const anchor = openingAnchor();
+    if (anchor === null) return height;
+    return windowBoxHeight({
+      lessons: planLessons,
+      first: anchor.first,
+      firstDay: anchor.firstDay,
+      axis: { startMin, endMin: lessonsEndMin, pxPerMin: PX_PER_MIN },
+      height,
+      dayRow,
+      minHeight: Math.max(MIN_BOX, Math.round(dayRow + USEFUL_HOURS * 60 * PX_PER_MIN)),
+    });
+  };
   const reopenRef = useRef(reopenGrid);
   const openRef = useRef(openGrid);
+  const windowFitRef = useRef(windowFit);
   useLayoutEffect(() => {
     reopenRef.current = reopenGrid;
     openRef.current = openGrid;
+    windowFitRef.current = windowFit;
   });
 
   // The box's height (gridBoxHeight). C3 (R6 Major S1): as tall as the room left on the first screen below its
@@ -707,18 +733,20 @@ export default function TimeGridView({
       lastFit.current = { w, h };
       const row = dayRowRef.current;
       const cueLine = row?.querySelector<HTMLElement>("[data-cue-line]")?.offsetHeight ?? 0;
+      const dayRow = Math.max(0, (row?.offsetHeight ?? 0) - cueLine);
       const box = gridBoxHeight({
         viewport: h,
         docTop: el.getBoundingClientRect().top + window.scrollY,
         stickyTop: stickyTopPx(),
-        dayRow: Math.max(0, (row?.offsetHeight ?? 0) - cueLine),
+        dayRow,
         pxPerMin: PX_PER_MIN,
         previous: boxMode.current,
       });
       boxMode.current = box.mode;
       // For the capture tool and a reader of the page: which rule sized the box.
       if (el.dataset.boxMode !== box.mode) el.dataset.boxMode = box.mode;
-      const next = `${box.height}px`;
+      const height = box.mode === "window" ? windowFitRef.current(box.height, dayRow) : box.height;
+      const next = `${height}px`;
       if (el.style.maxHeight !== next) el.style.maxHeight = next;
       // C6 (S9): the opening and the cues follow the box's new height.
       reopenRef.current();
@@ -755,6 +783,14 @@ export default function TimeGridView({
   useLayoutEffect(() => {
     fitRef.current(true);
   }, [keySig]);
+
+  // C8: a box sized to the window is made a little shorter only for the lessons shown (windowBoxHeight), so a new
+  // period or other lessons size it again, before the opening below runs (declared first, same commit). A refetch of
+  // the same lessons changes nothing here.
+  const lessonsSig = `${anchorKey}|${startMin}|${lessonsEndMin}|${todayKey ?? ""}|${planLessons.map((l) => `${l.day}:${l.start}-${l.end}`).join(",")}`;
+  useLayoutEffect(() => {
+    if (boxMode.current === "window") fitRef.current(true);
+  }, [lessonsSig]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
