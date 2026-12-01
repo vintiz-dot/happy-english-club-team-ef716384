@@ -468,6 +468,45 @@ def transcribe_remote(rid: str, wav: Path, model, guard, on_progress=None) -> tu
     return segs, st
 
 
+def transcribe_phone_upload(x, model) -> list[dict]:
+    """A phone recording uploaded under Record & transcripts (phone_uploads.py) through the same engine as a lesson:
+    16 kHz float32 in, segments out. No lesson guard: the person who uploaded it chose to have it transcribed."""
+    import transcribe
+    if REMOTE is None:
+        return transcribe.transcribe(model, x, should_stop=pc.stopped)
+    from providers import remote
+    for p in REMOTE:
+        p.may_send = lambda: not pc.stopped()
+
+    def recheck(piece, off):
+        return [_shift(s, off) for s in transcribe.transcribe(model, piece, should_stop=pc.stopped)]
+
+    segs, _ = remote.transcribe_lesson(x, REMOTE, recheck if model is not None else None, pc.stopped,
+                                       transcribe.Stopped, lambda line: pc.log(f"phone upload {line}"))
+    return segs
+
+
+def _phone_uploads(api, model, transcribe):
+    """Between lessons: phone recordings waiting for the engine (phone_uploads.py). Never ends the watch."""
+    import phone_uploads
+    try:
+        rows = phone_uploads.waiting(api)
+    except Exception as e:  # noqa: BLE001 - a database without the queue yet, a dropped line
+        pc.log(f"phone uploads: queue not read ({type(e).__name__})")
+        return model
+    if not rows:
+        return model
+    try:
+        if model is None:
+            model = transcribe.load_model()
+        phone_uploads.run(api, lambda x: transcribe_phone_upload(x, model), pc.log, pc.stopped, transcribe.Stopped, rows)
+    except transcribe.Stopped:
+        pc.log("phone uploads: stopped (kill switch)")
+    except Exception as e:  # noqa: BLE001
+        pc.log(f"phone uploads: error_{type(e).__name__.lower()}")
+    return model
+
+
 def setup_remote(on: bool) -> list | None:
     """--remote: the providers this machine has credentials for (none is allowed: then every piece is local)."""
     if not on:
@@ -939,6 +978,8 @@ def main(argv=None) -> int:
     while True:
         _BATCH_WORK[0] = 0
         model = _run_batch(api, a, step0, model, progress, transcribe)
+        if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+            model = _phone_uploads(api, model, transcribe)
         if not a.watch or a.list or pc.stopped():
             return 0
         if a.stop_after_done and _BATCH_WORK[0]:

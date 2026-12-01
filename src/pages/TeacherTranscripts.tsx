@@ -31,6 +31,8 @@ import { motion } from "framer-motion";
 import TranscriptApprovalPanel from "@/components/teacher/TranscriptApprovalPanel";
 import { reviewState } from "@/lib/transcriptReview";
 import { matchPatch } from "@/lib/sessionClassReport";
+import { files } from "@/lib/files";
+import { PHONE_AUDIO_BUCKET, audioContentType, audioRoute, isQueuedForEngine, queuedFields, stageText } from "@/lib/phoneRecording";
 import {
   AudioLines, Loader2, UploadCloud, Sparkles, MessageSquareText,
   HelpCircle, AlertTriangle, Star, FileText, TrendingUp,
@@ -38,11 +40,9 @@ import {
   ListChecks, Clock, Lightbulb, ArrowRight, GraduationCap,
 } from "lucide-react";
 
-// Whisper (whisper-1) hard-caps uploads at 25MB. Checked client-side first
-// (small margin for multipart overhead) so a too-large file is rejected
-// instantly instead of after a slow upload; transcribe-lesson-audio
-// re-checks server-side too.
-const AUDIO_MAX_BYTES = 24_500_000;
+// Whisper (whisper-1) hard-caps uploads at 25MB: a bigger file goes to the
+// lesson monitor instead (WHISPER_MAX_BYTES and audioRoute in
+// src/lib/phoneRecording.ts); transcribe-lesson-audio re-checks server-side.
 
 /**
  * supabase-js wraps a non-2xx edge-function response in FunctionsHttpError
@@ -154,8 +154,11 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
   const { data: transcripts = [] } = useQuery<any[]>({
     queryKey: ["class-transcripts", classId],
     enabled: !!classId,
-    refetchInterval: (q) =>
-      (q.state.data as any[] | undefined)?.some((t) => t.status === "processing") ? 4000 : false,
+    // A row waiting for the lesson monitor can wait an hour behind a lesson: look every 30 s, not every 4.
+    refetchInterval: (q) => {
+      const busy = ((q.state.data as any[] | undefined) ?? []).filter((t) => t.status === "processing");
+      return busy.length === 0 ? false : busy.every((t) => isQueuedForEngine(t.processing_stage)) ? 30000 : 4000;
+    },
     queryFn: async () => {
       const { data } = await (supabase as any)
         .from("class_transcripts")
@@ -401,20 +404,24 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
     mutationFn: async (file: File) => {
       if (!user) throw new Error("Not authenticated");
       if (!classId) throw new Error("Choose a class first");
-      if (file.size > AUDIO_MAX_BYTES) {
-        throw new Error(
-          `This file is ${(file.size / 1_000_000).toFixed(1)}MB — Whisper's limit is 25MB. ` +
-            `Trim the recording or split the lesson into two uploads.`,
-        );
-      }
+      // Owner, 1 Dec 2026: up to Whisper's cap the old way; over it (a phone's lesson recording is about 1 MB a
+      // minute) to R2 and the lesson monitor's engine (src/lib/phoneRecording.ts), up to 100 MB.
+      const route = audioRoute(file.size);
+      if (route.route === "refused") throw new Error(route.reason);
+      const viaEngine = route.route === "engine";
 
       setAudioProgress({ stage: "uploading", fileName: file.name });
-      const ext = file.name.split(".").pop() || "mp3";
+      const ext = (file.name.includes(".") ? file.name.split(".").pop() : "") || "mp3";
       const path = `${classId}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("class-recordings")
-        .upload(path, file, { contentType: file.type || "audio/mpeg" });
-      if (upErr) throw upErr;
+      const contentType = audioContentType(file.name, file.type);
+      if (viaEngine) {
+        await files.upload(PHONE_AUDIO_BUCKET, path, file, contentType);
+      } else {
+        const { error: upErr } = await supabase.storage
+          .from("class-recordings")
+          .upload(path, file, { contentType });
+        if (upErr) throw upErr;
+      }
 
       const { data: row, error: insErr } = await (supabase as any)
         .from("class_transcripts")
@@ -427,12 +434,19 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
           source_format: "audio",
           raw_text: "[Audio uploaded — transcribing…]",
           audio_storage_path: path,
-          audio_mime_type: file.type || "audio/mpeg",
+          audio_mime_type: contentType,
           status: "processing",
+          // Waiting for the lesson monitor: the lesson is filed now (the monitor puts it back after the analysis).
+          ...(viaEngine ? queuedFields() : {}),
+          ...(viaEngine && lessonId ? { analysis: matchPatch(null, lessonId, user.id, new Date().toISOString()) } : {}),
         })
         .select("id")
         .single();
       if (insErr) throw insErr;
+      if (viaEngine) {
+        queryClient.invalidateQueries({ queryKey: ["transcript-matching"] });
+        return { id: row.id as string, counts: null, queued: true };
+      }
 
       // Two separate calls on purpose — transcription and analysis each get
       // their own edge-function time budget (a combined run used to be killed
@@ -464,10 +478,17 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
         queryClient.invalidateQueries({ queryKey: ["transcript-matching"] });
       }
       const counts = await fetchAnalyzedCounts(row.id);
-      return { id: row.id, counts };
+      return { id: row.id as string, counts, queued: false };
     },
-    onSuccess: ({ id, counts }) => {
-      toast.success("Recording transcribed - draft ready", { description: draftReadyText(counts) });
+    onSuccess: ({ id, counts, queued }) => {
+      if (queued) {
+        toast.success("Recording uploaded - the lesson monitor will transcribe it", {
+          description: "It uses the same engine as the class recorder, usually within half an hour (longer while it is " +
+            "transcribing a lesson). You can close this page; the lesson report picks it up when it is ready.",
+        });
+      } else {
+        toast.success("Recording transcribed - draft ready", { description: draftReadyText(counts ?? { suggested: 0 }) });
+      }
       setTitle("");
       setLessonId("");
       setSelectedId(id);
@@ -500,8 +521,39 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
   // Retry transcription for an audio-sourced transcript — the recording is
   // still in the class-recordings bucket, so a failed (or platform-killed,
   // stuck-"processing") run can be re-fired without re-uploading anything.
+  // Owner, 1 Dec 2026: any audio row can be handed to the lesson monitor (the class recorder's engine,
+  // scripts/lesson-monitor/phone_uploads.py). A recording over Whisper's cap is only in R2, where Whisper's path
+  // cannot read it; and Whisper sometimes loops one sentence through the quiet minutes of a lesson.
+  const sendToEngine = async (transcriptId: string) => {
+    const { error } = await (supabase as any).from("class_transcripts")
+      .update({ status: "processing", processing_stage: queuedFields().processing_stage, error_message: null,
+        processing_started_at: new Date().toISOString() })
+      .eq("id", transcriptId);
+    if (error) throw new Error(error.message);
+  };
+  const audioInR2 = async (transcriptId: string) => {
+    const { data: t } = await (supabase as any).from("class_transcripts").select("audio_storage_path").eq("id", transcriptId).maybeSingle();
+    if (!t?.audio_storage_path) return false;
+    const { data } = await (supabase as any).from("file_objects").select("path")
+      .eq("bucket_id", PHONE_AUDIO_BUCKET).eq("path", t.audio_storage_path).maybeSingle();
+    return !!data;
+  };
+  const sendToEngineMutation = useMutation({
+    mutationFn: sendToEngine,
+    onSuccess: () => {
+      toast.success("Sent to the lesson monitor", { description: stageText(queuedFields().processing_stage) });
+      invalidateLesson(selectedId);
+    },
+    onError: (e: any) => toast.error("Could not send it to the lesson monitor", { description: e.message }),
+  });
+
   const retryTranscriptionMutation = useMutation({
     mutationFn: async (transcriptId: string) => {
+      // A recording in R2 (over Whisper's cap) goes back to the lesson monitor's queue.
+      if (await audioInR2(transcriptId)) {
+        await sendToEngine(transcriptId);
+        return null;
+      }
       // The function stamps the run itself; it chains analysis server-side.
       const { data: tRes, error: tErr } = await supabase.functions.invoke("transcribe-lesson-audio", {
         body: { transcript_id: transcriptId },
@@ -512,7 +564,8 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
       return fetchAnalyzedCounts(transcriptId);
     },
     onSuccess: (counts) => {
-      toast.success("Recording transcribed - draft ready", { description: draftReadyText(counts) });
+      if (counts === null) toast.success("Sent to the lesson monitor again", { description: stageText(queuedFields().processing_stage) });
+      else toast.success("Recording transcribed - draft ready", { description: draftReadyText(counts) });
       invalidateLesson(selectedId);
     },
     onError: (e: any) => {
@@ -767,9 +820,11 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
   // call it stalled well past that. processing_started_at (stamped on every
   // run/retry) beats created_at, which lies for retried rows.
   const STALLED_AFTER_MS = 20 * 60 * 1000;
+  // A row waiting for the lesson monitor may wait behind a lesson it is transcribing: stalled only after 6 hours.
   const isStalled = (t: any) =>
     t?.status === "processing" &&
-    Date.now() - new Date(t.processing_started_at || t.created_at).getTime() > STALLED_AFTER_MS;
+    Date.now() - new Date(t.processing_started_at || t.created_at).getTime() >
+      (isQueuedForEngine(t.processing_stage) ? 6 * 60 * 60 * 1000 : STALLED_AFTER_MS);
   const isUnknownRow = (m: any) => (m.speaker_label || "").trim().toLowerCase() === "unknown";
   const studentMetrics = metrics.filter((m) => !m.is_teacher && !isUnknownRow(m));
   const maxShare = Math.max(...studentMetrics.map((m) => m.participation_share || 0), 0.0001);
@@ -847,20 +902,22 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                   e.target.value = "";
                 }}
               />
-              {!embedded && <Button
+              {/* Owner, 1 Dec 2026: offered again on the merged page, for a lesson (or its start) recorded on a phone
+                  when the class recorder did not record it (Mars, 30 Nov). Whisper transcribes it; pick the lesson. */}
+              <Button
                 variant="outline"
                 className="gap-2"
                 disabled={!classId || audioUploadMutation.isPending}
                 onClick={() => audioFileRef.current?.click()}
-                title={!classId ? "Choose a class first" : "Upload the raw class recording — Whisper transcribes it"}
+                title={!classId ? "Choose a class first" : "Upload an audio recording (for example from a phone) — Whisper transcribes it"}
               >
                 {audioUploadMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Mic className="h-4 w-4" />
                 )}
-                Upload recording
-              </Button>}
+                {embedded ? "Upload a phone recording (audio)" : "Upload recording"}
+              </Button>
             </div>
 
             {audioProgress && (
@@ -883,11 +940,17 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                 produces (read it through first and fix anything wrong). "Analyze transcript" then sends only that text, not the audio,
                 to the analysis service, and makes a draft that only the class's staff can see. Pick the lesson it belongs to and
                 the lesson report reads this text exactly as it reads the recorder's transcript.
+                {" "}When the class recorder missed a lesson or its start, upload the phone's recording instead (this works from the
+                phone itself, up to 100 MB, about 100 minutes of an iPhone voice memo). A file up to 25 MB is transcribed by OpenAI's
+                Whisper; a bigger one by the lesson monitor, the class recorder's own engine, usually within half an hour. Both are
+                analysed the same way. Pick the lesson first; if the class recorder started late, the lesson report puts this part
+                before the recorder's.
               </p>
             ) : (
               <p className="text-hec-caption text-hec-ink-soft -mt-1">
-                Recordings up to 25MB (roughly 45–60 min at typical voice-memo quality). Longer lessons:
-                split into two recordings and upload each separately.
+                Recordings up to 100 MB (about 100 minutes of an iPhone voice memo), from a computer or straight from a phone.
+                Up to 25 MB Whisper transcribes it at once; a bigger file goes to the lesson monitor (the class recorder's engine),
+                usually within half an hour.
               </p>
             )}
 
@@ -999,6 +1062,14 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                   </div>
                 )}
 
+                {/* Waiting for (or with) the lesson monitor - src/lib/phoneRecording.ts */}
+                {selected.status === "processing" && isQueuedForEngine(selected.processing_stage) && (
+                  <div className="flex items-center gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink">
+                    <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                    <span>{stageText(selected.processing_stage, selected.title || "the recording")}</span>
+                  </div>
+                )}
+
                 {/* Full failure reason — no more hunting in a hover tooltip */}
                 {selected.status === "failed" && (
                   <div className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 space-y-2">
@@ -1035,6 +1106,31 @@ export default function TeacherTranscripts({ embedded = false, focusClass }: { e
                       {isApproved
                         ? "This lesson is approved and shared — withdraw the approval first to transcribe it again"
                         : "Re-run Whisper transcription from the stored recording — no re-upload needed"}
+                    </TooltipContent>
+                    </Tooltip>
+                  )}
+                  {selected.source_format === "audio" && selected.status !== "processing" && (
+                    <Tooltip>
+                    <TooltipTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-2"
+                      disabled={sendToEngineMutation.isPending || isApproved}
+                      onClick={() => sendToEngineMutation.mutate(selected.id)}
+                    >
+                      {sendToEngineMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Mic className="h-4 w-4" />
+                      )}
+                      Transcribe with the lesson monitor
+                    </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {isApproved
+                        ? "This lesson is approved and shared — withdraw the approval first to transcribe it again"
+                        : "The class recorder's engine transcribes this recording again (usually within half an hour) and makes a new draft"}
                     </TooltipContent>
                     </Tooltip>
                   )}

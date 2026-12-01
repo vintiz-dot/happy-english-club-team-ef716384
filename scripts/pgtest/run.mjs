@@ -463,6 +463,8 @@ const SUITES = [
   { name: "lesson report speaking grade", file: "lesson-report-speaking.test.mjs", migrations: [] },
   // Schedule -> class report page: which transcript belongs to a lesson, talk-time share, per-child rows.
   { name: "session class report", file: "session-class-report.test.mjs", migrations: [] },
+  // A phone recording over Whisper's cap goes to R2 and the lesson monitor's engine (owner, 1 Dec 2026).
+  { name: "phone recording upload", file: "phone-recording-upload.test.mjs", migrations: [] },
   { name: "student progress report", file: "student-report.test.mjs", migrations: [] },
   { name: "voice admin page", file: "voice-admin.test.mjs", migrations: ["20261126090000_voice_admin_overview.sql", "20261128190000_voice_stats_health.sql"] },
   { name: "recorded lesson state", file: "recorded-lesson-state.test.mjs", migrations: [] },

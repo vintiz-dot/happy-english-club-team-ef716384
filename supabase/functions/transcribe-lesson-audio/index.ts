@@ -36,6 +36,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { safeParseJson, chunkArray } from "../_lib/text.ts";
 import { callerHoldsClass } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
+import { readEngineSegments, type EngineTranscript } from "../_lib/engine-segments.ts";
 
 // One run is a whole lesson through Whisper plus the speaker labeler, then
 // the analysis hand-off. Staff only; nothing calls this with the service-role
@@ -272,7 +273,7 @@ function toLabeledVtt(utterances: LabeledUtterance[]): string {
  * Progress + errors land on the class_transcripts row, which the client
  * polls.
  */
-async function runAudioPipeline(sb: any, tr: any, key: string): Promise<void> {
+async function runAudioPipeline(sb: any, tr: any, key: string, given?: EngineTranscript): Promise<void> {
   const transcriptId = tr.id as string;
   const setStage = (stage: string) =>
     sb.from("class_transcripts").update({ processing_stage: stage }).eq("id", transcriptId);
@@ -289,20 +290,24 @@ async function runAudioPipeline(sb: any, tr: any, key: string): Promise<void> {
   };
 
   try {
-    // ── 1. Download + size guard ────────────────────────────────────────
-    const { data: file, error: dlErr } = await sb.storage
-      .from("class-recordings")
-      .download(tr.audio_storage_path);
-    if (dlErr || !file) return fail(`Could not download the audio file: ${dlErr?.message}`);
+    // ── 1. Download + size guard (not for the lesson monitor's segments: it
+    //       already transcribed the recording, which is in R2) ─────────────
+    let audioBytes = new Uint8Array(0);
+    if (!given) {
+      const { data: file, error: dlErr } = await sb.storage
+        .from("class-recordings")
+        .download(tr.audio_storage_path);
+      if (dlErr || !file) return fail(`Could not download the audio file: ${dlErr?.message}`);
 
-    const audioBytes = new Uint8Array(await file.arrayBuffer());
-    if (audioBytes.byteLength > WHISPER_MAX_BYTES) {
-      return fail(
-        `This recording is ${(audioBytes.byteLength / 1_000_000).toFixed(1)}MB, over Whisper's 25MB limit. ` +
-          `Trim it or split the lesson into two shorter recordings and upload each separately.`,
-      );
+      audioBytes = new Uint8Array(await file.arrayBuffer());
+      if (audioBytes.byteLength > WHISPER_MAX_BYTES) {
+        return fail(
+          `This recording is ${(audioBytes.byteLength / 1_000_000).toFixed(1)}MB, over Whisper's 25MB limit. ` +
+            `Trim it or split the lesson into two shorter recordings and upload each separately.`,
+        );
+      }
+      if (audioBytes.byteLength === 0) return fail("The uploaded audio file is empty");
     }
-    if (audioBytes.byteLength === 0) return fail("The uploaded audio file is empty");
 
     // ── 2. Roster + teachers (fetched BEFORE Whisper so the roster can
     //       prime name recognition in the transcription itself) ───────────
@@ -361,15 +366,17 @@ async function runAudioPipeline(sb: any, tr: any, key: string): Promise<void> {
     const recognitionPrompt = promptParts.join(" ").slice(0, 850);
 
     const fileName = tr.audio_storage_path.split("/").pop() || "recording.mp3";
-    const { text, duration, segments } = await transcribeWithWhisper(
-      key,
-      audioBytes,
-      tr.audio_mime_type || "audio/mpeg",
-      fileName,
-      recognitionPrompt,
-    );
+    const { text, duration, segments } = given
+      ? { text: given.segments.map((s) => s.text).join(" "), duration: given.duration, segments: given.segments }
+      : await transcribeWithWhisper(
+        key,
+        audioBytes,
+        tr.audio_mime_type || "audio/mpeg",
+        fileName,
+        recognitionPrompt,
+      );
     if (!segments.length || !text.trim()) {
-      return fail("Whisper detected no speech in this recording");
+      return fail(given ? "The lesson monitor heard no speech in this recording" : "Whisper detected no speech in this recording");
     }
 
     // ── 4. Diarize: label each timestamped segment against the roster ─────
@@ -500,6 +507,18 @@ Deno.serve(async (req) => {
       return respond({ success: false, error: "No audio file was attached to this transcript" }, 400);
     }
 
+    // The lesson monitor's segments for a phone recording it transcribed (owner, 1 Dec 2026;
+    // _lib/engine-segments.ts). Only its admin sign-in sends them: a teacher's screen never does.
+    let given: EngineTranscript | undefined;
+    if (body.segments !== undefined) {
+      if (!gate.roles.has("admin")) {
+        return respond({ success: false, error: "Only the lesson monitor sends a transcript here." }, 403);
+      }
+      const read = readEngineSegments(body.segments, body.duration);
+      if (typeof read === "string") return respond({ success: false, error: read }, 400);
+      given = read;
+    }
+
     const key = Deno.env.get("OPENAI_API_KEY");
     if (!key) return respond({ success: false, error: "OPENAI_API_KEY is not configured" }, 500);
 
@@ -514,7 +533,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", transcriptId);
 
-    const work = runAudioPipeline(sb, tr, key);
+    const work = runAudioPipeline(sb, tr, key, given);
     const er = (globalThis as any).EdgeRuntime;
     if (er?.waitUntil) er.waitUntil(work);
     else work.catch((e) => console.error("audio pipeline (no waitUntil):", e));
