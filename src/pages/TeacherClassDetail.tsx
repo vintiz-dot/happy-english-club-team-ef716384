@@ -449,22 +449,28 @@ export default function TeacherClassDetail() {
 
           <UnderlineTabsContent value="materials">
             {/* This tab has never listed anything. It now says so and says where materials live. */}
-            {/* Each link opens its page on THIS class (`?class=`, the parameter those pages read; R5 Major 3). */}
+            {/* Every link but Language support opens its page on THIS class (`?class=`, the parameter those pages read; R5 Major 3). That page reads no class, so the sentence says so (R9 N2). Words follow the menu: Resources, Language support. */}
             <EmptyState
               kind="none"
               title="Open this class's materials"
-              body="Lesson decks and the class book open on this class. Homework is set and graded in Assignments, shared files are in Resources, and notes are in the Journal. Each opens on this class."
+              body="Lesson decks, the class book, Assignments, Resources, the Journal, Smart upload and the Vocabulary audit open on this class. Language support is the school's picture sets: you choose the class there."
               action={
-                <div className="flex flex-wrap justify-center gap-x-6">
-                  <TextLink to={`/teacher/books?view=decks&class=${classParam}`} arrow>Lesson decks</TextLink>
-                  <TextLink to={`/teacher/books?view=book&class=${classParam}`} arrow>Class book</TextLink>
-                  <TextLink to="/teacher/language-support" arrow>Picture sets</TextLink>
-                  <TextLink to={`/teacher/assignments?tab=grade&class=${classParam}`} arrow>Open Assignments</TextLink>
-                  <TextLink to={`/teacher/resources?class=${classParam}`} arrow>Open Resources</TextLink>
-                  <TextLink to={`/teacher/journal?class=${classParam}`} arrow>Open the Journal</TextLink>
+                <div className="space-y-2 text-center">
+                  <div className="flex flex-wrap justify-center gap-x-6">
+                    <TextLink to={`/teacher/books?view=decks&class=${classParam}`} arrow>Lesson decks</TextLink>
+                    <TextLink to={`/teacher/books?view=book&class=${classParam}`} arrow>Class book</TextLink>
+                    <TextLink to="/teacher/language-support" arrow>Language support</TextLink>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-x-6">
+                    <TextLink to={`/teacher/assignments?tab=grade&class=${classParam}`} arrow>Assignments</TextLink>
+                    <TextLink to={`/teacher/journal?class=${classParam}`} arrow>Journal</TextLink>
+                  </div>
                   {/* R6 Minor 9: the two pages that read ?class= and were linked from the menu only. */}
-                  <TextLink to={`/teacher/smart-upload?class=${classParam}`} arrow>Smart upload for this class</TextLink>
-                  <TextLink to={`/teacher/vocabulary-audit?class=${classParam}`} arrow>Vocabulary audit</TextLink>
+                  <div className="flex flex-wrap justify-center gap-x-6">
+                    <TextLink to={`/teacher/resources?class=${classParam}`} arrow>Resources</TextLink>
+                    <TextLink to={`/teacher/smart-upload?class=${classParam}`} arrow>Smart upload</TextLink>
+                    <TextLink to={`/teacher/vocabulary-audit?class=${classParam}`} arrow>Vocabulary audit</TextLink>
+                  </div>
                 </div>
               }
             />

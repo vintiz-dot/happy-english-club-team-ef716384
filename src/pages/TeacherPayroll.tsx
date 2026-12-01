@@ -291,6 +291,7 @@ export default function TeacherPayroll() {
   const heldSessionsCount = view?.heldSessions ?? 0;
   const totalHours = view?.totalHours ?? 0;
   const totalEarned = view ? view.earned : 0;
+  const earnedText = formatVND(totalEarned, { fallback: FIGURE_UNAVAILABLE });
   const totalProjected = view ? view.projectedTotal : 0;
   const projectedEarnings = view ? view.stillToCome : 0;
   const scheduledSessionsCount = view?.scheduledSessions ?? 0;
@@ -413,7 +414,12 @@ export default function TeacherPayroll() {
                       </div>
                       <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
                         <dt className="min-w-0 font-semibold">Amount Earned</dt>
-                        <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{formatVND(totalEarned, { fallback: FIGURE_UNAVAILABLE })}</dd>
+                        {/* A figure the function did not send is a quiet line at body size, never an h1-sized string (R7 N7, R9). */}
+                        {earnedText === FIGURE_UNAVAILABLE ? (
+                          <dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                        ) : (
+                          <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{earnedText}</dd>
+                        )}
                       </div>
                     </dl>
 

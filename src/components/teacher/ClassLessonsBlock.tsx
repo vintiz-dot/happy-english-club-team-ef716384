@@ -14,6 +14,10 @@
  *   - "Mark attendance" opens the register here, the same sheet as the week grid below (`AttendanceDrawer`, with its
  *     toast), instead of leaving for the attendance page: one act, one route, one confirmation on this screen.
  *
+ * C6 (R9-TEACHER N3): the row says what this device knows about the register's save, in the home's and the
+ * attendance page's words (useRegisterNotes): "Not saved" with "Open and try again", "N changes not saved" with "Finish
+ * marking", "Still saving". A failed save is no longer hidden here once its toast has gone.
+ *
  * Four states: loading (skeleton rows), failed (said, with Try again; never "no lessons"), none (a plain sentence),
  * rows. A cancelled lesson stays in the list, worded as cancelled.
  */
@@ -26,6 +30,7 @@ import AttendanceDrawer from "@/components/admin/class/AttendanceDrawer";
 import { DAY_LESSONS_KEY } from "@/hooks/useTodayLessons";
 import { dayjs, todayKey } from "@/lib/date";
 import { KIND_ICON } from "./day/DayTimeline";
+import { RegisterNoteBadge, useRegisterNotes } from "./day/RegisterNote";
 import { lessonState, REGISTER_ACTIONS } from "./day/lessonState";
 
 const HOW_MANY = 6;
@@ -87,6 +92,15 @@ export function ClassLessonsBlock({ classId }: { classId: string }) {
     },
   });
   const now = dayjs();
+  // This device's word on each register's save, as the home and the attendance page read it (no read). A register
+  // that has closed is not asked to save kept marks.
+  const notes = useRegisterNotes(
+    (q.data ?? []).map((l) => l.id),
+    (id) => {
+      const l = q.data?.find((x) => x.id === id);
+      return !!l && lessonState(l, now).registerOpen;
+    },
+  );
   // The open sheet follows the row as the read refreshes it (a lesson cancelled meanwhile is said so in the sheet);
   // the row pressed is kept only while the list no longer holds it. One object while the row is the same, so the
   // sheet is not handed a new lesson on every render.
@@ -125,12 +139,13 @@ export function ClassLessonsBlock({ classId }: { classId: string }) {
                 </p>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <StatusBadge tone={state.tone} icon={Icon}>{state.word}</StatusBadge>
+                  {notes[lesson.id] && <RegisterNoteBadge note={notes[lesson.id]} lessonId={lesson.id} />}
                 </span>
                 {state.registerOpen && state.kind !== "cancelled" ? (
                   // The same register sheet as the week grid below, opened here (N1); focus comes back to this button
                   // when it closes.
                   <TextLink onClick={() => setOpen(lesson)} className="whitespace-nowrap sm:justify-self-end">
-                    {state.held ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.mark}
+                    {notes[lesson.id]?.action ?? (state.held ? REGISTER_ACTIONS.check : REGISTER_ACTIONS.mark)}
                   </TextLink>
                 ) : null}
               </li>
