@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import {
@@ -154,21 +154,29 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
         const day = lessonDay(r.session_date);
         return (
           <li key={r.id} className="flex flex-wrap items-center gap-x-4 border-b border-hec-line py-2">
+            {/* The row's own action says what it does, with a chevron (C6, R9 Minor 9): it was plain text beside a second
+                action that looked pressable. */}
             <button type="button" onClick={() => onOpen(r.id)}
-              className={cn("min-w-0 flex-1 basis-56 min-h-hec-target rounded-hec-md px-2 py-1 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut. */}
-                <span className="min-w-0 break-words text-hec-body font-medium text-hec-ink">{cls ? `${cls} · ${day}` : `Monitor report · ${day}`}</span>
-                {!r.first_opened_at && <StatusBadge tone="brass" icon={null}>New</StatusBadge>}
-                {r.reading_minutes !== null && <span className="text-hec-caption text-hec-ink-soft">you noted {r.reading_minutes} min</span>}
-              </span>
-              {/* An unlinked recording: said as part of what this button opens, not as grey text that looks pressable. */}
-              {r.session_id ? null : (
-                <span className="mt-1 flex items-center gap-1.5 text-hec-caption text-hec-ink-soft">
-                  <Unlink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                  Not linked to a lesson: opens here, with everything it supports
+              className={cn("flex min-w-0 flex-1 basis-56 min-h-hec-target items-center gap-3 rounded-hec-md px-2 py-1 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut. */}
+                  <span className="min-w-0 break-words text-hec-body font-medium text-hec-ink">{cls ? `${cls} · ${day}` : `Monitor report · ${day}`}</span>
+                  {!r.first_opened_at && <StatusBadge tone="brass" icon={null}>New</StatusBadge>}
+                  {/* The minutes the teacher said reading it took (the feedback form), said as such. */}
+                  {r.reading_minutes !== null && <span className="text-hec-caption text-hec-ink-soft">took you {r.reading_minutes} min to read</span>}
                 </span>
-              )}
+                {/* An unlinked recording: said as part of what this button opens, not as grey text that looks pressable. */}
+                {r.session_id ? null : (
+                  <span className="mt-1 flex items-center gap-1.5 text-hec-caption text-hec-ink-soft">
+                    <Unlink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    Not linked to a lesson: opens here, with everything it supports
+                  </span>
+                )}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-hec-small font-medium text-hec-brass">
+                Open report<ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+              </span>
             </button>
             {r.session_id ? (
               // The lesson's workspace, carrying this list so its Back returns here.
