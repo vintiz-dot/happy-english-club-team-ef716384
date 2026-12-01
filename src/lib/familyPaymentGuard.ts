@@ -797,6 +797,9 @@ export const FAMILY_PAYMENT_PENDING = {
   forgotten: "Forgotten in this browser. Record is on again for this family and month.",
   /** Send again pressed after the window passed while the dialog was open. */
   tooOld: "Too long ago to send again from here. Check Recorded payments first.",
+  /** Under an entry written before entries had an owner (04363938). `window` is "30 minutes". */
+  ownerless: (window: string) =>
+    `Sent before payments in flight were kept per admin, so it is shown without Send again. Send again is offered only within ${window} of sending, to the admin who sent it.`,
   /** The function asked to wait (429, answered before anything is read): asked again after. */
   waiting: (seconds: number) => `The server asked to wait ${seconds} s; it is asked again after that. Nothing was sent.`,
   memoDropped: "The memo typed for it was not kept, so it goes without one.",
@@ -831,6 +834,8 @@ export const FAMILY_PAYMENT_PENDING_VI = {
   forget: "Tôi đã kiểm tra: bỏ qua khoản này",
   forgotten: "Đã bỏ qua trên trình duyệt này. Có thể ghi lại cho gia đình và tháng này.",
   tooOld: "Đã quá lâu để gửi lại từ đây. Hãy kiểm tra Khoản đã ghi trước.",
+  ownerless: (window: string) =>
+    `Khoản này được gửi trước khi các khoản đang gửi được lưu theo từng quản trị viên, nên không có nút Gửi lại. Nút Gửi lại chỉ có trong vòng ${window} sau khi gửi, cho đúng người đã gửi.`,
   waiting: (seconds: number) => `Máy chủ yêu cầu chờ ${seconds} giây; sau đó sẽ hỏi lại. Chưa gửi gì.`,
   memoDropped: "Ghi chú đã nhập cho khoản này không được lưu, nên khoản được gửi không kèm ghi chú.",
   holdsRecord: (family: string, month: string) =>
