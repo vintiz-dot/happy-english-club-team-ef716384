@@ -27,19 +27,31 @@
  * C2 STU (R5 m4, m12, 30 Nov 2026), presentation only: the saved result says "Handed in" once in its box (a leaf tick
  * and the sentence with the time; the sheet's header badge already gives the state), and the buttons are the shared
  * recipes (nova/ivory BUTTON, BUTTON_SECONDARY), the same as the button beside them in the sheet's foot.
+ *
+ * C4 STU (R7-STUDENT, 1 Dec 2026), presentation and flow only:
+ *   S1  a video homework hands in through the same journey: the band's recorder (the easy one only for the young and
+ *       early bands), the hand-in moment, the saved result with its time and "Next homework" at the sheet's foot. The
+ *       video flow reports its own state (VideoHomeworkSubmission `onPhaseChange`); in a sheet that stays on the saved
+ *       result it no longer closes the sheet.
+ *   S2  the early-bonus line is no longer a toast fired inside the send (it rose over the sheet's foot while the
+ *       moment played, on almost every hand-in, and said "early" on the due day). The send returns what was written
+ *       and the saved result says it: "Handed in early" before the due DAY, "Handed in on time" on it, with the points
+ *       the row was written with. A sheet that closes after the moment says it as the page shows again. The row and
+ *       its rule (first hand-in before 23:59 of the due date) are unchanged.
+ *   S3  every toast here gives the Vietnamese only to the bands that read it (as the check-in and the catalogue do).
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Upload, FileText, Heart, CheckCircle2, RotateCw, ImageOff, PencilLine, AlertCircle } from "lucide-react";
+import { Upload, FileText, Heart, CheckCircle2, RotateCw, ImageOff, PencilLine, AlertCircle, Star } from "lucide-react";
 import { format } from "date-fns";
 import { RichTextEditor } from "@/components/rich-text";
 import { RichText } from "@/components/homework/RichText";
-import { dayjs } from "@/lib/date";
+import { todayKey } from "@/lib/date";
 import { soundManager } from "@/lib/soundManager";
 import { StatusBadge, SkeletonText } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
@@ -52,9 +64,8 @@ import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 import { isShrinkablePhoto, shrinkPhoto } from "@/lib/shrinkPhoto";
 import { hasAnswerText, useHomeworkDraft, useInitialDraft } from "@/lib/homeworkDraft";
-import { viShortDate } from "@/components/student/home/dueWords";
-import { studentPagesCopy } from "@/lib/copy/studentPages";
-import VideoHomeworkSubmission, { useVideoHomework } from "@/components/video-homework/VideoHomeworkSubmission";
+import { handedWhen } from "@/components/student/homework/handedWhen";
+import VideoHomeworkSubmission, { useVideoHomework, type VideoHandInPhase } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
 /** Which state the written answer box is in, so the dialog can put the right actions at its foot. */
@@ -64,15 +75,15 @@ interface HomeworkSubmissionProps {
   homeworkId: string;
   studentId: string;
   existingSubmission?: any;
-  /** the video flow's "done", and the written flow's when it does not stay on the result (as before) */
+  /** after the hand-in moment, when the flow does not stay on the saved result (a page holding a copy closes, as before) */
   onSuccess?: () => void;
-  /** the written flow stays on the saved result after the hand-in moment instead of calling onSuccess */
+  /** the written and the video flow stay on the saved result after the hand-in moment instead of calling onSuccess */
   stayOnResult?: boolean;
   /** the homework as the live list holds it: its due date and class when the send-time read gives nothing */
   homework?: any;
   /** where the one primary button goes (the dialog's pinned foot); not given = drawn in the form, as before */
   sendSlot?: HTMLElement | null;
-  /** told whenever the state changes (form, waiting, result, graded; "other" for a quiz or a video) */
+  /** told whenever the state changes (form, waiting, result, graded; "other" for a quiz, and for a video's recorder) */
   onPhaseChange?: (phase: SubmissionPhase) => void;
   /** the live homework list's last read failed, and its retry (the saved result is read back from that list) */
   listFailed?: boolean;
@@ -113,14 +124,11 @@ const FAIL_WORDS: Record<SendStage, { title: StudentCopyKey; body: StudentCopyKe
 
 const IMAGE_FILE = /\.(jpe?g|png|webp|gif)$/i;
 
-/** "Mon 30 Nov, 17:42" on the school's clock (Hanoi), with its Vietnamese. */
-function handedWhen(iso: string | null | undefined): { en: string; vi: string } | null {
-  if (!iso) return null;
-  const d = dayjs(iso).tz();
-  if (!d.isValid()) return null;
-  const time = d.format("HH:mm");
-  const enDay = d.format(d.year() === dayjs().tz().year() ? "ddd D MMM" : "ddd D MMM YYYY");
-  return { en: `${enDay}, ${time}`, vi: `${viShortDate(d)}, ${time}` };
+/** The early-bonus row this hand-in wrote, for the saved result's line (C4 STU, R7 S2). */
+interface BonusWritten {
+  points: number;
+  /** handed in before the due DAY (Hanoi): "early"; on the due day itself: "on time" */
+  early: boolean;
 }
 
 export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
@@ -133,18 +141,33 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
   const { data: quiz, isLoading: quizLoading } = useLessonQuiz(props.homeworkId, props.studentId);
   const kind = isLoading || quizLoading ? "loading" : quiz ? "quiz" : video?.submission_type === "video" ? "video" : "written";
   const { onPhaseChange } = props;
-  // the written form reports its own states; while the lookups run it is "loading", a quiz or a video is "other"
+  // the written form and the video flow report their own states; while the lookups run it is "loading", a quiz "other"
   useEffect(() => {
     if (kind === "loading") onPhaseChange?.("loading");
-    else if (kind === "quiz" || kind === "video") onPhaseChange?.("other");
+    else if (kind === "quiz") onPhaseChange?.("other");
   }, [kind, onPhaseChange]);
+  // C4 STU (R7 S1): the video's states map onto the sheet's: its recorder holds its own buttons ("other": the foot
+  // keeps only the way back); waiting, the saved result and the teacher's report are the written flow's own phases.
+  const onVideoPhase = useCallback(
+    (p: VideoHandInPhase) => onPhaseChange?.(p === "form" ? "other" : p),
+    [onPhaseChange],
+  );
   // a skeleton the size of the answer box (not nothing), so the dialog does not jump when the lookups end
   if (kind === "loading") return <SkeletonText lines={4} label={en("hwd.preparing")} />;
   if (kind === "quiz" && quiz) {
     return <LessonQuizPlayer homeworkId={props.homeworkId} studentId={props.studentId} quiz={quiz} />;
   }
   if (kind === "video") {
-    return <VideoHomeworkSubmission homeworkId={props.homeworkId} studentId={props.studentId} onSuccess={props.onSuccess} kid />;
+    return (
+      <VideoHomeworkSubmission
+        homeworkId={props.homeworkId}
+        studentId={props.studentId}
+        // the sheet that stays on the saved result keeps it ("Next homework" at its foot); a page holding a copy of
+        // the homework closes after the moment, as the written flow does. No `kid`: the recorder follows the band.
+        onSuccess={props.stayOnResult ? undefined : props.onSuccess}
+        onPhaseChange={onVideoPhase}
+      />
+    );
   }
   return <WrittenHomeworkSubmission {...props} />;
 }
@@ -218,6 +241,8 @@ function WrittenHomeworkSubmission({
   const [tooBig, setTooBig] = useState(false);
   const [thanked, setThanked] = useState(false);
   const [showMoment, setShowMoment] = useState(false);
+  /** the early bonus this visit's first hand-in wrote (R7 S2): said in the saved result, not over the sheet's foot */
+  const [bonus, setBonus] = useState<BonusWritten | null>(null);
   // A handed-in answer opens on its saved result; an unsent draft (or nothing handed in yet) opens the form.
   const [editing, setEditing] = useState<boolean>(!isSent || !!restored);
   /** set by a hand-in this visit: the submitted_at the list held BEFORE it ("none" when there was none) */
@@ -231,6 +256,9 @@ function WrittenHomeworkSubmission({
   const focusTarget = useRef<HTMLParagraphElement>(null);
   const motion = useMotionLevel();
   const { en, vi, beneath } = useCopy();
+  /** A toast in the student copy: the Vietnamese beneath only for the bands that read it (C4 STU, R7 S3). */
+  const sayLine = (k: StudentCopyKey, vars?: Record<string, string | number>) =>
+    beneath ? { description: vi(k, vars) } : undefined;
 
   const landed = sentFrom !== null && (existingSubmission?.submitted_at ?? "none") !== sentFrom;
   const phase: SubmissionPhase = isGraded
@@ -285,15 +313,15 @@ function WrittenHomeworkSubmission({
     onSuccess: () => {
       setThanked(true);
       soundManager.play("success");
-      toast.success(en("hwd.thankSent"), { description: vi("hwd.thankSent") });
+      toast.success(en("hwd.thankSent"), sayLine("hwd.thankSent"));
     },
     onError: () => {
-      toast.error(en("hwd.thankFail"), { description: vi("hwd.thankFail") });
+      toast.error(en("hwd.thankFail"), sayLine("hwd.thankFail"));
     },
   });
 
   const uploadMutation = useMutation({
-    mutationFn: async (): Promise<{ before: string }> => {
+    mutationFn: async (): Promise<{ before: string; bonus: BonusWritten | null }> => {
       // what the list held before this hand-in: the saved result shows once the list has moved on from it
       const before: string = existingSubmission?.submitted_at ?? "none";
       let storageKey = existingSubmission?.storage_key;
@@ -363,6 +391,7 @@ function WrittenHomeworkSubmission({
       uploaded.current = null;
 
       // Early submission bonus. A hiccup here never turns a saved hand-in into "it was not sent".
+      let bonusWritten: BonusWritten | null = null;
       try {
         const dueSource = homeworkData ?? homework;
         const isFirstSubmission = !existingSubmission?.submitted_at;
@@ -389,8 +418,10 @@ function WrittenHomeworkSubmission({
 
             // STU-PAGES-R2 (ruling 7, minor 16): no emoji and no exclamation in any band. Said only when the row
             // was written (a refused insert answers { error }), so the child is never told of an early bird it lost.
+            // C4 STU (R7 S2): said by the saved result after the moment, not as a toast here; "early" only before the
+            // due DAY on the school's clock, "on time" on the day itself. The points are the row's own (5, above).
             if (!bonusInsertError) {
-              toast.success(studentPagesCopy["streak.earlyBird"].en, { description: studentPagesCopy["streak.earlyBird"].vi });
+              bonusWritten = { points: 5, early: todayKey() < String(dueSource.due_date).slice(0, 10) };
             } else {
               console.error("Early bonus not recorded:", bonusInsertError);
             }
@@ -399,9 +430,10 @@ function WrittenHomeworkSubmission({
       } catch (bonusError: unknown) {
         console.error("Early bonus check failed:", bonusError);
       }
-      return { before };
+      return { before, bonus: bonusWritten };
     },
-    onSuccess: ({ before }) => {
+    onSuccess: ({ before, bonus: written }) => {
+      if (written) setBonus(written);
       setSentFrom(before);
       setEditing(false);
       setFile(null);
@@ -430,7 +462,7 @@ function WrittenHomeworkSubmission({
         setTooBig(true);
       }
       const words = FAIL_WORDS[stage];
-      toast.error(en(words.title), { description: vi(words.title) });
+      toast.error(en(words.title), sayLine(words.title));
     },
   });
 
@@ -459,7 +491,7 @@ function WrittenHomeworkSubmission({
     // refused here for its size.
     if (selectedFile.size > MAX_BYTES && !isShrinkablePhoto(selectedFile.type, selectedFile.size)) {
       setTooBig(true);
-      toast.error(en("hwd.tooBig"), { description: vi("hwd.tooBig") });
+      toast.error(en("hwd.tooBig"), sayLine("hwd.tooBig"));
       return;
     }
     setTooBig(false);
@@ -479,7 +511,7 @@ function WrittenHomeworkSubmission({
     if (!existingSubmission?.storage_key) return;
     let data: Blob;
     try { data = await files.download("homework", existingSubmission.storage_key); }
-    catch { toast.error(en("hwd.downloadFail"), { description: vi("hwd.downloadFail") }); return; }
+    catch { toast.error(en("hwd.downloadFail"), sayLine("hwd.downloadFail")); return; }
     const url = URL.createObjectURL(data);
     const a = document.createElement("a");
     a.href = url;
@@ -536,10 +568,26 @@ function WrittenHomeworkSubmission({
         // The moment never blocks taps (C2 STU, R5 M1): a child who already pressed "Change my answer" while it was up
         // is editing, so the dialog is not closed under them (the latest render's `editing`: HandInMoment keeps the
         // newest onComplete).
-        if (!stayOnResult && !editing) onSuccess?.();
+        if (!stayOnResult && !editing && onSuccess) {
+          onSuccess();
+          // C4 STU (R7 S2): a sheet that closes after the moment never shows the saved result, so the bonus line is
+          // said as the page shows again (after the moment, never over it)
+          if (bonus) {
+            const k: StudentCopyKey = bonus.early ? "hwd.bonusEarly" : "hwd.bonusOnTime";
+            toast.success(en(k, { n: bonus.points }), sayLine(k, { n: bonus.points }));
+          }
+        }
       }}
     />
   );
+
+  /** The early bonus this visit's hand-in wrote, as one quiet line in the saved result (R7 S2). */
+  const bonusLine = bonus ? (
+    <p className="flex items-start gap-2 text-hec-small text-hec-ink">
+      <Star className="mt-0.5 h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
+      <Bi k={bonus.early ? "hwd.bonusEarly" : "hwd.bonusOnTime"} vars={{ n: bonus.points }} viClassName="text-hec-caption" />
+    </p>
+  ) : null;
 
   const when = handedWhen(existingSubmission?.submitted_at);
 
@@ -641,6 +689,7 @@ function WrittenHomeworkSubmission({
         {momentLayer}
         <div className="min-w-0 space-y-3 rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">
           {handedLine}
+          {bonusLine}
           {listFailed ? (
             <div role="alert" className="space-y-3">
               <div className="space-y-1">
@@ -679,6 +728,7 @@ function WrittenHomeworkSubmission({
             <p className="text-hec-body text-hec-ink">
               <Bi k="hwd.handedLine" />
             </p>
+            {bonusLine && <div className="pt-1">{bonusLine}</div>}
           </div>
           {(hasAnswerText(savedText) || existingSubmission?.file_name) && (
             <div className="min-w-0 space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4">
