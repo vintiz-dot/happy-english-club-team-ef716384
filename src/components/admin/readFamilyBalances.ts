@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { functionErrorBody, statusOfFunctionError } from "@/lib/familyPaymentGuard";
+import { functionErrorMessage } from "@/lib/functionError";
 import {
   BALANCE_READS_AT_ONCE,
   mapBounded,
@@ -46,7 +47,12 @@ export async function readChildBalance(studentId: string, month: string, pause: 
       },
       clock,
     );
-    return readBalanceAnswer(answer, answer?.error ? statusOfFunctionError(answer.error) : null);
+    if (answer?.error) {
+      // The function's own sentence, not "non-2xx status code" (shown small under the plain words).
+      const message = await functionErrorMessage(answer.error, "No answer from the tuition function");
+      return readBalanceAnswer({ error: { message } }, statusOfFunctionError(answer.error));
+    }
+    return readBalanceAnswer(answer, null);
   } catch (e) {
     return { ok: false, reason: "error", detail: e instanceof Error ? e.message : null };
   }
