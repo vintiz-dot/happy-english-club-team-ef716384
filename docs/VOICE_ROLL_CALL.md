@@ -59,3 +59,59 @@ Teacher, during a recorded lesson with the Lark mics on: Classroom > Voice roll 
   what to do next time.
 - Voice roll call page: each child's print (none / some / usable / ready / renew) and their latest roll-call results,
   for the class's teachers and admins (`lesson_monitor_voice_print_status`). Families never see any of it.
+
+## Daily reading and auto-teach (owner, 1 Dec 2026)
+
+Every lesson each child reads a short script (20-30 s) at their own Lark mic; it keeps training that child's print.
+The full roll call above (read + talk) stays for a child with no print or a weak one.
+
+**What the engine does with a reading** (`rollcall.py`, `autoteach.py`, migration `20261201170000`):
+- The mark has `roll_call_part` = 'script' and `script_id` (e.g. `junior-07`). The part runs to the next mark, at most
+  90 s. It needs 8 s of clean speech (a 25 s reading holds about 15 s), checked like a roll-call part (mic, one voice).
+- Each reading is its OWN voice group (kind `reading`), suggested as the tapped child, one sample once taught. The
+  report row carries `part: "script"` and the `script_id`.
+- A reading is scored ONLY against the child's teacher-confirmed samples heard on a Lark mic (never against samples the
+  engine taught itself, nor old room-mic taps), and against every consenting child's print in the school.
+- A child's first 2 readings wait for the teacher. After that the database trusts the child
+  (`lesson_monitor_voice_reading_trust`), and a reading teaches by itself when nothing is doubtful: one clear voice
+  (0.65), 8 s clean, at the
+  child's own mic, not like another child, the child has 20 s of confirmed Lark samples, and either the live
+  calibration says P(own) >= 0.99 with every other child <= 0.01, or (no live calibration) the raw rule: own score at
+  least the model's threshold + 0.10, 0.15 ahead of any other child, and the next speaker model agrees.
+- The engine asks `lesson_monitor_auto_name_voice_groups`; only the groups the DATABASE names become samples (source
+  `auto`). A teacher who changes or clears such an answer takes the samples out again (`lesson_monitor_voice_untrains`)
+  and pauses that child's auto-teach until 2 new confirmations.
+- Automatic samples are never more than half of a print; over the 120-sample cap they go first.
+- About 15 % of readings that would teach themselves go to the teacher anyway (`check`): the teacher's answers measure
+  auto-teach. With 50 or more checked and corrected readings, more than 2 % wrong switches auto-teach off (`auto_off`).
+
+**Why a reading waits** (the group's `wait_reason`; the app words each one):
+
+| code | from | meaning |
+|---|---|---|
+| `not_one_voice` | engine | the reading is not clearly one voice |
+| `short` | engine | under 8 s of clean speech |
+| `not_seat_mic` | engine | the mic board seats the child at another mic |
+| `sounds_like` | engine | it sounds more like another child |
+| `no_print` | engine | under 20 s of teacher-confirmed Lark samples yet |
+| `weak_match` | engine | not close enough to the child's own confirmed samples |
+| `close_to_other` | engine | too close to another child's print |
+| `models_disagree` | engine | the second speaker model does not agree |
+| `auto_share` | engine | the print would become more than half automatic |
+| `auto_off` | engine | auto-teach is switched off (too many wrong) |
+| `check` | engine | a random check: the teacher confirms this one |
+| `first_readings` | database | fewer than 2 readings confirmed by the teacher |
+| `paused` | database | a teacher corrected an automatic reading; 2 new confirmations needed |
+| `no_consent` | database | no voiceprint consent |
+| `not_reading`, `answered`, `not_suggested` | database | not a reading, already answered, or a different child |
+
+**Learning between lessons.** The VM reads the teacher's answers, consent withdrawals and taken-back answers on every
+poll that finds a lesson and at least every 15 minutes, not only when its service starts.
+
+**Measuring it** (Admin > Voices, health part): EER, minDCF (5 % and 1 %) and Cllr per speaker model, raw, AS-norm
+and calibrated, by clip length, on blind answers once there are 30 blind groups. Only teacher answers to ordinary voice
+groups count: enrolment, roll-call and reading groups and automatic answers never feed the figures or the calibration.
+AS-norm runs in shadow (its cohort is the consenting children of other classes; off below 12 children or 150 samples).
+`voice_admin.py calibrate` fits the length-aware calibration (once a day on the VM); it goes live by itself only when
+its held-out check on blind answers keeps wrong at or under 2 % of named seconds and names at least as much as today's
+rule.
