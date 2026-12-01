@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState, ErrorState, Section, SkeletonCard, StatusBadge } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
-import { PRINT_WORDS, printState, readStatus, resultWords, type StatusChild } from "@/lib/voiceRollCall";
+import { PRINT_WORDS, printState, readStatus, resultWords, trustWords, type RollCallResult, type StatusChild } from "@/lib/voiceRollCall";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -27,9 +27,16 @@ function secs(n: number | null) {
   return n === null ? "not reported" : n >= 60 ? `${Math.floor(n / 60)} min ${Math.round(n % 60)} s` : `${Math.round(n)} s`;
 }
 
+/** "Daily reading 2026-12-03 (junior-07)" or "Roll call 2026-12-01, reading". */
+function rowLabel(r: RollCallResult) {
+  if (r.part === "script") return `Daily reading ${r.date ?? ""}${r.scriptId ? ` (${r.scriptId})` : ""}`;
+  return `Roll call ${r.date ?? ""}${r.part ? `, ${r.part === "read" ? "reading" : "talking"}` : ""}`;
+}
+
 /**
- * Who in the class has a usable voiceprint, and why their latest roll call was or was not usable. For the class's
- * teachers and admins (lesson_monitor_voice_print_status). Children by name: nobody is ranked.
+ * Who in the class has a usable voiceprint, whether their daily readings teach by themselves (owner, 1 Dec 2026),
+ * and why their latest roll call or reading was or was not usable. For the class's teachers and admins
+ * (lesson_monitor_voice_print_status). Children by name: nobody is ranked.
  */
 export function PrintStatusList({ classId, nameOf, divided = true }: { classId: string; nameOf?: (id: string) => string; divided?: boolean }) {
   const q = useVoicePrintStatus(classId);
@@ -38,7 +45,7 @@ export function PrintStatusList({ classId, nameOf, divided = true }: { classId: 
 
   return (
     <Section title="Voiceprints in this class" size="md" divided={divided}
-      description="Usable: the lesson monitor compares the child in every lesson. Ready: enough voice from two or more lessons. Only children whose families agreed have one.">
+      description="Usable: the lesson monitor compares the child in every lesson. Ready: enough voice from two or more lessons. Once a teacher has confirmed 2 of a child's daily readings, a clear reading teaches by itself. Only children whose families agreed have a voiceprint.">
       {q.isLoading ? <SkeletonCard lines={4} label="Loading the voiceprints" /> : q.error ? (
         notInstalled((q.error as Error).message)
           ? <EmptyState compact kind="none" title="Not switched on yet" body="The database change for the voice roll call is still to be pasted." />
@@ -51,6 +58,7 @@ export function PrintStatusList({ classId, nameOf, divided = true }: { classId: 
             const st = printState(c, today);
             const w = PRINT_WORDS[st];
             const last = c.rollCalls.filter((r) => r.date === c.rollCalls[0]?.date);
+            const trust = c.consent === "granted" ? trustWords(c.reading, c.name) : null;
             return (
               <li key={c.id} className="space-y-1 py-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -61,13 +69,14 @@ export function PrintStatusList({ classId, nameOf, divided = true }: { classId: 
                   {w.say}
                   {c.consent === "granted" && c.publishedAt && (c.seconds ?? 0) > 0 ? ` Voice on file: ${secs(c.seconds)}${c.lessons !== null ? ` from ${c.lessons} lesson${c.lessons === 1 ? "" : "s"}` : ""}${c.newest ? `, newest ${c.newest}` : ""}.` : ""}
                 </p>
+                {trust ? <p className="text-hec-small text-hec-ink">{trust.line}</p> : null}
                 {last.length ? (
                   <ul className="space-y-1 pl-3">
                     {last.map((r, i) => {
-                      const rw = resultWords(r, (id) => name(id, q.data!.children));
+                      const rw = resultWords(r, (id) => name(id, q.data!.children), { childName: c.name, confirmedSoFar: c.reading?.confirmed ?? null });
                       return (
                         <li key={i} className="text-hec-small text-hec-ink">
-                          <span className="text-hec-ink-soft">Roll call {r.date}{r.part ? `, ${r.part === "read" ? "reading" : "talking"}` : ""}: </span>
+                          <span className="text-hec-ink-soft">{rowLabel(r)}: </span>
                           <span className="font-medium">{rw.title}.</span> {rw.why}{rw.next ? ` ${rw.next}` : ""}
                         </li>
                       );

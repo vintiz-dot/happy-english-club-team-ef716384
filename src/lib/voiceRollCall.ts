@@ -412,6 +412,7 @@ export interface GroupAnswer {
   kind?: string | null;
   answer_source?: string | null;
   wait_reason?: string | null;
+  learned_at?: string | null;
 }
 
 /** The report's parts with the live answers to their voice groups (the rows win over the report body). */
@@ -431,6 +432,7 @@ export function withGroupRows(results: RollCallResult[], rows: GroupAnswer[] | n
       wait: answer ? null : code(g.wait_reason) ?? r.wait ?? null,
       confirmed: named && source !== "auto",
       autoLearned: named && source === "auto",
+      learned: r.learned === true || (typeof g.learned_at === "string" && g.learned_at !== ""),
     };
   });
 }
