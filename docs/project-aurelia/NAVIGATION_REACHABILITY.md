@@ -55,7 +55,7 @@ The sidebar is on every page, so chains start at the sidebar.
 | `/teacher/class-reports` | Sidebar Lesson reports (`navSections.ts:96`) | 1 |
 | `/teacher/lesson-report/:id` | Lesson reports > row (`TeacherClassReports.tsx:105`); or Schedule > lesson > "Class report" (`AttendanceDrawer.tsx:316`, via `/class-report/:id` redirect `App.tsx:72,190`) | 2 / 3 |
 | `/transcript-matching` | ... lesson report > "Match transcripts" (`LessonRecord.tsx:61`) | 3 |
-| `/admin/student-work`, `/teacher/smart-upload`, `/teacher/recorder`, `/teacher/books`, `/teacher/language-support` | Sidebar each (`navSections.ts:97-101`) | 1 |
+| `/admin/student-work`, `/teacher/smart-upload`, `/teacher/recorder`, `/teacher/language-support` | Sidebar each (`navSections.ts:97-101`) | 1 |
 | `/teacher/recorder?tab=transcripts` | Record & transcripts > tab (`TeacherLessons.tsx:44-49`) | 2 |
 | `/teacher/speakers/:id` | Schedule > TODAY's lesson > "Who's speaking" (`AttendanceDrawer.tsx:321-325`) | 2 (today only) |
 | **`/teacher/speakers`** (pick today's lesson) | nothing links the bare path | **UNREACHABLE** |
@@ -87,7 +87,8 @@ TAs hold the `teacher` role (`ProtectedRoute.tsx:13-16`, `Index.tsx:78-86`) and 
 | `/teacher/my-student-works` | Sidebar Student work (`navSections.ts:63`) | 1 |
 | `/teacher/smart-upload`, `/teacher/vocabulary-audit` | Student work > tab (`navSections.ts:64-65`) | 2 |
 | `/teacher/resources` | Sidebar Teaching materials (`navSections.ts:71`) | 1 |
-| `/teacher/books`, `/teacher/language-support` | Teaching materials > tab (`navSections.ts:72-73`) | 2 |
+| `/teacher/resources`, `/teacher/language-support` | Teaching materials > tab (`navSections.ts`) | 2 |
+| `/teacher/books` (Lesson decks & books) | Sidebar "Teaching materials" opens on it (1 Dec 2026: first tab, the section's entry); also the home's "Lesson deck" link, the lesson pop-up's "Deck" link and the class page's Materials tab, each with `?class=` | 1 |
 | `/teacher/recorder`, `?tab=transcripts` | Sidebar Record & transcripts (`navSections.ts:76`) > tab (`TeacherLessons.tsx:44-49`) | 1 / 2 |
 | `/teacher/leaderboards` | Sidebar Leaderboard (`navSections.ts:77`) | 1 |
 | `/board-window/:classId` | Leaderboard > "New window" (`ClassLeaderboardShared.tsx:318`) or Classroom tools > Leaderboard (`LeaderboardTool.tsx:133`) | 2 |
@@ -188,7 +189,7 @@ Naming inconsistencies (file:line):
 - "Record & transcripts" (menu) vs crumb "Recorder" (`breadcrumbs.ts:46`) vs page "Class recorder".
 - "Leaderboard" (menu, `navSections.ts:77`) vs crumb "Leaderboards" (`breadcrumbs.ts:45`).
 - "Student Work" (admin) vs "My student works" (teacher) vs "My work" (student).
-- "Flipbooks" (menu) at `/teacher/books`, which also hosts Lesson Decks.
+- "Lesson decks & books" (menu, renamed from "Flipbooks" on 1 Dec 2026) at `/teacher/books`: views `?view=decks|book|manage`, opens on today's class (`src/lib/materialsEntry.ts`).
 - "Level Defence" (menu) vs `level-defense` (routes and tab).
 - "Smart Upload" vs "Smart Vocabulary" (`Vocabulary.tsx:25`) vs "Vocabulary audit".
 

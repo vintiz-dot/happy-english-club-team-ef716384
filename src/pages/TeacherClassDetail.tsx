@@ -452,10 +452,13 @@ export default function TeacherClassDetail() {
             {/* Each link opens its page on THIS class (`?class=`, the parameter those pages read; R5 Major 3). */}
             <EmptyState
               kind="none"
-              title="Materials are not kept on the class page"
-              body="Homework for this class is set and graded in Assignments. Shared teaching files and links are in Resources. Notes about the class are in the Journal. Scanned work and word lists are in Smart upload and the Vocabulary audit. Each opens on this class."
+              title="Open this class's materials"
+              body="Lesson decks and the class book open on this class. Homework is set and graded in Assignments, shared files are in Resources, and notes are in the Journal. Each opens on this class."
               action={
                 <div className="flex flex-wrap justify-center gap-x-6">
+                  <TextLink to={`/teacher/books?view=decks&class=${classParam}`} arrow>Lesson decks</TextLink>
+                  <TextLink to={`/teacher/books?view=book&class=${classParam}`} arrow>Class book</TextLink>
+                  <TextLink to="/teacher/language-support" arrow>Picture sets</TextLink>
                   <TextLink to={`/teacher/assignments?tab=grade&class=${classParam}`} arrow>Open Assignments</TextLink>
                   <TextLink to={`/teacher/resources?class=${classParam}`} arrow>Open Resources</TextLink>
                   <TextLink to={`/teacher/journal?class=${classParam}`} arrow>Open the Journal</TextLink>

@@ -52,6 +52,7 @@ const REC = "record recording microphone lapel s500 audio lesson transcript anal
 const LANG = "picture pictures sentence esl symbols arasaac widgit reader";
 const SPEAKERS = "who's speaking speaker tap talk time teaching assistant";
 const ROLL_CALL = "voice roll call voiceprint enrol enrolment lark mic voice card";
+const BOOKS = "flipbook flipbooks lesson decks plays present book";
 const VIDEOS = "video homework progress recordings talk";
 
 export const TEACHER_GROUPS: NavGroup[] = [{
@@ -107,9 +108,11 @@ export const TEACHER_GROUPS: NavGroup[] = [{
     },
     {
       id: "materials", label: "Teaching materials", icon: "FolderOpen",
+      entry: "/teacher/books",
       members: [
+        // Opens on today's lesson deck (owner, 1 Dec 2026): the page picks the class and keeps ?view= decks|book|manage.
+        { label: "Lesson decks & books", path: "/teacher/books", icon: "BookOpen", keywords: BOOKS, alsoOn: ["/teacher/books?*"] },
         { label: "Resources", path: "/teacher/resources", icon: "FolderOpen", alsoOn: ["/teacher/resources?*"] },
-        { label: "Flipbooks", path: "/teacher/books", icon: "BookOpen" },
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
       ],
     },
@@ -157,7 +160,7 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Level defence", "/admin?tab=level-defense", "Scale", "cefr level defend standardized"),
   ] },
   { id: "materials", label: "Materials", sections: [
-    one("Flipbooks", "/teacher/books", "BookOpen", "lesson decks books"),
+    one("Lesson decks & books", "/teacher/books", "BookOpen", BOOKS, ["/teacher/books?*"]),
     one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
     one("Language support", "/teacher/language-support", "Languages", LANG),
   ] },
@@ -194,6 +197,8 @@ export const PALETTE_SHORTCUTS: Record<NavRole, NavMember[]> = {
     // "Homework calendar" (?tab=calendar) removed: that tab is hidden for teachers since TCH-GRADING round 2 and
     // the address falls back to Create, so the shortcut opened the wrong tab (R1-TEACHER-PAGES m9).
     { label: "Transcripts", path: "/teacher/recorder?tab=transcripts", icon: "FileAudio", keywords: "paste transcript meeting" },
+    { label: "Lesson decks", path: "/teacher/books?view=decks", icon: "Layers", keywords: "present deck plays lesson slides" },
+    { label: "Class book", path: "/teacher/books?view=book", icon: "BookOpen", keywords: "flipbook book present" },
   ],
   admin: [
     { label: "Checks (Reports > Checks)", path: "/admin?tab=reports&view=checks", icon: "TrendingUp", keywords: "problems bills missing wrong" },

@@ -60,10 +60,12 @@ const sec = (p, s = '') => nav.sectionOfPath(t, p, s)?.id;
 ok('sectionOfPath: attendance is in schedule & attendance', sec('/teacher/attendance') === 'schedule-attendance' && sec('/schedule') === 'schedule-attendance');
 ok('sectionOfPath: each member finds its section', sec('/teacher/exam-reports') === 'class-notes' && sec('/teacher/class-reports') === 'class-notes' &&
   sec('/teacher/vocabulary-audit') === 'student-work' && sec('/teacher/books') === 'materials' && sec('/teacher/resources') === 'materials');
-ok('sectionOfPath: a stray query on a plain path is not a match, an unknown page has no section', sec('/teacher/books', '?x=1') === undefined && sec('/nowhere') === undefined);
+ok('sectionOfPath: a stray query on a plain path is not a match, an unknown page has no section', sec('/teacher/language-support', '?x=1') === undefined && sec('/nowhere') === undefined);
 // C1 (R5-LI-AUTH Major 4): pages that keep a filter or a class in the address stay lit with it.
 ok('sectionOfPath: a page that reads its own query stays in its section', sec('/teacher/journal', '?class=c1') === 'class-notes' &&
-  sec('/teacher/class-reports', '?q=x') === 'class-notes' && sec('/teacher/resources', '?class=c1') === 'materials');
+  sec('/teacher/class-reports', '?q=x') === 'class-notes' && sec('/teacher/resources', '?class=c1') === 'materials' && sec('/teacher/books', '?view=decks&class=c1') === 'materials');
+ok('materials: the decks come first and open the section; Resources and Language support follow', t[0].sections.find((s) => s.id === 'materials').members.map((m) => m.path).join() === '/teacher/books,/teacher/resources,/teacher/language-support' && nav.sectionEntry(t[0].sections.find((s) => s.id === 'materials')) === '/teacher/books' && a.flatMap((g) => g.sections).some((s) => s.label === 'Lesson decks & books' && s.members[0].path === '/teacher/books'));
+ok('palette: Lesson decks and Class book shortcuts for a teacher', nav.PALETTE_SHORTCUTS.teacher.some((m) => m.path === '/teacher/books?view=decks') && nav.PALETTE_SHORTCUTS.teacher.some((m) => m.path === '/teacher/books?view=book'));
 ok('admin ?tab= paths match page and query', nav.sectionOfPath(a, '/admin', '?tab=finance')?.label === 'Finance' && nav.sectionOfPath(a, '/admin')?.label === 'Home');
 ok('groupOfPath finds the heading holding the page', nav.groupOfPath(a, '/admin', '?tab=payroll')?.id === 'money' && nav.groupOfPath(a, '/teachers')?.id === 'people');
 

@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass, Search, X } from "lucide-react";
+import { Users, Save, Award, Settings, ArrowLeftRight, FileText, Mic, Camera, ChevronDown, Lock, CircleAlert, CircleCheck, CircleDashed, Hourglass, Search, X, Presentation } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import { toast } from "sonner";
@@ -899,7 +899,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             44 px buttons with one-word labels ("Report", "Speaking", nothing wraps) and the search button beside
             them (R5 Major 2). From sm: the two cards with their captions, as before; the search field sits below. */}
         {((role === "admin" || role === "teacher") || listReady) && (
-          <div className="mt-3 flex items-stretch gap-2 sm:mt-4 sm:grid sm:grid-cols-2">
+          <div className="mt-3 flex items-stretch gap-2 sm:mt-4 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
             {/* The lesson report (one page since 25 Nov 2026: /class-report/:id only redirects here): plan, talk
                 time, each child, transcript. The ONE link to it in this sheet (the photo part below no longer repeats it). */}
             {(role === "admin" || role === "teacher") && (
@@ -930,6 +930,26 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                       <span className="hidden sm:inline">Who's speaking</span>
                     </span>
                     <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Tap who talks during the recording</span>
+                  </span>
+                </Link>
+              </Button>
+            )}
+
+            {/* Lesson deck (1 Dec 2026): the deck for this class, opened on it with this lesson named in the address.
+                Always offered: the panel itself says when a class has no decks. */}
+            {(role === "admin" || role === "teacher") && session.status !== 'Canceled' && session.class_id && (
+              <Button asChild variant="outline" className="h-auto min-h-hec-target min-w-0 flex-1 justify-center gap-2 px-3 py-2 sm:w-full sm:justify-start sm:whitespace-normal sm:py-3 sm:text-left">
+                <Link
+                  to={`/teacher/books?view=decks&class=${encodeURIComponent(session.class_id)}&session=${encodeURIComponent(session.id)}`}
+                  onClick={leaveTo(`/teacher/books?view=decks&class=${encodeURIComponent(session.class_id)}&session=${encodeURIComponent(session.id)}`)}
+                >
+                  <Presentation className="h-5 w-5 shrink-0" aria-hidden />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">
+                      <span className="sm:hidden"><span className="sr-only">Lesson </span>Deck</span>
+                      <span className="hidden sm:inline">Lesson deck</span>
+                    </span>
+                    <span className="hidden text-hec-caption font-normal text-hec-ink-soft sm:block">Present this class's slides</span>
                   </span>
                 </Link>
               </Button>

@@ -119,6 +119,7 @@ const TeacherLessonReportReview = lazy(() => import("@/pages/TeacherLessonReport
 const TeacherLessonReports = lazy(() => import("@/pages/TeacherLessonReports"));
 const TeacherClassReports = lazy(() => import("@/pages/TeacherClassReports"));
 const TeacherResources = lazy(() => import("@/pages/TeacherResources"));
+const TeacherBooks = lazy(() => import("@/pages/TeacherBooks"));
 const TeacherJournal = lazy(() => import("@/pages/TeacherJournal"));
 const TeacherExamReports = lazy(() => import("@/pages/TeacherExamReports"));
 const TeacherLanguageSupport = lazy(() => import("@/pages/TeacherLanguageSupport"));
@@ -167,6 +168,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/teacher/lesson-reports" element={<TeacherLessonReports />} />
                   <Route path="/teacher/class-reports" element={<TeacherClassReports />} />
                   <Route path="/teacher/resources" element={<TeacherResources />} />
+                  <Route path="/teacher/books" element={<TeacherBooks />} />
                   <Route path="/teacher/journal" element={<TeacherJournal />} />
                   <Route path="/teacher/exam-reports" element={<TeacherExamReports />} />
                   <Route path="/teacher/language-support" element={<TeacherLanguageSupport />} />

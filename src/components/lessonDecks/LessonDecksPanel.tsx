@@ -98,8 +98,14 @@ function homeworkBody(deck: Deck): { title: string; body: string } | null {
   return { title: `Unit ${deck.unit} Lesson ${deck.lesson}: ${c.base.title}`, body };
 }
 
-export function LessonDecksPanel({ classes, flipbooks = [] }: { classes: ClassLite[]; flipbooks?: FlipbookRow[] }) {
-  const [classId, setClassId] = useState<string | null>(null);
+export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = null, onClassChange }: {
+  classes: ClassLite[]; flipbooks?: FlipbookRow[];
+  /** The class the page chose for the teacher (today's lesson); the teacher can still pick another. */
+  initialClassId?: string | null;
+  onClassChange?: (id: string | null) => void;
+}) {
+  const [classId, setClassIdState] = useState<string | null>(initialClassId);
+  const setClassId = (id: string | null) => { setClassIdState(id); onClassChange?.(id); };
   const [unitId, setUnitId] = useState<string>(UNITS[0] ? unitKey(UNITS[0]) : "");
   const [start, setStart] = useState(todayHanoi());
   const [holidays, setHolidays] = useState("");

@@ -22,7 +22,7 @@
  * register button follows that note's own action ("Open and try again",
  * "Finish marking"), as the attendance page does. Under the actions, when the
  * page passes them, quiet links that carry this lesson's class (and the lesson
- * itself where the page takes it) to its other places: the roster, materials,
+ * itself where the page takes it) to its other places: the roster, the lesson deck, materials,
  * homework to grade, and the leaderboard while the lesson runs (C2 TCH, R5
  * Major 3; the page builds them). The page leaves them out for a teaching
  * assistant, who sees what they saw before.

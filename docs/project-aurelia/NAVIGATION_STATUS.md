@@ -134,3 +134,8 @@ Needs the lead:
 - `PWAInstallButton.tsx` (auth): the native `<install>` branch is browser-drawn (the grey bar in dark).
 - `src/hooks/useNetworkStatus.tsx` is unused now; its owner may delete it.
 - Offline + lazy chunk: opening a page not loaded yet while offline fails its import and `chunkReload` reloads once (the recorder-busy guard still holds); an offline branch there would be safer.
+
+## Teaching materials opens on the decks (1 Dec 2026)
+- Measured before: today's deck from the menu 6 clicks (Teaching materials, opens Resources, Flipbooks tab, Lesson Decks tab, class dropdown, class, Present); class book 4+ (opened on the first book in the list); the page hid the menu and its only exit went to the dashboard.
+- Now: the "Teaching materials" entry opens `/teacher/books` ("Lesson decks & books", first tab; Resources and Language support follow, same order for the admin's "Materials"). The page keeps `?view=decks|book|manage` (old "present" = book) and the shared `?class=` / `?session=`; it picks the class by `src/lib/materialsEntry.ts` (address, lesson on now or next today, last used on this device as an id, the only class, none; held by `materials-entry.test.mjs`). The normal menu is back (no `hideNavigation`); the classroom-tools button is the layout's, and the page mounts its own only while full screen.
+- Direct links: the home's "Lesson deck" (beside Materials), the Schedule lesson pop-up's "Deck" (`AttendanceDrawer`, not for a cancelled lesson), the class page's Materials tab (Lesson decks, Class book, Resources, Picture sets), palette "Lesson decks" and "Class book". Every old URL still works.
