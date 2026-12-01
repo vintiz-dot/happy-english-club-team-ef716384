@@ -139,6 +139,7 @@ function EventBlock({
   onShort,
   showVariance,
   timeBeforeTeacher,
+  fontTick,
 }: {
   positioned: ReturnType<typeof layoutDay>[number];
   onSelect?: (event: CalendarEvent) => void;
@@ -152,6 +153,8 @@ function EventBlock({
   showVariance: boolean;
   /** A class's own page: the times line is kept before the teacher's name. */
   timeBeforeTeacher: boolean;
+  /** Goes up when a font finishes loading (one listener for the grid): every box measures again. */
+  fontTick: number;
 }) {
   const { event, top, height, leftPct, widthPct } = positioned;
   const statusKey = getStatusKey(event);
@@ -195,6 +198,8 @@ function EventBlock({
     timeBeforeTeacher ? "t" : "",
     // C6: the marker's number (a refetch can make it "10"), which step 3 and 4 must fit.
     marker ?? "",
+    // C7: a font finished loading (a word's width changes with no change to the box).
+    fontTick,
   ].join("|");
   const [fitState, setFitState] = useState<{ signature: string; fit: Fit; compact: boolean }>({
     signature,
@@ -237,7 +242,8 @@ function EventBlock({
   });
 
   // Measured again from step 0 when the box's width changes (to a twentieth of a pixel: the fit is measured to less
-  // than a pixel) or when a font finishes loading (a word's width changes with no change to the box).
+  // than a pixel). A font finishing loading is the grid's one listener (fontTick, in the signature above; C7, R10-ADMIN
+  // Performance: each box added its own).
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
@@ -251,11 +257,8 @@ function EventBlock({
             lastWidth.current = w;
           });
     ro?.observe(el);
-    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
-    fonts?.addEventListener?.("loadingdone", again);
     return () => {
       ro?.disconnect();
-      fonts?.removeEventListener?.("loadingdone", again);
     };
   }, []);
 
@@ -515,6 +518,17 @@ export default function TimeGridView({
   useEffect(() => {
     const id = setInterval(() => setNow(nowBangkok()), 60_000);
     return () => clearInterval(id);
+  }, []);
+
+  // A font finished loading: every box measures its fit again (C7: one listener for the grid, not one per box).
+  const [fontTick, setFontTick] = useState(0);
+  useEffect(() => {
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const again = () => setFontTick((t) => t + 1);
+    fonts?.addEventListener?.("loadingdone", again);
+    return () => {
+      fonts?.removeEventListener?.("loadingdone", again);
+    };
   }, []);
 
   const byDate = useMemo(() => {
@@ -1050,6 +1064,7 @@ export default function TimeGridView({
                     onShort={onShort}
                     showVariance={showVariance}
                     timeBeforeTeacher={timeBeforeTeacher}
+                    fontTick={fontTick}
                   />
                 ))}
 

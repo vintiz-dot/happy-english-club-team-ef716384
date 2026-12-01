@@ -166,7 +166,9 @@ const GlobalCalendar = ({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   // C6 (R9-ADMIN Minor H8): a lesson moved here (a drag, its Undo, the pay check) may leave today or arrive in it, so
-  // the admin home's Today is read again, as the register sheet already does (["today-agenda", day]). A read only.
+  // the admin home's Today is read again (["today-agenda", day]). A read only. C7 (R10-ADMIN code quality): the guarded
+  // change behind both dialogs already marks every "agenda" key stale (useGuardedChange), so this adds nothing there
+  // today; it is kept so Today's refresh does not depend on that hook's key list.
   const refreshToday = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
   }, [queryClient]);
