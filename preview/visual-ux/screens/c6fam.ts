@@ -33,9 +33,13 @@
 //                     &left=nobody    nobody has left either: "No children are linked" with Check again (today's state)
 //                     &left=fail      the read of children who have left failed: "could not check", Try again
 //                     &left=pending   that read never answers: the portrait skeleton
+//   c6fam-homework  Homework (/student/assignments) for the family login, where the header switcher is the page's only
+//                   child control. &roster=fail: the list of children cannot be read from the start, so the switcher
+//                   says "Children could not be loaded · Try again" (R9: never shot). Without it, the switcher as usual.
+// Dark mode: any of these with &theme=dark.
 import { hanoiMonth, param } from "../helpers";
 import { C4_FAM_SCREENS } from "./c4fam";
-import { FAMILY_ID, FAMILY_SCREENS, LEFT_CHILD_ID } from "./family";
+import { FAMILY_ID, FAMILY_SCREENS, LEFT_CHILD_ID, familyShell } from "./family";
 import type { DbPart, ScreenDef } from "./types";
 
 /** The same made-up children who have left as c4fam.ts (ids and names), for the home. */
@@ -115,5 +119,17 @@ export const C6_FAM_SCREENS: Record<string, ScreenDef> = {
       tables.invoices = param("left") === "nobills" ? [] : leftBills().filter((b) => shown.includes(b.student_id));
       return { ...part, tables, ...leftTrouble(part) };
     },
+  },
+  "c6fam-homework": {
+    role: "family",
+    path: "/student/assignments",
+    name: "Phụ huynh Lê",
+    build: () => ({
+      tables: { ...familyShell() },
+      keep: ["families", "students"],
+      // the shell's first read (families) fails, so the list of children is never read on this visit
+      ...(param("roster") === "fail" ? { fail: ["families"] } : {}),
+      homeworkRpc: { homeworks: [], submissions: [] },
+    }),
   },
 };
