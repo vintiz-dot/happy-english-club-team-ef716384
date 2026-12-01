@@ -375,6 +375,11 @@ ok("R11 N5: 'Discard changes' is its own line after the sentence, never inside i
 ok("R11 N4: the three header cards start at their top from sm (titles on one line), the icon on the title's line",
   (sheetJsx.match(/sm:w-full sm:flex-1 sm:items-start sm:gap-2 sm:px-3 sm:justify-start/g) || []).length === 3
   && (sheetJsx.match(/className="h-5 w-5 shrink-0 sm:mt-0\.5" aria-hidden/g) || []).length === 3);
+const capture = src("preview/visual-ux/screens/c7tch.ts");
+ok("the capture's &fail=network drops the connection: the save AND the reads after it get no answer (&read=ok: the blip)",
+  /const DROPPED_READS = \["enrollments", "attendance", "rpc:attendance_proof_for_session"\];/.test(capture)
+  && /return \(\) => \{\s*dropTheConnection\(\);\s*return \{ rawError: \{ name: "FunctionsFetchError"/.test(capture)
+  && /if \(param\("read"\) === "ok"\) return;/.test(capture) && /import "\.\/c8tch-pointer";/.test(capture));
 ok("nothing about the save moved: still one mark-attendance call, the proof lock in the restore, Save disabled while saving",
   (drawer.match(/invoke\("mark-attendance"/g) || []).length === 1 && /disabled=\{saving\}/.test(drawer)
   && /restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
