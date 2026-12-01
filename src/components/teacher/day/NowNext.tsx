@@ -156,8 +156,8 @@ export function NowNext<T extends DayTimelineLesson>({
         {/* The page's one filled button lives here; the timeline below repeats this lesson without its buttons. */}
         <div className="flex flex-col gap-1 sm:shrink-0 2xl:items-end">
           <LessonActions sessionId={lesson.id} state={state} note={note} emphasis="primary" stretch className="2xl:justify-end" />
+          {/* Two columns below xl, an odd last link across both, so no link stands alone on a line (R9 N1: 1024 and a phone). From xl one wrapping row. */}
           {links && links.length > 0 && (
-            {/* Two columns below xl, an odd last link across both, so no link stands alone on a line (R9 N1: 1024 and a phone). From xl one wrapping row. */}
             <p className="grid grid-cols-2 gap-x-4 xl:flex xl:flex-wrap xl:items-center 2xl:justify-end [&>a:last-child:nth-child(odd)]:col-span-2 xl:[&>a:last-child:nth-child(odd)]:col-span-1">
               {links.map((l) => (
                 <TextLink key={l.to} to={l.to}>
