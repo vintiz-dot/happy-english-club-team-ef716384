@@ -647,14 +647,15 @@ def group_spans(g: dict, rest: list[dict] | None) -> list[list[float]]:
     return out[:MAX_SPANS]
 
 
-def voice_part(groups: list[dict], rest: list[dict] | None = None) -> dict:
+def voice_part(groups: list[dict], rest: list[dict] | None = None, extra: dict | None = None) -> dict:
+    """extra: settings-like codes for the report ("norm": AS-norm's state, "calibration": "v3:shadow" / "raw")."""
     import voice
     shown = voice.SETTINGS["shown_model"]
     return {"model": voice.SETTINGS["model"] if shown == "ecapa" else shown,
             # nothing says how many groups are blind (voice.body_part's rule): the teacher must not be able to tell
             "settings": {k: v for k, v in attribute.SETTINGS.items() if k != "blind_fraction"}
                         | {"group_threshold": voice.threshold_for(shown),
-                                                                          "engine": ENGINE},
+                                                                          "engine": ENGINE} | (extra or {}),
             # mic + seated: the children the board seats at the group's mic, offered first as the answer (a HINT: the
             # teacher may still pick anyone, "several" or themself); an enrolment group says so
             "groups": [{"key": g["key"], "seconds": g["seconds"], "lines": len(g["lines"]), "suggested": g["suggested"],
@@ -802,9 +803,11 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     if hints is not None:
         log(f"{rid} lark: no mic board; seats guessed from {len(turns)} tap(s) for {len(hints.by_child)} child(ren), "
             "as answers to offer only")
+    klass = roster(api, row)
+    norms, norm_status = lesson_norms(list(embedders), allowed, klass, prints)
     try:
-        results = attribute.attribute(lk.child_segs, tracks, embedders, prints, seats, roster(api, row), should_stop=stop,
-                                      hints=hints)
+        results = attribute.attribute(lk.child_segs, tracks, embedders, prints, seats, klass, should_stop=stop,
+                                      hints=hints, norms=norms, calib=shadow_calibration())
     except InterruptedError:
         raise Stopped()
     results = [dict(r, vecs={k: v for k, v in r["vecs"].items()}) for r in results]
@@ -845,7 +848,9 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     tt = attribute.talk_time(results, lk.teacher_spans, body["lesson"]["duration_s"])
     if tt is not None:
         body["talk_time"] = tt
-    body["voice"] = voice_part(groups, rest)
+    cal = shadow_calibration()
+    body["voice"] = voice_part(groups, rest, {"norm": norm_status.get(voice.SETTINGS["shown_model"], "off"),
+                                              "calibration": cal.tag() if cal is not None else "raw"})
     body["lesson"]["transcribed_track"] = "composite"
     lk.timing["attribute"] = round(time.time() - t)
     body["mics"] = {"teacher_worn": True, "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
@@ -870,6 +875,27 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
         log(f"{rid} daily readings: {n_read}; " + ", ".join(f"{k} {v}" for k, v in sorted(waits.items())))
     return {"groups": groups, "samples": {}, "samples_by_model": {}, "shown_model": voice.SETTINGS["shown_model"],
             "results": results, "ch": "lark"}
+
+
+def lesson_norms(models: list[str], allowed: set[str], klass: set[str] | None, prints: dict) -> tuple[dict, dict]:
+    """AS-norm for this lesson (scoring.py, D9): the cohort is every consenting child with a print who is NOT in the
+    class. ({model: AsNorm}, {model: status}); never stops a lesson (a problem leaves it off with a code)."""
+    try:
+        import scoring
+        import voice
+        return scoring.build_norms(print_samples(models, allowed, voice.SETTINGS["enrol_min_s"]), klass, prints)
+    except Exception as e:  # noqa: BLE001
+        return {}, {m: f"off:error_{type(e).__name__.lower()}"[:40] for m in models}
+
+
+def shadow_calibration():
+    """The current calibration in shadow or live (its P is recorded beside every guess; only a live one names), or
+    None. Never stops a lesson."""
+    try:
+        import scoring
+        return scoring.load_calibration(live_only=False)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def live_calibration():
@@ -956,8 +982,23 @@ def keep_segments(rid: str, session_date: str | None, results: list[dict]) -> No
     (ids and scores, no embedding), sealed like the pending voice groups and deleted with them after 30 days. The
     answers then score every model SEGMENT by segment (voice_admin.py accuracy: precision by duration)."""
     import voiceprints
-    segs = [{"g": r.get("group"), "s": round(r["e"] - r["a"], 2), "lead": r.get("lead_db"), "tier": r.get("tier"),
-             "named": r.get("named"), "guess": r.get("guesses") or {}} for r in results if r.get("group")]
+    segs = []
+    for r in results:
+        if not r.get("group"):
+            continue
+        sg = {"g": r.get("group"), "s": round(r["e"] - r["a"], 2), "lead": r.get("lead_db"), "tier": r.get("tier"),
+              "named": r.get("named"), "guess": r.get("guesses") or {}}
+        # 1 Dec 2026 (D9, D11): every roster child's raw score and AS-norm z, the seat, and the segment's embeddings
+        # (sealed, 30 days like the pending groups) so the engine's variants can be scored again offline
+        if r.get("scores"):
+            sg["scores"] = r["scores"]
+        if r.get("z"):
+            sg["z"] = r["z"]
+        if r.get("seated_top"):
+            sg["seated"] = list(r["seated_top"])
+        if r.get("vecs"):
+            sg["es"] = {m: [round(float(x), 4) for x in v] for m, v in r["vecs"].items()}
+        segs.append(sg)
     voiceprints._write(pc.out(voiceprints.pending_dir() / f"{rid}.segs.vp"),
                        {"rid": rid, "session_date": session_date or "1970-01-01", "segs": segs})
 
@@ -981,11 +1022,18 @@ def segment_calibration(rid: str, answers: list[dict], blind_keys: set[str] | No
             if not a:
                 continue
             for model, gs in (sg.get("guess") or {}).items():
-                f.write(json.dumps({"rid": rid, "g": sg["g"], "i": i, "model": model, "answer": a.get("answer"),
-                                    "student": a.get("student_id"), "best": gs.get("best"), "score": gs.get("score"),
-                                    "second": gs.get("second"), "sec": sg.get("s"), "tier": sg.get("tier"),
-                                    "named": sg.get("named"), "blind": sg.get("g") in (blind_keys or set())},
-                                   separators=(",", ":")) + "\n")
+                row = {"rid": rid, "g": sg["g"], "i": i, "model": model, "answer": a.get("answer"),
+                       "student": a.get("student_id"), "best": gs.get("best"), "score": gs.get("score"),
+                       "second": gs.get("second"), "sec": sg.get("s"), "tier": sg.get("tier"),
+                       "named": sg.get("named"), "blind": sg.get("g") in (blind_keys or set())}
+                # 1 Dec 2026: what calibration and the evaluation need (D9-D11): the lead, the seat, every roster
+                # child's raw score and z (target and non-target trials), the lesson's date
+                for k, v in (("lead", sg.get("lead")), ("seated", sg.get("seated")),
+                             ("scores", (sg.get("scores") or {}).get(model)), ("z", (sg.get("z") or {}).get(model)),
+                             ("p", gs.get("p")), ("date", d.get("session_date"))):
+                    if v is not None:
+                        row[k] = v
+                f.write(json.dumps(row, separators=(",", ":")) + "\n")
                 n += 1
     return n
 

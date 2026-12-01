@@ -134,13 +134,16 @@ def decide(scores: dict[str, float], seated: set[str], threshold: float, s: dict
 
 def attribute(segments: list[dict], audio: dict[str, np.ndarray], embedders: dict, prints: dict, seats: Seats,
               roster: set[str] | None, s: dict = SETTINGS, shown: str | None = None, should_stop=None,
-              hints: Seats | None = None) -> list[dict]:
+              hints: Seats | None = None, norms: dict | None = None, calib=None) -> list[dict]:
     """One result per segment: {"a","e","mics","named","tier","score","second","seated","vecs","guesses"}.
     audio: {mic: 16 kHz on the room timeline}; embedders: {model: embedder}; prints: {model: {child: [unit vectors]}},
     already limited to children with voiceprint consent; roster: the children enrolled in the lesson (others are
     never named, whatever their voiceprint).
     hints: seating GUESSED from the teacher's taps when there is no board (multimic.seats_from_taps). It only says
-    which children a voice group offers first ("hint_top"); it never names a child and never lowers a threshold."""
+    which children a voice group offers first ("hint_top"); it never names a child and never lowers a threshold.
+    norms: {model: scoring.AsNorm} (D9): each roster child's z is recorded beside the raw score ("scores", "z"), in
+    shadow. calib: a scoring.Calibration (D10): its P is recorded; only a LIVE one names the shown model's segments
+    (P >= p_name and an LLR lead of log 10), the short_s floor still applying."""
     shown = shown or voice.SETTINGS["shown_model"]
     out = []
     for seg in segments:
@@ -154,7 +157,8 @@ def attribute(segments: list[dict], audio: dict[str, np.ndarray], embedders: dic
         r = {"a": a, "e": e, "mics": mics, "overlap": bool(seg.get("overlap")), "seated": sorted(seated),
              "named": None, "tier": None, "score": None, "second": None, "vecs": {}, "guesses": {},
              "lead_db": round(float(lead), 1), "seated_top": sorted(seats.at(mics[0], (a + e) / 2)) if mics else [],
-             "hint_top": sorted(hints.at(mics[0], (a + e) / 2)) if mics and hints is not None else []}
+             "hint_top": sorted(hints.at(mics[0], (a + e) / 2)) if mics and hints is not None else [],
+             "scores": {}, "z": {}}
         src = mics[0] if mics else seg.get("top")
         if e - a >= s["embed_min_s"] and src in audio:
             x = audio[src][int(a * SR): int(e * SR)]
@@ -169,10 +173,26 @@ def attribute(segments: list[dict], audio: dict[str, np.ndarray], embedders: dic
                 pm = {sid: vs for sid, vs in (prints.get(model) or {}).items() if roster is None or sid in roster}
                 sc = child_scores(v, pm, s["top_k"])
                 d = decide(sc, seated, voice.threshold_for(model), s)
+                if sc:
+                    r["scores"][model] = {c: round(float(x_), 4) for c, x_ in sc.items()}
+                zs = norms[model].z(v, sc) if norms and model in norms else {}
+                if zs:
+                    r["z"][model] = zs
+                cd = None
+                if calib is not None and calib.model(model) is not None:
+                    xs = zs if calib.score_kind(model) == "z" else sc
+                    cd = calib.decide(model, xs, e - a, seated, lead) if xs else None
                 if d.get("best"):
-                    r["guesses"][model] = {"best": d["best"], "score": d["score"], "second": d["second"]}
+                    gs = {"best": d["best"], "score": d["score"], "second": d["second"]}
+                    if zs.get(d["best"]) is not None:
+                        gs["z"] = zs[d["best"]]
+                    if cd is not None and cd.get("p") is not None:
+                        gs["p"] = cd["p"]
+                    r["guesses"][model] = gs
                 if model == shown:
                     r.update(named=d["named"], tier=d["tier"], score=d["score"], second=d["second"])
+                    if cd is not None and getattr(calib, "mode", "") == "live":
+                        r.update(named=cd["named"], tier=cd["tier"])
         if e - a < s["short_s"]:
             # too short for a voice to name: a strong mic lead and one child on the board at that mic, or nobody
             r.update(named=None, tier=None)
@@ -192,7 +212,7 @@ def mic_swaps(results: list[dict], seats: Seats, s: dict = SETTINGS, shown: str 
     cross: dict[tuple[str, str], float] = {}
     on: dict[str, float] = {}
     for r in results:
-        if r.get("tier") not in ("seat", "class") or r["score"] is None or r["score"] < thr or not r["mics"]:
+        if r.get("tier") not in ("seat", "class", "calibrated") or r["score"] is None or r["score"] < thr or not r["mics"]:
             continue
         m = r["mics"][0]
         n = seats.mic_of(r["named"], (r["a"] + r["e"]) / 2)
@@ -295,6 +315,9 @@ def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown:
                 top = max(set(bests), key=bests.count)
                 sc = [g["score"] for g in gs if g["best"] == top]
                 guesses[m] = {"best": top, "score": round(float(np.mean(sc)), 4), "second": None}
+                zz = [g["z"] for g in gs if g["best"] == top and g.get("z") is not None]
+                if zz:   # AS-norm in shadow (scoring.py): the group's z beside its raw score
+                    guesses[m]["z"] = round(float(np.mean(zz)), 4)
         for i in idx:
             results[i]["group"] = key
         top = [results[i]["mics"][0] for i in idx if results[i]["mics"]]

@@ -23,9 +23,9 @@ ANCHORING (D7): the reading is scored ONLY against the child's teacher-confirmed
 "lark"), never against automatic or tap samples, so a print cannot drift on its own decisions. Other children are
 scored against their whole print.
 
-THE RULE (D8). Calibration live (scoring.Calibration): P(own) >= p_auto (0.99) and every other child's P <= 0.01.
-Otherwise the raw rule: own score >= the model's naming threshold + 0.10, own - best other >= 0.15, and the next
-loaded model also ranks the child first.
+THE RULE (D8). Calibration live (scoring.Calibration) and able to judge a reading (fitted on raw scores):
+P(own) >= p_auto (0.99) and every other child's P <= 0.01. Otherwise the raw rule: own score >= the model's naming
+threshold + 0.10, own - best other >= 0.15, and the next loaded model also ranks the child first.
 
 CIRCUIT BREAKER: the teacher's answers to the checks (audited) and every automatic reading a teacher changed or took
 back (corrected) are counted in autoteach.json (ids and counts, no voice data). With at least 50 of them, more than
@@ -115,10 +115,10 @@ def decide(reading: dict, vecs: dict, child: str, own: dict, others: dict, *, sh
     oth = _scores(v, {c: vs for c, vs in (others.get(shown) or {}).items() if c != child}, s["top_k"])
     best_other = max(oth.values()) if oth else None
     det.update(score=_r(mine), other=_r(best_other), margin=_r(mine - best_other) if best_other is not None else None)
-    if calib is not None:
-        post = calib.reading_posteriors(shown, mine, oth, float(reading.get("clean_s") or 0.0))
-        if post is None:
-            return wait("weak_match")
+    post = calib.reading_posteriors(shown, mine, oth, float(reading.get("clean_s") or 0.0)) if calib is not None else None
+    if post is None:
+        det["calibration"] = "raw"     # no live calibration, or one that cannot judge a reading: the raw rule
+    if post is not None:
         p_own, p_other = post
         det.update(score=_r(p_own), other=_r(p_other), margin=None)
         if p_own < s["p_auto"]:

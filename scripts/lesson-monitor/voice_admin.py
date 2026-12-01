@@ -26,6 +26,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pilot_common as pc  # noqa: E402
 import voice  # noqa: E402
@@ -272,13 +274,29 @@ def health(marks: dict, seg_rows: list[dict], last_n: int = 10) -> dict:
     rep = precision_report(seg_rows)
     shown = voice.SETTINGS["shown_model"]
     m = rep["models"].get(shown) or {}
+    prec = {"basis": rep["basis"], "model": shown, "chosen": m.get("chosen"), "buckets": m.get("buckets") or {},
+            "best": rep["best"], "min_precision": rep["min_precision"]}
+    # 1 Dec 2026 (D8, D10, D11), under precision because the health part's top keys are fixed: the evaluation, the
+    # calibration's state and auto-teach's circuit breaker. Counts, rates and codes only.
+    for k, fn in (("eval", lambda: evaluation(seg_rows)), ("calibration", calibration_state),
+                  ("autoteach", _autoteach_health)):
+        try:
+            prec[k] = fn()
+        except Exception as e:  # noqa: BLE001 - the health part never waits on a new figure
+            prec[k] = {"error": f"error_{type(e).__name__.lower()}"[:40]}
     return {"engine": multimic.ENGINE, "last_run": lessons[0]["at"] if lessons else None,
             "lessons": [{"date": x.get("date"), "at": x.get("at"), "tracks": x.get("tracks") or [],
                          "residual_ms": x.get("residual_ms") or {}, "rejected": x.get("rejected") or {},
                          "processing_s": sum(v for v in (x.get("timing_s") or {}).values() if isinstance(v, (int, float)))}
                         for x in lessons],
-            "precision": {"basis": rep["basis"], "model": shown, "chosen": m.get("chosen"), "buckets": m.get("buckets") or {},
-                          "best": rep["best"], "min_precision": rep["min_precision"]}}
+            "precision": prec}
+
+
+def _autoteach_health() -> dict:
+    import autoteach
+    return dict(autoteach.breaker(), check_fraction=autoteach.SETTINGS["check_fraction"],
+                p_auto=autoteach.SETTINGS["p_auto"], min_counted=autoteach.SETTINGS["breaker_min"],
+                limit_pct=autoteach.SETTINGS["breaker_wrong_pct"])
 
 
 ENROLMENT_BASIC = ("student_id", "seconds", "samples")
@@ -313,6 +331,10 @@ def build_snapshot(rows: list[dict], vps: dict, s: dict = voice.SETTINGS, marks:
                      "group_min_s": s["group_min_s"], "enrol_min_s": s["enrol_min_s"],
                      "models": list(s["models"]) if s["models"] else None},
     }
+    try:   # 1 Dec 2026: the calibration's state beside the thresholds (D10)
+        out["settings"]["calibration"] = calibration_state()
+    except Exception:  # noqa: BLE001
+        pass
     if marks:
         out["health"] = health(marks, seg_rows or [])
     return out
@@ -340,9 +362,246 @@ def publish(api) -> dict:
     return api.rpc("lesson_monitor_publish_voice_stats", {"p_stats": snap})
 
 
-def daily_calibrate(today=None) -> bool:
-    """Once a day (nightly's upkeep): the calibration fitted again in shadow (calibrate()). Filled in below."""
-    return False
+# ------------------------------------------------------------------ calibration (D10) and evaluation (D11)
+CAL_GATES = {"targets": 200, "lessons": 3, "children": 6}
+P_CANDIDATES = (0.90, 0.95, 0.98, 0.99, 0.995)   # p_name: the smallest that keeps held-out wrong <= 2 %
+CAL_MIN_NAMED_S = 60.0
+
+
+def _cal_rows(rows: list[dict], model: str) -> list[dict]:
+    return [r for r in rows if r.get("model", "ecapa") == model and r.get("answer") == "child" and r.get("student")
+            and isinstance(r.get("scores"), dict) and r["scores"] and r.get("sec") is not None]
+
+
+def _design(rows: list[dict], kind: str):
+    """(X, y, groups) for the fit: one trial per (segment, roster child)."""
+    import scoring
+    X, y, seg = [], [], []
+    for i, r in enumerate(rows):
+        xs = r.get("z") if kind == "z" else r.get("scores")
+        seated = set(r.get("seated") or [])
+        for c, x in (xs or {}).items():
+            if x is None:
+                continue
+            X.append(scoring.features(float(x), float(r["sec"]), c in seated, r.get("lead")))
+            y.append(1.0 if c == r["student"] else 0.0)
+            seg.append(i)
+    return np.array(X, dtype=np.float64).reshape(-1, len(_FEATS)), np.array(y), np.array(seg, dtype=int)
+
+
+_FEATS = ("one", "x", "l", "x_l", "seated", "seated_lead")
+
+
+def _decide_row(w, r: dict, kind: str, p: float) -> str | None:
+    """The calibrated decision on one held-out segment row: "right", "wrong" or None (not named)."""
+    import attribute
+    import scoring
+    xs = r.get("z") if kind == "z" else r.get("scores")
+    if not xs or float(r["sec"]) < attribute.SETTINGS["short_s"]:   # the short_s floor stays, as at lesson time
+        return None
+    seated = set(r.get("seated") or [])
+    llr = {c: float(np.dot(w, scoring.features(float(x), float(r["sec"]), c in seated, r.get("lead"))))
+           for c, x in xs.items() if x is not None}
+    if not llr:
+        return None
+    prior = scoring.logit(1.0 / len(llr))
+    ranked = sorted(llr.items(), key=lambda kv: kv[1], reverse=True)
+    best, b = ranked[0]
+    gap = b - ranked[1][1] if len(ranked) > 1 else float("inf")
+    if scoring.sigmoid(b + prior) >= p and gap >= scoring.LLR_GAP:
+        return "right" if best == r["student"] else "wrong"
+    return None
+
+
+def held_out(rows: list[dict], kind: str, lam: float = 1.0) -> dict:
+    """Leave-one-lesson-out: each lesson's segments judged by a fit on the OTHER lessons. Returns per p in
+    P_CANDIDATES {named_s, right_s, wrong_s, coverage, wrong_pct}, the seconds judged, and the held-out LLR trials
+    [(llr, is_target, sec, lesson, blind)] for the evaluation."""
+    import scoring
+    lessons = sorted({r.get("rid") for r in rows})
+    tally = {p: {"named_s": 0.0, "right_s": 0.0, "wrong_s": 0.0} for p in P_CANDIDATES}
+    total, llr_trials = 0.0, []
+    for L in lessons:
+        train = [r for r in rows if r.get("rid") != L]
+        test = [r for r in rows if r.get("rid") == L]
+        X, y, _ = _design(train, kind)
+        w = scoring.fit_logistic(X, y, lam) if len(y) else None
+        for r in test:
+            total += float(r["sec"])
+            if w is None or not scoring.monotone(w):
+                continue
+            xs = r.get("z") if kind == "z" else r.get("scores")
+            seated = set(r.get("seated") or [])
+            for c, x in (xs or {}).items():
+                if x is not None:
+                    llr_trials.append((float(np.dot(w, scoring.features(float(x), float(r["sec"]), c in seated,
+                                                                       r.get("lead")))),
+                                       1 if c == r["student"] else 0, float(r["sec"]), str(L), bool(r.get("blind"))))
+            for p in P_CANDIDATES:
+                v = _decide_row(w, r, kind, p)
+                if v:
+                    tally[p]["named_s"] += float(r["sec"])
+                    tally[p][v + "_s"] += float(r["sec"])
+    out = {}
+    for p, t in tally.items():
+        out[str(p)] = {k: round(v, 1) for k, v in t.items()}
+        out[str(p)]["coverage"] = round(t["named_s"] / total, 4) if total else None
+        out[str(p)]["wrong_pct"] = round(100.0 * t["wrong_s"] / t["named_s"], 2) if t["named_s"] else None
+    return {"by_p": out, "seconds": round(total, 1), "llr_trials": llr_trials}
+
+
+def fit_model(rows: list[dict], model: str, lam: float = 1.0) -> dict:
+    """One model's calibration: the gates, the fit, the held-out check on the blind basis (when 30+ blind groups),
+    p_name and whether it may go live. Numbers only."""
+    import scoring
+    rs = _cal_rows(rows, model)
+    with_z = sum(1 for r in rs if isinstance(r.get("z"), dict) and r["z"])
+    kind = "z" if rs and with_z >= 0.8 * len(rs) else "raw"
+    if kind == "z":
+        rs = [r for r in rs if isinstance(r.get("z"), dict) and r["z"]]
+    X, y, _ = _design(rs, kind)
+    tar_lessons = {r.get("rid") for r in rs if r["student"] in ((r.get("z") if kind == "z" else r.get("scores")) or {})}
+    kids = {r["student"] for r in rs if r["student"] in ((r.get("z") if kind == "z" else r.get("scores")) or {})}
+    data = {"pairs_tar": int(y.sum()) if len(y) else 0, "pairs_non": int(len(y) - y.sum()) if len(y) else 0,
+            "lessons": len(tar_lessons), "kids": len(kids),
+            "blind_groups": len({(r.get("rid"), r.get("g")) for r in rs if r.get("blind")})}
+    out = {"score": kind, "data": data, "w": None, "features": list(_FEATS), "p_name": None, "live_ok": False}
+    if data["pairs_tar"] < CAL_GATES["targets"] or data["lessons"] < CAL_GATES["lessons"] \
+            or data["kids"] < CAL_GATES["children"]:
+        out["gate"] = "too_little_data"
+        return out
+    w = scoring.fit_logistic(X, y, lam)
+    if w is None or not scoring.monotone(w):
+        out["gate"] = "not_monotone"
+        return out
+    out["w"] = [round(float(v), 6) for v in w]
+    basis = "blind" if data["blind_groups"] >= BLIND_ENOUGH else "all"
+    judged = [r for r in rs if r.get("blind")] if basis == "blind" else rs
+    ho = held_out(rs, kind, lam)
+    ho_b = held_out(judged, kind, lam) if basis == "blind" else ho
+    out["basis"] = basis
+    out["held_out"] = ho_b["by_p"]
+    pick = None
+    for p in P_CANDIDATES:
+        t = ho_b["by_p"][str(p)]
+        if t["named_s"] >= CAL_MIN_NAMED_S and t["wrong_pct"] is not None and t["wrong_pct"] <= 100 * (1 - MIN_PRECISION):
+            pick = p
+            break
+    out["p_name"] = pick
+    raw = precision_report(judged).get("models", {}).get(model) or {}
+    raw_cov = ((raw.get("chosen") or {}).get("coverage")) or 0.0
+    cov = ho_b["by_p"][str(pick)]["coverage"] if pick is not None else None
+    out["raw_coverage"] = raw_cov
+    out["coverage"] = cov
+    out["live_ok"] = bool(basis == "blind" and pick is not None and cov is not None and cov >= raw_cov)
+    out["gate"] = "ok" if out["live_ok"] else ("not_blind" if basis != "blind" else "held_out")
+    out["_llr_trials"] = ho["llr_trials"]
+    return out
+
+
+def calibrate(rows: list[dict] | None = None, today: str | None = None, promote: bool = True,
+              models: list[str] | None = None) -> dict:
+    """Fit every model's calibration from the teacher's answers to ordinary voice groups (segment rows; never auto
+    answers, enrolment, roll-call or reading groups), write calibration/model.vN.json and current.json. The new
+    version is LIVE only when promote and the shown model passes its held-out check on the BLIND basis with wrong
+    <= 2 % of named seconds and coverage at least the raw rule's; else shadow. When no model passes the gates,
+    nothing new is written (the current file stays). Returns {"version", "mode", "written", "by_model"}."""
+    import json
+    from datetime import date as _date, datetime, timezone
+
+    import multimic
+    import scoring
+    rows = teacher_voice_rows(multimic.read_segment_calibration() if rows is None else rows, multimic.engine_marks())
+    shown = voice.SETTINGS["shown_model"]
+    names = models or sorted({r.get("model", "ecapa") for r in rows})
+    by_model = {m: fit_model(rows, m) for m in names}
+    cur = scoring.read_current()
+    today = today or _date.today().isoformat()
+    fitted = {m: d for m, d in by_model.items() if d.get("w")}
+    if not fitted:
+        cur.update(fitted_on=today, why=(by_model.get(shown) or {}).get("gate") or "no_rows")
+        pc.out(scoring.calibration_dir() / "current.json").write_text(json.dumps(cur), encoding="utf-8")
+        return {"version": cur.get("version", 0), "mode": cur.get("mode", "raw"), "written": False,
+                "by_model": {m: {k: v for k, v in d.items() if not k.startswith("_")} for m, d in by_model.items()}}
+    d = scoring.calibration_dir()
+    have = [int(p.stem.split(".v")[-1]) for p in d.glob("model.v*.json")] if d.exists() else []
+    version = max(have + [int(cur.get("version") or 0)]) + 1
+    live = bool(promote and (by_model.get(shown) or {}).get("live_ok"))
+    mode = "live" if live else "shadow"
+    doc = {"version": version, "fitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "engine": multimic.ENGINE, "norm": dict(scoring.SETTINGS),
+           "by_model": {m: {k: v for k, v in x.items() if not k.startswith("_")} | {"p_auto": 0.99}
+                        for m, x in fitted.items()}}
+    pc.out(d / f"model.v{version}.json").write_text(json.dumps(doc), encoding="utf-8")
+    new = {"version": version, "mode": mode, "fitted_on": today,
+           "p_name": (fitted.get(shown) or {}).get("p_name")}
+    pc.out(d / "current.json").write_text(json.dumps(new), encoding="utf-8")
+    # the held-out LLR trials of this fit, for the evaluation (numbers only, kept beside the model)
+    trials = {m: x.get("_llr_trials") or [] for m, x in fitted.items()}
+    pc.out(d / f"heldout.v{version}.json").write_text(json.dumps(trials), encoding="utf-8")
+    return {"version": version, "mode": mode, "written": True,
+            "by_model": {m: {k: v for k, v in x.items() if not k.startswith("_")} for m, x in by_model.items()}}
+
+
+def daily_calibrate(today: str | None = None) -> bool:
+    """Once a day (nightly's upkeep): calibrate() again, promotion allowed only through its blind held-out gate.
+    Returns whether a new version was written."""
+    from datetime import date as _date
+
+    import scoring
+    today = today or _date.today().isoformat()
+    if scoring.read_current().get("fitted_on") == today:
+        return False
+    res = calibrate(today=today)
+    if res["written"]:
+        pc.log(f"voices: calibration v{res['version']} fitted ({res['mode']})")
+    return bool(res["written"])
+
+
+def evaluation(seg_rows: list[dict]) -> dict:
+    """Admin > Voices' evaluation (D11): per model x {raw, as-norm, calibrated} x clip length x basis, the EER,
+    minDCF at 5 % and 1 %, Cllr_min (and Cllr for the calibrated LLRs) with trial counts. Counts and rates only."""
+    import json
+
+    import evalmetrics
+    import scoring
+    out: dict = {}
+    by_model: dict[str, list] = {}
+    for r in seg_rows:
+        by_model.setdefault(r.get("model", "ecapa"), []).append(r)
+    held = {}
+    cur = scoring.read_current()
+    hp = scoring.calibration_dir() / f"heldout.v{int(cur.get('version') or 0)}.json"
+    if hp.exists():
+        try:
+            held = json.loads(hp.read_text(encoding="utf-8"))
+        except ValueError:
+            held = {}
+    for model, rs in sorted(by_model.items()):
+        blind = {(r.get("rid"), r.get("g")) for r in rs if r.get("blind")}
+        basis = "blind" if len(blind) >= BLIND_ENOUGH else "all"
+        d = {"basis": basis}
+        for variant in ("raw", "z"):
+            tr = evalmetrics.trials(rs, variant)
+            if basis == "blind":
+                tr = [t for t in tr if t[4]]
+            if tr:
+                d["as_norm" if variant == "z" else "raw"] = evalmetrics.by_bucket(tr)
+        tr = [tuple(t) for t in held.get(model) or []]
+        if basis == "blind":
+            tr = [t for t in tr if t[4]]
+        if tr:
+            d["calibrated"] = evalmetrics.by_bucket(tr, llr=True)
+        out[model] = d
+    return out
+
+
+def calibration_state() -> dict:
+    """{version, mode, p_name, fitted_on}: what the settings and the health say about the calibration."""
+    import scoring
+    cur = scoring.read_current()
+    return {"version": int(cur.get("version") or 0), "mode": cur.get("mode") or "raw", "p_name": cur.get("p_name"),
+            "fitted_on": cur.get("fitted_on")}
 
 
 def _confirm(text: str, yes: bool) -> bool:
@@ -366,6 +625,8 @@ def main(argv=None) -> int:
     acc = sp.add_parser("accuracy")
     acc.add_argument("--engine", choices=("all", "old", "lark"), default="all")
     pb = sp.add_parser("publish")
+    cb = sp.add_parser("calibrate", help="fit the length-aware calibration from the teacher's answers (D10)")
+    cb.add_argument("--shadow", action="store_true", help="never promote the new fit to live")
     d = sp.add_parser("delete")
     who = d.add_mutually_exclusive_group(required=True)
     who.add_argument("--student-id")
@@ -388,6 +649,13 @@ def main(argv=None) -> int:
         gone = voiceprints.delete(a.student_id)
         print("deleted that child's voiceprint" if gone else "that child has no voiceprint here")
         pc.log(f"voices: one child's voiceprint deleted by hand ({'1' if gone else '0'} file)")
+        return 0
+    if a.cmd == "calibrate":
+        res = calibrate(promote=not a.shadow)
+        print(f"calibration: version {res['version']}, mode {res['mode']}, {'written' if res['written'] else 'nothing new written'}")
+        for m, x in sorted(res["by_model"].items()):
+            print(f"  {m}: {x.get('gate')} ({x.get('score')}); data {x.get('data')}; p_name {x.get('p_name')}; "
+                  f"coverage {x.get('coverage')} vs raw {x.get('raw_coverage')}")
         return 0
     if a.cmd == "accuracy":
         import multimic
