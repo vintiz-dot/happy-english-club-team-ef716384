@@ -1435,12 +1435,13 @@ export const FAMILY_PAYMENT_LEFT_RUN = {
     sending: "On its way now: its answer is added here.",
   },
   state: {
-    // C8 (R11-FINANCE Major 1): said only once the run has ended. It may also have left the family out because a
-    // payment for it was started elsewhere while it went (BatchFamilyPaymentModal's check before each family).
-    queued: "Not sent: the run stopped before this family or left it out. The run recorded nothing for it.",
+    // C8 (R11-FINANCE Major 1): said only once the run has ended (or this tab's run was told to stop). "The run
+    // recorded nothing for it", not "nothing was recorded": something else may have recorded it since.
+    queued: "Not sent: the run stopped before this family. The run recorded nothing for it.",
     sending: "Sent, and the run was cut before its answer was seen: it may have been recorded.",
     recorded: "Recorded.",
-    // C7: also said once a "not recorded" for the same payment was forgotten (answerRunFamilyByKey).
+    // C7: also said once a "not recorded" for the same payment was forgotten (answerRunFamilyByKey). C8: and for a
+    // family the run left out mid-run because a payment for it was started elsewhere (it sent nothing for it).
     refused: "Not recorded: nothing was written for it.",
     already: "Already recorded: nothing more was recorded.",
     unknown: "No answer: it may have been recorded.",
@@ -1469,7 +1470,7 @@ export const FAMILY_PAYMENT_LEFT_RUN_VI = {
     sending: "Đang gửi: câu trả lời sẽ được thêm vào đây.",
   },
   state: {
-    queued: "Chưa gửi: đợt này đã dừng trước gia đình này hoặc bỏ qua gia đình này. Đợt này không ghi gì cho gia đình này.",
+    queued: "Chưa gửi: đợt này đã dừng trước gia đình này. Đợt này không ghi gì cho gia đình này.",
     sending: "Đã gửi, nhưng đợt này bị ngắt trước khi thấy câu trả lời: có thể đã được ghi.",
     recorded: "Đã ghi.",
     refused: "Chưa ghi: không có gì được ghi cho khoản này.",

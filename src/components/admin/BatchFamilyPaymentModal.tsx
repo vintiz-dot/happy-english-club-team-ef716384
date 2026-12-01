@@ -685,9 +685,13 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
         // C8 (R11-FINANCE Major 1): the holds read again before EACH family, not only before the first. A run paced
         // by the function's limit takes minutes; meanwhile another tab (or another admin at this desk) may have
         // started a payment for a family this run has not reached, or another run may hold it. Then nothing is sent
-        // for it, and the Results say why. Its line in the kept run stays "not sent" (queued).
+        // for it, and the Results say why. Its line in the kept run says "Not recorded: nothing was written for it"
+        // (refused: this run provably wrote nothing), so no other tab reads it as about to be sent; what holds it is
+        // the payment or run found here, listed in its own right.
         const checkedAt = Date.now();
         if (keptMeanwhile(readAllInFlight(inFlightStorage()), readBatchRuns(runStore, checkedAt), runId, family.familyId, runMonth, checkedAt, readGuard(sessionGuardStorage()))) {
+          beat();
+          markBatchRunFamily(runStore, runId, family.familyId, "refused", Date.now());
           skippedMid.push({ familyId: family.familyId, familyName: family.familyName, reason: FAMILY_BATCH_RUN.keptMidRun });
           completed++;
           updateBatchRun({ done: completed });

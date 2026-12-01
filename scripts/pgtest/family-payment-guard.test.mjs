@@ -1315,8 +1315,8 @@ console.log("\n42. A run still going holds every family it has not answered yet 
       && /const going = live && \(f\.state === "sending" \|\| \(f\.state === "queued" && !\(liveHere && pending\.liveRunStopping\)\)\);/.test(pendC8));
   ok("  this tab's own run told to stop (its dialog closed) sends no family it has not reached: those take the ended words at once",
     /const liveRunStoppingNow = \(\) => currentBatchRun\(\)\?\.stopping === true;/.test(pendC8) && /liveRunStopping,/.test(pendC8));
-  ok("  an ended run's queued family no longer claims 'nothing was recorded for it' (it may have been left out: the run recorded nothing)",
-    L.state.queued === "Not sent: the run stopped before this family or left it out. The run recorded nothing for it." && !/Nothing was recorded for it/.test(L.state.queued));
+  ok("  an ended run's queued family says the RUN recorded nothing for it (something else may have since), never 'nothing was recorded'",
+    L.state.queued === "Not sent: the run stopped before this family. The run recorded nothing for it." && !/Nothing was recorded for it/.test(L.state.queued));
   ok("  the intro says every family holds while the run goes, only the sent ones once it has ended",
     /While it goes, every family in it holds Record/.test(L.intro("November 2026", "14:52", false, "elsewhere")) && /While it goes/.test(L.intro("November 2026", "14:52", false, "here"))
       && !/While it goes/.test(L.intro("November 2026", "14:52", false, "ended")) && /Each family it sent holds Record/.test(L.intro("November 2026", "14:52", false)));
@@ -1354,6 +1354,14 @@ console.log("\n43. Batch checks the holds before EACH family it sends, and stops
     g.forgetInFlight(s, fam === FAM_A ? K1 : K2, T0); // tab A's own answers
   }, () => false);
   eq("tab B recorded C by hand while the run was on B: the run sends A and B, and leaves C out", [sent, left, out.done], [[FAM_A, FAM_B], [FAM_C], 3]);
+  {
+    // The left-out family's line in the run's record: "refused" (this run provably wrote nothing), so no other tab reads
+    // it as about to be sent; what holds it is the other payment, listed in its own right.
+    const s2 = fakeStorage();
+    g.keepBatchRun(s2, g.newBatchRunRecord(RUN, ADMIN_A, "2026-11", [{ familyId: FAM_C, amount: 1 }], T0), T0);
+    g.markBatchRunFamily(s2, RUN, FAM_C, "refused", T0 + MIN);
+    eq("  its line says refused and holds nothing by itself, even while the run goes", [g.readBatchRuns(s2, T0)[0].families[0].state, g.familiesHeldByRuns(g.readBatchRuns(s2, T0), [FAM_C], "2026-11", T0 + MIN), g.runHoldOf(g.readBatchRuns(s2, T0), FAM_C, "2026-11", T0 + MIN)], ["refused", [], null]);
+  }
 
   const run = batchC8.slice(batchC8.indexOf("const processAllPayments"), batchC8.indexOf("const retryUnclear"));
   const step = run.slice(run.indexOf("await runInOrder(toProcess"), run.indexOf("}, () => stop.stopped || runLapsed());"));
@@ -1361,7 +1369,7 @@ console.log("\n43. Batch checks the holds before EACH family it sends, and stops
     /if \(keptMeanwhile\(readAllInFlight\(inFlightStorage\(\)\), readBatchRuns\(runStore, checkedAt\), runId, family\.familyId, runMonth, checkedAt, readGuard\(sessionGuardStorage\(\)\)\)\) \{/.test(step)
       && step.indexOf("keptMeanwhile(") < step.indexOf("rememberInFlight(") && step.indexOf("keptMeanwhile(") < step.indexOf("sendSmartFamilyPayment(body)"));
   ok("  a family left out sends nothing and is listed with why (never in silence), and no Seal then",
-    /skippedMid\.push\(\{ familyId: family\.familyId, familyName: family\.familyName, reason: FAMILY_BATCH_RUN\.keptMidRun \}\);[\s\S]{0,200}return;/.test(step)
+    /beat\(\);\s*markBatchRunFamily\(runStore, runId, family\.familyId, "refused", Date\.now\(\)\);\s*skippedMid\.push\(\{ familyId: family\.familyId, familyName: family\.familyName, reason: FAMILY_BATCH_RUN\.keptMidRun \}\);[\s\S]{0,200}return;/.test(step)
       && /if \(skippedMid\.length > 0\) setSkippedAtRun\(\(prev\) => \[\.\.\.prev, \.\.\.skippedMid\]\);/.test(run)
       && /const reached = new Set\(\[\.\.\.newResults\.map\(\(r\) => r\.familyId\), \.\.\.skippedMid\.map\(\(s\) => s\.familyId\)\]\);/.test(run)
       && /!stoppedEarly && skippedMid\.length === 0 && /.test(batchC8));
@@ -1374,7 +1382,7 @@ console.log("\n43. Batch checks the holds before EACH family it sends, and stops
       && g.runHeartbeatLapsed(Number.NaN, T0));
   ok("the run stops before its next family once lapsed, and stops saying it goes",
     /\}, \(\) => stop\.stopped \|\| runLapsed\(\)\);/.test(run) && /beat\(\);\s*if \(!lapsed\) touchBatchRun\(runStore, runId, lastBeat\);/.test(run)
-      && (step.match(/beat\(\);/g) || []).length === 3);
+      && (step.match(/beat\(\);/g) || []).length === 4);
   ok("  keeps its record (ended) instead of forgetting it, and says why for the families not sent",
     /if \(ranToEnd && !stop\.stopped && !lapsed\) forgetBatchRun/.test(run) && /reason: lapsed && !stop\.stopped \? FAMILY_BATCH_RUN\.pausedMidRun : FAMILY_BATCH_RUN\.notReached,/.test(run)
       && /pausedMidRun: "chưa gửi:/.test(copyC8));
