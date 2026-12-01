@@ -442,10 +442,23 @@ export default function TeacherPayroll() {
                         <dt className="min-w-0 text-hec-ink-soft">
                           {STATEMENT_LABEL.projected}
                           <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                            <span className="whitespace-nowrap">{projectedEarnings === null ? FIGURE_UNAVAILABLE : `+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}
+                            {/* C8 (R11-FINANCE Minor 6): an unavailable amount is said on its own, never as "Figure
+                                unavailable from 2 scheduled lessons" (the missing figure joined to a count). */}
+                            {projectedEarnings === null ? (
+                              `${scheduledSessionsCount} ${scheduledSessionsCount === 1 ? "lesson" : "lessons"} still scheduled; ${scheduledSessionsCount === 1 ? "its" : "their"} amount is unavailable`
+                            ) : (
+                              <>
+                                <span className="whitespace-nowrap">{`+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}
+                              </>
+                            )}
                           </span>
                         </dt>
-                        <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected, { fallback: FIGURE_UNAVAILABLE })}</dd>
+                        {/* The same quiet style as Earned's when the function did not send it (C8, R11 Minor 6): one look for one missing figure. */}
+                        {totalProjected === null ? (
+                          <dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                        ) : (
+                          <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(totalProjected, { fallback: FIGURE_UNAVAILABLE })}</dd>
+                        )}
                       </div>
                       {/* Money that is not pay: a plain row under a hairline, ink-soft, with its caption. It was a
                           warn-tinted card inside the card, the most coloured thing on the statement (R10 N11); Earned
@@ -455,7 +468,8 @@ export default function TeacherPayroll() {
                           {STATEMENT_LABEL.lost}
                           <span className="block text-hec-small tabular-nums">
                             {lostIncome
-                              ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled (${lostIncome.quantityLabel || "0 h"}), not part of your pay`
+                              // C8 (R11 Minor 6): no made-up "0 h" when payroll sent no hours for them: the bracket is left out.
+                              ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled${lostIncome.quantityLabel ? ` (${lostIncome.quantityLabel})` : ""}, not part of your pay`
                               : FIGURE_UNAVAILABLE}
                           </span>
                         </dt>
@@ -524,7 +538,7 @@ export default function TeacherPayroll() {
                               {session.startTime.slice(0, 5)} - {session.endTime.slice(0, 5)}
                             </Td>
                             <Td>
-                              <Badge variant={session.status === "Held" ? "default" : "secondary"}>
+                              <Badge variant={session.status === "Held" ? "outline" : "secondary"}>
                                 {session.status}
                               </Badge>
                             </Td>
@@ -546,7 +560,7 @@ export default function TeacherPayroll() {
                           {
                             label: "Status",
                             value: (
-                              <Badge variant={session.status === "Held" ? "default" : "secondary"}>
+                              <Badge variant={session.status === "Held" ? "outline" : "secondary"}>
                                 {session.status}
                               </Badge>
                             ),
