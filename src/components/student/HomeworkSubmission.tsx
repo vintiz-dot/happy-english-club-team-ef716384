@@ -96,7 +96,7 @@ interface HomeworkSubmissionProps {
   sendSlot?: HTMLElement | null;
   /** where a secondary goes beside that primary (a video's "Choose a video"); not given = in the form */
   asideSlot?: HTMLElement | null;
-  /** told whenever the state changes (form, waiting, result, graded; "other" for a quiz, and for a video's recorder) */
+  /** told whenever the state changes (form, waiting, result, graded, written or video; "other" for a quiz) */
   onPhaseChange?: (phase: SubmissionPhase) => void;
   /** the live homework list's last read failed, and its retry (the saved result is read back from that list) */
   listFailed?: boolean;
