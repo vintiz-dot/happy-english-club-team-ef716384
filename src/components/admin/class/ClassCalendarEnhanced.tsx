@@ -5,7 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Plus, LayoutGrid, CalendarDays } from "lucide-react";
+// C5 (R8-ADMIN Minor S7): the Schedule's own view icons (List = a list, Month = a grid). The class page drew a grid
+// for List and the Schedule a grid for Month, and below sm the icon is the button's whole visible meaning.
+import { ChevronLeft, ChevronRight, Plus, List, Grid3X3 } from "lucide-react";
 import AttendanceDrawer from "./AttendanceDrawer";
 import AddSessionModal from "@/components/admin/AddSessionModal";
 import { classPayFrom } from "@/lib/finance/classPayroll";
@@ -335,7 +337,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
               title="List"
               onClick={() => setViewMode("cards")}
             >
-              <LayoutGrid className="h-4 w-4 sm:mr-1" aria-hidden />
+              <List className="h-4 w-4 sm:mr-1" aria-hidden />
               <span className="max-sm:sr-only">List</span>
               <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "cards"} className="bottom-0" />
             </Button>
@@ -347,7 +349,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
               title="Month"
               onClick={() => setViewMode("month")}
             >
-              <CalendarDays className="h-4 w-4 sm:mr-1" aria-hidden />
+              <Grid3X3 className="h-4 w-4 sm:mr-1" aria-hidden />
               <span className="max-sm:sr-only">Month</span>
               <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "month"} className="bottom-0" />
             </Button>
