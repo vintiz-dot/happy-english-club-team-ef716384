@@ -14,12 +14,15 @@
  * default 'parent'), so Send asks in place, in both languages, rather than store a parent for a visitor who skipped
  * it. The choice is a real radio group (native radios, arrow keys between them). After Send, focus moves to the
  * thank-you message.
+ *
+ * Aurelia C4 (R7 Minor 11): the rating is a radio group too (five native radios, arrow keys between them, each named
+ * "3 stars" with its Vietnamese), so the form's two single choices are built one way. Send checks everything it needs
+ * at once and lists every problem in the one alert (it used to report one per press). The insert is unchanged.
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { FOCUS } from "@/components/aurelia";
 import { SchoolName } from "@/components/auth/SchoolMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,13 +69,16 @@ export default function ReceptionFeedback() {
   const [mayShow, setMayShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  // What the server said when Send failed (busy, or not reached).
   const [error, setError] = useState<Bi | null>(null);
   // True after the server refused or could not be reached; the button then reads "Try again".
   const [sendFailed, setSendFailed] = useState(false);
-  // The message itself was the reason Send refused (too short): the field is marked invalid.
-  const messageInvalid = error === WORDS.tooShort;
-  // No "I am a..." chosen was the reason: the group is marked invalid.
-  const relationInvalid = error === WORDS.chooseRelation;
+  // Everything Send found missing on its last press, all at once (C4, R7 Minor 11), in the form's order.
+  const [problems, setProblems] = useState<Array<"message" | "relation">>([]);
+  // The message itself is a reason Send refused (too short): the field is marked invalid.
+  const messageInvalid = problems.includes("message");
+  // No "I am a..." chosen is a reason: the group is marked invalid.
+  const relationInvalid = problems.includes("relation");
   const doneRef = useRef<HTMLDivElement>(null);
   // The form unmounts on success: focus goes to the thank-you message, not to the page body.
   useEffect(() => {
@@ -80,8 +86,12 @@ export default function ReceptionFeedback() {
   }, [sent]);
 
   const send = async () => {
-    if (message.trim().length < 2) { setSendFailed(false); setError(WORDS.tooShort); return; }
-    if (!RELATIONS.some((r) => r.value === relation)) { setSendFailed(false); setError(WORDS.chooseRelation); return; }
+    // Every check first, then one alert that lists them all; nothing is sent until both pass.
+    const missing: Array<"message" | "relation"> = [];
+    if (message.trim().length < 2) missing.push("message");
+    if (!RELATIONS.some((r) => r.value === relation)) missing.push("relation");
+    if (missing.length) { setSendFailed(false); setError(null); setProblems(missing); return; }
+    setProblems([]);
     setBusy(true); setError(null); setSendFailed(false);
     // No .select(): the sender may add a row but not read it back.
     const { error } = await db.from("reception_feedback").insert({
@@ -138,6 +148,7 @@ export default function ReceptionFeedback() {
                 setMayShow(false);
                 setRelation("");
                 setError(null);
+                setProblems([]);
                 setSendFailed(false);
               }}
             >
@@ -146,16 +157,24 @@ export default function ReceptionFeedback() {
           </div>
         ) : (
           <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (!busy) send(); }} noValidate aria-busy={busy}>
+            {/* One choice of five, as a real radio group (C4, R7 Minor 11), like "I am a..." below: native radios inside
+                each star, arrow keys between them, each named by its number in both languages. Optional: none chosen
+                sends no rating, as before. */}
             <fieldset className="space-y-1.5">
               <legend className="text-hec-body font-medium text-hec-ink">
-                <Two en="How was your experience?" vi="Bạn đánh giá thế nào?" />
+                <Two en="How was your experience? (optional)" vi="Bạn đánh giá thế nào? (không bắt buộc)" />
               </legend>
               <div className="flex gap-1 pt-1">
                 {[1, 2, 3, 4, 5].map((n) => (
-                  <button key={n} type="button" aria-label={`${n} star${n === 1 ? "" : "s"}`} aria-pressed={n === rating} onClick={() => setRating(n)}
-                    className={cn("flex h-12 w-12 items-center justify-center rounded-hec-md", FOCUS)}>
+                  <label key={n}
+                    className={cn(
+                      "flex h-12 w-12 cursor-pointer items-center justify-center rounded-hec-md",
+                      "[&:has(:focus-visible)]:outline [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:outline-offset-2 [&:has(:focus-visible)]:outline-hec-ring",
+                    )}>
+                    <input type="radio" name="fb-rating" value={n} checked={rating === n} className="sr-only" onChange={() => setRating(n)} />
+                    <span className="sr-only">{n} {n === 1 ? "star" : "stars"}, <span lang="vi">{n} sao</span></span>
                     <Star className={`h-9 w-9 ${n <= rating ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong"}`} aria-hidden />
-                  </button>
+                  </label>
                 ))}
               </div>
             </fieldset>
@@ -166,8 +185,11 @@ export default function ReceptionFeedback() {
                 <Two en="Your message: what is going well, and what could be better?" vi="Góp ý của bạn: điều gì tốt, điều gì cần cải thiện?" />
               </Label>
               <Textarea id="fb-message" rows={5} maxLength={1000} value={message}
-                onChange={(e) => { setMessage(e.target.value); if (messageInvalid) setError(null); }}
-                aria-describedby={error ? "fb-error" : undefined}
+                onChange={(e) => {
+                  setMessage(e.target.value);
+                  if (messageInvalid && e.target.value.trim().length >= 2) setProblems((p) => p.filter((x) => x !== "message"));
+                }}
+                aria-describedby={error || messageInvalid ? "fb-error" : undefined}
                 aria-invalid={messageInvalid || undefined}
                 className={cn("min-h-[9rem] text-hec-body", messageInvalid && "border-hec-danger")} />
             </div>
@@ -191,7 +213,7 @@ export default function ReceptionFeedback() {
                       )}>
                       <input type="radio" name="fb-relation" value={r.value} checked={on} className="sr-only"
                         aria-invalid={relationInvalid || undefined}
-                        onChange={() => { setRelation(r.value); if (relationInvalid) setError(null); }} />
+                        onChange={() => { setRelation(r.value); if (relationInvalid) setProblems((p) => p.filter((x) => x !== "relation")); }} />
                       {on ? <Check aria-hidden="true" className="h-4 w-4 shrink-0" /> : null}
                       <Two en={r.en} vi={r.vi} viClassName="text-hec-caption" />
                     </label>
@@ -226,12 +248,22 @@ export default function ReceptionFeedback() {
               </span>
             </label>
 
-            {error && (
+            {problems.length > 0 ? (
+              // Every reason Send refused, in one alert, in the form's order (C4, R7 Minor 11).
+              <div id="fb-error" role="alert" className="space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
+                <ul className="space-y-2">
+                  {problems.map((p) => {
+                    const w = p === "message" ? WORDS.tooShort : WORDS.chooseRelation;
+                    return <li key={p}><Two en={w.en} vi={w.vi} viClassName="text-hec-danger" /></li>;
+                  })}
+                </ul>
+              </div>
+            ) : error ? (
               <div id="fb-error" role="alert" className="space-y-2 rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small text-hec-danger">
                 <Two en={error.en} vi={error.vi} viClassName="text-hec-danger" />
                 {sendFailed ? <Two en={WORDS.kept.en} vi={WORDS.kept.vi} viClassName="text-hec-ink-soft" /> : null}
               </div>
-            )}
+            ) : null}
 
             {/* The send button stays reachable on a phone: it sticks to the bottom of the visible area, so it sits
                 just above the on-screen keyboard while a field is being typed in. */}
