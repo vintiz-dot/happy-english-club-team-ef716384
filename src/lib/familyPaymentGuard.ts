@@ -257,9 +257,9 @@ export const FAMILY_PAYMENT_HOLD = {
     `No answer: the payment may have been recorded. Check Recorded payments for ${month} before sending it again.`,
   toastAlready: (month: string) =>
     `Already recorded: nothing more was recorded. Check Recorded payments for ${month}.`,
-  /** On the held family when the dialog still has what it sent (A35): Retry is offered. */
+  /** On the held family when the dialog still has what it sent (A35): Retry is offered. No "key": admin words (C4, R7 Minor 3). */
   retryHow: (month: string) =>
-    `Retry sends the same payment with the same key, so it is recorded at most once. Or check Recorded payments for ${month}.`,
+    `Retry sends the same payment again, and the server records it at most once. Or check Recorded payments for ${month} first.`,
 } as const;
 
 // ---------------------------------------------------------------- the retry key (A35)
@@ -357,4 +357,262 @@ export const FAMILY_PAYMENT_RETRY = {
   /** Sent again with its key and still not settled. */
   stillUnclear: (month: string) =>
     `The retry did not settle it: the first payment may still be recorded. Retry again in a minute, or check Recorded payments for ${month}.`,
+} as const;
+
+// ------------------------------------------- a payment in flight (C4, R7-FINANCE Major 3)
+//
+// Why: the hold above was written only after an answer came back. A reload, Back, a crash
+// or a phone backgrounding the browser while a payment was on its way left no hold and no
+// key, so the family could be sent again as a NEW payment and credited twice.
+//
+// Now each payment is written here BEFORE it is sent, with its retry key, and cleared only
+// on a definite answer (recorded, refused, already recorded) or when its outcome is settled
+// later (a Retry, a lookup, or the Recorded link for its month). A payment still here when
+// either dialog opens is asked about first with its key (retryKeyLookup), so a lost tab is
+// answered "recorded" or "not recorded", and "Send again" goes with the SAME key: the
+// function records one key once (A35). A function that does not confirm keys gets no
+// resend: the payment stays held until Recorded is checked, as before.
+//
+// Kept in sessionStorage like the holds (this tab only), with ids, the month, the amount,
+// the method, the date and the key: no memo and no name (a memo may hold a name).
+
+/** The sessionStorage key for payments sent and not yet settled. A storage key is a contract: never rename it. */
+export const FAMILY_PAYMENT_IN_FLIGHT_STORE = "hec.family-payment.in-flight";
+
+/**
+ * Where a resend's memo comes from. A typed memo is not kept (it may hold a name), so a
+ * resend after the page was left goes without it; Batch Payment's default memo is made
+ * from the family's name and is made again.
+ */
+export type InFlightMemo = "none" | "typed" | "batch-default";
+
+/** One payment as it was sent, kept from before the send until its outcome is known. */
+export interface InFlightPayment {
+  /** The payment's retry key (the payments row id the function records it under). */
+  key: string;
+  familyId: string;
+  /** The tuition month, YYYY-MM. */
+  month: string;
+  /** Whole dong, as sent. */
+  amount: number;
+  method: string;
+  /** The receipt date as sent (ISO). */
+  occurredAt: string;
+  /** Sent only when the dialog said where money beyond the debt goes (OVERPAYMENT). */
+  leftoverHandling?: "credit_next_bill";
+  memo: InFlightMemo;
+  /** When it was sent (ms since 1970), to say "sent at 10:42". */
+  sentAt: number;
+}
+
+/** The body a dialog sends smart-family-payment for one payment (the seven fields and the key). */
+export interface FamilyPaymentBody {
+  familyId: string;
+  amount: number;
+  method: string;
+  occurredAt: string;
+  memo?: string;
+  month: string;
+  leftoverHandling?: string;
+  idempotencyKey: string;
+}
+
+const isEntry = (v: unknown): v is InFlightPayment => {
+  const e = v as Partial<InFlightPayment> | null;
+  return !!e && typeof e === "object"
+    && typeof e.key === "string" && UUID_RE.test(e.key)
+    && typeof e.familyId === "string" && e.familyId !== "" && !e.familyId.includes(":")
+    && typeof e.month === "string" && MONTH_RE.test(e.month)
+    && typeof e.amount === "number" && Number.isInteger(e.amount) && e.amount > 0
+    && typeof e.method === "string" && e.method.trim() !== "" && e.method.length <= 50
+    && typeof e.occurredAt === "string" && e.occurredAt !== ""
+    && (e.leftoverHandling === undefined || e.leftoverHandling === "credit_next_bill")
+    && (e.memo === "none" || e.memo === "typed" || e.memo === "batch-default")
+    && typeof e.sentAt === "number" && Number.isFinite(e.sentAt);
+};
+
+/** The payments of this tab still in flight. Anything unreadable reads as none; a malformed entry is dropped. */
+export function readInFlight(storage: GuardStorage | null | undefined): InFlightPayment[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(FAMILY_PAYMENT_IN_FLIGHT_STORE);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) return parsed.filter(isEntry).map((e) => ({ ...e }));
+  } catch {
+    // storage refused or unreadable: this visit only
+  }
+  return [];
+}
+
+/** Keep the list for this tab; none left = the key is removed. Never throws. */
+export function writeInFlight(storage: GuardStorage | null | undefined, list: readonly InFlightPayment[]): void {
+  if (!storage) return;
+  try {
+    if (list.length === 0) storage.removeItem(FAMILY_PAYMENT_IN_FLIGHT_STORE);
+    else storage.setItem(FAMILY_PAYMENT_IN_FLIGHT_STORE, JSON.stringify(list.map((e) => ({
+      key: e.key, familyId: e.familyId, month: e.month, amount: e.amount, method: e.method,
+      occurredAt: e.occurredAt, ...(e.leftoverHandling ? { leftoverHandling: e.leftoverHandling } : {}),
+      memo: e.memo, sentAt: e.sentAt,
+    }))));
+  } catch {
+    // storage refused: this visit only
+  }
+}
+
+/**
+ * The entry for a body about to be sent, or null when the body cannot be kept (no key, no
+ * family, a month or amount the function would refuse anyway). Nothing of the memo is kept.
+ */
+export function inFlightEntry(body: FamilyPaymentBody, memo: InFlightMemo, sentAt: number): InFlightPayment | null {
+  const entry = {
+    key: String(body?.idempotencyKey ?? "").toLowerCase(),
+    familyId: String(body?.familyId ?? ""),
+    month: String(body?.month ?? ""),
+    amount: Number(body?.amount),
+    method: String(body?.method ?? ""),
+    occurredAt: String(body?.occurredAt ?? ""),
+    ...(body?.leftoverHandling === "credit_next_bill" ? { leftoverHandling: "credit_next_bill" as const } : {}),
+    memo,
+    sentAt,
+  };
+  return isEntry(entry) ? entry : null;
+}
+
+/** Add (or replace, by key) one entry. Returns a new list. */
+export function markInFlight(list: readonly InFlightPayment[], entry: InFlightPayment): InFlightPayment[] {
+  return [...list.filter((e) => e.key !== entry.key), entry];
+}
+
+/** Drop one entry by its key. Returns a new list. */
+export function clearInFlight(list: readonly InFlightPayment[], key: string): InFlightPayment[] {
+  const k = key.toLowerCase();
+  return list.filter((e) => e.key !== k);
+}
+
+/** Drop every entry of a month (Recorded was opened for it from a dialog's link: the admin has looked). */
+export function releaseMonthInFlight(list: readonly InFlightPayment[], month: string): InFlightPayment[] {
+  return list.filter((e) => e.month !== month);
+}
+
+/** The entries for one family and month (normally one). */
+export function inFlightFor(list: readonly InFlightPayment[], familyId: string, month: string): InFlightPayment[] {
+  return list.filter((e) => e.familyId === familyId && e.month === month);
+}
+
+/**
+ * Write the payment into this tab's storage BEFORE it is sent. Returns the entry kept,
+ * or null when storage is refused or the body cannot be kept (the send goes on; the
+ * after-answer hold still applies).
+ */
+export function rememberInFlight(storage: GuardStorage | null | undefined, body: FamilyPaymentBody, memo: InFlightMemo, sentAt: number): InFlightPayment | null {
+  const entry = inFlightEntry(body, memo, sentAt);
+  if (!entry || !storage) return null;
+  writeInFlight(storage, markInFlight(readInFlight(storage), entry));
+  return entry;
+}
+
+/** Forget one payment once its outcome is known (a definite answer, or settled later). Never throws. */
+export function forgetInFlight(storage: GuardStorage | null | undefined, key: string): void {
+  if (!storage || !key) return;
+  writeInFlight(storage, clearInFlight(readInFlight(storage), key));
+}
+
+/** Forget every payment of a month (the Recorded link for it). Never throws. */
+export function forgetMonthInFlight(storage: GuardStorage | null | undefined, month: string): void {
+  if (!storage) return;
+  writeInFlight(storage, releaseMonthInFlight(readInFlight(storage), month));
+}
+
+/**
+ * After one answer, whether the payment's outcome is known so its entry can go: recorded,
+ * refused (provably nothing written) or already recorded. "unknown" keeps it, with its key,
+ * for a Retry or for the next time a dialog opens.
+ */
+export const settlesInFlight = (outcome: FamilyPaymentOutcome): boolean => outcome !== "unknown";
+
+/**
+ * The same payment again, as it was sent, with its own key. `memo` is the memo to send:
+ * "" when it was typed (not kept) or there was none; Batch Payment's default, made again
+ * from the family's name, for "batch-default".
+ */
+export function resendBody(entry: InFlightPayment, memo: string): FamilyPaymentBody {
+  return {
+    familyId: entry.familyId,
+    amount: entry.amount,
+    method: entry.method,
+    occurredAt: entry.occurredAt,
+    memo,
+    month: entry.month,
+    leftoverHandling: entry.leftoverHandling,
+    idempotencyKey: entry.key,
+  };
+}
+
+/** Batch Payment's default memo for a family (the one place it is made, so a resend makes the same). */
+export const batchDefaultMemo = (familyName: string): string => `Batch payment – ${familyName}`;
+
+/**
+ * What the lookup of a payment left in flight came to, when a dialog opens:
+ * - recorded: the function records this key once and it IS recorded (show it as recorded; the hold goes);
+ * - deleted: it was recorded under this key and deleted since (nothing outstanding; the hold goes);
+ * - not-recorded: the function records this key once and it is NOT recorded (offer Send again, same key);
+ * - unknown: the function records this key once but could not say (offer Send again: still at most once);
+ * - not-confirmed: no answer, a refusal, or a function that does not say it records a key once
+ *   (an older deploy): nothing is sent, the hold stays until Recorded is checked; Ask again is offered.
+ */
+export type PendingLookup = "recorded" | "deleted" | "not-recorded" | "unknown" | "not-confirmed";
+
+export function readPendingLookup(body: unknown, key: string): PendingLookup {
+  if (!confirmsRetryKey(body, key)) return "not-confirmed";
+  const b = body as { recorded?: unknown; deleted?: unknown };
+  if (b.deleted === true) return "deleted";
+  if (b.recorded === true) return "recorded";
+  if (b.recorded === false) return "not-recorded";
+  return "unknown";
+}
+
+/** The words for a payment found in flight when a dialog opens. `month` in words, `amount` formatted. */
+export const FAMILY_PAYMENT_PENDING = {
+  title: "Payments sent before this page was left",
+  intro: "Each was on its way when the page was closed, reloaded or left. It is asked about with its own key before anything else is sent.",
+  line: (family: string, amount: string, month: string, at: string | null) =>
+    `${family}: ${amount} for ${month}${at ? `, sent at ${at}` : ""}`,
+  asking: "Asking the server whether it was recorded…",
+  recorded: "Recorded. Nothing more to do: it is on the bills.",
+  deleted: "It was recorded and has been deleted since, so nothing is outstanding. If it is still owed, record it as a new payment.",
+  notRecorded: "Not recorded. Send again sends the same payment with the same key: it cannot be recorded twice.",
+  unknown: "The server could not say whether it was recorded. Send again is still safe: the same payment with the same key cannot be recorded twice.",
+  notConfirmed: (month: string) =>
+    `The server did not confirm that it records this payment only once, so it is not sent again from here. Check Recorded payments for ${month} before entering it again.`,
+  sendAgain: (amount: string) => `Send ${amount} again`,
+  sending: "Sending again…",
+  askAgain: "Ask again",
+  memoDropped: "The memo typed for it was not kept, so it goes without one.",
+  /** On a held row or Record button whose family and month has a payment in flight. */
+  holdsRecord: (family: string, month: string) =>
+    `Record is off for ${family}, ${month}: a payment sent before this page was left is listed above. Settle it there first.`,
+  /** The prompt the browser shows on leaving while a payment is on its way (most browsers show their own words). */
+  leaveWarning: "A payment is being sent. Leaving now may lose its answer.",
+} as const;
+
+/** Vietnamese drafts of FAMILY_PAYMENT_PENDING, for review (the admin screens show English today). */
+export const FAMILY_PAYMENT_PENDING_VI = {
+  title: "Các khoản đã gửi trước khi rời trang",
+  intro: "Mỗi khoản đang được gửi khi trang bị đóng, tải lại hoặc rời đi. Hệ thống hỏi lại bằng mã riêng của khoản đó trước khi gửi gì thêm.",
+  line: (family: string, amount: string, month: string, at: string | null) =>
+    `${family}: ${amount} cho ${month}${at ? `, gửi lúc ${at}` : ""}`,
+  asking: "Đang hỏi máy chủ xem khoản này đã được ghi chưa…",
+  recorded: "Đã ghi. Không cần làm gì thêm: khoản này đã có trên hóa đơn.",
+  deleted: "Khoản này đã được ghi rồi bị xóa sau đó, nên không còn gì tồn đọng. Nếu vẫn còn nợ, hãy ghi như một khoản mới.",
+  notRecorded: "Chưa được ghi. \"Gửi lại\" gửi đúng khoản này với cùng mã: không thể ghi hai lần.",
+  unknown: "Máy chủ không trả lời được khoản này đã ghi hay chưa. Gửi lại vẫn an toàn: cùng khoản với cùng mã không thể ghi hai lần.",
+  notConfirmed: (month: string) =>
+    `Máy chủ không xác nhận rằng nó chỉ ghi khoản này một lần, nên không gửi lại từ đây. Hãy kiểm tra Khoản đã ghi của ${month} trước khi nhập lại.`,
+  sendAgain: (amount: string) => `Gửi lại ${amount}`,
+  sending: "Đang gửi lại…",
+  askAgain: "Hỏi lại",
+  memoDropped: "Ghi chú đã nhập cho khoản này không được lưu, nên khoản được gửi không kèm ghi chú.",
+  holdsRecord: (family: string, month: string) =>
+    `Chưa thể ghi cho ${family}, ${month}: một khoản gửi trước khi rời trang đang được liệt kê ở trên. Hãy xử lý khoản đó trước.`,
+  leaveWarning: "Một khoản thanh toán đang được gửi. Rời trang lúc này có thể mất câu trả lời.",
 } as const;

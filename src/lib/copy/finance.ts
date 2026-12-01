@@ -110,8 +110,15 @@ export const FIGURE = {
  */
 export const SINCE_CLOSE = {
   title: (on: string | null) => `Changed since the close${on ? ` on ${on}` : ""}`,
-  body: (month: string) =>
-    `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount). The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures, so they differ by what is listed here.`,
+  // C4 (R7 Minor 1): "they differ by what is listed here" held for Collected only. Recorded's
+  // Still owed adds bill balances without netting credit, so it never matches Outstanding.
+  // `collectedListed`: whether the Total Collected line is in the list above.
+  body: (month: string, collectedListed = true) =>
+    `Something was recorded or changed for ${month} after it closed (a payment, a lesson or a discount). The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures.`
+    + (collectedListed
+      ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total Collected line above does (once the saved bills are refreshed, hourly)."
+      : "")
+    + " Recorded's Still owed adds up each bill's balance without taking credit on other bills off, so it is not the same figure as Outstanding, before or after the close.",
   /** One figure: "Total Collected: 13.460.000 ₫ as closed · 13.760.000 ₫ now (+300.000 ₫)". */
   line: (label: string, asClosed: string, now: string, delta: string) => `${label}: ${asClosed} as closed · ${now} now (${delta})`,
   /** Beside Total Collected (the snapshot on screen). */
@@ -196,12 +203,97 @@ export const FINANCE_ACTIONS = {
   // One name at every width and on the dialog it opens (C3, R6 Minor 6: "Single Family" on a desktop).
   single: "Record a family payment",
   batch: "Batch Payment",
-  /** `month` is "Oct 2026". A month with a closing copy says Re-close: the dialog explains what that does. */
+  /**
+   * `month` is "Oct 2026". A month with a closing copy says Re-close: the dialog explains what that does.
+   * C4 (R7 Minor 2): FinanceTab passes false while the month's closing is "not known", so it says Close.
+   */
   close: (month: string, hasCopy: boolean) => `${hasCopy ? "Re-close" : "Close"} ${month}`,
   phonePrimary: "Record a family payment",
   phoneMore: "More",
   phoneMoreLabel: "More finance actions",
 } as const;
+
+/**
+ * The two family payment dialogs' balance reads (C4, R7-FINANCE Major 2): a calculate-tuition
+ * read that failed, or answered without the figure, is said in words, never shown as 0 or
+ * "Settled". `names` arrive joined ("Nguyễn Gia Hân and Nguyễn Thảo My").
+ */
+export const FAMILY_BALANCES = {
+  notRead: "Balance not read",
+  why: {
+    error: "The tuition function did not answer for this child.",
+    missing: "The tuition function answered without this child's balance.",
+    limited: "The tuition function asked to wait (too many reads at once) and did not answer in time.",
+  },
+  readAgain: "Read again",
+  reading: "Reading…",
+  totalUnavailable: (n: number) =>
+    `Unavailable: ${n === 1 ? "one child's balance" : `${n} children's balances`} could not be read`,
+  settleAllOff: "Settle All waits until every child's balance is read.",
+  previewOff: "No preview until every child's balance is read.",
+  recordOff: (names: string) =>
+    `Record is off: the balance of ${names} could not be read, so the amount and where any extra goes cannot be checked. Read it again first.`,
+  familiesFailedTitle: "The families could not be loaded",
+  familiesFailedBody: "No family is listed rather than an empty list. Nothing was changed.",
+  familiesNone: "No family has two or more active children.",
+  familiesLoading: "Loading families…",
+  childrenFailed: "The children of this family could not be loaded. Nothing was changed.",
+  // Batch Payment
+  progress: (done: number, total: number) => `Reading balances: ${done} of ${total} ${total === 1 ? "child" : "children"}`,
+  waiting: (seconds: number) =>
+    `Waiting ${seconds} s before reading more: the tuition function answers 30 reads a minute. Nothing is skipped.`,
+  childNotRead: (name: string) => `${name}: could not be read`,
+  skippedTitle: (n: number) => `Not sent with this batch (${n})`,
+  skippedIntro: "Each family below is left out of Record, with the reason. Nothing is sent for it.",
+  skipUnread: (names: string) => `the balance of ${names} could not be read: press Read again on its row to include it`,
+  skipZero: "the amount is 0",
+  skipNoChildren: "no active children were found",
+  skipChildrenFailed: "its children could not be loaded: press Read again on its row",
+  totalsUnavailable: (n: number) => `Unavailable: ${n} ${n === 1 ? "family is" : "families are"} not fully read`,
+  fillNote: "Families whose balances could not be read are left as they are.",
+  paymentWaiting: (seconds: number, family: string) =>
+    `Waiting ${seconds} s before sending ${family}: the payment service takes 10 payments a minute. Nothing has been recorded for ${family} yet.`,
+} as const;
+
+/** Vietnamese drafts of FAMILY_BALANCES, for review (the admin screens show English today). */
+export const FAMILY_BALANCES_VI = {
+  notRead: "Chưa đọc được số dư",
+  why: {
+    error: "Hàm học phí không trả lời cho học sinh này.",
+    missing: "Hàm học phí trả lời nhưng thiếu số dư của học sinh này.",
+    limited: "Hàm học phí yêu cầu chờ (quá nhiều lượt đọc cùng lúc) và chưa trả lời kịp.",
+  },
+  readAgain: "Đọc lại",
+  reading: "Đang đọc…",
+  totalUnavailable: (n: number) => `Không có số liệu: không đọc được số dư của ${n} học sinh`,
+  settleAllOff: "\"Trả hết\" chờ đến khi đọc được số dư của mọi học sinh.",
+  previewOff: "Chưa có bản xem trước cho đến khi đọc được số dư của mọi học sinh.",
+  recordOff: (names: string) =>
+    `Chưa thể ghi: không đọc được số dư của ${names}, nên không kiểm tra được số tiền và phần dư sẽ đi đâu. Hãy đọc lại trước.`,
+  familiesFailedTitle: "Không tải được danh sách gia đình",
+  familiesFailedBody: "Không hiển thị gia đình nào thay vì một danh sách trống. Không có gì bị thay đổi.",
+  familiesNone: "Không có gia đình nào có từ hai học sinh đang học trở lên.",
+  familiesLoading: "Đang tải danh sách gia đình…",
+  childrenFailed: "Không tải được các con của gia đình này. Không có gì bị thay đổi.",
+  progress: (done: number, total: number) => `Đang đọc số dư: ${done} / ${total} học sinh`,
+  waiting: (seconds: number) =>
+    `Chờ ${seconds} giây rồi đọc tiếp: hàm học phí chỉ trả lời 30 lượt đọc mỗi phút. Không bỏ sót ai.`,
+  childNotRead: (name: string) => `${name}: không đọc được`,
+  skippedTitle: (n: number) => `Không gửi trong đợt này (${n})`,
+  skippedIntro: "Mỗi gia đình dưới đây không được ghi, kèm lý do. Không có gì được gửi cho gia đình đó.",
+  skipUnread: (names: string) => `không đọc được số dư của ${names}: bấm Đọc lại ở dòng đó để đưa vào`,
+  skipZero: "số tiền là 0",
+  skipNoChildren: "không tìm thấy học sinh đang học",
+  skipChildrenFailed: "không tải được các con: bấm Đọc lại ở dòng đó",
+  totalsUnavailable: (n: number) => `Không có số liệu: ${n} gia đình chưa đọc đủ`,
+  fillNote: "Các gia đình chưa đọc được số dư được giữ nguyên.",
+  paymentWaiting: (seconds: number, family: string) =>
+    `Chờ ${seconds} giây rồi gửi ${family}: dịch vụ thanh toán nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
+} as const;
+
+/** Join names for a sentence: "A", "A and B", "A, B and C". */
+export const joinNames = (names: readonly string[]): string =>
+  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 /**
  * Where a Summary figure came from, said after its month ("November 2026, as closed"):

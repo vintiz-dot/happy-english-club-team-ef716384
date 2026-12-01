@@ -1,0 +1,160 @@
+/**
+ * Reading each child's balance for the two family payment dialogs (Project Aurelia C4,
+ * R7-FINANCE Major 2). Pure: imports nothing; the call itself and the clock are passed in,
+ * so scripts/pgtest/family-payment-guard.test.mjs drives the real file.
+ *
+ * Why: `supabase.functions.invoke` does not throw on a 4xx / 5xx answer, it resolves
+ * `{ data: null, error }`. Both dialogs read `data?.carry?.carryOutDebt ?? 0`, so a failed
+ * calculate-tuition read became a debt of 0: "Settled", "No debt", a tick, a smaller family
+ * total and Settle All, and Batch Payment skipped the family without a word. The house rule
+ * is that a failed read never looks like 0. Here a failed read, or an answer without the
+ * figure, is a FAILED read: shown as "could not be read" with Read again, never a 0.
+ *
+ * calculate-tuition allows 30 calls a minute per IP (calculate-tuition/index.ts) and Batch
+ * Payment reads one per child of every selected family, so reads go a few at a time
+ * (`mapBounded`) and wait when the function says "too many" (429, `retryAfter`), with the
+ * wait shown on screen: never dropped in silence. Nothing here prices anything: the figure
+ * is the function's `carry.carryOutDebt`, as it answered.
+ */
+
+/** One child's balance as calculate-tuition answered it, or why it could not be read. */
+export type BalanceRead =
+  | {
+      ok: true;
+      /** carry.carryOutDebt: what the child still owes after this month, as the function answered. */
+      debt: number;
+      credit: number;
+      /** Display only (the breakdown under a child): null when the answer did not include it. */
+      baseAmount: number | null;
+      totalDiscount: number | null;
+      totalAmount: number | null;
+      discounts: unknown[];
+    }
+  | {
+      ok: false;
+      /** error: the function answered an error or did not answer; missing: it answered without the figure; limited: it said too many reads, every wait was used. */
+      reason: "error" | "missing" | "limited";
+      /** The function's own sentence when there was one (shown small, under the plain words). */
+      detail: string | null;
+    };
+
+const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/**
+ * What one `functions.invoke("calculate-tuition", ...)` result says about a child's balance.
+ * `{ error }` (any) is a failed read; an answer without a finite `carry.carryOutDebt` is a
+ * failed read too ("missing"). Only a finite figure the function sent is a balance.
+ */
+export function readBalanceAnswer(result: { data?: unknown; error?: unknown } | null | undefined, status: number | null = null): BalanceRead {
+  const error = result?.error;
+  if (error) {
+    const detail = typeof (error as { message?: unknown })?.message === "string" ? (error as { message: string }).message : null;
+    return { ok: false, reason: status === 429 ? "limited" : "error", detail };
+  }
+  const data = result?.data as { carry?: { carryOutDebt?: unknown; carryOutCredit?: unknown }; baseAmount?: unknown; totalDiscount?: unknown; totalAmount?: unknown; discounts?: unknown; error?: unknown } | null | undefined;
+  const debt = finite(data?.carry?.carryOutDebt);
+  if (!data || debt === null || debt < 0) {
+    const said = typeof data?.error === "string" ? data.error : null;
+    return { ok: false, reason: "missing", detail: said };
+  }
+  return {
+    ok: true,
+    debt,
+    credit: finite(data.carry?.carryOutCredit) ?? 0,
+    baseAmount: finite(data.baseAmount),
+    totalDiscount: finite(data.totalDiscount),
+    totalAmount: finite(data.totalAmount),
+    discounts: Array.isArray(data.discounts) ? data.discounts : [],
+  };
+}
+
+/**
+ * How long a "too many requests" answer asks to wait, in seconds (1-120), or null when the
+ * answer is not one. Read from the body's `retryAfter` (rate-limit.ts sends it) or the
+ * Retry-After header; a 429 that says neither waits 30 seconds.
+ */
+export function retryAfterSeconds(status: number | null, body: unknown, header: string | null = null): number | null {
+  if (status !== 429) return null;
+  const fromBody = finite((body as { retryAfter?: unknown } | null)?.retryAfter);
+  const fromHeader = header !== null && /^\d+$/.test(header.trim()) ? Number(header.trim()) : null;
+  const s = fromBody ?? fromHeader ?? 30;
+  return Math.min(120, Math.max(1, Math.ceil(s)));
+}
+
+/** At most this many calculate-tuition reads at once (its limit is 30 a minute per IP). */
+export const BALANCE_READS_AT_ONCE = 3;
+/** How many times one read waits for the limit before it is shown as "could not be read". */
+export const BALANCE_READ_MAX_WAITS = 4;
+
+/**
+ * Run `worker` over `items`, at most `limit` at a time, keeping the order of the answers.
+ * A worker that throws gives `onThrow`'s value for that item, so one failure never drops
+ * another item's answer.
+ */
+export async function mapBounded<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+  onThrow: (item: T, error: unknown) => R,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const lanes = Math.max(1, Math.min(Math.floor(limit) || 1, items.length));
+  await Promise.all(
+    Array.from({ length: lanes }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        try {
+          out[i] = await worker(items[i], i);
+        } catch (e) {
+          out[i] = onThrow(items[i], e);
+        }
+      }
+    }),
+  );
+  return out;
+}
+
+/**
+ * One shared pause for every reader of a dialog: when one read is told to wait, every read
+ * waits until then (sending more only spends the limit again). `until` is ms since 1970; 0 =
+ * no wait. `onChange` lets the dialog show "Waiting N s" while it lasts.
+ */
+export interface ReadPause {
+  until: number;
+  onChange?: (until: number) => void;
+}
+
+export const newReadPause = (onChange?: (until: number) => void): ReadPause => ({ until: 0, onChange });
+
+/**
+ * One read with the shared pause: waits while the pause lasts, makes the call, and on a
+ * "too many" answer sets the pause and tries again (at most `maxWaits` times). Returns the
+ * last answer; `waited` counts the waits. The call's own result decides; nothing is made up.
+ */
+export async function readWithPause<A>(
+  pause: ReadPause,
+  call: () => Promise<A>,
+  waitFor: (answer: A) => Promise<number | null>,
+  clock: { now: () => number; sleep: (ms: number) => Promise<void> },
+  maxWaits = BALANCE_READ_MAX_WAITS,
+): Promise<{ answer: A; waited: number }> {
+  let waited = 0;
+  for (;;) {
+    const ms = pause.until - clock.now();
+    if (ms > 0) await clock.sleep(ms);
+    if (pause.until !== 0 && pause.until <= clock.now()) {
+      pause.until = 0;
+      pause.onChange?.(0);
+    }
+    const answer = await call();
+    const seconds = await waitFor(answer);
+    if (seconds === null || waited >= maxWaits) return { answer, waited };
+    waited += 1;
+    const until = clock.now() + seconds * 1000;
+    if (until > pause.until) {
+      pause.until = until;
+      pause.onChange?.(until);
+    }
+  }
+}
