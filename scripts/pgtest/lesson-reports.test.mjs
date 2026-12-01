@@ -19,6 +19,7 @@ const find = (s) => MIGS.find((f) => f.includes(s));
 const PIPE_MIG = find("20260717090000"), TA_MIG = find("20261111110000"), REC_MIG = find("class_recorder");
 const LM_MIG = find("lesson_monitor_pilot"), COVER_MIG = find("lesson_monitor_cover_earlier");
 const LR_MIG = find("20261121130000_lesson_reports");
+const GUARD_MIG = find("lesson_report_approval_guard"); // 20261202130000: section G, applied last
 const EXTRA = MIGS.filter((f) => /2026112113\d{4}_lesson_report/.test(f) && f !== LR_MIG).sort(); // stage migrations after the contract
 if (!PIPE_MIG || !TA_MIG || !REC_MIG || !LM_MIG || !COVER_MIG || !LR_MIG) {
   console.log("usage: lesson-reports.test.mjs <the lesson monitor's 5 migrations> <20261121130000_lesson_reports.sql> [stage migrations]");
@@ -430,6 +431,54 @@ eq("anon cannot call approval", (await one(`SELECT has_function_privilege('anon'
     [(await one(`SELECT grade FROM public.homework_submissions WHERE homework_id = $1 AND student_id = $2`, [HW, k1])).grade, (await award(k1)).length], ["4/4", 1]);
   await q(`UPDATE public.homeworks SET due_date = CURRENT_DATE - 1 WHERE id = $1`, [HW]);
   refused("after the due date a retake is refused", await rpc("submit_lesson_review", PARENT2, k2, `,'{"q1":"a fruit"}'::jsonb`), /closed/);
+}
+
+// ---------------------------------------------------------------- G: the approval guard (20261202130000, R11-LI-AUTH Major 1)
+// A page that read the report's approval when it opened must not overwrite a newer approval made since. The new
+// approve_lesson_report_if_unchanged takes the approval time the page saw (NULL = none) and refuses, writing nothing,
+// when the report holds another. approve_lesson_report itself is unchanged.
+if (GUARD_MIG) {
+  await db.exec(readFileSync(GUARD_MIG, "utf8"));
+  await db.exec(readFileSync(GUARD_MIG, "utf8")); // idempotent
+  const heldAt = async (s) => (await one(`SELECT approved_at::text a FROM public.lesson_reports WHERE session_id = $1`, [s]))?.a ?? null;
+  const guarded = (uid, expected, s = LESSON, students = parts) => as(uid, () => db.query(
+    `SELECT public.approve_lesson_report_if_unchanged($1, '{"summary":"Guarded"}'::jsonb, '{}'::jsonb, $2::jsonb, $3::uuid[], NULL, $4::timestamptz) r`,
+    [s, JSON.stringify(students), [], expected]));
+  const guardedErr = async (...args) => { try { await guarded(...args); return null; } catch (e) { return e.message; } };
+
+  const seen = await heldAt(LESSON);
+  ok("G: the lesson is approved before the guard runs", seen !== null, String(seen));
+  const r1 = (await guarded(VICTOR, seen)).rows[0].r;
+  ok("G: approving with the approval the page saw works, and answers the new approved_at",
+    typeof r1.approved_at === "string" && r1.report_id !== undefined, JSON.stringify(r1));
+  const after1 = await heldAt(LESSON);
+  ok("G: ...which is newer than the one the page saw", new Date(after1) >= new Date(seen), `${seen} -> ${after1}`);
+  eq("G: ...and the report holds the guarded draft", (await one(`SELECT class_part->>'summary' s FROM public.lesson_reports WHERE session_id = $1`, [LESSON])).s, "Guarded");
+
+  // A page still holding the OLD approval time (someone approved since): refused, nothing written.
+  await q(`UPDATE public.lesson_reports SET class_part = '{"summary":"Newer, approved elsewhere"}'::jsonb, approved_at = approved_at + interval '1 minute' WHERE session_id = $1`, [LESSON]);
+  const newer = await heldAt(LESSON);
+  refused("G: a page holding an older approval is refused", await guardedErr(VICTOR, after1), /APPROVAL_CHANGED: this report was approved at/);
+  eq("G: ...and the newer approval stands, untouched",
+    [await heldAt(LESSON), (await one(`SELECT class_part->>'summary' s FROM public.lesson_reports WHERE session_id = $1`, [LESSON])).s],
+    [newer, "Newer, approved elsewhere"]);
+  refused("G: a page that saw no approval is refused once one exists", await guardedErr(VICTOR, null), /APPROVAL_CHANGED/);
+  refused("G: a TA is refused before anything is read", await guardedErr(TAU, newer), /Only a teacher of this class or an admin/);
+  refused("G: another class's teacher is refused", await guardedErr(OTHER, newer), /Only a teacher of this class or an admin/);
+  eq("G: the admin with the current approval may approve", (await guarded(ADMIN, newer)).rows.length, 1);
+
+  // A lesson with no report yet: NULL is what the page saw, and the first guarded approval works; a second page
+  // that also saw none is then refused.
+  if ((await heldAt(PLUTO_LESSON)) === null) {
+    const first = (await guarded(OTHER, null, PLUTO_LESSON, [])).rows[0].r;
+    ok("G: the first approval of a lesson works when the page saw none", typeof first.approved_at === "string", JSON.stringify(first));
+    refused("G: a second page that also saw none is refused", await guardedErr(OTHER, null, PLUTO_LESSON, []), /APPROVAL_CHANGED/);
+  }
+
+  eq("G: anon cannot call the guarded approval", (await one(`SELECT has_function_privilege('anon','public.approve_lesson_report_if_unchanged(uuid, jsonb, jsonb, jsonb, uuid[], jsonb, timestamptz)','EXECUTE') p`)).p, false);
+  eq("G: a signed-in caller can (the function checks the role itself)", (await one(`SELECT has_function_privilege('authenticated','public.approve_lesson_report_if_unchanged(uuid, jsonb, jsonb, jsonb, uuid[], jsonb, timestamptz)','EXECUTE') p`)).p, true);
+  eq("G: approve_lesson_report keeps its one signature (no overload)", (await one(`SELECT count(*)::int n FROM pg_proc WHERE proname = 'approve_lesson_report'`)).n, 1);
+  eq("G: the old call still works", await approve(VICTOR, parts), null);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
