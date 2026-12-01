@@ -3,11 +3,13 @@
 // who are only starting to read; the youngest classes (Mars, ages 5-6) read only these ten
 // (src/lib/voiceScripts.ts, classReadsEarly). Every line has one picture (an emoji from
 // Unicode 11 or earlier, so older tablets show it). No names, no book text.
-// Long enough for the lesson monitor: it counts a child's speech only in stretches of at
-// least 1.5 s without a pause and needs 8 s of them for one reading, and a child reads one
-// line, pauses, then reads the next. So every line carries at least five syllables (six from
-// script 11 on), every script at least thirty, and the Vietnamese line asks for each line in
-// one go. scripts/pgtest/voice-scripts.test.mjs checks every script.
+// Long enough for the lesson monitor (scripts/lesson-monitor/rollcall.py, script part): it counts
+// a reading's speech in stretches from 0.8 s, bridging pauses of up to 0.6 s on the child's own
+// mic, and keeps a picture-band reading from 5 s of speech (8 s for junior and teen); a reading
+// under 8 s never teaches a voiceprint by itself, the teacher decides. Still, every line carries
+// at least five syllables (six from script 11 on), every script at least thirty, and the
+// Vietnamese line asks for each line in one go. scripts/pgtest/voice-scripts.test.mjs checks
+// every script (it still holds the stricter old 1.5 s / 8 s model, a margin to spare).
 import type { DailyScript } from "@/lib/voiceScripts";
 
 const EASY = "Con nhìn tranh, đọc to và đọc liền cả dòng nhé.";
