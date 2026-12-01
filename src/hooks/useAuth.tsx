@@ -52,7 +52,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
           if (event === "SIGNED_OUT") {
             setAuthState({ user: null, session: null, role: null, loading: false });
-            navigate("/auth");
+            // R7/R8 (reset page): the reset page says itself that the person is no longer signed in, with the way on;
+            // sending it to /auth at once replaced that notice before anyone could read it. Every other page goes.
+            if (typeof window === "undefined" || window.location.pathname !== "/auth/reset-password") navigate("/auth");
             return;
           }
         }

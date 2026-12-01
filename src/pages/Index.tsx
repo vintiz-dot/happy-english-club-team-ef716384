@@ -31,7 +31,8 @@ const Index = () => {
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate("/auth");
+      // R8 (sign-in): replace, so Back from sign-in does not land here and bounce straight back (the Back trap).
+      navigate("/auth", { replace: true });
     }
   }, [user, loading, navigate]);
 

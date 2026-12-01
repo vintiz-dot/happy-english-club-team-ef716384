@@ -4,6 +4,52 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C4: R8 independent re-reviews (1 Dec 2026, of checkpoint 7 at `b1a6ee8e`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r8 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r8`, 80 shots of the C4 states, made-up data, reduced motion forced) beside r7 and r6, and the code at `7fa2d612`. Files: `reviews/R8-*.md`. **No Blocker anywhere; no interface at its bar.** Every R7 Major is fixed or fixed in part (finance's lost-tab payment only in part). The corrective round C5 works from these files.
+
+| Interface | Bar | R7 | R8 | New Majors at R8 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 87 | 88 | - |
+| Student home, young and early | 95 | 88 | 91 | - |
+| Homework journey | 95 | 82 | 88 | while a child answers video homework the sheet has no primary action in view; the criteria come before the task |
+| Lessons and reports (student) | 90 | 79 | 79 | - (not touched in C4) |
+| Other student pages | 90 | 79 | 83 | - |
+| Family home | 95 | 80 | 82.4 | - |
+| Child's portrait | 95 | 85 | 89 | - |
+| Family tuition | 90 | 83 | 83 | a family whose children have all left reads "No children are linked" above the bill still to pay |
+| Class reports | 90 | 87.4 | 87.4 | - |
+| Family navigation | 90 | 79 | 88 | - (no category under 4 now) |
+| Teacher home | 95 | 89 | 92 | - |
+| Attendance page | 95 | 89.4 | 90 | - |
+| Register sheet | 95 | 88 | 89.4 | - |
+| Assignments and grading | 90 | 82 | 87.4 | - |
+| Class page, tools, materials | 90 | 83 | 82 | the class page's "Next lessons" says "Register not marked" for up to 60 s after a save beside the "Register saved" toast; its Mark attendance leaves the page |
+| Teacher navigation | 90 | 80 | 84 | - |
+| Teacher payroll page | 90 | 86 | 86 | - |
+| Admin home | 95 | 83 | 85 | - |
+| Directories and profiles | 90 | 84 | 84 | - |
+| Class workspace and Schedule | 90 | 78 | 80 | at 1024 the week grid pushes today's lessons to the bottom edge (no lesson on the first screen at 1024 x 768) |
+| Reception, requests, approvals, data | 90 | 83 | 85 | - |
+| Admin navigation | 90 | 83 | 85 | - |
+| Finance overview and tuition lists | 90 | 73 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 77 | 73 | a payment kept across a closed tab never expires, has no owner and survives sign-out, so "Send again" could credit a family twice after the money was entered another way; an interrupted Batch can send families twice; the pending panel was never captured (the preview wrote the old storage); Batch's total is cut off |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 80 | 80 | - |
+| Reports and Checks | 90 | 80 | 80 | - |
+| Lesson workspace | 95 | 81 | 79 | the Report region's first screen says nothing about readiness (a draft with problems looks the same as a ready one; Approve and the count to fix are below the photos) |
+| Lesson reports list and pilot reader | 90 | 75 | 82 | - (the voice-groups intro "teaches the laptop": another session's file, reported) |
+| Voices admin | 95 | 82 | 83.4 | - |
+| Sign-in, reset, claim, the bare address | 92 | 89.6 | 88.6 | - (the bare address's Back trap and the reset page's unreachable notice: fixed by the lead after R8) |
+| System screens and feedback | 92 | 86 | 88.4 | - |
+
+**Read plainly:**
+
+- Fourteen of thirty-one interfaces rose.
+- The drops are the payment dialogs, the lesson workspace and the class page. All three come from things seen for the first time (the Report region, the pending panel's code, the new lessons block), not from a C4 regression.
+- One finance drop is the lead's own: the in-flight record moved to localStorage without an owner or an age.
+- The highest scores: teacher home 92 (bar 95), young home 91 (bar 95), attendance 90 (bar 95), portrait 89 (bar 95).
+
 ## Round C3: R7 independent re-reviews (1 Dec 2026, of the integrated candidate on main at `fefafc49`)
 
 Fresh reviewer agents (Opus), none of them a builder. They worked from 166 screenshots of `fefafc49` (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r7`) and the code. The shots are made-up data with reduced motion forced; for the first time they include 768, 1024, 1440 and 1920 px widths and 200 % zoom of each portal's key screen. Files: `reviews/R7-*.md`. **No Blocker anywhere, and no interface at its bar.** Corrective round C4 works from these files.
