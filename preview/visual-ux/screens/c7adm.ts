@@ -10,7 +10,9 @@
 // the page sets <html data-preview-ready>: a capture waits for that attribute.
 //
 //   c7adm-home-today        the admin home (two of today's lessons over, no register taken) with Today at the top of
-//                           the first screen. At 1024 Today comes after the decisions (H5); at 1440 it sits beside them
+//                           the first screen: at 1024 Today comes after the decisions (H5). Capture at 1024 x 768 / 900
+//   c7adm-home              the same home from its top, ready once Today and the decisions are drawn: at 1440 Today
+//                           sits beside the decisions; the opening sentence's line spacing (H9) at 1024; dark mode
 //   c7adm-student-ended     the long-named child's Ended / Other enrolments section at the top (P3, P6): on a phone the
 //                           row's From / To and the session rate "280.000 ₫ / this child's own rate; class fee now ..."
 //   c7adm-student-weekly    the long-named child's class (Movers Sparks) at the top: "Weekly lessons Tue 17:30–19:00,
@@ -73,6 +75,7 @@ interface Lift {
 
 const LIFTS: Record<string, Lift> = {
   "c7adm-home-today": { find: todaySection, lift: true },
+  "c7adm-home": { find: todaySection, lift: false },
   "c7adm-student-ended": { find: endedSection, lift: true },
   "c7adm-student-weekly": { find: classBlock, lift: true },
   "c7adm-schedule-week-2": { find: calendarRoot, lift: false },
@@ -155,6 +158,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && LIFTS[SC
 
 export const C7ADM_SCREENS: Record<string, ScreenDef> = {
   "c7adm-home-today": C4ADM_SCREENS["c4adm-home-register"],
+  "c7adm-home": C4ADM_SCREENS["c4adm-home-register"],
   "c7adm-student-ended": C4ADM_SCREENS["c4adm-student-free-place"],
   "c7adm-student-weekly": C4ADM_SCREENS["c4adm-student-class-fee"],
   "c7adm-schedule-week-2": C5ADM_SCREENS["c5adm-schedule-week-2"],

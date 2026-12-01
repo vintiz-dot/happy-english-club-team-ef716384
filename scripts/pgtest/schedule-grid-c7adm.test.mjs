@@ -203,7 +203,7 @@ console.log("7. the states R10 could not see, at first paint");
   const index = src("preview/visual-ux/screens/index.ts");
   ok("the c7adm screens are registered", /import \{ C7ADM_SCREENS \} from "\.\/c7adm";/.test(index) && /\.\.\.C7ADM_SCREENS,/.test(index));
   const screens = src("preview/visual-ux/screens/c7adm.ts");
-  for (const id of ["c7adm-home-today", "c7adm-student-ended", "c7adm-student-weekly", "c7adm-schedule-week-2", "c7adm-schedule-phone"]) {
+  for (const id of ["c7adm-home-today", "c7adm-home", "c7adm-student-ended", "c7adm-student-weekly", "c7adm-schedule-week-2", "c7adm-schedule-phone"]) {
     ok(`screen ${id} is defined and waits for its part`, new RegExp(`"${id}": C[45]ADM_SCREENS\\[`).test(screens) && new RegExp(`"${id}": \\{ find: `).test(screens));
   }
   ok("nothing scrolls: a lift on #root, the window kept at 0, never scrollIntoView, then data-preview-ready",
