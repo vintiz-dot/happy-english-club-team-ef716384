@@ -32,13 +32,23 @@
 //                              HH:MM", holds Record, never Send again).
 //                              Without &pending the store is EMPTIED on load (localStorage outlives a capture),
 //                              unless &keep=1 (a reload in the middle of a send, the real lost-tab case).
-//   &ago=<minutes>             C6: how long ago the &pending payment was sent (default 12; aged 180). With
-//                              &pending=notrecorded&ago=15: past the 10 minutes no send can live, so the panel
-//                              offers "It was not recorded: forget it" (R9 Minor 1).
+//   &ago=<minutes>             C6: how long ago the &pending payment was sent. C7 (R10 Minor 6): default 5 (aged
+//                              180), so the commonest real case, a lost tab reopened within 10 minutes, is the
+//                              default: Send again, no forget, "it can be forgotten here from HH:MM". With
+//                              &ago=15: past the 10 minutes no send can live, so the panel offers "It was not
+//                              recorded: forget it" (R9 Minor 1). C6's captures used 12.
 //   &leftrun=mine|other        C6 (R8 Major 2 / R9 Minor 5): a Batch Payment run for November 2026 whose results
 //                              were not seen, started 20 minutes ago (by the preview admin, or another admin):
 //                              Nguyễn family recorded, Gia đình Phạm sent with no answer seen, Gia đình Trần not
 //                              sent. Kept through the guard's own writer; emptied on load without it (unless &keep=1).
+//                              C7 (R10 Minor 2): Phạm's family carries its payment's key; with &pending=... too, the
+//                              kept payment IS Phạm's (same key, 1.000.000 ₫), as a run cut mid-send leaves it: listed
+//                              once, above, and the run's line says so ("Sent, and listed with the payments above").
+//                              &leftrun=going: the same run, still heard from in another tab (its intro says so).
+//   &press=record              C7 (R10 Minor 6): Record a family payment also presses Settle All and then Record
+//                              (with &family=nguyen&confirm=1): with &paylimit=1 the amber "Not recorded yet".
+//   &paylimit=hard             C7: EVERY smart-family-payment payment answers 429 (retryAfter 1): Batch's three
+//                              waits run out in seconds and each family's result is the amber wait.
 //   &batchrun=going            Batch Payment: a run from an earlier opening still finishing in this tab
 //                              (1 of 2 families answered, told to stop): "A Batch Payment run is still
 //                              finishing" and Record off. Made up: nothing is being sent.
@@ -113,20 +123,24 @@ export function c4finWorld(): DbPart {
   const base = withToday(PINNED_NOW, () => c1finWorld());
   const read = param("read");
   const pendingMode = param("pending");
-  const payLimit = param("paylimit") === "1";
+  const payLimitMode = param("paylimit");
+  const payLimit = payLimitMode === "1" || payLimitMode === "hard";
   const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun"));
+  const leftRun = param("leftrun");
+  const withRun = leftRun === "mine" || leftRun === "other" || leftRun === "going";
 
   // A payment on its way when the tab was lost: written as the dialogs write it, before the send, into
   // the SAME store the dialogs read (C5, R8-FINANCE Major 3: C4 wrote sessionStorage while the code read
   // localStorage, so no capture ever showed the panel).
   const store = typeof window === "undefined" ? null : inFlightStorage();
   if (pendingMode) {
-    // &ago=<minutes> (C6): any age; else 12 minutes (inside the 30-minute window), or 3 hours for &pending=aged.
+    // &ago=<minutes> (C6): any age; else 5 minutes (C7: under the 10 minutes, the young case), or 3 hours for &pending=aged.
     const agoParam = param("ago");
     const ago = agoParam ? Number(agoParam) : Number.NaN;
-    const minutesAgo = Number.isFinite(ago) && ago >= 0 && ago <= 3 * 24 * 60 ? ago : pendingMode === "aged" ? 3 * 60 : 12;
+    const minutesAgo = Number.isFinite(ago) && ago >= 0 && ago <= 3 * 24 * 60 ? ago : pendingMode === "aged" ? 3 * 60 : 5;
     const entry: InFlightPayment = {
-      key: PENDING_KEY, familyId: "fam-1", month: MONTH_B, amount: 1_000_000, method: "Bank Transfer",
+      // With a kept run (C7, R10 Minor 2): the payment the run was sending for Gia đình Phạm when it was cut.
+      key: PENDING_KEY, familyId: withRun ? "fam-c4-pham" : "fam-1", month: MONTH_B, amount: 1_000_000, method: "Bank Transfer",
       occurredAt: `${MONTH_B}-28T00:00:00.000Z`, memo: "none", sentAt: Date.now() - minutesAgo * 60 * 1000,
       ...(pendingMode === "legacy" ? {} : { userId: pendingMode === "other" ? "user-preview-other-admin" : ME.userId }),
     };
@@ -136,17 +150,19 @@ export function c4finWorld(): DbPart {
     try { store?.removeItem(FAMILY_PAYMENT_IN_FLIGHT_STORE); } catch { /* storage refused: nothing kept anyway */ }
   }
   // A Batch Payment run whose results were not seen (C6): written as the dialog writes it, into the same store.
-  const leftRun = param("leftrun");
-  if (leftRun === "mine" || leftRun === "other") {
+  if (withRun) {
     const startedAt = Date.now() - 20 * 60 * 1000;
     keepBatchRun(store, {
       runId: "c6c6c6c6-0000-4000-8000-000000000001",
       userId: leftRun === "other" ? "user-preview-other-admin" : ME.userId,
       month: MONTH_B,
       startedAt,
+      // &leftrun=going (C7, R10 Minor 4): heard from a minute ago by another tab, so it is live there.
+      ...(leftRun === "going" ? { aliveAt: Date.now() - 60 * 1000 } : {}),
       families: [
         { familyId: "fam-1", amount: 1_000_000, state: "recorded" },
-        { familyId: "fam-c4-pham", amount: 1_000_000, state: "sending" },
+        // C7 (R10 Minor 2): the key of the payment it was sending, as the dialog now keeps it.
+        { familyId: "fam-c4-pham", amount: 1_000_000, state: "sending", key: PENDING_KEY },
         { familyId: "fam-c4-tran", amount: 1_300_000, state: "queued" },
       ],
     }, startedAt);
@@ -229,9 +245,9 @@ export function c4finWorld(): DbPart {
       return { data: keyed({ recorded: !!key && recordedKeys.has(key) }), error: null };
     }
     paymentCalls += 1;
-    if (payLimit && paymentCalls === 1) {
+    if ((payLimitMode === "1" && paymentCalls === 1) || payLimitMode === "hard") {
       // The rate limit answers before anything is read: nothing recorded, no key on the answer.
-      return { httpError: [429, { error: "Rate limit exceeded. Please try again later.", retryAfter: 20 }] };
+      return { httpError: [429, { error: "Rate limit exceeded. Please try again later.", retryAfter: payLimitMode === "hard" ? 1 : 20 }] };
     }
     const familyId = String(body?.familyId ?? "");
     const kids = familyId === "fam-1" ? ["stu-han", "stu-my"] : (EXTRA.find((f) => f.id === familyId)?.kids.map(([id]) => id) ?? []);
@@ -316,6 +332,11 @@ function pressFromAddress() {
       steps.push(...choose(() => document.querySelector<HTMLElement>("#smart-family-family"), (t) => t === "Nguyễn family", "the Nguyễn family"));
     }
     if (param("confirm") === "1") steps.push(...confirmMonth(m));
+    // C7 (R10 Minor 6): the amount filled from the family's debt, then Record pressed (with &confirm=1).
+    if (param("press") === "record") {
+      steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });
+      steps.push({ what: "Record", ready: () => buttonWhere((t) => /^Record \d/.test(t), true), run: click });
+    }
   } else if (open === "batch") {
     steps.push({ what: "Batch Payment", ready: () => buttonWhere((t) => t === "Batch Payment"), run: click });
     steps.push(setMonth("#batch-family-month", m));
