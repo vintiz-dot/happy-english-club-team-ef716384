@@ -370,22 +370,25 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       ? step("approve", STEP_TITLE.approve, "done", "Approved. Families can see the class part and their own child's part.")
       : step("approve", STEP_TITLE.approve, "later", "Not approved. Families see nothing of this lesson's report yet."));
 
-  // The step that needs attention: a failure first, then a recording stopped on purpose, then a read that failed, then
-  // work under way, then the first step not reached.
+  // The step that needs attention: a failure first, then a recording stopped on purpose (until a report, from a pasted
+  // transcript, is approved), then a read that failed, then work under way, then the first step not reached. After a
+  // stop, the upload and the transcript that will not come are its consequences, not a step needing attention.
+  const wasStopped = steps.some((s) => s.state === "stopped");
   const current = steps.find((s) => s.state === "failed")
-    ?? steps.find((s) => s.state === "stopped")
+    ?? (approvedAt ? undefined : steps.find((s) => s.state === "stopped"))
     ?? steps.find((s) => s.state === "unread")
     ?? steps.find((s) => s.state === "current")
-    ?? steps.find((s) => s.state === "blocked" && s.id === "transcribe")
+    ?? (wasStopped ? undefined : steps.find((s) => s.state === "blocked" && s.id === "transcribe"))
     ?? steps.find((s) => s.state === "hidden" && (s.id === "transcribe" || s.id === "record"))
     ?? steps.find((s) => s.state === "later")
     ?? null;
 
-  // A recording stopped on purpose is neutral, not the warn of a transcript that will not come (C6, R9 Minor 5).
+  // A recording stopped on purpose is neutral, not the warn of a transcript that will not come (C6, R9 Minor 5); an
+  // approved report is still a success.
   let tone: Lifecycle["tone"] = "neutral";
   if (steps.some((s) => s.state === "failed")) tone = "danger";
-  else if (steps.some((s) => s.state === "stopped")) tone = "neutral";
-  else if (steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
+  else if (wasStopped && !approvedAt) tone = "neutral";
+  else if (!wasStopped && steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
   else if (approvedAt) tone = "success";
 
   const headline = !current
@@ -1534,7 +1537,10 @@ export function reportReadiness(i: {
 }): ReportReadiness {
   const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
   const when = (s: string | null | undefined) => (s ? Date.parse(s) : Number.NaN);
-  const rebuilt = !!i.approvedAt && Number.isFinite(when(i.draftAt)) && Number.isFinite(when(i.approvedAt)) && when(i.draftAt) > when(i.approvedAt);
+  // Approved on this page from the draft on it: whatever the cached approval time says until it is read again, families
+  // have seen this draft (code review: "Rebuilt ... approve again" beside the success toast).
+  const rebuilt = !i.approvedHere && !!i.approvedAt && Number.isFinite(when(i.draftAt)) && Number.isFinite(when(i.approvedAt))
+    && when(i.draftAt) > when(i.approvedAt);
   const seen = approvedOn ? `Families see the report approved on ${approvedOn}` : "Families see the approved report";
   const again = i.canEdit ? "Changes here reach them only when you approve again." : "Changes reach them only when the class's teacher approves again.";
   const notYet = i.canEdit ? "No family sees any of it until you approve." : "No family sees any of it until the class's teacher approves it.";

@@ -1025,6 +1025,8 @@ console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approva
     ["approved", "approved", "approved", "approved"]);
   eq("readiness: edits on a rebuilt draft are still 'rebuilt' (families have seen none of it)", rr({ approvedAt: AT, draftAt: LATER, edited: true }).title,
     "Rebuilt since it was approved: approve again to share it");
+  eq("readiness: approved on this page from the rebuilt draft: approved, before the approval time is read again (code review)",
+    [rr({ approvedAt: AT, draftAt: LATER, approvedHere: true }).kind, rr({ approvedAt: AT, draftAt: LATER, approvedHere: true }).sub.startsWith("Families see this version.")], ["approved", true]);
   eq("readiness: a TA is told a rebuilt draft is not shared", [rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).kind, rr({ canEdit: false, approvedAt: AT, draftAt: LATER }).title],
     ["changed", "Rebuilt since it was approved: not shared with families yet"]);
   ok("readiness: a reopened approved report says the page holds the AI's draft; approved on this page, that families see this version",
@@ -1045,6 +1047,11 @@ console.log("=== C6 LI (R9-LI-AUTH): the phone's approval, rebuilt after approva
     ["Nothing is uploaded after the recorder was stopped.", "A stopped recording is not transcribed."]);
   ok("a stopped recording: no step says 'failed'", sw.steps.every((s) => !/fail/i.test(`${s.stateWord} ${s.detail}`)));
   eq("a stopped recording: only this lesson's no-report line", W.audioPrivacyOf("present", sw, "unknown"), { where: false, afterReport: false, noReport: false, noReportHere: true });
+  const swOk = life({ status: "abandoned", abandonReason: "switch_off" }, { draft: "ready", approvedAt: "2026-11-20T10:00:00Z" });
+  eq("a stopped recording whose report (from a pasted transcript) is approved: a success, every step done (code review)",
+    [swOk.tone, swOk.current, swOk.headline], ["success", null, "Every step is done"]);
+  eq("a stopped recording, not approved: the stop is the step to see, neutral, never the warn of the transcript after it",
+    [sw.current.id, sw.tone], ["record", "neutral"]);
   const nf = life({ status: "abandoned", abandonReason: "never finished", recordedS: 0 });
   eq("a recording that failed keeps its words and its X", [st(nf, "record"), nf.steps.find((s) => s.id === "upload").detail], ["failed", "Nothing more is uploaded for a failed recording."]);
   eq("runFailedWords: known codes in words, anything else 'did not finish', never printed",

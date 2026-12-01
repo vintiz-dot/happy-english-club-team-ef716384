@@ -377,9 +377,15 @@ const base = () => ({
       && /Out of date: published \$\{ago\}/.test(obs) && /ageWords\(d\.ageHours\)/.test(kit));
   // C6 LI (R9 Minor 10): a request that never reached the database is not blamed on it.
   eq("readFailureDetail: a fetch that failed did not reach the database; anything else is the database's",
-    [M.readFailureDetail({ message: "TypeError: Failed to fetch" }), M.readFailureDetail(Object.assign(new TypeError("Load failed"))),
+    [M.readFailureDetail({ message: "TypeError: Failed to fetch" }), M.readFailureDetail(new TypeError("Load failed")),
+      M.readFailureDetail({ message: "TypeError: NetworkError when attempting to fetch resource." }),
+      M.readFailureDetail(new TypeError("Cannot read properties of null (reading 'snapshot')")),
+      M.readFailureDetail({ message: "could not upload failed rows" }),
       M.readFailureDetail({ message: "permission denied for function lesson_monitor_voice_overview", code: "42501" }), M.readFailureDetail({ message: "  " }), M.readFailureDetail(null)],
     ["The request did not reach the database: TypeError: Failed to fetch", "The request did not reach the database: Load failed",
+      "The request did not reach the database: TypeError: NetworkError when attempting to fetch resource.",
+      "The page could not read the answer: Cannot read properties of null (reading 'snapshot')",
+      "The database said: could not upload failed rows",
       "The database said: permission denied for function lesson_monitor_voice_overview", null, null]);
   ok("the page's disclosures are admin's own on the kit's Disclosure, not a lesson workspace part",
     !/lessonWorkspace\/ServerDetails/.test(obs) && /<VoiceDisclosure className="mt-2" label="Details for the developer" text=\{readFailureDetail\(error\)\} \/>/.test(obs)
