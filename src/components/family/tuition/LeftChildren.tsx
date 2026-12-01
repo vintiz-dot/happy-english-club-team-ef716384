@@ -82,7 +82,7 @@ export function LeftOwingNote({ kids }: { kids: LeftChild[] }) {
   if (!kids.length) return null;
   const one = kids.length === 1 ? kids[0] : null;
   const entry = familyCopy[one ? "left.owingLine" : "left.owingLineMany"];
-  const vars = one ? { name: one.full_name } : { n: kids.length };
+  const vars: Record<string, string | number> = one ? { name: one.full_name } : { n: kids.length };
   const linkClass = cn(
     "group inline-flex min-h-hec-target max-w-full items-center gap-2 rounded-hec-sm py-1 text-left text-hec-small text-hec-ink",
     FOCUS,
