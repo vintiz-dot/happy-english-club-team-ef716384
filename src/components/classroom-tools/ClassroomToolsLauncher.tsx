@@ -139,6 +139,82 @@ function formatCompact(secs: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// C4 TCH (R7 N4): where the button sits so that it never covers content or a control.
+//  1. It is an EDGE TAB (32 x 56 px), flush to the right edge, not a round button: the page keeps a 16 px gutter,
+//     so the tab overlaps the page by about as much as the gutter and no more.
+//  2. It rises above a fixed or sticky bar at the bottom of the screen (the phone approval bar, a Save bar, the
+//     family bottom bar): any such bar found under it, or any element a page marks with data-tools-clear.
+//  3. It slides up, a lesser step at a time, off any link, button or field it would sit on (arrival, resize,
+//     scrolling that has stopped). It never moves while a dialog is open.
+//  4. Where no tool is used (payroll, tuition, finance, reports) it peeks 14 px from the edge, from every width,
+//     and comes out on hover, focus or when a tool is live.
+// Always reachable: a visible tab at every width; the keyboard brings it fully back. Transform only, 140 ms.
+const TAB_W = 32;
+const TAB_PEEK = 14;
+const TAB_H = 56;
+const DODGE_STEP = 72;
+const DODGE_STEPS = 4;
+const CONTROL =
+  'a[href],button,input,select,textarea,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="switch"],[role="checkbox"],[role="radio"]';
+const NOT_PAGE = '[role="dialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster]';
+
+interface Place {
+  /** px above the resting place (a bottom bar's height). */
+  lift: number;
+  /** px further up, off a control. */
+  dodge: number;
+  /** Nowhere clear: peek from the edge instead. */
+  blocked: boolean;
+}
+const IN_PLACE: Place = { lift: 0, dodge: 0, blocked: false };
+
+/** The place for the tab right now. Pure reads; any failure leaves it where it was. */
+export function measurePlace(btn: HTMLElement | null): Place | null {
+  if (typeof window === "undefined" || typeof document.elementsFromPoint !== "function") return null;
+  // A modal is open: its scrim covers the button, and the page behind it is not what the tab sits on.
+  if (document.querySelector('[role="dialog"][data-state="open"]')) return null;
+  const vh = window.innerHeight;
+  const vw = window.innerWidth;
+  const baseBottom = btn ? Number.parseFloat(getComputedStyle(btn).bottom) || 16 : 16;
+  const mine = (el: Element) => !!btn && (el === btn || btn.contains(el));
+  // 2. A bar along the bottom edge.
+  let lift = 0;
+  const barOf = (el: Element | null) => {
+    for (let n: Element | null = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      if (mine(n) || n.matches(NOT_PAGE)) return;
+      const pos = getComputedStyle(n).position;
+      if (pos !== "fixed" && pos !== "sticky") continue;
+      const r = n.getBoundingClientRect();
+      if (r.bottom >= vh - 2 && r.height <= vh * 0.4 && r.width >= vw * 0.5) lift = Math.max(lift, Math.round(vh - r.top));
+      return;
+    }
+  };
+  for (const x of [vw / 2, vw - 8]) for (const el of document.elementsFromPoint(x, vh - 6)) barOf(el);
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>("[data-tools-clear]"))) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0 && r.bottom >= vh - 2 && r.top < vh) lift = Math.max(lift, Math.round(vh - r.top));
+  }
+  // 3. Off every control: the first of a few places up the edge where nothing to press is underneath.
+  const clearAt = (up: number) => {
+    const bottom = vh - baseBottom - up;
+    for (let k = 0; k < 5; k++) {
+      const y = bottom - 4 - k * ((TAB_H - 8) / 4);
+      if (y < 60) return false;
+      for (const x of [vw - TAB_W + 3, vw - 3]) {
+        for (const el of document.elementsFromPoint(x, y)) {
+          if (mine(el) || el.closest(NOT_PAGE)) continue;
+          if (el.closest(CONTROL)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  for (let i = 0; i <= DODGE_STEPS; i++) {
+    if (clearAt(lift + i * DODGE_STEP)) return { lift, dodge: i * DODGE_STEP, blocked: false };
+  }
+  return { lift, dodge: 0, blocked: true };
+}
+
 export function ClassroomToolsLauncher() {
   const [open, setOpen] = useState(false);
   const { running, alarming, remaining, dismiss } = useTimer();
@@ -208,20 +284,59 @@ export function ClassroomToolsLauncher() {
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => window.removeEventListener("scroll", onScroll, { capture: true });
   }, []);
-  // On a phone, the money pages (payroll, finance, tuition, reports) hold right-aligned amounts the round button
-  // would sit on, and no classroom tool is used there: the button stays aside on them unless a tool is live
-  // (R5/R6 finance reviews: it covered payslip amounts at 390 px). From md it is always in place.
+  // Money pages (payroll, finance, tuition, reports) hold right-aligned amounts, and no classroom tool is used
+  // there: the tab peeks from the edge at every width unless a tool is live (R7 N4: it covered money from 768 px).
   const location = useLocation();
   const tab = new URLSearchParams(location.search).get("tab");
   const moneyPage = location.pathname.startsWith("/teacher/payroll") || location.pathname.startsWith("/tuition")
-    || (location.pathname === "/admin" && (tab === "finance" || tab === "payroll" || tab === "reports"));
+    || (location.pathname === "/admin" && (tab === "finance" || tab === "payroll" || tab === "reports" || tab === "tuition"));
   const [hasFocus, setHasFocus] = useState(false);
-  const stepAside = (tucked || moneyPage) && !hasFocus && !open && !alarming && !running && !noiseLive;
+  const [hovering, setHovering] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const [place, setPlace] = useState<Place>(IN_PLACE);
+  // Measured again when the route changes (the page settles over a second), on resize, once scrolling has stopped,
+  // and every 1.5 s, so a bar or a control that arrives late is found. Cache reads only, no write.
+  useEffect(() => {
+    let timer: number | undefined;
+    const run = () => {
+      try {
+        const next = measurePlace(btnRef.current);
+        if (next) setPlace((prev) => (prev.lift === next.lift && prev.dodge === next.dodge && prev.blocked === next.blocked ? prev : next));
+      } catch {
+        /* leave it where it is */
+      }
+    };
+    const soon = (ms: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(run, ms);
+    };
+    const first = [150, 700, 1600].map((ms) => window.setTimeout(run, ms));
+    const every = window.setInterval(run, 1500);
+    const onScroll = () => soon(160);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      first.forEach((t) => window.clearTimeout(t));
+      window.clearInterval(every);
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [location.pathname, location.search, open]);
+  const live = alarming || running || noiseLive;
+  const peek = (moneyPage || place.blocked) && !hasFocus && !hovering && !open && !live;
+  const up = place.lift + place.dodge;
+  // Below md the tab also goes off the bottom while the page scrolls down (above).
+  const transform = tucked && !hasFocus && !open && !live
+    ? "translateY(calc(100% + 2rem))"
+    : `translate(${peek ? TAB_W - TAB_PEEK : 0}px, ${-up}px)`;
 
   return (
     <>
       <button
+        ref={btnRef}
         type="button"
+        data-classroom-tools-tab
         onClick={() => {
           // While ringing, the button is a stop button — the fastest way
           // to silence it is the thing already under your thumb.
@@ -234,13 +349,14 @@ export function ClassroomToolsLauncher() {
         aria-label={alarming ? "Stop the timer alarm" : "Open classroom tools"}
         onFocus={() => { setTucked(false); setHasFocus(true); }}
         onBlur={() => setHasFocus(false)}
+        onPointerEnter={() => setHovering(true)}
+        onPointerLeave={() => setHovering(false)}
+        style={{ transform, bottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}
         className={cn(
-          // Ink, no hover zoom, no bounce: a ringing alarm is the danger fill
-          // and the bell icon (and the label says "Stop the timer alarm").
-          "fixed bottom-4 right-4 z-40 [body:has([data-deck-player])_&]:z-[60] grid h-14 w-14 place-items-center rounded-full shadow-hec-2 transition-[color,background-color,transform] duration-hec-hover ease-hec motion-reduce:transition-none md:bottom-6 md:right-6",
+          // An edge tab (see the note above measurePlace). Ink, no hover zoom, no bounce: a ringing alarm is the
+          // danger fill and the bell icon (and the label says "Stop the timer alarm").
+          "fixed right-0 z-40 [body:has([data-deck-player])_&]:z-[60] grid h-14 w-8 place-items-center rounded-l-2xl shadow-hec-2 transition-[color,background-color,transform] duration-hec-hover ease-hec motion-reduce:transition-none",
           motionLevel === "off" && "transition-none",
-          // Stepped aside below the screen's edge while a phone scrolls down (see above); always in place from md.
-          stepAside && "translate-y-[calc(100%+2rem)] md:translate-y-0",
           FOCUS,
           alarming
             ? "bg-hec-danger-fill text-hec-on-danger shadow-hec-3 hover:bg-hec-danger-fill/90"
@@ -248,13 +364,13 @@ export function ClassroomToolsLauncher() {
         )}
       >
         {alarming ? (
-          <Bell className="h-6 w-6" aria-hidden />
+          <Bell className="h-5 w-5" aria-hidden />
         ) : (
-          <LayoutGrid className="h-[22px] w-[22px]" strokeWidth={2.2} aria-hidden />
+          <LayoutGrid className="h-5 w-5" strokeWidth={2.2} aria-hidden />
         )}
 
         {running && !alarming && (
-          <span className="pointer-events-none absolute -right-1 -top-1 min-w-9 rounded-full border border-hec-line bg-hec-raised px-2 py-1 text-hec-caption font-semibold leading-none tabular-nums text-hec-ink shadow-hec-1">
+          <span className="pointer-events-none absolute -left-9 top-0 min-w-9 rounded-full border border-hec-line bg-hec-raised px-2 py-1 text-hec-caption font-semibold leading-none tabular-nums text-hec-ink shadow-hec-1">
             {formatCompact(remaining)}
           </span>
         )}
@@ -263,7 +379,7 @@ export function ClassroomToolsLauncher() {
           <span
             className={cn(
               // Loud is a caution (warn), never a pulse.
-              "pointer-events-none absolute -bottom-1 -left-1 min-w-8 rounded-full border px-2 py-1 text-hec-caption font-semibold leading-none tabular-nums shadow-hec-1",
+              "pointer-events-none absolute -left-8 bottom-0 min-w-8 rounded-full border px-2 py-1 text-hec-caption font-semibold leading-none tabular-nums shadow-hec-1",
               noiseLevel > 65
                 ? "border-hec-warn/30 bg-hec-warn-tint text-hec-warn"
                 : "border-hec-line bg-hec-raised text-hec-ink",
