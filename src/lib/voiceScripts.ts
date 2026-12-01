@@ -14,6 +14,11 @@
 // script on the same day. A child whose band differs from the class's reads the same
 // index in their own band's list.
 //
+// The youngest classes (Mars: Look 1, ages 5-6) read only the easiest picture scripts,
+// picture-01 to picture-10 (`early`): still a new text each lesson, the same ten again every
+// ten lessons, so the texts grow familiar and are read more fluently. classReadsEarly says
+// which classes; scriptFor takes it as `{ early }`.
+//
 // scripts/pgtest/voice-scripts.test.mjs holds this file and every script.
 
 export type ScriptBand = "picture" | "junior" | "teen";
@@ -74,16 +79,30 @@ export function scriptIndex(classId: string, ordinal: number, n = 30): number {
   return ((((o % size) + size) % size) + offset) % size;
 }
 
-/** The script a band reads in a class's lesson. An empty band falls back to the first band that has scripts. */
-export function scriptFor(band: ScriptBand, classId: string, ordinal: number, scripts: Record<ScriptBand, DailyScript[]>): DailyScript {
+/** How many picture scripts, from the first, the youngest classes rotate through: the easiest ones. */
+export const EARLY_SCRIPTS = 10;
+
+export interface ScriptChoice {
+  /** One of the youngest classes (classReadsEarly) or children (childReadsEarly): the picture band reads only its first EARLY_SCRIPTS scripts. */
+  early?: boolean;
+}
+
+/**
+ * The script a band reads in a class's lesson. An empty band falls back to the first band that has scripts.
+ * With `{ early: true }` the picture band rotates through its first EARLY_SCRIPTS scripts only (the other bands ignore it).
+ */
+export function scriptFor(band: ScriptBand, classId: string, ordinal: number, scripts: Record<ScriptBand, DailyScript[]>,
+  opts?: ScriptChoice): DailyScript {
   let list = scripts && Array.isArray(scripts[band]) ? scripts[band] : [];
+  let listBand: ScriptBand = band;
   if (list.length === 0) {
     for (const b of SCRIPT_BANDS) {
       const other = scripts && Array.isArray(scripts[b]) ? scripts[b] : [];
-      if (other.length) { list = other; break; }
+      if (other.length) { list = other; listBand = b; break; }
     }
   }
   if (list.length === 0) throw new Error("voiceScripts: no scripts to read");
+  if (opts?.early === true && listBand === "picture" && list.length > EARLY_SCRIPTS) list = list.slice(0, EARLY_SCRIPTS);
   return list[scriptIndex(classId, ordinal, list.length)];
 }
 
@@ -106,54 +125,112 @@ export function scriptWordCount(script: DailyScript): number {
 
 // ---------------------------------------------------------------- which band
 
-const LEVEL = String.raw`(?:level|lvl|lv|l)?\s*(\d)\b`;
+// A level is a digit, maybe after "level" / "l" and maybe with a book letter ("3A"); an
+// edition ("2nd edition", "1st ed", "2e") may come between the course and the level.
+const LEVEL = String.raw`(?:level|lvl|lv|l)?\s*(\d)[ab]?\b`;
+const EDITION = String.raw`(?:(?:1st|2nd|3rd|first|second|third)\s*(?:edition|edn|ed)?\s*|[123]e\s+)?`;
 const RE_IELTS = /\bielts\b/;
-const RE_LOOK = new RegExp(String.raw`\blook\b(?:\s*` + LEVEL + ")?");
-const RE_OD = new RegExp(String.raw`\b(?:oxford discover|od)\s*(?:2nd edition\s*|2e\s+)?` + LEVEL);
-const RE_OD_ANY = /\b(?:oxford discover|od)\b/;
-const RE_RH = /\breach higher\b|\brh\b|\brh\s*(?:level|lvl|lv|l)?\s*\d\b/;
+const RE_OD_LEVEL = new RegExp(String.raw`\b(?:oxford discover|od)\s*` + EDITION + LEVEL);
+const RE_OD = /\b(?:oxford discover|od)(?:\b|\d)/;
+const RE_RH_LEVEL = new RegExp(String.raw`\b(?:reach higher|rh)\s*` + LEVEL);
+const RE_RH = /\b(?:reach higher|rh)(?:\b|\d)/;
+const RE_LOOK_LEVEL = new RegExp(String.raw`\blook\s*` + LEVEL);
+const RE_LOOK = /\blook\b/;
+const RE_STARTER = /\bstarters?\b/;
 
-/** The band a course label names, or null when the label names no course this knows. */
-function bandFromCurriculum(curriculum: string | null): ScriptBand | null {
-  // "Oxford Discover 2nd edition, Level 1", "OD L1", "od1", "Reach Higher, Level 3", "Look 1",
-  // "HEC IELTS Speaking & Listening, Year 1", "IELTS Y1": lower case, punctuation as spaces.
+type Course = "ielts" | "od" | "rh" | "look";
+
+/** The course a label names and its level (0 for a starter book, null when the label gives none), or null. */
+function courseOf(curriculum: string | null): { course: Course; level: number | null } | null {
+  // "Oxford Discover 2nd edition, Level 1", "OD L1", "od1", "OD 2nd ed L1", "Reach Higher, Level 3", "RH3",
+  // "Look 1", "HEC IELTS Speaking & Listening, Year 1", "IELTS Y1": lower case, punctuation as spaces.
   const t = String(curriculum ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (!t) return null;
-  if (RE_IELTS.test(t)) return "teen";
-  const look = RE_LOOK.exec(t);
-  if (look) {
-    // Look 1 and 2 are the youngest classes (Mars: ages 5-6); a later Look level reads junior.
-    const level = look[1] ? Number(look[1]) : 1;
-    return level >= 3 ? "junior" : "picture";
+  if (RE_IELTS.test(t)) return { course: "ielts", level: null };
+  const starter = RE_STARTER.test(t) ? 0 : null;
+  const pairs: [Course, RegExp, RegExp][] = [["od", RE_OD_LEVEL, RE_OD], ["rh", RE_RH_LEVEL, RE_RH], ["look", RE_LOOK_LEVEL, RE_LOOK]];
+  for (const [course, withLevel] of pairs) {
+    const m = withLevel.exec(t);
+    if (m) return { course, level: Number(m[1]) };
   }
-  const od = RE_OD.exec(t);
-  if (od) return Number(od[1]) <= 1 ? "picture" : "junior";
-  if (RE_OD_ANY.test(t)) return "junior";
-  if (RE_RH.test(t)) return "junior";
+  for (const [course, , any] of pairs) {
+    if (any.test(t)) return { course, level: starter };
+  }
   return null;
 }
 
-/** The band a class's age_range names ("5 - 6", "9-12", "8+", "Grade 6"), or null. */
-function bandFromAgeRange(ageRange: string | null): ScriptBand | null {
+/**
+ * What a course label says: the band, whether the label decides it (`fixed`; otherwise the
+ * age range may, the label's band being the fallback), and whether it is one of the youngest
+ * courses (`early`, used when the class has no age range). The known levels: Look starter, 1
+ * and 2 and Reach Higher starter and 1 are the youngest (Mars: Look 1, ages 5-6); Oxford
+ * Discover 1 and Reach Higher 2 read picture; Oxford Discover 2 and 3 and Reach Higher 3 read
+ * junior; IELTS reads teen. A level outside these, or none, leaves it to the age range.
+ */
+function courseBand(curriculum: string | null): { band: ScriptBand; fixed: boolean; early: boolean } | null {
+  const c = courseOf(curriculum);
+  if (!c) return null;
+  const L = c.level;
+  if (c.course === "ielts") return { band: "teen", fixed: true, early: false };
+  if (c.course === "look") {
+    if (L === null) return { band: "picture", fixed: false, early: true };
+    return L <= 2 ? { band: "picture", fixed: true, early: true } : { band: "junior", fixed: false, early: false };
+  }
+  if (c.course === "od") {
+    if (L === null) return { band: "junior", fixed: false, early: false };
+    if (L <= 1) return { band: "picture", fixed: true, early: false };
+    return L <= 3 ? { band: "junior", fixed: true, early: false } : { band: "junior", fixed: false, early: false };
+  }
+  // Reach Higher
+  if (L === null) return { band: "junior", fixed: false, early: false };
+  if (L <= 2) return { band: "picture", fixed: true, early: L <= 1 };
+  return L === 3 ? { band: "junior", fixed: true, early: false } : { band: "junior", fixed: false, early: false };
+}
+
+/** The mean age a class's age_range names ("5 - 6", "9-12", "8+", "Grade 6", "Year 6", "lớp 8"), or null. */
+function meanAge(ageRange: string | null): number | null {
   const t = String(ageRange ?? "").toLowerCase();
   if (!t.trim()) return null;
-  const grades = /\bgrades?\b|\blớp\b|\blop\b/.test(t);
+  // A school year before the number ("Grade 6", "grades 2-4", "Year 6", "Class 3", "lớp 8") is not an age;
+  // "5-6 years" is.
+  const grades = /(?:\bgrades?|\byears?|\bclass(?:es)?|lớp|\blop|khối|\bkhoi)\s*\d/.test(t);
   const nums = (t.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter((x) => Number.isFinite(x));
   // A Vietnamese grade n is about age n + 5.5 (Grade 1 starts the September a child turns 6).
   const ages = nums.slice(0, 2).map((x) => (grades ? x + 5.5 : x)).filter((a) => a >= 3 && a <= 19);
   if (ages.length === 0) return null;
-  const mean = ages.reduce((s, a) => s + a, 0) / ages.length;
+  return ages.reduce((s, a) => s + a, 0) / ages.length;
+}
+
+function bandFromMeanAge(mean: number | null): ScriptBand | null {
+  if (mean === null) return null;
   return mean <= 9 ? "picture" : mean <= 12 ? "junior" : "teen";
 }
 
 /**
- * The band a class reads: from the course label first (Look and Oxford Discover 1 read
- * picture scripts; Oxford Discover 2 and 3 and Reach Higher read junior; IELTS reads
- * teen), else from the class's age range (mean age 9 or under picture, 12 or under
- * junior, else teen), else junior.
+ * The band a class reads: the course label when it knows the level (Look 1-2, Oxford
+ * Discover 1 and Reach Higher 1-2 read picture scripts; Oxford Discover 2-3 and Reach
+ * Higher 3 read junior; IELTS reads teen), else the class's age range (mean age 9 or
+ * under picture, 12 or under junior, else teen), else the course's usual band, else junior.
  */
 export function classScriptBand(curriculum: string | null, ageRange: string | null): ScriptBand {
-  return bandFromCurriculum(curriculum) ?? bandFromAgeRange(ageRange) ?? "junior";
+  const c = courseBand(curriculum);
+  if (c && c.fixed) return c.band;
+  return bandFromMeanAge(meanAge(ageRange)) ?? c?.band ?? "junior";
+}
+
+/** A class whose age range has a mean of this or under (Grade 1 included) is one of the youngest. */
+export const EARLY_MAX_MEAN_AGE = 6.5;
+
+/**
+ * Whether a class is one of the youngest, reading only the easiest picture scripts (scriptFor
+ * `{ early: true }`): it reads picture scripts, and its age range's mean is 6.5 or under or,
+ * with no usable age range, its course is Look starter, 1 or 2 or Reach Higher starter or 1.
+ */
+export function classReadsEarly(curriculum: string | null, ageRange: string | null): boolean {
+  if (classScriptBand(curriculum, ageRange) !== "picture") return false;
+  const mean = meanAge(ageRange);
+  if (mean !== null) return mean <= EARLY_MAX_MEAN_AGE;
+  return courseBand(curriculum)?.early === true;
 }
 
 /** A child's own plausible age (5-19) decides: 8 or under picture, 11 or under junior, else teen. Otherwise the class's band. */
@@ -162,4 +239,10 @@ export function childScriptBand(age: number | null, classBand: ScriptBand): Scri
     return age <= 8 ? "picture" : age <= 11 ? "junior" : "teen";
   }
   return SCRIPT_BANDS.includes(classBand) ? classBand : "junior";
+}
+
+/** A child's own plausible age (5-19) decides whether they read the easiest scripts (under 7); otherwise the class's. */
+export function childReadsEarly(age: number | null, classEarly: boolean): boolean {
+  if (typeof age === "number" && Number.isFinite(age) && age >= 5 && age <= 19) return age < 7;
+  return classEarly === true;
 }
