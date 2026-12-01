@@ -57,7 +57,7 @@ Holds only grow. A Batch run's not-yet-answered families now hold Record in ever
 
 ## Suites run here
 
-`family-payment-guard` 533 passed (C7: 472; new sections 42-46; the C6/C7 assertions C8 changes, each marked "C8 (changed on purpose)"); `family-payment-retry-key` 81; `family-payment-tx` 26; `money-write-paths` 20; `money-format` 40; `school-month-stamps` 34; `teacher-payroll-totals` 20; `month-roster` 42; `owing-month` 53; `teacher-pages-c1` 117; `node scripts/finance-reception-navigation.test.mjs` (see the final report). Every changed .ts/.tsx passes `c10-parse-check`. Not run (brief): tsc, vite, bun (`scripts/functionError.test.ts` reads both dialogs' invoke lines, unchanged), `run.mjs`.
+`family-payment-guard` 533 passed (C7: 472; new sections 42-46; the C6/C7 assertions C8 changes, each marked "C8 (changed on purpose)"); `family-payment-retry-key` 81; `family-payment-tx` 26; `money-write-paths` 20; `money-format` 40; `school-month-stamps` 34; `teacher-payroll-totals` 20; `month-roster` 42; `owing-month` 53; `teacher-pages-c1` 117; `payroll-rows` 79; `approvals-lib` 50; `node scripts/finance-reception-navigation.test.mjs` 2 passed (it bundles the real Finance tab, so a missing export in these files would fail it). Every changed .ts/.tsx passes `c10-parse-check`. Not run (brief): tsc, vite, bun (`scripts/functionError.test.ts` reads both dialogs' invoke lines, unchanged), `run.mjs`.
 
 ## Needs the lead
 
