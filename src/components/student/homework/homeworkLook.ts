@@ -24,6 +24,12 @@ export interface CalmState {
   open: boolean;
 }
 
+/**
+ * The Vietnamese under a small-capitals label ("WHAT YOU HANDED IN", "YOUR TEACHER SAYS"): in its own case and not
+ * spaced out (C6 STU, R9 W5). One class string for the written and the video hand-in, so the two labels never drift.
+ */
+export const CAPTION_VI = "text-hec-caption normal-case tracking-normal";
+
 /** "Thu 26 Nov", with the year when it is not this year. */
 export function shortDate(value: string | Date | dayjs.Dayjs): string {
   const d = dayjs(value);

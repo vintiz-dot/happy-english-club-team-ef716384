@@ -5,9 +5,13 @@
  * failure: no toast is sent beside it (V4).
  *   tone "danger"  a send or a read that failed. A failed SEND has no button here: the one way to send again is the
  *                  sheet's primary, which then reads "Try again" (V2). A failed READ has its Try again here.
- *   tone "warn"    a quiet one-sentence note beside content that loaded fine (the catalogue's requests, V10), its Try
- *                  again a text button, so it never outweighs what the child came for.
+ *   tone "warn"    a quiet one-sentence note beside content that loaded fine (the catalogue's requests, V10; a hand-in
+ *                  that is saved but could not be read back yet, R9 W10), its Try again a text button, so it never
+ *                  outweighs what the child came for.
  * Presentational: it takes words and a callback, and fetches nothing.
+ *
+ * C6 STU (R9-STUDENT W10): the warn note's Try again takes back its own 12 px inner space (`-ml-3`), so when it wraps
+ * under the sentence its icon and words sit on the note's icon and sentence columns, not 12 px to their right.
  */
 import { forwardRef } from "react";
 import { AlertCircle, RotateCw } from "lucide-react";
@@ -40,7 +44,7 @@ export const FailPanel = forwardRef<HTMLDivElement, FailPanelProps>(function Fai
       disabled={retrying}
       className={cn(
         tone === "warn"
-          ? cn(BUTTON_QUIET, "-my-1 shrink-0 px-3 text-hec-small underline-offset-4 hover:underline")
+          ? cn(BUTTON_QUIET, "-my-1 -ml-3 shrink-0 px-3 text-hec-small underline-offset-4 hover:underline")
           : cn(BUTTON_SECONDARY, "max-w-full shrink-0 justify-center px-4 text-hec-small"),
         pressClass,
         FOCUS,

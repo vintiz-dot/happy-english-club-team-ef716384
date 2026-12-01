@@ -3,8 +3,8 @@
 // original student-homework); this file adds one screen and four preview flags that work on any of them.
 //
 //   c5stu-thanks   /student/assignments?homework=hw-c5-graded: a marked homework with the teacher's words; the page
-//                  presses "Say thank you" by itself, so the app's own toast ("Thank you sent to your teacher.") rises.
-//                  Add &toast=hold to keep it on screen.
+//                  presses "Say thank you" by itself. Since C6 STU (R9 W3) no toast rises: "You said thank you" takes
+//                  the button's place (with &thanks=fail, c6stu.ts, the refusal line under the button instead).
 //
 // Flags (any screen):
 //   &toast=show | hold   mounts the app's own toaster (components/ui/sonner, as App.tsx does; the preview has only the
@@ -14,8 +14,8 @@
 //                        after its 0.9-1.2 s. With &drive=send on c4stu-video or student-homework it is the moment
 //                        after a hand-in, with nothing pressed. The page under it moves on to its saved result.
 //   &drive=camera        presses the video sheet's foot primary, "Record my video": the camera comes into view and the
-//                        browser is asked for it. A capture browser has no camera, so the recorder's line under the
-//                        camera says so ("We couldn't open the camera ..." or "The camera is blocked ...").
+//                        browser is asked for it. What the browser answers is set by &camera=blocked | fail | ask
+//                        (c6stu.ts); without it a capture browser may leave the request pending.
 //   &drive=bigvideo      picks a made-up video of 150 MB in the recorder: its line under the camera, "This video is too
 //                        big (over 100 MB) ...", and no toast.
 import { createElement } from "react";

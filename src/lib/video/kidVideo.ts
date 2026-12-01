@@ -14,13 +14,13 @@ export function inAppBrowser(userAgent: string): boolean {
   return /Zalo|FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\//i.test(userAgent || "");
 }
 
-/** The three things a child does, in order. Pictures first, words second. */
-export const KID_STEPS = [
-  { id: "look", emoji: "👀", en: "Look", vi: "Xem" },
-  { id: "record", emoji: "🎥", en: "Record", vi: "Quay" },
-  { id: "send", emoji: "📤", en: "Send", vi: "Gửi" },
-] as const;
-export type KidStep = (typeof KID_STEPS)[number]["id"];
+/**
+ * The three things a child does, in order. C6 STU (R9-STUDENT W7): ids only. The recorder draws each with a line
+ * icon and its words from the student copy (`vrec.step.<id>`); no emoji as icons (DESIGN_SYSTEM: emoji only inside
+ * the child's own content or a reward moment), and no words written here a second time.
+ */
+export const KID_STEPS = ["look", "record", "send"] as const;
+export type KidStep = (typeof KID_STEPS)[number];
 
 /** Which step a recorder phase is on. */
 export function stepFor(phase: string): KidStep {

@@ -284,7 +284,8 @@ export const studentCopy = {
   "hwd.sentBefore": { en: "Handed in before", vi: "Đã nộp trước đó", draft: true },
   "hwd.placeholder": { en: "Write your answer here…", vi: "Viết bài làm của con ở đây…", draft: true },
   "hwd.teacherSays": { en: "Your teacher says", vi: "Cô/thầy nói", draft: true },
-  "hwd.thanks": { en: "Say thank you", vi: "Cảm ơn cô", draft: true },
+  // C6 STU (R9 W5): thanks every teacher, not only a female one ("cô")
+  "hwd.thanks": { en: "Say thank you", vi: "Cảm ơn thầy cô", draft: true },
   "hwd.thanked": { en: "You said thank you", vi: "Con đã nói cảm ơn", draft: true },
   "hwd.youSent": { en: "What you handed in", vi: "Bài con đã nộp", draft: true },
   "hwd.grade": { en: "Grade", vi: "Điểm", draft: true },
@@ -564,7 +565,8 @@ export const studentCopy = {
   "vrec.cameraFailed": { en: "We couldn't open the camera on this device.", vi: "Không mở được máy quay trên thiết bị này.", draft: true },
   "vrec.orChoose": { en: "You can also choose a video you already made.", vi: "Con cũng có thể chọn một video đã quay sẵn.", draft: true },
   "vrec.short": { en: "That was very short. Try telling us a bit more.", vi: "Video hơi ngắn. Con hãy nói thêm một chút nhé.", draft: true },
-  "vrec.tooBig": { en: "This video is too big (over 100 MB). Try a shorter one, or record it here.", vi: "Video này quá lớn (trên 100 MB). Con hãy chọn video ngắn hơn, hoặc quay ngay tại đây.", draft: true },
+  // C6 STU (R9 W8): "record it here" is its own sentence (vrec.orRecord), said only where the browser can record
+  "vrec.tooBig": { en: "This video is too big (over 100 MB). Try a shorter one.", vi: "Video này quá lớn (trên 100 MB). Con hãy chọn video ngắn hơn.", draft: true },
   "vrec.tooLong": { en: "This video is longer than {n} minutes. Please choose a shorter one.", vi: "Video này dài hơn {n} phút. Con hãy chọn video ngắn hơn.", draft: true },
   "vrec.record": { en: "Record my video", vi: "Quay video", draft: true },
   "vrec.openCamera": { en: "Open camera", vi: "Mở máy quay", draft: true },
@@ -577,6 +579,21 @@ export const studentCopy = {
   "vrec.send": { en: "Send this one", vi: "Gửi video này", draft: true },
   "vrec.sending": { en: "Sending…", vi: "Đang gửi…", draft: true },
   "vrec.switchCamera": { en: "Switch camera", vi: "Đổi máy quay", draft: true },
+  // ---- C6 STU (R9-STUDENT): the recorder's step pills, its camera request and refusals by who reads them; a cue card
+  // that does not repeat the task the sheet already shows; a failed hand-in that says only what is still there
+  "vrec.step.look": { en: "Look", vi: "Xem", draft: true },
+  "vrec.step.record": { en: "Record", vi: "Quay", draft: true },
+  "vrec.step.send": { en: "Send", vi: "Gửi", draft: true },
+  "vrec.cameraBlockedSelf": { en: "The camera is blocked. Allow the camera and microphone for this site in your browser, then try again.", vi: "Máy quay đang bị chặn. Con hãy cho phép trang này dùng máy quay và micro trong trình duyệt, rồi thử lại.", draft: true },
+  "vrec.orRecord": { en: "You can also record it here.", vi: "Con cũng có thể quay ngay tại đây.", draft: true },
+  "vrec.asking": { en: "Your browser is asking to use the camera. Choose Allow.", vi: "Trình duyệt đang xin dùng máy quay. Con hãy chọn Cho phép.", draft: true },
+  "vrec.opening": { en: "Opening the camera…", vi: "Đang mở máy quay…", draft: true },
+  "vrec.words": { en: "Words to use", vi: "Từ con có thể dùng", draft: true },
+  "vrec.listenTask": { en: "Listen to the task", vi: "Nghe đề bài", draft: true },
+  "hwd.failUploadOnlyBody": { en: "The photo you chose is still here. Check the internet and try again.", vi: "Ảnh con đã chọn vẫn còn đây. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "hwd.failUploadFileOnlyBody": { en: "The file you chose is still here. Check the internet and try again.", vi: "Tệp con đã chọn vẫn còn đây. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "hwd.failSaveOnlyBody": { en: "Your photo is uploaded. Try again to hand it in.", vi: "Ảnh của con đã tải lên. Hãy thử lại để nộp bài.", draft: true },
+  "hwd.failSaveFileOnlyBody": { en: "Your file is uploaded. Try again to hand it in.", vi: "Tệp của con đã tải lên. Hãy thử lại để nộp bài.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
