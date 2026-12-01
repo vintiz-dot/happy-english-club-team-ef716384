@@ -8,7 +8,8 @@ import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { shellCopy } from "@/lib/copy/shell";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
-import { loadMyStudents, clearShellCache } from "@/hooks/useShellQueries";
+import { loadMyStudentsAnswer, clearShellCache } from "@/hooks/useShellQueries";
+import { keepRememberedChild } from "@/lib/rememberedChild";
 import { givenName } from "@/components/family/weekSentence";
 import { CHILD_PARAM, addressesChild, drawsOwnChildControl, normalizeChildId, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
@@ -51,7 +52,8 @@ export default function ProfilePicker() {
 
         // Students linked to the user or in their family: shared, cached lookup
         // (src/hooks/useShellQueries.ts); same two queries as before.
-        const studentData = await loadMyStudents(queryClient, user.id);
+        const answer = await loadMyStudentsAnswer(queryClient, user.id);
+        const studentData = answer.students;
 
         setStudents(studentData || []);
 
@@ -62,13 +64,11 @@ export default function ProfilePicker() {
           // Invalidate on auto-selection
           queryClient.invalidateQueries({ queryKey: ["assignment-calendar"] });
           queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
-        } else if (studentData && studentData.length > 0) {
-          // Check if current studentId is valid
-          const isValidStudentId = studentData.some(s => s.id === studentId);
-          if (!isValidStudentId && studentId) {
-            // Clear invalid studentId
-            setStudentId(undefined);
-          }
+        } else if (studentId && keepRememberedChild(studentId, answer) === undefined) {
+          // A remembered child the COMPLETE list no longer holds is forgotten, including when the list is empty
+          // because every child has left (R11-FAMILY Major 1: Homework and the Schedule went on showing a departed
+          // child's pages). A failed or partial read keeps it (src/lib/rememberedChild.ts).
+          setStudentId(undefined);
         }
       } catch (error) {
         console.error("Error loading students:", error);

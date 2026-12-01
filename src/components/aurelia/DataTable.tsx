@@ -54,20 +54,45 @@ export interface TheadProps extends React.HTMLAttributes<HTMLTableSectionElement
   sticky?: boolean;
 }
 
-/** The header group. Sticky by default, on the surface colour, with the one hairline under it. */
+/** True when a box between this element and the page scrolls by itself (overflow auto / scroll). */
+function insideScrollBox(el: HTMLElement): boolean {
+  const root = el.ownerDocument?.scrollingElement;
+  for (let p = el.parentElement; p && p !== root && p !== el.ownerDocument?.body; p = p.parentElement) {
+    const o = getComputedStyle(p);
+    if (/(auto|scroll)/.test(`${o.overflowY} ${o.overflow}`)) return true;
+  }
+  return false;
+}
+
+/**
+ * The header group. Sticky by default, on the surface colour, with the one hairline under it.
+ * On the page it sticks BELOW the shell's sticky header (Layout measures --hec-sticky-top; R10-ADMIN N8). Inside a
+ * box that scrolls by itself (a dialog's list, the audit log) it sticks to that box's top instead: the page's header
+ * is not over it there, and the offset pushed the head 61 px down over the first rows (R11-ADMIN N11).
+ */
 export const Thead = React.forwardRef<HTMLTableSectionElement, TheadProps>(
-  ({ sticky = true, className, ...rest }, ref) => (
-    <thead
-      ref={ref}
-      className={cn(
-        "bg-hec-surface shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]",
-        // Below the shell's sticky header (Layout measures --hec-sticky-top), not under it (R10-ADMIN N8).
-        sticky && "sticky top-[var(--hec-sticky-top,0px)] z-10",
-        className,
-      )}
-      {...rest}
-    />
-  ),
+  ({ sticky = true, className, ...rest }, ref) => {
+    const own = React.useRef<HTMLTableSectionElement | null>(null);
+    const [inBox, setInBox] = React.useState(false);
+    React.useLayoutEffect(() => {
+      if (sticky && own.current) setInBox(insideScrollBox(own.current));
+    }, [sticky]);
+    return (
+      <thead
+        ref={(node) => {
+          own.current = node;
+          if (typeof ref === "function") ref(node);
+          else if (ref) (ref as React.MutableRefObject<HTMLTableSectionElement | null>).current = node;
+        }}
+        className={cn(
+          "bg-hec-surface shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]",
+          sticky && (inBox ? "sticky top-0 z-10" : "sticky top-[var(--hec-sticky-top,0px)] z-10"),
+          className,
+        )}
+        {...rest}
+      />
+    );
+  },
 );
 Thead.displayName = "Thead";
 

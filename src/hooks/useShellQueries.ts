@@ -87,10 +87,16 @@ export function shellStudentsQuery(userId: string) {
  * Callers keep their own `studentData || []` and their own selection logic.
  */
 export async function loadMyStudents(queryClient: QueryClient, userId: string): Promise<any[] | null> {
+  return (await loadMyStudentsAnswer(queryClient, userId)).students;
+}
+
+/** The same read with whether it is complete (every read behind it answered): the shell's remembered child is
+ * cleared only on a complete answer (src/lib/rememberedChild.ts, R11-FAMILY Major 1). */
+export async function loadMyStudentsAnswer(queryClient: QueryClient, userId: string): Promise<{ students: any[] | null; complete: boolean }> {
   const options = shellStudentsQuery(userId);
   const answer = await queryClient.fetchQuery(options);
   if (!answer.complete) queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
-  return answer.students;
+  return answer;
 }
 
 /** Sign-out / no user: forget everything the shell remembered about a person. */

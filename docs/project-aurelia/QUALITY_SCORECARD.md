@@ -4,6 +4,51 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C7: R11 independent re-reviews (2 Dec 2026, of checkpoint 10 at `4677a6ca`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r11 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r11`, 96 shots of the C7 states) beside r10 and r9, and the code at `6108df03`. Files: `reviews/R11-*.md`. **No Blocker. Three interfaces now at their bars: the family tuition statement (92/90), the teacher home (97/95) and the class page with its tools and materials (93.4/90).** The R11 Majors are the corrective round C8's brief; the lead's own (a sticky head pushed down inside its own scroll box, the toasts' place, the remembered child) are fixed in the lead's commit after these reviews.
+
+| Interface | Bar | R10 | R11 | New Majors at R11 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 88 | 88 | - |
+| Student home, young and early | 95 | 91 | 91 | - |
+| Homework journey | 95 | 94 | 91 | the grade moment cannot scroll: the young card is 737 px in an 844 px screen, so a longer comment or larger text puts Close out of reach |
+| Lessons and reports (student) | 90 | 79 | 79 | - |
+| Other student pages | 90 | 83 | 83 | - |
+| Family home | 95 | 84 | 84 | - |
+| Child's portrait | 95 | 89 | 89 | - |
+| **Family tuition** | 90 | 91 | **92 (PASS)** | - |
+| Class reports (family) | 90 | 85.4 | 89.4 | - (R10's Major fixed and seen) |
+| Family navigation | 90 | 85 | 82 | a device that remembers a child keeps showing that child's Homework and Schedule after every child has left (the picker cleared a remembered child only while the list had somebody; lead's file, fixed) |
+| **Teacher home** | 95 | 93 | **97 (PASS)** | - |
+| Attendance page | 95 | 91 | 91 | - |
+| Register sheet | 95 | 85 | 88.4 | on a classroom Wi-Fi with no internet the failed save AND the failed re-read replace every mark, the search and the Save bar with an error that never says the marks are kept |
+| Assignments and grading | 90 | 87.4 | 87.4 | - |
+| **Class page, tools, materials** | 90 | 87 | **93.4 (PASS)** | - |
+| Teacher navigation | 90 | 83 | 84.4 | - |
+| Teacher payroll page | 90 | 86 | 87 | - |
+| Admin home | 95 | 87 | 90 | - |
+| Directories and profiles | 90 | 83 | 80 | the profile's "Points and rankings" never came onto the design system and shows a failed read as "Total Points 0" |
+| Class workspace and Schedule | 90 | 82 | 82 | below about 900 px tall and on a phone the week grid is a 240 px box showing two hours |
+| Reception, requests, approvals, data | 90 | 88 | 85 | the lead's `--hec-sticky-top` pushed a sticky table head 61 px down over its rows inside its own scroll box (fixed by the lead) |
+| Admin navigation | 90 | 88 | 89 | - |
+| Finance overview and tuition lists | 90 | 79 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 81.4 | 78 | (older than C7, two tabs of one browser) a family a live Batch run has not reached yet holds nothing and reads "Not sent", so it can be recorded by hand and by the run; a payment forgotten in one tab can still be sent again from another tab's open dialog |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 80 | 80 | - |
+| Reports and Checks | 90 | 80 | 80 | - |
+| Lesson workspace | 95 | 83.4 | 83.4 | a page opened before someone else approved still says "No family sees any of it", and its Approve overwrites that approval without warning (the approval is read once) |
+| Lesson reports list and pilot reader | 90 | 87.4 | 89.4 | - |
+| Voices admin | 95 | 89.4 | 90.4 | - |
+| Sign-in, reset, claim, the bare address | 92 | 86.6 | 89.6 | - (the CSP fix confirmed on the live candidate) |
+| System screens and feedback | 92 | 90.4 | 90.4 | - |
+
+**Read plainly:**
+
+- Three interfaces pass. Twelve rose, fourteen held, five fell.
+- Two of the falls are money safety found for the first time in the multi-tab paths (finance), both older than the redesign: they are C8's first priority.
+- The finance review again judged the undeployed smart-family-payment wait answer safe, noting it lengthens Batch runs and so widens the first finance Major's window: a reason to fix that Major, not to hold the deploy.
+
 ## Round C6: R10 independent re-reviews (2 Dec 2026, of checkpoint 9 at `ecd01f44`)
 
 Fresh reviewer agents (Opus), none of them a builder, from the r10 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r10`, 79 shots of the C6 states) beside r9 and r8, and the code at `208b345d`. Files: `reviews/R10-*.md`. **No Blocker. The first interface reaches its bar: the family tuition statement, 91 against 90.** Every R10 Major below was fixed in corrective round C7 (checkpoint 10, `4677a6ca`) or by the lead's shell fixes (`18605fb7`); C7 has not been re-reviewed yet.

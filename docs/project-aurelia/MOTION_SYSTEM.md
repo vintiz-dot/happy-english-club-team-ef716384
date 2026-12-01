@@ -77,7 +77,7 @@ The same tokens, different amounts.
 | `DataReveal` | opacity + clip-path from the bottom or left, over `data` | opacity only | shown at once |
 | `CountTo` | counts from the last shown value over `data` | counts | figure at once |
 | `TabIndicator` | line moves on `snappy` | moves | jumps |
-| `UnderlineTabs` (Aurelia's tab strip, since checkpoint 9) | the brass line slides from the old tab: a FLIP with the Web Animations API (`translateX` + `scaleX` from the old tab's place and width), `tab` (200 ms), `cubic-bezier(0.22, 1, 0.36, 1)`; no framer-motion, so the sign-in path stays free of it | jumps (motion level Off, or a device asking for reduced motion: `useMotionLocked`) | jumps |
+| `UnderlineTabs` (Aurelia's tab strip, since checkpoint 9) | the brass line slides from the old tab: a FLIP with the Web Animations API (`translateX` + `scaleX` from the old tab's place and width), `tab` (200 ms), `cubic-bezier(0.22, 1, 0.36, 1)`; no framer-motion, so the sign-in path stays free of it | slides the same (only Off stills it) | jumps (motion level Off, and always on a device asking for reduced motion: `useMotionLocked`) |
 | `Disclosure` | height and opacity over `tab` | same | at once (also under OS reduced motion) |
 | `Pressable` | scale 0.98 over `press` | same | no scale |
 

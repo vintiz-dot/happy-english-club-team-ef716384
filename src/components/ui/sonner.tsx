@@ -17,10 +17,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
-      // Clear of the classroom-tools tab (44 px at the right edge) and the sheets' footers (R9/R10-TEACHER: a toast sat on
-      // Try again and on the tab). On a phone sonner spans the width at its own 16 px; the bottom gap still lifts it.
-      offset={{ right: 64, bottom: 24 }}
-      mobileOffset={{ bottom: 72 }}
+      // At the TOP, just under the shell's sticky header (Layout measures --hec-sticky-top): the bottom of the screen is
+      // where the work is (a sheet's Save / Try again footer, the classroom-tools tab, the family and student bottom
+      // bar, the assistant), and every bottom offset tried covered one of them (R9 N5, R10 / R11-TEACHER N2, R11-FAMILY).
+      // Top-right from sonner's 600 px, top-centre across the width below it.
+      position="top-right"
+      offset={{ top: "calc(var(--hec-sticky-top, 0px) + 8px)", right: 16 }}
+      mobileOffset={{ top: "calc(var(--hec-sticky-top, 0px) + 8px)", left: 16, right: 16 }}
       className="toaster group"
       toastOptions={{
         classNames: {

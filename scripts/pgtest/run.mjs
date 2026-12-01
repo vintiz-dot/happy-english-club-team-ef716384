@@ -222,6 +222,7 @@ const SUITES = [
   { name: "school month stamps", file: "school-month-stamps.test.mjs", migrations: [] },
   { name: "preload sign in", file: "preload-sign-in.test.mjs", migrations: [] },
   { name: "public paths", file: "public-paths.test.mjs", migrations: [] },
+  { name: "remembered child", file: "remembered-child.test.mjs", migrations: [] },
   { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
   { name: "schedule grid c6adm", file: "schedule-grid-c6adm.test.mjs", migrations: [] },
   { name: "schedule grid c7adm", file: "schedule-grid-c7adm.test.mjs", migrations: [] },

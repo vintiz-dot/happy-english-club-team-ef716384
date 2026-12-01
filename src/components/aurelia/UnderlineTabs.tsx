@@ -92,9 +92,11 @@ export const UnderlineTabs = React.forwardRef<React.ElementRef<typeof TabsPrimit
       };
       const observer = new ResizeObserver(remember);
       observer.observe(strip);
-      observer.observe(tab);
+      // Every tab, not only the chosen one: a neighbour growing (a count arriving) moves the chosen tab without
+      // resizing it (R11-LI-AUTH: the glide could still start from a stale place).
+      strip.querySelectorAll<HTMLElement>('[role="tab"]').forEach((t) => observer.observe(t));
       return () => observer.disconnect();
-    }, [active]);
+    }, [active, items.length]);
 
     React.useLayoutEffect(() => {
       const strip = stripRef.current;
