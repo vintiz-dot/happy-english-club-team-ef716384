@@ -68,6 +68,10 @@ The full roll call above (read + talk) stays for a child with no print or a weak
 **What the engine does with a reading** (`rollcall.py`, `autoteach.py`, migration `20261201170000`):
 - The mark has `roll_call_part` = 'script' and `script_id` (e.g. `junior-07`). The part runs to the next mark, at most
   90 s. It needs 8 s of clean speech (a 25 s reading holds about 15 s), checked like a roll-call part (mic, one voice).
+  Because young children read short lines or word by word, a reading's speech counts from stretches of 0.8 s (not
+  1.5 s), and pauses of up to 0.6 s on the child's mic are bridged when no other mic leads in them (with sound of its
+  own) and the teacher is silent. Pauses are never counted, the voice vector comes from 3 s windows of the reading's
+  speech joined in order, and read / talk parts keep the 1.5 s rule.
 - Each reading is its OWN voice group (kind `reading`), suggested as the tapped child, one sample once taught. The
   report row carries `part: "script"` and the `script_id`.
 - A reading is scored ONLY against the child's teacher-confirmed samples heard on a Lark mic (never against samples the

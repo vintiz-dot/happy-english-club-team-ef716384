@@ -84,7 +84,7 @@ def test_two_readings_and_a_roll_call_make_three_groups():
 
 
 def test_a_reading_under_8_s_is_too_little_speech():
-    tracks, act = lesson({KA: ("mic2", [(20, 34)], 21)})                    # about 6 s of clean speech
+    tracks, act = lesson({KA: ("mic2", [(20, 34)], 21)})                    # about 7.7 s of clean speech
     groups, rows = rollcall.enrol_parts(act, tracks, [(KA, 19.0, 36.0, "script", "junior-07")], EMB)
     assert not groups and rows[0]["reason"] == "too_little_speech"
 
