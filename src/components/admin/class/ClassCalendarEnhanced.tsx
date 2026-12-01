@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -86,6 +86,7 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
   const location = useLocation();
   const [params] = useSearchParams();
   const urlSession = params.get("session");
+  const queryClient = useQueryClient();
 
   const { data: sessions, refetch, isLoading, isError, isFetching } = useQuery({
     queryKey: ["enhanced-class-sessions", classId, format(month, "yyyy-MM")],
@@ -602,6 +603,9 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
           onClose={() => setAddSessionDate(null)}
           onSuccess={() => {
             refetch();
+            // C7 (R10-ADMIN Minor H8b): a lesson added here for today is on the admin home's Today at once, as from
+            // the Schedule's Add a lesson. A read only.
+            void queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
             setAddSessionDate(null);
           }}
         />
