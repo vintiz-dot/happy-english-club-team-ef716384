@@ -47,6 +47,7 @@ function MultiSelect({
   onChange,
   swatches,
   colorFor,
+  dots,
 }: {
   label: string;
   options: string[];
@@ -55,6 +56,8 @@ function MultiSelect({
   /** Optional colour key per option, shown as a dot. */
   swatches?: Record<string, string>;
   colorFor?: (key: string) => ClassColor;
+  /** Optional dot class per option (the state list: each state's own dot, as its chip draws it). */
+  dots?: Record<string, string>;
 }) {
   if (options.length === 0) return null;
 
@@ -101,6 +104,9 @@ function MultiSelect({
                   aria-hidden
                   className={cn("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", colorFor(swatches[option]).rail)}
                 />
+              )}
+              {dots?.[option] && (
+                <span aria-hidden className={cn("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", dots[option])} />
               )}
               <span className="min-w-0 flex-1 whitespace-normal break-words hyphens-none">{option}</span>
             </label>
@@ -267,7 +273,13 @@ export default function CalendarFilters({
         disabled={actionableCount === 0 && !value.actionableOnly}
         aria-pressed={value.actionableOnly}
         className={
-          cn("gap-2", actionableCount > 0 && !value.actionableOnly && "border-hec-warn/30 bg-hec-warn-tint text-hec-ink hover:bg-hec-warn-tint/80")}
+          cn(
+            "gap-2",
+            actionableCount > 0 && !value.actionableOnly && "border-hec-warn/30 bg-hec-warn-tint text-hec-ink hover:bg-hec-warn-tint/80",
+            // C5 (R8-ADMIN Major S3): "No register waiting", a quiet fact on a disabled button, is said from 1280 px; below
+            // it the row keeps its room for the filters (a folded calendar already leaves it out).
+            part === "all" && actionableCount === 0 && !value.actionableOnly && "max-xl:hidden",
+          )}
       >
         <AlertTriangle
           aria-hidden
@@ -337,8 +349,31 @@ export default function CalendarFilters({
           working filter rather than a six-item legend that never changes. */}
       {/* Offered when the period holds more than one state (a working filter); the register's own state is left to
           the register chip, so this may draw a single chip (filter to "Held" alone, say). */}
+      {/* C5 (R8-ADMIN Major S3): below 1280 px the states are one "State" list beside Class and Teacher, so the filters
+          are one row at 1024 (the chips took a second row there, above the lessons); from 1280 they are chips, as
+          before. A folded calendar keeps its chips in its own panel. */}
+      {part === "all" && statuses.length > 1 && stateChips.length > 0 ? (
+        <div className="xl:hidden">
+          <MultiSelect
+            label="State"
+            options={stateChips.map((key) => STATUS_META_IVORY[key].label)}
+            selected={value.statuses.filter((key) => stateChips.includes(key)).map((key) => STATUS_META_IVORY[key].label)}
+            onChange={(labels) =>
+              onChange({
+                ...value,
+                // A state filter on for a state this period does not show stays on, as its chip would leave it.
+                statuses: [
+                  ...value.statuses.filter((key) => !stateChips.includes(key)),
+                  ...stateChips.filter((key) => labels.includes(STATUS_META_IVORY[key].label)),
+                ],
+              })
+            }
+            dots={Object.fromEntries(stateChips.map((key) => [STATUS_META_IVORY[key].label, STATUS_META_IVORY[key].dot]))}
+          />
+        </div>
+      ) : null}
       {choicesPart && statuses.length > 1 && stateChips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", part === "all" && "max-xl:hidden")}>
           {stateChips.map((key) => {
             const meta = STATUS_META_IVORY[key];
             const active = value.statuses.includes(key);

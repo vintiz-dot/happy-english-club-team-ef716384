@@ -30,14 +30,15 @@
  * The Admin page fades a tab in when the tab CHANGES (not on the first load),
  * so this Page adds no entrance of its own.
  */
-import { useMemo } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import { OverviewStats } from "@/components/admin/OverviewStats";
 import { TodayAgenda, useTodayAgenda } from "@/components/admin/TodayAgenda";
 import { AdminAlerts, DecisionsProvider, useDecisionsFromHome } from "@/components/admin/AdminAlerts";
 import { LeadException } from "@/components/admin/home/LeadException";
 import { PointsSection } from "@/components/admin/home/PointsSection";
-import { EYEBROW, NAME, Page, Section, Split } from "@/components/aurelia";
+import { EYEBROW, FOCUS, NAME, Page, Section, Split } from "@/components/aurelia";
 import { Welcome } from "@/components/fx";
+import { useMotionLevel } from "@/components/fx/motion";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
@@ -59,10 +60,55 @@ function useGreeting() {
   return { word: GREETING[part], date };
 }
 
-/** "1 lesson today.", "12 lessons today.": digits, as the rows below show them. */
-function lessonsSentence(n: number): string {
-  if (n === 0) return "No lessons today.";
-  return `${n} ${n === 1 ? "lesson" : "lessons"} today.`;
+/** "1 lesson today", "12 lessons today": digits, as the rows below show them (the caller adds the full stop). */
+function lessonsWords(n: number): string {
+  if (n === 0) return "No lessons today";
+  return `${n} ${n === 1 ? "lesson" : "lessons"} today`;
+}
+
+/** The Today section's id: the header's lesson count leads to it. */
+const TODAY_ID = "today";
+
+/**
+ * The header's lesson count as a way down to Today (C5, R8-ADMIN Minor H5): below 1280 px Today comes after every
+ * decision, and "3 lessons today" offered no way to it. Pressed, Today comes into view (a smooth scroll only at motion
+ * level "full" without the OS's reduced-motion request, at once at "calm" or "off", as the Schedule's "Go to Sync
+ * lessons") and its heading takes the focus; nothing is added to the history. From 1280 Today sits beside the
+ * decisions, so the count is plain text there. The press target is 44 px tall by its padding, inside the sentence's
+ * line (inline padding does not move the line).
+ */
+function TodayCount({ n }: { n: number }) {
+  const level = useMotionLevel();
+  const words = lessonsWords(n);
+  if (n === 0) return <>{words}.</>;
+  const goToToday = () => {
+    const section = document.getElementById(TODAY_ID);
+    if (!section) return;
+    const reduce =
+      level !== "full" ||
+      (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    section.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    const heading = section.querySelector<HTMLElement>("h2");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={goToToday}
+        className={cn(
+          "inline rounded-hec-sm py-2.5 text-left font-medium text-hec-brass underline decoration-hec-brass/40 underline-offset-4 transition-colors duration-hec-hover ease-hec hover:decoration-hec-brass xl:hidden",
+          FOCUS,
+        )}
+      >
+        {words}
+      </button>
+      <span className="hidden xl:inline">{words}</span>.
+    </>
+  );
 }
 
 /**
@@ -73,10 +119,10 @@ function PulseSentence() {
   const agenda = useTodayAgenda();
   const decisions = useDecisionsFromHome();
 
-  const parts: string[] = [];
+  const parts: ReactNode[] = [];
 
   if (agenda.isError) parts.push("Today's lessons could not be read.");
-  else if (agenda.data) parts.push(lessonsSentence(agenda.data.sessions.length));
+  else if (agenda.data) parts.push(<TodayCount n={agenda.data.sessions.length} />);
 
   if (decisions) {
     if (decisions.alertsFailed || decisions.balancesFailed) {
@@ -107,7 +153,16 @@ function PulseSentence() {
     return <span className="text-hec-ink-faint">Reading today's lessons and what needs a decision…</span>;
   }
   // A reading measure and balanced lines, so the sentence never ends on a ragged two-word line.
-  return <span className="block max-w-[46ch] text-balance">{parts.join(" ")}</span>;
+  return (
+    <span className="block max-w-[46ch] text-balance">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 ? " " : null}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 const OverviewTab = () => {
@@ -151,7 +206,8 @@ const OverviewTab = () => {
             // Same heading size as "Needs a decision" and no heading action, so both headings share a
             // line and the first caption under each ("Money", "Lessons") starts on the same rule, and
             // the first row under each on the next. The schedule link sits under the list.
-            <Section title="Today" divided={false}>
+            // C5 (H5): the header's lesson count brings this section into view below 1280 px (TodayCount).
+            <Section id={TODAY_ID} title="Today" divided={false} className="scroll-mt-20">
               <TodayAgenda />
             </Section>
           }

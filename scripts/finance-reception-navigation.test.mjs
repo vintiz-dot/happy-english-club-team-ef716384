@@ -114,7 +114,7 @@ test("Reception's four controls lead to the built-in visitor form", async () => 
   const doc = dom.window.document;
   try {
     await openTab(dom, "Feedback");
-    const tabs = doc.querySelector('[role="tablist"][aria-label="Reception display"]');
+    const tabs = doc.querySelector('[role="tablist"][aria-label="Reception TV"]');
     assert.equal(tabs.querySelectorAll('[role="tab"]').length, 4);
     assert.ok(tabs.classList.contains("max-sm:flex-wrap"));
     const link = doc.querySelector('[role="tabpanel"][data-state="active"] a[href="/feedback"]');

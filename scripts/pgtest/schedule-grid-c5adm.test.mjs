@@ -1,0 +1,130 @@
+// C5 ADM (Project Aurelia): the Schedule's week and day grid at 1024 px, and the register's refreshes.
+//
+// 1. src/components/calendar/lib/gridLayout.ts, pure: where the grid opens (AT the first lesson, R8-ADMIN Major S3),
+//    each class's number for the period (one order whatever the width, Minor S8), and the one glyph a box draws at the
+//    tightest step (Minor S5). Loaded with Node's own type stripping (esbuild when that is missing).
+// 2. Source assertions on the files that draw them, and on the register's refreshes: the class page's Next lessons
+//    under DAY_LESSONS_KEY and opening the register in place (R8-TEACHER Major N1), the admin home's Today refreshed
+//    by a save (R8-ADMIN Minor H6).
+// Pure: no database, no browser.
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import * as nodeModule from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const dir = mkdtempSync(join(tmpdir(), "schedule-grid-c5adm-"));
+
+async function load(rel) {
+  const src = readFileSync(resolve(repo, rel), "utf8");
+  let js;
+  if (typeof nodeModule.stripTypeScriptTypes === "function") js = nodeModule.stripTypeScriptTypes(src);
+  else js = (await (await import("esbuild")).transform(src, { loader: "ts", format: "esm" })).code;
+  const file = join(dir, rel.replace(/[\\/]/g, "_").replace(/\.ts$/, ".mjs"));
+  writeFileSync(file, js);
+  return import(pathToFileURL(file).href);
+}
+const src = (rel) => readFileSync(resolve(repo, rel), "utf8");
+
+const G = await load("src/components/calendar/lib/gridLayout.ts");
+
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
+const eq = (n, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); ok(n, g === w, g === w ? "" : `got ${g}, want ${w}`); };
+
+const PX = 32 / 30; // the grid's px per minute
+const m = (hhmm) => { const [h, mm] = hhmm.split(":").map(Number); return h * 60 + mm; };
+const L = (start, end) => ({ start: m(start), end: m(end) });
+
+// ---------------------------------------------------------------- 1. where the grid opens
+console.log("1. the grid opens at the first lesson");
+const axis = m("16:00");
+// Today's first lesson 17:30, nothing else around it: 8 px above it (was 30 minutes, 32 px).
+eq("alone: the first lesson 8 px under the day row", G.openingScrollTop([L("17:30", "19:00")], m("17:30"), axis, PX), Math.round((m("17:30") - axis) * PX - 8));
+// A lesson on another day already running at 17:30, started at 17:15: the opening moves up to it, so it opens whole.
+eq("a lesson running at the opening time, started 15 min earlier, pulls the opening up to its start",
+  G.openingScrollTop([L("17:30", "19:00"), L("17:15", "18:45")], m("17:30"), axis, PX), Math.round((m("17:15") - axis) * PX - 8));
+// One that started over 30 minutes earlier does not (the old margin): it may open cut, as before.
+eq("one that started 60 min earlier does not move it",
+  G.openingScrollTop([L("17:30", "19:00"), L("16:30", "18:00")], m("17:30"), axis, PX), Math.round((m("17:30") - axis) * PX - 8));
+// A lesson that ended before the opening: its day shows the "↑ earlier" cue over the top of its column, so the
+// gap is wider and a box at the top is not covered by it.
+eq("a lesson above the view: the gap leaves room for the cue",
+  G.openingScrollTop([L("17:30", "19:00"), L("15:00", "16:30")], m("17:30"), axis, PX), Math.round((m("17:30") - axis) * PX - G.OPEN_GAP_CUE));
+eq("never above the axis", G.openingScrollTop([L("16:00", "17:00")], m("16:00"), axis, PX), 0);
+ok("the cue's rule and the opening's are one (endsAbove)", G.endsAbove(L("15:00", "16:30"), (m("16:30") - axis) * PX, axis, PX) && !G.endsAbove(L("15:00", "16:31"), (m("16:30") - axis) * PX, axis, PX));
+ok("a lesson shorter than 30 minutes ends, as drawn, 30 minutes after its start", G.drawnEnd(m("18:00"), m("18:10")) === m("18:30"));
+
+// ---------------------------------------------------------------- 2. each class's number
+console.log("2. one number per class for the period, whatever the width");
+const week = [
+  { key: "movers", date: "2026-12-01", start: m("17:30") },
+  { key: "starters", date: "2026-11-30", start: m("17:30") },
+  { key: "long", date: "2026-12-01", start: m("17:30") },
+  { key: "starters", date: "2026-12-02", start: m("17:30") },
+  { key: "flyers", date: "2026-12-05", start: m("09:00") },
+];
+const nums = G.classNumbers(week);
+eq("by first lesson: day, then time, then key", [...nums.entries()], [["starters", 1], ["long", 2], ["movers", 3], ["flyers", 4]]);
+eq("the same answer in any input order (no width or measuring order in it)", [...G.classNumbers([...week].reverse()).entries()], [...nums.entries()]);
+
+// ---------------------------------------------------------------- 3. the tightest step
+console.log("3. one glyph at the tightest step, most urgent first");
+eq("cancelled and the wrong length: cancelled", G.tightGlyph({ cancelled: true, wrongLength: true, hasStateIcon: true }), "cancelled");
+eq("the wrong length and the register: the length", G.tightGlyph({ cancelled: false, wrongLength: true, hasStateIcon: true }), "length");
+eq("the register alone: its icon", G.tightGlyph({ cancelled: false, wrongLength: false, hasStateIcon: true }), "state");
+eq("nothing to say: nothing", G.tightGlyph({ cancelled: false, wrongLength: false, hasStateIcon: false }), null);
+
+// ---------------------------------------------------------------- 4. the files that draw it
+console.log("4. the grid, the calendar and the filters");
+const grid = src("src/components/calendar/TimeGridView.tsx");
+ok("the grid opens with openingScrollTop (not 30 minutes above the lesson)", /el\.scrollTop = openingScrollTop\(/.test(grid) && !/first - 30 - startMin/.test(grid));
+ok("the numbers come from classNumbers over every lesson shown, not from which boxes are short", /classNumbers\(events\.map\(/.test(grid) && /markerOf\.get\(colorKeyFor\(p\.event\)\)/.test(grid));
+ok("at step 4 one glyph, and the marker packs a two-digit number", /tightGlyph\(\{ cancelled: statusKey === "canceled"/.test(grid) && /tight \? "px-0\.5 tracking-tighter" : "px-1"/.test(grid));
+ok("a box's content starts at its top (a column, from the start)", /"absolute flex flex-col items-stretch justify-start overflow-hidden/.test(grid));
+ok("the state floats in the box's corner and the name flows round it (no shared row)", /<span className="float-right ml-1 mt-px inline-flex items-center gap-0\.5">\{stateIcons\}<\/span>/.test(grid) && !/<div className="flex items-start gap-1">/.test(grid));
+ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));
+ok("the day count is two parts, each kept whole while it fits", /countParts\.lessons/.test(grid) && /<span className="inline-block">\{countParts\.off\}<\/span>/.test(grid));
+ok("'2 marked' never starts a line with its dot", !/`· \$\{event\.enrolled_count\} marked`/.test(grid.replace(/const metaText[^\n]*\n/, "")));
+ok("the box is never shorter than 240 px (the old 288 ran past a 768 px window)", /const MIN_BOX = 240;/.test(grid));
+ok("the key's arrival re-fits the box in the same commit", /useLayoutEffect\(\(\) => \{\s*fitRef\.current\(true\);\s*\}, \[keySig\]\);/.test(grid));
+const cal = src("src/components/calendar/PremiumCalendar.tsx");
+ok("the boxes say a wrong length only where the chip is offered (R7-TEACHER N6)", /showVariance=\{showVarianceChip\}/.test(cal) && /timeBeforeTeacher=\{singleClass\}/.test(cal));
+ok("below 1280 the view buttons are narrower and the dates a size smaller, so they share a row at 1024",
+  /"gap-1\.5 px-2 xl:gap-2 xl:px-3"/.test(cal) && /"text-hec-h3 xl:text-hec-h2"/.test(cal));
+ok("the drag hint joins the count line below 1280", /Drag a lesson to move it<span className="hidden xl:inline">; the move is checked before it is saved<\/span>/.test(cal));
+const filters = src("src/components/calendar/CalendarFilters.tsx");
+ok("below 1280 the states are one State list, the chips from 1280", /label="State"/.test(filters) && /part === "all" && "max-xl:hidden"/.test(filters) && /<div className="xl:hidden">/.test(filters));
+ok("'No register waiting' is said from 1280 only (a quiet disabled chip)", /part === "all" && actionableCount === 0 && !value\.actionableOnly && "max-xl:hidden"/.test(filters));
+const classCal = src("src/components/admin/class/ClassCalendarEnhanced.tsx");
+ok("the class page's view icons mean what the Schedule's do (List a list, Month a grid; S7)",
+  /<List className="h-4 w-4 sm:mr-1" aria-hidden \/>/.test(classCal) && /<Grid3X3 className="h-4 w-4 sm:mr-1" aria-hidden \/>/.test(classCal) && !/LayoutGrid/.test(classCal));
+
+// ---------------------------------------------------------------- 5. the register's refreshes
+console.log("5. what a register save refreshes");
+const block = src("src/components/teacher/ClassLessonsBlock.tsx");
+const drawer = src("src/components/admin/class/AttendanceDrawer.tsx");
+ok("Next lessons is read under DAY_LESSONS_KEY, which the save invalidates (N1)",
+  /queryKey: \[DAY_LESSONS_KEY, "class-next", classId, today\]/.test(block) && /onSuccess: \(kept\) => \{[\s\S]{0,900}invalidateQueries\(\{ queryKey: \[DAY_LESSONS_KEY\] \}\)/.test(drawer));
+ok("Next lessons opens the same register sheet in place, not the attendance page (N1)",
+  /<AttendanceDrawer session=\{sheetSession\} onClose=\{\(\) => setOpen\(null\)\} \/>/.test(block) && !/registerHref/.test(block) && /<TextLink onClick=\{\(\) => setOpen\(lesson\)\}/.test(block));
+ok("the open sheet follows the refreshed row, one object while it is the same",
+  /q\.data\?\.find\(\(lesson\) => lesson\.id === open\.id\) \?\? open/.test(block) && /useMemo\(\(\) => \(openRow \? forRegister\(openRow\) : null\), \[openRow\]\)/.test(block));
+ok("Next lessons stays read only", !/\.(insert|update|upsert|delete)\(/.test(block));
+ok("the save refreshes the admin home's Today (H6)", /onSuccess: \(kept\) => \{[\s\S]{0,1200}invalidateQueries\(\{ queryKey: \["today-agenda"\] \}\)/.test(drawer));
+ok("so do the teacher swap and a cancelled or moved lesson", (drawer.match(/invalidateQueries\(\{ queryKey: \["today-agenda"\] \}\)/g) || []).length >= 3);
+ok("the home's Today key is the one invalidated", /queryKey: \["today-agenda", today\]/.test(src("src/components/admin/TodayAgenda.tsx")));
+
+// ---------------------------------------------------------------- 6. the home and the profile
+console.log("6. the home's way down to Today; the profile's rate");
+const home = src("src/components/admin/tabs/OverviewTab.tsx");
+ok("the lesson count leads to Today below 1280 and focuses its heading (H5)",
+  /<Section id=\{TODAY_ID\} title="Today"/.test(home) && /heading\.focus\(\{ preventScroll: true \}\)/.test(home) && /xl:hidden/.test(home));
+const overview = src("src/components/student/StudentOverviewTab.tsx");
+ok("the session rate is the first fact of a class, in three columns from 1280 (P2, P4)",
+  /<FactList className="sm:grid-cols-2 xl:grid-cols-3">\s*\{\/\*[^]*?\*\/\}\s*\{rows\.map\(\(enrollment: any\) => \(\s*<Fact\s+key=\{`rate-/.test(overview));
+ok("an ended enrolment's fee is said to be today's (P3)", /ended \? "class fee now" : "class fee"/.test(overview) && (overview.match(/ended=\{hasEnded\(enrollment\)\}/g) || []).length === 2);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

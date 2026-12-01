@@ -207,8 +207,12 @@ export function EnrollmentRequestsManager() {
     );
   }
 
-  // C4 (R7-ADMIN Minor, carried): one filled button on the screen, the first row's "Approve and enrol" (the list is
-  // newest first, as read); every other row's is outline, so the page has one first step.
+  // C4 (R7-ADMIN Minor, carried): one filled button on the screen, the first row's "Approve and enrol"; every other
+  // row's is outline, so the page has one first step. C5 (R8-ADMIN Minor R2): the rows are shown longest-waiting first
+  // (the read is newest first), so that one step is the request that has waited longest, not the newest.
+  // A request with no date is listed last: it cannot be said to have waited longest.
+  const askedAt = (req: any): string => (req.created_at ? String(req.created_at) : "￿");
+  const waiting = [...requests].sort((a: any, b: any) => askedAt(a).localeCompare(askedAt(b)));
   const approveButton = (req: any, index: number) => (
     <Button
       size="sm"
@@ -240,7 +244,8 @@ export function EnrollmentRequestsManager() {
   return (
     <div className="space-y-4">
       <p className="text-hec-small text-hec-ink-soft" role="status">
-        <span className="tabular-nums font-medium text-hec-ink">{requests.length}</span> request{requests.length === 1 ? "" : "s"} waiting.
+        <span className="tabular-nums font-medium text-hec-ink">{requests.length}</span> request{requests.length === 1 ? "" : "s"} waiting
+        {requests.length > 1 ? ", the one waiting longest first." : "."}
       </p>
 
       <div className="hidden sm:block">
@@ -255,7 +260,7 @@ export function EnrollmentRequestsManager() {
             </tr>
           </Thead>
           <Tbody>
-            {requests.map((req: any, index: number) => (
+            {waiting.map((req: any, index: number) => (
               <Tr key={req.id}>
                 <Td className="font-medium text-hec-ink">{req.students?.full_name}</Td>
                 <Td>{req.classes?.name}</Td>
@@ -274,7 +279,7 @@ export function EnrollmentRequestsManager() {
       </div>
 
       <RowList className="sm:hidden">
-        {requests.map((req: any, index: number) => (
+        {waiting.map((req: any, index: number) => (
           <RowItem
             key={req.id}
             title={req.students?.full_name ?? "A child"}

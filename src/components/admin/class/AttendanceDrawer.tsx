@@ -352,10 +352,12 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       queryClient.invalidateQueries({ queryKey: ["attendance-proof", session?.id] });
       queryClient.invalidateQueries({ queryKey: ["session-students", session?.id] });
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
-      // The day's lists (teacher home, attendance page, classroom tools) follow the save:
-      // the lesson is no longer "Register not marked" there. Cache only, no write.
+      // The day's lists (teacher home, attendance page, classroom tools, a class page's Next lessons: C5 N1) follow the
+      // save: the lesson is no longer "Register not marked" there. Cache only, no write.
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
       queryClient.invalidateQueries({ queryKey: ["attendance-tool-counts"] });
+      // The admin home's Today (C5, R8-ADMIN Minor H6): its "Register not taken" was kept for two minutes after this save.
+      queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
       // When some children were kept it says what was saved and who was not changed. A save that took every mark
       // is confirmed only here, after the server answered: by the row's "Saved at" where the page has one
       // (confirm "row"), else by one quiet toast naming the lesson (C4 N3). A sheet closed while the save was on
@@ -403,8 +405,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       toast.success("Teacher swapped");
       queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
       queryClient.invalidateQueries({ queryKey: ["enhanced-class-sessions"] });
-      // Today's lists (the lesson may have left this teacher's day). Cache only.
+      // Today's lists (the lesson may have left this teacher's day), and the admin home's Today, which names the
+      // teacher (C5 H6). Cache only.
       queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
+      queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
       setSwappingTeacher(false);
     },
     onError: (err: any, newTeacherId: string) => {
@@ -1367,6 +1371,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
             queryClient.invalidateQueries({ queryKey: ["enhanced-class-sessions"] });
             queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
+            queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
           }}
         />
       )}
@@ -1378,8 +1383,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           onSuccess={() => {
             setShowActions(false);
             queryClient.invalidateQueries({ queryKey: ["calendar-events"] });
-            // A cancelled or moved lesson: today's lists follow (cache only).
+            // A cancelled or moved lesson: today's lists follow, the admin home's Today too (C5 H6; cache only).
             queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
+            queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
             onClose();
           }}
         />

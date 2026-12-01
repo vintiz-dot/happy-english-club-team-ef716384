@@ -35,29 +35,35 @@ function ownRateOf(enrollment: any): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/** "Session rate" when the enrolment has its own rate, "Session rate (class fee)" when the class fee applies. */
-function sessionRateLabel(enrollment: any): string {
-  return ownRateOf(enrollment) === null ? "Session rate (class fee)" : "Session rate";
-}
-
 /**
  * What one lesson costs this child in this class, as the enrolment and the class hold it (C4, R7-ADMIN Major P2).
  * The owner's rule (AGENTS.md, "Tuition pricing"): the enrolment's own rate IS the price, higher or lower than the
  * class fee, and 0 is a free place. So: the own rate, said to be this child's, with the class fee beside it; "Free
  * place" for 0; the class fee only when the enrolment has no rate of its own. Read only: nothing is priced here,
  * and no discount is applied (the discount is its own fact).
+ *
+ * C5 (R8-ADMIN Minor P4): the Fact's label is "Session rate" in every case and "class fee" sits in the value's quiet
+ * note, as the Ended table says it ("Session rate (class / fee)" broke in a narrow column).
+ * C5 (R8-ADMIN Minor P3): `classes.session_rate_vnd` is the class's fee NOW (supabase/functions/_lib/class-fee.ts),
+ * while a lesson is priced at the fee in force on its date. An enrolment that has ended says so ("class fee now"):
+ * the fee charged then may have been another. The profile holds no fee history to show instead; the class page's fee
+ * history (ClassFeeHistory) has it.
  */
 function SessionRate({
   enrollment,
   classFee,
   stacked = false,
+  ended = false,
 }: {
   enrollment: any;
   classFee: number | string | null | undefined;
   /** In a table cell or a phone row: the amount, then what it is on a quiet line under it. */
   stacked?: boolean;
+  /** The enrolment has ended: the class fee shown is today's, which the words say. */
+  ended?: boolean;
 }) {
   const own = ownRateOf(enrollment);
+  const feeWord = ended ? "class fee now" : "class fee";
   const note = (words: ReactNode) =>
     stacked ? (
       <span className="block text-hec-caption text-hec-ink-soft">{words}</span>
@@ -68,19 +74,16 @@ function SessionRate({
       </>
     );
   if (own === null) {
-    // The Fact's own label says "(class fee)"; a table cell or a phone row says it under the amount.
-    return stacked ? (
+    return (
       <>
         <Money amount={classFee} />
-        {note("class fee")}
+        {note(feeWord)}
       </>
-    ) : (
-      <Money amount={classFee} />
     );
   }
   const fee = (
     <span className="whitespace-nowrap">
-      class fee <Money amount={classFee} />
+      {feeWord} <Money amount={classFee} />
     </span>
   );
   const ownNote = note(<>this child's own rate; {fee}</>);
@@ -212,10 +215,12 @@ export function StudentOverviewTab({
   const otherEnrollments = enrollments.filter(
     (e: any) => !((isRunningNow(e) || isStartingLater(e)) && classOf(e)?.id),
   );
-  const allOthersEnded = otherEnrollments.every((e: any) => {
+  /** Ended before today: its class fee is shown as today's, and said to be (C5, R8-ADMIN Minor P3). */
+  const hasEnded = (e: any): boolean => {
     const end = dayOfRow(e.end_date);
     return end !== null && end < todayIso;
-  });
+  };
+  const allOthersEnded = otherEnrollments.every(hasEnded);
   const discountWords = (enrollment: any) =>
     enrollment.discount_type ? (
       <span className="tabular-nums">
@@ -262,13 +267,28 @@ export function StudentOverviewTab({
         {details?.showDescription && details.description ? (
           <p className="max-w-prose text-hec-small text-hec-ink-soft">{details.description}</p>
         ) : null}
-        <FactList className="sm:grid-cols-2 xl:grid-cols-4">
-          {teacherName ? <Fact label="Teacher">{teacherName}</Fact> : null}
-          {details?.showCurriculum && details.curriculum ? <Fact label="Curriculum">{details.curriculum}</Fact> : null}
-          {details?.showAgeRange && details.age_range ? <Fact label="Ages">{details.age_range}</Fact> : null}
-          {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
-              advertise a single wrong number: the pattern is shown whole. */}
-          {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
+        {/* C5 (R8-ADMIN P2, P4): this child's terms first (the rate, the discount, the dates), then the class's own
+            facts, so the session rate is on the profile's first screen; three columns from 1280 px, where four of
+            about 127 px broke a teacher's name and the rate's label. */}
+        <FactList className="sm:grid-cols-2 xl:grid-cols-3">
+          {/* One rate per enrolment: each enrolment may carry its own (C4, R7-ADMIN Major P2). */}
+          {rows.map((enrollment: any) => (
+            <Fact
+              key={`rate-${enrollment.id}`}
+              // Two enrolments in one class (a re-enrolment) each say which one they are.
+              label={`Session rate${rows.length > 1 ? `, from ${shortDate(enrollment.start_date)}` : ""}`}
+              numeric
+            >
+              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd ?? rowClass?.session_rate_vnd} />
+            </Fact>
+          ))}
+          {rows.map((enrollment: any) =>
+            discountWords(enrollment) ? (
+              <Fact key={`discount-${enrollment.id}`} label="Discount">
+                {discountWords(enrollment)}
+              </Fact>
+            ) : null,
+          )}
           {rows.map((enrollment: any) => (
             <Fact key={`start-${enrollment.id}`} label={when === "now" ? "Enrolled since" : "Starts on"} numeric>
               {shortDate(enrollment.start_date)}
@@ -283,24 +303,12 @@ export function StudentOverviewTab({
               </Fact>
             ) : null;
           })}
-          {/* One rate per enrolment: each enrolment may carry its own (C4, R7-ADMIN Major P2). */}
-          {rows.map((enrollment: any) => (
-            <Fact
-              key={`rate-${enrollment.id}`}
-              // Two enrolments in one class (a re-enrolment) each say which one they are.
-              label={`${sessionRateLabel(enrollment)}${rows.length > 1 ? `, from ${shortDate(enrollment.start_date)}` : ""}`}
-              numeric
-            >
-              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd ?? rowClass?.session_rate_vnd} />
-            </Fact>
-          ))}
-          {rows.map((enrollment: any) =>
-            discountWords(enrollment) ? (
-              <Fact key={`discount-${enrollment.id}`} label="Discount">
-                {discountWords(enrollment)}
-              </Fact>
-            ) : null,
-          )}
+          {teacherName ? <Fact label="Teacher">{teacherName}</Fact> : null}
+          {details?.showCurriculum && details.curriculum ? <Fact label="Curriculum">{details.curriculum}</Fact> : null}
+          {details?.showAgeRange && details.age_range ? <Fact label="Ages">{details.age_range}</Fact> : null}
+          {/* A class running 2h on Wednesday and 90m on Saturday would otherwise
+              advertise a single wrong number: the pattern is shown whole. */}
+          {pattern ? <Fact label="Pattern">{pattern}</Fact> : null}
         </FactList>
         {details?.teacherBio ? (
           <p className="max-w-prose border-l-2 border-hec-line pl-3 text-hec-small italic text-hec-ink-soft">
@@ -430,7 +438,7 @@ export function StudentOverviewTab({
                             </Td>
                             {/* Wraps between its parts: the amount, then whose rate it is (C4, R7-ADMIN P2). */}
                             <TdNum className="whitespace-normal">
-                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked />
+                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked ended={hasEnded(enrollment)} />
                             </TdNum>
                             <Td>
                               {enrollment.discount_type ? (
@@ -466,7 +474,7 @@ export function StudentOverviewTab({
                           {
                             label: "Session rate",
                             value: (
-                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked />
+                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked ended={hasEnded(enrollment)} />
                             ),
                             numeric: true,
                           },

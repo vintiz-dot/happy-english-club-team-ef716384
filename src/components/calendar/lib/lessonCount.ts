@@ -40,10 +40,19 @@ function offParts(c: LessonCount): string[] {
   return parts;
 }
 
+/**
+ * Under a day's date, in two parts (C5, R8-ADMIN Minor S6): the count and its bracket, so the day row can keep each
+ * part whole and break only between them ("2 lessons" / "(1 cancelled)", never "2 lessons (1" / "cancelled)").
+ */
+export function dayCountParts(c: LessonCount): { lessons: string; off: string | null } {
+  const off = offParts(c);
+  return { lessons: lessonsWord(c.all), off: off.length > 0 ? `(${off.join(", ")})` : null };
+}
+
 /** Under a day's date: "2 lessons (1 cancelled)". */
 export function dayCountWords(c: LessonCount): string {
-  const off = offParts(c);
-  return off.length > 0 ? `${lessonsWord(c.all)} (${off.join(", ")})` : lessonsWord(c.all);
+  const parts = dayCountParts(c);
+  return parts.off ? `${parts.lessons} ${parts.off}` : parts.lessons;
 }
 
 /** The calendar's count line: "9 lessons, 2 cancelled". */

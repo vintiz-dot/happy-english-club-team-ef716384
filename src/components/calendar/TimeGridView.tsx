@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ArrowUp, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,8 @@ import {
   toMinutes,
   type CalendarEvent,
 } from "./lib/calendarStatus";
-import { countLessons, dayCountWords } from "./lib/lessonCount";
+import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
+import { classNumbers, endsAbove, openingScrollTop, tightGlyph } from "./lib/gridLayout";
 
 /**
  * The week and day views, as an actual time axis.
@@ -37,8 +38,12 @@ const SLOT_MIN = 30;
 const SLOT_H = 32;
 const PX_PER_MIN = SLOT_H / SLOT_MIN;
 const GUTTER = "3.5rem";
-/** The grid box is never shorter than this (px): the day row and about six half-hours. */
-const MIN_BOX = 288;
+/**
+ * The grid box is never shorter than this (px): the day row and about five half-hours. C5 (R8-ADMIN Major S3): it was
+ * 288 with a day row 100 px tall; the day row is now one line for the date and one or two for the count (about 64 to
+ * 82 px), and at 1024 x 768 the old floor alone ran the box past the window's bottom edge.
+ */
+const MIN_BOX = 240;
 
 /** The `FOCUS` ring of docs/DESIGN_SYSTEM.md s.15. */
 const FOCUS =
@@ -50,15 +55,19 @@ type ColorFor = (key: string) => ClassColor;
 
 /**
  * The number a lesson box too small for its class's name shows instead (C4, R7-ADMIN Major S2). The same class
- * keeps the same number all week, and the key above the grid says each number's full name, so the name is still
- * readable on the grid itself, never cut and never only in a hover title. Decorative for a screen reader: the
- * box's accessible name says the class's full name.
+ * keeps the same number for the whole period at every width (C5, R8-ADMIN Minor S8), and the key above the grid says
+ * each number's full name, so the name is still readable on the grid itself, never cut and never only in a hover
+ * title. Decorative for a screen reader: the box's accessible name says the class's full name. At the tightest step
+ * (`tight`) it packs a two-digit number into the narrowest lane (C5, S5: "12" was clipped to "1").
  */
-function ClassMarker({ n }: { n: number | null }) {
+function ClassMarker({ n, tight = false }: { n: number | null; tight?: boolean }) {
   return (
     <span
       aria-hidden
-      className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-hec-ink px-1 text-[0.6875rem] font-semibold leading-none tabular-nums text-hec-paper"
+      className={cn(
+        "inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-hec-ink text-[0.6875rem] font-semibold leading-none tabular-nums text-hec-paper",
+        tight ? "px-0.5 tracking-tighter" : "px-1",
+      )}
     >
       {n ?? "·"}
     </span>
@@ -68,13 +77,17 @@ function ClassMarker({ n }: { n: number | null }) {
 /**
  * How much of its lesson a box shows, worked out before the first paint (C4, R7-ADMIN Major S2):
  *   0  the name, the times line and the teacher
- *   1  the name and the teacher (the box's place on the hour axis says the time)
+ *   1  the name and the teacher (the box's place on the hour axis says the time); on a class's own page, where the
+ *      class is known, the name and the times line instead (R7-TEACHER N6: the time is what a teacher came for)
  *   2  the name alone
  *   3  the key's marker and the start time: the name is in the key above the grid
  *   4  the marker alone, packed tight (the narrowest lane of a crowded day at 1024 px)
- * The state icons are shown at every step. A box is always exactly as tall as its lesson: it never grows past
- * the lesson's end (a 30-minute lesson was drawn as three and a half hours), and a name is never cut or broken
- * inside a word (no "Start…"): a name that does not fit whole goes to the key instead.
+ * The state is shown at every step: its icons in the box's top-right corner beside the name (C5, R8-ADMIN Major S3:
+ * the name gets the box's whole width under them), beside the marker at step 3, and at step 4 the one most urgent
+ * glyph (cancelled, then wrong length, then the state's own; R8-ADMIN Minor S5), the rest in the accessible name.
+ * A box is always exactly as tall as its lesson: it never grows past the lesson's end (a 30-minute lesson was drawn as
+ * three and a half hours), and a name is never cut or broken inside a word (no "Start…"): a name that does not fit
+ * whole goes to the key instead. Its content sits at the top of the box, where the lesson starts (R8-ADMIN Minor S4).
  */
 type Fit = 0 | 1 | 2 | 3 | 4;
 
@@ -85,22 +98,30 @@ function EventBlock({
   colorFor,
   marker,
   onShort,
+  showVariance,
+  timeBeforeTeacher,
 }: {
   positioned: ReturnType<typeof layoutDay>[number];
   onSelect?: (event: CalendarEvent) => void;
   draggable?: boolean;
   colorFor: ColorFor;
-  /** This lesson's class's number in the key above the grid (null until the key has numbered it). */
+  /** This lesson's class's number for the period (the key above the grid lists it while the box shows it). */
   marker: number | null;
   /** Tells the grid whether this box shows its marker instead of the name, so the key lists the class. */
   onShort: (eventId: string, short: boolean) => void;
+  /** Whether a wrong length is said on the box (false where the calendar offers no "wrong length" chip). */
+  showVariance: boolean;
+  /** A class's own page: the times line is kept before the teacher's name. */
+  timeBeforeTeacher: boolean;
 }) {
   const { event, top, height, leftPct, widthPct } = positioned;
   const statusKey = getStatusKey(event);
   const meta = STATUS_META[statusKey];
   const color = colorFor(colorKeyFor(event));
   const treatment = statusTreatment(statusKey);
-  const variance = eventVariance(event);
+  // R7-TEACHER N6: where the calendar hides the "wrong length" chip (a teacher on a class's page), the box does not
+  // say it either: no timer, no amber time, no "(+15 min)".
+  const variance = showVariance ? eventVariance(event) : null;
   // A lesson that is over keeps full-contrast text on a quiet sunken box (never faded), and its state's
   // icon sits beside the name with the Schedule key's own icon; the word is in the accessible name.
   const past = treatment.past;
@@ -131,15 +152,14 @@ function EventBlock({
     event.enrolled_count ?? 0,
     statusKey,
     variance ? variance.deltaMinutes : "",
+    timeBeforeTeacher ? "t" : "",
   ].join("|");
   const [fitState, setFitState] = useState<{ signature: string; fit: Fit }>({ signature, fit: 0 });
   const fit: Fit = fitState.signature === signature ? fitState.fit : 0;
 
   // Measured after render and before paint, one step at a time: the box's content against the box. A word of the
   // name wider than the box goes straight to the marker (it could only be shown cut or broken inside the word).
-  // It runs after every render, so a marker that the key renumbers wider ("12") is measured again and steps on to
-  // 4 if it no longer fits; the marker is left out of the signature on purpose, since restarting at step 0 would
-  // take the box out of the key and renumber it again.
+  // It runs after every render, so a marker measured wider than its lane is measured again and steps on to 4.
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el || fit === 4) return;
@@ -169,8 +189,8 @@ function EventBlock({
 
   const short = fit >= 3;
   const tight = fit === 4;
-  const showMeta = fit === 0;
-  const showTeacher = fit <= 1;
+  const showMeta = fit === 0 || (timeBeforeTeacher && fit === 1);
+  const showTeacher = fit === 0 || (!timeBeforeTeacher && fit === 1);
 
   // The key lists this lesson's class while its box shows the marker (and stops when the box is gone).
   useLayoutEffect(() => {
@@ -180,7 +200,7 @@ function EventBlock({
 
   // What the block shows, line by line; the name starts with exactly that,
   // then adds what does not fit (times, teacher), the status and any note.
-  // The Schedule fills enrolled_count with the lesson's attendance marks, so the number says so ("· 2 marked", as the
+  // The Schedule fills enrolled_count with the lesson's attendance marks, so the number says so ("2 marked", as the
   // list view writes it; C2 R5 Minor: "· 2" was an unlabelled number).
   const start = formatTime(event.start_time);
   const end = formatTime(event.end_time);
@@ -212,14 +232,21 @@ function EventBlock({
         ],
       );
 
-  const stateIcons = (
+  const iconSize = tight ? "h-3 w-3" : "h-3.5 w-3.5";
+  const stateIcon = StateIcon ? <StateIcon className={cn(iconSize, "shrink-0", stateIconTone)} aria-hidden /> : null;
+  // A wrong length is the Schedule's "wrong length" filter's own timer, not the warning triangle, which is the
+  // register's.
+  const lengthIcon = variance ? <Timer className={cn(iconSize, "shrink-0 text-hec-warn")} aria-hidden /> : null;
+  const glyph = tightGlyph({ cancelled: statusKey === "canceled", wrongLength: !!variance, hasStateIcon: !!StateIcon });
+  const stateIcons = tight ? (
+    glyph === "length" ? lengthIcon : glyph ? stateIcon : null
+  ) : (
     <>
-      {StateIcon ? <StateIcon className={cn(tight ? "h-3 w-3" : "h-3.5 w-3.5", "shrink-0", stateIconTone)} aria-hidden /> : null}
-      {/* A wrong length is the Schedule's "wrong length" filter's own timer, not the warning triangle,
-          which is the register's. */}
-      {variance && <Timer className={cn(tight ? "h-3 w-3" : "h-3.5 w-3.5", "shrink-0 text-hec-warn")} aria-hidden />}
+      {stateIcon}
+      {lengthIcon}
     </>
   );
+  const hasIcons = !!stateIcon || !!lengthIcon;
 
   return (
     <button
@@ -244,8 +271,9 @@ function EventBlock({
       }}
       className={cn(
         // The box never shows part of a name: what it shows has been measured to fit, so this only keeps the
-        // frame before that measure (never painted) inside the box.
-        "absolute overflow-hidden rounded-hec-sm border text-left",
+        // frame before that measure (never painted) inside the box. A column from the top (S4): a button centres
+        // its content, so a number in a tall box read as a later start.
+        "absolute flex flex-col items-stretch justify-start overflow-hidden rounded-hec-sm border text-left",
         short ? (tight ? "py-0 pl-1 pr-px" : "py-0.5 pl-1.5 pr-0.5") : "py-1 pl-2 pr-1",
         "transition-shadow duration-hec-hover ease-hec hover:shadow-hec-2",
         FOCUS,
@@ -264,7 +292,7 @@ function EventBlock({
         // The marker, the start time (struck through when cancelled, as the name would be) and the state icons;
         // they wrap under each other in a narrow lane.
         <div className={cn("flex flex-wrap items-center", tight ? "gap-px" : "gap-x-1 gap-y-0.5")}>
-          <ClassMarker n={marker} />
+          <ClassMarker n={marker} tight={tight} />
           {fit === 3 ? (
             <span
               className={cn(
@@ -280,20 +308,23 @@ function EventBlock({
         </div>
       ) : (
         <>
-          <div className="flex items-start gap-1">
-            <div
-              ref={nameRef}
-              className={cn(
-                // Wraps only between words (break-normal): a word wider than the box is measured above and sends
-                // the name to the key, never broken or cut.
-                "min-w-0 flex-1 whitespace-normal break-normal [hyphens:none] text-hec-caption font-semibold leading-tight",
-                past ? past.text : color.text,
-                treatment.label,
-              )}
-            >
-              {event.class_name}
-            </div>
-            {stateIcons}
+          <div
+            ref={nameRef}
+            className={cn(
+              // Wraps only between words (break-normal): a word wider than the box is measured above and sends
+              // the name to the key, never broken or cut.
+              "min-w-0 whitespace-normal break-normal [hyphens:none] text-hec-caption font-semibold leading-tight",
+              past ? past.text : color.text,
+              treatment.label,
+            )}
+          >
+            {hasIcons ? (
+              // C5 (R8-ADMIN Major S3): the state sits in the box's top-right corner and the name flows round it, so
+              // the name has the whole width on every line but the first (it shared a row with the icons, and a
+              // one-lane "Starters" at 1024 had 46 of its 52 px and went to a number).
+              <span className="float-right ml-1 mt-px inline-flex items-center gap-0.5">{stateIcons}</span>
+            ) : null}
+            {event.class_name}
           </div>
           {/* A space between the lines, so their text does not run together
               ("...Nguyên17:30") for WCAG 2.5.3. White space between blocks is not drawn. */}
@@ -303,29 +334,30 @@ function EventBlock({
               className={cn(
                 // C3 (R6 Minor): the line wraps between its parts instead of cutting "· 2 marked" to "· 2 …" in a
                 // narrow box; each part stays whole. If the wrapped line no longer fits the box, the fitting above
-                // drops it (it is still in the accessible name), as for any line.
+                // drops it (it is still in the accessible name), as for any line. C5 (R8-ADMIN Minor S6): the dot
+                // ends the part before "2 marked", so a wrapped line never starts with it.
                 "whitespace-normal text-hec-caption leading-tight tabular-nums",
                 variance
                   ? "font-medium text-hec-warn"
                   : "text-hec-ink-soft",
               )}
             >
-              {/* Rendered as before (one string here moved the dash by a sub-pixel); metaText is the same text. */}
               <span className="whitespace-nowrap">
                 {start}–{end}
+                {!variance && marked ? " ·" : ""}
               </span>
               {variance ? (
                 <>
                   {" "}
-                  <span className="whitespace-nowrap">{`(${formatSignedMinutes(variance.deltaMinutes)})`}</span>
+                  <span className="whitespace-nowrap">{`(${formatSignedMinutes(variance.deltaMinutes)})${marked ? " ·" : ""}`}</span>
                 </>
               ) : (
                 ""
               )}
-              {event.enrolled_count ? (
+              {marked ? (
                 <>
                   {" "}
-                  <span className="whitespace-nowrap">{`· ${event.enrolled_count} marked`}</span>
+                  <span className="whitespace-nowrap">{marked}</span>
                 </>
               ) : (
                 ""
@@ -374,6 +406,13 @@ interface TimeGridViewProps {
   isAdmin?: boolean;
   isMobile?: boolean;
   colorFor: ColorFor;
+  /**
+   * Whether a box says a wrong length (its timer, amber time and "+15 min"). Default true. The calendar passes false
+   * where it offers no "wrong length" chip (a teacher on a class's page; R7-TEACHER N6).
+   */
+  showVariance?: boolean;
+  /** A class's own page: a box short of room keeps its times line before the teacher's name (R7-TEACHER N6). */
+  timeBeforeTeacher?: boolean;
 }
 
 export default function TimeGridView({
@@ -384,6 +423,8 @@ export default function TimeGridView({
   isAdmin,
   isMobile,
   colorFor,
+  showVariance = true,
+  timeBeforeTeacher = false,
 }: TimeGridViewProps) {
   const { startMin, endMin } = useMemo(() => deriveTimeWindow(events), [events]);
   const bodyHeight = (endMin - startMin) * PX_PER_MIN;
@@ -403,8 +444,13 @@ export default function TimeGridView({
   }, [events]);
 
   // The key of the numbered boxes (C4, R7-ADMIN Major S2). A box too small for its class's whole name shows a number
-  // instead; the key above the grid gives each number its class's full name, numbered in the order the period first
-  // shows a numbered box, so a class keeps its number all week. Each box says when it shows its number.
+  // instead; the key above the grid gives each number its class's full name. C5 (R8-ADMIN Minor S8): every class of
+  // the period has its number, in the order of its first lesson, whether or not its box is short at this width, so a
+  // class's number no longer changes with the window; the key lists only the classes whose boxes show their number.
+  const markerOf = useMemo(
+    () => classNumbers(events.map((e) => ({ key: colorKeyFor(e), date: e.date, start: toMinutes(e.start_time) }))),
+    [events],
+  );
   const [shortIds, setShortIds] = useState<Record<string, true>>({});
   const onShort = useCallback((eventId: string, short: boolean) => {
     setShortIds((prev) => {
@@ -415,23 +461,16 @@ export default function TimeGridView({
       return next;
     });
   }, []);
-  const nameKey = useMemo(() => {
-    const entries: Array<{ key: string; n: number; name: string; rail: string }> = [];
-    const markerOf = new Map<string, number>();
-    const inOrder = [...events].sort(
-      (a, b) => a.date.localeCompare(b.date) || toMinutes(a.start_time) - toMinutes(b.start_time),
-    );
-    for (const event of inOrder) {
-      if (!shortIds[event.id]) continue;
+  const keyEntries = useMemo(() => {
+    const listed = new Map<string, string>();
+    for (const event of events) {
       const key = colorKeyFor(event);
-      if (markerOf.has(key)) continue;
-      const n = entries.length + 1;
-      markerOf.set(key, n);
-      entries.push({ key, n, name: event.class_name, rail: colorFor(key).rail });
+      if (shortIds[event.id] && !listed.has(key)) listed.set(key, event.class_name);
     }
-    return { entries, markerOf };
-  }, [events, shortIds, colorFor]);
-  const keyLabelId = useId();
+    return [...listed.entries()]
+      .map(([key, name]) => ({ key, name, n: markerOf.get(key) ?? 0, rail: colorFor(key).rail }))
+      .sort((a, b) => a.n - b.n);
+  }, [events, shortIds, markerOf, colorFor]);
 
   const slotStarts = useMemo(() => {
     const out: number[] = [];
@@ -453,11 +492,11 @@ export default function TimeGridView({
   // Where the grid opens (Aurelia C1, R1 teacher m6, R2 schedule): the time axis runs from the earliest
   // lesson of the whole week, so a Saturday-morning class put the grid's top hours before the evening
   // lessons people come for, below the fold. The grid is its own scroll box (the day row stays on top,
-  // the hours on the left) and opens 30 minutes above today's first lesson when today is shown and has
-  // one, else the next day's that has one (C3), else above the first lesson shown; a phone also opens at
-  // that day's column. Once per period shown
-  // (week or day) and size: a refetch, a filter or the minute tick never moves it, and the person's own
-  // scrolling is never fought. An instant jump, not an animation.
+  // the hours on the left) and opens at today's first lesson when today is shown and has one, else the
+  // next day's that has one (C3), else at the first lesson shown; a phone also opens at that day's column.
+  // C5 (R8-ADMIN Major S3): AT that lesson, with a small gap (gridLayout.openingScrollTop), not half an hour
+  // above it. Once per period shown (week or day) and size: a refetch, a filter or the minute tick never
+  // moves it, and the person's own scrolling is never fought. An instant jump, not an animation.
   const firstDayKey = days[0]?.format("YYYY-MM-DD");
   const todayIndex = days.findIndex((day) => day.isSame(now, "day"));
   const todayKey = todayIndex >= 0 ? days[todayIndex].format("YYYY-MM-DD") : undefined;
@@ -468,14 +507,16 @@ export default function TimeGridView({
   // `max(26rem, 70vh)`: when the whole time window fitted that box, nothing scrolled, the opening above had
   // nothing to move, and today's 17:30 lessons sat at y 882 of a 900 px screen under the empty 13:00 rows.
   // Sized to the room left, the box scrolls inside itself and the opening puts today's first lesson right
-  // under the day row, on the first screen. Never below MIN_BOX (a day row and about six half-hours) nor above
+  // under the day row, on the first screen. Never below MIN_BOX (a day row and about five half-hours) nor above
   // the old cap; measured from the document's top, so a scrolled page measures the same. A grid whose day row
   // is not on the first screen at all keeps the old box (there is no first screen to fit, and a short box only
   // costs the person who scrolls to it). Set before the opening below runs (same commit, declared first);
-  // again when what sits above it changes height (the calendar's Filters, its key, a chip that appears: a
-  // ResizeObserver on the calendar, `data-calendar-root`), and when the window's width, or its height by more
-  // than a phone's address bar, changes. A style on the element: no re-render, and nothing animates.
+  // again when what sits above it changes height (the calendar's Filters, a chip that appears: a
+  // ResizeObserver on the calendar, `data-calendar-root`; the key of numbered boxes, in the same commit, below),
+  // and when the window's width, or its height by more than a phone's address bar, changes. A style on the
+  // element: no re-render, and nothing animates.
   const lastFit = useRef<{ w: number; h: number } | null>(null);
+  const fitRef = useRef<(force: boolean) => void>(() => {});
   useLayoutEffect(() => {
     const fit = (force: boolean) => {
       const el = scrollRef.current;
@@ -492,10 +533,11 @@ export default function TimeGridView({
       const next = `${onFirstScreen ? Math.max(MIN_BOX, Math.min(room, cap)) : cap}px`;
       if (el.style.maxHeight !== next) el.style.maxHeight = next;
     };
+    fitRef.current = fit;
     fit(true);
     const onResize = () => fit(false);
     window.addEventListener("resize", onResize);
-    // What sits above the grid inside the calendar (Filters, the key, the alert chips) moves it down or up. The
+    // What sits above the grid inside the calendar (Filters, the alert chips) moves it down or up. The
     // fit reads only the grid's top, which its own height does not change, so this settles at once.
     // Fitted in the next frame, outside the observer's callback, so a change of the grid's own height never makes
     // the observer report a loop.
@@ -516,6 +558,14 @@ export default function TimeGridView({
     };
   }, []);
 
+  // The key of numbered boxes appears (or grows, or goes) in the commit after the boxes are measured, before the
+  // paint: the grid's top moves with it, so the box is fitted again in that same commit (R8-ADMIN: it was fitted a
+  // frame later, a one-frame jump of the grid's height when the key appeared).
+  const keySig = keyEntries.map((entry) => entry.key).join(",");
+  useLayoutEffect(() => {
+    fitRef.current(true);
+  }, [keySig]);
+
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || anchoredFor.current === anchorKey) return;
@@ -523,7 +573,12 @@ export default function TimeGridView({
     // Nothing on screen yet: wait for the lessons rather than settle on the empty top.
     if (first === null) return;
     anchoredFor.current = anchorKey;
-    el.scrollTop = Math.max(0, (first - 30 - startMin) * PX_PER_MIN);
+    el.scrollTop = openingScrollTop(
+      events.map((e) => ({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) })),
+      first,
+      startMin,
+      PX_PER_MIN,
+    );
     // A phone opens at today's column, or at the next day with a lesson when today has none (the same day
     // `openingMinutes` took its time from).
     let openIndex = todayIndex;
@@ -555,11 +610,14 @@ export default function TimeGridView({
       const sig = keys
         .map((key) =>
           (byDate[key] || [])
-            .filter((e) => {
-              const start = toMinutes(e.start_time);
-              const end = Math.max(toMinutes(e.end_time || e.start_time), start + 30);
-              return (end - startMin) * PX_PER_MIN <= top + 1;
-            })
+            .filter((e) =>
+              endsAbove(
+                { start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) },
+                top,
+                startMin,
+                PX_PER_MIN,
+              ),
+            )
             .map((e) => e.id)
             .join(";"),
         )
@@ -595,20 +653,22 @@ export default function TimeGridView({
     <div className="min-w-0">
       {/* The key of the numbered boxes: each number and its class's full name, wrapping between words, never cut.
           Above the grid's own scroll box, so it stays in view while the hours scroll; the grid box is sized to the
-          room left under it (the fit above re-measures when it appears). */}
-      {nameKey.entries.length > 0 ? (
-        <div className="mb-2 border-b border-hec-line px-1 pb-2">
-          <p id={keyLabelId} className="text-hec-caption text-hec-ink-soft">
-            Class names for the numbered boxes
+          room left under it (the fit above re-measures when it appears). C5 (R8-ADMIN Major S3): one line where it
+          fits, its title beside the names (it took a line of its own, and the names a second and a third at 1024). */}
+      {keyEntries.length > 0 ? (
+        <div className="mb-2 flex items-start gap-x-3 border-b border-hec-line px-1 pb-2">
+          <p aria-hidden className="shrink-0 text-hec-caption text-hec-ink-soft">
+            Numbered boxes:
           </p>
-          <ul aria-labelledby={keyLabelId} className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
-            {nameKey.entries.map((entry) => (
+          <ul aria-label="Class names for the numbered boxes" className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+            {keyEntries.map((entry) => (
               <li key={entry.key} className="flex min-w-0 max-w-full items-start gap-1.5">
                 <span className="mt-0.5 flex shrink-0 items-center gap-1">
                   <ClassMarker n={entry.n} />
                   <span aria-hidden className={cn("h-3.5 w-[3px] rounded-full", entry.rail)} />
                 </span>
                 <span className="min-w-0 whitespace-normal break-words [hyphens:none] text-hec-caption font-medium text-hec-ink">
+                  <span className="sr-only">{entry.n}: </span>
                   {entry.name}
                 </span>
               </li>
@@ -637,7 +697,9 @@ export default function TimeGridView({
             const dayEvents = byDate[dayKey] || [];
             // C3 (R6 Minor): the count is worded, on screen and in the button's name ("Mon 30 2" before). C4 (R7
             // Minor): a cancelled lesson or a holiday is named as such ("2 lessons (1 cancelled)").
-            const countWords = dayCountWords(countLessons(dayEvents));
+            const counted = countLessons(dayEvents);
+            const countWords = dayCountWords(counted);
+            const countParts = dayCountParts(counted);
             const aboveIds = aboveByDay[dayIndex];
             const above =
               aboveIds && aboveIds.size > 0
@@ -654,25 +716,38 @@ export default function TimeGridView({
                   onClick={() => onOpenDay?.(dayKey)}
                   aria-label={`${day.format("dddd D MMMM")}${isToday ? ", today" : ""}: ${countWords.toLowerCase()}. Open the day`}
                   className={cn(
-                    "flex h-full min-h-hec-target w-full min-w-0 flex-col items-center gap-1 rounded-hec-sm py-2 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60",
+                    // C5 (R8-ADMIN Major S3): the day and its date share one line (they were two, about 36 px of the
+                    // first screen at every width), wrapping under each other only in a column too narrow for both.
+                    "flex h-full min-h-hec-target w-full min-w-0 flex-col items-center justify-start gap-0.5 rounded-hec-sm px-0.5 py-1.5 transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken/60",
                     "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
                   )}
                 >
-                  <span className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-                    {day.format("ddd")}
+                  <span className="flex flex-wrap items-center justify-center gap-x-1.5">
+                    <span className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
+                      {day.format("ddd")}
+                    </span>
+                    <span
+                      className={cn(
+                        "flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-hec-small font-semibold tabular-nums",
+                        isToday
+                          ? "bg-hec-action text-hec-on-action"
+                          : "text-hec-ink",
+                      )}
+                    >
+                      {day.format("D")}
+                    </span>
                   </span>
-                  <span
-                    className={cn(
-                      "flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-hec-small font-semibold tabular-nums",
-                      isToday
-                        ? "bg-hec-action text-hec-on-action"
-                        : "text-hec-ink",
-                    )}
-                  >
-                    {day.format("D")}
+                  {/* Wraps under the date in a narrow column (a week at 1024 or 768 px), never cut, and only between
+                      its two parts (C5, R8-ADMIN Minor S6): each is an inline block, kept whole while it fits. */}
+                  <span className="px-0.5 text-center text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
+                    <span className="inline-block">{countParts.lessons}</span>
+                    {countParts.off ? (
+                      <>
+                        {" "}
+                        <span className="inline-block">{countParts.off}</span>
+                      </>
+                    ) : null}
                   </span>
-                  {/* Wraps under the number in a narrow column (a week at 768 px), never cut. */}
-                  <span className="px-1 text-center text-hec-caption leading-tight tabular-nums text-hec-ink-faint">{countWords}</span>
                 </button>
                 {/* The cue for lessons above the view: a small pill just under the day row (the row keeps its height),
                     its 44 px target reaching down over the top of the column. */}
@@ -766,8 +841,10 @@ export default function TimeGridView({
                     onSelect={onSelectEvent}
                     draggable={isAdmin}
                     colorFor={colorFor}
-                    marker={nameKey.markerOf.get(colorKeyFor(p.event)) ?? null}
+                    marker={markerOf.get(colorKeyFor(p.event)) ?? null}
                     onShort={onShort}
+                    showVariance={showVariance}
+                    timeBeforeTeacher={timeBeforeTeacher}
                   />
                 ))}
 

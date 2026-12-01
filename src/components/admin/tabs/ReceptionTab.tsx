@@ -253,7 +253,8 @@ export default function ReceptionTab() {
         ref={tabsRef}
         // Room above the strip for the shell's top bar when it is brought into view.
         className="scroll-mt-20"
-        label="Reception display"
+        // C5 (R8-ADMIN Minor R3): the page's own name, "Reception TV", as its title, the menu and the crumb say it.
+        label="Reception TV"
         value={view}
         onValueChange={setView}
         listClassName="max-sm:flex-wrap max-sm:gap-x-4"
