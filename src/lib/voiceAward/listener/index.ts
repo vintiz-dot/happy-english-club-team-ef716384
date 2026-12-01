@@ -96,35 +96,58 @@ async function startListener(
   const eng = engine;
   if (mic) wire(mic);
   const ctx = opts.ctx ?? null;
-  events.onState("listening");
+  // restartMic runs one at a time (review 1 Dec 2026: two at once opened two microphones, both fed
+  // the engine and the first was never closed, so the browser's microphone light stayed on after Off).
+  let restarting: Promise<void> | null = null;
+  // Goes up when the microphone is let go (releaseMic, stop): a microphone still being opened is then closed.
+  let releases = 0;
+  const openAgain = async (deviceId: string | undefined, rel: number) => {
+    if (stopped || rel !== releases) throw abortError();
+    const old = mic;
+    mic = null;
+    old?.close(); // an iPhone opens one capture at a time: the old one goes first
+    const m = await openMic({ ctx: opts.ctx, deviceId: deviceId ?? opts.deviceId, timeoutMs: opts.timeoutMs, onWaitingFocus: opts.onWaitingFocus });
+    if (stopped || rel !== releases) {
+      m.close();
+      throw abortError();
+    }
+    mic = m;
+    wire(m);
+    // A new microphone is listened to: forget a half-heard command, and end a pause it was in.
+    eng.resync();
+    eng.resume();
+  };
   return {
-    stop() { teardown(); },
+    stop() {
+      releases++;
+      teardown();
+    },
     pause() { eng.pause(); },
     resume() { eng.resume(); },
     releaseMic() {
+      releases++;
       const m = mic;
       mic = null;
       m?.close();
     },
-    async restartMic(o?: { deviceId?: string }) {
-      if (stopped) throw abortError();
-      const old = mic;
-      mic = null;
-      old?.close();
-      const m = await openMic({ ctx: opts.ctx, deviceId: o?.deviceId ?? opts.deviceId, timeoutMs: opts.timeoutMs, onWaitingFocus: opts.onWaitingFocus });
-      if (stopped) {
-        m.close();
-        throw abortError();
-      }
-      mic = m;
-      wire(m);
-      // A new microphone is listened to: forget a half-heard command, and end a pause it was in.
-      eng.resync();
-      eng.resume();
+    restartMic(o?: { deviceId?: string }) {
+      const before = restarting;
+      const rel = releases;
+      const p: Promise<void> = (async () => {
+        if (before) await before.catch(() => undefined);
+        await openAgain(o?.deviceId, rel);
+      })();
+      restarting = p;
+      const clear = () => {
+        if (restarting === p) restarting = null;
+      };
+      p.then(clear, clear);
+      return p;
     },
     stats(): CaptureStats {
-      if (mic) return mic.stats();
-      return { trackState: null, trackMuted: false, contextState: ctx ? ctx.state : null, sinceAudioMs: Number.POSITIVE_INFINITY, label: null };
+      const busy = !!restarting;
+      if (mic) return { ...mic.stats(), restarting: busy };
+      return { trackState: null, trackMuted: false, contextState: ctx ? ctx.state : null, sinceAudioMs: Number.POSITIVE_INFINITY, label: null, restarting: busy };
     },
   };
 }

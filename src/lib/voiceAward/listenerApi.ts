@@ -99,6 +99,11 @@ export interface CaptureStats {
   sinceAudioMs: number;
   /** The microphone in use (MediaStreamTrack.label). */
   label: string | null;
+  /**
+   * A microphone is being opened again (restartMic): no sound is expected until it is,
+   * so the watchdog must not count the silence as the phone taking it away.
+   */
+  restarting?: boolean;
 }
 
 export interface ListenerHandle {
@@ -108,7 +113,12 @@ export interface ListenerHandle {
   resume(): void;
   /** iPhone: let the microphone go (the track is stopped), keeping the engine and the model. */
   releaseMic(): void;
-  /** Open the microphone again (after releaseMic, a call, a locked screen). Rejects like startListener. */
+  /**
+   * Open the microphone again (after releaseMic, a call, a locked screen, another microphone).
+   * Rejects like startListener. One at a time: a second call waits for the first and then
+   * replaces its microphone, so two microphones never feed the engine; a releaseMic or stop
+   * meanwhile closes the one being opened (the call rejects as aborted).
+   */
   restartMic(opts?: { deviceId?: string }): Promise<void>;
   stats(): CaptureStats;
 }

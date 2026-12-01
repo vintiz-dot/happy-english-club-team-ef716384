@@ -389,6 +389,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const lessonsRef = useRef<{ rows: LessonRow[] | null; failed: boolean }>({ rows: null, failed: false });
   const refetchLessons = useRef<() => Promise<LessonRow[] | null>>(async () => null);
   const enrolRelease = useRef<(() => void) | null>(null);
+  /** Back to the voiceprint's microphone when it is plugged in again (set below). */
+  const takeBackRef = useRef<() => Promise<void>>(async () => {});
+  /** Takes the one-listener lock from another window of this person (set by the lock effect). */
+  const stealRef = useRef<(() => void) | null>(null);
   cardRef.current = card;
   profileRef.current = profile;
   chosenRef.current = chosenSession;
@@ -518,7 +522,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const vis = () => dispatch({ type: document.visibilityState === "visible" ? "VISIBLE" : "HIDDEN" });
     const shown = () => dispatch({ type: "VISIBLE" });
     const focus = () => dispatch({ type: "FOCUS" });
-    const devices = () => dispatch({ type: "DEVICE_CHANGE" });
+    const devices = () => {
+      dispatch({ type: "DEVICE_CHANGE" });
+      // The voiceprint's microphone may be back: listen with it again (see takeBackMic).
+      void takeBackRef.current();
+    };
     vis();
     document.addEventListener("visibilitychange", vis);
     window.addEventListener("pageshow", shown);
@@ -1182,10 +1190,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (p.micLabel && used && used !== p.micLabel) {
         const id = await deviceIdForLabel(p.micLabel);
         if (id && token === startToken.current) {
+          // A recovery of its own: the watchdog and recoverCapture keep away while it opens.
+          recovering.current = true;
           try {
             await h.restartMic({ deviceId: id });
-          } catch {
-            /* keep the one that works */
+          } catch (e) {
+            // The old microphone was let go first: get the sound back as after an interruption.
+            if (token === startToken.current && failWhy(e) !== "aborted") dispatch({ type: "TRACK", state: "ended" });
+          } finally {
+            if (token === startToken.current) recovering.current = false;
           }
         } else if (token === startToken.current) {
           say(`The microphone you set up with is not plugged in, so I am listening with "${used}". I may miss your commands.`);
@@ -1241,6 +1254,32 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (token === startToken.current) recovering.current = false;
     }
   }, [dispatch, unlockAudio, say]);
+
+  /**
+   * A microphone was plugged in while listening with another one (the lapel dropped for a moment and
+   * recovery fell back to the laptop's): go back to the microphone the voiceprint was made with.
+   */
+  const takeBackMic = useCallback(async () => {
+    const h = handleRef.current;
+    const label = profileRef.current.profile?.micLabel ?? null;
+    if (!h || !label || recovering.current || aoRef.current.claim || aoRef.current.run.kind !== "running") return;
+    const before = h.stats();
+    if (before.restarting || !before.label || before.label === label) return;
+    const id = await deviceIdForLabel(label);
+    if (!id || handleRef.current !== h || recovering.current || aoRef.current.run.kind !== "running") return;
+    recovering.current = true;
+    const token = startToken.current;
+    try {
+      await h.restartMic({ deviceId: id });
+      if (token === startToken.current) say(`Listening with "${label}" again.`);
+    } catch (e) {
+      // The other microphone was let go first: get the sound back as after an interruption.
+      if (token === startToken.current && failWhy(e) !== "aborted") dispatch({ type: "TRACK", state: "ended" });
+    } finally {
+      if (token === startToken.current) recovering.current = false;
+    }
+  }, [dispatch, say]);
+  takeBackRef.current = takeBackMic;
 
   // The voiceprint was made again (or replaced): open the listener again with the new one.
   const profileStamp = profile.profile ? `${profile.profile.userId}:${profile.profile.createdAt}` : null;
@@ -1307,6 +1346,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const h = handleRef.current;
       if (!h || recovering.current) return;
       const st = h.stats();
+      // A microphone being opened again is silent by design: not the phone taking it away.
+      if (st.restarting) return;
       if (st.trackState === "ended") dispatch({ type: "TRACK", state: "ended" });
       else if (st.contextState && st.contextState !== "running") dispatch({ type: "CTX", state: st.contextState });
       else if (st.trackMuted) dispatch({ type: "TRACK", state: "muted" });
