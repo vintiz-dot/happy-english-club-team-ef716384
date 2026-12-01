@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, Play, ShieldCheck, Trash2, Unlink } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import {
@@ -150,11 +150,12 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
         const cls = classNames.get(r.class_id) ?? null;
         const day = lessonDay(r.session_date);
         return (
-          <li key={r.id} className="flex flex-wrap items-center gap-x-4 border-b border-hec-line py-2">
+          <li key={r.id} className="border-b border-hec-line py-2">
             {/* The row's own action says what it does, with a chevron (C6, R9 Minor 9): it was plain text beside a second
-                action that looked pressable. */}
+                action that looked pressable. It takes the whole row, so "Read it here" sits at the same right edge on every
+                row (C8, R11 Minor 5: a linked row's sat 150 px further left than an unlinked one's). */}
             <button type="button" onClick={() => onOpen(r.id)}
-              className={cn("flex min-w-0 flex-1 basis-56 min-h-hec-target items-center gap-3 rounded-hec-md px-2 py-1 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+              className={cn("flex w-full min-w-0 min-h-hec-target items-center gap-3 rounded-hec-md px-2 py-1 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut. */}
@@ -178,10 +179,12 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
               </span>
             </button>
             {r.session_id ? (
-              // The lesson's workspace, carrying this list so its Back returns here.
-              <Link to={`/teacher/lesson-report/${r.session_id}?view=recording`} state={{ from: LIST }} className={LINK}>
+              // The lesson's workspace, carrying this list so its Back returns here. A second destination, on its own line
+              // under the row's words (lined up with them), not a second column (C8, R11 Minor 5); its arrow is an icon,
+              // like the row's chevron, never a text glyph.
+              <Link to={`/teacher/lesson-report/${r.session_id}?view=recording`} state={{ from: LIST }} className={cn(LINK, "ml-2")}>
                 <span className="min-w-0 whitespace-normal break-words">Open lesson report<span className="sr-only"> for {cls ? `${cls}, ` : ""}{day}</span></span>
-                <span aria-hidden="true" className="shrink-0">→</span>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </Link>
             ) : null}
           </li>
