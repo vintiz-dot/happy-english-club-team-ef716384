@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { MONITOR_PRIVACY } from "@/lib/lessonMonitor";
-import type { Lifecycle, StepState } from "@/lib/lessonWorkspace";
+import { audioPrivacyOf, type Lifecycle, type StepState, type Tri } from "@/lib/lessonWorkspace";
 
 /**
  * Where the lesson stands: recorded, uploaded, (Lark mics), transcribed, draft, approved. The steps and
@@ -18,6 +18,11 @@ export interface ProcessingLifecycleProps {
    * null / omitted: no audio line ("deleted" says the transcript remains, so it is passed only with it in hand).
    */
   audio?: "present" | "deleted" | "none" | null;
+  /**
+   * Is the class switched on for the lesson monitor on the lesson's day, as read (monitorOnFor)? "no" says the lesson's
+   * audio stays (no report comes); "unknown" (default) says both cases with their conditions (Aurelia C5, R8 Minor 1).
+   */
+  monitorOn?: Tri;
   /** Shown as "Paste a transcript" when the lifecycle allows it. Omit to hide the button. */
   onPaste?: () => void;
   /** Retry for a step whose read failed ("Could not be loaded"). Omit to hide the button. */
@@ -49,9 +54,16 @@ const AUDIO_WORD = {
   none: "Audio: no recording for this lesson.",
 } as const;
 
-export function ProcessingLifecycle({ lifecycle, audio, onPaste, onRetry, retrying = false, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
+export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", onPaste, onRetry, retrying = false, title = "Processing", headingAs = "h3", divided = true, className, showChip = true }: ProcessingLifecycleProps) {
   const cur = lifecycle.current;
   const unread = lifecycle.steps.some((s) => s.state === "unread");
+  const privacy = audioPrivacyOf(audio ?? null, lifecycle, monitorOn);
+  const said = [
+    privacy.where ? MONITOR_PRIVACY.where : null,
+    privacy.afterReport ? MONITOR_PRIVACY.audio : null,
+    privacy.noReport ? MONITOR_PRIVACY.noReport : null,
+    privacy.noReportHere ? MONITOR_PRIVACY.noReportHere : null,
+  ].filter((s): s is string => !!s);
   return (
     <Section
       title={title}
@@ -101,12 +113,14 @@ export function ProcessingLifecycle({ lifecycle, audio, onPaste, onRetry, retryi
         })}
       </ol>
       {audio ? <p className="mt-4 text-hec-small text-hec-ink-soft">{AUDIO_WORD[audio]}</p> : null}
-      {audio === "present" || audio === "deleted" ? (
+      {said.length > 0 ? (
         // Where a recording's audio goes and how long it is kept: the owner's facts, in the same words as the lesson
-        // monitor's own page (MONITOR_PRIVACY, src/lib/lessonMonitor.ts; Aurelia C4, R7 Major 1). Only with a recording.
+        // monitor's own page (MONITOR_PRIVACY, src/lib/lessonMonitor.ts; Aurelia C4, R7 Major 1), and only the sentences
+        // that can apply to this lesson (audioPrivacyOf; C5, R8 Minor 1): deleted audio says where it went; a lesson that
+        // gets no report says its audio stays; one still waiting says both cases.
         <div className="mt-3 flex items-start gap-2 text-hec-caption text-hec-ink-soft">
           <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <p className="min-w-0"><span className="font-medium text-hec-ink">Where the audio goes.</span> {MONITOR_PRIVACY.where} {MONITOR_PRIVACY.audio}</p>
+          <p className="min-w-0"><span className="font-medium text-hec-ink">Where the audio goes.</span> {said.join(" ")}</p>
         </div>
       ) : null}
       {lifecycle.caveat ? <p className="mt-2 text-hec-caption text-hec-ink-soft">{lifecycle.caveat}</p> : null}
