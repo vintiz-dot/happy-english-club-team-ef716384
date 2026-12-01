@@ -20,7 +20,7 @@ import {
   type CalendarEvent,
 } from "./lib/calendarStatus";
 import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
-import { classNumbers, endsAbove, openingScrollTop, tightGlyph } from "./lib/gridLayout";
+import { OPEN_GAP, OPEN_GAP_CUE, boxUnderCue, classNumbers, endsAbove, openingPlan, tightGlyph } from "./lib/gridLayout";
 
 /**
  * The week and day views, as an actual time axis.
@@ -52,6 +52,30 @@ const FOCUS =
 /* ------------------------------------------------------------------ block */
 
 type ColorFor = (key: string) => ClassColor;
+
+/**
+ * True when any line of an element's text runs past its right edge (C6, R9-ADMIN Minor S3b). Measured on the text
+ * itself (a Range's rectangles, to the fraction of a pixel), not with `scrollWidth`, which rounds and was given a pixel
+ * of tolerance: a name 2 px too wide and one that fits were told apart only by luck. Where a Range cannot be made, the
+ * old test.
+ */
+function textOverflows(el: HTMLElement): boolean {
+  if (typeof document === "undefined" || typeof document.createRange !== "function") {
+    return el.scrollWidth > el.clientWidth + 1;
+  }
+  const right = el.getBoundingClientRect().right;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const rects = range.getClientRects();
+  for (let i = 0; i < rects.length; i++) if (rects[i].right > right + 0.5) return true;
+  return false;
+}
+
+/** The right edge of an element's content box (its border box less its right border and padding), in px. */
+function contentRight(el: HTMLElement): number {
+  const style = window.getComputedStyle(el);
+  return el.getBoundingClientRect().right - (parseFloat(style.borderRightWidth) || 0) - (parseFloat(style.paddingRight) || 0);
+}
 
 /**
  * The number a lesson box too small for its class's name shows instead (C4, R7-ADMIN Major S2). The same class
@@ -88,6 +112,11 @@ function ClassMarker({ n, tight = false }: { n: number | null; tight?: boolean }
  * A box is always exactly as tall as its lesson: it never grows past the lesson's end (a 30-minute lesson was drawn as
  * three and a half hours), and a name is never cut or broken inside a word (no "Start…"): a name that does not fit
  * whole goes to the key instead. Its content sits at the top of the box, where the lesson starts (R8-ADMIN Minor S4).
+ * C6 (R9-ADMIN Minor S3b): before a name goes to the key, the box tries it once more `compact`: the narrow steps' side
+ * padding and slightly tighter letters, about 7 px more for a word ("(Mon/Wed)" needed about 64 px and was given 62,
+ * so every box of a week at 1024 was a number). The name's width is measured on its text, not rounded.
+ * C6 (R9-ADMIN Minor S10): at step 3 every part of the row (the marker, the start time, the icons) is measured against
+ * the box's content edge, with no tolerance; a start time that does not fit goes to step 4 (it was clipped to "17:3").
  */
 type Fit = 0 | 1 | 2 | 3 | 4;
 
@@ -136,6 +165,7 @@ function EventBlock({
   });
 
   const nameRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLButtonElement | null>(null);
   const lastWidth = useRef<number | null>(null);
   // A new width (a resized window, the Filters opening, a scrollbar) starts the fitting again.
@@ -154,24 +184,40 @@ function EventBlock({
     variance ? variance.deltaMinutes : "",
     timeBeforeTeacher ? "t" : "",
   ].join("|");
-  const [fitState, setFitState] = useState<{ signature: string; fit: Fit }>({ signature, fit: 0 });
-  const fit: Fit = fitState.signature === signature ? fitState.fit : 0;
+  const [fitState, setFitState] = useState<{ signature: string; fit: Fit; compact: boolean }>({
+    signature,
+    fit: 0,
+    compact: false,
+  });
+  const fresh = fitState.signature === signature;
+  const fit: Fit = fresh ? fitState.fit : 0;
+  const compact = fresh ? fitState.compact : false;
 
   // Measured after render and before paint, one step at a time: the box's content against the box. A word of the
-  // name wider than the box goes straight to the marker (it could only be shown cut or broken inside the word).
-  // It runs after every render, so a marker measured wider than its lane is measured again and steps on to 4.
+  // name wider than the box is tried once compact (C6), then goes to the marker (it could only be shown cut or broken
+  // inside the word). It runs after every render, so a marker measured wider than its lane is measured again and
+  // steps on to 4.
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el || fit === 4) return;
     if (fit <= 2) {
       const name = nameRef.current;
-      if (name && name.scrollWidth > name.clientWidth + 1) {
-        setFitState({ signature, fit: 3 });
+      if (name && textOverflows(name)) {
+        setFitState(compact ? { signature, fit: 3, compact } : { signature, fit, compact: true });
+        return;
+      }
+    }
+    if (fit === 3) {
+      // C6 (S10): the row's parts against the box's content edge, exactly; a start time past it goes to step 4.
+      const row = rowRef.current;
+      const edge = contentRight(el);
+      if (row && Array.from(row.children).some((part) => part.getBoundingClientRect().right > edge + 0.01)) {
+        setFitState({ signature, fit: 4, compact });
         return;
       }
     }
     if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
-      setFitState({ signature, fit: (fit + 1) as Fit });
+      setFitState({ signature, fit: (fit + 1) as Fit, compact });
     }
   });
 
@@ -274,7 +320,7 @@ function EventBlock({
         // frame before that measure (never painted) inside the box. A column from the top (S4): a button centres
         // its content, so a number in a tall box read as a later start.
         "absolute flex flex-col items-stretch justify-start overflow-hidden rounded-hec-sm border text-left",
-        short ? (tight ? "py-0 pl-1 pr-px" : "py-0.5 pl-1.5 pr-0.5") : "py-1 pl-2 pr-1",
+        short ? (tight ? "py-0 pl-1 pr-px" : "py-0.5 pl-1.5 pr-0.5") : compact ? "py-1 pl-1.5 pr-0.5" : "py-1 pl-2 pr-1",
         "transition-shadow duration-hec-hover ease-hec hover:shadow-hec-2",
         FOCUS,
         past ? past.fill : color.tint,
@@ -291,7 +337,7 @@ function EventBlock({
       {short ? (
         // The marker, the start time (struck through when cancelled, as the name would be) and the state icons;
         // they wrap under each other in a narrow lane.
-        <div className={cn("flex flex-wrap items-center", tight ? "gap-px" : "gap-x-1 gap-y-0.5")}>
+        <div ref={rowRef} className={cn("flex flex-wrap items-center", tight ? "gap-px" : "gap-x-1 gap-y-0.5")}>
           <ClassMarker n={marker} tight={tight} />
           {fit === 3 ? (
             <span
@@ -314,6 +360,7 @@ function EventBlock({
               // Wraps only between words (break-normal): a word wider than the box is measured above and sends
               // the name to the key, never broken or cut.
               "min-w-0 whitespace-normal break-normal [hyphens:none] text-hec-caption font-semibold leading-tight",
+              compact && "tracking-tight",
               past ? past.text : color.text,
               treatment.label,
             )}
@@ -426,9 +473,14 @@ export default function TimeGridView({
   showVariance = true,
   timeBeforeTeacher = false,
 }: TimeGridViewProps) {
-  const { startMin, endMin } = useMemo(() => deriveTimeWindow(events), [events]);
+  const { startMin, endMin: lessonsEndMin } = useMemo(() => deriveTimeWindow(events), [events]);
+  // C6 (R9-ADMIN Major S9): the axis runs on past the lessons' last hour only when the opening could not be scrolled to
+  // otherwise (openingPlan's extendMin: whole hours, drawn as empty hours). Set by the opening below.
+  const [extendMin, setExtendMin] = useState(0);
+  const endMin = Math.min(24 * 60, lessonsEndMin + extendMin);
   const bodyHeight = (endMin - startMin) * PX_PER_MIN;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const dayRowRef = useRef<HTMLDivElement>(null);
 
   // Re-render the "now" line each minute rather than animating anything.
   const [now, setNow] = useState(() => nowBangkok());
@@ -494,14 +546,55 @@ export default function TimeGridView({
   // lessons people come for, below the fold. The grid is its own scroll box (the day row stays on top,
   // the hours on the left) and opens at today's first lesson when today is shown and has one, else the
   // next day's that has one (C3), else at the first lesson shown; a phone also opens at that day's column.
-  // C5 (R8-ADMIN Major S3): AT that lesson, with a small gap (gridLayout.openingScrollTop), not half an hour
-  // above it. Once per period shown (week or day) and size: a refetch, a filter or the minute tick never
-  // moves it, and the person's own scrolling is never fought. An instant jump, not an animation.
+  // C5 (R8-ADMIN Major S3): AT that lesson, with a small gap, not half an hour above it.
+  // C6 (R9-ADMIN Major S9): where the box can really scroll to (gridLayout.openingPlan). The axis ends an hour after
+  // the last lesson, so with evening lessons the box stopped short of C5's opening and the browser clamped it into
+  // the weekend's 15:00 boxes, cut under the day row with the "↑ earlier" pill on their text. Now the opening knows
+  // the box's height: it cuts no box at the top edge, leaves the cue's band free over any day that shows the cue, and
+  // keeps today's first lesson whole on screen; when the lowest such place is out of reach, a higher one is taken
+  // (the earlier lessons whole as well), and only when there is none does the axis run on by empty hours.
+  // Until the person moves the grid themselves (a wheel, a touch, a press or a key in it), it is opened again
+  // whenever the box changes size or what it shows changes, so it is never one worked out for another height (the
+  // box is fitted again in a later frame, and the key of numbered boxes arrives in a second commit). After that,
+  // nothing moves it but a new period. An instant jump, not an animation.
   const firstDayKey = days[0]?.format("YYYY-MM-DD");
   const todayIndex = days.findIndex((day) => day.isSame(now, "day"));
   const todayKey = todayIndex >= 0 ? days[todayIndex].format("YYYY-MM-DD") : undefined;
   const anchorKey = `${firstDayKey}:${days.length}:${isMobile ? "phone" : "wide"}`;
-  const anchoredFor = useRef<string | null>(null);
+  // The period's opening: its key, where it was put, and whether the person has moved the grid since.
+  const opened = useRef<{ key: string; top: number; touched: boolean } | null>(null);
+  const planLessons = useMemo(
+    () => events.map((e) => ({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time), day: e.date })),
+    [events],
+  );
+  // Opens the grid for what is shown now; false when there is nothing to open at yet.
+  const openGrid = (): boolean => {
+    const el = scrollRef.current;
+    if (!el) return false;
+    const first = openingMinutes(events, todayKey);
+    if (first === null) return false;
+    const view = el.clientHeight - (dayRowRef.current?.offsetHeight ?? 0);
+    const plan = openingPlan(planLessons, first, { startMin, endMin: lessonsEndMin, pxPerMin: PX_PER_MIN }, view);
+    opened.current = { key: anchorKey, top: plan.top, touched: false };
+    setExtendMin(plan.extendMin);
+    // Set again once a longer axis is drawn (the extendMin effect below): until then the browser may clamp it.
+    el.scrollTop = plan.top;
+    return true;
+  };
+  const readRef = useRef<() => void>(() => {});
+  // Opens the grid again after the box changed size, unless the person has moved it; the cues are read again either
+  // way (R9-ADMIN S9 (c): they were read at a scroll position the later fit no longer had).
+  const reopenGrid = () => {
+    const o = opened.current;
+    if (o && o.key === anchorKey && !o.touched) openGrid();
+    readRef.current();
+  };
+  const reopenRef = useRef(reopenGrid);
+  const openRef = useRef(openGrid);
+  useLayoutEffect(() => {
+    reopenRef.current = reopenGrid;
+    openRef.current = openGrid;
+  });
 
   // The box is as tall as the room left on the first screen below its top (C3, R6 Major S1). It used to be
   // `max(26rem, 70vh)`: when the whole time window fitted that box, nothing scrolled, the opening above had
@@ -532,6 +625,8 @@ export default function TimeGridView({
       const room = Math.round(h - docTop - 16);
       const next = `${onFirstScreen ? Math.max(MIN_BOX, Math.min(room, cap)) : cap}px`;
       if (el.style.maxHeight !== next) el.style.maxHeight = next;
+      // C6 (S9): the opening and the cues follow the box's new height.
+      reopenRef.current();
     };
     fitRef.current = fit;
     fit(true);
@@ -568,19 +663,20 @@ export default function TimeGridView({
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || anchoredFor.current === anchorKey) return;
-    const first = openingMinutes(events, todayKey);
-    // Nothing on screen yet: wait for the lessons rather than settle on the empty top.
-    if (first === null) return;
-    anchoredFor.current = anchorKey;
-    el.scrollTop = openingScrollTop(
-      events.map((e) => ({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) })),
-      first,
-      startMin,
-      PX_PER_MIN,
-    );
+    if (!el) return;
+    const o = opened.current;
+    const samePeriod = !!o && o.key === anchorKey;
+    // The person has moved the grid in this period: a refetch, a filter or the minute tick never moves it.
+    if (samePeriod && o.touched) return;
+    // Nothing on screen yet: wait for the lessons rather than settle on the empty top (and drop another period's
+    // longer axis meanwhile).
+    if (!openRef.current()) {
+      if (!samePeriod) setExtendMin(0);
+      return;
+    }
+    if (samePeriod) return;
     // A phone opens at today's column, or at the next day with a lesson when today has none (the same day
-    // `openingMinutes` took its time from).
+    // `openingMinutes` took its time from). Once per period.
     let openIndex = todayIndex;
     if (todayIndex >= 0) {
       for (let i = todayIndex; i < days.length; i++) {
@@ -593,37 +689,61 @@ export default function TimeGridView({
     if (isMobile && openIndex > 0) el.scrollLeft = openIndex * colMinWidth;
   }, [anchorKey, events, todayKey, startMin, isMobile, todayIndex, colMinWidth, days]);
 
+  // A longer axis is drawn in the commit after the opening asked for it; the opening's place is set again now that it
+  // can be reached (unless the person has moved the grid meanwhile).
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const o = opened.current;
+    if (!el || !o || o.touched || o.key !== anchorKey) return;
+    if (Math.abs(el.scrollTop - o.top) > 0.5) el.scrollTop = o.top;
+    readRef.current();
+  }, [extendMin, anchorKey]);
+
+  // The person's own move of the grid (a wheel, a touch, a press, a key) ends the re-opening for this period.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const touch = () => {
+      if (opened.current) opened.current.touched = true;
+    };
+    const kinds = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    for (const kind of kinds) el.addEventListener(kind, touch, { passive: true });
+    return () => {
+      for (const kind of kinds) el.removeEventListener(kind, touch);
+    };
+  }, []);
+
   // Lessons scrolled away above the hours in view (C4, R7-ADMIN Minor): the grid opens at today's first lesson, so a
   // Saturday 15:00 lesson sat above the view with only "2 lessons" to say it existed. Per day, the lessons whose box
   // ends at or above the top of the view (the box's end as layoutDay draws it: at least 30 minutes, which is taller
   // than its minimum height); kept as one string and set only when it changes, so scrolling re-renders the grid only
   // when a lesson goes out of view or comes back.
+  // C6 (R9-ADMIN Major S9): read before the first paint (a layout effect, after the opening), again after every fit of
+  // the box (reopenGrid), and with each day's "a box is under the cue" (boxUnderCue): the cue is then not drawn, so it
+  // never sits on a lesson's name or time. "!" ends a day's part when it is.
   const dayKeys = days.map((day) => day.format("YYYY-MM-DD")).join(",");
   const [aboveSig, setAboveSig] = useState("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const keys = dayKeys.split(",");
+    const perDay = dayKeys.split(",").map((key) =>
+      (byDate[key] || []).map((e) => ({ id: e.id, start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) })),
+    );
     let frame = 0;
     const read = () => {
       const top = el.scrollTop;
-      const sig = keys
-        .map((key) =>
-          (byDate[key] || [])
-            .filter((e) =>
-              endsAbove(
-                { start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) },
-                top,
-                startMin,
-                PX_PER_MIN,
-              ),
-            )
-            .map((e) => e.id)
-            .join(";"),
-        )
+      const sig = perDay
+        .map((lessons) => {
+          const ids = lessons
+            .filter((lesson) => endsAbove(lesson, top, startMin, PX_PER_MIN))
+            .map((lesson) => lesson.id)
+            .join(";");
+          return ids && boxUnderCue(lessons, top, startMin, PX_PER_MIN) ? `${ids}!` : ids;
+        })
         .join("|");
       setAboveSig(sig);
     };
+    readRef.current = read;
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(read);
@@ -633,16 +753,31 @@ export default function TimeGridView({
     return () => {
       el.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
+      readRef.current = () => {};
     };
   }, [dayKeys, byDate, startMin]);
-  const aboveByDay = useMemo(() => aboveSig.split("|").map((part) => new Set(part.split(";").filter(Boolean))), [aboveSig]);
+  const aboveByDay = useMemo(
+    () =>
+      aboveSig.split("|").map((part) => {
+        const blocked = part.endsWith("!");
+        return { ids: new Set((blocked ? part.slice(0, -1) : part).split(";").filter(Boolean)), blocked };
+      }),
+    [aboveSig],
+  );
 
   // The cue's press: the nearest earlier lesson comes into view just under the day row, at once (no animation, under
-  // every motion setting), and takes focus, since the cue itself goes once nothing is above.
+  // every motion setting), and takes focus, since the cue itself goes once nothing is above. C6: when its day has a
+  // lesson further up still, it opens under that day's cue band, so the cue for the rest stays drawn above it.
   const showLesson = (event: CalendarEvent) => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTop = Math.max(0, (toMinutes(event.start_time) - startMin) * PX_PER_MIN - 8);
+    const at = (toMinutes(event.start_time) - startMin) * PX_PER_MIN;
+    const more = (byDate[event.date] || []).some(
+      (e) =>
+        e.id !== event.id &&
+        endsAbove({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) }, at - OPEN_GAP, startMin, PX_PER_MIN),
+    );
+    el.scrollTop = Math.max(0, at - (more ? OPEN_GAP_CUE : OPEN_GAP));
     const box = Array.from(el.querySelectorAll<HTMLElement>("[data-event-id]")).find(
       (node) => node.dataset.eventId === event.id,
     );
@@ -686,6 +821,7 @@ export default function TimeGridView({
       <div style={{ minWidth: isMobile ? days.length * colMinWidth + 56 : undefined }}>
         {/* Day headers: they stay on top while the hours scroll under them. */}
         <div
+          ref={dayRowRef}
           className="sticky top-0 z-40 grid border-b border-hec-line bg-hec-surface"
           style={{ gridTemplateColumns: `${GUTTER} repeat(${days.length}, minmax(0, 1fr))` }}
         >
@@ -700,15 +836,16 @@ export default function TimeGridView({
             const counted = countLessons(dayEvents);
             const countWords = dayCountWords(counted);
             const countParts = dayCountParts(counted);
-            const aboveIds = aboveByDay[dayIndex];
+            const aboveDay = aboveByDay[dayIndex];
             const above =
-              aboveIds && aboveIds.size > 0
+              aboveDay && aboveDay.ids.size > 0
                 ? dayEvents
-                    .filter((e) => aboveIds.has(e.id))
+                    .filter((e) => aboveDay.ids.has(e.id))
                     .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time))
                 : [];
-            // The nearest of them (the latest to start) is the one the cue brings into view.
-            const nearest = above.length > 0 ? above[above.length - 1] : null;
+            // The nearest of them (the latest to start) is the one the cue brings into view. No cue while one of this
+            // day's boxes is in the band it would cover (C6, R9-ADMIN Major S9: it sat on a lesson's time and teacher).
+            const nearest = above.length > 0 && !aboveDay?.blocked ? above[above.length - 1] : null;
             return (
               <div key={dayKey} className="relative min-w-0">
                 <button
