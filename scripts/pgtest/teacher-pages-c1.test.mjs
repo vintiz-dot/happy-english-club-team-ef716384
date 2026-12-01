@@ -172,8 +172,14 @@ ok("the class page's Materials tab links Smart upload and the Vocabulary audit o
   /\/teacher\/smart-upload\?class=\$\{classParam\}/.test(classPage) && /\/teacher\/vocabulary-audit\?class=\$\{classParam\}/.test(classPage));
 const launcher = src("src/components/classroom-tools/ClassroomToolsLauncher.tsx");
 ok("the tools button is an edge tab: it rises above a bottom bar, slides off controls and peeks on money pages, by transform only",
-  /const TAB_W = 32;/.test(launcher) && /\[data-tools-clear\]/.test(launcher) && /export function measurePlace/.test(launcher)
+  /const TAB_W = 44;/.test(launcher) && /\[data-tools-clear\]/.test(launcher) && /export function measurePlace/.test(launcher)
   && /const peek = \(moneyPage \|\| place\.blocked\)/.test(launcher) && !/bottom-4 right-4/.test(launcher) && /transition-\[color,background-color,transform\]/.test(launcher));
+ok("the tools tab is 44 px wide and measures on change, never on a timer (R8 N2)",
+  /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
+ok("the Journal's clear button says what it does: it does not promise every class (R8 N8)",
+  !/clearLabel="Show every class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")) && /clearLabel="Choose another class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")));
+ok("the home's links stay on one line where it fits and are a grid only below sm (R8 N4)",
+  /grid grid-cols-2 gap-x-4 text-balance sm:flex sm:flex-wrap/.test(src("src/components/teacher/day/NowNext.tsx")));
 ok("the tools button never moves while a dialog is open", /\[role="dialog"\]\[data-state="open"\]/.test(launcher));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
