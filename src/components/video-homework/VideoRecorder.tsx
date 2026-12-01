@@ -28,6 +28,16 @@
  *       in the browser. "You can also record it here" only where this browser can record.
  *   W9  While the browser asks for the camera the box says so ("Choose Allow") and the primary reads "Opening the
  *       camera…", so the sheet never shows a dead button and no words.
+ *
+ * C7 STU (R10-STUDENT), presentation only; the camera, the recording, the frames, the file pick and the take are
+ * unchanged:
+ *   X3  Where this browser cannot record, the camera box no longer promises "practise and record again" under a camera:
+ *       it shows the upload mark and says "This browser cannot record. Make your video with the camera app, then
+ *       choose it here." (a status line), and the easy layout's middle step reads "Choose", with the upload mark.
+ *   X4  The easy layout's Listen is dropped by the caller when the page above already has one for the task (the
+ *       homework sheet's "What to do"): `listenText` null and no cue card, so nothing to read here.
+ *   X7  The pinned secondary ("Choose a video" at the right of the sheet's foot) keeps its Vietnamese on the same
+ *       right edge as its English, instead of centring it under them.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -66,6 +76,8 @@ const STEP_LOOK: Record<KidStep, { icon: LucideIcon; k: StudentCopyKey }> = {
   record: { icon: VideoIcon, k: "vrec.step.record" },
   send: { icon: Send, k: "vrec.step.send" },
 };
+/** R10 X3: the middle step where this browser cannot record: the child chooses a video made with the camera app. */
+const STEP_CHOOSE: { icon: LucideIcon; k: StudentCopyKey } = { icon: Upload, k: "vrec.step.choose" };
 
 /** A line said under the camera: the recorder's own refusals and the camera's errors (C5 STU, R8 V4). */
 interface Notice {
@@ -413,10 +425,13 @@ export function VideoRecorder({
   const inApp = kid && typeof navigator !== "undefined" && inAppBrowser(navigator.userAgent);
   const step = stepFor(phase);
   const canRecord = canRecordHere();
-  /** English on top; the Vietnamese under it, smaller, when the child reads it (the one rule, `showVi`). */
-  const label = (k: StudentCopyKey, vars?: Vars, viClass?: string): ReactNode =>
+  /**
+   * English on top; the Vietnamese under it, smaller, when the child reads it (the one rule, `showVi`). Centred under
+   * each other, or both on the right edge (`end`, R10 X7: the pinned secondary, whose words end on the content's edge).
+   */
+  const label = (k: StudentCopyKey, vars?: Vars, viClass?: string, align: "center" | "end" = "center"): ReactNode =>
     showVi ? (
-      <span className="flex flex-col items-center leading-tight">
+      <span className={cn("flex flex-col leading-tight", align === "end" ? "items-end text-right" : "items-center")}>
         <span>{t(k, vars)}</span>
         <span lang="vi" className={viClass ?? (ivory ? "text-hec-caption font-normal" : "text-xs font-normal opacity-80")}>{tv(k, vars)}</span>
       </span>
@@ -429,8 +444,14 @@ export function VideoRecorder({
   const words = vocabulary.slice(0, 10);
   const showCue = phase !== "review" && (!!cueCard || words.length > 0 || (kid && !!listen));
   const cueHeading = ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1";
-  /** the camera box's words before the camera is on (R9 W9) */
-  const boxWords: StudentCopyKey = opening ? (asking ? "vrec.asking" : "vrec.opening") : "vrec.practise";
+  /** the camera box's words before the camera is on (R9 W9); where nothing can record, why, and what to do (R10 X3) */
+  const boxWords: StudentCopyKey = !canRecord
+    ? "vrec.noRecorder"
+    : opening
+      ? asking
+        ? "vrec.asking"
+        : "vrec.opening"
+      : "vrec.practise";
 
   /**
    * The one primary of the recorder's state, for the sheet's foot (C5 STU, R8 V1 and V2). During the countdown it
@@ -471,7 +492,7 @@ export function VideoRecorder({
   const pinnedSecondary = phase === "idle" && canRecord ? (
     <button type="button" onClick={chooseFile} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small leading-tight")}>
       <Upload className="h-4 w-4 shrink-0" aria-hidden />
-      {label("vrec.choose", undefined, "text-hec-caption font-normal text-hec-ink-soft")}
+      {label("vrec.choose", undefined, "text-hec-caption font-normal text-hec-ink-soft", "end")}
     </button>
   ) : null;
 
@@ -480,7 +501,8 @@ export function VideoRecorder({
       {kid && (
         <ol className="flex items-center justify-center gap-2" aria-label={t("vrec.steps")}>
           {KID_STEPS.map((id, n) => {
-            const { icon: StepIcon, k } = STEP_LOOK[id];
+            // R10 X3: where nothing can record, the middle step is choosing a video
+            const { icon: StepIcon, k } = id === "record" && !canRecord ? STEP_CHOOSE : STEP_LOOK[id];
             return (
               <li
                 key={id}
@@ -555,9 +577,10 @@ export function VideoRecorder({
         )}
         {phase === "idle" && (
           <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
-            <Camera className="h-10 w-10 opacity-80" aria-hidden />
+            {/* R10 X3: the upload mark where this browser cannot record (a camera there promised what it cannot do) */}
+            {canRecord ? <Camera className="h-10 w-10 opacity-80" aria-hidden /> : <Upload className="h-10 w-10 opacity-80" aria-hidden />}
             {/* R9 W9: while the camera opens the box says so, and once the request has run long enough that the browser
-                is asking, what to press (a status line: it is announced too) */}
+                is asking, what to press (a status line: it is announced too); R10 X3: where it cannot record, why */}
             <p role="status" className={ivory ? "text-hec-small" : "text-sm opacity-90"}>
               {t(boxWords)}
               {showVi && <span lang="vi" className="block">{tv(boxWords)}</span>}
