@@ -210,12 +210,23 @@ function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null 
  * The same row rhythm as the decision list (py-3, cells on the first
  * baseline), so the first lesson sits level with the first decision:
  *   time in a fixed tabular column | class, teacher, state (wraps, never cut) | chevron.
+ *
+ * C4 (R7-ADMIN Major H4): that needs the list to be at least 20rem wide. The list is a size container and its
+ * rows ask IT, not the window, how wide it is: narrower (the Today column at 1280 px is about 290 px), the time
+ * sits on its own line above the class, so the class, the teacher and the state take the row's whole width
+ * ("(Mon/W" / "ed)" broke inside a word in a 190 px column, and "Register not taken" became a three-line circle).
+ * Written out in full for each cell: Tailwind reads class names from the source text.
  */
 const ROW_LINK = cn(
-  "relative -mx-2 grid min-h-hec-target min-w-0 grid-cols-[5.5rem_minmax(0,1fr)_1rem] items-baseline gap-x-3 rounded-hec-md px-2 py-3",
+  "relative -mx-2 grid min-h-hec-target min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-baseline gap-x-3 gap-y-1 rounded-hec-md px-2 py-3",
+  "[@container(min-width:20rem)]:grid-cols-[5.5rem_minmax(0,1fr)_1rem] [@container(min-width:20rem)]:gap-y-0",
   "transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken",
   FOCUS,
 );
+const ROW_TIME = "col-start-1 row-start-1";
+const ROW_BODY =
+  "col-start-1 row-start-2 [@container(min-width:20rem)]:col-start-2 [@container(min-width:20rem)]:row-start-1";
+const ROW_CHEVRON = "col-start-2 row-start-1 [@container(min-width:20rem)]:col-start-3";
 
 export function TodayAgenda() {
   const { data, isLoading, isError, isFetching, refetch } = useTodayAgenda();
@@ -263,7 +274,11 @@ function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
         Lessons
         <span className="tabular-nums text-hec-ink-faint">{sessions.length}</span>
       </h3>
-      <ol aria-label="Today's lessons, by start time" className="mt-2 min-w-0 divide-y divide-hec-line border-y border-hec-line">
+      {/* A size container: each row lays itself out by the list's own width (ROW_LINK). */}
+      <ol
+        aria-label="Today's lessons, by start time"
+        className="mt-2 min-w-0 divide-y divide-hec-line border-y border-hec-line [container-type:inline-size]"
+      >
         {sessions.map((s) => {
           const phase = phaseOf(s, now);
           const live = phase === "live";
@@ -282,7 +297,7 @@ function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
           return (
             <li key={s.id} className="min-w-0">
               <Link to={target} aria-label={name} className={ROW_LINK}>
-                <span className="whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft">
+                <span className={cn(ROW_TIME, "whitespace-nowrap text-hec-small tabular-nums text-hec-ink-soft")}>
                   {s.startTime && s.endTime ? (
                     <>
                       <time>{s.startTime}</time>–<time>{s.endTime}</time>
@@ -293,7 +308,7 @@ function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
                     <span className="text-hec-ink-faint">Time not set</span>
                   )}
                 </span>
-                <span className="block min-w-0">
+                <span className={cn(ROW_BODY, "block min-w-0")}>
                   <span className={cn(NAME, "block text-hec-body font-medium text-hec-ink")}>{s.className}</span>
                   <span className={cn(NAME, "mt-0.5 block text-hec-small text-hec-ink-soft")}>{s.teacherName}</span>
                   {hasState ? (
@@ -305,7 +320,7 @@ function AgendaList({ sessions }: { sessions: AgendaSession[] }) {
                     </span>
                   ) : null}
                 </span>
-                <span className="flex justify-end">
+                <span className={cn(ROW_CHEVRON, "flex justify-end")}>
                   <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-hec-ink-soft" />
                 </span>
                 {live && <NowLine start={s.startTime} end={s.endTime} />}
