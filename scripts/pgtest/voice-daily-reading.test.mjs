@@ -1,24 +1,34 @@
 // The daily voice reading and readings that teach by themselves (20261201170000, owner 1 Dec 2026). Runs the real
 // chain of the voice step, Admin > Voices, the audio rule and the roll call, then the file. Held here:
-//   * install: refuses without its prerequisites, backfills old groups (kind from the report, answers as the
-//     teacher's), safe to paste twice (a second paste leaves a group's kind alone);
+//   * install: refuses without each of its four prerequisites, backfills old groups (kind from the report, answers as
+//     the teacher's), safe to paste twice (a second paste leaves a group's kind alone);
 //   * marks: a 'script' part names one consenting child and a script id; no other mark carries one;
-//   * save: kind and wait per group, and an older VM's save (neither) as before; bad values refused;
+//   * save: kind and wait per group; an older VM's save (neither) takes the kind from its report, else 'voice'; the
+//     engine's spot check ("check") is not stored (D8: only the VM's sealed file knows); bad values refused;
 //   * auto-name (admin = the VM): only a reading, unanswered, not waiting, as the suggested child with consent, whose
 //     readings teach by themselves; every refusal says why and the reading waits with that code; detail keeps known
 //     numbers and codes only;
-//   * the teacher: confirmations count (once each); 2 turn it on; correcting a reading that taught by itself pauses the
-//     child and leaves a tombstone; clearing a learned answer leaves one too; a later learning covers a tombstone;
+//   * the teacher: confirmations count (once each); 2 turn it on; correcting or clearing a reading that taught by
+//     itself pauses the child and leaves a tombstone; changing or clearing any answer leaves one, also while the group
+//     is not marked learned (the VM's samples may be there: confirm-then-undo of an auto reading, a clear after a failed
+//     learned mark); a later learning covers a tombstone;
 //   * untrains() / untrained() and the other VM calls are admin only; a teacher, a TA and a parent cannot call them;
-//   * a consent withdrawal deletes the trust row; an admin can pause; delete everything takes the trust rows;
+//   * a consent withdrawal or a deleted consent row deletes the trust row; an admin can pause; delete everything takes
+//     the trust rows;
 //   * lesson_monitor_voice_answers carries answer_source and kind; Admin > Voices counts teacher answers on ordinary
 //     voice groups for accuracy and auto answers on their own;
-//   * the class's print status: the script part, its script id, how it was answered, the reading object;
-//   * lesson_voice_reading_today: applies / why_not / ordinal / present (with and without a register) / done;
+//   * the class's print status: the script part, its script id, how it was answered and as whom, the reading object,
+//     the full roll calls done; an auto row read by the screens' own reader (src/lib/voiceRollCall.ts) is "Learned by
+//     itself", never "Named as someone else";
+//   * lesson_voice_reading_today: applies / why_not / ordinal / present (with and without a register) / done / turns;
 //   * a merge leaves the trust row with the dropped record.
 // Every child, name and number below is made up.
 import { PGlite } from "@electric-sql/pglite";
-import { readFileSync } from "node:fs";
+import { build as esbuild } from "esbuild";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
 
 const MIGS = process.argv.slice(2);
 const find = (s) => MIGS.find((f) => f.includes(s));
@@ -34,6 +44,15 @@ if (CHAIN.some((f) => !f)) {
 }
 const MERGE_SRC = readFileSync(CHAIN.pop(), "utf8");
 const MINE = readFileSync(CHAIN[15], "utf8");
+// The screens' own reader of the status RPC (src/lib/voiceRollCall.ts), so the rows' shape is held against it.
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const UI = await (async () => {
+  const out = await esbuild({ entryPoints: [resolve(REPO, "src/lib/voiceRollCall.ts")], bundle: true, write: false,
+    format: "esm", platform: "neutral", logLevel: "silent" });
+  const file = join(mkdtempSync(join(tmpdir(), "vdr-ui-")), "m.mjs");
+  writeFileSync(file, out.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+})();
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -124,8 +143,10 @@ async function build(files) {
 }
 
 // ---------------------------------------------------------------- 0. refuses without what it needs
-for (const [skip, re] of [[14, /voice roll call \(20261130210000\)/], [11, /voice-group audio rule \(20261127140000\)/]]) {
-  const d = await build(CHAIN.slice(0, 15).filter((_, i) => i !== skip));
+// The voice step and Admin > Voices come before files that need them, so without one the chain stops just before it.
+for (const [skip, re] of [[7, /voice step \(20261124120000\)/], [10, /Admin > Voices \(20261126090000\)/],
+                          [11, /voice-group audio rule \(20261127140000\)/], [14, /voice roll call \(20261130210000\)/]]) {
+  const d = await build(skip <= 10 ? CHAIN.slice(0, skip) : CHAIN.slice(0, 15).filter((_, i) => i !== skip));
   let msg = null;
   try { await d.exec(MINE); } catch (e) { msg = e.message; }
   refused(`refuses to install without ${CHAIN[skip].split(/[\\/]/).pop()}`, msg, re);
@@ -272,7 +293,7 @@ eq("the VM saves a lesson's groups with their kind and wait", await save(ADMIN, 
   { key: "G2", seconds: 60, lines: 0, suggested: ANNA, score: 0.7, kind: "roll_call" },
   { key: "G3", seconds: 8, lines: 3, suggested: ANNA, score: 0.6, kind: "voice" },
   { key: "G4", seconds: 13, lines: 0, suggested: CHI, score: 0.8, kind: "reading" },
-  { key: "G5", seconds: 15, lines: 0, suggested: ANNA, score: 0.9, kind: "reading", wait: "check" },
+  { key: "G5", seconds: 15, lines: 0, suggested: ANNA, score: 0.9, kind: "reading", wait: "weak_match" },
   { key: "G6", seconds: 30, lines: 0, suggested: BINH, score: 0.5, kind: "enrol" },
   { key: "G7", seconds: 12, lines: 0, suggested: BINH, score: 0.8, kind: "reading", wait: null },
 ]), null);
@@ -281,14 +302,14 @@ const groupsOf = async (rep, cols = "kind, wait_reason, suggested_student") => O
   .map((r) => [r.group_key, Object.values(r).slice(1)]));
 eq("saved as sent (a child without consent is never suggested)", await groupsOf(RA.rep), {
   G1: ["reading", null, ANNA], G2: ["roll_call", null, ANNA], G3: ["voice", null, ANNA], G4: ["reading", null, null],
-  G5: ["reading", "check", ANNA], G6: ["enrol", null, BINH], G7: ["reading", null, BINH] });
+  G5: ["reading", "weak_match", ANNA], G6: ["enrol", null, BINH], G7: ["reading", null, BINH] });
 const RC = await report(S2, 7);
 eq("an older VM's save (no kind, no wait) as before", await save(ADMIN, RC.rec, [
   { key: "G1", seconds: 11, lines: 4, suggested: BINH, score: 0.7 }, { key: "G2", seconds: 4, lines: 1, suggested: null, score: null }]), null);
 eq("...plain voice groups", await groupsOf(RC.rep), { G1: ["voice", null, BINH], G2: ["voice", null, null] });
 eq("the lesson's teacher reads the new columns", (await rowsAs(VICTOR,
   `SELECT kind, answer_source, wait_reason, auto_detail FROM public.lesson_monitor_voice_groups WHERE report_id = $1 AND group_key = 'G5'`,
-  [RA.rep]))[0], { kind: "reading", answer_source: null, wait_reason: "check", auto_detail: null });
+  [RA.rep]))[0], { kind: "reading", answer_source: null, wait_reason: "weak_match", auto_detail: null });
 
 // ---------------------------------------------------------------- 4. before 2 confirmations nothing teaches by itself
 const auto = async (uid, rec, groups) => {
@@ -306,12 +327,12 @@ let res = await auto(ADMIN, RA.rec, [
   { key: "G1", student: ANNA }, { key: "G3", student: ANNA }, { key: "G4", student: CHI },
   { key: "G5", student: ANNA }, { key: "G9", student: ANNA }, { key: "G2", student: ANNA }]);
 eq("nothing is named before the child's first readings are confirmed", res.named, []);
-eq("each refusal says why", whys(res), { G1: "first_readings", G3: "not_reading", G4: "not_suggested", G5: "check", G9: "not_reading", G2: "not_reading" });
+eq("each refusal says why", whys(res), { G1: "first_readings", G3: "not_reading", G4: "not_suggested", G5: "weak_match", G9: "not_reading", G2: "not_reading" });
 await q(`UPDATE public.lesson_monitor_voiceprint_consents SET status = 'withdrawn' WHERE student_id = $1`, [BINH]);
 eq("a reading of a child whose consent is gone", whys(await auto(ADMIN, RA.rec, [{ key: "G7", student: BINH }])), { G7: "no_consent" });
 await q(`UPDATE public.lesson_monitor_voiceprint_consents SET status = 'granted' WHERE student_id = $1`, [BINH]);
 eq("a refused reading waits for the teacher with the code (other kinds are left alone)", await groupsOf(RA.rep, "wait_reason"), {
-  G1: ["first_readings"], G2: [null], G3: [null], G4: ["not_suggested"], G5: ["check"], G6: [null], G7: ["no_consent"] });
+  G1: ["first_readings"], G2: [null], G3: [null], G4: ["not_suggested"], G5: ["weak_match"], G6: [null], G7: ["no_consent"] });
 eq("asked again, a waiting reading gives its own code", whys(await auto(ADMIN, RA.rec, [{ key: "G1", student: ANNA }])), { G1: "first_readings" });
 
 // ---------------------------------------------------------------- 5. the teacher's confirmations turn it on
@@ -408,7 +429,7 @@ eqObj("the audit says how many, never who", (await q(`SELECT detail FROM public.
 const status = async (uid) => (await rowsAs(uid, `SELECT public.lesson_monitor_voice_print_status($1) AS v`, [VENUS]))[0].v;
 const st = await status(VICTOR);
 const sa = st.children.find((c) => c.name === "Anna"), sb = st.children.find((c) => c.name === "Binh"), sc = st.children.find((c) => c.name === "Chi");
-eq("Anna's reading: confirmed, teaching by itself, one learned by itself, one waiting (the audit check)",
+eq("Anna's reading: confirmed, teaching by itself, one learned by itself, one waiting (a weak match)",
   [sa.reading.needed, sa.reading.confirmed, sa.reading.auto_since !== null, sa.reading.paused_at, sa.reading.auto_learned, sa.reading.waiting],
   [2, 2, true, null, 1, 1]);
 eq("a child with no reading yet", [sc.reading.confirmed, sc.reading.auto_since, sc.reading.waiting], [0, null, 0]);
@@ -420,6 +441,9 @@ eq("Binh's refused reading keeps the report's own script and its code",
   sb.roll_calls.filter((r) => r.part === "script").map((r) => [r.script_id, r.reason, r.clean_s]), [["junior-12", "too_little_speech", 5.1]]);
 eq("the old roll call is still there, confirmed by the teacher",
   sa.roll_calls.filter((r) => r.part !== "script").map((r) => [r.part, r.confirmed, r.source]), [["read", true, "teacher"]]);
+eq("...and as whom it was answered", sa.roll_calls.filter((r) => r.part === "read").map((r) => r.answered_child), [ANNA]);
+eq("full roll calls done, any outcome, daily readings not counted (Anna, Binh, Chi)",
+  [sa.roll_calls_done, sb.roll_calls_done, sc.roll_calls_done], [1, 1, 0]);
 ok("no transcript line leaves the report", !JSON.stringify(st).includes("SECRET LINE"));
 refused("a parent cannot read it", await rpc(PARENT, `SELECT public.lesson_monitor_voice_print_status($1)`, [VENUS]), /teachers and admins/);
 refused("nor another class's teacher", await rpc(OTHER, `SELECT public.lesson_monitor_voice_print_status($1)`, [VENUS]), /teachers and admins/);
@@ -438,6 +462,70 @@ eqObj("the children's readings", ov.readings, { needed: 2, teaching_by_themselve
 ok("by class and by week count auto apart", ov.by_class[0].auto === 1 && ov.by_week.some((w) => w.auto === 1), JSON.stringify(ov.by_class));
 refused("a teacher cannot read the overview", await rpc(VICTOR, `SELECT public.lesson_monitor_voice_overview()`), /Admins only/);
 
+// ---------------------------------------------------------------- 9b. an older VM's save, the spot check, the screens' reader
+const RD = await report(S2, 7, { mics: { teacher_worn: true, enrol: { turns: 0, groups: ["G3"], refused: [], roll_call: [
+  { child: BINH, part: "read", outcome: "group", group: "G1" },
+  { child: ANNA, part: "script", outcome: "group", group: "G2" },
+  { child: BINH, part: "talk", outcome: "refused", reason: "no_mic_heard", group: "G4" }] } } });
+eq("a VM older than this file saves a lesson with a roll call (no kind sent)", await save(ADMIN, RD.rec, [
+  { key: "G1", seconds: 30, lines: 0, suggested: null, score: null }, { key: "G2", seconds: 12, lines: 0, suggested: null, score: null },
+  { key: "G3", seconds: 20, lines: 0, suggested: null, score: null }, { key: "G4", seconds: 6, lines: 1, suggested: null, score: null },
+  { key: "G5", seconds: 8, lines: 2, suggested: null, score: null }]), null);
+eq("...each group takes its kind from the report, never 'voice' for a roll call (a refused part says nothing)",
+  Object.fromEntries(Object.entries(await groupsOf(RD.rep, "kind")).map(([k, v]) => [k, v[0]])),
+  { G1: "roll_call", G2: "reading", G3: "enrol", G4: "voice", G5: "voice" });
+
+const RE = await report(LESSON, 0, { mics: { teacher_worn: true, enrol: { turns: 0, groups: [], refused: [], roll_call: [
+  { child: ANNA, part: "script", outcome: "group", seconds: 25, clean_s: 13, mic: "mic1", group: "G1", script_id: "junior-07" },
+  { child: ANNA, part: "script", outcome: "group", seconds: 24, clean_s: 12, mic: "mic1", group: "G2", script_id: "junior-07" },
+  { child: ANNA, part: "script", outcome: "group", seconds: 23, clean_s: 11, mic: "mic1", group: "G3", script_id: "junior-07" }] } } });
+eq("the VM saves today's readings, one a spot check", await save(ADMIN, RE.rec, [
+  { key: "G1", seconds: 13, lines: 0, suggested: ANNA, score: 0.84, kind: "reading" },
+  { key: "G2", seconds: 12, lines: 0, suggested: ANNA, score: 0.83, kind: "reading" },
+  { key: "G3", seconds: 11, lines: 0, suggested: ANNA, score: 0.85, kind: "reading", wait: "check" }]), null);
+eq("the spot check is not stored: the lesson's teacher cannot tell the engine was sure (D8)", (await rowsAs(VICTOR,
+  `SELECT wait_reason FROM public.lesson_monitor_voice_groups WHERE report_id = $1 AND group_key = 'G3'`, [RE.rep]))[0].wait_reason, null);
+res = await auto(ADMIN, RE.rec, [{ key: "G1", student: ANNA, detail: { score: 0.84 } }, { key: "G2", student: ANNA, detail: { score: 0.83 } }]);
+eq("Anna's two readings teach by themselves", res.named, ["G1", "G2"]);
+
+// the status RPC's real rows, read by the screens' own reader
+const stE = await status(VICTOR);
+const autoRow = stE.children.find((c) => c.student_id === ANNA).roll_calls.find((r) => r.session_id === LESSON && r.group === "G1");
+eq("an auto row says so, and as whom", [autoRow.answer, autoRow.answered_child, autoRow.source, autoRow.confirmed, autoRow.auto, autoRow.script_id],
+  ["child", ANNA, "auto", false, true, "junior-07"]);
+const uiAnna = UI.readStatus(stE).children.find((c) => c.id === ANNA);
+const uiAuto = uiAnna.rollCalls.find((r) => r.sessionId === LESSON && r.group === "G1");
+eq("the screens read it as learned by itself, as Anna", [uiAuto.autoLearned, uiAuto.confirmed, uiAuto.source, uiAuto.studentId],
+  [true, false, "auto", ANNA]);
+eq("...worded \"Learned by itself\", never \"Named as someone else\"", UI.resultWords(uiAuto, () => "another child", { childName: "Anna" }).title,
+  "Learned by itself");
+const uiRead = uiAnna.rollCalls.find((r) => r.part === "read");
+eq("a teacher's confirmation reads as confirmed", [uiRead.confirmed, uiRead.autoLearned, UI.resultWords(uiRead, () => "x", { childName: "Anna" }).title],
+  [true, false, "Confirmed"]);
+eq("the full roll calls done reach the screens", [uiAnna.rollCallCount, UI.rollCallsDone(uiAnna)], [1, 1]);
+
+// confirm-then-undo of a reading that taught by itself (its samples are on the VM, the group no longer marked learned)
+const tombsOf = async (rec) => (await rowsAs(ADMIN, `SELECT group_key FROM public.lesson_monitor_voice_untrains() WHERE recording_id = $1`,
+  [rec])).map((r) => r.group_key);
+const feedOf = async (rec) => (await answers(rec)).map((r) => r[0]);
+eq("the VM learns G1 (its samples added first)", await valAs(ADMIN, `SELECT public.lesson_monitor_voice_learned($1, ARRAY['G1'])`, [RE.rec]), 1);
+const annaBefore = await trust();
+eq("the teacher confirms it", await name(VICTOR, RE.rep, "G1", "child", ANNA), null);
+eq("...it waits to be learned again, as the teacher's", await feedOf(RE.rec), ["G1", "G2"]);
+eq("the teacher takes the confirmation back", await name(VICTOR, RE.rep, "G1", null), null);
+eq("...the VM is told to take G1's samples out", [await tombsOf(RE.rec), await feedOf(RE.rec)], [["G1"], ["G2"]]);
+eq("...and Anna's count is as it was", await trust(), annaBefore);
+// a clear of a reading that taught by itself, while its learned mark failed (the samples are on the VM)
+eq("the teacher clears G2, which taught by itself", await name(VICTOR, RE.rep, "G2", null), null);
+eq("...the VM is told to take its samples out too", (await tombsOf(RE.rec)).sort(), ["G1", "G2"]);
+eq("...and Anna's readings wait again: clearing one is a correction", await trust(), [0, false, "teacher_corrected"]);
+eq("the audit says a reading that taught by itself was corrected", (await one(`SELECT detail->>'corrected_auto' AS c, detail->>'untrain' AS u
+  FROM public.lesson_monitor_audit WHERE action = 'voice_group_named' ORDER BY id DESC LIMIT 1`)), { c: "true", u: "true" });
+eq("the VM took them out", await valAs(ADMIN, `SELECT public.lesson_monitor_voice_untrained(ARRAY(SELECT id FROM public.lesson_monitor_voice_untrain
+  WHERE recording_id = $1))`, [RE.rec]), 2);
+eq("...nothing left for this lesson", await tombsOf(RE.rec), []);
+eq("a first answer leaves no tombstone", [await name(VICTOR, RE.rep, "G3", "child", ANNA), await tombsOf(RE.rec)], [null, []]);
+
 // ---------------------------------------------------------------- 10. pause, consent and delete everything
 refused("a teacher cannot pause a child's readings", await rpc(VICTOR, `SELECT public.lesson_monitor_pause_voice_reading($1)`, [ANNA]), /Admins only/);
 eq("an admin pauses Anna's", await valAs(ADMIN, `SELECT public.lesson_monitor_pause_voice_reading($1)`, [ANNA]), { paused: true });
@@ -450,6 +538,12 @@ eq("Binh's parents withdraw his voiceprint consent",
 eq("his trust row is gone", await trust(BINH), null);
 eq("and a teacher's confirmation does not bring it back", [await name(VICTOR, RB.rep, "G3", null), await name(VICTOR, RB.rep, "G3", "child", BINH), await trust(BINH)],
   [null, null, null]);
+const DAO = (await one(`INSERT INTO public.students (full_name) VALUES ('Dao') RETURNING id`)).id;
+await q(`INSERT INTO public.lesson_monitor_voiceprint_consents (student_id, status, note, recorded_by) VALUES ($1,'granted','form',$2)`, [DAO, ADMIN]);
+await q(`INSERT INTO public.lesson_monitor_voice_reading_trust (student_id, confirmed, auto_since) VALUES ($1, 2, now())`, [DAO]);
+eq("Dao's readings teach by themselves", await trust(DAO), [2, true, null]);
+await q(`DELETE FROM public.lesson_monitor_voiceprint_consents WHERE student_id = $1`, [DAO]);
+eq("his consent row deleted (not withdrawn): the trust row goes with it", await trust(DAO), null);
 
 // ---------------------------------------------------------------- 11. does today's lesson have the daily reading?
 const today = async (uid, sess = LESSON) => {
@@ -470,7 +564,8 @@ let t = await today(TAU);
 eq("a mic seat for the lesson: it applies", pick(t, ["applies", "why_not", "class_id", "curriculum", "age_range"]),
   [true, null, VENUS, "Oxford Discover 1", "7 - 9"]);
 eq("the fourth lesson of the class (a cancelled one counts)", [t.ordinal, (await today(VICTOR, S1)).ordinal, (await today(VICTOR, LATER)).ordinal], [3, 0, 4]);
-eq("no register yet: every child with consent; one has read", pick(t, ["present", "done", "register_taken"]), [1, 1, false]);
+eq("no register yet: every child with consent; one has read, two had a turn (Binh's full roll call)",
+  pick(t, ["present", "done", "turns", "register_taken"]), [1, 1, 2, false]);
 await q(`UPDATE public.lesson_monitor_voiceprint_consents SET status = 'granted' WHERE student_id = $1`, [BINH]);
 eq("Binh's consent back: two children", (await today(TAU)).present, 2);
 await q(`INSERT INTO public.attendance (session_id, student_id, status, marked_by) VALUES ($1,$2,'Present',NULL)`, [LESSON, ANNA]);
@@ -480,7 +575,7 @@ eq("the register taken: Present and Late only", pick(await today(TAU), ["present
 await q(`UPDATE public.attendance SET status = 'Late', marked_by = $3 WHERE session_id = $1 AND student_id = $2`, [LESSON, BINH, VICTOR]);
 eq("a late child counts", (await today(TAU)).present, 2);
 await mark(VICTOR, "student", [BINH], "script", "junior-07");
-eq("two have read", (await today(TAU)).done, 2);
+eq("two have read; a child with a reading and a roll call is one turn", pick(await today(TAU), ["done", "turns"]), [2, 2]);
 refused("a parent cannot ask", await today(PARENT), /Only the staff/);
 refused("nor another class's teacher", await today(OTHER), /Only the staff/);
 

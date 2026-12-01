@@ -17,15 +17,16 @@
 --   3. lesson_monitor_voice_reading_trust (one row per child): readings confirmed by a teacher, since when the child's
 --      readings teach by themselves, and a pause. Admins read it; every write is a function below. A consent withdrawal
 --      deletes the row. A merge of two records leaves it with the dropped record (the kept child earns its own).
---   4. lesson_monitor_save_voice_groups: each group may carry "kind" and "wait". An older VM that sends neither saves
---      kind 'voice', no wait, as before.
+--   4. lesson_monitor_save_voice_groups: each group may carry "kind" and "wait". A group sent without a kind (an older
+--      VM) takes it from its report, as the backfill does, else 'voice'; no wait, as before. The engine's spot check
+--      ("check") is not stored: which readings would have taught themselves stays in the VM's sealed file (D8).
 --   5. lesson_monitor_auto_name_voice_groups (new, admin only = the VM): names reading groups as the suggested child,
 --      answer_source 'auto', only where the database agrees: a 'reading' group, unanswered, not waiting, the suggested
 --      child, voiceprint consent, and that child's readings teach by themselves. Every other key is refused with a code,
 --      which becomes the group's wait_reason. The VM adds samples only for the keys named.
 --   6. lesson_monitor_name_voice_group: answer_source 'teacher'; a teacher's confirmation of a roll-call or reading group
 --      counts toward the 2; a teacher changing or clearing a reading that taught by itself pauses that child; clearing or
---      changing an answer the VM already learned from leaves a tombstone so the VM takes those samples out again.
+--      changing any answer leaves a tombstone so the VM takes out whatever samples it may hold of that group.
 --   7. lesson_monitor_voice_untrain + lesson_monitor_voice_untrains() / lesson_monitor_voice_untrained(ids): the
 --      tombstones (recording, group), admin only. Run them BEFORE learning from answers in each batch.
 --   8. lesson_monitor_voice_answers (DROP + CREATE): adds answer_source and kind.
@@ -33,7 +34,8 @@
 --      accuracy counts ordinary voice groups only (an enrolment, roll-call or reading group's suggestion is the child
 --      whose turn it was, not a guess); auto answers and corrected auto answers are counted on their own.
 --  10. lesson_monitor__roll_call_rows (DROP + CREATE) and lesson_monitor_voice_print_status: the 'script' part, its
---      script_id, how each part was answered, why it waits, and per child a "reading" object.
+--      script_id, how each part was answered (and as whom), why it waits, per child a "reading" object and the number
+--      of full roll calls done (roll_calls_done: daily readings soon fill the 8 newest rows).
 --  11. lesson_voice_reading_today(session) (new): whether today's lesson has the daily reading, for the lesson's staff.
 --  12. lesson_monitor_pause_voice_reading(student) (new, admin only): stops a child's readings teaching by themselves.
 --  13. lesson_monitor_delete_everything also deletes the trust rows (the tombstones stay: ids only, they make the VM
@@ -96,37 +98,42 @@ ALTER TABLE public.lesson_monitor_voice_groups ADD COLUMN IF NOT EXISTS auto_det
 -- Every answer so far was a teacher's.
 UPDATE public.lesson_monitor_voice_groups SET answer_source = 'teacher' WHERE answer IS NOT NULL AND answer_source IS NULL;
 
--- An old group's kind, from its report: a roll-call part's group (a daily reading when its part is 'script'), else an
--- enrolment group. Only groups still at the default are touched, so a second paste changes nothing. A group with both
--- a full roll-call part and a script part is a roll call (never a reading, which could teach by itself).
-WITH k AS (
-  SELECT DISTINCT ON (x.report_id, x.key) x.report_id, x.key, x.kind
-    FROM (
-      SELECT r.id AS report_id, e->>'group' AS key,
-             CASE WHEN e->>'part' = 'script' THEN 'reading' ELSE 'roll_call' END AS kind,
-             CASE WHEN e->>'part' = 'script' THEN 2 ELSE 1 END AS pri
-        FROM public.lesson_monitor_reports r
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.body->'mics'->'enrol'->'roll_call') = 'array'
-                                                     THEN r.body->'mics'->'enrol'->'roll_call' ELSE '[]'::jsonb END) e
-       WHERE jsonb_typeof(e) = 'object' AND e->>'outcome' IS DISTINCT FROM 'refused'
-      UNION ALL
-      SELECT r.id, e #>> '{}', 'enrol', 3
-        FROM public.lesson_monitor_reports r
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.body->'mics'->'enrol'->'groups') = 'array'
-                                                     THEN r.body->'mics'->'enrol'->'groups' ELSE '[]'::jsonb END) e
-       WHERE jsonb_typeof(e) = 'string'
-      UNION ALL
-      SELECT r.id, e->>'key', 'enrol', 4
-        FROM public.lesson_monitor_reports r
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.body->'voice'->'groups') = 'array'
-                                                     THEN r.body->'voice'->'groups' ELSE '[]'::jsonb END) e
-       WHERE jsonb_typeof(e) = 'object' AND e->'enrol' = 'true'::jsonb
-    ) x
-   WHERE x.key ~ '^G[0-9]{1,3}$'
-   ORDER BY x.report_id, x.key, x.pri
-)
-UPDATE public.lesson_monitor_voice_groups g SET kind = k.kind
-  FROM k WHERE g.report_id = k.report_id AND g.group_key = k.key AND g.kind = 'voice';
+-- A group's kind as its report says it (NULL when the report says nothing): a roll-call part's group (a daily reading
+-- when its part is 'script'), else an enrolment group. A group with both a full roll-call part and a script part is a
+-- roll call (never a reading, which could teach by itself). The one rule for the backfill below and for a group the VM
+-- saves without a kind (a VM older than this file, which still writes the roll call into the report).
+CREATE OR REPLACE FUNCTION public.lesson_monitor__body_group_kind(p_body jsonb, p_key text)
+RETURNS text LANGUAGE sql IMMUTABLE AS $function$
+  SELECT x.kind FROM (
+    SELECT CASE WHEN e->>'part' = 'script' THEN 'reading' ELSE 'roll_call' END AS kind,
+           CASE WHEN e->>'part' = 'script' THEN 2 ELSE 1 END AS pri
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_body->'mics'->'enrol'->'roll_call') = 'array'
+                                     THEN p_body->'mics'->'enrol'->'roll_call' ELSE '[]'::jsonb END) e
+     WHERE jsonb_typeof(e) = 'object' AND e->>'outcome' IS DISTINCT FROM 'refused' AND e->>'group' = p_key
+    UNION ALL
+    SELECT 'enrol', 3
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_body->'mics'->'enrol'->'groups') = 'array'
+                                     THEN p_body->'mics'->'enrol'->'groups' ELSE '[]'::jsonb END) e
+     WHERE jsonb_typeof(e) = 'string' AND (e #>> '{}') = p_key
+    UNION ALL
+    SELECT 'enrol', 4
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_body->'voice'->'groups') = 'array'
+                                     THEN p_body->'voice'->'groups' ELSE '[]'::jsonb END) e
+     WHERE jsonb_typeof(e) = 'object' AND e->>'key' = p_key AND e->'enrol' = 'true'::jsonb
+  ) x
+  WHERE p_key ~ '^G[0-9]{1,3}$'
+  ORDER BY x.pri
+  LIMIT 1
+$function$;
+REVOKE ALL ON FUNCTION public.lesson_monitor__body_group_kind(jsonb, text) FROM PUBLIC, anon, authenticated;
+
+-- An old group's kind, from its report. Only groups still at the default are touched, so a second paste changes
+-- nothing; a group saved by an older VM between the paste and the new VM's deploy is given its kind on save.
+UPDATE public.lesson_monitor_voice_groups g
+   SET kind = public.lesson_monitor__body_group_kind(r.body, g.group_key)
+  FROM public.lesson_monitor_reports r
+ WHERE r.id = g.report_id AND g.kind = 'voice'
+   AND public.lesson_monitor__body_group_kind(r.body, g.group_key) IS NOT NULL;
 
 ALTER TABLE public.lesson_monitor_voice_groups DROP CONSTRAINT IF EXISTS lesson_monitor_voice_groups_kind;
 ALTER TABLE public.lesson_monitor_voice_groups ADD CONSTRAINT lesson_monitor_voice_groups_kind
@@ -287,8 +294,13 @@ GRANT EXECUTE ON FUNCTION public.lesson_monitor_voice_untrained(bigint[]) TO aut
 
 -- ================================================================ 5. the VM saves a report's groups
 -- p_groups: [{"key":"G1","seconds":12.5,"lines":4,"suggested":"<uuid>|null","score":0.71|null,
---             "kind":"voice|enrol|roll_call|reading" (optional, default voice), "wait":"<code>" (optional)}, ...]
--- As in 20261124120000, plus kind and wait.
+--             "kind":"voice|enrol|roll_call|reading" (optional), "wait":"<code>" (optional)}, ...]
+-- As in 20261124120000, plus kind and wait. Without a kind, the report's own (lesson_monitor__body_group_kind), else
+-- 'voice': a VM older than this file still writes its roll call into the report, so its groups are not taken for
+-- ordinary voice groups (which feed Admin > Voices' accuracy and the engine's calibration).
+-- The wait "check" (the engine's spot check of a reading that would have taught itself, D8) is stored as no wait:
+-- which readings were eligible stays only in the VM's sealed pending file, like blind groups, so a teacher answering
+-- one cannot tell the engine was sure.
 CREATE OR REPLACE FUNCTION public.lesson_monitor_save_voice_groups(p_recording uuid, p_groups jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -312,7 +324,9 @@ BEGIN
     RAISE EXCEPTION 'This report''s voice groups are already saved';
   END IF;
   FOR g IN SELECT * FROM jsonb_array_elements(p_groups) LOOP
-    v_kind := CASE WHEN jsonb_typeof(g->'kind') IS NULL OR jsonb_typeof(g->'kind') = 'null' THEN 'voice' ELSE g->>'kind' END;
+    v_kind := CASE WHEN jsonb_typeof(g->'kind') IS NULL OR jsonb_typeof(g->'kind') = 'null'
+                   THEN COALESCE(public.lesson_monitor__body_group_kind(r.body, g->>'key'), 'voice')
+                   ELSE g->>'kind' END;
     IF jsonb_typeof(g->'kind') NOT IN ('string', 'null') OR v_kind NOT IN ('voice', 'enrol', 'roll_call', 'reading') THEN
       RAISE EXCEPTION 'A group''s kind is voice, enrol, roll_call or reading';
     END IF;
@@ -321,6 +335,7 @@ BEGIN
        OR (v_wait IS NOT NULL AND v_wait !~ '^[a-z_]{1,32}$') THEN
       RAISE EXCEPTION 'A group''s wait is a short code (lower-case letters and _)';
     END IF;
+    IF v_wait = 'check' THEN v_wait := NULL; END IF;
     v_sug := NULL;
     IF jsonb_typeof(g->'suggested') = 'string' AND (g->>'suggested') ~* '^[0-9a-f-]{36}$' THEN
       v_sug := (g->>'suggested')::uuid;
@@ -449,7 +464,10 @@ GRANT EXECUTE ON FUNCTION public.lesson_monitor_auto_name_voice_groups(uuid, jso
 --       - a teacher changing or clearing a reading that taught by itself pauses that child (count back to 0);
 --       - a teacher taking back their own confirmation takes it off the count (and below the number needed, the
 --         child's readings wait again).
---   * Changing or clearing an answer the VM already learned from writes a tombstone (lesson_monitor_voice_untrain).
+--   * Changing or clearing ANY answer writes a tombstone (lesson_monitor_voice_untrain), not only one marked learned:
+--     the VM adds a reading's samples before it marks the group learned (a failed mark leaves them unmarked), and
+--     confirming a reading that taught by itself unmarks it while its samples stay; a group with no samples on the VM
+--     loses nothing, and a later learning of the group covers its tombstone (lesson_monitor_voice_untrains).
 --   * Confirming a reading that taught by itself makes the VM learn it again, as the teacher's.
 CREATE OR REPLACE FUNCTION public.lesson_monitor_name_voice_group(
   p_report uuid, p_group text, p_answer text, p_student uuid DEFAULT NULL)
@@ -493,7 +511,7 @@ BEGIN
                          AND v.student_id = v.suggested_student, false);
   v_conf_new := COALESCE(v.kind IN ('roll_call', 'reading') AND p_answer = 'child'
                          AND p_student = v.suggested_student, false);
-  v_untrain := v.learned_at IS NOT NULL AND v_changed;
+  v_untrain := v.answer IS NOT NULL AND v_changed;
 
   -- NULL clears the answer (the teacher's undo). An answer the VM already learned from is learned again only if it
   -- changed, or if it was the VM's own and the teacher now confirms it.
@@ -701,14 +719,18 @@ $$;
 REVOKE ALL ON FUNCTION public.lesson_monitor__roll_call_rows(uuid, date) FROM PUBLIC, anon, authenticated;
 
 -- {published_at, min_s, readings_needed, children: [{student_id, name, consent, seconds, samples, lessons, newest,
---   roll_call_s,
+--   roll_call_s, roll_calls_done,
 --   reading: {needed, confirmed, auto_since, paused_at, paused_reason, auto_learned, waiting},
 --   roll_calls: [{date, session_id, part, script_id, outcome, reason, seconds, clean_s, heard_s, teacher_s, share,
---                 lead_db, mic, group, sounds_like, answer, source, confirmed, auto, learned, wait_reason}]
+--                 lead_db, mic, group, sounds_like, answer, answered_child, source, confirmed, auto, learned,
+--                 wait_reason}]
 --                 (newest first, at most 8)}]}
 -- As in 20261130210000, plus the reading object and the new row fields. "confirmed" is now a TEACHER's confirmation;
--- "auto" says the reading taught by itself. reading.auto_learned counts the child's readings that taught by
--- themselves; reading.waiting the child's roll-call and reading groups in this class not answered yet.
+-- "auto" (a boolean here, unlike the engine's note in a report body) says the reading taught by itself as this child;
+-- "answered_child" is the child the answer named (an id). reading.auto_learned counts the child's readings that
+-- taught by themselves; reading.waiting the child's roll-call and reading groups in this class not answered yet.
+-- roll_calls_done: the lessons (in the 180 days read) in which the child did a full roll call part (read or talk),
+-- for the card rotation: one daily reading a lesson soon pushes the full roll calls out of the 8 newest rows.
 CREATE OR REPLACE FUNCTION public.lesson_monitor_voice_print_status(p_class uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -733,6 +755,8 @@ BEGIN
         'student_id', k.id, 'name', k.full_name,
         'consent', (SELECT c.status FROM public.lesson_monitor_voiceprint_consents c WHERE c.student_id = k.id),
         'seconds', f.seconds, 'samples', f.samples, 'lessons', f.lessons, 'newest', f.newest, 'roll_call_s', f.roll_call_s,
+        'roll_calls_done', (SELECT count(DISTINCT COALESCE(rc.session_id::text, rc.session_date::text))
+                              FROM rc WHERE rc.student_id = k.id AND rc.part IN ('read', 'talk')),
         'reading', jsonb_build_object(
           'needed', public.lesson_monitor__readings_needed(),
           'confirmed', COALESCE(t.confirmed, 0), 'auto_since', t.auto_since,
@@ -748,7 +772,7 @@ BEGIN
                      'outcome', rc.outcome, 'reason', rc.reason, 'seconds', rc.seconds, 'clean_s', rc.clean_s,
                      'heard_s', rc.heard_s, 'teacher_s', rc.teacher_s, 'share', rc.share, 'lead_db', rc.lead_db,
                      'mic', rc.mic, 'group', rc.group_key, 'sounds_like', rc.sounds_like, 'answer', rc.answer,
-                     'source', rc.answer_source,
+                     'answered_child', rc.answered_child, 'source', rc.answer_source,
                      'confirmed', COALESCE(rc.answer = 'child' AND rc.answered_child = k.id AND rc.answer_source = 'teacher', false),
                      'auto', COALESCE(rc.answer = 'child' AND rc.answered_child = k.id AND rc.answer_source = 'auto', false),
                      'learned', rc.learned, 'wait_reason', CASE WHEN rc.answer IS NULL THEN rc.wait_reason END) AS x
@@ -766,7 +790,7 @@ GRANT EXECUTE ON FUNCTION public.lesson_monitor_voice_print_status(uuid) TO auth
 
 -- ================================================================ 11. does today's lesson have the daily reading?
 -- For the lesson's staff (lesson_report_staff_can). {applies, why_not, class_id, curriculum, age_range, ordinal,
--- present, done, register_taken}:
+-- present, done, turns, register_taken}:
 --   applies     the lesson monitor is on for the class on the lesson's date, the class has Lark mics (a mic track
 --               imported for one of its recordings, or a mic seat set for this lesson or the class, in the 28 days up
 --               to the lesson), and a child enrolled that day has voiceprint consent;
@@ -774,7 +798,10 @@ GRANT EXECUTE ON FUNCTION public.lesson_monitor_voice_print_status(uuid) TO auth
 --   ordinal     how many of the class's lessons come before this one (cancelled ones too): the script rotation's index;
 --   present     consenting enrolled children marked Present or Late; while nobody has taken the register (no mark
 --               made by a person for this lesson), every consenting enrolled child;
---   done        children with a daily-reading mark in this lesson.
+--   done        children with a daily-reading mark in this lesson;
+--   turns       children who had any roll-call turn in this lesson: a daily reading, or a full roll call (read or
+--               talk) for a child whose print is new or weak (the page's "n of m had their turn");
+--   register_taken  a person has marked attendance for this lesson.
 -- No child is named.
 CREATE OR REPLACE FUNCTION public.lesson_voice_reading_today(p_session uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -787,6 +814,7 @@ DECLARE
   v_consenting integer;
   v_present integer;
   v_done integer;
+  v_turns integer;
   v_ordinal integer;
 BEGIN
   IF NOT public.lesson_report_staff_can(p_session) THEN
@@ -819,9 +847,11 @@ BEGIN
     INTO v_consenting, v_present
     FROM kids;
 
-  SELECT count(DISTINCT m.student_ids[1])::integer INTO v_done
+  SELECT (count(DISTINCT m.student_ids[1]) FILTER (WHERE m.roll_call_part = 'script'))::integer,
+         count(DISTINCT m.student_ids[1])::integer
+    INTO v_done, v_turns
     FROM public.lesson_speaker_marks m
-   WHERE m.session_id = p_session AND m.roll_call_part = 'script';
+   WHERE m.session_id = p_session AND m.roll_call_part IN ('script', 'read', 'talk');
 
   SELECT count(*)::integer INTO v_ordinal
     FROM public.sessions x
@@ -837,6 +867,7 @@ BEGIN
     'ordinal', v_ordinal,
     'present', v_present,
     'done', v_done,
+    'turns', v_turns,
     'register_taken', v_register);
 END
 $$;
