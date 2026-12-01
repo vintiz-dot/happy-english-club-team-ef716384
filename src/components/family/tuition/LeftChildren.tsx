@@ -62,7 +62,7 @@ export function LeftChildren({
   const location = useLocation();
   if (!kids.length && readFailed) {
     return (
-      <Section size="md" as="h2" title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}>
+      <Section id="left-children" size="md" as="h2" title={<FamilyBi k="left.title" viClassName="font-sans text-hec-small" />}>
         <RetryNote onRetry={readFailed.onRetry} retrying={readFailed.retrying}>
           <FamilyBi k="left.readFailed" viClassName="mt-1 text-hec-caption text-hec-ink-soft" />
         </RetryNote>
