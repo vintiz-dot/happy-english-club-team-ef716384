@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ArrowDown } from "lucide-react";
@@ -10,6 +10,7 @@ import { SessionGenerator } from "@/components/admin/SessionGenerator";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
 import AddSessionModal from "@/components/admin/AddSessionModal";
 import { useMotionLevel } from "@/components/fx/motion";
+import { cn } from "@/lib/utils";
 
 /** The monthly sync tool under the calendar, which the header's "Sync lessons for a month" brings into view. */
 const SYNC_ID = "schedule-sync";
@@ -30,6 +31,26 @@ function useBesideTitle(): boolean {
   return wide;
 }
 
+/**
+ * True while the element `id` is on the screen (C4, R7-ADMIN Minor: on an empty or filtered week the header's
+ * shortcut and the tool's own button were both in view). Checked once before the first paint, then followed.
+ */
+function useOnScreen(id: string, enabled: boolean): boolean {
+  const [onScreen, setOnScreen] = useState(false);
+  useLayoutEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setOnScreen(rect.top < window.innerHeight && rect.bottom > 0);
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [id, enabled]);
+  return onScreen;
+}
+
 const Schedule = () => {
   const queryClient = useQueryClient();
   const { role } = useAuth();
@@ -37,6 +58,7 @@ const Schedule = () => {
   const [editSession, setEditSession] = useState<any>(null);
   const besideTitle = useBesideTitle();
   const motionLevel = useMotionLevel();
+  const syncOnScreen = useOnScreen(SYNC_ID, role === "admin" && besideTitle);
   // ?session=<id> opens that lesson's register once (the admin home's "register not taken" rows);
   // the calendar reads it as the signed-in person and removes the parameter when the sheet closes.
   // Aurelia C1: the calendar here also keeps its view and date in the address (?view=, ?date=) and
@@ -82,8 +104,16 @@ const Schedule = () => {
           }
           actions={
             role === "admin" && besideTitle ? (
-              <Button variant="outline" className="min-h-hec-target" onClick={goToSync}>
-                Sync lessons for a month
+              // C4 (R7-ADMIN Minor): its own name, "Go to Sync lessons", so it is never a second control called
+              // "Sync lessons for a month" (the tool's own button), and hidden (its room kept, so nothing moves)
+              // while the tool itself is on the screen, as it is on an empty or filtered week.
+              <Button
+                variant="outline"
+                className={cn("min-h-hec-target", syncOnScreen && "invisible")}
+                onClick={goToSync}
+                tabIndex={syncOnScreen ? -1 : undefined}
+              >
+                Go to Sync lessons
                 <ArrowDown aria-hidden="true" className="h-4 w-4" />
               </Button>
             ) : undefined

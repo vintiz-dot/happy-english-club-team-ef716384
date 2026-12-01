@@ -207,7 +207,8 @@ export default function ReceptionTab() {
   if (isLoading) {
     return (
       <Page variant="workspace">
-        <PageHeader eyebrow="Front desk" title="Reception display" description="What the TV in reception shows." />
+        {/* C4 (R7-ADMIN Minor): the page's title is the menu's and the breadcrumb's, "Reception TV". */}
+        <PageHeader eyebrow="Front desk" title="Reception TV" description="What the TV in reception shows." />
         <SkeletonRows rows={5} label="Loading the reception display" />
       </Page>
     );
@@ -217,7 +218,7 @@ export default function ReceptionTab() {
     const notInstalled = /schema cache|does not exist/i.test(msg);
     return (
       <Page variant="workspace">
-        <PageHeader eyebrow="Front desk" title="Reception display" description="What the TV in reception shows." />
+        <PageHeader eyebrow="Front desk" title="Reception TV" description="What the TV in reception shows." />
         <ErrorState
           title={notInstalled ? "The reception tables are not installed yet" : "The reception display could not be loaded"}
           body={notInstalled
@@ -238,7 +239,7 @@ export default function ReceptionTab() {
     <Page variant="workspace">
       <PageHeader
         eyebrow="Front desk"
-        title="Reception display"
+        title="Reception TV"
         description="What the TV in reception shows. Leaderboards, champions, programmes and figures update on their own from HEC."
         meta={<ScreenStatus settings={data.settings} />}
       />

@@ -67,7 +67,9 @@ function AdvancedSection({
 function Group({ intro, children }: { intro: string; children: ReactNode }) {
   return (
     <div className="space-y-3">
-      <p className="text-hec-small text-hec-ink-soft">{intro}</p>
+      {/* C4 (R7-ADMIN Minor, carried): 24 px under the intro, so it reads as the tab's introduction and not as part of
+          the first section under it (Approvals' intro sat 12 px over its first heading). */}
+      <p className="pb-3 text-hec-small text-hec-ink-soft">{intro}</p>
       {children}
     </div>
   );

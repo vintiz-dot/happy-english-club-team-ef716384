@@ -309,6 +309,21 @@ export function familyDecisions(family: FamilyRowForDecisions): Decision[] {
 }
 
 /**
+ * The names the family's balance decision says after "Owing:", or null when it says none: only when the action does
+ * not already name that one child. The page draws the same sentence with each name kept whole (C4), so both read it
+ * from here.
+ */
+export function familyBalanceOwingShown(
+  owingNames: string | null,
+  owing: Array<{ id: string; full_name: string | null }>,
+): string | null {
+  const single = owing.length === 1 ? owing[0] : null;
+  const singleName = single && typeof single.full_name === "string" ? single.full_name.trim() : "";
+  const names = owingNames?.trim() ?? "";
+  return names && !(singleName && names === singleName) ? names : null;
+}
+
+/**
  * The family's balance as the page's FIRST decision (C3, R6 Major F1): the home calls this family the school's first
  * decision, so the page it opens says the same thing in its own "Needs a decision", which a phone shows before the
  * contact facts. Built only from the server's answer the page already read (`familyBalanceOf` found a row); the
@@ -333,9 +348,9 @@ export function familyBalanceDecision(args: {
 }): Decision {
   const single = args.owing.length === 1 ? args.owing[0] : null;
   const singleName = single && typeof single.full_name === "string" ? single.full_name.trim() : "";
-  const owingNames = args.owingNames?.trim() ?? "";
   // "Owing: <names>" only when the action does not already name that one child.
-  const owingLine = owingNames && !(singleName && owingNames === singleName) ? ` Owing: ${owingNames}.` : "";
+  const owingShown = familyBalanceOwingShown(args.owingNames, args.owing);
+  const owingLine = owingShown ? ` Owing: ${owingShown}.` : "";
   return {
     id: "balance",
     text: `${args.amountText} ${args.period}, for the family.${owingLine}`,

@@ -323,27 +323,32 @@ const ClassCalendarEnhanced = ({ classId }: EnhancedClassCalendarProps) => {
         <div className="ml-auto flex flex-wrap items-center gap-3 max-sm:contents">
           {/* View toggle; the kit's moving brass line follows the choice (which is aria-pressed and the
               filled button, never the line alone). */}
+          {/* C4 (R7-ADMIN Minor): below sm each view button is its icon alone (44 px, the word kept for a screen
+              reader and in the hover title), so the switch fits beside ‹ Today › at 375 and the controls are three
+              rows (month; arrows and switch; Add), not four with the switch alone on its own row. */}
           <div className="flex overflow-hidden rounded-hec-md border border-hec-line-strong max-sm:ml-auto" role="group" aria-label="View">
             <Button
               variant={viewMode === "cards" ? "secondary" : "ghost"}
               size="sm"
-              className="relative rounded-none px-3"
+              className="relative rounded-none px-3 max-sm:px-0"
               aria-pressed={viewMode === "cards"}
+              title="List"
               onClick={() => setViewMode("cards")}
             >
-              <LayoutGrid className="h-4 w-4 mr-1" aria-hidden />
-              List
+              <LayoutGrid className="h-4 w-4 sm:mr-1" aria-hidden />
+              <span className="max-sm:sr-only">List</span>
               <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "cards"} className="bottom-0" />
             </Button>
             <Button
               variant={viewMode === "month" ? "secondary" : "ghost"}
               size="sm"
-              className="relative rounded-none px-3"
+              className="relative rounded-none px-3 max-sm:px-0"
               aria-pressed={viewMode === "month"}
+              title="Month"
               onClick={() => setViewMode("month")}
             >
-              <CalendarDays className="h-4 w-4 mr-1" aria-hidden />
-              Month
+              <CalendarDays className="h-4 w-4 sm:mr-1" aria-hidden />
+              <span className="max-sm:sr-only">Month</span>
               <TabIndicator layoutId={`class-calendar-view-${classId}`} active={viewMode === "month"} className="bottom-0" />
             </Button>
           </div>

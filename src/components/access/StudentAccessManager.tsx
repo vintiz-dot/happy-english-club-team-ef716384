@@ -195,7 +195,19 @@ export function StudentAccessManager({ className }: { className?: string }) {
     }
   };
 
+  // C4 (R7-ADMIN Minor): the search no longer takes focus on arrival (`autoFocus` opened a phone's keyboard over the
+  // page and started a screen reader mid-page, also from the Reception link). It takes focus only when the admin
+  // asks for another child (reset), where the button they pressed goes away.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusSearchNext = useRef(false);
+  useEffect(() => {
+    if (selected || !focusSearchNext.current) return;
+    focusSearchNext.current = false;
+    searchRef.current?.focus();
+  }, [selected]);
+
   const reset = () => {
+    focusSearchNext.current = true;
     setSelected(null); setStatus(null); setIssued(null); setOverrideEmail(""); setQuery("");
   };
 
@@ -214,7 +226,7 @@ export function StudentAccessManager({ className }: { className?: string }) {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hec-ink-faint" aria-hidden />
               <Input
-                autoFocus
+                ref={searchRef}
                 aria-label="Student's name"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

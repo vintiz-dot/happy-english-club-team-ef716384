@@ -148,6 +148,22 @@ interface CalendarFiltersProps {
   showVarianceChip?: boolean;
 }
 
+/**
+ * The state chips to draw (C4, R7-ADMIN Minor: "1 register not marked" and "● Register not marked" sat side by
+ * side, two controls for one idea). While the register chip is on screen it is the control for that state, so the
+ * state chip of the same name is left out, unless that state filter is on (it keeps its chip so it can be undone).
+ */
+export function stateChipsShown({
+  statuses,
+  value,
+  actionableCount,
+  showRegisterChip = true,
+}: Pick<CalendarFiltersProps, "statuses" | "value" | "actionableCount"> & { showRegisterChip?: boolean }): StatusKey[] {
+  const registerChipOnScreen = (showRegisterChip && actionableCount > 0) || value.actionableOnly;
+  if (!registerChipOnScreen) return statuses;
+  return statuses.filter((key) => key !== "needsAttention" || value.statuses.includes(key));
+}
+
 /** True when `part` of the filters would draw anything (so a folded calendar does not leave an empty row). */
 export function filtersHaveContent({
   part = "all",
@@ -171,7 +187,7 @@ export function filtersHaveContent({
   const choices =
     part !== "alerts" &&
     ((!fixedClass && (classes.length > 0 || teachers.length > 0)) ||
-      statuses.length > 1 ||
+      (statuses.length > 1 && stateChipsShown({ statuses, value, actionableCount, showRegisterChip }).length > 0) ||
       (part === "all" ? hasActiveFilters(value) : choiceFiltersOn(value)));
   return alerts || choices;
 }
@@ -214,6 +230,7 @@ export default function CalendarFilters({
     alertsPart && ((showRegisterChip && (part === "all" || actionableCount > 0)) || value.actionableOnly);
   const varianceShown = alertsPart && ((showVarianceChip && varianceCount > 0) || value.varianceOnly);
   const clearShown = choicesPart && (part === "all" ? hasActiveFilters(value) : choiceFiltersOn(value));
+  const stateChips = stateChipsShown({ statuses, value, actionableCount, showRegisterChip });
   if (
     !filtersHaveContent({
       part,
@@ -318,9 +335,11 @@ export default function CalendarFilters({
 
       {/* Only statuses actually present in the visible range, so this is a
           working filter rather than a six-item legend that never changes. */}
-      {choicesPart && statuses.length > 1 && (
+      {/* Offered when the period holds more than one state (a working filter); the register's own state is left to
+          the register chip, so this may draw a single chip (filter to "Held" alone, say). */}
+      {choicesPart && statuses.length > 1 && stateChips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          {statuses.map((key) => {
+          {stateChips.map((key) => {
             const meta = STATUS_META_IVORY[key];
             const active = value.statuses.includes(key);
             return (

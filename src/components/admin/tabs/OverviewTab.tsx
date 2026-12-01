@@ -135,8 +135,12 @@ const OverviewTab = () => {
 
         <LeadException />
 
+        {/* C4 (R7-ADMIN Major H4): side by side from 1280 px. At 1024 the Today column was a third of the page (about
+            190 px), too narrow for a class name and its state, so up to 1279 px Today follows the decisions at the
+            page's full width, as on a phone. */}
         <Split
           phoneOrder="main-first"
+          stackBelow="xl"
           asideLabel="Today"
           main={
             <Section title="Needs a decision" divided={false}>

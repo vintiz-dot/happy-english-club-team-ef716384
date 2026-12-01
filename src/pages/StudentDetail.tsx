@@ -103,6 +103,8 @@ const StudentDetail = () => {
   } = useQuery({
     queryKey: ["student-detail", id],
     queryFn: async () => {
+      // C4 (R7-ADMIN Major P2): each enrolment's own rate is read with it (one more column, the same read), so the
+      // Overview says the price this child pays, not only the class fee.
       const { data, error } = await supabase
         .from("students")
         .select(`
@@ -115,6 +117,7 @@ const StudentDetail = () => {
             discount_type,
             discount_value,
             discount_cadence,
+            rate_override_vnd,
             class:classes(id, name, session_rate_vnd, default_teacher:teachers(id, full_name))
           )
         `)

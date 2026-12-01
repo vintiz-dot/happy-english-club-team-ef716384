@@ -46,3 +46,4 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C4_STU_SCREENS,
   ...C4LI_SCREENS,
 };
+import { C4ADM_SCREENS } from "./c4adm"; Object.assign(SCREENS, C4ADM_SCREENS); // C4 ADM (one line, its own file)

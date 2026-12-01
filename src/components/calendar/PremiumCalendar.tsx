@@ -18,6 +18,7 @@ import { TabIndicator } from "@/components/fx/TabIndicator";
 import { Disclosure } from "@/components/fx/Disclosure";
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
 import { patchSearch, readDayParam } from "./lib/searchState";
+import { countLessons, periodCountWords } from "./lib/lessonCount";
 import {
   CalendarDays,
   CalendarRange,
@@ -576,9 +577,10 @@ export default function PremiumCalendar({
         )}
 
         <div className="flex flex-wrap items-center gap-2 text-hec-caption text-hec-ink-soft" aria-live="polite">
-          {/* While the first read is under way there is no count to give (never a believable 0). */}
+          {/* While the first read is under way there is no count to give (never a believable 0). C4 (R7-ADMIN Minor):
+              the cancelled lessons and holidays are named ("9 lessons, 2 cancelled"), as the class page names its own. */}
           {isLoading && inRange.length === 0 ? null : (
-            <span className="tabular-nums">{visible.length === 1 ? "1 lesson" : `${visible.length} lessons`}</span>
+            <span className="tabular-nums">{periodCountWords(countLessons(visible))}</span>
           )}
           {visible.length !== inRange.length && (
             <span className="tabular-nums">· {inRange.length} before filtering</span>

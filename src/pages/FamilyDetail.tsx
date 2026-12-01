@@ -55,7 +55,13 @@ import {
   SignInValue,
   type ProfileFact,
 } from "@/components/admin/profile/ProfileHeader";
-import { familyBalanceDecision, familyDecisions, type DecisionAction } from "@/components/admin/profile/profileDecisions";
+import {
+  familyBalanceDecision,
+  familyBalanceOwingShown,
+  familyDecisions,
+  type DecisionAction,
+} from "@/components/admin/profile/profileDecisions";
+import { OwingNames } from "@/components/admin/OwingNames";
 import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
 
 /** The "Add a child" section, which the decision line's "Add a child" takes the admin to. */
@@ -122,32 +128,22 @@ function FamilyBalance({
       const named = owingMembers(b.owingChildren, members);
       const matched = named.length > 0;
       const owing = matched ? named : members.filter((m) => m.is_active !== false);
+      // C4 (R7-ADMIN Minor): the figure, its month and who owes it are the page's first "Needs a decision", built
+      // from this same answer and always just above this section (on a desktop the same sentence stood twice, 215 px
+      // apart). The section keeps what the decision does not: a way to each child's bills, what the figure means,
+      // and when it was read.
       body = (
         <div className="space-y-3">
-          <p className="text-pretty text-hec-body text-hec-ink">
-            <span className="font-semibold">
-              <Money amount={b.amount} />
-            </span>{" "}
-            {month ? (
-              <>
-                {OWED_BEFORE} <span className="whitespace-nowrap">{month}</span>
-              </>
-            ) : (
-              "owed from past months' bills"
-            )}
-            <span className="whitespace-nowrap">, for the family</span>
-          </p>
-          {b.owingChildren ? (
-            <p className={cn(NAME, "text-hec-small text-hec-ink-soft")}>Owing: {b.owingChildren}</p>
-          ) : null}
           {owing.length > 0 ? (
             <ul className="flex flex-col gap-x-6 sm:flex-row sm:flex-wrap" aria-label={matched ? "Each owing child's bills" : "Each child's bills"}>
               {owing.map((m) => (
                 <li key={m.id}>
-                  {/* the child's bills (the Tuition tab), with the way back to this family in the history state */}
+                  {/* the child's bills (the Tuition tab), with the way back to this family in the history state; the
+                      arrow is in the words' own run, so a wrapped label keeps it after its last word */}
                   <Link to={`/students/${m.id}?tab=tuition`} state={billsState} className={STATE_LINK}>
-                    <span className={NAME}>Open {m.full_name}'s bills</span>
-                    <span aria-hidden="true" className="shrink-0">→</span>
+                    <span className={NAME}>
+                      Open {m.full_name}'s bills<span aria-hidden="true">{" →"}</span>
+                    </span>
                   </Link>
                 </li>
               ))}
@@ -440,6 +436,33 @@ const FamilyDetail = () => {
         })
       : null;
   const decisions = [...(balanceDecision ? [balanceDecision] : []), ...familyDecisions(family)];
+  // The balance decision's sentence as the page draws it (C4): the same words as its text, with the figure through
+  // Money (never wrapped, never animated), the month kept whole, and each owing child's name kept together.
+  const balanceWords = (() => {
+    if (!found || found.state !== "found") return null;
+    const b = found.balance;
+    const month = monthName(balanceDay.slice(0, 7));
+    const owingShown = familyBalanceOwingShown(b.owingChildren, owingMembers(b.owingChildren, members));
+    return (
+      <span className="text-pretty">
+        <Money amount={b.amount} />{" "}
+        {month ? (
+          <>
+            {OWED_BEFORE} <span className="whitespace-nowrap">{month}</span>
+          </>
+        ) : (
+          "owed from past months' bills"
+        )}
+        <span className="whitespace-nowrap">, for the family.</span>
+        {owingShown ? (
+          <>
+            {" "}
+            <OwingNames names={owingShown} end="." />
+          </>
+        ) : null}
+      </span>
+    );
+  })();
   const onDecision = (action: DecisionAction) => {
     if (action.kind === "link") setShowLinkDialog(true);
     else if (action.kind === "balance") {
@@ -481,6 +504,7 @@ const FamilyDetail = () => {
             }
             decisions={decisions}
             onDecision={onDecision}
+            decisionWords={balanceWords ? { balance: balanceWords } : undefined}
           />
 
           <ArrivalBeat index={4} className="space-y-8 lg:space-y-12">

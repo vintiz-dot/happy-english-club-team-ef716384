@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Page, PageHeader, EmptyState, SkeletonText } from "@/components/aurelia";
 import { BackLink } from "@/components/admin/profile/ProfileHeader";
 import { EnrollmentManager } from "@/components/admin/EnrollmentManager";
-import { classesDirectoryHref, readReturnTo } from "@/components/admin/class/returnPath";
+import { backState, classesDirectoryHref, readReturnTo } from "@/components/admin/class/returnPath";
 
 const Classes = () => {
   const { role, loading } = useAuth();
@@ -48,7 +48,9 @@ const Classes = () => {
           {cameFrom ? (
             // The record pages' one way-back recipe (C2, R5 Minor).
             <div>
-              <BackLink to={cameFrom.href} label={`Back to ${cameFrom.label}`} />
+              {/* C4 (R7-ADMIN carried Minor): hands the class page its own way back (Home, a family), as every
+                  record page's way back does since C3, so Back from the class still says where it came from. */}
+              <BackLink to={cameFrom.href} label={`Back to ${cameFrom.label}`} state={backState(cameFrom)} />
             </div>
           ) : null}
           <PageHeader
