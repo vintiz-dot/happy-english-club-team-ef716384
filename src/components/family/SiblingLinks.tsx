@@ -22,6 +22,11 @@ export interface SiblingLinkChild {
   id: string;
   full_name: string;
   date_of_birth?: string | null;
+  /**
+   * C5 FAM (R8 Minor 3): a second line in place of the age, e.g. "Has left · Đã nghỉ học" for a child who has left, so
+   * the row says which child is not studying now and every tab has two lines.
+   */
+  note?: { en: string; vi: string } | null;
 }
 
 /** "Age 10 · 10 tuổi" for a child whose date of birth the roster holds; null otherwise. */
@@ -48,7 +53,7 @@ export function SiblingLinks({
       <ul className="flex min-w-0 flex-wrap gap-x-6 gap-y-1 shadow-[inset_0_-1px_0_0_hsl(var(--hec-line))]">
         {kids.map((kid) => {
           const current = kid.id === currentId;
-          const age = ageLine(kid.date_of_birth, today);
+          const age = kid.note ?? ageLine(kid.date_of_birth, today);
           const body = (
             <>
               <span className={cn(NAME, "block text-hec-small font-medium")}>{kid.full_name}</span>
@@ -61,13 +66,14 @@ export function SiblingLinks({
               {current ? <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-hec-brass" /> : null}
             </>
           );
-          const shape = "relative flex min-h-hec-target min-w-0 max-w-full flex-col justify-center rounded-hec-sm px-1 py-2 text-left";
+          const shape = "relative flex min-h-hec-target min-w-0 max-w-full flex-col justify-center self-stretch rounded-hec-sm px-1 py-2 text-left";
           // C2 FAM (R5 Minor 4): every child is the SAME kind of element, a link (the child on screen links to its own
           // address, `aria-current="page"`), so the link a keyboard user activated is still the focused element after
           // the switch (WCAG 2.4.3); it used to become a <span> and focus fell to the page. Following the current one
           // changes nothing (the same address, replaced).
           return (
-            <li key={kid.id} className="min-w-0 max-w-full">
+            // flex: the link fills the item's height, so the brass rule sits on the row's line for a tab with one line too
+            <li key={kid.id} className="flex min-w-0 max-w-full">
               <Link
                 to={{ pathname: location.pathname, search: `?${searchWithChild(location.search, kid.id) ?? location.search.replace(/^\?/, "")}` }}
                 aria-current={current ? "page" : undefined}

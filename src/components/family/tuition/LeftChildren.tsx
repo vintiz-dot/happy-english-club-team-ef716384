@@ -19,12 +19,15 @@ import { fill } from "@/lib/copy/student";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 
-/** The address of a left child's statement for `month`, every other parameter kept. */
-function leftChildSearch(search: string, id: string, month: string, currentMonth: string): string {
+/**
+ * The address of a left child's statement, every other parameter kept except the month. C5 FAM (R8 Minor 1): the link
+ * names the child only; the page opens a left child on that child's newest month with money (leftChildMonth), so the
+ * tabs back to a current child land on the current month and not on an old one.
+ */
+function leftChildSearch(search: string, id: string): string {
   const next = new URLSearchParams(search.replace(/^\?/, ""));
   next.set(CHILD_PARAM, id);
-  if (month === currentMonth) next.delete("month");
-  else next.set("month", month);
+  next.delete("month");
   return `?${next.toString()}`;
 }
 
@@ -44,12 +47,52 @@ function goToPageTop(e: MouseEvent<HTMLAnchorElement>) {
   }, 0);
 }
 
+/**
+ * C5 FAM (R8 Minor 4, R7 FM2 fix c): a calm line under the current child's name when a child who has left still has
+ * something to pay. It points at the bill and shows NO amount: one child opens that child's bill, several go to the
+ * list below. The state is the NEWEST bill's trigger-maintained carry (childSelection `owing`), never worked out here.
+ */
+export function LeftOwingNote({ kids }: { kids: LeftChild[] }) {
+  const location = useLocation();
+  if (!kids.length) return null;
+  const one = kids.length === 1 ? kids[0] : null;
+  const linkClass = cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 font-medium text-hec-ink underline underline-offset-4", FOCUS);
+  return (
+    <div role="note" className="max-w-prose text-pretty text-hec-small text-hec-ink-soft">
+      <p>
+        {one ? (
+          <FamilyBi k="left.owingOne" vars={{ name: one.full_name }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+        ) : (
+          <FamilyBi k="left.owingMany" vars={{ n: kids.length }} viClassName="mt-1 text-hec-caption text-hec-ink-faint" />
+        )}
+      </p>
+      {one ? (
+        <Link to={{ pathname: location.pathname, search: leftChildSearch(location.search, one.id) }} onClick={goToPageTop} className={linkClass}>
+          <FamilyBi k="left.seeBill" inline />
+        </Link>
+      ) : (
+        <a
+          href="#left-children"
+          onClick={(e) => {
+            const target = document.getElementById("left-children");
+            if (!target) return;
+            e.preventDefault();
+            target.scrollIntoView({ block: "start", behavior: "auto" });
+          }}
+          className={linkClass}
+        >
+          <FamilyBi k="left.seeList" inline />
+        </a>
+      )}
+    </div>
+  );
+}
+
 const OWING_KEY = { owing: "left.owing", clear: "left.clear", unknown: "left.unknown" } as const;
 
 export function LeftChildren({
   kids,
   currentId,
-  currentMonth,
   readFailed,
 }: {
   kids: LeftChild[];
@@ -57,7 +100,6 @@ export function LeftChildren({
   readFailed?: { onRetry: () => void; retrying: boolean };
   /** the child on screen (marked `aria-current` when it is one of these) */
   currentId?: string;
-  currentMonth: string;
 }) {
   const location = useLocation();
   if (!kids.length && readFailed) {
@@ -88,7 +130,7 @@ export function LeftChildren({
           return (
             <li key={kid.id}>
               <Link
-                to={{ pathname: location.pathname, search: leftChildSearch(location.search, kid.id, newest, currentMonth) }}
+                to={{ pathname: location.pathname, search: leftChildSearch(location.search, kid.id) }}
                 aria-current={current ? "page" : undefined}
                 onClick={goToPageTop}
                 className={cn(
