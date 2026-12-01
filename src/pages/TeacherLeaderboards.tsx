@@ -21,20 +21,18 @@ import { contextNote, readPageContext, withClass } from "@/lib/teacherPageContex
 /**
  * C1 (30 Nov 2026): the class is in the address, `?class=<id>`, and a lesson link's `?session=<id>` opens that
  * lesson's class, in Live when that lesson is running now. The page says which class it shows and why, with
- * "Clear the link" (back to the class running now, or the first). A class picked by hand drops the link from the
- * address, as the page kept a picked class before (in the page only). The page's name is the menu's,
- * "Leaderboard".
+ * "Use my usual class" (back to the class running now, or the first). A class picked by hand is written to
+ * `?class=` too (C4, R6 Minor 10: it used to be page state, lost on Back or a reload), and the lesson link goes.
+ * The page's name is the menu's, "Leaderboard".
  */
 export default function TeacherLeaderboards() {
   const [searchParams, setSearchParams] = useSearchParams();
   const ctx = readPageContext(searchParams);
   const { lesson } = useLessonContext(ctx.sessionId);
-  // A class picked here by hand wins over the link, and the link is then dropped from the address (the note goes
-  // with it: the picker already says which class is shown).
-  const [pickedClassId, setPickedClassId] = useState<string | null>(null);
+  // A class picked here by hand is the address's class (`?class=`): Back and a reload keep it, and a lesson link
+  // (`?session=`) goes. Clearing it returns to the class running now, or the first.
   const setSelectedClassId = (id: string | null) => {
-    setPickedClassId(id);
-    if (ctx.classId || ctx.sessionId) setSearchParams((prev) => withClass(prev, null), { replace: true });
+    setSearchParams((prev) => withClass(prev, id || null), { replace: true });
   };
   const [viewMode, setViewMode] = useState<"standard" | "live">("standard");
   const [remainingTime, setRemainingTime] = useState<string | null>(null);
@@ -84,7 +82,7 @@ export default function TeacherLeaderboards() {
     ctx.classId ?? runningLinked?.class_id ?? (lesson && lesson !== "failed" ? lesson.class_id : null);
   const linkClassId =
     wantedClassId && (activeClasses || []).some((c: any) => c.id === wantedClassId) ? wantedClassId : null;
-  const selectedClassId = pickedClassId ?? linkClassId;
+  const selectedClassId = linkClassId;
   const note = contextNote({ ctx, classes: activeClasses ?? null, lesson });
 
   const displayClassId = selectedClassId || activeSessionClass?.class_id || activeClasses?.[0]?.id;
@@ -258,7 +256,7 @@ export default function TeacherLeaderboards() {
           note={note}
           what="the leaderboard"
           instead="the leaderboard shows its usual class"
-          clearLabel="Clear the link"
+          clearLabel="Use my usual class"
           onClear={() => setSelectedClassId(null)}
         />
 
