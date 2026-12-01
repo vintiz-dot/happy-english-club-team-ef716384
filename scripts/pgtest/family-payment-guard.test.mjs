@@ -333,7 +333,8 @@ console.log("\n10b. The dialogs retry only with the key, and lift a hold only wh
   // C4 (changed on purpose): the resend is paced on the payment limit (sendWithPace sends the same body again after a 429).
   // C5 (changed on purpose): the resend stops waiting when the dialog is closed or left.
   // C6 (changed on purpose, code review): the entry records the resend first (no "forget" for 10 minutes).
-  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*(?:\/\/[^\n]*\n\s*)*touchInFlight\(inFlightStorage\(\), sent\.idempotencyKey, Date\.now\(\)\);\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await sendWithPace\(\(\) => sendSmartFamilyPayment\(sent\), r\.familyName, \(\) => stop\.stopped\);/.test(bRetry));
+  // C7 (changed on purpose, R10 Minor 5): the key goes with it, so a resend after a 429 wait records itself too.
+  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*(?:\/\/[^\n]*\n\s*)*touchInFlight\(inFlightStorage\(\), sent\.idempotencyKey, Date\.now\(\)\);\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await sendWithPace\(\(\) => sendSmartFamilyPayment\(sent\), r\.familyName, \(\) => stop\.stopped, sent\.idempotencyKey\);/.test(bRetry));
   ok("  Retry stops before the next family once the dialog is closed or left (C5)", /for \(const r of pendingResults\) \{\s*if \(stop\.stopped\) break;/.test(bRetry));
   ok("  a family's hold is lifted only after a recorded or deleted answer",
     (bRetry.match(/settled\.push\(r\.familyId\)/g) || []).length === 2
@@ -455,7 +456,7 @@ console.log("\n14. The dialogs and the shared panel do it in that order");
   ok("Batch Payment keeps each family's payment BEFORE it sends it",
     batchRun.indexOf("rememberInFlight(inFlightStorage(), body") > 0
       && batchRun.indexOf("rememberInFlight(") < batchRun.indexOf("sendSmartFamilyPayment(body)"));
-  ok("  clears it after the yes", /sendSmartFamilyPayment\(body\), family\.familyName, \(\) => stop\.stopped\);\s*\/\/[^\n]*\n\s*forgetInFlight\(inFlightStorage\(\), body\.idempotencyKey\);/.test(batchRun));
+  ok("  clears it after the yes", /sendSmartFamilyPayment\(body\), family\.familyName, \(\) => stop\.stopped, body\.idempotencyKey\);\s*\/\/[^\n]*\n\s*forgetInFlight\(inFlightStorage\(\), body\.idempotencyKey\);/.test(batchRun));
   ok("  clears it after a refusal or already recorded only", /if \(sent && settlesInFlight\(outcome\)\) forgetInFlight\(inFlightStorage\(\), sent\.idempotencyKey\);/.test(batchRun));
   ok("  waits on the payment service's 429 and sends the SAME body again (refused before anything is read)",
     /if \(e\?\.status !== 429 \|\| waits >= PAYMENT_MAX_WAITS\) throw e;/.test(batch) && /sendWithPace\(\(\) => sendSmartFamilyPayment\(body\)/.test(batchRun));

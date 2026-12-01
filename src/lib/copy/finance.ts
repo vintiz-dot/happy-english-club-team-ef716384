@@ -321,6 +321,8 @@ export const FAMILY_BATCH_RUN = {
   recordOffRunGoing: "Record is off: a Batch Payment run is still finishing in this tab (see the top of this dialog). A new run can start when it has ended.",
   /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
   recordReading: "Record",
+  /** The footer's Record while a hold or a run keeps it off: no figure on a button that cannot be pressed (C7, R10 Minor 3). */
+  recordOff: "Record is off",
   recordFamilies: (n: number) => `Record ${n} ${n === 1 ? "family" : "families"}`,
   notSent: (n: number) => `(${n} not sent)`,
   /** Results (C5, R8 Major 4): the total on its own row. */
@@ -346,6 +348,7 @@ export const FAMILY_BATCH_RUN_VI = {
     `Chưa thể ghi: ${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại. Những gì có thể làm được nói ở đó; hoặc đặt số tiền về 0.`,
   recordOffRunGoing: "Chưa thể ghi: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này (xem đầu hộp thoại). Có thể bắt đầu đợt mới khi đợt đó kết thúc.",
   recordReading: "Ghi",
+  recordOff: "Chưa thể ghi",
   recordFamilies: (n: number) => `Ghi ${n} gia đình`,
   notSent: (n: number) => `(${n} không gửi)`,
   recordedInAll: "Tổng đã ghi",
