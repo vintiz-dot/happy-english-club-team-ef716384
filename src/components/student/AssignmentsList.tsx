@@ -115,6 +115,8 @@ export default function AssignmentsList({ studentId }: AssignmentsListProps) {
                   homeworkId={assignment.id}
                   studentId={studentId}
                   existingSubmission={assignment.submission}
+                  // The task is printed above, so a video hand-in's cue card does not print it a second time (R9-STUDENT W2).
+                  taskShown={assignment.body ?? null}
                 />
               </CollapsibleContent>
             </article>

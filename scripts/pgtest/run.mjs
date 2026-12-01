@@ -92,6 +92,7 @@ const SUITES = [
   // real record_admin_payment.
   { name: "merge students", file: "merge-students.test.mjs", migrations: ["20261121120000_admin_merge_students.sql"] },
   { name: "student homework", file: "student-homework.test.mjs", migrations: [] },
+  { name: "student band portals", file: "student-band-portals.test.mjs", migrations: [] },
   { name: "leftover dong", file: "leftover-dong.test.mjs", migrations: ["20261117121000_record_admin_payment.sql", "20261113090000_invoice_paid_label.sql", "20261121090000_recorded_payment_guard.sql"] },
   // The one place a month is priced (the owner's tuition rules, 23 Nov 2026): lessons, the custom
   // rate as the price, the discount order, the sibling class. Both calculators call it.
