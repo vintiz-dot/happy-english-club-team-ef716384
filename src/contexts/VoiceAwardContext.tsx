@@ -1200,9 +1200,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   }, [dispatch, makeEvents, unlockAudio, say]);
 
   /** Get the capture back after the phone took it (or after a pause on an iPhone). */
+  const recoveredAt = useRef<number[]>([]);
   const recoverCapture = useCallback(async () => {
     const h = handleRef.current;
-    if (!h || recovering.current) return;
+    // Never while something else holds the microphone: it is got back when the claim is let go.
+    if (!h || recovering.current || aoRef.current.claim) return;
     recovering.current = true;
     const token = startToken.current;
     try {
@@ -1213,10 +1215,23 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "NEEDS_TAP" });
         return;
       }
-      const deviceId = await deviceIdForLabel(profileRef.current.profile?.micLabel ?? null);
+      const micLabel = profileRef.current.profile?.micLabel ?? null;
+      const deviceId = await deviceIdForLabel(micLabel);
       await h.restartMic({ deviceId });
       if (token !== startToken.current) return;
+      // A microphone that keeps stopping is not reopened every few seconds for ever: the waits take over.
+      const now = Date.now();
+      recoveredAt.current = [...recoveredAt.current.filter((t) => now - t < 30_000), now];
+      if (recoveredAt.current.length >= 3) {
+        recoveredAt.current = [];
+        dispatch({ type: "ENGINE_ERROR", message: "The microphone keeps stopping." });
+        return;
+      }
       dispatch({ type: "MIC_OPEN_OK" });
+      const used = h.stats().label;
+      if (micLabel && used && used !== micLabel) {
+        say(`The microphone you set up with is not plugged in, so I am listening with "${used}". I may miss your commands.`);
+      }
     } catch (e) {
       if (token !== startToken.current) return;
       const why = failWhy(e);
@@ -1225,7 +1240,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) recovering.current = false;
     }
-  }, [dispatch, unlockAudio]);
+  }, [dispatch, unlockAudio, say]);
 
   // The voiceprint was made again (or replaced): open the listener again with the new one.
   const profileStamp = profile.profile ? `${profile.profile.userId}:${profile.profile.createdAt}` : null;
@@ -1271,6 +1286,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     else h.pause();
     return () => {
       if (handleRef.current !== h) return;
+      // Still claimed (the capture changed meanwhile): it is got back once the claim is let go.
+      if (aoRef.current.claim) return;
       if (ios) void recoverCapture();
       else h.resume();
     };
@@ -1486,8 +1503,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     let tone: VoicePill["tone"] = "quiet";
     if (ao.state === "starting" && listenerDetail) {
       const m = /(\d+)%/.exec(listenerDetail);
-      if (m) label = `Loading ${m[1]}%`;
-      detail = `Voice points: ${listenerDetail}.`;
+      if (m) {
+        label = `Loading ${m[1]}%`;
+        detail = `Loading ${m[1]}%: the voice model downloads once on this device.`;
+      } else {
+        detail = `Voice points is starting: ${listenerDetail.toLowerCase()}.`;
+      }
     }
     if (ao.state === "listening") {
       const hot = phase === "recording" || phase === "checking" || phase === "asking" || phase === "card" || phase === "saving";
@@ -1500,7 +1521,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             ? "Several lessons are running: pick the class."
             : "No lesson is running now.";
       if (sub) label = sub;
-      else if (displayPick.kind === "choose") label = "Pick class";
+      else if (displayPick.kind === "choose") label = "Pick the class";
       detail = `${sub ? `Voice points: ${sub.replace("…", "").toLowerCase()}.` : base.detail} ${lessonText}`;
     }
     if (ao.state === "error") tone = "bad";

@@ -118,7 +118,9 @@ async function startListener(
       }
       mic = m;
       wire(m);
+      // A new microphone is listened to: forget a half-heard command, and end a pause it was in.
       eng.resync();
+      eng.resume();
     },
     stats(): CaptureStats {
       if (mic) return mic.stats();

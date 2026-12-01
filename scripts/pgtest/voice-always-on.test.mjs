@@ -226,7 +226,7 @@ console.log("state machine: other failures");
   eq("... the next tap starts it", s.state, "starting");
   eq("aborted: nothing changes", apply(s, { type: "MIC_OPEN_FAIL", why: "aborted" }).state, "starting");
   let u = apply(s, { type: "MIC_OPEN_FAIL", why: "unsupported", message: "Voice points needs iOS 16.4 or newer." });
-  eq("not possible on this device: error with the reason", [u.state, A.pillText(u).detail], ["error", "Voice points needs iOS 16.4 or newer."]);
+  eq("not possible on this device: error with the reason", [u.state, A.pillText(u).detail], ["error", "Not available: Voice points needs iOS 16.4 or newer."]);
   eq("... a tap on the pill does not loop", apply(u, { type: "GESTURE", onPill: true }).state, "error");
   let sp = apply(ready(), { type: "SUPPORT", problem: "Voice points cannot run while Lockdown Mode is on for this iPhone." });
   eq("support problem known at once: error", sp.state, "error");
@@ -320,10 +320,17 @@ console.log("the pill's words and clicks");
     needs_tap: apply(listening(), { type: "NO_AUDIO" }, { type: "NEEDS_TAP" }),
     error: apply(listening(), { type: "ENGINE_ERROR" }),
   };
+  // The button's spoken name is the sentence plus what a click does (VoicePillButton).
+  const spoken = (s) => `${A.pillText(s).detail} ${A.pillClickStarts(s.state) ? "Tap to start listening." : "Open voice points."}`.toLowerCase();
   for (const [name, s] of Object.entries(states)) {
     const t = A.pillText(s);
     ok(`${name}: a short label and a full sentence`, s.state === name && t.label.length > 0 && t.label.length <= 28 && /[.]$/.test(t.detail), `${t.label} / ${t.detail}`);
+    ok(`${name}: the words on screen are in its spoken name (WCAG 2.5.3)`, spoken(s).includes(t.label.replace("…", "").toLowerCase()), `${t.label} / ${spoken(s)}`);
   }
+  const tapRetry = apply(listening(), { type: "ENGINE_ERROR" }, { type: "RETRY" }, { type: "ENGINE_ERROR" }, { type: "RETRY" }, { type: "ENGINE_ERROR" }, { type: "RETRY" }, { type: "ENGINE_ERROR" }, { type: "RETRY" }, { type: "ENGINE_ERROR" });
+  ok("tap to retry: its words are in its spoken name too", spoken(tapRetry).includes(A.RETRY_TAP_LABEL.toLowerCase()));
+  const blocked = apply(ready(), { type: "PERMISSION", state: "denied" });
+  ok("mic blocked: its words are in its spoken name too", spoken(blocked).includes("mic blocked"));
   eq("hidden: no words", A.pillText(A.initialAlwaysOn()), { label: "", detail: "" });
   const starts = A.PILL_STATES.filter((s) => A.pillClickStarts(s));
   eq("a click starts listening in these states (otherwise it opens the tools)", starts, ["waiting_tap", "waiting_focus", "backgrounded", "needs_tap", "error"]);

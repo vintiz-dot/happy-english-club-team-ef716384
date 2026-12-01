@@ -387,7 +387,7 @@ export function pillText(s: AlwaysOnState): PillText {
     case "starting":
       return { label: "Starting…", detail: "Voice points is starting the microphone." };
     case "waiting_focus":
-      return { label: "Click here", detail: "Click this window to start listening for HEC." };
+      return { label: "Click this window", detail: "Click this window to start listening for HEC." };
     case "listening":
       return { label: "Listening", detail: "Voice points is listening for HEC." };
     case "other_window":
@@ -395,7 +395,7 @@ export function pillText(s: AlwaysOnState): PillText {
     case "paused_mic_busy":
       return { label: "Paused", detail: `Voice points is paused while ${claimOwnerText(s.claim)} uses the microphone.` };
     case "backgrounded":
-      return { label: "Paused", detail: "The phone stopped the microphone. Listening starts again when you come back to this page." };
+      return { label: "Paused", detail: "Paused: the phone stopped the microphone. Listening starts again when you come back to this page." };
     case "needs_tap":
       return { label: "Tap to listen", detail: "Tap to listen again." };
     case "error":
@@ -404,13 +404,14 @@ export function pillText(s: AlwaysOnState): PillText {
   return { label: "", detail: "" };
 }
 
+// Each sentence holds its short label, so the button's spoken name contains the words on screen.
 function errorText(s: AlwaysOnState): PillText {
-  if (s.support) return { label: "Not available", detail: s.support };
+  if (s.support) return { label: "Not available", detail: `Not available: ${s.support}` };
   const r = s.run;
   if (r.kind === "idle" || (r.kind === "error" && r.error === "denied")) {
     return {
       label: "Mic blocked",
-      detail: "The microphone is blocked for this site. Allow it in the browser settings, then tap here.",
+      detail: "Mic blocked. Allow the microphone for this site in the browser settings, then tap here.",
     };
   }
   if (r.kind === "error" && r.error === "missing") {
@@ -418,9 +419,9 @@ function errorText(s: AlwaysOnState): PillText {
   }
   if (r.kind === "error" && r.retryInMs !== null) {
     const sec = Math.round(r.retryInMs / 1000);
-    return { label: "Mic problem", detail: `The microphone stopped. Trying again in ${sec} s.` };
+    return { label: "Mic problem", detail: `Mic problem: the microphone stopped. Trying again in ${sec} s.` };
   }
-  return { label: RETRY_TAP_LABEL, detail: "The microphone keeps stopping. Tap to try again." };
+  return { label: RETRY_TAP_LABEL, detail: `${RETRY_TAP_LABEL}. The microphone keeps stopping.` };
 }
 
 /** Should a click on the pill start (or restart) listening, rather than open the tools? */

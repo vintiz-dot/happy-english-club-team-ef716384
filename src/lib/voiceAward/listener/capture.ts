@@ -82,12 +82,12 @@ export function micConstraints(deviceId?: string): MediaTrackConstraints {
   };
   if (deviceId) c.deviceId = { exact: deviceId };
   try {
-    const sup = navigator.mediaDevices?.getSupportedConstraints?.() as Record<string, boolean> | undefined;
+    const sup = navigator.mediaDevices?.getSupportedConstraints?.() as unknown as Record<string, boolean> | undefined;
     if (sup?.voiceIsolation) c.voiceIsolation = false;
   } catch {
     /* older browsers */
   }
-  return c as MediaTrackConstraints;
+  return c as unknown as MediaTrackConstraints;
 }
 
 /** getUserMedia with a time limit that only counts while the window has focus. */

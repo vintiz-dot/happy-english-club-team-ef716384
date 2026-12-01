@@ -33,7 +33,7 @@ export function VoicePillButton({ className, alwaysLabel = false }: { className?
   const level = useVoiceLevel();
   if (pill.state === "hidden") return null;
   const starts = pillClickStarts(pill.state);
-  const live = pill.tone === "on" || pill.tone === "hot";
+  const live = pill.state === "listening";
   const muted = pill.state === "other_window";
   const Icon = live ? Mic : MicOff;
   const action = starts ? "Tap to start listening." : "Open voice points.";
