@@ -92,6 +92,12 @@ export interface LifecycleInput {
   approvedAt: string | null;
   /** The caller could read the processing runs (only an admin can): without them a refusal reads as waiting. */
   runsVisible: boolean;
+  /**
+   * Is the class switched on for the lesson monitor on the lesson's day, as read (monitorOnFor over the caller's own
+   * pilot classes)? Only "no" changes anything: a recording waiting to be transcribed then says it will not be, instead
+   * of "waiting" (Aurelia C5, R8 Minor 1: the privacy line and the step must not disagree). Default "unknown".
+   */
+  monitorOn?: Tri;
 }
 
 /**
@@ -282,6 +288,10 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       steps.push(step("transcribe", "Transcribed", "blocked", `It will not be transcribed: ${why}.`, "Paste a transcript if you have one."));
     } else if (r.key === "retry") {
       steps.push(step("transcribe", "Transcribed", "current", `The last attempt failed${i.runReason ? ` (${i.runReason})` : ""}.`, "It is tried again on the next processing run."));
+    } else if (i.monitorOn === "no") {
+      // queued, but the class is not switched on for the monitor that day (as read): nothing will take it (C5).
+      steps.push(step("transcribe", "Transcribed", "blocked",
+        "It will not be transcribed: the lesson monitor is not switched on for this class on the lesson's day.", "Paste a transcript if you have one."));
     } else if (reportReadable === "yes") {
       // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2).
       steps.push(step("transcribe", "Transcribed", "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
@@ -331,7 +341,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       : `${current.title}: ${current.stateWord.toLowerCase()}`;
 
   // Only where the step says "waiting" (the report is readable): a refusal the login cannot see reads as waiting.
-  const caveat = !i.runsVisible && r?.key === "queued" && reportReadable === "yes"
+  const caveat = !i.runsVisible && r?.key === "queued" && reportReadable === "yes" && i.monitorOn !== "no"
     ? "This account cannot see the processing log, so a lesson that will not be transcribed still reads as waiting."
     : null;
 

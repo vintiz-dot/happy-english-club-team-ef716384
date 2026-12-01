@@ -587,6 +587,17 @@ console.log("=== C4 LI (R7 Major 1): one privacy wording, the owner's facts, on 
     [W.monitorOnFor(pc, "c1", "2026-11-29"), W.monitorOnFor(pc, "c1", "2026-10-31"), W.monitorOnFor(pc, "c2", "2026-11-29"), W.monitorOnFor(pc, "c3", "2026-11-21"),
       W.monitorOnFor(pc, "c3", "2026-11-15"), W.monitorOnFor(pc, "c9", "2026-11-15"), W.monitorOnFor(undefined, "c1", "2026-11-29"), W.monitorOnFor(pc, null, "2026-11-29")],
     ["yes", "no", "no", "no", "yes", "unknown", "unknown", "unknown"]);
+  // The step agrees with the privacy line: a waiting recording of a class not switched on says it will not be transcribed.
+  const off = life({}, { monitorOn: "no" });
+  const offStep = off.steps.find((s) => s.id === "transcribe");
+  eq("a class not switched on: 'will not be transcribed', warn, no 'reads as waiting' caveat",
+    [offStep.state, /not switched on for this class/.test(offStep.detail), off.tone, off.caveat], ["blocked", true, "warn", null]);
+  eq("switch unknown or on: unchanged", [st(life({}, { monitorOn: "unknown" }), "transcribe"), st(life({}, { monitorOn: "yes" }), "transcribe"), st(life({ hasReport: true }, { monitorOn: "no" }), "transcribe")],
+    ["current", "current", "done"]);
+  const hk = read("src/hooks/useLessonWorkspace.ts");
+  ok("the hook applies the switch from the pilot classes' cached read, through select (no new query)",
+    /const pilotRows = useMyPilotClasses\(role === "teacher"\)\.data;/.test(hk) && /select: pilotRows \? withSwitch : undefined/.test(hk)
+      && /lessonLifecycle\(\{ \.\.\.d\.lifecycleInput, monitorOn \}\)/.test(hk));
   const ws = read("src/components/lessonWorkspace/LessonWorkspace.tsx");
   ok("the workspace passes monitorOn from the pilot classes it already reads (no new read)",
     /monitorOn=\{monitorOnFor\(pilot\.data, d\.lesson\?\.classId, d\.lesson\?\.date\)\}/.test(ws) && /const pilot = useMyPilotClasses\(role === "teacher"\);/.test(ws));
