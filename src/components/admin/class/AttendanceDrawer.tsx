@@ -1242,7 +1242,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                   // Said in the sentence too, so a slow save is never a silent spinner; Save is the only thing waiting.
                   slow ? SLOW_SENTENCE : "Saving the register…"
                 ) : failure ? (
-                  <span className="font-medium text-hec-ink">Your marks are still here, not saved. Try again sends them again.</span>
+                  <span className="font-medium text-hec-ink">Your marks are still here. Try again sends them again.</span>
                 ) : isFutureSession ? (
                   // An admin before the lesson starts: the lesson cannot be held yet, so "saved" cannot be told.
                   unsavedCount > 0
@@ -1296,7 +1296,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 <p role="alert" className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                   <span className="min-w-0">
-                    {`Not saved at ${schoolHm(failure.at)}: ${failure.message.replace(/[.\s]+$/, "")}.`}
+                    {`At ${schoolHm(failure.at)} the server said: ${failure.message.replace(/[.\s]+$/, "")}.`}
                   </span>
                 </p>
               )}
