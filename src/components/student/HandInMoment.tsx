@@ -33,7 +33,7 @@ const SHOW_MS = { early: 1200, young: 1200, junior: 1000, teen: 900 } as const;
 
 export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?: () => void }) {
   const { band } = useAgeBand();
-  const { en } = useCopy();
+  const { en, vi, beneath } = useCopy();
   const level = useMotionLevel();
   const done = useRef(onComplete);
   done.current = onComplete;
@@ -42,7 +42,9 @@ export function HandInMoment({ show, onComplete }: { show: boolean; onComplete?:
     if (!show) return;
     // the hand-in already plays its own sound (questComplete): the Seal stays quiet here
     if (band === "teen") {
-      showSeal(en("handin.teen"), { sound: false });
+      // C4 STU (R7 S1): the Seal's one line carries the Vietnamese too when this teen reads it beneath the English
+      // (a video hand-in now plays this same moment, so it is the one Seal of every hand-in)
+      showSeal(beneath ? `${en("handin.teen")} · ${vi("handin.teen")}` : en("handin.teen"), { sound: false });
       // C3 STU (R6 N7): the teen's words are said by the status line inside the sheet (below), like every band's, so
       // the Seal's own live region (appended to <body>, outside the modal sheet) is hidden from a screen reader here:
       // it is never said twice, and never only from where a modal may keep a reader out. showSeal appends its host
