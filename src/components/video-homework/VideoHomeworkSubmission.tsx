@@ -63,6 +63,7 @@ import { BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory";
 import { pressClass } from "@/components/fx/Pressable";
 import { Disclosure } from "@/components/fx/Disclosure";
 import { FailPanel } from "@/components/student/homework/FailPanel";
+import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
 import { useMotionLevel } from "@/components/fx/motion";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
@@ -485,7 +486,7 @@ export default function VideoHomeworkSubmission({
           </div>
           <div className="min-w-0 space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4">
             <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
-              <Bi k="hwd.youSent" viClassName="text-hec-caption normal-case tracking-normal" />
+              <Bi k="hwd.youSent" viClassName={CAPTION_VI} />
             </p>
             <SignedVideo path={sub.video_path} className="aspect-video w-full rounded-hec-md bg-hec-sunken" />
           </div>

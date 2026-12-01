@@ -57,6 +57,9 @@ import { cn } from "@/lib/utils";
 type Phase = "idle" | "preview" | "countdown" | "recording" | "review";
 type Vars = Record<string, string | number>;
 
+/** How long a camera request runs before the box says the browser is asking (a camera allowed before opens sooner). */
+const ASK_AFTER_MS = 700;
+
 /** The easy layout's three steps: a line icon and the copy's word for each (R9 W7). */
 const STEP_LOOK: Record<KidStep, { icon: LucideIcon; k: StudentCopyKey }> = {
   look: { icon: Eye, k: "vrec.step.look" },
@@ -142,6 +145,16 @@ export function VideoRecorder({
   /** a camera request is being answered (one at a time: see openCamera) */
   const openingRef = useRef(false);
   const [opening, setOpening] = useState(false);
+  /**
+   * The request has taken long enough that the browser is asking (R9 W9; code review): a camera allowed before opens
+   * in a moment with no question, and the child is not told to choose an Allow that never appears.
+   */
+  const [asking, setAsking] = useState(false);
+  const askTimer = useRef<number | null>(null);
+  const stopAskTimer = () => {
+    if (askTimer.current !== null) window.clearTimeout(askTimer.current);
+    askTimer.current = null;
+  };
 
   /** The words, from the student copy: English, and the Vietnamese only by the one rule. */
   const showVi = viBeneath ?? kid;
@@ -159,6 +172,7 @@ export function VideoRecorder({
     stopStream();
     pronRef.current?.cancel();
     if (timerRef.current) window.clearInterval(timerRef.current);
+    if (askTimer.current !== null) window.clearTimeout(askTimer.current);
   }, [stopStream]);
 
   useEffect(() => () => {
@@ -187,6 +201,8 @@ export function VideoRecorder({
     if (openingRef.current) return null;
     openingRef.current = true;
     setOpening(true);
+    stopAskTimer();
+    askTimer.current = window.setTimeout(() => setAsking(true), ASK_AFTER_MS);
     setNotice(null);
     stopStream();
     try {
@@ -210,6 +226,8 @@ export function VideoRecorder({
     } finally {
       openingRef.current = false;
       setOpening(false);
+      stopAskTimer();
+      setAsking(false);
     }
   };
 
@@ -411,6 +429,8 @@ export function VideoRecorder({
   const words = vocabulary.slice(0, 10);
   const showCue = phase !== "review" && (!!cueCard || words.length > 0 || (kid && !!listen));
   const cueHeading = ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1";
+  /** the camera box's words before the camera is on (R9 W9) */
+  const boxWords: StudentCopyKey = opening ? (asking ? "vrec.asking" : "vrec.opening") : "vrec.practise";
 
   /**
    * The one primary of the recorder's state, for the sheet's foot (C5 STU, R8 V1 and V2). During the countdown it
@@ -536,10 +556,11 @@ export function VideoRecorder({
         {phase === "idle" && (
           <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
             <Camera className="h-10 w-10 opacity-80" aria-hidden />
-            {/* R9 W9: while the browser asks for the camera, the box says so (a status line: it is announced too) */}
+            {/* R9 W9: while the camera opens the box says so, and once the request has run long enough that the browser
+                is asking, what to press (a status line: it is announced too) */}
             <p role="status" className={ivory ? "text-hec-small" : "text-sm opacity-90"}>
-              {t(opening ? "vrec.asking" : "vrec.practise")}
-              {showVi && <span lang="vi" className="block">{tv(opening ? "vrec.asking" : "vrec.practise")}</span>}
+              {t(boxWords)}
+              {showVi && <span lang="vi" className="block">{tv(boxWords)}</span>}
             </p>
           </div>
         )}

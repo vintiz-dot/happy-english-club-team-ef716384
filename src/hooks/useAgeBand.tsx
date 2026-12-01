@@ -211,6 +211,9 @@ export function bandAttributes({ band, banded, youngScale }: Pick<AgeBandState, 
  * into <body>, outside BandScope's wrapper, so <body> carries the band's attributes too while a banded scope is
  * mounted. One entry per mounted scope, the newest one wins (a test or a preview may mount two); when the last one
  * goes, so do the attributes. Nothing else in the app sets these two on <body>.
+ * On a profile switch the wrapper fades (240 ms) and what is portalled takes the new scale at once, with no fade: a
+ * modal sheet or dialog keeps the header's switcher out of reach while it is open, so in practice only a toast that is
+ * still up changes size under the fade. Accepted: fading <body> would fade the whole page a second time.
  */
 const portalScopes: { current: BandAttributes }[] = [];
 const PORTAL_ATTRS = ["data-hec-band", "data-hec-scale"] as const;

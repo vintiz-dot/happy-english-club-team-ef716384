@@ -87,6 +87,7 @@ import { isShrinkablePhoto, shrinkPhoto } from "@/lib/shrinkPhoto";
 import { hasAnswerText, useHomeworkDraft, useInitialDraft } from "@/lib/homeworkDraft";
 import { handedWhen } from "@/components/student/homework/handedWhen";
 import { FailPanel } from "@/components/student/homework/FailPanel";
+import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
 import VideoHomeworkSubmission, { useVideoHomework, type VideoHandInPhase } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
@@ -113,13 +114,16 @@ interface HomeworkSubmissionProps {
   listFailed?: boolean;
   listRetrying?: boolean;
   onRetryList?: () => void;
+  /**
+   * The task the page around this has already printed (a video homework's cue card does not print it again, R9 W2).
+   * Not given: the given `homework`'s body, which the homework sheet prints as "1 What to do"; neither: as before.
+   */
+  taskShown?: string | null;
 }
 
 /** The secondary button of the system (nova/ivory), small, for the small actions of the form. */
 const SECONDARY = cn(BUTTON_SECONDARY, "max-w-full px-4 text-hec-small");
 
-/** The Vietnamese under a small capitals label: in its own case, not spaced out (R9 W5). */
-const CAPTION_VI = "text-hec-caption normal-case tracking-normal";
 
 /**
  * The one primary button of the dialog: the same recipe as the dialog's own primary beside it. C3 STU (R6 N1): in the
@@ -214,9 +218,9 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
         // C5 STU (R8 V1): the sheet's foot holds the recorder's one primary, and "Choose a video" beside it
         sendSlot={props.sendSlot}
         asideSlot={props.asideSlot}
-        // C6 STU (R9 W2): the sheet that hands its homework in has printed its body as "1 What to do" (none when the
-        // body is empty); the recorder's cue card does not print it again. No homework given: as before.
-        taskShown={props.homework ? (props.homework.body ?? null) : undefined}
+        // C6 STU (R9 W2): the page has printed the task (the sheet: its body as "1 What to do", none when the body is
+        // empty; the older list passes its own); the recorder's cue card does not print it again. Neither: as before.
+        taskShown={props.taskShown !== undefined ? props.taskShown : props.homework ? (props.homework.body ?? null) : undefined}
       />
     );
   }
