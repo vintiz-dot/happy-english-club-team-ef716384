@@ -342,6 +342,8 @@ const SUITES = [
   // Reception lesson highlights (WP3): the pure card/recap/numbers/stars lib, the real reception-feed against a fake database, the TV files.
   { name: "reception lesson cards", file: "reception-lesson-cards.test.mjs", migrations: [] },
   { name: "class highlights", file: "class-highlights.test.mjs", migrations: ["20261129090000_class_highlights.sql"] },
+  // Class highlights, the teacher's page: clips upload in the background (src/lib/highlightUploads): the queue, the words, the copy file.
+  { name: "highlight uploads", file: "highlight-uploads.test.mjs", migrations: [] },
   {
     name: "reception display",
     file: "reception-display.test.mjs",

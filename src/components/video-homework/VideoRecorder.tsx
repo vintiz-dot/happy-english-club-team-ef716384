@@ -64,7 +64,8 @@ import { pressClass } from "@/components/fx/Pressable";
 import { useMotionLevel } from "@/components/fx/motion";
 import { cn } from "@/lib/utils";
 
-type Phase = "idle" | "preview" | "countdown" | "recording" | "review";
+export type RecorderPhase = "idle" | "preview" | "countdown" | "recording" | "review";
+type Phase = RecorderPhase;
 type Vars = Record<string, string | number>;
 
 /** How long a camera request runs before the box says the browser is asking (a camera allowed before opens sooner). */
@@ -115,6 +116,12 @@ interface Props {
   secondarySlot?: HTMLElement | null;
   /** The last send of the take on screen failed: its send button reads "Try again" (the caller offers no other). */
   sendFailed?: boolean;
+  /**
+   * Told whenever the recorder moves to another phase (once on mount: "idle"). Optional and silent when not given;
+   * nothing else about the recorder changes. Class highlights uses it to hold the 1080p shrink of other clips while a
+   * take is being filmed (src/lib/highlightUploads).
+   */
+  onPhaseChange?: (phase: RecorderPhase) => void;
 }
 
 export function VideoRecorder({
@@ -130,6 +137,7 @@ export function VideoRecorder({
   primarySlot,
   secondarySlot,
   sendFailed = false,
+  onPhaseChange,
 }: Props) {
   const ivory = useIvory();
   const motion = useMotionLevel();
@@ -197,6 +205,13 @@ export function VideoRecorder({
   useEffect(() => {
     takeListener.current?.(take);
   }, [take]);
+
+  // The same for the phase (idle, preview, countdown, recording, review).
+  const phaseListener = useRef(onPhaseChange);
+  phaseListener.current = onPhaseChange;
+  useEffect(() => {
+    phaseListener.current?.(phase);
+  }, [phase]);
 
   // A line under the camera is brought into view (its buttons may be at the sheet's foot, far from it).
   useEffect(() => {
