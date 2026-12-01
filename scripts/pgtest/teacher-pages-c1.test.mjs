@@ -239,6 +239,19 @@ ok("nothing in the HUD is struck through, and Absent wears the register's danger
   !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
   && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
 ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span/.test(hud));
+// R10 N8, N9: the class page's Materials tab and its phone tab strip.
+const materialsTab = classPage.slice(classPage.indexOf('<UnderlineTabsContent value="materials"'), classPage.indexOf('<UnderlineTabsContent value="settings"'));
+const groupTitles = [...classPage.matchAll(/^\s*title: "([^"]+)",\s*\n\s*links: \[/gm)].map((m) => m[1]);
+ok("the Materials tab is a hub, not an empty state: no EmptyState, one clause, then named lists",
+  materialsTab.length > 0 && !/<EmptyState/.test(materialsTab)
+  && /Each opens on this class, except Language support, where you choose the class\./.test(materialsTab)
+  && /\{materialGroups\.map\(\(group\) => \(/.test(materialsTab) && /\{group\.title\}/.test(materialsTab) && !/justify-center|text-center/.test(materialsTab));
+eq("its three lists carry the menu's names", groupTitles, ["Teaching materials", "Homework and notes", "Student work"]);
+ok("every link but Language support carries the class", (classPage.match(/\{ label: "[^"]+", to: `\/teacher\/[^`]*class=\$\{classParam\}[^`]*` \}/g) || []).length === 7
+  && /\{ label: "Language support", to: "\/teacher\/language-support" \}/.test(classPage));
+ok("on a phone the tab strip fades over a fixed 2rem, and the selected tab is scrolled clear of it (R10 N9)",
+  /\[mask-image:linear-gradient\(to_right,black_calc\(100%_-_2rem\),transparent\)\]/.test(classPage) && /const TAB_FADE_PX = 32;/.test(classPage)
+  && /'\[role="tab"\]\[data-state="active"\]'/.test(classPage) && /list\.scrollLeft \+= Math\.min\(over, left\)/.test(classPage) && !/black_80%/.test(classPage));
 ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
 ok("no 'Clear the link' button is left on a teacher page (R6 Minor 6)", !/clearLabel="Clear the link"/.test(personal) && !/\? "Clear the link"/.test(personal));
