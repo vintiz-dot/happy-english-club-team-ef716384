@@ -478,7 +478,7 @@ function ChildTuition() {
           <TuitionBi k="tuition.documents.later" />
         </p>
       ) : (
-        <InvoiceDownloadButton studentId={studentId} month={month} />
+        <InvoiceDownloadButton studentId={studentId} month={month} bilingual />
       )}
     </Section>
   );

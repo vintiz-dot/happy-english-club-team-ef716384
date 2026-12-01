@@ -9,6 +9,8 @@ import type { InvoiceData, BankInfo } from "@/lib/invoice/types";
 import { tryMakeDocument, invoiceDocData, downloadBlob } from "@/lib/hecDocs";
 
 interface InvoiceDownloadButtonProps {
+  /** C4 FAM: the family's page says every word in Vietnamese too. Staff screens keep the English. */
+  bilingual?: boolean;
   studentId: string;
   month: string;
   variant?: "default" | "outline" | "ghost";
@@ -19,7 +21,8 @@ export function InvoiceDownloadButton({
   studentId, 
   month, 
   variant = "outline",
-  size = "default" 
+  size = "default",
+  bilingual = false,
 }: InvoiceDownloadButtonProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -86,7 +89,10 @@ export function InvoiceDownloadButton({
         ) : (
           <Download className="h-4 w-4" />
         )}
-        <span className="ml-2">Download Invoice</span>
+        <span className="ml-2">
+          Download invoice
+          {bilingual ? <span lang="vi"> · Tải hóa đơn</span> : null}
+        </span>
       </Button>
 
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
@@ -96,10 +102,10 @@ export function InvoiceDownloadButton({
               <div className="flex justify-end gap-2 mb-4 no-print">
                 <Button onClick={handlePrint} disabled={making}>
                   {making && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                  Print / Save as PDF
+                  Print / Save as PDF{bilingual ? <span lang="vi"> · In / Lưu PDF</span> : null}
                 </Button>
                 <Button variant="outline" onClick={() => setShowPreview(false)}>
-                  Close
+                  Close{bilingual ? <span lang="vi"> · Đóng</span> : null}
                 </Button>
               </div>
               <InvoicePrintView invoice={invoiceData} bankInfo={bankInfo} />
