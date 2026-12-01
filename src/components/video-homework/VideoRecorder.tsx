@@ -18,11 +18,21 @@
  *       under the camera, where the child is looking, never as a toast over the sheet's foot.
  *   V6  Every word is the student copy (`vrec.*`), and the Vietnamese follows one rule: `viBeneath`, the child's band
  *       (not given: the easy layout's, as before). One way of addressing the child, "con".
+ *
+ * C6 STU (R9-STUDENT), presentation only; the camera, the recording, the frames, the file pick and the take are
+ * unchanged:
+ *   W2  The cue card may come without the task's words (`cueCard` null: the sheet above already shows them); it keeps
+ *       the words to use and, in the easy layout, a Listen button that reads the task (`listenText`).
+ *   W7  The easy layout's step pills are line icons (eye, video, send) with their words from the copy, not emoji.
+ *   W8  A blocked camera is "ask a grown-up" only in the easy layout (Grade 1-3); everyone else is told to allow it
+ *       in the browser. "You can also record it here" only where this browser can record.
+ *   W9  While the browser asks for the camera the box says so ("Choose Allow") and the primary reads "Opening the
+ *       camera…", so the sheet never shows a dead button and no words.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Camera, Circle, RefreshCw, RotateCw, Square, Upload, SwitchCamera, Check, Volume2, type LucideIcon } from "lucide-react";
+import { AlertCircle, Camera, Circle, Eye, RefreshCw, RotateCw, Send, Square, Upload, SwitchCamera, Check, Video as VideoIcon, Volume2, type LucideIcon } from "lucide-react";
 import {
   MAX_UPLOAD_BYTES,
   MIN_SECONDS,
@@ -36,7 +46,7 @@ import {
 } from "@/lib/video/recorder";
 import { startLivePronunciation, type LivePronunciation } from "@/lib/video/livePronunciation";
 import { formatTimestamp } from "@/lib/videoHomework";
-import { KID_STEPS, inAppBrowser, speak, stepFor } from "@/lib/video/kidVideo";
+import { KID_STEPS, inAppBrowser, speak, stepFor, type KidStep } from "@/lib/video/kidVideo";
 import { useIvory } from "@/hooks/useIvory";
 import { fill, studentCopy, type StudentCopyKey } from "@/lib/copy/student";
 import { BUTTON, BUTTON_QUIET } from "@/components/student/nova/ivory";
@@ -46,6 +56,13 @@ import { cn } from "@/lib/utils";
 
 type Phase = "idle" | "preview" | "countdown" | "recording" | "review";
 type Vars = Record<string, string | number>;
+
+/** The easy layout's three steps: a line icon and the copy's word for each (R9 W7). */
+const STEP_LOOK: Record<KidStep, { icon: LucideIcon; k: StudentCopyKey }> = {
+  look: { icon: Eye, k: "vrec.step.look" },
+  record: { icon: VideoIcon, k: "vrec.step.record" },
+  send: { icon: Send, k: "vrec.step.send" },
+};
 
 /** A line said under the camera: the recorder's own refusals and the camera's errors (C5 STU, R8 V4). */
 interface Notice {
@@ -58,7 +75,10 @@ interface Notice {
 
 interface Props {
   maxSeconds: number;
+  /** The task, on the card above the camera. null: the page already shows it (the card keeps its words and Listen). */
   cueCard?: string | null;
+  /** What the easy layout's Listen button reads. Not given: the cue card's words. */
+  listenText?: string | null;
   vocabulary?: string[];
   onUse: (take: RecordedTake) => void;
   busy?: boolean;
@@ -85,6 +105,7 @@ interface Props {
 export function VideoRecorder({
   maxSeconds,
   cueCard,
+  listenText,
   vocabulary = [],
   onUse,
   busy,
@@ -181,7 +202,9 @@ export function VideoRecorder({
       setPhase("preview");
       return null;
     } catch (e: any) {
-      const k: StudentCopyKey = e?.name === "NotAllowedError" ? "vrec.cameraBlocked" : "vrec.cameraFailed";
+      // R9 W8: "ask a grown-up" is for the easy layout's Grade 1-3 children; a teenager (or a teacher) allows it themself
+      const k: StudentCopyKey =
+        e?.name === "NotAllowedError" ? (kid ? "vrec.cameraBlocked" : "vrec.cameraBlockedSelf") : "vrec.cameraFailed";
       setNotice({ k, more: ["vrec.orChoose"], tone: "danger" });
       return k;
     } finally {
@@ -338,7 +361,8 @@ export function VideoRecorder({
     if (!file) return;
     setNotice(null);
     if (file.size > MAX_UPLOAD_BYTES) {
-      setNotice({ k: "vrec.tooBig", tone: "warn" });
+      // R9 W8: "record it here" only where this browser can record (else the primary is "Choose a video" itself)
+      setNotice({ k: "vrec.tooBig", more: canRecordHere() ? ["vrec.orRecord"] : undefined, tone: "warn" });
       return;
     }
     const url = URL.createObjectURL(file);
@@ -382,6 +406,11 @@ export function VideoRecorder({
       t(k, vars)
     );
   const big = kid ? "h-16 text-lg" : "";
+  /** The cue card (R9 W2): the task's words when given, else only the words to use and Listen, which reads the task. */
+  const listen = (listenText || cueCard || "").trim();
+  const words = vocabulary.slice(0, 10);
+  const showCue = phase !== "review" && (!!cueCard || words.length > 0 || (kid && !!listen));
+  const cueHeading = ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1";
 
   /**
    * The one primary of the recorder's state, for the sheet's foot (C5 STU, R8 V1 and V2). During the countdown it
@@ -390,7 +419,8 @@ export function VideoRecorder({
   const primary: { icon: LucideIcon; k: StudentCopyKey; onClick?: () => void; disabled?: boolean } | null =
     phase === "idle"
       ? canRecord
-        ? { icon: Camera, k: "vrec.record", onClick: startCamera, disabled: opening }
+        ? // R9 W9: while the browser asks, the button says what is happening (it is disabled, never dead and silent)
+          { icon: Camera, k: opening ? "vrec.opening" : "vrec.record", onClick: startCamera, disabled: opening }
         : { icon: Upload, k: "vrec.choose", onClick: chooseFile }
       : phase === "preview"
         ? { icon: Circle, k: "vrec.start", onClick: beginCountdown }
@@ -429,24 +459,31 @@ export function VideoRecorder({
     <div className="space-y-3">
       {kid && (
         <ol className="flex items-center justify-center gap-2" aria-label={t("vrec.steps")}>
-          {KID_STEPS.map((st, n) => (
-            <li
-              key={st.id}
-              aria-current={st.id === step ? "step" : undefined}
-              className={
-                ivory
-                  ? `flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-hec-md border px-1 py-2 text-hec-small font-medium ${
-                      st.id === step ? "border-hec-brass bg-hec-surface text-hec-ink" : "border-transparent bg-hec-sunken text-hec-ink-soft"
-                    }`
-                  : `flex flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 py-2 text-sm font-semibold ${
-                      st.id === step ? "border-primary bg-primary/10" : "border-transparent bg-muted/50 text-muted-foreground"
-                    }`
-              }
-            >
-              <span className="text-xl">{st.emoji}</span>
-              <span className="flex flex-col leading-tight"><span>{n + 1}. {st.en}</span>{showVi && <span lang="vi" className={ivory ? "text-hec-caption font-normal" : "text-[11px] font-normal"}>{st.vi}</span>}</span>
-            </li>
-          ))}
+          {KID_STEPS.map((id, n) => {
+            const { icon: StepIcon, k } = STEP_LOOK[id];
+            return (
+              <li
+                key={id}
+                aria-current={id === step ? "step" : undefined}
+                className={
+                  ivory
+                    ? `flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-hec-md border px-1 py-2 text-hec-small font-medium ${
+                        id === step ? "border-hec-brass bg-hec-surface text-hec-ink" : "border-transparent bg-hec-sunken text-hec-ink-soft"
+                      }`
+                    : `flex flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 py-2 text-sm font-semibold ${
+                        id === step ? "border-primary bg-primary/10" : "border-transparent bg-muted/50 text-muted-foreground"
+                      }`
+                }
+              >
+                {/* R9 W7: a line icon in the step's own ink (ink for the current step, ink-soft for the others) */}
+                <StepIcon className="h-5 w-5 shrink-0" aria-hidden />
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span>{n + 1}. {t(k)}</span>
+                  {showVi && <span lang="vi" className={ivory ? "text-hec-caption font-normal" : "text-[11px] font-normal"}>{tv(k)}</span>}
+                </span>
+              </li>
+            );
+          })}
         </ol>
       )}
       {inApp && (
@@ -455,20 +492,31 @@ export function VideoRecorder({
           {showVi && <p lang="vi" className={ivory ? "mt-1 text-hec-small text-hec-ink-soft" : "text-xs text-muted-foreground mt-1"}>{tv("vrec.inApp")}</p>}
         </div>
       )}
-      {cueCard && phase !== "review" && (
+      {/* R9 W2: the task's words only when the page does not already show them; the words to use and (easy layout)
+          Listen stay either way, Listen reading the task */}
+      {showCue && (
         <div className={ivory ? "rounded-hec-md border border-hec-line bg-hec-sunken p-3" : "rounded-2xl border-2 border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 p-3"}>
-          <p className={ivory ? "mb-1 text-hec-small font-medium text-hec-ink-soft" : "text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1"}>{t("vrec.about")}{showVi && <span lang="vi" className="block font-normal">{tv("vrec.about")}</span>}</p>
-          <p className={ivory ? (kid ? "text-hec-h3 text-hec-ink" : "text-hec-body text-hec-ink") : kid ? "text-lg leading-relaxed" : "text-sm leading-relaxed"}>{cueCard}</p>
-          {kid && (
-            <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-auto min-h-11 py-1" : "mt-2 h-auto min-h-9 py-1"} onClick={() => speak(cueCard)}>
-              <Volume2 className="h-4 w-4 mr-1.5" /> {label("vrec.listen")}
+          {cueCard ? (
+            <>
+              <p className={cueHeading}>{t("vrec.about")}{showVi && <span lang="vi" className="block font-normal">{tv("vrec.about")}</span>}</p>
+              <p className={ivory ? (kid ? "text-hec-h3 text-hec-ink" : "text-hec-body text-hec-ink") : kid ? "text-lg leading-relaxed" : "text-sm leading-relaxed"}>{cueCard}</p>
+            </>
+          ) : null}
+          {kid && listen && (
+            <Button type="button" variant={ivory ? "secondary" : "outline"} size="sm" className={ivory ? "mt-2 h-auto min-h-hec-target py-1 first:mt-0" : "mt-2 h-auto min-h-9 py-1 first:mt-0"} onClick={() => speak(listen)}>
+              <Volume2 className="h-4 w-4 mr-1.5" /> {label(cueCard ? "vrec.listen" : "vrec.listenTask")}
             </Button>
           )}
-          {vocabulary.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {vocabulary.slice(0, 10).map((w) => (
-                <span key={w} className={ivory ? "rounded-full border border-hec-line bg-hec-surface px-3 py-1 text-hec-caption text-hec-ink" : "text-xs rounded-full bg-white/80 dark:bg-white/10 border px-2 py-0.5"}>{w}</span>
-              ))}
+          {words.length > 0 && (
+            <div className="mt-2 first:mt-0">
+              {!cueCard && (
+                <p className={cueHeading}>{t("vrec.words")}{showVi && <span lang="vi" className="block font-normal">{tv("vrec.words")}</span>}</p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {words.map((w) => (
+                  <span key={w} className={ivory ? "rounded-full border border-hec-line bg-hec-surface px-3 py-1 text-hec-caption text-hec-ink" : "text-xs rounded-full bg-white/80 dark:bg-white/10 border px-2 py-0.5"}>{w}</span>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -487,8 +535,12 @@ export function VideoRecorder({
         )}
         {phase === "idle" && (
           <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
-            <Camera className="h-10 w-10 opacity-80" />
-            <p className={ivory ? "text-hec-small" : "text-sm opacity-90"}>{t("vrec.practise")}{showVi && <span lang="vi" className="block">{tv("vrec.practise")}</span>}</p>
+            <Camera className="h-10 w-10 opacity-80" aria-hidden />
+            {/* R9 W9: while the browser asks for the camera, the box says so (a status line: it is announced too) */}
+            <p role="status" className={ivory ? "text-hec-small" : "text-sm opacity-90"}>
+              {t(opening ? "vrec.asking" : "vrec.practise")}
+              {showVi && <span lang="vi" className="block">{tv(opening ? "vrec.asking" : "vrec.practise")}</span>}
+            </p>
           </div>
         )}
         {phase === "countdown" && (
@@ -568,7 +620,7 @@ export function VideoRecorder({
             <>
               {canRecord && (
                 <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => void openCamera()} disabled={opening}>
-                  <Camera className="h-5 w-5 mr-2" /> {label("vrec.openCamera")}
+                  <Camera className="h-5 w-5 mr-2" /> {label(opening ? "vrec.opening" : "vrec.openCamera")}
                 </Button>
               )}
               <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={chooseFile}>
