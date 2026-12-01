@@ -29,6 +29,7 @@ import { C5_STU_SCREENS } from "./c5stu";
 import { C5ADM_SCREENS } from "./c5adm";
 import { C6ADM_SCREENS } from "./c6adm";
 import { C7ADM_SCREENS } from "./c7adm";
+import { C8ADM_SCREENS } from "./c8adm";
 import { C5LI_SCREENS } from "./c5li";
 import { C6_TCH_SCREENS } from "./c6tch";
 import { C7_TCH_SCREENS } from "./c7tch";
@@ -69,6 +70,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C5ADM_SCREENS,
   ...C6ADM_SCREENS, // C6 ADM: the Schedule's opening at 1024/1280/1440, Today and the Ended table scrolled by the window
   ...C7ADM_SCREENS, // C7 ADM: Today, the Ended table and the weekly lessons lifted to the first screen (no scroll)
+  ...C8ADM_SCREENS, // C8 ADM: the Schedule's box after a page scroll, Points and rankings' four states, table heads in their boxes
   ...C5LI_SCREENS,
   ...C6_TCH_SCREENS, // C6 TCH: the R9 teacher states (links, Materials, Next lessons failed save, engagement between lessons)
   ...C7_TCH_SCREENS, // C7 TCH: R10's teacher states (a failed save said once, the row with the sheet closed, a uuid class, payroll unavailable)
