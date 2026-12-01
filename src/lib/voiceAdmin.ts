@@ -545,6 +545,20 @@ export interface SectionDiagnostic {
 
 const n0 = (x: number): string => x.toLocaleString("en-US");
 
+/**
+ * The developer's detail for a failed read of the overview (Aurelia C6, R9 Minor 10): a request that never reached the
+ * database (the browser's fetch failed: supabase-js reports "TypeError: Failed to fetch", "FetchError: ...") is not
+ * blamed on the database; anything else is what the database said. Null when the error carries no message.
+ */
+export function readFailureDetail(e: unknown): string | null {
+  const m = e && typeof e === "object" && "message" in e ? (e as { message?: unknown }).message : null;
+  const message = typeof m === "string" ? m.trim() : "";
+  if (!message) return null;
+  const network = (e as { name?: unknown }).name === "TypeError"
+    || /^(TypeError|FetchError|AbortError)\b|failed to fetch|networkerror|network request failed|load failed/i.test(message);
+  return network ? `The request did not reach the database: ${message}` : `The database said: ${message}`;
+}
+
 /** An age in words: "less than an hour ago", "10 hours ago", "3 days ago"; null for no age. */
 export function ageWords(hours: number | null | undefined): string | null {
   if (hours === null || hours === undefined || !Number.isFinite(hours)) return null;

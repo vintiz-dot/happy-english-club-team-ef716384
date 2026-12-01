@@ -26,7 +26,7 @@ import {
   chartTheme,
 } from "@/components/aurelia";
 import {
-  BUCKET_MIN_NAMED_S, VOICE_RULES, ageWords, modelComparison, reliabilityVerdict, reliabilityView, type Overview, type ReliabilityView, type SectionDiagnostic,
+  BUCKET_MIN_NAMED_S, VOICE_RULES, modelComparison, reliabilityVerdict, reliabilityView, type Overview, type ReliabilityView, type SectionDiagnostic,
 } from "@/lib/voiceAdmin";
 import { ANCHOR_CLASS, Note, SectionFacts, anchorOf, day, secs, when } from "./voiceKit";
 
@@ -39,17 +39,16 @@ function bandWrong(b: { wrongPct: number | null; namedS: number }): string {
 }
 
 /**
- * The region's verdict. On out-of-date figures it is a past verdict, dated and never green, with the age beside it
- * (C4, R7 Minor 8: the page said green "Meets the bar" on figures 80 hours old).
+ * The region's verdict. On out-of-date figures it is a past verdict, dated and never green (C4, R7 Minor 8: the page
+ * said green "Meets the bar" on figures 80 hours old). The age is not said beside it (C6, R9 Minor 10: the page said it
+ * three times): the header's badge and the region's facts line keep it.
  */
 function Verdict({ r, diag }: { r: ReliabilityView; diag?: SectionDiagnostic }) {
   const stale = diag?.state === "stale";
   const v = reliabilityVerdict(r.state, { stale, on: day(r.publishedAt) });
-  const age = v.dated ? ageWords(diag?.ageHours) : null;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <StatusBadge tone={v.tone} icon={v.dated ? Clock : undefined}>{v.text}</StatusBadge>
-      {v.dated ? <span className="text-hec-caption text-hec-warn">Out of date{age ? `: published ${age}` : ""}</span> : null}
     </span>
   );
 }
