@@ -200,10 +200,43 @@ eq("several learned by themselves", V.rollCallSummary(V.withGroupRows(rr.slice(0
 ])), "2 children: 2 learned by themselves");
 eq("each child in one bucket, the teacher's task first", [mr.slice(0, 1), mr.slice(1, 2), [rr[2]], [teacherYes], [notHer]].map(V.childOutcome),
   ["auto", "waiting", "refused", "confirmed", "answered"]);
-ok("a status row with source auto is learned by itself", (() => {
-  const x = V.readResult({ child: A, part: "script", outcome: "group", group: "G4", answer: "child", confirmed: true, source: "auto", script_id: "teen-02" });
-  return x.autoLearned === true && x.confirmed === false && x.scriptId === "teen-02";
-})());
+// The status RPC's rows as 20261201170000 sends them: "confirmed" is a TEACHER's yes, "auto" a boolean, and no
+// answered_child key.
+const statusRow = (o) => ({ child: A, date: "2026-12-03", session_id: C, part: "script", script_id: "teen-02", outcome: "group", group: "G4",
+  mic: "mic2", clean_s: 14, answer: "child", source: "teacher", confirmed: false, auto: false, learned: true, ...o });
+const autoRow = V.readResult(statusRow({ source: "auto", auto: true }));
+ok("a status row the lesson monitor named by itself is learned by itself", autoRow.autoLearned === true && autoRow.confirmed === false
+  && autoRow.source === "auto" && autoRow.studentId === A && autoRow.scriptId === "teen-02" && autoRow.wait === null);
+eq("and reads 'Learned by itself', never 'Named as someone else'", V.resultWords(autoRow, nm).title, "Learned by itself");
+eq("auto: true without a source is still the lesson monitor's", V.readResult(statusRow({ source: undefined, auto: true })).autoLearned, true);
+const teacherRow = V.readResult(statusRow({ confirmed: true }));
+eq("a teacher's yes in the status RPC is Confirmed", [teacherRow.confirmed, teacherRow.autoLearned, V.resultWords(teacherRow, nm).title], [true, false, "Confirmed"]);
+eq("named as another child: neither flag", V.resultWords(V.readResult(statusRow({})), nm).title, "Named as someone else");
+eq("a row from before 20261201170000 (confirmed, no source, no auto) is a teacher's", (() => {
+  const x = V.readResult({ child: A, part: "read", outcome: "group", group: "G1", answer: "child", confirmed: true });
+  return [x.confirmed, x.autoLearned, x.source];
+})(), [true, false, "teacher"]);
+ok("a report body's engine note 'teach' is not an answer", rr[3].autoLearned === false && rr[3].confirmed === false && rr[3].answer === null);
+const S3 = V.readStatus({ published_at: "2026-12-01T01:00:00Z", children: [
+  { student_id: A, name: "Anna", consent: "granted", seconds: 40, lessons: 2, reading: { confirmed: 2, auto_since: "2026-12-02T02:00:00Z", auto_learned: 1 },
+    roll_calls: [{ date: "2026-12-03", session_id: C, part: "script", script_id: "teen-02", outcome: "group", group: "G4", mic: "mic2", clean_s: 14,
+                   answer: "child", source: "auto", confirmed: false, auto: true, learned: true, wait_reason: null }] },
+] });
+eq("the class view (status RPC -> words): an auto-learned reading is learned by itself",
+  V.resultWords(S3.children[0].rollCalls[0], nm, { childName: "Anna" }).title, "Learned by itself");
+
+// One tap "Yes" only where nothing points at another child or voice; the rest are answered next to the audio.
+const waiting = (o) => ({ ...mr[1], answer: null, soundsLike: null, ...o });
+for (const w of ["first_readings", "check", "weak_match", "short", "no_print", "paused", "auto_share", "auto_off"]) {
+  ok(`'${w}': a one-tap yes`, V.quickYes(waiting({ wait: w })));
+}
+for (const w of ["sounds_like", "close_to_other", "not_one_voice", "mic_unclear", "not_seat_mic", "models_disagree", "no_consent", "made_up", null]) {
+  ok(`'${w}': no one-tap yes`, !V.quickYes(waiting({ wait: w })));
+}
+ok("a voice like another child's never gets a one-tap yes, whatever the reason", !V.quickYes(waiting({ wait: "first_readings", soundsLike: C })));
+ok("an answered reading or a roll call part gets none", !V.quickYes(waiting({ wait: "check", answer: "child" })) && !V.quickYes(waiting({ wait: "check", part: "read" })));
+ok("a reading with no one-tap yes says to answer under Name the voices",
+  /under Name the voices/.test(V.resultWords(waiting({ wait: "close_to_other" }), nm).next) && !/under Name the voices/.test(V.resultWords(waiting({ wait: "check" }), nm).next));
 
 // ---------------------------------------------------------------- 10. learning by itself, per child
 eq("no reading object: nothing to say", [V.readTrust(null), V.trustState(null), V.trustWords(null, "Anna")], [null, null, null]);
@@ -229,12 +262,27 @@ const S2 = V.readStatus({ published_at: "2026-12-01T01:00:00Z", children: [
 ] });
 eq("the status carries the reading trust", S2.children[0].reading.confirmed, 1);
 eq("daily readings do not count as roll calls for the card rotation", V.rollCallsDone(S2.children[0]), 1);
+// The RPC sends only the newest 8 rows; once daily readings fill them, its own count keeps the cards rotating.
+const eightReadings = Array.from({ length: 8 }, (_, i) => ({ date: `2026-12-${String(20 - i).padStart(2, "0")}`, session_id: null, part: "script", outcome: "group" }));
+const S4 = V.readStatus({ published_at: "2026-12-01T01:00:00Z", children: [
+  { student_id: A, name: "Anna", consent: "granted", roll_calls_done: 4, roll_calls: eightReadings },
+  { student_id: B, name: "Binh", consent: "granted", roll_calls: eightReadings },
+  { student_id: C, name: "Chi", consent: "granted", roll_calls_done: 0, roll_calls: [{ date: "2026-11-30", session_id: D, part: "read", outcome: "group" }] },
+] });
+eq("roll_calls_done wins when the rows are all readings; without it the rows are counted; never fewer than the rows",
+  S4.children.map((c) => V.rollCallsDone(c)), [4, 0, 1]);
+ok("so after 4 roll calls the next card is not the first one again", V.pickCard("older", V.rollCallsDone(S4.children[0])).id !== V.pickCard("older", 0).id);
 
 // ---------------------------------------------------------------- 11. lesson_voice_reading_today and the lesson action
 const RT = V.readReadingToday({ applies: true, why_not: null, class_id: C, curriculum: "Look 1", age_range: "5 - 6", ordinal: 12, present: 7, done: 3 });
 eq("today's reading, read as given", [RT.applies, RT.whyNot, RT.classId, RT.curriculum, RT.ageRange, RT.ordinal, RT.present, RT.done],
   [true, null, C, "Look 1", "5 - 6", 12, 7, 3]);
 eq("an answer without 'applies' is not one", V.readReadingToday({ present: 3 }), null);
+eq("register_taken (a mark made by a person) is read; absent, it is unknown and the page counts any mark",
+  [V.readReadingToday({ applies: true, register_taken: false }).registerTaken, V.readReadingToday({ applies: true, register_taken: true }).registerTaken, RT.registerTaken],
+  [false, true, null]);
+ok("the evidence job's Present mark is not a register: with register_taken false every consenting child reads",
+  V.canReadToday(rk(B, "Yen", null, { attendance: null }), false) && V.canReadToday(rk(A, "Zed", 2, {}), false));
 eq("an unknown why_not is dropped", V.readReadingToday({ applies: false, why_not: "nope" }).whyNot, null);
 eq("primary: Daily voice reading · 3 of 7 done", V.readingProgressWords(RT, "primary").text, "Daily voice reading · 3 of 7 done");
 eq("secondary: Voice reading 3/7", V.readingProgressWords(RT, "secondary").text, "Voice reading 3/7");

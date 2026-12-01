@@ -102,7 +102,10 @@ export const PER_LESSON = 4;
 
 // ---------------------------------------------------------------- 1b. the daily reading's list
 
-/** The register is taken once any child of the lesson has a mark. */
+/**
+ * The register is taken once any child of the lesson has a mark. The page's fallback only: lesson_voice_reading_today's
+ * register_taken (a mark made by a person; the hourly evidence job's marks do not count) wins when it is sent.
+ */
 export function registerTaken(kids: { attendance: string | null }[]): boolean {
   return kids.some((k) => k.attendance !== null && k.attendance !== "");
 }
@@ -372,12 +375,17 @@ export function readResult(x: unknown, childKey = "child"): RollCallResult | nul
   if (!outcome) return null;
   const r = typeof e.reason === "string" ? e.reason : null;
   const answer = typeof e.answer === "string" ? e.answer : null;
-  // Before 20261201170000 nothing answered by itself: an answer then was a teacher's.
-  const source = sourceOf(e.source) ?? sourceOf(e.answer_source) ?? (answer ? "teacher" : null);
-  const studentId = uuid(e.answered_child) ?? uuid(e.answered_student);
-  const named = e.confirmed === true || (answer === "child" && studentId === childId);
+  // The status RPC (20261201170000) says who named the child with two booleans and no answered_child: "confirmed" (a
+  // teacher said "this child") and "auto" (the lesson monitor named the child by itself). In a report body "auto" is
+  // instead the engine's own note on a reading (a code). Before 20261201170000 nothing answered by itself: an answer
+  // then was a teacher's.
+  const autoFlag = e.auto === true;
+  const source = sourceOf(e.source) ?? sourceOf(e.answer_source) ?? (autoFlag ? "auto" : answer ? "teacher" : null);
+  const named = e.confirmed === true || autoFlag || (answer === "child" && (uuid(e.answered_child) ?? uuid(e.answered_student)) === childId);
+  const studentId = uuid(e.answered_child) ?? uuid(e.answered_student) ?? (named ? childId : null);
+  const autoLearned = autoFlag || (named && source === "auto");
   // The engine's own note on a reading ("auto": "teach" or why not) is a hint; the database's wait_reason wins.
-  const autoNote = code(e.auto);
+  const autoNote = typeof e.auto === "string" ? code(e.auto) : null;
   const scriptId = e.script_id;
   const wait = answer ? null : code(e.wait_reason) ?? code(e.wait) ?? (autoNote && autoNote !== "teach" ? autoNote : null);
   return {
@@ -392,7 +400,7 @@ export function readResult(x: unknown, childKey = "child"): RollCallResult | nul
     soundsLike: uuid(e.sounds_like),
     date: typeof e.date === "string" ? e.date : null,
     sessionId: uuid(e.session_id),
-    confirmed: named && source !== "auto",
+    confirmed: named && !autoLearned,
     answer,
     learned: e.learned === true,
     scriptId: isScriptId(scriptId) ? scriptId : null,
@@ -400,7 +408,7 @@ export function readResult(x: unknown, childKey = "child"): RollCallResult | nul
     source,
     studentId,
     wait,
-    autoLearned: named && source === "auto",
+    autoLearned,
   };
 }
 
@@ -491,6 +499,21 @@ export function waitWords(wait: string | null | undefined, child: string, o: { c
 
 const WARN_WAITS = new Set(["sounds_like", "close_to_other", "not_one_voice", "mic_unclear", "not_seat_mic", "models_disagree"]);
 
+/**
+ * Waiting readings a teacher may confirm with one tap on the report ("Yes, <child>"): the engine found nothing that
+ * points at another child or another voice. A teacher's yes is a confirmed Lark sample, the very samples later
+ * readings are judged against (precision first), so any other reason, an unknown one, no reason at all, or a voice
+ * that sounds like another child's is answered under Name the voices, next to the audio. "Not <child>" never teaches
+ * and is always offered.
+ */
+export const QUICK_YES_WAITS: ReadonlySet<string> = new Set([
+  "first_readings", "check", "weak_match", "short", "no_print", "paused", "auto_share", "auto_off",
+]);
+export function quickYes(r: Pick<RollCallResult, "outcome" | "part" | "answer" | "wait" | "soundsLike">): boolean {
+  return r.outcome === "group" && r.part === "script" && !r.answer && !r.soundsLike
+    && typeof r.wait === "string" && QUICK_YES_WAITS.has(r.wait);
+}
+
 /** What a teacher reads for one part: a title, why (with the engine's own figures), and what to do next time. */
 export function resultWords(
   r: RollCallResult,
@@ -516,7 +539,8 @@ export function resultWords(
       return {
         title: "Waiting for you",
         why: `${because} ${s1(r.cleanS)} of clear speech at ${micWord(r.mic)}.${warn}`,
-        next: `Listen to it, then answer. Nothing is learned until you do.`,
+        next: quickYes(r) ? "Listen to it, then answer. Nothing is learned until you do."
+          : "Listen to it under Name the voices and answer there. Nothing is learned until you do.",
         tone: r.soundsLike || (r.wait && WARN_WAITS.has(r.wait)) ? "warn" : "neutral",
       };
     }
@@ -670,7 +694,12 @@ export function trustWords(t: ReadingTrust | null | undefined, child: string): {
 // ---------------------------------------------------------------- 5. the class's voiceprints and today's reading
 
 /** The status RPC (lesson_monitor_voice_print_status) as rows the class view renders. */
-export interface StatusChild extends PrintFigures { id: string; name: string; samples: number | null; rollCallS: number | null; rollCalls: RollCallResult[]; reading: ReadingTrust | null }
+export interface StatusChild extends PrintFigures {
+  id: string; name: string; samples: number | null; rollCallS: number | null; rollCalls: RollCallResult[]; reading: ReadingTrust | null;
+  /** Full roll calls (read / talk) the child has done, counted by the RPC over all its rows (roll_calls_done); null
+   * when the RPC does not send it, and then counted from `rollCalls`, which is only the newest 8 rows. */
+  rollCallCount?: number | null;
+}
 
 export function readStatus(v: unknown): { publishedAt: string | null; minS: number | null; children: StatusChild[] } {
   const o = obj(v);
@@ -688,14 +717,20 @@ export function readStatus(v: unknown): { publishedAt: string | null; minS: numb
       publishedAt, minS,
       rollCalls: arr(c.roll_calls).map((r) => readResult({ ...obj(r), child: id })).filter((r): r is RollCallResult => r !== null),
       reading: readTrust(c.reading),
+      rollCallCount: (() => { const n = num(c.roll_calls_done); return n !== null && n >= 0 ? Math.trunc(n) : null; })(),
     }];
   });
   return { publishedAt, minS, children };
 }
 
-/** Roll calls a child has done (distinct lessons), for the card rotation. Daily readings are not roll calls. */
-export function rollCallsDone(c: { rollCalls: RollCallResult[] }): number {
-  return new Set(c.rollCalls.filter((r) => r.part !== "script").map((r) => r.sessionId ?? r.date ?? "")).size;
+/**
+ * Roll calls a child has done (distinct lessons), for the card rotation. Daily readings are not roll calls. The
+ * status RPC sends only the newest 8 rows, which daily readings soon fill, so its own count (roll_calls_done) wins
+ * when it sends one.
+ */
+export function rollCallsDone(c: { rollCalls: RollCallResult[]; rollCallCount?: number | null }): number {
+  const seen = new Set(c.rollCalls.filter((r) => r.part !== "script").map((r) => r.sessionId ?? r.date ?? "")).size;
+  return typeof c.rollCallCount === "number" && Number.isFinite(c.rollCallCount) ? Math.max(seen, Math.trunc(c.rollCallCount)) : seen;
 }
 
 /** lesson_voice_reading_today(p_session): whether the daily reading applies to a lesson, and how far it got. */
@@ -707,7 +742,9 @@ export interface ReadingToday {
   ageRange: string | null;
   ordinal: number | null;          // the lesson's place among the class's lessons (cancelled ones too): the script
   present: number;                 // consenting children here (or enrolled, while no register is taken)
-  done: number;                    // children with a reading in this lesson
+  done: number;                    // children who had their turn in this lesson: a reading or a roll call part (the
+                                   // page's "Read today" / "Roll call done today"; the RPC's count since the lead's fix)
+  registerTaken: boolean | null;   // a person has marked a child in this lesson (null: not sent)
 }
 
 export function readReadingToday(v: unknown): ReadingToday | null {
@@ -725,6 +762,7 @@ export function readReadingToday(v: unknown): ReadingToday | null {
     ordinal: ord !== null && ord >= 0 ? Math.trunc(ord) : null,
     present: Math.max(0, Math.trunc(num(o.present) ?? 0)),
     done: Math.max(0, Math.trunc(num(o.done) ?? 0)),
+    registerTaken: typeof o.register_taken === "boolean" ? o.register_taken : null,
   };
 }
 
