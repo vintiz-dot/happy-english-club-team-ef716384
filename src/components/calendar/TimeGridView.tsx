@@ -205,11 +205,15 @@ function EventBlock({
 
   // Measured after render and before paint, one step at a time: the box's content against the box. A word of the
   // name wider than the box is tried once compact (C6), then goes to the marker (it could only be shown cut or broken
-  // inside the word). It runs after every render, so a marker measured wider than its lane is measured again and
-  // steps on to 4.
+  // inside the word). Each new step is measured again in the next render (so a marker wider than its lane steps on
+  // to 4); a step measured and found to fit is not measured again until something that changes the fit does (C6,
+  // R9-ADMIN Performance: it measured on every render of the grid, a scroll's cue included).
+  const measuredFor = useRef("");
   useLayoutEffect(() => {
     const el = boxRef.current;
-    if (!el || fit === 4) return;
+    const key = `${signature}#${fit}#${compact ? 1 : 0}`;
+    if (!el || fit === 4 || measuredFor.current === key) return;
+    measuredFor.current = key;
     if (fit <= 2) {
       const name = nameRef.current;
       if (name && textOverflows(name)) {
