@@ -80,7 +80,7 @@ export const familyTuitionCopy = {
   "tuition.session.Scheduled": { en: "Scheduled", vi: "Đã lên lịch", draft: true },
   // C3 FAM (R6 Major 1): also a held lesson whose mark the page could not check (neutral: it says nothing about
   // attendance).
-  "tuition.session.Held": { en: "Held", vi: "Đã học", draft: true },
+  "tuition.session.Held": { en: "Held", vi: "Đã diễn ra", draft: true },
   // A held lesson nobody marked: the function's `unmarked` (no row) or, C3 FAM (R6 Major 1), a row that is only the
   // untouched seed (src/components/family/tuitionLessonMarks.ts). Billed, as the function says; never "Present".
   "tuition.session.noMark": { en: "No mark yet", vi: "Chưa điểm danh", draft: true },
@@ -89,7 +89,7 @@ export const familyTuitionCopy = {
   "tuition.marksChecking": { en: "Checking the teacher's marks for {month}", vi: "Đang kiểm tra điểm danh tháng {month}", draft: true },
   "tuition.marksUnchecked": {
     en: "The teacher's marks for some lessons could not be checked just now, so they read \"Held\", not \"Present\". The prices are the bill's.",
-    vi: "Hiện chưa kiểm tra được điểm danh của giáo viên cho một số buổi, nên các buổi đó ghi \"Đã học\", không ghi \"Có mặt\". Học phí vẫn theo hóa đơn.",
+    vi: "Hiện chưa kiểm tra được điểm danh của giáo viên cho một số buổi, nên các buổi đó ghi \"Đã diễn ra\", không ghi \"Có mặt\". Học phí vẫn theo hóa đơn.",
     draft: true,
   },
   // R5 Minor 9 (R2 check g): a background re-read failed while the figures read earlier stay on screen.

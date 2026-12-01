@@ -367,7 +367,14 @@ function ChildTuition() {
       <Page variant="reading" className="px-0 pt-0 sm:px-0 lg:px-0">
         {header}
         {body}
-        {live && leftKids.length > 0 ? <LeftChildren kids={leftKids} currentId={studentId} currentMonth={currentMonth} /> : null}
+        {live && (leftKids.length > 0 || (leftQuery.isError && !leftQuery.data)) ? (
+          <LeftChildren
+            kids={leftKids}
+            currentId={studentId}
+            currentMonth={currentMonth}
+            readFailed={leftQuery.isError && !leftQuery.data ? { onRetry: () => { void leftQuery.refetch(); }, retrying: leftQuery.isFetching } : undefined}
+          />
+        ) : null}
       </Page>
     </Layout>
   );

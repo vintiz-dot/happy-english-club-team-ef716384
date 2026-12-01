@@ -68,9 +68,17 @@ export interface LineWord {
 
 const day = (d: string | null | undefined): string => (typeof d === "string" ? d.slice(0, 10) : "");
 
+/**
+ * A lesson the child's statement lists with a mark: billed, or a free place's lesson (state `free`, price 0: C4 FAM, so
+ * it is read like any other and never called "unchecked" when nothing was tried).
+ */
+function taught(l: MonthLesson): boolean {
+  return l.state === "billed" || l.state === "free";
+}
+
 /** A billed lesson the function sends as "Present" and does not call unmarked: its mark is what the page must check. */
 function sentAsPresent(l: MonthLesson): boolean {
-  return l.state === "billed" && (l.mark ?? "Present") === "Present" && l.unmarked !== true;
+  return taught(l) && (l.mark ?? "Present") === "Present" && l.unmarked !== true;
 }
 
 /**
@@ -91,7 +99,7 @@ export function lessonsToCheck(lessons: readonly MonthLesson[] | null | undefine
 function lessonsOf(line: StatementLine, lessons: readonly MonthLesson[]): MonthLesson[] {
   const d = day(line.date);
   const cls = typeof line.class_id === "string" && line.class_id ? line.class_id : null;
-  return lessons.filter((l) => !!l && l.state === "billed" && day(l.date) === d && (cls === null || (l.class_id ?? null) === cls));
+  return lessons.filter((l) => !!l && taught(l) && day(l.date) === d && (cls === null || (l.class_id ?? null) === cls));
 }
 
 /** The word for one statement line (see the rules above). `today` is the school's calendar day, "YYYY-MM-DD". */

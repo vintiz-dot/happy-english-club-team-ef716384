@@ -252,12 +252,17 @@ export const familyCopy = {
   "link.why": { en: "Why?", vi: "Vì sao?", draft: true },
   "link.whyBody": { en: "This page lists only the children on this account who study at the school now. If the link is for your child who has left, the school office can help with their records.", vi: "Trang này chỉ liệt kê các con trong tài khoản này đang học tại trung tâm. Nếu đường link là của con bạn đã nghỉ học, văn phòng trung tâm có thể hỗ trợ về hồ sơ của con.", draft: true },
   // ...and on Tuition, which also lists a child who has left while a bill of theirs holds money (R6 Major 2):
-  "link.whyBodyTuition": { en: "This page lists the children on this account who study at the school now, and a child who has left while a bill of theirs still holds a charge or a payment. If the link is for your child, the school office can help.", vi: "Trang này liệt kê các con trong tài khoản này đang học tại trung tâm, và con đã nghỉ học nếu hóa đơn của con vẫn còn khoản phí hoặc khoản thanh toán. Nếu đường link là của con bạn, văn phòng trung tâm có thể hỗ trợ.", draft: true },
+  "link.whyBodyTuition": { en: "This page lists the children on this account who study at the school now, and a child who has left, with a bill from the last twelve months. If the link is for your child, the school office can help.", vi: "Trang này liệt kê các con trong tài khoản này đang học tại trung tâm, và con đã nghỉ học có hóa đơn trong 12 tháng qua. Nếu đường link là của con bạn, văn phòng trung tâm có thể hỗ trợ.", draft: true },
   // R6 Minor 7: the one "choose a child" sentence of Tuition and the class reports (a parent is addressed, not a child).
   "child.chooseAbove": { en: "Choose a child from the names above.", vi: "Vui lòng chọn tên con ở phía trên.", draft: true },
   // R6 Major 2: Tuition's quiet part for this family's children who have left with a bill holding money.
   "left.title": { en: "Children who have left", vi: "Các con đã nghỉ học", draft: true },
-  "left.body": { en: "A bill of theirs still holds a charge or a payment.", vi: "Hóa đơn của các con vẫn còn khoản phí hoặc khoản thanh toán.", draft: true },
+  // C4 FAM (R7 Major 2): neutral. It must not read as "a fee is still owed"; each child's row says that.
+  "left.body": { en: "Their bills from the last twelve months.", vi: "Hóa đơn của các con trong 12 tháng qua.", draft: true },
+  "left.owing": { en: "Still to pay", vi: "Còn phải đóng", draft: true },
+  "left.clear": { en: "Nothing left to pay", vi: "Đã đóng đủ", draft: true },
+  "left.unknown": { en: "Could not be checked just now", vi: "Chưa kiểm tra được", draft: true },
+  "left.readFailed": { en: "We could not check for children who have left, so nothing is said about them.", vi: "Chưa kiểm tra được các con đã nghỉ học, nên chưa có thông tin về các con.", draft: true },
   // {month} "September 2026" in English, "09/2026" in Vietnamese
   "left.latest": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
   "left.more": { en: "and {n} more", vi: "và {n} tháng khác", draft: true },

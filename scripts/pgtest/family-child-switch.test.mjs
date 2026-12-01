@@ -18,6 +18,7 @@ import {
   answerIsFor,
   drawsOwnChildControl,
   leftChildrenWithBills,
+  owingFromCarry,
   monthFromAddress,
   monthsOffered,
   normalizeChildId,
@@ -306,7 +307,8 @@ check("the left children listed: a bill holding a charge or a payment in an offe
     { student_id: KHOI, month: "2026-10", total_amount: 900_000, base_amount: 900_000, recorded_payment: 0 },
   ];
   assert.deepEqual(leftChildrenWithBills({ students, bills, rosterIds: [KHOI, KHANG], months, holdsMoney }), [
-    { id: LEFT, full_name: "Lê Gia Huy", months: ["2026-10", "2026-09"] },
+    // C4 FAM: the newest bill (November, empty) has no carry_out_debt in this fixture: it could not be checked
+    { id: LEFT, full_name: "Lê Gia Huy", months: ["2026-10", "2026-09"], owing: "unknown" },
   ]);
   // nothing read (refused, or no left child): nothing listed
   assert.deepEqual(leftChildrenWithBills({ students: null, bills: null, rosterIds: [KHOI], months, holdsMoney }), []);
@@ -384,6 +386,41 @@ check("two lessons on one line (same day and class): Present only when both are 
   assert.deepEqual(word(line("2026-11-02"), firstMarked, later), { key: "present", unchecked: false });
   // a line without a class (an older answer's line) matches the day's lessons of any class
   assert.deepEqual(word({ date: "2026-11-04", status: "Present" }), { key: "noMark", unchecked: false });
+});
+
+// ---- Aurelia C4 FAM (R7 Major 2): a left child says whether anything is left to pay, from the newest bill's carry_out_debt.
+check("a left child's row says still to pay / nothing left / could not be checked, owing children first", () => {
+  const months = { first: "2025-12", last: "2026-11" };
+  const holdsMoney = (b) => billShownInMonth(b, new Set());
+  const A = "00000000-0000-4000-8000-0000000000a1";
+  const B = "00000000-0000-4000-8000-0000000000b2";
+  const C = "00000000-0000-4000-8000-0000000000c3";
+  const students = [{ id: A, full_name: "An" }, { id: B, full_name: "Bình" }, { id: C, full_name: "Chi" }];
+  const bill = (student_id, month, total, paid, carry) => ({ student_id, month, total_amount: total, base_amount: total, recorded_payment: paid, carry_out_debt: carry });
+  const bills = [
+    bill(A, "2026-08", 900_000, 900_000, 0), // paid
+    bill(B, "2026-08", 900_000, 0, 900_000), // older bill alone would say owing...
+    bill(B, "2026-09", 900_000, 900_000, 0), // ...the NEWEST bill is the balance: nothing left
+    bill(C, "2026-10", 900_000, 100_000, 800_000),
+  ];
+  const out = leftChildrenWithBills({ students, bills, rosterIds: [KHOI], months, holdsMoney });
+  assert.deepEqual(out.map((c) => [c.full_name, c.owing]), [["Chi", "owing"], ["An", "clear"], ["Bình", "clear"]]);
+  // a column that could not be read is never "nothing to pay"
+  assert.equal(owingFromCarry(null), "unknown");
+  assert.equal(owingFromCarry(undefined), "unknown");
+  assert.equal(owingFromCarry("abc"), "unknown");
+  assert.equal(owingFromCarry(0), "clear");
+  assert.equal(owingFromCarry(1), "owing");
+  // no amount is carried on the row
+  assert.ok(out.every((c) => !("amount" in c) && !("carry_out_debt" in c)));
+});
+
+check("a free place's lesson (state free, price 0) is read like any other, never 'could not be checked' (R7 Minor 2)", () => {
+  const free = [lesson(1, "2026-11-02", { state: "free", price_vnd: 0 }), lesson(2, "2026-11-04", { state: "free", price_vnd: 0 })];
+  assert.deepEqual(lessonsToCheck(free), ["ses-1", "ses-2"]);
+  const marks = { status: "ready", rows: [{ session_id: "ses-1", marked_by: "t" }, { session_id: "ses-2", marked_by: null }], seeds: ["ses-2"] };
+  assert.deepEqual(word(line("2026-11-02"), marks, free), { key: "present", unchecked: false });
+  assert.deepEqual(word(line("2026-11-04"), marks, free), { key: "noMark", unchecked: false });
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);
