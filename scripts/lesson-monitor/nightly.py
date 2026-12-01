@@ -827,6 +827,7 @@ def learn_from_answers(api, ctx: dict) -> int:
         by_rec.setdefault(a["recording_id"], []).append(a)
     learned = 0
     marks = _engine_marks() if answers else {}
+    taught_keys: set = set()
     for rid, rows in by_rec.items():
         pending = voiceprints.load_pending(rid) or {}
         pend = pending.get("groups", {})
@@ -850,17 +851,71 @@ def learn_from_answers(api, ctx: dict) -> int:
                     except ValueError:
                         continue
                 learned += 1 if taught else 0
+                if taught:
+                    taught_keys.add((rid, a["group_key"]))
             for row in _calibration_rows(rid, a, g, shown_model, kind, pending.get("cal")):
                 voiceprints.note_calibration(row)
         _lark_segment_calibration(rid, [a for a in rows if not answered_by_auto(a)],
                                   {k for k, g in pend.items() if g.get("blind")})
+    # Mark learned only what was learned (review F6): an answer the teacher changed or cleared while the samples were
+    # being added is NOT marked (marking it would hide its tombstone and its new answer), and the samples just added
+    # for it come back out; the next look learns whatever stands then.
+    still = _answers_unchanged(api, answers) if answers else set()
+    for rid, rows in by_rec.items():
+        keys = [a["group_key"] for a in rows if (rid, a["group_key"]) in still]
+        for a in rows:
+            k = (rid, a["group_key"])
+            if k not in still and k in taught_keys:
+                voiceprints.remove_tag(rid, a["group_key"])
+                learned -= 1
+        if not keys:
+            continue
         try:
-            api.rpc("lesson_monitor_voice_learned", {"p_recording": rid, "p_groups": [a["group_key"] for a in rows]})
+            api.rpc("lesson_monitor_voice_learned", {"p_recording": rid, "p_groups": keys})
         except ApiError:
             pass
     if answers:
-        pc.log(f"voices: {len(answers)} answer(s) read, {learned} voice group(s) learned")
+        changed = sum(len(r) for r in by_rec.values()) - len(still)
+        pc.log(f"voices: {len(answers)} answer(s) read, {learned} voice group(s) learned"
+               + (f", {changed} changed meanwhile (learned at the next look)" if changed else ""))
     return learned
+
+
+def _answer_sig(a: dict) -> tuple:
+    return (a.get("answer"), a.get("student_id"), str(a.get("answered_at") or ""), a.get("answer_source"))
+
+
+def _answers_now(api) -> dict | None:
+    """{(recording, group): row} of every answer not marked learned yet, read again just before marking; None when the
+    list cannot be read (then nothing is marked: the next look learns it again, and adding a group's samples starts by
+    taking its old ones out)."""
+    try:
+        now = api.rpc("lesson_monitor_voice_answers", {"p_limit": 2000}) or []
+    except Exception as e:  # noqa: BLE001 - nothing marked now; learned again at the next look
+        pc.log(f"voices: answers not read again before marking: error_{type(e).__name__.lower()}"[:120])
+        return None
+    cur = {}
+    for a in now if isinstance(now, list) else []:
+        if isinstance(a, dict) and a.get("recording_id") and a.get("group_key"):
+            cur[(str(a["recording_id"]), str(a["group_key"]))] = a
+    return cur
+
+
+def _answers_unchanged(api, answers: list) -> set:
+    """{(recording, group)} of the answers read at the start of learn_from_answers that still stand exactly as read
+    (same answer, child, time and source) when the learning is done. An answer changed or cleared meanwhile is left
+    out (marking it would hide its tombstone and its new answer); so is everything when the list cannot be read again.
+    The database marks a group learned at the time of the call, so this keeps the gap between "what was learned" and
+    "what is marked" to one round trip."""
+    cur = _answers_now(api)
+    if cur is None:
+        return set()
+    out = set()
+    for a in answers:
+        k = (str(a["recording_id"]), str(a["group_key"]))
+        if k in cur and _answer_sig(cur[k]) == _answer_sig(a):
+            out.add((a["recording_id"], a["group_key"]))
+    return out
 
 
 def _voice_embedders(ctx: dict) -> dict:
@@ -1062,10 +1117,23 @@ def auto_teach(api, row: dict, res) -> list[str]:
         if n:
             taught.append(key)
     if named:
-        try:
-            api.rpc("lesson_monitor_voice_learned", {"p_recording": rid, "p_groups": named})
-        except Exception as e:  # noqa: BLE001 - learn_from_answers sees it again and learns it as "auto" then
-            pc.log(f"{rid} named readings not marked learned: error_{type(e).__name__.lower()}"[:120])
+        # Mark learned only the readings still named as the engine named them (review F6): one a teacher changed or
+        # took back in the meantime is not marked, and its "auto" samples come back out (learn_from_answers learns
+        # whatever stands at the next look; the pending file keeps "auto", so a correction is still counted).
+        cur = _answers_now(api)
+        keep = []
+        for key in named:
+            a = (cur or {}).get((str(rid), str(key)))
+            if a and a.get("answer") == "child" and a.get("student_id") == by_key[key]["suggested"] \
+                    and a.get("answer_source") == "auto":
+                keep.append(key)
+            elif key in taught:
+                voiceprints.remove_tag(rid, key)
+        if keep:
+            try:
+                api.rpc("lesson_monitor_voice_learned", {"p_recording": rid, "p_groups": keep})
+            except Exception as e:  # noqa: BLE001 - learn_from_answers sees it again and learns it as "auto" then
+                pc.log(f"{rid} named readings not marked learned: error_{type(e).__name__.lower()}"[:120])
     whys: dict[str, int] = {}
     for x in refused:
         whys[str(x.get("why") or "refused")[:32]] = whys.get(str(x.get("why") or "refused")[:32], 0) + 1

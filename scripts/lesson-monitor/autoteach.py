@@ -195,18 +195,19 @@ def save_state(d: dict) -> None:
 
 def note_teacher_answer(rid: str, key: str, g: dict, a: dict) -> None:
     """A teacher's answer to a reading that would have taught itself (a check: right or wrong) or that did (auto:
-    a different answer is a correction). An "unknown" answer to a check says nothing and is not counted."""
+    a different answer is a correction). On a check every answer other than "this is the suggested child" counts as
+    wrong, "unknown" included: the reading card's "Not <child>" sends "unknown" (RollCallResults.tsx) and is the main
+    way a teacher rejects a check. Precision first: a teacher who cannot tell is not a teacher who agrees. A check
+    answered again keeps only its latest answer (one tag per group)."""
     d = load_state()
     tag = f"{rid}:{key}"
-    right = a.get("answer") == "child" and a.get("student_id") and a.get("student_id") == (g.get("auto") or g.get("student"))
+    right = bool(a.get("answer") == "child" and a.get("student_id")
+                 and a.get("student_id") == (g.get("auto") or g.get("student")))
     if g.get("auto"):
         if not right:
             d["corrected"][tag] = 1
     elif g.get("eligible"):
-        if a.get("answer") == "unknown":
-            d["audited"].pop(tag, None)
-        else:
-            d["audited"][tag] = "right" if right else "wrong"
+        d["audited"][tag] = "right" if right else "wrong"
     save_state(d)
 
 

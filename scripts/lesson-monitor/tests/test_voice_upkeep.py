@@ -28,9 +28,12 @@ def axis(k):
 
 
 class Api:
-    def __init__(self, allowed=(A, B), answers=(), untrains=None, missing=()):
+    """Stands in for the database: an answer is listed until it is marked learned. `meanwhile(api)` runs on the
+    first read of the answers (a teacher changing an answer while the VM learns)."""
+    def __init__(self, allowed=(A, B), answers=(), untrains=None, missing=(), meanwhile=None):
         self.allowed, self.answers, self.untrains = list(allowed), list(answers), untrains
         self.missing, self.calls, self.done, self.learned = set(missing), [], [], []
+        self.meanwhile = meanwhile
 
     def rpc(self, fn, args=None):
         self.calls.append(fn)
@@ -39,10 +42,15 @@ class Api:
         if fn == "lesson_monitor_voiceprint_allowed":
             return [{"student_id": s} for s in self.allowed]
         if fn == "lesson_monitor_voice_answers":
-            out, self.answers = self.answers, []
+            out = [dict(a) for a in self.answers]
+            if self.meanwhile:
+                m, self.meanwhile = self.meanwhile, None
+                m(self)
             return out
         if fn == "lesson_monitor_voice_learned":
             self.learned.append(args)
+            self.answers = [a for a in self.answers
+                            if not (a["recording_id"] == args["p_recording"] and a["group_key"] in args["p_groups"])]
             return len(args["p_groups"])
         if fn == "lesson_monitor_voice_untrains":
             out, self.untrains = (self.untrains or []), []
@@ -167,6 +175,48 @@ def test_a_tombstone_keeps_a_newer_answer_learned_clearly_after_it(pilot_root):
     assert voiceprints.load(A).samples == [] and len(voiceprints.load(B).samples) == 1
     # a sample learned only seconds after the tombstone may still be the old answer: it goes too
     assert voiceprints.remove_tag("rec1", "G1", before="2026-12-01T10:29:30Z") == 1
+
+
+def test_an_answer_changed_while_the_vm_learns_is_not_marked_and_is_learned_next_time(pilot_root):
+    """Review F6: A -> B on G1 while the VM adds A's samples. Marking G1 learned would hide the tombstone and B."""
+    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0), "G2": (axis(2), 8.0)})
+
+    def change(api):
+        api.answers[0] = answer(B, answered_at="2026-12-01T10:05:00Z")
+    api = Api(answers=[answer(A, answered_at="2026-12-01T10:00:00Z"),
+                       answer(A, group="G2", answered_at="2026-12-01T10:00:01Z")], meanwhile=change)
+    assert nightly.learn_from_answers(api, {"allowed": {A, B}}) == 1
+    assert api.learned == [{"p_recording": "rec1", "p_groups": ["G2"]}]
+    assert [x["g"] for x in voiceprints.load(A).samples] == ["G2"]                # G1's samples came back out
+    assert nightly.learn_from_answers(api, {"allowed": {A, B}}) == 1                # the next look learns B
+    assert voiceprints.load(B).seconds() == 9.0 and api.answers == []
+
+
+def test_an_answer_cleared_while_the_vm_learns_is_not_marked(pilot_root):
+    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0)})
+
+    def clear(api):
+        api.answers = []
+    api = Api(answers=[answer(A, answered_at="2026-12-01T10:00:00Z")], meanwhile=clear)
+    assert nightly.learn_from_answers(api, {"allowed": {A, B}}) == 0
+    assert api.learned == [] and voiceprints.load(A).samples == []
+
+
+def test_nothing_is_marked_when_the_answers_cannot_be_read_again(pilot_root):
+    voiceprints.save_pending("rec1", "2026-12-01", {"G1": (axis(1), 9.0)})
+
+    class Once(Api):
+        n = 0
+
+        def rpc(self, fn, args=None):
+            if fn == "lesson_monitor_voice_answers":
+                self.n += 1
+                if self.n > 1:
+                    raise ApiError(503, "busy")
+            return super().rpc(fn, args)
+    api = Once(answers=[answer(A)])
+    nightly.learn_from_answers(api, {"allowed": {A}})
+    assert api.learned == [] and voiceprints.load(A).samples == []
 
 
 def test_the_upkeep_untrains_before_it_learns(pilot_root):

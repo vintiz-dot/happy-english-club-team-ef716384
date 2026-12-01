@@ -221,8 +221,27 @@ def test_the_breaker_switches_off_over_2_percent_wrong_with_50_counted(pilot_roo
     autoteach.note_teacher_answer("r50", "G1", g_check, {"answer": "several", "student_id": None})
     b = autoteach.breaker()
     assert b["n"] == 51 and b["wrong"] == 2 and b["off"] is True
-    autoteach.note_teacher_answer("r51", "G1", g_check, {"answer": "unknown"})                        # says nothing
-    assert autoteach.breaker()["n"] == 51
+    autoteach.note_teacher_answer("r51", "G1", g_check, {"answer": "unknown", "student_id": None})   # "Not KA"
+    b = autoteach.breaker()
+    assert b["n"] == 52 and b["wrong"] == 3
+
+
+def test_not_child_on_a_check_counts_as_wrong_and_switches_the_breaker_off(pilot_root):
+    """The reading card's "Not <child>" sends answer 'unknown' (RollCallResults.tsx): on a check it is a wrong one."""
+    g_check = {"eligible": True, "student": KA}
+    for i in range(50):
+        autoteach.note_teacher_answer(f"r{i}", "G1", g_check, {"answer": "child", "student_id": KA})
+    for i in range(50, 60):
+        autoteach.note_teacher_answer(f"r{i}", "G1", g_check, {"answer": "unknown", "student_id": None})
+    b = autoteach.breaker()
+    assert (b["audited"], b["audited_wrong"], b["off"]) == (60, 10, True)
+    assert b["wrong_pct"] == round(100.0 * 10 / 60, 2)
+    # answered again ("Yes, KA" after all): the latest answer stands, one per group
+    autoteach.note_teacher_answer("r55", "G1", g_check, {"answer": "child", "student_id": KA})
+    assert autoteach.breaker()["audited_wrong"] == 9
+    # a reading that was neither a check nor automatic is never counted
+    autoteach.note_teacher_answer("r99", "G1", {"student": KA}, {"answer": "unknown", "student_id": None})
+    assert autoteach.breaker()["audited"] == 60
 
 
 def test_few_answers_never_switch_it_off(pilot_root):
@@ -240,9 +259,12 @@ def test_a_taken_back_auto_answer_counts_as_corrected(pilot_root):
 
 # ------------------------------------------------------------------ D4: the flow after the report
 class AutoApi:
-    def __init__(self, named=None, refused=(), missing=False):
-        self.named, self.refused, self.missing = named, list(refused), missing
-        self.calls, self.saved, self.learned, self.auto = [], [], [], []
+    """Stands in for the database: the auto-name function answers the rows it names (answer_source 'auto'), which
+    lesson_monitor_voice_answers lists until they are marked learned. `meanwhile` runs after the naming (a teacher
+    changing an answer while the VM adds the samples)."""
+    def __init__(self, named=None, refused=(), missing=False, meanwhile=None):
+        self.named, self.refused, self.missing, self.meanwhile = named, list(refused), missing, meanwhile
+        self.calls, self.saved, self.learned, self.auto, self.rows = [], [], [], [], {}
 
     def rpc(self, fn, args=None):
         self.calls.append(fn)
@@ -254,9 +276,22 @@ class AutoApi:
                 raise ApiError(404, "Could not find the function public.lesson_monitor_auto_name_voice_groups")
             self.auto.append(args)
             keys = [g["key"] for g in args["p_groups"]]
-            return {"named": keys if self.named is None else self.named, "refused": self.refused}
+            named = keys if self.named is None else self.named
+            for g in args["p_groups"]:
+                if g["key"] in named:
+                    self.rows[(args["p_recording"], g["key"])] = {
+                        "recording_id": args["p_recording"], "group_key": g["key"], "answer": "child",
+                        "student_id": g["student"], "may_learn": True, "answered_at": "2026-12-01T10:00:00Z",
+                        "answer_source": "auto", "kind": "reading"}
+            if self.meanwhile:
+                self.meanwhile(self)
+            return {"named": named, "refused": self.refused}
+        if fn == "lesson_monitor_voice_answers":
+            return [dict(r) for r in self.rows.values()]
         if fn == "lesson_monitor_voice_learned":
             self.learned.append(args["p_groups"])
+            for k in args["p_groups"]:
+                self.rows.pop((args["p_recording"], k), None)
             return len(args["p_groups"])
         raise AssertionError(fn)
 
@@ -317,6 +352,22 @@ def test_a_check_is_never_sent_to_be_named(pilot_root, monkeypatch):
     assert voiceprints.load_pending("rec-auto")["groups"]["G2"]["eligible"] is True
 
 
+def test_a_reading_the_teacher_changes_while_it_is_learned_is_not_marked(pilot_root, monkeypatch):
+    """Review F6: the teacher answers "Not KA" right after the database named the reading; the VM must not mark it
+    learned (that would hide the tombstone) and takes its auto samples back out."""
+    monkeypatch.setattr(nightly, "VOICE", {"allowed": {KA}})
+    voiceprints.add(KA, [(e(1), 30.0, "script")], "answer", "old", "G1", ch="lark")
+
+    def not_ka(api):
+        api.rows[("rec-auto", "G2")].update(answer="unknown", student_id=None, answer_source="teacher",
+                                             answered_at="2026-12-01T10:00:05Z")
+    api = AutoApi(meanwhile=not_ka)
+    nightly.finish_voice(api, ROW, {"groups": [reading_group()], "samples": {}, "shown_model": "ecapa", "ch": "lark"})
+    assert api.learned == []
+    assert [x["rid"] for x in voiceprints.load(KA).samples] == ["old"]
+    assert voiceprints.load_pending("rec-auto")["groups"]["G2"]["auto"] == KA    # the correction is still counted
+
+
 def test_a_teacher_correcting_an_auto_reading_moves_the_samples_and_counts(pilot_root):
     voiceprints.add(KA, [(e(1), 30.0, "script")], "answer", "old", "G1", ch="lark")
     voiceprints.save_pending("rec-auto", "2026-12-01", {"G2": (e(1), 14.0, {"kind": "reading", "auto": KA, "eligible": True,
@@ -375,6 +426,12 @@ def test_a_lark_lesson_with_a_daily_reading_teaches_itself_end_to_end(pilot_root
             if fn == "lesson_monitor_auto_name_voice_groups":
                 self.auto.append(args)
                 return {"named": [g["key"] for g in args["p_groups"]], "refused": []}
+            if fn == "lesson_monitor_voice_answers":     # the named readings, until marked learned
+                if self.learned:
+                    return []
+                return [{"recording_id": a["p_recording"], "group_key": g["key"], "answer": "child",
+                         "student_id": g["student"], "answer_source": "auto", "kind": "reading"}
+                        for a in self.auto for g in a["p_groups"]]
             if fn == "lesson_monitor_voice_learned":
                 self.learned.append(args)
                 return 1
