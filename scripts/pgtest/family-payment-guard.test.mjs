@@ -483,10 +483,11 @@ console.log("\n14. The dialogs and the shared panel do it in that order");
     /if \(!item \|\| \(item\.state !== "not-recorded" && item\.state !== "unknown"\)\) return;/.test(sendAgain));
   ok("  Send again sends the entry as it was, with its OWN key (never a new one)",
     /send\(resendBody\(entry, memo\)/.test(sendAgain) && !/newRetryKey/.test(pend));
+  // C7 (changed on purpose, R10 Minor 2): settle is told which answer it was, so a kept run hears "recorded".
   ok("  the entry and the hold go only after recorded or deleted",
-    (sendAgain.match(/settle\(entry\);/g) || []).length === 2
-      && /afterResend\(\{ data \}, entry\.key\) === "recorded"\) \{[\s\S]{0,120}settle\(entry\);/.test(sendAgain)
-      && /afterResend\(\{ errorBody: e\?\.body \}, entry\.key\) === "deleted"\) \{[\s\S]{0,120}settle\(entry\);/.test(sendAgain));
+    (sendAgain.match(/settle\(entry, "(recorded|deleted)"\);/g) || []).length === 2
+      && /afterResend\(\{ data \}, entry\.key\) === "recorded"\) \{[\s\S]{0,120}settle\(entry, "recorded"\);/.test(sendAgain)
+      && /afterResend\(\{ errorBody: e\?\.body \}, entry\.key\) === "deleted"\) \{[\s\S]{0,120}settle\(entry, "deleted"\);/.test(sendAgain));
   ok("  a 429 on a lookup or a Send again waits and asks again (never read as 'not confirmed')",
     /if \(e\?\.status !== 429 \|\| waits >= PENDING_MAX_WAITS \|\| token !== run\.current\) throw e;/.test(pend)
       && /paced\(\(\) => latest\.current\.send\(retryKeyLookup\(entry\.key\)\), entry\.key, token\)/.test(pend)
@@ -495,7 +496,7 @@ console.log("\n14. The dialogs and the shared panel do it in that order");
   ok("  Batch's default memo is made again only from a name that is known", /entry\.memo === "batch-default" && family \? batchDefaultMemo\(family\) : ""/.test(sendAgain));
   ok("Record a family payment drops the previous family's balances before reading the next", /const loadSiblingBalances = async \(\) => \{[\s\S]{0,400}setSiblings\(\[\]\);\s*setLoadingBalances\(true\);/.test(single));
   ok("Record a family payment cannot be closed while a Send again is on its way", /onClick=\{handleClose\} disabled=\{loading \|\| retrying \|\| pending\.sending\}/.test(single));
-  ok("  a lookup settles only recorded and deleted", /const settled = \(s: ItemState\) => s === "recorded" \|\| s === "deleted";/.test(pend) && /if \(settled\(state\)\) settle\(entry\);/.test(pend));
+  ok("  a lookup settles only recorded and deleted", /const settled = \(s: ItemState\) => s === "recorded" \|\| s === "deleted";/.test(pend) && /if \(settled\(state\)\) settle\(entry, state\);/.test(pend));
   ok("  after a payment, the admin home's balances are read again", /"admin-balances-to-check"/.test(pend) && /invalidateAfterFamilyPayment\(queryClient\)/.test(single) && /invalidateAfterFamilyPayment\(queryClient\)/.test(batch));
 }
 
@@ -661,8 +662,9 @@ console.log("\n21. An entry is forgotten only by its own key, or by the person s
   const pend = read("src/components/admin/PendingFamilyPayments.tsx");
   const forget = pend.slice(pend.indexOf("const forget = useCallback"), pend.indexOf("const sendAgain = useCallback"));
   // C6 (changed on purpose, code review): the sender's young entry is asked about again first (a lookup writes nothing).
+  // C7 (changed on purpose, R10 Minor 2): between the two, a kept run's family sent with the same key hears a fresh "not recorded".
   ok("'I have checked: forget this' forgets that entry by its own key and lifts its family's hold, sending no payment",
-    /forgetInFlight\(inFlightStorage\(\), item\.entry\.key\);\s*latest\.current\.onSettled\(item\.entry\);/.test(forget)
+    /forgetInFlight\(inFlightStorage\(\), item\.entry\.key\);\s*(?:\/\/[^\n]*\n\s*)*if \(fresh === "not-recorded"\) answerRunFamilyByKey\(inFlightStorage\(\), item\.entry\.key, "refused", Date\.now\(\)\);\s*latest\.current\.onSettled\(item\.entry\);/.test(forget)
       && !/resendBody|sendSmartFamilyPayment/.test(forget) && (forget.match(/send\(/g) || []).length === 1 && /send\(retryKeyLookup\(item\.entry\.key\)\)/.test(forget));
   ok("  not while it is being asked about or sent", /if \(!item \|\| item\.state === "asking" \|\| item\.state === "sending" \|\| busyKeys\.current\.has\(key\)\) return;/.test(forget));
   // C5 review: a young entry may still be on its way in another tab; forgetting it would let a second payment through.
@@ -890,11 +892,12 @@ console.log("\n29. A 'not recorded' need not hold Record for 30 minutes: forget 
     eq("  another key: nothing written", g.readAllInFlight(s).map((x) => x.key), [K1]);
   }
   ok("every resend records itself first: Send again, Record a family payment's Retry, Batch's Retry",
-    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*patch\(key, \{ state: "sending", note: null, entry: \{ \.\.\.entry, lastSentAt: resentAt \} \}\);\s*try \{\s*const data = await paced\(\(\) => latest\.current\.send\(resendBody/.test(pendSrc)
+    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*patch\(key, \{ state: "sending", note: null, entry: \{ \.\.\.entry, lastSentAt: resentAt \} \}\);\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await paced\(\(\) => latest\.current\.send\(resendBody/.test(pendSrc)
       && /touchInFlight\(inFlightStorage\(\), key, Date\.now\(\)\);\s*try \{\s*const data = await sendSmartFamilyPayment\(attempt\.body\);/.test(single)
       && /touchInFlight\(inFlightStorage\(\), sent\.idempotencyKey, Date\.now\(\)\);/.test(batch));
+  // C7 (changed on purpose): one fresh lookup at the press, for the sender's young entry and for one a kept run awaits (R10 Minor 2).
   ok("the sender's young 'not recorded' is asked about again before it is forgotten (a stale answer is never enough)",
-    /isYoungInFlight\(item\.entry, Date\.now\(\)\)\) \{[\s\S]{0,600}send\(retryKeyLookup\(item\.entry\.key\)\)[\s\S]{0,500}if \(state !== "not-recorded"\) return;/.test(pendSrc));
+    /const ownYoung = whoseInFlight\(item\.entry, userId\) === "mine" && isYoungInFlight\(item\.entry, Date\.now\(\)\);[\s\S]{0,1600}send\(retryKeyLookup\(item\.entry\.key\)\)[\s\S]{0,700}const fresh: PendingLookup \| null = ownYoung \|\| runAwaits \? await askNow\(\) : null;[\s\S]{0,300}if \(ownYoung && fresh !== "not-recorded"\) return;\s*if \(!mayForgetInFlight\(stored\(\), fresh, userId, Date\.now\(\)\)\) \{/.test(pendSrc));
   ok("  no 'forget this one' before the button is there: 'it can be forgotten here from HH:MM'",
     /const forgetWords = canForget\s*\? FAMILY_PAYMENT_PENDING\.checkThenForget\(family, month\)\s*: FAMILY_PAYMENT_PENDING\.checkThenForgetFrom\(/.test(pendSrc)
       && /can be forgotten here from 14:52/.test(g.FAMILY_PAYMENT_PENDING.checkThenForgetFrom("X", "Y", "14:52")));

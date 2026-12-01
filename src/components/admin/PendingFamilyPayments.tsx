@@ -38,7 +38,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import type { QueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CircleHelp, Loader2, RotateCw, Send, XCircle } from "lucide-react";
+import { ArrowUp, CheckCircle2, CircleHelp, Loader2, RotateCw, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FOCUS } from "@/components/aurelia";
@@ -56,6 +56,7 @@ import {
   IN_FLIGHT_SEND_AGAIN_MS,
   IN_FLIGHT_SETTLED_MS,
   afterResend,
+  answerRunFamilyByKey,
   batchDefaultMemo,
   currentBatchRun,
   familiesHeldByRuns,
@@ -66,6 +67,7 @@ import {
   isYoungInFlight,
   lastSendOf,
   mayForgetInFlight,
+  monthsInWords,
   readAllInFlight,
   readBatchRuns,
   readPendingLookup,
@@ -73,6 +75,7 @@ import {
   recordedHref,
   resendBody,
   retryKeyLookup,
+  runFamiliesAwaiting,
   inFlightStorage,
   subscribeBatchRun,
   touchInFlight,
@@ -80,6 +83,7 @@ import {
   type InFlightOwner,
   type InFlightPayment,
   type KeptBatchRun,
+  type KeptRunLife,
   type PendingLookup,
 } from "@/lib/familyPaymentGuard";
 
@@ -291,19 +295,41 @@ export function usePendingFamilyPayments({
   );
   const shownName = useCallback((familyId: string) => knownName(familyId) ?? "A family", [knownName]);
 
-  const settle = useCallback((entry: InFlightPayment) => {
+  const readRuns = useCallback(() => {
+    setRuns(userId ? readBatchRuns(inFlightStorage(), Date.now()) : []);
+  }, [userId]);
+
+  /**
+   * The payment's own key was answered recorded, or recorded and deleted since: its entry goes, and the
+   * dialog's hold for it. C7 (R10-FINANCE Minor 2): a kept Batch run that sent this same payment (same key)
+   * and never saw its answer says "Recorded" too, so a reopened dialog does not read "it may have been
+   * recorded" for a payment the server confirmed. Recorded and deleted since: the run's line is left as it
+   * is (it was recorded; nothing outstanding is shown above while this dialog is open).
+   */
+  const settle = useCallback((entry: InFlightPayment, state: ItemState) => {
     forgetInFlight(inFlightStorage(), entry.key);
+    if (state === "recorded" && answerRunFamilyByKey(inFlightStorage(), entry.key, "recorded", Date.now())) readRuns();
     latest.current.onSettled(entry);
     invalidateAfterFamilyPayment(queryClient);
-  }, [queryClient]);
+  }, [queryClient, readRuns]);
+
+  /** The panel's clock and the item both learn that the same payment was sent again now (C6 review; C7). */
+  const touchSent = useCallback((key: string, at: number) => {
+    touchInFlight(inFlightStorage(), key, at);
+    setItems((prev) => prev.map((it) => (it.entry.key === key ? { ...it, entry: { ...it.entry, lastSentAt: at } } : it)));
+  }, []);
 
   /**
    * One call, waiting when the function says "too many" (429: answered before anything is
    * read or written) and trying again, with the wait said on the item. Any other answer is
-   * the call's own; a 429 after every wait is thrown as it came.
+   * the call's own; a 429 after every wait is thrown as it came. `resend`: the call SENDS the
+   * payment (Send again), so every attempt after a wait is a new send of the same key and is
+   * recorded as such first (C7, R10-FINANCE Minor 5: the 10 minutes before "forget" run from
+   * the last send that really went). A lookup writes nothing and records nothing.
    */
-  const paced = useCallback(async <T,>(call: () => Promise<T>, key: string, token: number): Promise<T> => {
+  const paced = useCallback(async <T,>(call: () => Promise<T>, key: string, token: number, resend = false): Promise<T> => {
     for (let waits = 0; ; waits++) {
+      if (resend && waits > 0) touchSent(key, Date.now());
       try {
         return await call();
       } catch (e: any) {
@@ -315,7 +341,7 @@ export function usePendingFamilyPayments({
         patch(key, { note: null });
       }
     }
-  }, [patch]);
+  }, [patch, touchSent]);
 
   /** One lookup with the key: writes nothing on any deploy. */
   const ask = useCallback(async (entry: InFlightPayment, token: number) => {
@@ -328,12 +354,8 @@ export function usePendingFamilyPayments({
     if (token !== run.current) return;
     const state = readPendingLookup(body, entry.key);
     patch(entry.key, { state, note: null });
-    if (settled(state)) settle(entry);
+    if (settled(state)) settle(entry, state);
   }, [patch, settle, paced]);
-
-  const readRuns = useCallback(() => {
-    setRuns(userId ? readBatchRuns(inFlightStorage(), Date.now()) : []);
-  }, [userId]);
 
   // On open: read every entry kept in this browser and ask about each, one after another (each
   // lookup spends one of the function's 10 calls a minute; a 429 waits, never "not confirmed").
@@ -440,10 +462,13 @@ export function usePendingFamilyPayments({
       patch(key, { note: FAMILY_PAYMENT_PENDING.stillOnItsWay });
       return;
     }
-    if (whoseInFlight(item.entry, userId) === "mine" && isYoungInFlight(item.entry, Date.now())) {
-      // The answer on screen may be minutes old: ask the server again, and forget only a fresh "not recorded".
+    const ownYoung = whoseInFlight(item.entry, userId) === "mine" && isYoungInFlight(item.entry, Date.now());
+    // C7 (R10-FINANCE Minor 2): a kept Batch run that sent this same payment (same key) and never saw its
+    // answer takes the answer given here, so the server is asked again at the press for it too.
+    const runAwaits = runFamiliesAwaiting(readBatchRuns(inFlightStorage(), Date.now()), item.entry.key).length > 0;
+    /** The answer on screen may be minutes old: the server's answer now (writes nothing). */
+    const askNow = async (): Promise<PendingLookup> => {
       busyKeys.current.add(key);
-      let state: PendingLookup = "not-confirmed";
       try {
         patch(key, { state: "asking", note: null });
         let body: unknown = null;
@@ -452,29 +477,38 @@ export function usePendingFamilyPayments({
         } catch (e: any) {
           body = e?.body ?? null;
         }
-        state = readPendingLookup(body, item.entry.key);
+        const state = readPendingLookup(body, item.entry.key);
         patch(key, { state, note: null });
+        return state;
       } finally {
         busyKeys.current.delete(key);
       }
-      if (settled(state)) {
-        settle(item.entry);
+    };
+    const fresh: PendingLookup | null = ownYoung || runAwaits ? await askNow() : null;
+    if (fresh !== null) {
+      if (settled(fresh)) {
+        settle(item.entry, fresh);
         return;
       }
-      if (state !== "not-recorded") return;
-      if (!mayForgetInFlight(stored(), state, userId, Date.now())) {
+      // The sender's young entry: only a fresh "not recorded" is forgotten.
+      if (ownYoung && fresh !== "not-recorded") return;
+      if (!mayForgetInFlight(stored(), fresh, userId, Date.now())) {
         patch(key, { note: FAMILY_PAYMENT_PENDING.stillOnItsWay });
         return;
       }
     }
     forgetInFlight(inFlightStorage(), item.entry.key);
+    // The run's family that sent it: "not recorded" only on the server's answer at this press, 10 minutes or
+    // more after its last send (mayForgetInFlight above), so it never reached the bills and holds nothing more.
+    if (fresh === "not-recorded") answerRunFamilyByKey(inFlightStorage(), item.entry.key, "refused", Date.now());
     latest.current.onSettled(item.entry);
     setItems((prev) => prev.filter((it) => it.entry.key !== key));
-    // Said truly: another payment or a kept run may still hold the family (C6 review).
+    readRuns();
+    // Said truly: another payment or a kept run may still hold the family (C6 review); the runs as kept now.
     const stillHeld = items.some((it) => it.entry.key !== key && it.entry.familyId === item.entry.familyId && it.entry.month === item.entry.month && !settled(it.state))
-      || familiesHeldByRuns(runs, [item.entry.familyId], item.entry.month).length > 0;
+      || familiesHeldByRuns(userId ? readBatchRuns(inFlightStorage(), Date.now()) : runs, [item.entry.familyId], item.entry.month).length > 0;
     toast(stillHeld ? FAMILY_PAYMENT_PENDING.forgottenStillHeld : FAMILY_PAYMENT_PENDING.forgotten);
-  }, [items, runs, userId, patch, paced, settle]);
+  }, [items, runs, userId, patch, paced, settle, readRuns]);
 
   /** The same payment, with its own key: recorded at most once by a function that keys payments. The sender's young entries only. */
   const sendAgain = useCallback(async (key: string) => {
@@ -502,11 +536,12 @@ export function usePendingFamilyPayments({
     touchInFlight(inFlightStorage(), entry.key, resentAt);
     patch(key, { state: "sending", note: null, entry: { ...entry, lastSentAt: resentAt } });
     try {
-      const data = await paced(() => latest.current.send(resendBody(entry, memo) as unknown as Record<string, unknown>), key, token);
+      // `true`: a send again after a 429 wait is a send too, and records itself first (C7, R10 Minor 5).
+      const data = await paced(() => latest.current.send(resendBody(entry, memo) as unknown as Record<string, unknown>), key, token, true);
       if (token !== run.current) return;
       if (afterResend({ data }, entry.key) === "recorded") {
         patch(key, { state: "recorded", recordedOnce: data?.repeat === true, note: null });
-        settle(entry);
+        settle(entry, "recorded");
         toast.success(`Family payment recorded for ${family ?? "the family"}, ${label}`
           + (data?.repeat === true ? `. ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""));
         showSeal("Recorded");
@@ -517,7 +552,7 @@ export function usePendingFamilyPayments({
       if (token !== run.current) return;
       if (afterResend({ errorBody: e?.body }, entry.key) === "deleted") {
         patch(key, { state: "deleted", note: e?.message ?? null });
-        settle(entry);
+        settle(entry, "deleted");
         return;
       }
       patch(key, { state: before, note: `${FAMILY_PAYMENT_RETRY.stillUnclear(label)} (${e?.message || "No answer from the server"})` });
@@ -757,7 +792,8 @@ function PendingItemRow({
           {words.map((w, i) => (
             <p key={i} className={i === 0 ? undefined : "text-hec-ink-soft"}>{w}</p>
           ))}
-          {it.note ? <p className="text-hec-ink-soft">{it.note}</p> : null}
+          {/* A function's sentence may name the month as 2026-11: shown in words (C7, R10 Minor 7). */}
+          {it.note ? <p className="text-hec-ink-soft">{monthsInWords(it.note)}</p> : null}
         </div>
       </div>
       {canSendAgain && entry.memo === "typed" ? (
@@ -838,9 +874,14 @@ function LeftRunSection({
   // Still going: in this tab, or in another (heard from within 2 minutes; C6 review). Never cleared then.
   const liveHere = pending.liveRunId === run.runId;
   const live = liveHere || pending.isLive(run);
+  // C7 (R10 Minor 4): the words say only what is known: ended, going here, or heard from elsewhere lately.
+  const life: KeptRunLife = liveHere ? "here" : live ? "elsewhere" : "ended";
   const byOther = pending.byOtherAdmin(run);
   const titleId = `family-payment-left-run-${run.runId}`;
   const quiet = run.families.every((f) => quietLink?.(f.familyId, run.month) ?? false);
+  // C7 (R10 Minor 2): a payment the run sent that is also kept in flight is listed once, above, with the
+  // server's answer; the run's line points there instead of giving a second, older answer.
+  const listedKeys = new Set(pending.items.map((it) => it.entry.key));
   return (
     <section
       aria-labelledby={titleId}
@@ -851,33 +892,38 @@ function LeftRunSection({
         {FAMILY_PAYMENT_LEFT_RUN.title}
       </h3>
       <p className="order-last text-hec-ink-soft sm:order-none">
-        {FAMILY_PAYMENT_LEFT_RUN.intro(month, at, byOther)}
-        {liveHere ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveHere}` : live ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveElsewhere}` : ""}
+        {FAMILY_PAYMENT_LEFT_RUN.intro(month, at, byOther, life)}
+        {life === "here" ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveHere}` : life === "elsewhere" ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveElsewhere}` : ""}
       </p>
       <ul className="divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-surface">
-        {run.families.map((f) => (
-          <li key={f.familyId} className="flex items-start gap-2 p-3" data-left-run-state={f.state}>
-            {f.state === "recorded" ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
-            ) : f.state === "refused" ? (
-              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-            ) : f.state === "queued" ? (
-              <span className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
-            )}
-            <div className="min-w-0 space-y-0.5">
-              <p className="font-medium text-hec-ink">
-                <span className="whitespace-normal break-words hyphens-none">{pending.nameOf(f.familyId)}</span>
-                {": "}
-                <span className="whitespace-nowrap tabular-nums">{formatVND(f.amount)}</span>
-              </p>
-              <p className={f.state === "queued" || f.state === "refused" ? "text-hec-ink-soft" : "text-hec-ink"}>
-                {FAMILY_PAYMENT_LEFT_RUN.state[f.state]}
-              </p>
-            </div>
-          </li>
-        ))}
+        {run.families.map((f) => {
+          const listedAbove = !!f.key && listedKeys.has(f.key);
+          return (
+            <li key={f.familyId} className="flex items-start gap-2 p-3" data-left-run-state={listedAbove ? "listed-above" : f.state}>
+              {listedAbove ? (
+                <ArrowUp className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+              ) : f.state === "recorded" ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
+              ) : f.state === "refused" ? (
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+              ) : f.state === "queued" ? (
+                <span className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
+              )}
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-medium text-hec-ink">
+                  <span className="whitespace-normal break-words hyphens-none">{pending.nameOf(f.familyId)}</span>
+                  {": "}
+                  <span className="whitespace-nowrap tabular-nums">{formatVND(f.amount)}</span>
+                </p>
+                <p className={listedAbove || f.state === "queued" || f.state === "refused" ? "text-hec-ink-soft" : "text-hec-ink"}>
+                  {listedAbove ? FAMILY_PAYMENT_LEFT_RUN.listedAbove : FAMILY_PAYMENT_LEFT_RUN.state[f.state]}
+                </p>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button asChild variant={quiet ? "outline" : "default"} className="min-h-hec-target gap-2 whitespace-normal text-center">
