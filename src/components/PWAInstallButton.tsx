@@ -18,7 +18,6 @@ const INSTALL_THEME: CSSProperties = {
   border: "1px solid hsl(var(--hec-line))",
   borderRadius: "0.5rem",
   font: "inherit",
-  minHeight: "44px",
 };
 
 export function PWAInstallButton({ className, variant = "outline", sidebarOpen = true }: PWAInstallButtonProps) {
@@ -98,7 +97,7 @@ export function PWAInstallButton({ className, variant = "outline", sidebarOpen =
     }
     return (
       <div className={cn("inline-block", className)}>
-        <install style={{ display: "block", width: "100%", height: "100%", ...INSTALL_THEME }} />
+        <install style={{ display: "block", width: "100%", height: "100%", minHeight: "44px", ...INSTALL_THEME }} />
       </div>
     );
   }

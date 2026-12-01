@@ -219,7 +219,10 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           {skipNavigation}
           {/* The header and the desktop navigation row stick together as ONE block, so the row can never slide
               under a header that grew (a wrapped name, a 44 px control): no measured offsets, no shift on mount. */}
-          <div className="sticky top-0 z-50 bg-hec-paper">
+          {/* R7-STUDENT S5: on the student and family shells the header and the menu row start on the same left edge as
+              the page column (aurelia/Page "workspace", 72rem centred). Their inner `container` rows are held to that
+              width plus their own padding; the borders and the paper stay full width. */}
+          <div className={cn("sticky top-0 z-50 bg-hec-paper", (role === "student" || role === "family") && "[&_.container]:max-w-[calc(72rem+2rem)]")}>
           <header className="border-b border-hec-line bg-hec-paper">
             <div className="container mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:py-3">
               <div className="flex min-w-0 shrink-0 items-center gap-3">
