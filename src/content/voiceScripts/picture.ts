@@ -16,7 +16,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
       { text: "She is very soft.", picture: "🐾" },
       { text: "She drinks warm milk.", picture: "🥛" },
       { text: "She sleeps all day.", picture: "💤" },
-      { text: "I love my cat.", picture: "💛" },
+      { text: "I love her most.", picture: "💛" },
     ],
   },
   {
@@ -25,7 +25,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
       { text: "Here is the bus.", picture: "🚌" },
       { text: "The bus is red.", picture: "🔴" },
       { text: "It goes so fast.", picture: "💨" },
-      { text: "We sit and wave.", picture: "👋" },
+      { text: "We stand and wave.", picture: "👋" },
       { text: "Bye bye, red bus!", picture: "🚌" },
     ],
   },
@@ -34,7 +34,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "I have a fish.", picture: "🐟" },
       { text: "It is orange.", picture: "🐠" },
-      { text: "It swims all day.", picture: "🌊" },
+      { text: "It swims around.", picture: "🌊" },
       { text: "It has big eyes.", picture: "👀" },
       { text: "Shh, the fish sleeps.", picture: "💤" },
     ],
@@ -63,11 +63,11 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
   {
     id: "picture-06", band: "picture", title: "My toys", vi: EASY,
     lines: [
-      { text: "Here are my toys.", picture: "🧸" },
-      { text: "A ball and a boat.", picture: "⚽" },
-      { text: "A car and a train.", picture: "🚗" },
+      { text: "I have six toys.", picture: "🧸" },
+      { text: "A ball and blocks.", picture: "⚽" },
+      { text: "Trucks and trains.", picture: "🚂" },
       { text: "We share our toys.", picture: "🤗" },
-      { text: "Toys are fun!", picture: "🎉" },
+      { text: "Toys are the best!", picture: "🎉" },
     ],
   },
   {
@@ -76,7 +76,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
       { text: "Good morning!", picture: "🌞" },
       { text: "I eat my eggs.", picture: "🥚" },
       { text: "I drink my juice.", picture: "🥤" },
-      { text: "I have some bread.", picture: "🍞" },
+      { text: "I have some toast.", picture: "🍞" },
       { text: "I brush my teeth.", picture: "😁" },
       { text: "Off to school!", picture: "🎒" },
     ],
@@ -86,7 +86,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "Let's go out!", picture: "🌳" },
       { text: "The sun is hot.", picture: "🌞" },
-      { text: "I run and run.", picture: "🏃" },
+      { text: "I run around.", picture: "🏃" },
       { text: "I swing up high.", picture: "😄" },
       { text: "Then we sit down.", picture: "🌳" },
       { text: "What a fun day!", picture: "🎉" },
@@ -97,7 +97,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "It is bath time.", picture: "🛁" },
       { text: "Warm water, please.", picture: "💧" },
-      { text: "I wash my face.", picture: "🧼" },
+      { text: "I wash my hands.", picture: "🧼" },
       { text: "I wash my feet.", picture: "🦶" },
       { text: "Look at the bubbles!", picture: "✨" },
       { text: "Now I am clean.", picture: "😊" },
@@ -108,16 +108,17 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "The moon is up.", picture: "🌙" },
       { text: "The stars are out.", picture: "⭐" },
-      { text: "I yawn and yawn.", picture: "😪" },
-      { text: "I hug my bear.", picture: "🧸" },
+      { text: "We read two books.", picture: "📖" },
+      { text: "I find my bear.", picture: "🧸" },
       { text: "Shh, good night!", picture: "🌛" },
+      { text: "Sweet dreams!", picture: "💤" },
     ],
   },
   {
     id: "picture-11", band: "picture", title: "At the zoo", vi: READ,
     lines: [
-      { text: "We are at the zoo.", picture: "🐾" },
-      { text: "A lion has a big mouth.", picture: "🦁" },
+      { text: "We hold hands at the zoo.", picture: "🐾" },
+      { text: "A lion has big teeth.", picture: "🦁" },
       { text: "The zebra has black stripes.", picture: "🦓" },
       { text: "The giraffe eats green leaves.", picture: "🦒" },
       { text: "The monkeys jump and shout.", picture: "🐒" },
@@ -129,7 +130,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
       { text: "Come and see my garden.", picture: "🌻" },
       { text: "The roses are red.", picture: "🌹" },
       { text: "The grass is very green.", picture: "🌱" },
-      { text: "A frog sits on a rock.", picture: "🐸" },
+      { text: "A frog jumps on a branch.", picture: "🐸" },
       { text: "Three birds sing in the tree.", picture: "🐦" },
     ],
   },
@@ -158,7 +159,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     id: "picture-15", band: "picture", title: "Snack time", vi: READ,
     lines: [
       { text: "I am hungry.", picture: "😋" },
-      { text: "Can I have a snack?", picture: "🍪" },
+      { text: "Can I have some snacks?", picture: "🍪" },
       { text: "I want a banana.", picture: "🍌" },
       { text: "And a glass of milk.", picture: "🥛" },
       { text: "Thank you very much!", picture: "😊" },
@@ -179,9 +180,9 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "The cow says moo.", picture: "🐮" },
       { text: "The sheep says baa.", picture: "🐑" },
-      { text: "The duck says quack.", picture: "🦆" },
+      { text: "Ducks say quack, quack.", picture: "🦆" },
       { text: "The dog says woof.", picture: "🐶" },
-      { text: "The cat says meow.", picture: "🐱" },
+      { text: "The chick says cheep.", picture: "🐤" },
       { text: "The frog says ribbit.", picture: "🐸" },
     ],
   },
@@ -200,16 +201,16 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "This is my family.", picture: "👪" },
       { text: "My mother measures the rice.", picture: "🍚" },
-      { text: "My father reads the news.", picture: "📰" },
+      { text: "My father cooks fish.", picture: "🐟" },
       { text: "My brother plays the drums.", picture: "🥁" },
-      { text: "And I sing songs!", picture: "🎤" },
+      { text: "I love them the most!", picture: "💛" },
     ],
   },
   {
     id: "picture-20", band: "picture", title: "The toy shop", vi: READ,
     lines: [
       { text: "Look at the toy shop!", picture: "🏪" },
-      { text: "A robot can walk.", picture: "🤖" },
+      { text: "A robot walks and talks.", picture: "🤖" },
       { text: "A teddy has blue shoes.", picture: "🧸" },
       { text: "A boy points at a train.", picture: "👦" },
       { text: "I choose a jigsaw.", picture: "🧩" },
@@ -228,8 +229,8 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
   {
     id: "picture-22", band: "picture", title: "My bike", vi: READ,
     lines: [
-      { text: "I have a new bike.", picture: "🚲" },
-      { text: "It is shiny and silver.", picture: "✨" },
+      { text: "My new bike is the best.", picture: "🚲" },
+      { text: "It is shiny silver.", picture: "✨" },
       { text: "I ride it on the path.", picture: "🚲" },
       { text: "Ring, ring goes the bell!", picture: "🔔" },
       { text: "I always wear my helmet.", picture: "😊" },
@@ -250,7 +251,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "Today is my birthday!", picture: "🎂" },
       { text: "I am seven years old.", picture: "🎈" },
-      { text: "Look at my big cake.", picture: "🎂" },
+      { text: "Look at my chocolate cake.", picture: "🍰" },
       { text: "My friends bring presents.", picture: "🎁" },
       { text: "We sing and clap our hands.", picture: "🎉" },
     ],
@@ -282,7 +283,7 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
       { text: "Today there is a show.", picture: "📺" },
       { text: "It is about a clever owl.", picture: "🦉" },
       { text: "The owl can count to three.", picture: "🦉" },
-      { text: "Then the owl sleeps.", picture: "😴" },
+      { text: "Then the owl rests.", picture: "😴" },
     ],
   },
   {
@@ -300,9 +301,9 @@ export const PICTURE_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "Look at the little ant.", picture: "🐜" },
       { text: "It carries a big leaf.", picture: "🍃" },
-      { text: "A bee buzzes by.", picture: "🐝" },
-      { text: "A beetle crawls on a stick.", picture: "🐞" },
-      { text: "A butterfly has pretty wings.", picture: "🦋" },
+      { text: "A bee buzzes past.", picture: "🐝" },
+      { text: "A beetle walks on sticks.", picture: "🐞" },
+      { text: "A butterfly lands on my hand.", picture: "🦋" },
     ],
   },
   {

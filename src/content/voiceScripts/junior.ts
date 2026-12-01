@@ -37,7 +37,7 @@ export const JUNIOR_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "Our class has moved to a bright new room on the third floor." },
       { text: "The windows face the river, so it is never dark." },
-      { text: "There are shelves full of books and a soft rug for reading." },
+      { text: "There are shelves of books, a soft rug and a big chair for reading." },
     ],
   },
   {
@@ -103,6 +103,7 @@ export const JUNIOR_SCRIPTS: DailyScript[] = [
       { text: "When I was younger, I was afraid of deep water." },
       { text: "My swimming teacher showed me how to float and breathe slowly." },
       { text: "Now I can swim three lengths of the pool without stopping." },
+      { text: "Next, I want to learn to dive." },
     ],
   },
   {
@@ -142,7 +143,7 @@ export const JUNIOR_SCRIPTS: DailyScript[] = [
     lines: [
       { text: "Every summer holiday, we visit my grandmother's village in the countryside." },
       { text: "She wakes up early to feed the chickens and water the vegetables." },
-      { text: "At night, we sit outside and listen to frogs and crickets." },
+      { text: "At night, we usually sit outside and listen to frogs and crickets." },
     ],
   },
   {
