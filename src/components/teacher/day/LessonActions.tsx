@@ -115,7 +115,12 @@ export function LessonActions({ sessionId, state, note, emphasis = "secondary", 
         className,
       )}
     >
-      {[...(filled === "report" ? [report, register] : [register, report]), <RollCallLessonAction key="voice" sessionId={sessionId} state={state} emphasis={emphasis} />]}
+      {/* The daily voice reading is a quiet link: beside a row's report link here; on the NOW card (primary) it sits
+          with the card's own quiet links (NowNext), never as a third button among these (R9 review, Minor N9). */}
+      {[
+        ...(filled === "report" ? [report, register] : [register, report]),
+        ...(emphasis === "secondary" ? [<RollCallLessonAction key="voice" sessionId={sessionId} state={state} emphasis="secondary" />] : []),
+      ]}
     </div>
   );
 }
