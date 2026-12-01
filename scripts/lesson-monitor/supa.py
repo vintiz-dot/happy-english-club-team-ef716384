@@ -237,6 +237,41 @@ class Api:
             raise ApiError(st, _message(raw))
         return json.loads(raw)
 
+    def update(self, table: str, filters: dict, values: dict) -> list:
+        """PATCH the rows matching `filters` (PostgREST operators, e.g. {"id": "eq.x"}) as the signed-in person;
+        the rows it changed (none when a condition no longer holds: a claim someone else took first)."""
+        qs = urllib.parse.urlencode(filters, safe="(),.*:")
+        st, raw = self.s._http("PATCH", f"{self.s.url}/rest/v1/{table}?{qs}",
+                               self._h({"Content-Type": "application/json", "Prefer": "return=representation"}),
+                               json.dumps(values).encode())
+        if st // 100 != 2:
+            raise ApiError(st, _message(raw))
+        return json.loads(raw) if raw else []
+
+    def download_file(self, bucket: str, path: str) -> bytes:
+        """A file another screen stored (a phone recording uploaded under Record & transcripts lives in
+        class-recordings): from R2 when its file_objects row says so (a 5-minute link asked as the signed-in
+        person), else from Supabase Storage (an authenticated download; small uploads still go there)."""
+        quoted = '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        try:
+            in_r2 = bool(self.select("file_objects", {"bucket_id": f"eq.{bucket}", "path": f"in.({quoted})", "select": "path"}))
+        except ApiError:
+            in_r2 = True  # unknown: R2 first, Supabase if R2 has nothing
+        if in_r2:
+            try:
+                return self._download_r2(path, bucket)
+            except AudioGone:
+                pass
+        st, raw = self._retry(lambda: self.s._http(
+            "GET", f"{self.s.url}/storage/v1/object/authenticated/{bucket}/{urllib.parse.quote(path, safe='/')}",
+            self._h(), None, timeout=300))
+        if st == 200:
+            return raw
+        msg = _message(raw)
+        if st == 404 or (st == 400 and "not found" in msg.lower()):
+            raise AudioGone(st, msg)
+        raise ApiError(st, msg)
+
     # ---- where a chunk lives
     def locate(self, paths: list[str]) -> dict[str, bool]:
         """{path: True if the file is in R2}. One file_objects read per LOCATE_BATCH paths, as the signed-in
@@ -270,13 +305,13 @@ class Api:
 
     sleep = staticmethod(time.sleep)  # tests replace it so a retry costs no time
 
-    def _download_r2(self, path: str) -> bytes:
+    def _download_r2(self, path: str, bucket: str = BUCKET) -> bytes:
         """A 5-minute read link for this one file, asked of the Worker with the person's own token, used at once."""
         for attempt in range(2):  # a link that expired between asking and using is asked for again, once
             st, raw = self._retry(lambda: self.s._http(
                 "POST", f"{files_worker()}/v1/sign",
                 self._h({"Content-Type": "application/json"}),
-                json.dumps({"op": "read", "bucket": BUCKET, "paths": [path]}).encode()))
+                json.dumps({"op": "read", "bucket": bucket, "paths": [path]}).encode()))
             if st // 100 != 2:
                 raise ApiError(st, _message(raw))
             try:

@@ -20,11 +20,16 @@ import { makeFileStore, type StorageLike } from "./fileStore";
  *   class-highlights  30 Nov 2026: teachers' lesson clips (no clips existed yet,
  *              so nothing to copy). The reception TV reads them through
  *              reception-feed, which asks the Worker for 12-hour links.
+ *   class-recordings  1 Dec 2026: only for what goes through `files`, which is
+ *              a phone recording over Whisper's 25 MB cap (Record & transcripts,
+ *              src/lib/phoneRecording.ts; the lesson monitor reads it). Smaller
+ *              uploads and transcribe-lesson-audio still use Supabase Storage
+ *              directly, so nothing stored there moves.
  */
 // Paused for a few hours on 18 Nov 2026: uploads failed with "No bucket
 // called ..." until migration 20261118110000; re-enabled after it, with 121
 // real upload records by 10 accounts checked (all recorded, then undone).
-export const R2_BUCKETS: ReadonlySet<string> = new Set<string>(["homework", "student-work", "course-media", "class-recorder-audio", "class-highlights"]);
+export const R2_BUCKETS: ReadonlySet<string> = new Set<string>(["homework", "student-work", "course-media", "class-recorder-audio", "class-highlights", "class-recordings"]);
 
 const DEFAULT_WORKER = "https://hec-files.vintizfjes.workers.dev";
 const WORKER: string = (import.meta.env.VITE_HEC_FILES_URL as string | undefined) ?? DEFAULT_WORKER;
