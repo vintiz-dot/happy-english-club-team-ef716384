@@ -7,6 +7,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { monthKey } from "@/lib/date";
 
 interface PointsBreakdownChartProps {
   studentId: string;
@@ -14,7 +15,7 @@ interface PointsBreakdownChartProps {
 }
 
 export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChartProps) {
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => monthKey()) /* the school's month (Hanoi), not UTC's: checkpoint 7 review */;
 
   // Fetch point transactions for the selected month
   const { data: transactions, isLoading } = useQuery({

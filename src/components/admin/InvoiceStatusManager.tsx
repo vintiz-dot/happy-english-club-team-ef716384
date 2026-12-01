@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { FileCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { invoicePaidLabel } from "@/lib/invoiceStatus";
+import { monthKey } from "@/lib/date";
 
 // What this screen can set and have it stick. paid / partial / issued are
 // worked out from the month's own money by the one rule every writer uses
@@ -26,7 +27,7 @@ interface Student {
 export function InvoiceStatusManager() {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState("");
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => monthKey()) /* the school's month (Hanoi), not UTC's: checkpoint 7 review */;
   const [currentStatus, setCurrentStatus] = useState("");
   const [newStatus, setNewStatus] = useState("");
   const [reason, setReason] = useState("");

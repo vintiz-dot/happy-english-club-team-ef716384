@@ -25,6 +25,7 @@ import { PayRateHistory } from "@/components/admin/staff/PayRateHistory";
 import { describeRate } from "@/lib/payRate";
 import { teacherPayrollView } from "@/lib/teacherPayrollView";
 import { Money } from "@/components/aurelia";
+import { monthKey, nowBangkok } from "@/lib/date";
 
 interface TAProfileDrawerProps {
   ta: any;
@@ -39,7 +40,7 @@ export function TAProfileDrawer({ ta, onClose }: TAProfileDrawerProps) {
   const [bio, setBio] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => monthKey()) /* the school's month (Hanoi), not UTC's: checkpoint 7 review */;
 
   useEffect(() => {
     if (ta) {
@@ -108,11 +109,8 @@ export function TAProfileDrawer({ ta, onClose }: TAProfileDrawerProps) {
   };
 
   const monthOptions = [];
-  for (let i = -3; i <= 3; i++) {
-    const d = new Date();
-    d.setMonth(d.getMonth() + i);
-    monthOptions.push(d.toISOString().slice(0, 7));
-  }
+  // The school's months (Hanoi), not UTC's, and no day-31 overflow (checkpoint 7 review).
+  for (let i = -3; i <= 3; i++) monthOptions.push(nowBangkok().startOf("month").add(i, "month").format("YYYY-MM"));
 
   if (!ta) return null;
 
