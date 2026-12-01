@@ -265,7 +265,8 @@ function ChildTuition() {
     );
   };
   // R8 Major 1: every child on the account has left (the roster is empty and their bills are listed).
-  const allLeft = emptyRoster && left?.status === "ready" && leftKids.length > 0;
+  // (not said twice when the one left child is already on screen under its own "has left" line)
+  const allLeft = emptyRoster && left?.status === "ready" && leftKids.length > 0 && !(shownLeft && leftKids.length === 1);
   // R8 Minor 4: a child who has left, other than the one on screen, still has something to pay.
   const owingElsewhere = leftKids.filter((k) => k.owing === "owing" && k.id !== studentId);
 
