@@ -435,6 +435,16 @@ console.log("which lesson a command is for (the server's rule)");
   eq("one lesson running and the next one's early margin: the running one", [edge.kind, edge.lesson?.id], ["one", "a"]);
   const gap = A.pickLesson([L("p", "class-a", "17:00", "18:00"), L("q", "class-b", "18:05", "19:00")], clock(18 * 60 + 2));
   eq("between two lessons, inside both margins: nothing is guessed", gap.kind, "choose");
+  // Back to back (review 1 Dec 2026): the end minute belongs to the next lesson, so the two never tie.
+  const b1 = L("b1", "class-a", "16:00:00", "17:00:00");
+  const b2 = L("b2", "class-b", "17:00:00", "18:00:00");
+  const at1655 = A.pickLesson([b1, b2], clock(16 * 60 + 55));
+  eq("back to back, 16:55: the lesson still running (the next one is only in its early margin)", [at1655.kind, at1655.lesson?.id, at1655.chosen], ["one", "b1", false]);
+  eq("... both are in their window, so both can be offered", A.lessonsInWindow([b1, b2], clock(16 * 60 + 55)).length, 2);
+  const at1700 = A.pickLesson([b1, b2], clock(17 * 60));
+  eq("back to back, 17:00 exactly: the new lesson, never a one-minute 'pick the class'", [at1700.kind, at1700.lesson?.id], ["one", "b2"]);
+  eq("back to back, 17:05: the new lesson", A.pickLesson([b1, b2], clock(17 * 60 + 5)).lesson?.id, "b2");
+  eq("back to back, the person's pick of the first one stands in its late margin", A.pickLesson([b1, b2], clock(17 * 60 + 5), "b1").lesson?.id, "b1");
 }
 
 console.log("resampler: precomputed kernels = the old formula");

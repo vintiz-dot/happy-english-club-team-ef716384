@@ -8,9 +8,11 @@
  * makes no network call at all.
  *
  * When more than one lesson fits (an admin, two classes at once; or the
- * margins of two lessons back to back) the person picks the class: a lesson
- * whose own start..end holds now wins when it is the only one; otherwise
- * nothing is guessed.
+ * margins of two lessons back to back) a lesson whose own times hold now wins
+ * when it is the only one (its end minute belongs to the next lesson, so two
+ * lessons back to back never tie); otherwise nothing is guessed and the person
+ * picks the class. Either way the provider offers every lesson in its window,
+ * so a pick made for the person can be changed.
  *
  * Pure: imports nothing (Hanoi is UTC+7 all year, no daylight saving).
  */
@@ -81,7 +83,7 @@ export function pickLesson(rows: readonly LessonRow[], now: HanoiClock, chosenSe
     if (c) return { kind: "one", lesson: c, chosen: true };
   }
   if (open.length === 1) return { kind: "one", lesson: open[0], chosen: false };
-  const inside = open.filter((r) => now.minutes >= minutesOf(r.start_time) && now.minutes <= minutesOf(r.end_time));
+  const inside = open.filter((r) => now.minutes >= minutesOf(r.start_time) && now.minutes < minutesOf(r.end_time));
   if (inside.length === 1) return { kind: "one", lesson: inside[0], chosen: false };
   return { kind: "choose", lessons: open };
 }

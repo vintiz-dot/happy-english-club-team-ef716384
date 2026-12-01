@@ -749,20 +749,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const classes: VoiceClassOption[] = useMemo(() => {
     if (displayPick.kind === "none") return [];
     const list = displayPick.kind === "one" ? [displayPick.lesson] : displayPick.lessons;
+    // Every lesson in its window is offered, whether the pick was the person's or made for them
+    // (two lessons back to back), so it can always be changed.
+    const all = lessonsQ.data ? [...list, ...lessonsInWindow(mineNow(lessonsQ.data), hanoiNow(tick))] : list;
     const seen = new Set<string>();
     const out: VoiceClassOption[] = [];
-    for (const l of list) {
+    for (const l of all) {
       if (seen.has(l.class_id)) continue;
       seen.add(l.class_id);
       out.push({ id: l.class_id, name: l.className || "Class", running: true });
-    }
-    // A picked lesson still shows the others, so the pick can be changed.
-    if (displayPick.kind === "one" && displayPick.chosen && lessonsQ.data) {
-      for (const l of lessonsInWindow(mineNow(lessonsQ.data), hanoiNow(tick))) {
-        if (seen.has(l.class_id)) continue;
-        seen.add(l.class_id);
-        out.push({ id: l.class_id, name: l.className || "Class", running: true });
-      }
     }
     return out;
   }, [displayPick, lessonsQ.data, mineNow, tick]);
@@ -795,17 +790,18 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     if (!open.some((r) => r.id === chosenSession)) setChosenSession(null);
   }, [chosenSession, lessonsQ.data, tick]);
 
-  // The lesson moved on while a card was open: close it (nothing was saved). Listening goes on.
-  const currentLessonId = currentLesson?.id ?? null;
+  // A card's own lesson left its window while the card was open: close it (nothing was saved).
+  // Another lesson becoming the one commands go to (back to back, or the person's pick) leaves it be.
   useEffect(() => {
     const c = cardRef.current;
-    if (!c || c.mode === "saved" || savingRef.current) return;
-    if (c.sessionId !== currentLessonId) {
+    const rows = lessonsQ.data;
+    if (!c || c.mode === "saved" || savingRef.current || !rows) return;
+    if (!lessonsInWindow(rows, hanoiNow(tick)).some((r) => r.id === c.sessionId)) {
       log("cancelled", cardTitle(c.award));
       closeCard();
-      say("The lesson ended, so I closed that card. Nothing was saved.");
+      say("That lesson is over, so I closed the card. Nothing was saved.");
     }
-  }, [currentLessonId, closeCard, log, say]);
+  }, [card, lessonsQ.data, tick, closeCard, log, say]);
 
   /* ----------------------------------------------------------------- save */
   const saveCard = useCallback(async () => {
@@ -993,9 +989,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         log("error", msg);
         return;
       }
-      // The lesson moved on while Gemini was thinking: that answer is about something else.
-      const now = lessonNowSync();
-      if (now.kind !== "one" || now.lesson.id !== asked.sessionId || now.lesson.class_id !== asked.classId) {
+      // The lesson is over, or the person picked another one, while Gemini was thinking: that answer
+      // is about something else. The pick moving by itself (two lessons back to back) keeps it.
+      const rows = lessonsRef.current.rows;
+      const stillOpen = !rows || lessonsInWindow(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
+      const picked = chosenRef.current;
+      if (!stillOpen || (picked && picked !== asked.sessionId)) {
         log("ignored", "Dropped an answer: the class or lesson changed meanwhile");
         return;
       }
@@ -1027,7 +1026,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           break;
       }
     },
-    [closeCard, doUndo, log, openCard, saveCard, say, lessonNowSync],
+    [closeCard, doUndo, log, openCard, saveCard, say],
   );
 
   const handleCommand = useCallback(
@@ -1036,30 +1035,32 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         log("ignored", "Heard you while still working on the last command");
         return;
       }
-      // Which lesson, by the server's rule, at the moment it was heard. None: nothing is sent anywhere.
-      const pick = await resolveLesson();
-      if (pick.kind === "none") {
-        say(NO_LESSON_SENTENCE, "error");
-        log("ignored", NO_LESSON_SENTENCE);
-        return;
-      }
-      if (pick.kind === "unknown") {
-        const msg = "I could not check which lesson is running, so I did nothing. Check the connection.";
-        say(msg, "error");
-        log("error", msg);
-        return;
-      }
-      if (pick.kind === "choose") {
-        const n = new Set(pick.lessons.map((l) => l.class_id)).size;
-        const msg = `${n === 2 ? "Two" : "Several"} lessons are running: pick the class first.`;
-        say(msg, "error");
-        log("ignored", msg);
-        return;
-      }
-      const cid = pick.lesson.class_id;
-      const sid = pick.lesson.id;
+      // Busy from here, before anything is awaited: a second clip heard while the lesson is being
+      // worked out is ignored, never sent beside this one (review 1 Dec 2026).
       setAsking(true);
       try {
+        // Which lesson, by the server's rule, at the moment it was heard. None: nothing is sent anywhere.
+        const pick = await resolveLesson();
+        if (pick.kind === "none") {
+          say(NO_LESSON_SENTENCE, "error");
+          log("ignored", NO_LESSON_SENTENCE);
+          return;
+        }
+        if (pick.kind === "unknown") {
+          const msg = "I could not check which lesson is running, so I did nothing. Check the connection.";
+          say(msg, "error");
+          log("error", msg);
+          return;
+        }
+        if (pick.kind === "choose") {
+          const n = new Set(pick.lessons.map((l) => l.class_id)).size;
+          const msg = `${n === 2 ? "Two" : "Several"} lessons are running: pick the class first.`;
+          say(msg, "error");
+          log("ignored", msg);
+          return;
+        }
+        const cid = pick.lesson.class_id;
+        const sid = pick.lesson.id;
         const body: VoiceAwardRequest = { classId: cid, sessionId: sid, audioBase64: wavBase64, mime: "audio/wav" };
         const { data, error } = await supabase.functions.invoke("voice-award", { body });
         if (error || !data) {
