@@ -377,6 +377,18 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       {draft && (
         <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
           <DraftStatus approvedAt={approved.data?.approved_at ?? null} />
+          {/* On a desktop the count of what is left to fix is said here too, not only after a dozen sections (C4, R7
+              "what would raise the score" 6). A phone has its approval bar. A link, not a second filled button. */}
+          {canEdit && problems.length > 0 ? (
+            <p className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-hec-small text-hec-danger lg:flex">
+              <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span className="font-medium">{problems.length === 1 ? "1 thing to fix before approving." : `${problems.length} things to fix before approving.`}</span>
+              <button type="button" onClick={() => jumpTo(problems[0])}
+                className={cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-hec-small font-medium text-hec-ink underline underline-offset-4 hover:text-hec-brass", FOCUS)}>
+                Show me the first
+              </button>
+            </p>
+          ) : null}
           <Sources draft={draft} model={row?.model ?? null} />
 
           <EditorSection id={FIX_ID.lesson} title="The lesson">

@@ -81,6 +81,9 @@ const VOICE_GROUPS_FRAME = cn(
   "[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none",
   "[&_[data-voice-group]]:rounded-none [&_[data-voice-group]]:border-x-0 [&_[data-voice-group]]:border-t-0 [&_[data-voice-group]]:border-b",
   "[&_[data-voice-group]]:border-hec-line [&_[data-voice-group]]:bg-transparent [&_[data-voice-group]]:px-0 [&_[data-voice-group]]:pb-4",
+  // Aurelia C4 (R6 Minor 12), until VoiceGroups' owner changes the file itself: in the workspace its "Another child"
+  // list and each group's Play buttons are 44 px, and its saving mark stands still (no spin; it keeps its name "Saving").
+  "[&_select]:min-h-hec-target [&_[data-group-spans]_button]:min-h-hec-target [&_.animate-spin]:animate-none",
 );
 
 /**

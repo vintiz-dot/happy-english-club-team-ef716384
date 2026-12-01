@@ -226,9 +226,18 @@ export default function TeacherClassReports() {
       <Page variant="reading" className="max-w-4xl">
         <PageHeader
           title="Lesson reports"
-          description={isAdmin
-            ? `Lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`
-            : `Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
+          // On a phone one line, so the first lesson to review starts in the first screen (C4, R7); the whole sentence
+          // from sm up.
+          description={(
+            <>
+              <span className="sm:hidden">{isAdmin ? `Lessons of the last ${DAYS} days, each with its report's state.` : `Your lessons of the last ${DAYS} days, each with its report's state.`}</span>
+              <span className="hidden sm:inline">
+                {isAdmin
+                  ? `Lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`
+                  : `Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
+              </span>
+            </>
+          )}
         />
 
         <MonitorStrip enabled={isTeacher} withoutLesson={recording.data?.withoutLesson ?? null} />
