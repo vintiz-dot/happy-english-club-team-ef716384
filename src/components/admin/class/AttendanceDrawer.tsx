@@ -1469,7 +1469,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           <DialogHeader>
             <DialogTitle>Your changes are not saved</DialogTitle>
             <DialogDescription>
-              {`${changesNotSaved(unsavedCount)}. If you close, they stay on this device and show as not saved when you open this register again. Nothing is saved until you press Save the register.`}
+              {/* The Save bar's button by the label it shows now ("Try again" after a failed save; R11 N1's rule). */}
+              {`${changesNotSaved(unsavedCount)}. If you close, they stay on this device and show as not saved when you open this register again. Nothing is saved until you press ${sendLabel}.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
