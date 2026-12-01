@@ -1023,8 +1023,10 @@ console.log("\n31. The panel is seen when the dialog opens (R9 Major 1)");
   ok("every warning heading can take focus and is found by the dialog", (pendSrc.match(/tabIndex=\{-1\}\s+data-reveal-heading=""/g) || []).length >= 1
     && /ref=\{revealRef\}\s+tabIndex=\{-1\}\s+data-reveal-heading=""/.test(pendSrc) && /ref=\{warningFocus\.reveal\}\s+tabIndex=\{-1\}\s+data-reveal-heading=""/.test(batch));
   ok("on a phone the payments come before the panel's general sentence", /<p className="order-last text-hec-ink-soft sm:order-none">\{FAMILY_PAYMENT_PENDING\.intro\}<\/p>/.test(pendSrc));
-  ok("Record a family payment: the hold sentence sits under the family and month, before the balances (not by the footer)",
-    single.indexOf('id="smart-family-held-reason"') > single.indexOf("{tuitionMonth.field}") && single.indexOf('id="smart-family-held-reason"') < single.indexOf("{/* Each child's balance */}")
+  // C7 (changed on purpose, R10 Minor 3): under the Family select, before the two month fields (it was still below the fold at 1280).
+  ok("Record a family payment: the hold sentence sits straight under the Family select, before the month fields and the balances (not by the footer)",
+    single.indexOf('id="smart-family-held-reason"') > single.indexOf('id="smart-family-family"') && single.indexOf('id="smart-family-held-reason"') < single.indexOf('id="smart-family-month"')
+      && single.indexOf('id="smart-family-held-reason"') < single.indexOf("{tuitionMonth.field}") && single.indexOf('id="smart-family-held-reason"') < single.indexOf("{/* Each child's balance */}")
       && single.indexOf('id="smart-family-held-reason"') < single.indexOf("<DialogFooter"));
   ok("Batch Configure: a run still finishing is said beside the disabled Record too, and Record points to it",
     /\{earlierRunGoing \? <p>\{FAMILY_BATCH_RUN\.recordOffRunGoing\}<\/p> : null\}/.test(batch) && /aria-describedby=\{recordOffSaid \? "batch-family-record-off" : undefined\}/.test(batch));
