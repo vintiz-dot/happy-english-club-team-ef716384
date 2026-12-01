@@ -246,6 +246,8 @@ export const authCopy = {
     vi: "Tài khoản không có email, hoặc là tài khoản do trường cấp? Hãy dùng mã trên thẻ truy cập.",
     draft: true,
   },
+  // The way to the access card, as a link that looks like one (Aurelia C5, R8 Minor 10).
+  "reset.expiredCardLink": { en: "Use my access card", vi: "Dùng thẻ truy cập của tôi", draft: true },
   // No answer at all within the wait: said as slowness, not as an expired link.
   "reset.slowTitle": { en: "This reset link is taking too long to open", vi: "Đường dẫn đặt lại mở quá lâu", draft: true },
   "reset.slowBody": {
