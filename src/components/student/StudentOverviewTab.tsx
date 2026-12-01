@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,6 +26,79 @@ import {
 } from "@/components/aurelia";
 import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
 import { currentClassesOf, hanoiToday, upcomingClassesOf } from "@/components/admin/profile/profileDecisions";
+
+/** The enrolment's own rate per lesson, or null when it has none (the class fee applies). A value, never priced. */
+function ownRateOf(enrollment: any): number | null {
+  const raw = enrollment?.rate_override_vnd;
+  if (raw === null || raw === undefined || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** "Session rate" when the enrolment has its own rate, "Session rate (class fee)" when the class fee applies. */
+function sessionRateLabel(enrollment: any): string {
+  return ownRateOf(enrollment) === null ? "Session rate (class fee)" : "Session rate";
+}
+
+/**
+ * What one lesson costs this child in this class, as the enrolment and the class hold it (C4, R7-ADMIN Major P2).
+ * The owner's rule (AGENTS.md, "Tuition pricing"): the enrolment's own rate IS the price, higher or lower than the
+ * class fee, and 0 is a free place. So: the own rate, said to be this child's, with the class fee beside it; "Free
+ * place" for 0; the class fee only when the enrolment has no rate of its own. Read only: nothing is priced here,
+ * and no discount is applied (the discount is its own fact).
+ */
+function SessionRate({
+  enrollment,
+  classFee,
+  stacked = false,
+}: {
+  enrollment: any;
+  classFee: number | string | null | undefined;
+  /** In a table cell or a phone row: the amount, then what it is on a quiet line under it. */
+  stacked?: boolean;
+}) {
+  const own = ownRateOf(enrollment);
+  const note = (words: ReactNode) =>
+    stacked ? (
+      <span className="block text-hec-caption text-hec-ink-soft">{words}</span>
+    ) : (
+      <>
+        {" "}
+        <span className="text-hec-ink-soft">({words})</span>
+      </>
+    );
+  if (own === null) {
+    // The Fact's own label says "(class fee)"; a table cell or a phone row says it under the amount.
+    return stacked ? (
+      <>
+        <Money amount={classFee} />
+        {note("class fee")}
+      </>
+    ) : (
+      <Money amount={classFee} />
+    );
+  }
+  const fee = (
+    <span className="whitespace-nowrap">
+      class fee <Money amount={classFee} />
+    </span>
+  );
+  const ownNote = note(<>this child's own rate; {fee}</>);
+  if (own === 0) {
+    return (
+      <span className="text-pretty">
+        Free place
+        {ownNote}
+      </span>
+    );
+  }
+  return (
+    <span className="text-pretty">
+      <Money amount={own} />
+      {ownNote}
+    </span>
+  );
+}
 
 export function StudentOverviewTab({
   student,
@@ -210,11 +283,12 @@ export function StudentOverviewTab({
               </Fact>
             ) : null;
           })}
-          {firstRow ? (
-            <Fact label="Session rate" numeric>
-              <Money amount={rowClass?.session_rate_vnd} />
+          {/* One rate per enrolment: each enrolment may carry its own (C4, R7-ADMIN Major P2). */}
+          {rows.map((enrollment: any) => (
+            <Fact key={`rate-${enrollment.id}`} label={sessionRateLabel(enrollment)} numeric>
+              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd ?? rowClass?.session_rate_vnd} />
             </Fact>
-          ) : null}
+          ))}
           {rows.map((enrollment: any) =>
             discountWords(enrollment) ? (
               <Fact key={`discount-${enrollment.id}`} label="Discount">
@@ -349,8 +423,9 @@ export function StudentOverviewTab({
                               {shortDate(enrollment.start_date)}
                               {enrollment.end_date ? ` to ${shortDate(enrollment.end_date)}` : " to now"}
                             </Td>
-                            <TdNum>
-                              <Money amount={enrollment.class?.session_rate_vnd} />
+                            {/* Wraps between its parts: the amount, then whose rate it is (C4, R7-ADMIN P2). */}
+                            <TdNum className="whitespace-normal">
+                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked />
                             </TdNum>
                             <Td>
                               {enrollment.discount_type ? (
@@ -383,7 +458,13 @@ export function StudentOverviewTab({
                             value: `${shortDate(enrollment.start_date)}${enrollment.end_date ? ` to ${shortDate(enrollment.end_date)}` : " to now"}`,
                             numeric: true,
                           },
-                          { label: "Session rate", value: <Money amount={enrollment.class?.session_rate_vnd} />, numeric: true },
+                          {
+                            label: "Session rate",
+                            value: (
+                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked />
+                            ),
+                            numeric: true,
+                          },
                           ...(enrollment.discount_type
                             ? [
                                 {
