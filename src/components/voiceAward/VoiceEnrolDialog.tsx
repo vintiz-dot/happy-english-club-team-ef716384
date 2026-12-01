@@ -51,6 +51,8 @@ const WAKE_COUNT = 5;
 const WAKE_SAMPLES = Math.round(1.5 * RATE);
 /** A little before the press, for a teacher who starts "HEC" as they tap. */
 const WAKE_PRE_ROLL = Math.round(0.1 * RATE);
+/** The one recording keeps at most 5 minutes (listener/capture.ts); after that a "HEC" sample cannot be cut out of it. */
+const TOO_LONG = "This recording has reached its 5-minute limit. Press Start again to record again.";
 
 type Step = "intro" | "reading" | "wake" | "building" | "done";
 type Range = [number, number];
@@ -201,6 +203,10 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
   const recordWake = () => {
     const rec = recRef.current;
     if (!rec || wakeBusy || wake.length >= WAKE_COUNT) return;
+    if (rec.full()) {
+      setError(TOO_LONG);
+      return;
+    }
     setError(null);
     const floor = readRange ? readRange[1] : 0;
     const from = Math.max(floor, rec.now() - WAKE_PRE_ROLL);
@@ -209,6 +215,14 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
     wakeTimer.current = window.setInterval(() => {
       const r = recRef.current;
       if (!r) return;
+      if (r.now() - from < WAKE_SAMPLES + WAKE_PRE_ROLL && r.full()) {
+        // The recording filled up before this "HEC" was long enough: it would be cut short.
+        if (wakeTimer.current !== null) window.clearInterval(wakeTimer.current);
+        wakeTimer.current = null;
+        setWakeBusy(false);
+        setError(TOO_LONG);
+        return;
+      }
       if (r.now() - from >= WAKE_SAMPLES + WAKE_PRE_ROLL) {
         if (wakeTimer.current !== null) window.clearInterval(wakeTimer.current);
         wakeTimer.current = null;
@@ -375,7 +389,7 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
                 <Button variant="outline" onClick={() => setWake((w) => w.slice(0, -1))} disabled={wakeBusy || wake.length === 0}>
                   Redo the last one
                 </Button>
-                <Button variant="outline" onClick={restart} disabled={wakeBusy}>
+                <Button variant="outline" onClick={restart}>
                   Start again
                 </Button>
               </div>

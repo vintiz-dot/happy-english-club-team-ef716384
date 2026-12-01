@@ -136,8 +136,10 @@ export interface MicOpenOptions {
 
 /** One continuous recording: the enrolment dialog cuts the reading and the "HEC" samples out of it. */
 export interface ContinuousRecording {
-  /** Samples recorded so far (16 kHz); use it as a mark. */
+  /** Samples recorded so far (16 kHz); use it as a mark. It stops growing once the recording is full. */
   now(): number;
+  /** The recording reached its length limit (5 minutes): nothing more is kept, so start again. */
+  full(): boolean;
   /** A copy of samples [from, to). */
   slice(from: number, to: number): Float32Array;
   /** Mic level 0..1. */

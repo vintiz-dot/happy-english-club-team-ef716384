@@ -324,6 +324,7 @@ export async function startContinuousRecording(opts: MicOpenOptions = {}): Promi
   return {
     label: mic.label,
     now: () => total,
+    full: () => total >= cap,
     level: () => level,
     slice(from: number, to: number): Float32Array {
       const a = Math.max(0, Math.min(total, Math.floor(from)));
