@@ -86,5 +86,14 @@ const view = (r, extra = {}) => teacherPayrollView({ payrollData: [r], ...extra 
   eq("closed: projected total", v.projectedTotal, 580000);
 }
 
+// 7. The screens that print these totals never fall back to 0 for a missing one (R7-TEACHER N1: the teacher
+//    home's "Projected" still did after A38). A source check: each reads the null and says "unavailable".
+for (const rel of ["src/pages/TeacherDashboard.tsx", "src/pages/TeacherPayroll.tsx",
+  "src/components/admin/teacher/TeacherProfilePayroll.tsx", "src/components/admin/ta/TAProfileDrawer.tsx"]) {
+  const src = readFileSync(resolve(repo, rel), "utf8");
+  const zeroFallback = /\b(earned|projectedTotal|stillToCome)\s*(\?\?|\|\|)\s*0\b/.exec(src);
+  ok(`${rel}: no 0 fallback for a payroll total`, !zeroFallback, zeroFallback ? zeroFallback[0] : "");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

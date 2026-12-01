@@ -12,12 +12,15 @@
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 
-const tsc = resolve(repo, "node_modules", "typescript", "bin", "tsc");
+// Resolved as Node resolves it (walking up), so a checkout whose node_modules sits in a parent folder works too
+// (the E: drive is FAT32: no junction, one shared node_modules above the clones; 1 Dec 2026).
+const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 const run = (args) => spawnSync(process.execPath, [tsc, ...args], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 {

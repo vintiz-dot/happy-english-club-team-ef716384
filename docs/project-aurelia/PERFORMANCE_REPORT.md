@@ -70,3 +70,35 @@ Motion uses `transform` and `opacity` only, by rule of the motion system, and ev
 - No measurement on a phone, on a slow network or with a cold cache.
 - No profile of rendering or memory.
 - No check of how long the preview's pages take to load beyond noticing that, on this PC under heavy load, a home page took over 15 seconds to appear in a phone-sized view. That says more about the machine at that moment than about the pages, and is not a measurement.
+
+## 6. Page loads measured in a browser (1 Dec 2026, lead)
+
+The deployed site, not the preview: only the public pages open without signing in, so these are the bare address (signed out), the sign-in page and the visitor feedback form. Headless Chrome is driven over its debugging port (`aurelia-cont-vitals.mjs`, in the lead's scratch folder on E:).
+
+- **Each run:** a cold cache, a phone profile (390 x 844, DPR 3), CPU slowed 4x, a "Fast 3G"-like network (150 ms round trip, 1.6 Mb/s down), reduced motion.
+- **Figures:** the median of 3 runs. One run differs from the next by up to about 30 %, and the PC was busy at the time, so compare rows with each other.
+- **What is measured:** Web Vitals from the page's own observers, plus the JavaScript the page downloaded.
+- **A correction:** a first table here measured the bare address under every label. Git Bash turned the argument `/auth` into a Windows path, so the page loaded was `/?C:/Program Files/Git/auth`. It is replaced by this one.
+
+| Deployment | Page | FCP ms | LCP ms | CLS | TBT ms | JS loaded (kB compressed, files) |
+|---|---|---|---|---|---|---|
+| `c13b75c8` (https://0248473d.happy-class-mate.pages.dev) | `/` signed out | 2,324 | 4,940 | 0.000 | 2,204 | 1,784 (111) |
+| | `/auth` | 2,532 | 4,740 | 0.000 | 2,403 | 957 (26) |
+| | `/feedback` | 2,232 | 3,476 | 0.000 | 1,872 | 883 (15) |
+| `0cce513d` (https://c368b5c7.happy-class-mate.pages.dev) | `/` signed out | 3,332 | 6,120 | 0.000 | 3,353 | 1,784 (111) |
+| | `/auth` | 1,884 | 3,280 | 0.000 | 1,803 | 957 (26) |
+| | `/feedback` | 2,028 | 3,804 | 0.000 | 1,873 | 883 (15) |
+| main after `fefafc49` (https://happy-class-mate.pages.dev, 1 Dec) | `/` signed out | 2,368 | 5,400 | 0.000 | 2,237 | 1,892 (120) |
+| | `/auth` | 2,580 | 4,236 | 0.000 | 2,176 | 1,008 (25) |
+| | `/feedback` | 1,856 | 3,356 | 0.000 | 1,700 | 1,032 (26) |
+
+Both older deployments already hold the earlier Aurelia rounds, so their shells are the same size. The comparison is with the start of this continuation, not with the site before the project.
+
+Read plainly:
+
+- **No layout shift anywhere.**
+- **Sign-in and the feedback form show their content in 3.3 to 4.7 s** on this profile, against Google's "good" mark of 2.5 s. They download about 0.9 to 1 MB of compressed JavaScript first. Sign-in grew by about 5 % since `c13b75c8`; the feedback form by about 17 %, since it now carries the shared design primitives.
+- **The bare address, signed out, was the worst page: 5 to 6 s and 1.8 to 1.9 MB in 110 to 120 files.** The home route's chunk (`pages/Index.tsx`) statically imported the old, unrouted teacher and family hubs: the calendar, the register, homework upload, the tuition card. A signed-out visitor downloaded all of it only to be sent on to sign-in, and a parent opening the school's address on a phone is exactly that visitor. **Fixed in round C4:** the hubs moved, still unrouted and kept, to `pages/legacyHubs.tsx`, and the page frame is loaded only for the role-less note. The home route's chunk went from 110 dependencies to 2 (the page and its spinner), checked in the build's preload map. The bare address should now cost about what `/auth` does; measure it again after the deploy.
+- **Main-thread blocking (TBT about 2 s)** is the shell's JavaScript being parsed and run on a slowed CPU.
+- **Not measured:** signed-in pages (there is no test login; this is the same gate as the signed-in run), INP (it needs real input), a real phone.
+- **The preview harness's own production build is no guide:** it loads every screen's fixtures, so it measured 13 s LCP for the student home on the same profile.

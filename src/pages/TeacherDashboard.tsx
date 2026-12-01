@@ -655,7 +655,7 @@ function TeacherDashboardInner() {
                 />
                 <Stat
                   label="Projected"
-                  value={<PrivateValue>{payrollKnown ? <Money amount={payrollView?.projectedTotal ?? 0} /> : unavailable}</PrivateValue>}
+                  value={<PrivateValue>{payrollKnown && payrollView?.projectedTotal != null ? <Money amount={payrollView.projectedTotal} /> : unavailable}</PrivateValue>}
                   period="Held and still to come"
                 />
               </StatRow>

@@ -14,6 +14,7 @@
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 
@@ -82,7 +83,9 @@ writeFileSync(join(work, "tsconfig.json"), JSON.stringify({
   include: [glob(join(work, "deno.d.ts")), glob(join(functions, "**/*.ts"))],
 }, null, 2));
 
-const tsc = resolve(repo, "node_modules", "typescript", "bin", "tsc");
+// Resolved as Node resolves it (walking up), so a checkout whose node_modules sits in a parent folder works too
+// (the E: drive is FAT32: no junction, one shared node_modules above the clones; 1 Dec 2026).
+const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 const run = spawnSync(
   process.execPath,
   [tsc, "-p", join(work, "tsconfig.json"), "--listFiles"],
