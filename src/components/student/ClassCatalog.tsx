@@ -19,8 +19,13 @@
  *
  * C5 STU (R8-STUDENT V10): that note is one quiet sentence (warn tone, the icon beside it, Try again as a text button;
  * the student hand-in's own failure look, FailPanel), not a full danger panel louder than the classes. Still an alert.
+ *
+ * C7 STU (R10-STUDENT X6): the request dialog opens with focus on Cancel, the safe action, not on the OPTIONAL message
+ * box (Radix focuses the first tabbable element; on a phone that raised the keyboard over "Send request" for a message
+ * that may stay empty). Its description puts the Vietnamese beneath in the small caption, like the label and the
+ * buttons, instead of one undivided block of English and Vietnamese. The insert is unchanged.
  */
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -52,6 +57,8 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
   const queryClient = useQueryClient();
   const { en, vi, beneath } = useCopy();
   const messageId = useId();
+  /** the dialog's Cancel, which takes the focus as it opens (R10 X6) */
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [selectedClass, setSelectedClass] = useState<any>(null);
   const [message, setMessage] = useState("");
 
@@ -306,13 +313,19 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
 
       {/* The request: the class named in full, an optional message, Cancel and Send */}
       <Dialog open={!!selectedClass} onOpenChange={(open) => { if (!open) closeDialog(); }}>
-        <DialogContent>
+        {/* R10 X6: focus on Cancel, so no keyboard rises over Send for a message that may stay empty */}
+        <DialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            cancelRef.current?.focus({ preventScroll: true });
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="whitespace-normal break-words font-display text-hec-h2 font-medium text-hec-ink">
               <Bi k="cat.dialogTitle" vars={{ name: selectedClass?.name ?? "" }} />
             </DialogTitle>
             <DialogDescription className="text-hec-small text-hec-ink-soft">
-              <Bi k="cat.dialogBody" />
+              <Bi k="cat.dialogBody" viClassName="mt-1 text-hec-caption" />
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -328,7 +341,7 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
             />
           </div>
           <DialogFooter className="gap-2">
-            <button type="button" className={SECONDARY} onClick={closeDialog}>
+            <button ref={cancelRef} type="button" className={SECONDARY} onClick={closeDialog}>
               <Bi k="cat.cancel" viClassName="text-hec-caption" />
             </button>
             <button
