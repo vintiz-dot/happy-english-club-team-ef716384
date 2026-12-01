@@ -140,17 +140,20 @@ function formatCompact(secs: number): string {
 }
 
 // C4 TCH (R7 N4): where the button sits so that it never covers content or a control.
-//  1. It is an EDGE TAB (32 x 56 px), flush to the right edge, not a round button: the page keeps a 16 px gutter,
+//  1. It is an EDGE TAB (44 x 56 px), flush to the right edge, not a round button: the page keeps a 16 px gutter,
 //     so the tab overlaps the page by about as much as the gutter and no more.
 //  2. It rises above a fixed or sticky bar at the bottom of the screen (the phone approval bar, a Save bar, the
 //     family bottom bar): any such bar found under it, or any element a page marks with data-tools-clear.
 //  3. It slides up, a lesser step at a time, off any link, button or field it would sit on (arrival, resize,
 //     scrolling that has stopped). It never moves while a dialog is open.
-//  4. Where no tool is used (payroll, tuition, finance, reports) it peeks 14 px from the edge, from every width,
+//  4. Where no tool is used (payroll, tuition, finance, reports) it peeks 24 px from the edge, from every width,
 //     and comes out on hover, focus or when a tool is live.
 // Always reachable: a visible tab at every width; the keyboard brings it fully back. Transform only, 140 ms.
-const TAB_W = 32;
-const TAB_PEEK = 14;
+// R8 N2: 44 px wide, the contract's target. The tab is flush to the edge, so the extra width is the page's own gutter
+// (clearAt below proves nothing pressable is under it, plus a 4 px margin to its left).
+const TAB_W = 44;
+const TAB_PEEK = 24;
+const TAB_MARGIN = 4;
 const TAB_H = 56;
 const DODGE_STEP = 72;
 const DODGE_STEPS = 4;
@@ -201,7 +204,7 @@ export function measurePlace(btn: HTMLElement | null): Place | null {
     for (let k = 0; k < 5; k++) {
       const y = bottom - 4 - k * ((TAB_H - 8) / 4);
       if (y < 60) return false;
-      for (const x of [vw - TAB_W + 3, vw - 3]) {
+      for (const x of [vw - TAB_W - TAB_MARGIN, vw - TAB_W + 3, vw - 3]) {
         for (const el of document.elementsFromPoint(x, y)) {
           if (mine(el) || el.closest(NOT_PAGE)) continue;
           if (el.closest(CONTROL)) return false;
@@ -303,8 +306,9 @@ export function ClassroomToolsLauncher() {
   const [hovering, setHovering] = useState(false);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [place, setPlace] = useState<Place>(IN_PLACE);
-  // Measured again when the route changes (the page settles over a second), on resize, once scrolling has stopped,
-  // and every 1.5 s, so a bar or a control that arrives late is found. Cache reads only, no write.
+  // Measured again when the route changes (the page settles over a second), on resize, once scrolling has stopped
+  // and when something is added to or removed from the page (a bar or a control that arrives late). No interval
+  // (R8 N2: it forced layout every 1.5 s on every staff page). Cache reads only, no write.
   useEffect(() => {
     let timer: number | undefined;
     const run = () => {
@@ -320,13 +324,31 @@ export function ClassroomToolsLauncher() {
       timer = window.setTimeout(run, ms);
     };
     const first = [150, 700, 1600].map((ms) => window.setTimeout(run, ms));
-    const every = window.setInterval(run, 1500);
     const onScroll = () => soon(160);
+    // The page's own additions and removals, at most one measure per 400 ms (the first change sets the timer, later
+    // ones within it add nothing); the tab's own changes and the toasts are not the page.
+    let changed: number | undefined;
+    const observer = typeof MutationObserver === "function"
+      ? new MutationObserver((records) => {
+          if (changed !== undefined) return;
+          const mine = (n: Node | null) => {
+            const el = n instanceof Element ? n : n?.parentElement ?? null;
+            return !!el && (!!btnRef.current?.contains(el) || !!el.closest(NOT_PAGE));
+          };
+          if (records.every((r) => mine(r.target))) return;
+          changed = window.setTimeout(() => {
+            changed = undefined;
+            run();
+          }, 400);
+        })
+      : null;
+    observer?.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
       first.forEach((t) => window.clearTimeout(t));
-      window.clearInterval(every);
+      observer?.disconnect();
+      window.clearTimeout(changed);
       window.clearTimeout(timer);
       window.removeEventListener("scroll", onScroll, { capture: true });
       window.removeEventListener("resize", onScroll);
@@ -364,7 +386,7 @@ export function ClassroomToolsLauncher() {
         className={cn(
           // An edge tab (see the note above measurePlace). Ink, no hover zoom, no bounce: a ringing alarm is the
           // danger fill and the bell icon (and the label says "Stop the timer alarm").
-          "fixed right-0 z-40 [body:has([data-deck-player])_&]:z-[60] grid h-14 w-8 place-items-center rounded-l-2xl shadow-hec-2 transition-[color,background-color,transform] duration-hec-hover ease-hec motion-reduce:transition-none",
+          "fixed right-0 z-40 [body:has([data-deck-player])_&]:z-[60] grid h-14 w-11 place-items-center rounded-l-2xl shadow-hec-2 transition-[color,background-color,transform] duration-hec-hover ease-hec motion-reduce:transition-none",
           motionLevel === "off" && "transition-none",
           FOCUS,
           alarming
