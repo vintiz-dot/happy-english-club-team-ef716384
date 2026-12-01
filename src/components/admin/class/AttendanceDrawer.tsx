@@ -365,7 +365,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       if (kept) toast.warning(kept);
       // A refused Held flip has already said "The register was saved, but…": no second toast beside it (C4 review).
       else if (!heldRefusedRef.current && (confirm === "toast" || !mountedRef.current)) {
-        const lesson = [session.class_name || session.classes?.name, session.start_time?.slice(0, 5)].filter(Boolean).join(" ");
+        // The lesson's start stays with the lesson ("Sunflowers, 11:09 lesson"): a bare time after "saved" read as the time of the save (R9 N5). A no-break space keeps it from wrapping alone.
+        const name = session.class_name || session.classes?.name;
+        const at = session.start_time?.slice(0, 5);
+        const lesson = [name, at ? `${at} lesson` : null].filter(Boolean).join(", ");
         toast.success(lesson ? `Register saved · ${lesson}` : "Attendance saved");
       }
     },
