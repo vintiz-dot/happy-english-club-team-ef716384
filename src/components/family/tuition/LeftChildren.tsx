@@ -65,6 +65,8 @@ function goToLeftList(e: MouseEvent<HTMLAnchorElement>) {
   const heading = target.querySelector<HTMLElement>("h2, h3");
   if (!heading) return;
   heading.tabIndex = -1;
+  // focusable only for this jump: once focus moves on, the heading is plain text again
+  heading.addEventListener("blur", () => heading.removeAttribute("tabindex"), { once: true });
   heading.focus({ preventScroll: true });
 }
 
@@ -99,7 +101,8 @@ export function LeftOwingNote({ kids }: { kids: LeftChild[] }) {
     </>
   );
   return (
-    <p className="max-w-prose">
+    // still a note (as before), so a screen reader moving by notes meets it under the name; its one content is the link
+    <p role="note" className="max-w-prose">
       {one ? (
         <Link to={{ pathname: location.pathname, search: leftChildSearch(location.search, one.id) }} onClick={goToPageTop} className={linkClass}>
           {words}

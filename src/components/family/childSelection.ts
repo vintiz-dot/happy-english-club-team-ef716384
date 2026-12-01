@@ -297,6 +297,16 @@ export function leftChildrenWithBills<B extends { student_id?: unknown; month?: 
 }
 
 /**
+ * C6 FAM: whether a page asks about this login's children who have left. A family login; and (C5 FAM, R8 Minor 9) a
+ * login whose role could not be read, once the sign-in has settled, gets the family rule, as on the class reports. The
+ * same rule on Tuition and the family home, so the two never answer the same account differently. A child's own login
+ * and staff are never asked (a child's login has no children who have left).
+ */
+export function asksLeftChildren(role: string | null | undefined, settling: boolean): boolean {
+  return role === "family" || (!settling && (role === null || role === undefined));
+}
+
+/**
  * The left read as resolveChild and emptyRosterState take it, from the query's own state (C6 FAM: Tuition and the
  * family home build it the same way).
  *  - `settling`: the sign-in is still settling the role, so whether to ask is not known yet: pending (a link to a left

@@ -16,6 +16,7 @@ import {
   addressesChild,
   ageInYears,
   answerIsFor,
+  asksLeftChildren,
   drawsOwnChildControl,
   emptyRosterState,
   leftBillsPath,
@@ -460,6 +461,19 @@ check("the only child who has left is chosen on its own when the roster is empty
 });
 
 // ---- Aurelia C6 FAM (R9-FAMILY): the empty-roster decision is ONE rule for Tuition and the family home.
+check("the home and Tuition ask the same logins about children who have left (asksLeftChildren)", () => {
+  assert.equal(asksLeftChildren("family", false), true);
+  assert.equal(asksLeftChildren("family", true), true);
+  // a role that could not be read gets the family rule once the sign-in settled (R8 Minor 9), not while it settles
+  assert.equal(asksLeftChildren(null, false), true);
+  assert.equal(asksLeftChildren(undefined, false), true);
+  assert.equal(asksLeftChildren(null, true), false);
+  // a child's own login and staff: never
+  assert.equal(asksLeftChildren("student", false), false);
+  assert.equal(asksLeftChildren("admin", false), false);
+  assert.equal(asksLeftChildren("teacher", false), false);
+});
+
 check("the left read's state is built the same way on both pages (leftReadOf)", () => {
   const base = { settling: false, asked: true, answered: false, failed: false, ids: [] };
   // the sign-in still settles the role: wait, never "nobody has left"

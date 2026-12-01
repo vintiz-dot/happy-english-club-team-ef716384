@@ -281,7 +281,8 @@ export const familyCopy = {
   "left.noBillsBody": { en: "There is no bill from the last twelve months here. For an older bill, ask the school office.", vi: "Không có hóa đơn nào trong 12 tháng qua ở đây. Nếu cần hóa đơn cũ hơn, vui lòng hỏi văn phòng trung tâm.", draft: true },
   // C6 FAM (R9 Major 1): the family HOME of a family whose children have all left: their bills are on Tuition.
   "home.allLeftBody": { en: "Their bills from the last twelve months are on the Tuition page.", vi: "Hóa đơn của các con trong 12 tháng qua ở trang Học phí.", draft: true },
-  "home.oneLeftBody": { en: "Their bills from the last twelve months are on the Tuition page.", vi: "Hóa đơn của con trong 12 tháng qua ở trang Học phí.", draft: true },
+  // (one child: the title above names them, so this line does not name them again)
+  "home.oneLeftBody": { en: "The bills from the last twelve months are on the Tuition page.", vi: "Hóa đơn của con trong 12 tháng qua ở trang Học phí.", draft: true },
   "home.seeBills": { en: "See their bills", vi: "Xem hóa đơn của các con", draft: true },
   "home.seeBillsOne": { en: "See {name}'s bills", vi: "Xem hóa đơn của {name}", draft: true },
   // {month} "September 2026" in English, "09/2026" in Vietnamese

@@ -82,7 +82,7 @@ import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 import { ageLine } from "@/components/family/SiblingLinks";
 import { RetryNote } from "@/components/family/ChildPageStates";
 import { AllLeftHome, AllLeftNoBills } from "@/components/family/AllLeftStates";
-import { emptyRosterState, leftChildrenWithBills, leftReadOf, monthsOffered } from "@/components/family/childSelection";
+import { asksLeftChildren, emptyRosterState, leftChildrenWithBills, leftReadOf, monthsOffered } from "@/components/family/childSelection";
 import { useLeftChildren } from "@/components/family/tuition/useLeftChildren";
 import { billShownInMonth } from "@/lib/finance/monthRoster";
 import { dayjs } from "@/lib/date";
@@ -599,7 +599,8 @@ export default function FamilyDashboard() {
   // Tuition offers; family login only; the same cache entry Tuition reads) and decides with Tuition's own rule
   // (childSelection.emptyRosterState), so the two pages never contradict each other. A bill's figures stay Tuition's.
   const noneStudying = ready && children.length === 0;
-  const familyLogin = role === "family";
+  // A family login, or one whose role could not be read once the sign-in settled: Tuition's own rule.
+  const familyLogin = asksLeftChildren(role, authLoading);
   const offered = monthsOffered(dayjs().format("YYYY-MM"));
   const leftQuery = useLeftChildren({
     userId: user?.id,
@@ -739,16 +740,20 @@ export default function FamilyDashboard() {
             title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
             body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
             // The one thing the page can do: look again once the office has linked the account (no contact is
-            // invented: the app holds no school phone or Zalo link).
+            // invented: the app holds no school phone or Zalo link). C6 FAM: "nobody linked" rests on both reads, so
+            // both are asked again.
             action={
               <Button
                 type="button"
                 variant="outline"
                 className="min-h-hec-target"
-                onClick={() => refetch()}
-                disabled={isFetching}
+                onClick={() => {
+                  void refetch();
+                  if (familyLogin) void leftQuery.refetch();
+                }}
+                disabled={isFetching || leftQuery.isFetching}
               >
-                {isFetching ? RETRYING_LABEL : CHECK_AGAIN_LABEL}
+                {isFetching || leftQuery.isFetching ? RETRYING_LABEL : CHECK_AGAIN_LABEL}
               </Button>
             }
           />

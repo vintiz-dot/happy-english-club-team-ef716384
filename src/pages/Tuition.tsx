@@ -37,6 +37,7 @@ import {
 import {
   CHILD_PARAM,
   answerIsFor,
+  asksLeftChildren,
   emptyRosterState,
   leftChildMonth,
   leftChildrenWithBills,
@@ -211,7 +212,8 @@ function ChildTuition() {
   // Asked only once the roster answered (a failed roster names nobody new); refused or failed: nothing said or added.
   // Only a family login has children who have left (a child's own login reads none): no read, nothing to wait for.
   // R8 Minor 9: a login whose role could not be read gets the family rule here too, as the class reports do.
-  const leftEnabled = live && (role === "family" || (!authLoading && (role === null || role === undefined)));
+  // C6 FAM: the one rule the family home uses too (childSelection.asksLeftChildren).
+  const leftEnabled = live && asksLeftChildren(role, authLoading);
   const offered = monthsOffered(currentMonth, addressedMonth ?? currentMonth);
   const leftQuery = useLeftChildren({ userId: user?.id, first: offered?.first ?? null, last: offered?.last ?? null, enabled: leftEnabled });
   const leftKids =
@@ -339,13 +341,16 @@ function ChildTuition() {
   const header = (
     <>
       {/* C6 FAM (R9 Minor 5): the month changes a child's statement, so it is offered only when a child is shown (an
-          all-left page opens on its title, its sentence and the list). While the list of children is read its place is
-          held, so the name does not move down when the picker arrives. */}
+          all-left page opens on its title, its sentence and the list). No child is shown, so no picker, also when
+          several children wait to be chosen above or when no child can be named: a month there changes nothing on
+          screen, and the name chosen next is drawn with its picker. While the page cannot tell yet (the list of
+          children, or with nobody studying now the read of children who have left, is still out) its place is held,
+          so the name does not move down when the picker arrives. */}
       {studentId ? (
         <div className="flex flex-wrap items-center justify-between gap-4">
           <MonthPicker value={month} onChange={setMonth} maxMonth={currentMonth} />
         </div>
-      ) : choice.kind === "waiting" ? (
+      ) : choice.kind === "waiting" || emptyState === "pending" ? (
         <span aria-hidden="true" className="hec-skeleton block h-10 w-[220px] max-w-full rounded-hec-md bg-hec-sunken" />
       ) : null}
       {live && linkKids.length > 1 && (choice.kind === "child" || choice.kind === "none") ? (
@@ -474,8 +479,19 @@ function ChildTuition() {
           title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
           body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
           action={
-            <Button type="button" variant="outline" className="min-h-hec-target" onClick={family.retry} disabled={family.retrying}>
-              {family.retrying ? biText("home.retrying") : biText("home.checkAgain")}
+            // C6 FAM: "nobody linked" rests on both reads (the children studying now and those who have left), so
+            // Check again asks both, as on the family home.
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-hec-target"
+              onClick={() => {
+                family.retry();
+                if (leftEnabled) retryLeft();
+              }}
+              disabled={family.retrying || leftQuery.isFetching}
+            >
+              {family.retrying || leftQuery.isFetching ? biText("home.retrying") : biText("home.checkAgain")}
             </Button>
           }
         />,
