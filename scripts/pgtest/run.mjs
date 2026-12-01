@@ -215,6 +215,7 @@ const SUITES = [
   // mapping that stands between the two.
   { name: "payroll screen rows", file: "payroll-rows.test.mjs", migrations: [] },
   { name: "teacher payroll totals", file: "teacher-payroll-totals.test.mjs", migrations: [] },
+  { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
   {
     name: "pay-rate history",
     file: "payhist.mjs",
