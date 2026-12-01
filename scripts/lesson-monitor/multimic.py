@@ -1005,8 +1005,9 @@ def keep_segments(rid: str, session_date: str | None, results: list[dict], tags:
             sg["scores"] = r["scores"]
         if r.get("z"):
             sg["z"] = r["z"]
-        if r.get("seated_top"):
-            sg["seated"] = list(r["seated_top"])
+        seats = attribute.calibration_seats(r)   # the same seat set a live calibration decides with (review F1)
+        if seats:
+            sg["seated"] = seats
         if r.get("vecs"):
             sg["es"] = {m: [round(float(x), 4) for x in v] for m, v in r["vecs"].items()}
         segs.append(sg)

@@ -136,6 +136,29 @@ def test_a_live_calibration_names_and_a_shadow_one_only_records():
     assert short["named"] is None or short["tier"] == "seat_short"   # the short_s floor still applies
 
 
+@pytest.mark.parametrize("seat_mic,named", [("mic2", None), ("mic1", "kid-2")])
+def test_the_held_out_check_judges_exactly_the_live_decision_on_a_two_mic_segment(pilot_root, seat_mic, named):
+    """Review F1: a voice between kid-1 and kid-2 heard on mic1 and mic2, kid-2 seated at `seat_mic`. The row the
+    segment leaves (keep_segments -> segment_calibration) must give voice_admin._decide_row the decision the live
+    calibration made at lesson time. A seat at the SECOND mic is not the calibration's seat."""
+    import multimic
+    au = audio_with([(10, 12, "mic1", 1), (12, 14, "mic1", 2)])
+    pr = prints_for([1, 2, 3])
+    two = {"mic1": 25.0, "mic2": 20.0, "mic3": 2.0, "mic4": 1.0}
+    w = [-16.0, 20.0, 0.0, 0.0, 6.0, 0.0]                # the seat adds 6 to the LLR
+    live = scoring.Calibration(cal_doc(w, p_name=0.7), "live")
+    seats = A.Seats([{"student_id": "kid-2", "mic": seat_mic, "t": 0}])
+    r = A.attribute([seg(10, 14, two)], au, {"ecapa": Fake()}, pr, seats, set(KIDS.values()), calib=live)[0]
+    assert r["mics"] == ["mic1", "mic2"] and r["named"] == named
+    r["group"] = "G1"
+    multimic.keep_segments("rec-f1", "2026-12-01", [r])
+    multimic.segment_calibration("rec-f1", [{"group_key": "G1", "answer": "child", "student_id": "kid-2"}])
+    row = [x for x in multimic.read_segment_calibration() if x["rid"] == "rec-f1"][0]
+    assert row.get("seated", []) == A.calibration_seats(r) == (["kid-2"] if seat_mic == "mic1" else [])
+    got = voice_admin._decide_row(np.array(w), row, "raw", 0.7)
+    assert got == (None if named is None else ("right" if named == "kid-2" else "wrong"))
+
+
 def test_the_llr_gap_must_be_log_10():
     c = scoring.Calibration(cal_doc([0.0, 10.0, 0.0, 0.0, 0.0, 0.0], p_name=0.5), "live")
     assert c.decide("ecapa", {"a": 0.9, "b": 0.85}, 5.0, set(), 0.0)["named"] is None    # gap 0.5 < 2.3

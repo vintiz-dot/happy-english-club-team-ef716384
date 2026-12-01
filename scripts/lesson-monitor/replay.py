@@ -105,7 +105,8 @@ def precision_rows(results: list[dict], truth: list[dict]) -> list[dict]:
                    "sec": round(r["e"] - r["a"], 2), "blind": False}
             # 1 Dec 2026: every roster child's raw score, its AS-norm z and the calibration's P, for the evaluation
             for k, v in (("scores", (r.get("scores") or {}).get(model)), ("z", (r.get("z") or {}).get(model)),
-                         ("p", g.get("p")), ("lead", r.get("lead_db")), ("seated", r.get("seated_top"))):
+                         ("p", g.get("p")), ("lead", r.get("lead_db")),
+                         ("seated", attribute.calibration_seats(r) if "seated_top" in r else None)):
                 if v is not None:
                     row[k] = v
             out.append(row)

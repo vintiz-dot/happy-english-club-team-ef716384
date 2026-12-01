@@ -99,6 +99,15 @@ class Seats:
         return not self.by_child
 
 
+def calibration_seats(r: dict) -> list[str]:
+    """The calibration's seat feature for one segment result: the children the board seats at the segment's TOP mic
+    at its middle ("seated_top"). The ONE place it is chosen: attribute() decides a live calibration with it and
+    multimic.keep_segments stores it as the row's "seated", which voice_admin fits and judges the held-out check on
+    (review F1, 1 Dec 2026: lesson time used both best mics while the fit used the top one, so the check that promotes
+    a calibration never saw the decisions it would make). The raw rule's seat tier (decide) still uses both mics."""
+    return sorted(r.get("seated_top") or [])
+
+
 def best_mics(seg: dict, s: dict = SETTINGS) -> list[str]:
     ex = sorted(((v, m) for m, v in (seg.get("excess") or {}).items()), reverse=True)
     return [m for v, m in ex[: s["mics_per_segment"]] if v >= s["mic_min_excess_db"]]
@@ -180,8 +189,12 @@ def attribute(segments: list[dict], audio: dict[str, np.ndarray], embedders: dic
                     r["z"][model] = zs
                 cd = None
                 if calib is not None and calib.model(model) is not None:
-                    xs = zs if calib.score_kind(model) == "z" else sc
-                    cd = calib.decide(model, xs, e - a, seated, lead) if xs else None
+                    # exactly the features the segment's row will carry (multimic.keep_segments): the stored scores,
+                    # length, lead and the calibration's seat set, so the held-out check that promotes a calibration
+                    # judges the very decisions it makes live (review F1)
+                    xs = zs if calib.score_kind(model) == "z" else r["scores"].get(model) or {}
+                    cd = calib.decide(model, xs, round(e - a, 2), set(calibration_seats(r)), r["lead_db"]) \
+                        if xs else None
                 if d.get("best"):
                     gs = {"best": d["best"], "score": d["score"], "second": d["second"]}
                     if zs.get(d["best"]) is not None:
