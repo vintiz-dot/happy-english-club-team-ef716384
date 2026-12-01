@@ -184,6 +184,9 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
       <li key={lesson.id}>
         <button
           type="button"
+          // Where focus goes back to when this lesson's register closes (the attendance page; R7: a register opened
+          // by a link had no trigger, so focus fell to the page's body).
+          data-register-row={lesson.id}
           onClick={() => onOpen(lesson)}
           aria-label={spoken(lesson, state, action)}
           aria-current={current ? "true" : undefined}
@@ -260,6 +263,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
       <li key={lesson.id}>
         <button
           type="button"
+          data-register-row={lesson.id}
           onClick={() => onOpen(lesson)}
           aria-label={spoken(lesson, state, action)}
           aria-current={current ? "true" : undefined}

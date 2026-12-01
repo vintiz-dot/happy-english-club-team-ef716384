@@ -285,6 +285,13 @@ eq("a blank server sentence is never 'the server said'", W.saveFailureOf("", { e
 eq("the line for the server's words", W.failureLine({ at: NOW, message: "Lesson is in a closed payroll month.", fromServer: true }, hm), "At 10:00 the server said: Lesson is in a closed payroll month.");
 eq("the line for the app's words (the rows' wording)", W.failureLine({ at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, hm), "At 10:00 the save did not go through: No answer came back from the server. Check the connection.");
 eq("an outcome from before C7 (no fromServer) never claims the server", W.failureLine({ at: NOW, message: "Failed to save attendance." }, hm), "At 10:00 the save did not go through: Failed to save attendance.");
+// R7's carry-over (R10 "Register focus after a ?session= sheet"): focus goes back to the lesson's row, never left on body.
+const attendancePage = src("src/pages/TeacherAttendance.tsx");
+const registerList = src("src/components/teacher/day/TodayRegisterList.tsx");
+ok("every register row says which lesson it is for focus to return to", (registerList.match(/data-register-row=\{lesson\.id\}/g) || []).length === 2);
+ok("closing the attendance page's register focuses that row only when focus fell to the body (a row-opened sheet already returns it)",
+  /const closedId = open\?\.id \?\? null;/.test(attendancePage) && /if \(active && active !== document\.body\) return;/.test(attendancePage)
+  && /el\.dataset\.registerRow === closedId/.test(attendancePage));
 const rowNote = note({ kind: "failed", at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, 2);
 ok("the row's note says the same failure in its own words, never 'the server said'", rowNote?.kind === "failed" && !/server said/.test(rowNote.sentence) && /did not go through: No answer came back/.test(rowNote.sentence));
 

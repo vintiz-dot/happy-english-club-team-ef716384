@@ -117,10 +117,22 @@ export default function TeacherAttendance() {
   // The sheet still re-renders for its own state, once.
   const closeRef = useRef<() => void>(() => {});
   closeRef.current = () => {
+    const closedId = open?.id ?? null;
     setOpen(null);
     dropSessionParam();
     // No reread here: a save that succeeded already refreshed today's lists (the register's
     // invalidation of the day key), and closing without saving changed nothing on the server.
+    // Focus goes back to the lesson's own row. A register opened from a row gets that from the sheet (its row was
+    // focused); one opened by a link (?session=) had nothing focused, so focus fell to the page's body (R7, carried
+    // to R10). Only then, once the sheet's own focus return has run, is the row focused.
+    if (closedId) {
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body) return;
+        const row = Array.from(document.querySelectorAll<HTMLElement>("[data-register-row]")).find((el) => el.dataset.registerRow === closedId);
+        row?.focus();
+      }, 60);
+    }
   };
   const onDrawerClose = useCallback(() => closeRef.current(), []);
   const drawer = useMemo(
