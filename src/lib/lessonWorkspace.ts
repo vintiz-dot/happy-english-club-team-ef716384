@@ -555,7 +555,8 @@ export function monitorOnFor(
   if (!rows || !classId || !day) return "unknown";
   const row = rows.find((r) => r.class_id === classId);
   if (!row) return "unknown";
-  if (!row.enabled) return "no";
+  if (row.enabled === false) return "no";
+  if (row.enabled !== true) return "unknown"; // a row without the switch says nothing
   const d = String(day).slice(0, 10);
   if (row.starts_on && d < String(row.starts_on).slice(0, 10)) return "no";
   if (row.ends_on && d > String(row.ends_on).slice(0, 10)) return "no";
