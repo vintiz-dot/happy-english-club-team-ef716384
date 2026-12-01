@@ -450,7 +450,7 @@ export function DeckPlayer({ deck, unit, roster, rosterNote, onClose, startAt = 
           </SlideContext.Provider>
         </div>
         {frameUrl && (
-          // Open: above everything, the classroom tools button included, so only the book shows.
+          // Open: over the whole deck, so only the book shows (and the classroom tools tab, which sits above the player).
           // Not open: the same box, full size (the site lays the book out once, for the size it loads at), out of sight.
           <div data-flipbook-focus={book ? "open" : "preloading"}
             className={book ? "fixed inset-0 z-[70] bg-black" : "pointer-events-none fixed inset-0 -z-10 opacity-0"}
