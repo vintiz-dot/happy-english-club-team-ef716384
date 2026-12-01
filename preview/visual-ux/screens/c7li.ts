@@ -21,6 +21,9 @@
 //   c7li-report-replace-dialog      the same reopened report, the title edited, Approve again pressed: the dialog in the
 //                                   danger tone, "Replace the report families see?", that the corrections go, and its
 //                                   button "Replace what families see". 1280 and 390.
+//   c7li-report-approval-failed     the read of whether it was already approved fails: never "Ready to approve", no
+//                                   Approve anywhere, "Read it again" (an approval then would replace what families see
+//                                   without a word). 1280 and 390.
 //   c7li-phone-first                PHONE: the first screen of a draft ready to approve: "Ready to approve" once (the
 //                                   strip), no "Go to Approve", the bar's one line its Approve button. 390 and 768.
 //   c7li-phone-first-approved       PHONE: the first screen of the reopened approved report: the bar says
@@ -61,6 +64,7 @@ const PRESETS: Record<string, Record<string, string>> = {
   "c7li-report-approved-approve": { report: "approved" },
   "c7li-report-approved-asked-again": { report: "approved" },
   "c7li-report-replace-dialog": { report: "approved" },
+  "c7li-report-approval-failed": { report: "ready" },
   "c7li-phone-first": { report: "ready" },
   "c7li-phone-first-approved": { report: "approved" },
   "c7li-phone-first-rebuilt": { report: "approved" },
@@ -114,6 +118,8 @@ const suggestionAskedAgain = withTables((t) => {
     };
   });
 });
+/** The read of the approval (lesson_reports) fails. */
+const approvalReadFails = (p: DbPart): DbPart => ({ ...p, fail: [...(p.fail ?? []), "lesson_reports"] });
 /** The last processing run failed (the office reads the run log): its code is error_timeouterror. */
 const runTimedOut = withTables((t) => {
   t.lesson_monitor_runs = (t.lesson_monitor_runs ?? []).map((r) => ({ ...r, outcome: "failed", reason: "error_timeouterror", audio_seconds: null, processing_seconds: null }));
@@ -124,6 +130,7 @@ export const C7LI_SCREENS: Record<string, ScreenDef> = {
   "c7li-report-approved-approve": lessonScreen("report"),
   "c7li-report-approved-asked-again": lessonScreen("report", suggestionAskedAgain),
   "c7li-report-replace-dialog": lessonScreen("report"),
+  "c7li-report-approval-failed": lessonScreen("report", approvalReadFails),
   "c7li-phone-first": lessonScreen("report"),
   "c7li-phone-first-approved": lessonScreen("report"),
   "c7li-phone-first-rebuilt": lessonScreen("report", rebuiltToday),
@@ -178,6 +185,7 @@ const PLANS: Record<string, Step[]> = {
     { waitText: "Approved for families on" }, { type: 'input[aria-label="Title"]', text: " (edited)" },
     { waitText: "Changed since it was approved" }, { press: "Approve again" }, { waitFor: DIALOG }, { pause: 400 },
   ],
+  "c7li-report-approval-failed": [{ waitText: "already approved could not be read" }, { pause: 300 }],
   "c7li-phone-first": [{ waitText: "Ready to approve" }, { pause: 300 }],
   "c7li-phone-first-approved": [{ waitText: "Approved for families on" }, { pause: 300 }],
   "c7li-phone-first-rebuilt": [{ waitText: "Rebuilt since it was approved" }, { pause: 300 }],
