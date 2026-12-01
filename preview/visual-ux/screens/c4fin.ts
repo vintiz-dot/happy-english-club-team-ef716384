@@ -51,7 +51,8 @@
 //                              waits run out in seconds and each family's result is the amber wait.
 //   &batchrun=going            Batch Payment: a run from an earlier opening still finishing in this tab
 //                              (1 of 2 families answered, told to stop): "A Batch Payment run is still
-//                              finishing" and Record off. Made up: nothing is being sent.
+//                              finishing" and Record off. Made up: nothing is being sent. C7: with its kept record
+//                              (Nguyễn recorded, Phạm on its way), listed as "still going in this tab".
 //   &big=1                     every child's debt ten times larger: Batch's "Recorded in all" is eight digits
 //   &paylimit=1                the first smart-family-payment payment answers 429 (retryAfter 20)
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
@@ -170,7 +171,18 @@ export function c4finWorld(): DbPart {
     try { store?.removeItem(FAMILY_PAYMENT_BATCH_RUN_STORE); } catch { /* storage refused: nothing kept anyway */ }
   }
   // A Batch Payment run from an earlier opening, still finishing in this tab (made up: nothing is sent).
-  if (param("batchrun") === "going" && startBatchRun(MONTH_B, ["fam-1", "fam-c4-pham"])) {
+  // C7 (R10 section 3): with its kept record, as a real run has from before its first send, so the
+  // sentence that points to "A Batch Payment run whose results were not seen" points at something.
+  const GOING_RUN = "c7c7c7c7-0000-4000-8000-000000000001";
+  if (param("batchrun") === "going" && startBatchRun(MONTH_B, ["fam-1", "fam-c4-pham"], GOING_RUN)) {
+    const startedAt = Date.now() - 2 * 60 * 1000;
+    keepBatchRun(store, {
+      runId: GOING_RUN, userId: ME.userId, month: MONTH_B, startedAt, aliveAt: Date.now(),
+      families: [
+        { familyId: "fam-1", amount: 1_000_000, state: "recorded" },
+        { familyId: "fam-c4-pham", amount: 1_000_000, state: "sending" },
+      ],
+    }, Date.now());
     updateBatchRun({ done: 1, stopping: true });
   }
 
