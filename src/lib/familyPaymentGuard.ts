@@ -40,6 +40,11 @@
  * Back, a closed tab) is kept too, family by family (keepBatchRun), and listed the next time a
  * family dialog opens. A "not recorded" answer older than any send can live (10 minutes) may be
  * forgotten by its sender, so a corrected amount can be recorded (mayForgetInFlight).
+ *
+ * C7 (R10-FINANCE): a run's family keeps the key of the payment the run sent (KeptRunFamily.key), so a payment
+ * cut mid-run is listed once, with the server's answer, and that answer reaches the run's line too
+ * (answerRunFamilyByKey); every resend after a 429 wait records itself (touchInFlight), so the 10 minutes run
+ * from the last send that really went; a function's sentence is shown with its months in words (monthsInWords).
  */
 
 /**
@@ -232,6 +237,18 @@ const KNOWN_REFUSALS: RegExp[] = [
   /^A child in this payment has no \S+ bill to put it on\. Nothing was recorded/,
   /^A child's ledger accounts could not be read\. Nothing was recorded\./,
 ];
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/**
+ * A function's sentence as it is SHOWN: each YYYY-MM month in words ("for 2026-11" -> "for November 2026"),
+ * never in the system's form (C7, R10-FINANCE Minor 7). Display only: every reading of the sentence
+ * (readFamilyPaymentError, KNOWN_REFUSALS) is made on the sentence as the function sent it. A full date
+ * (YYYY-MM-DD) is left as it is.
+ */
+export function monthsInWords(text: string | null | undefined): string {
+  return String(text ?? "").replace(/\b(\d{4})-(0[1-9]|1[0-2])\b(?!-\d)/g, (_m, y: string, m: string) => `${MONTH_NAMES[Number(m) - 1]} ${y}`);
+}
 
 /** Whether a sentence is one of the refusals that provably wrote nothing. */
 export function isKnownRefusal(message: string): boolean {
@@ -882,6 +899,14 @@ export interface KeptRunFamily {
   /** Whole dong, as sent (or as it would have been). */
   amount: number;
   state: KeptRunFamilyState;
+  /**
+   * The retry key of the payment the run sent for this family (C7, R10-FINANCE Minor 2), written with
+   * "sending". The same payment is also kept in flight under this key, so a dialog lists it once (in the
+   * payments above, with the server's answer) and the run's line points there; and when that payment's
+   * answer is known (recorded, or "not recorded" and forgotten), the run's family says so too
+   * (answerRunFamilyByKey). Absent on a run kept before C7, or never sent: the run's own words stand.
+   */
+  key?: string;
 }
 
 export interface KeptBatchRun {
@@ -922,8 +947,15 @@ const isRunFamily = (v: unknown): v is KeptRunFamily => {
   return !!f && typeof f === "object"
     && typeof f.familyId === "string" && f.familyId !== "" && !f.familyId.includes(":")
     && typeof f.amount === "number" && Number.isInteger(f.amount) && f.amount >= 0
-    && typeof f.state === "string" && RUN_STATES.includes(f.state as KeptRunFamilyState);
+    && typeof f.state === "string" && RUN_STATES.includes(f.state as KeptRunFamilyState)
+    // C7: optional, so a run kept before it still reads; an older build reading this one ignores it.
+    && (f.key === undefined || (typeof f.key === "string" && UUID_RE.test(f.key)));
 };
+
+/** One run family as it is kept: only its own fields (the key when it has one, lower case). */
+const runFamilyFields = (f: KeptRunFamily): KeptRunFamily => ({
+  familyId: f.familyId, amount: f.amount, state: f.state, ...(f.key ? { key: f.key.toLowerCase() } : {}),
+});
 
 const isKeptRun = (v: unknown): v is KeptBatchRun => {
   const r = v as Partial<KeptBatchRun> | null;
@@ -948,7 +980,7 @@ export function readBatchRuns(storage: GuardStorage | null | undefined, now: num
         .filter((r) => now - r.startedAt <= IN_FLIGHT_MAX_AGE_MS)
         .map((r) => ({
           runId: r.runId, ...(r.userId ? { userId: r.userId } : {}), month: r.month, startedAt: r.startedAt,
-          families: r.families.map((f) => ({ familyId: f.familyId, amount: f.amount, state: f.state })),
+          families: r.families.map(runFamilyFields),
           ...(typeof r.aliveAt === "number" ? { aliveAt: r.aliveAt } : {}),
           ...(typeof r.endedAt === "number" ? { endedAt: r.endedAt } : {}),
         }));
@@ -966,7 +998,7 @@ export function writeBatchRuns(storage: GuardStorage | null | undefined, list: r
     if (list.length === 0) storage.removeItem(FAMILY_PAYMENT_BATCH_RUN_STORE);
     else storage.setItem(FAMILY_PAYMENT_BATCH_RUN_STORE, JSON.stringify(list.map((r) => ({
       runId: r.runId, ...(r.userId ? { userId: r.userId } : {}), month: r.month, startedAt: r.startedAt,
-      families: r.families.map((f) => ({ familyId: f.familyId, amount: f.amount, state: f.state })),
+      families: r.families.map(runFamilyFields),
       ...(typeof r.aliveAt === "number" ? { aliveAt: r.aliveAt } : {}),
       ...(typeof r.endedAt === "number" ? { endedAt: r.endedAt } : {}),
     }))));
@@ -997,20 +1029,66 @@ export function keepBatchRun(storage: GuardStorage | null | undefined, run: Kept
   writeBatchRuns(storage, [...readBatchRuns(storage, now).filter((r) => r.runId !== run.runId), run]);
 }
 
-/** One family of a kept run is on its way, or has its answer. No such run (cleared meanwhile): nothing. Never throws. */
+/**
+ * One family of a kept run is on its way, or has its answer. With `key` (C7: the payment's retry key, given
+ * with "sending"), the family keeps the key of the payment the run sent for it; a later mark keeps it. No such
+ * run (cleared meanwhile): nothing. Never throws.
+ */
 export function markBatchRunFamily(
   storage: GuardStorage | null | undefined,
   runId: string,
   familyId: string,
   state: KeptRunFamilyState,
   now: number,
+  key?: string,
 ): void {
   if (!storage || !runId) return;
   const runs = readBatchRuns(storage, now);
   if (!runs.some((r) => r.runId === runId)) return;
+  const k = typeof key === "string" && UUID_RE.test(key) ? key.toLowerCase() : null;
   writeBatchRuns(storage, runs.map((r) => (r.runId !== runId ? r : {
-    ...r, aliveAt: now, families: r.families.map((f) => (f.familyId === familyId ? { ...f, state } : f)),
+    ...r, aliveAt: now, families: r.families.map((f) => (f.familyId === familyId ? { ...f, state, ...(k ? { key: k } : {}) } : f)),
   })));
+}
+
+/**
+ * The run families sent with this payment key whose answer was not seen ("sending", or "unknown"): the ones a
+ * dialog's own answer about that key may settle (C7, R10-FINANCE Minor 2).
+ */
+export function runFamiliesAwaiting(runs: readonly KeptBatchRun[], key: string): KeptRunFamily[] {
+  const k = String(key ?? "").toLowerCase();
+  if (!k) return [];
+  return runs.flatMap((r) => r.families.filter((f) => f.key === k && (f.state === "sending" || f.state === "unknown")));
+}
+
+/**
+ * A payment kept in flight was answered by its own key in a dialog (C7, R10-FINANCE Minor 2): the run family
+ * that sent it (same key) says so too, so a reopened dialog shows the run's line with the server's answer
+ * instead of "it may have been recorded".
+ * - "recorded": the server answered that this key IS recorded (a lookup, or Send again). The family still holds
+ *   Record until Recorded payments is checked, as every family a run recorded does.
+ * - "refused": the server answered "not recorded" under this key, asked at the press, at least 10 minutes after
+ *   its last send (mayForgetInFlight), and the payment was forgotten: it never reached the bills, so the run
+ *   holds nothing for it any more.
+ * Only a family still awaiting its answer ("sending" or "unknown") is changed: an answer the run itself got is
+ * never overwritten. The run's heartbeat (aliveAt) is not touched: this is not the running tab. Answers whether
+ * anything changed. Never throws.
+ */
+export function answerRunFamilyByKey(
+  storage: GuardStorage | null | undefined,
+  key: string,
+  state: "recorded" | "refused",
+  now: number,
+): boolean {
+  if (!storage || !key) return false;
+  const k = String(key).toLowerCase();
+  const runs = readBatchRuns(storage, now);
+  if (runFamiliesAwaiting(runs, k).length === 0) return false;
+  writeBatchRuns(storage, runs.map((r) => ({
+    ...r,
+    families: r.families.map((f) => (f.key === k && (f.state === "sending" || f.state === "unknown") ? { ...f, state } : f)),
+  })));
+  return true;
 }
 
 /** The running tab says its run is still going (every 30 s, C6 review). No such run: nothing. Never throws. */
@@ -1123,8 +1201,9 @@ export const FAMILY_PAYMENT_PENDING = {
   /** Send again pressed after the window passed while the dialog was open. */
   tooOld: "Too long ago to send again from here. Check Recorded payments first.",
   /** Under an entry written before entries had an owner (04363938). `window` is "30 minutes". */
+  // C7 (R10-FINANCE Minor 7): front-desk words, not the system's ("payments in flight").
   ownerless: (window: string) =>
-    `Sent before payments in flight were kept per admin, so it is shown without Send again. Send again is offered only within ${window} of sending, to the admin who sent it.`,
+    `Sent from this browser before payments were kept per admin, so Send again is not offered. Send again is offered only within ${window} of sending, to the admin who sent it.`,
   /** The function asked to wait (429, answered before anything is read): asked again after. */
   waiting: (seconds: number) => `The server asked to wait ${seconds} s; it is asked again after that. Nothing was sent.`,
   memoDropped: "The memo typed for it was not kept, so it goes without one.",
@@ -1181,7 +1260,7 @@ export const FAMILY_PAYMENT_PENDING_VI = {
   forgottenStillHeld: "Đã bỏ qua trên trình duyệt này. Vẫn chưa thể ghi cho gia đình và tháng này: còn mục khác của gia đình này được liệt kê ở trên.",
   tooOld: "Đã quá lâu để gửi lại từ đây. Hãy kiểm tra Khoản đã ghi trước.",
   ownerless: (window: string) =>
-    `Khoản này được gửi trước khi các khoản đang gửi được lưu theo từng quản trị viên, nên không có nút Gửi lại. Nút Gửi lại chỉ có trong vòng ${window} sau khi gửi, cho đúng người đã gửi.`,
+    `Khoản này được gửi từ trình duyệt này trước khi các khoản được lưu theo từng quản trị viên, nên không có nút Gửi lại. Nút Gửi lại chỉ có trong vòng ${window} sau khi gửi, cho đúng người đã gửi.`,
   waiting: (seconds: number) => `Máy chủ yêu cầu chờ ${seconds} giây; sau đó sẽ hỏi lại. Chưa gửi gì.`,
   memoDropped: "Ghi chú đã nhập cho khoản này không được lưu, nên khoản được gửi không kèm ghi chú.",
   holdsRecord: (family: string, month: string) =>
@@ -1199,22 +1278,37 @@ export const FAMILY_PAYMENT_PENDING_VI = {
  * The words for a Batch Payment run whose results were not seen (C6). `month` in words, `at`
  * "14:52" or "14:52, 1 Dec 2026".
  */
+/** Where a kept run is, for its words (C7, R10-FINANCE Minor 4): ended, still going in this tab, or heard from in another tab within 2 minutes. */
+export type KeptRunLife = "ended" | "here" | "elsewhere";
+
 export const FAMILY_PAYMENT_LEFT_RUN = {
   title: "A Batch Payment run whose results were not seen",
-  intro: (month: string, at: string, byOther: boolean) =>
-    `Started at ${at}${byOther ? " by another admin" : ""} for ${month}. The dialog was closed or left before it showed what each payment came to, or the run is still going in another tab. Each family it sent holds Record until Recorded payments for ${month} is checked.`,
+  /**
+   * C7 (R10-FINANCE Minor 4): said by what is known of the run. An ended run (or one silent for 2 minutes) is
+   * never told it "is still going in another tab"; one heard from elsewhere within 2 minutes says that tab may
+   * also have been closed in that time.
+   */
+  intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended") =>
+    `Started at ${at}${byOther ? " by another admin" : ""} for ${month}. `
+    + (life === "elsewhere"
+      ? "It is still going in another tab of this browser, or that tab was closed in the last 2 minutes."
+      : "The dialog was closed or left before it showed what each payment came to.")
+    + ` Each family it sent holds Record until Recorded payments for ${month} is checked.`,
   /** The run of this tab, still going (its dialog was closed or left). */
   liveHere: "It is still going in this tab: each family's answer is added here as it comes.",
-  /** A run still going in another tab of this browser (C6 review): it cannot be cleared until it ends. */
-  liveElsewhere: "It is still going in another tab: each family's answer is added as it comes, and it can be cleared once it has ended.",
+  /** A run heard from in another tab within 2 minutes (C6 review): it cannot be cleared until it has ended. */
+  liveElsewhere: "Each family's answer is added here as it comes. It can be cleared once it has ended, or 2 minutes after it was last heard from.",
   state: {
     queued: "Not sent: the run stopped before this family. Nothing was recorded for it.",
     sending: "Sent, and the run was cut before its answer was seen: it may have been recorded.",
     recorded: "Recorded.",
-    refused: "Not recorded: the server refused it, and nothing was written.",
+    // C7: also said once a "not recorded" for the same payment was forgotten (answerRunFamilyByKey).
+    refused: "Not recorded: nothing was written for it.",
     already: "Already recorded: nothing more was recorded.",
     unknown: "No answer: it may have been recorded.",
   } satisfies Record<KeptRunFamilyState, string>,
+  /** The same payment is listed in the payments above with the server's answer (C7, R10-FINANCE Minor 2): said once, there. */
+  listedAbove: "Sent, and listed with the payments above: its answer is there.",
   clear: "I have checked: clear this list",
   cleared: "Cleared in this browser.",
 } as const;
@@ -1222,18 +1316,23 @@ export const FAMILY_PAYMENT_LEFT_RUN = {
 /** Vietnamese drafts of FAMILY_PAYMENT_LEFT_RUN, for review. */
 export const FAMILY_PAYMENT_LEFT_RUN_VI = {
   title: "Một đợt Thanh toán hàng loạt chưa được xem kết quả",
-  intro: (month: string, at: string, byOther: boolean) =>
-    `Bắt đầu lúc ${at}${byOther ? " bởi một quản trị viên khác" : ""} cho ${month}. Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản, hoặc đợt này vẫn đang chạy ở một thẻ khác. Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`,
+  intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended") =>
+    `Bắt đầu lúc ${at}${byOther ? " bởi một quản trị viên khác" : ""} cho ${month}. `
+    + (life === "elsewhere"
+      ? "Đợt này vẫn đang chạy ở một thẻ khác của trình duyệt này, hoặc thẻ đó vừa bị đóng trong 2 phút qua."
+      : "Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản.")
+    + ` Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`,
   liveHere: "Đợt này vẫn đang chạy trong thẻ này: câu trả lời của từng gia đình được thêm vào đây khi có.",
-  liveElsewhere: "Đợt này vẫn đang chạy ở một thẻ khác: câu trả lời của từng gia đình được thêm vào khi có, và chỉ có thể xóa khi đợt đó kết thúc.",
+  liveElsewhere: "Câu trả lời của từng gia đình được thêm vào đây khi có. Có thể xóa khi đợt này kết thúc, hoặc 2 phút sau lần cuối nghe thấy nó.",
   state: {
     queued: "Chưa gửi: đợt này đã dừng trước gia đình này. Không có gì được ghi cho gia đình này.",
     sending: "Đã gửi, nhưng đợt này bị ngắt trước khi thấy câu trả lời: có thể đã được ghi.",
     recorded: "Đã ghi.",
-    refused: "Chưa ghi: máy chủ đã từ chối, không có gì được ghi.",
+    refused: "Chưa ghi: không có gì được ghi cho khoản này.",
     already: "Đã được ghi trước đó: không ghi thêm gì.",
     unknown: "Không có câu trả lời: có thể đã được ghi.",
   } satisfies Record<KeptRunFamilyState, string>,
+  listedAbove: "Đã gửi, và được liệt kê cùng các khoản ở trên: câu trả lời nằm ở đó.",
   clear: "Tôi đã kiểm tra: xóa danh sách này",
   cleared: "Đã xóa trên trình duyệt này.",
 } as const;
