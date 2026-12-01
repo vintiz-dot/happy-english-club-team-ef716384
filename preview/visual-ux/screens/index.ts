@@ -1,4 +1,5 @@
 // Every screen added by Project Aurelia's QA thread, by id. The original screens stay in fixtures.ts.
+import { C7_STU_SCREENS } from "./c7stu"; // C7 STU: FIRST on purpose: its ids set the flags c4stu/c5stu/c6stu read as they load
 import { ADMIN_SCREENS } from "./admin";
 import { AUTH_SCREENS } from "./auth";
 import { FAMILY_SCREENS } from "./family";
@@ -67,4 +68,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C6LI_SCREENS, // C6 LI: R9's states at first paint (a lift, never a scroll), and &lift= for any screen
   ...VOICE_SCREENS, // voice (1 Dec 2026): the daily reading, its lesson action, the report's voice part, voice points
   ...C6_STU_SCREENS, // C6 STU: no screens, only flags (&camera, &record, &readback, &thanks, &drive=join)
+  ...C7_STU_SCREENS, // C7 STU: one id per student state, every flag implied (R10 section 7)
 };
