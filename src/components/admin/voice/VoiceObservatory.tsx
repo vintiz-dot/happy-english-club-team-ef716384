@@ -66,6 +66,8 @@ function Freshness({ o }: { o: Overview }) {
 export function VoiceObservatory({ overview, isLoading, isError, error, isFetching, onRefresh }: VoiceObservatoryProps) {
   const o = overview;
   const ready = !isLoading && !isError && !!o;
+  // The failed state (the same test as the error below): one retry, the error's own.
+  const failed = !isLoading && (isError || !o);
   // What each region rests on, once per read (Aurelia C1 LI): the links and every region's facts line.
   const diags = useMemo(() => (o ? sectionDiagnostics(o, new Date()) : []), [o]);
   const diag = (id: VoiceSectionId) => diags.find((x) => x.id === id);
@@ -89,16 +91,17 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
         title="Voices"
         description="How reliably the lesson monitor tells children apart by voice, what teachers have confirmed, who has consented, and whether lessons are being processed. Only administrators can open this page."
         meta={ready ? <Freshness o={o} /> : undefined}
-        actions={
+        actions={failed ? undefined : (
           // A compact outline button on a phone too (C5, R8 Voices raise 2): the header makes each direct child full width,
-          // so it sits in a row of its own and keeps its width; the verdict comes sooner on the first screen.
+          // so it sits in a row of its own and keeps its width; the verdict comes sooner on the first screen. While the
+          // read has failed the error's Try again is the one way on: Refresh re-read the same figures (C8, R11 Minor 8).
           <div className="flex">
             <Button variant="outline" size="sm" onClick={onRefresh} disabled={isFetching || isLoading} aria-busy={(isFetching && !isLoading) || undefined}>
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               {isFetching && !isLoading ? "Refreshing…" : "Refresh"}
             </Button>
           </div>
-        }
+        )}
       />
 
       {isLoading ? (
