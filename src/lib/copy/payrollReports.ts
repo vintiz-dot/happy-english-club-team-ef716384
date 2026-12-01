@@ -135,6 +135,8 @@ export const PAYROLL_LOCK = {
   /** A month outside the six (C3, QA-ENGINEERING-3): no close, reopen or carry here. */
   readOnly: (month: string) =>
     `${month} is shown read-only: closing, reopening and carrying a correction are offered here for this month and the five before it.`,
+  /** In the differences panel of such a month: the note above already says why (C5, R7 Minor 6: it was said twice). */
+  readOnlyCarry: "Not carried from here: see the read-only note above.",
 } as const;
 
 /** The teacher's own statement (and the admin's view of one teacher). */

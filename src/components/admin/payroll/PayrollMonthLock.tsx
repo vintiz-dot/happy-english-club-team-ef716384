@@ -417,8 +417,9 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
             {dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}.
           </p>
           {!writable ? (
-            // Read-only month (C3): the difference is shown, not carried from here.
-            <p className="text-hec-small text-hec-ink-soft">{PAYROLL_LOCK.readOnly(label)}</p>
+            // Read-only month (C3): the difference is shown, not carried from here. The note at the
+            // top already says why; it is not said a second time (C5, R7 Minor 6).
+            <p className="text-hec-small text-hec-ink-soft">{PAYROLL_LOCK.readOnlyCarry}</p>
           ) : needsApproval ? (
             <div className="space-y-2" role="status">
               <p className="text-hec-small text-hec-ink">
