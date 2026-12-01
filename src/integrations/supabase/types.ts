@@ -2466,6 +2466,222 @@ export type Database = {
           },
         ]
       }
+      lesson_highlight_cards: {
+        Row: {
+          class_id: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          quote_en: string
+          quote_vi: string | null
+          session_id: string
+          show_until: string | null
+          source: string
+          status: string
+          student_id: string
+          t_end_ms: number | null
+          t_start_ms: number | null
+          tag: string
+          tag_word: string | null
+          why: Json
+        }
+        Insert: {
+          class_id?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          quote_en: string
+          quote_vi?: string | null
+          session_id: string
+          show_until?: string | null
+          source: string
+          status?: string
+          student_id: string
+          t_end_ms?: number | null
+          t_start_ms?: number | null
+          tag: string
+          tag_word?: string | null
+          why?: Json
+        }
+        Update: {
+          class_id?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          quote_en?: string
+          quote_vi?: string | null
+          session_id?: string
+          show_until?: string | null
+          source?: string
+          status?: string
+          student_id?: string
+          t_end_ms?: number | null
+          t_start_ms?: number | null
+          tag?: string
+          tag_word?: string | null
+          why?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_highlight_cards_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_highlight_cards_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_highlight_cards_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lesson_highlight_marks: {
+        Row: {
+          at: string
+          class_id: string
+          client_at: string | null
+          created_at: string
+          id: string
+          made_by: string
+          offset_ms: number | null
+          recording_id: string | null
+          session_id: string
+          student_ids: string[]
+        }
+        Insert: {
+          at?: string
+          class_id?: string
+          client_at?: string | null
+          created_at?: string
+          id?: string
+          made_by?: string
+          offset_ms?: number | null
+          recording_id?: string | null
+          session_id: string
+          student_ids?: string[]
+        }
+        Update: {
+          at?: string
+          class_id?: string
+          client_at?: string | null
+          created_at?: string
+          id?: string
+          made_by?: string
+          offset_ms?: number | null
+          recording_id?: string | null
+          session_id?: string
+          student_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_highlight_marks_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_highlight_marks_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "class_recordings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_highlight_marks_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lesson_highlight_runs: {
+        Row: {
+          class_id: string
+          created_at: string
+          id: string
+          judged_at: string | null
+          model: string | null
+          moments: number
+          reason: string | null
+          recording_id: string | null
+          session_id: string
+          started_at: string
+          stats: Json
+          status: string
+          updated_at: string
+          usage: Json | null
+        }
+        Insert: {
+          class_id?: string
+          created_at?: string
+          id?: string
+          judged_at?: string | null
+          model?: string | null
+          moments?: number
+          reason?: string | null
+          recording_id?: string | null
+          session_id: string
+          started_at?: string
+          stats?: Json
+          status?: string
+          updated_at?: string
+          usage?: Json | null
+        }
+        Update: {
+          class_id?: string
+          created_at?: string
+          id?: string
+          judged_at?: string | null
+          model?: string | null
+          moments?: number
+          reason?: string | null
+          recording_id?: string | null
+          session_id?: string
+          started_at?: string
+          stats?: Json
+          status?: string
+          updated_at?: string
+          usage?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_highlight_runs_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_highlight_runs_recording_id_fkey"
+            columns: ["recording_id"]
+            isOneToOne: false
+            referencedRelation: "class_recordings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_highlight_runs_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lesson_overviews: {
         Row: {
           class_id: string
@@ -6586,6 +6802,30 @@ export type Database = {
       language_support_staff_for_class: {
         Args: { p_class: string }
         Returns: boolean
+      }
+      lesson_highlights_decide: {
+        Args: { p_approve?: string[]; p_remove?: string[]; p_session: string }
+        Returns: Json
+      }
+      lesson_highlights_live_queue: {
+        Args: never
+        Returns: {
+          class_id: string
+          ended_at: string | null
+          lesson_ends_at: string
+          lesson_starts_at: string
+          pre_start_ms: number
+          recording_id: string
+          run_status: string | null
+          session_date: string
+          session_id: string
+          started_at: string
+          status: string
+        }[]
+      }
+      lesson_highlights_may_continue: {
+        Args: { p_recording: string }
+        Returns: string
       }
       modify_enrollment_transfer: {
         Args: {
