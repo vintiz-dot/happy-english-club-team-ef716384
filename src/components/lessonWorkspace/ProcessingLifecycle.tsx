@@ -1,9 +1,9 @@
-import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleX, EyeOff, Hourglass, RotateCw, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleStop, CircleX, EyeOff, Hourglass, RotateCw, ShieldCheck, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { MONITOR_PRIVACY } from "@/lib/lessonMonitor";
-import { audioPrivacyOf, type Lifecycle, type StepState, type Tri } from "@/lib/lessonWorkspace";
+import { audioPrivacyOf, nowWords, type Lifecycle, type StepState, type Tri } from "@/lib/lessonWorkspace";
 
 /**
  * Where the lesson stands: recorded, uploaded, (Lark mics), transcribed, draft, approved. The steps and
@@ -41,6 +41,8 @@ const MARK: Record<StepState, { icon: LucideIcon; cls: string }> = {
   done: { icon: CircleCheck, cls: "text-hec-leaf" },
   current: { icon: Hourglass, cls: "text-hec-brass" },
   failed: { icon: CircleX, cls: "text-hec-danger" },
+  // Stopped on purpose: a stop mark in quiet ink, never the red X of a failure (C6, R9 Minor 5).
+  stopped: { icon: CircleStop, cls: "text-hec-ink-soft" },
   blocked: { icon: Ban, cls: "text-hec-warn" },
   later: { icon: CircleDashed, cls: "text-hec-ink-faint" },
   skipped: { icon: CircleDot, cls: "text-hec-ink-faint" },
@@ -77,8 +79,9 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
         // A step that has not started is the NEXT thing, not "now": never "Now: Approved for families. Not approved."
         <p className="mb-4 text-hec-body font-semibold text-hec-ink" aria-live="polite">{lifecycle.nextWord}</p>
       ) : cur ? (
+        // The step's own words after "Now:" (C6, R9 Minor 6): never "Now: Transcribed." for a lesson not transcribed.
         <p className="mb-4 text-hec-body text-hec-ink" aria-live="polite">
-          <span className="font-semibold">Now: {cur.title}.</span> {cur.detail}{cur.next ? ` ${cur.next}` : ""}
+          <span className="font-semibold">Now:</span> {nowWords(cur)}
         </p>
       ) : (
         <p className="mb-4 text-hec-body text-hec-ink">Every step that can happen for this lesson has happened.</p>
@@ -118,7 +121,8 @@ export function ProcessingLifecycle({ lifecycle, audio, monitorOn = "unknown", o
         // monitor's own page (MONITOR_PRIVACY, src/lib/lessonMonitor.ts; Aurelia C4, R7 Major 1), and only the sentences
         // that can apply to this lesson (audioPrivacyOf; C5, R8 Minor 1): deleted audio says where it went; a lesson that
         // gets no report says its audio stays; one still waiting says both cases.
-        <div className="mt-3 flex items-start gap-2 text-hec-caption text-hec-ink-soft">
+        // data-audio-privacy: the preview brings this line to the first screen for a capture (screens/c6li.ts).
+        <div data-audio-privacy="" className="mt-3 flex items-start gap-2 text-hec-caption text-hec-ink-soft">
           <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <p className="min-w-0"><span className="font-medium text-hec-ink">Where the audio goes.</span> {said.join(" ")}</p>
         </div>

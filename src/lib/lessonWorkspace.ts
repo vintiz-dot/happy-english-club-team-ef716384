@@ -103,8 +103,10 @@ export interface LifecycleInput {
 /**
  * "hidden": this login cannot see whether the step happened (never shown as "did not happen").
  * "unread": the read that would say failed; the page says so and offers Retry (never "none").
+ * "stopped": a recording stopped on purpose (switched off, the lesson cancelled, a deletion asked for). Not a fault: a
+ * neutral state with a stop mark, never the red of "failed" (Aurelia C6, R9 Minor 5).
  */
-export type StepState = "done" | "current" | "blocked" | "failed" | "later" | "skipped" | "hidden" | "unread";
+export type StepState = "done" | "current" | "blocked" | "failed" | "stopped" | "later" | "skipped" | "hidden" | "unread";
 
 export interface LifecycleStep {
   id: "record" | "upload" | "lark" | "transcribe" | "draft" | "approve";
@@ -146,11 +148,52 @@ const STATE_WORD: Record<StepState, string> = {
   current: "In progress",
   blocked: "Will not happen",
   failed: "Failed",
+  stopped: "Stopped",
   later: "Not yet",
   skipped: "Not used",
   hidden: "Not visible to you",
   unread: "Could not be loaded",
 };
+
+/**
+ * Each step's name, as a noun (Aurelia C6, R9 Minor 6): the header chip and the list rows print "<name>: <state>", so a
+ * past participle read as done in every state ("Transcribed: in progress", "Transcribed: will not happen").
+ */
+export const STEP_TITLE: Record<LifecycleStep["id"], string> = {
+  record: "Recording in class",
+  upload: "Upload",
+  lark: "Lark mics",
+  transcribe: "Transcription",
+  draft: "Lesson report draft",
+  approve: "Approval for families",
+};
+
+/**
+ * The sentence after "Now:" for the step under way: the step's own words, then its next step (Aurelia C6, R9 Minor 6:
+ * "Now: Transcribed. Waiting to be transcribed." said the opposite of the state first). The first letter is lowered,
+ * so it reads on from "Now:".
+ */
+export function nowWords(s: Pick<LifecycleStep, "detail" | "next">): string {
+  const d = s.detail.trim();
+  const lowered = /^(?:[A-Z][a-z]|A )/.test(d) ? `${d[0].toLowerCase()}${d.slice(1)}` : d;
+  return `${lowered}${s.next ? ` ${s.next}` : ""}`;
+}
+
+/**
+ * Why the lesson monitor's last run failed (lesson_monitor_runs.reason of a failed run: the job keeps a code, never
+ * content), in a teacher's words (Aurelia C6, R9 Minor 5: the code was printed). Anything else reads "did not finish".
+ */
+const RUN_FAILED_WORDS: Record<string, string> = {
+  chunk_hash_mismatch: "a piece of the audio did not match what was uploaded",
+  error_timeouterror: "it took too long",
+  error_connectionerror: "the connection to the server was lost",
+  error_memoryerror: "the computer ran out of memory",
+};
+
+export function runFailedWords(reason: string | null | undefined): string {
+  const why = RUN_FAILED_WORDS[String(reason ?? "").trim().toLowerCase()];
+  return why ? `The last attempt did not finish: ${why}.` : "The last attempt did not finish.";
+}
 
 /** "Next: ..." for a step that has not started. */
 const NEXT_WORD: Record<LifecycleStep["id"], string> = {
@@ -195,7 +238,7 @@ const minutes = (s: number | null): string | null => (s != null && s >= 60 ? `${
  * Why the recorder stopped a recording (class_recordings.abandon_reason), in a teacher's words (Aurelia C5, R8 Minor 4: the
  * raw code reached the sentence). The server's own reasons are named; anything else (a page's own text, "unspecified") is
  * said as "it did not finish", never printed. The first three are a recording stopped on purpose, not a fault: their step
- * says "Stopped" rather than "Failed" (the state, its tone and what comes next are unchanged).
+ * is "stopped" (neutral, a stop mark), not "failed" (C6, R9 Minor 5: C5 changed only the word, so it stayed red).
  */
 const ABANDON_WORDS: Record<string, string> = {
   switch_off: "The recorder was switched off for this class.",
@@ -235,69 +278,76 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   // Nothing readable about a recording: say which case it is, and stop there.
   if (!r) {
     if (recordingSeen === "unreadable") {
-      steps.push(step("record", "Recorded in class", "blocked", "This account cannot read the recorder's rows for this lesson."));
+      steps.push(step("record", STEP_TITLE.record, "blocked", "This account cannot read the recorder's rows for this lesson."));
     } else if (recordingSeen === "none") {
-      steps.push(step("record", "Recorded in class", "skipped", "No recording was made for this lesson.", "A transcript can still be pasted for this lesson."));
+      steps.push(step("record", STEP_TITLE.record, "skipped", "No recording was made for this lesson.", "A transcript can still be pasted for this lesson."));
     } else if (recordingSeen === "hidden") {
-      steps.push(step("record", "Recorded in class", "hidden", `No recording of this lesson is visible to this login. ${RECORDINGS_OPEN_FOR}`));
+      steps.push(step("record", STEP_TITLE.record, "hidden", `No recording of this lesson is visible to this login. ${RECORDINGS_OPEN_FOR}`));
     } else {
-      steps.push(step("record", "Recorded in class", "hidden",
+      steps.push(step("record", STEP_TITLE.record, "hidden",
         `This page cannot tell whether this lesson was recorded: no recording is visible to this login, and the page could not check whether this login may see one. ${RECORDINGS_OPEN_FOR}`));
     }
   } else {
+    // A recording stopped on purpose (switched off, the lesson cancelled, a deletion asked for) is "stopped", not a fault
+    // (C6, R9 Minor 5): a neutral state with a stop mark, and its own words on the steps that follow it.
+    const stopped = r.key === "failed" && STOPPED_ON_PURPOSE.has(String(i.abandonReason ?? "").trim().toLowerCase());
+
     // 1. record
-    if (r.key === "recording") steps.push(step("record", "Recorded in class", "current", "Recording now.", "It is saved when the teacher stops the recorder."));
+    if (r.key === "recording") steps.push(step("record", STEP_TITLE.record, "current", "The recorder is running.", "It is saved when the teacher stops the recorder."));
     else if (r.key === "failed") {
       // The reason in words, never its code (C5, R8 Minor 4); "failed" is not said twice.
       const why = i.abandonReason ? abandonWords(i.abandonReason) : "The recording failed.";
-      const failed = step("record", "Recorded in class", "failed",
+      steps.push(step("record", STEP_TITLE.record, stopped ? "stopped" : "failed",
         `${why}${saved ? ` ${saved} of audio were saved.` : i.recordedS === 0 ? " No audio was saved." : ""}`,
-        "No transcript is made from it. You can paste a transcript for this lesson.");
-      const onPurpose = STOPPED_ON_PURPOSE.has(String(i.abandonReason ?? "").trim().toLowerCase());
-      steps.push(onPurpose ? { ...failed, stateWord: "Stopped" } : failed);
-    } else steps.push(step("record", "Recorded in class", "done", saved ? `${saved} of audio saved.` : "The recording finished."));
+        "No transcript is made from it. You can paste a transcript for this lesson."));
+    } else steps.push(step("record", STEP_TITLE.record, "done", saved ? `${saved} of audio saved.` : "The recording finished."));
 
     // 2. upload
-    if (r.key === "recording") steps.push(step("upload", "Uploaded", "later", "Starts when the recording stops."));
-    else if (r.key === "uploading") steps.push(step("upload", "Uploaded", "current", "Uploading the audio.", "Keep the recorder page open until it finishes."));
-    else if (r.key === "failed") steps.push(step("upload", "Uploaded", "blocked", "Nothing more is uploaded for a failed recording."));
-    else steps.push(step("upload", "Uploaded", "done", "The audio reached the server."));
+    if (r.key === "recording") steps.push(step("upload", STEP_TITLE.upload, "later", "Starts when the recording stops."));
+    else if (r.key === "uploading") steps.push(step("upload", STEP_TITLE.upload, "current", "Uploading the audio.", "Keep the recorder page open until it finishes."));
+    else if (r.key === "failed") {
+      steps.push(step("upload", STEP_TITLE.upload, "blocked",
+        stopped ? "Nothing is uploaded after the recorder was stopped." : "Nothing more is uploaded for a failed recording."));
+    } else steps.push(step("upload", STEP_TITLE.upload, "done", "The audio reached the server."));
 
     // 3. Lark mics: only when the lesson has them
     if (i.lark && i.lark.importing + i.lark.complete > 0) {
       const n = i.lark.importing + i.lark.complete;
       steps.push(i.lark.importing > 0
-        ? step("lark", "Lark mics added", "current", `${i.lark.complete} of ${n} mic track${n === 1 ? "" : "s"} imported.`, "The import finishes on the computer that started it.")
-        : step("lark", "Lark mics added", "done", `${n} mic track${n === 1 ? "" : "s"} imported.`));
+        ? step("lark", STEP_TITLE.lark, "current", `${i.lark.complete} of ${n} mic track${n === 1 ? "" : "s"} imported.`, "The import finishes on the computer that started it.")
+        : step("lark", STEP_TITLE.lark, "done", `${n} mic track${n === 1 ? "" : "s"} imported.`));
     }
 
     // 4. transcribe
     const before = r.key === "recording" || r.key === "uploading";
-    if (before) steps.push(step("transcribe", "Transcribed", "later", "Starts after the upload."));
-    else if (r.key === "failed") steps.push(step("transcribe", "Transcribed", "blocked", "A failed recording is not transcribed."));
-    else if (r.key === "ready") steps.push(step("transcribe", "Transcribed", "done", "The transcript was saved."));
+    if (before) steps.push(step("transcribe", STEP_TITLE.transcribe, "later", "Starts after the upload."));
+    else if (r.key === "failed") {
+      steps.push(step("transcribe", STEP_TITLE.transcribe, "blocked", stopped ? "A stopped recording is not transcribed." : "A failed recording is not transcribed."));
+    }
+    else if (r.key === "ready") steps.push(step("transcribe", STEP_TITLE.transcribe, "done", "The transcript was saved."));
     else if (r.key === "gone") {
       // "Before a transcript was made" only when the caller could have read the report and none came back;
       // otherwise a transcript may exist for another teacher, or past the report window.
       steps.push(reportReadable === "yes"
-        ? step("transcribe", "Transcribed", "blocked", "The audio was deleted before a transcript was made.", "Paste a transcript if you have one.")
-        : step("transcribe", "Transcribed", "hidden", `The audio has been deleted, and no lesson monitor report is visible to this login. ${opensFor}`, "Paste a transcript if you have one."));
+        ? step("transcribe", STEP_TITLE.transcribe, "blocked", "The audio was deleted before a transcript was made.", "Paste a transcript if you have one.")
+        : step("transcribe", STEP_TITLE.transcribe, "hidden", `The audio has been deleted, and no lesson monitor report is visible to this login. ${opensFor}`, "Paste a transcript if you have one."));
     }
     else if (r.key === "refused") {
-      const why = REFUSED_WORDS[i.runReason ?? ""] ?? "it was refused";
-      steps.push(step("transcribe", "Transcribed", "blocked", `It will not be transcribed: ${why}.`, "Paste a transcript if you have one."));
+      const why = REFUSED_WORDS[i.runReason ?? ""] ?? "the lesson monitor refused it";
+      steps.push(step("transcribe", STEP_TITLE.transcribe, "blocked", `It will not be transcribed, because ${why}.`, "Paste a transcript if you have one."));
     } else if (r.key === "retry") {
-      steps.push(step("transcribe", "Transcribed", "current", `The last attempt failed${i.runReason ? ` (${i.runReason})` : ""}.`, "It is tried again on the next processing run."));
+      // The run's code in words, never printed (C6, R9 Minor 5).
+      steps.push(step("transcribe", STEP_TITLE.transcribe, "current", runFailedWords(i.runReason), "It is tried again on the next processing run."));
     } else if (i.monitorOn === "no") {
       // queued, but the class is not switched on for the monitor that day (as read): nothing will take it (C5).
       // Today's switch (or the class's window, which is per day): "not switched on", never "was not on that day".
-      steps.push(step("transcribe", "Transcribed", "blocked",
-        "It will not be transcribed: the lesson monitor is not switched on for this class.", "Paste a transcript if you have one."));
+      steps.push(step("transcribe", STEP_TITLE.transcribe, "blocked",
+        "It will not be transcribed, because the lesson monitor is not switched on for this class.", "Paste a transcript if you have one."));
     } else if (reportReadable === "yes") {
       // queued: "waiting" only where an empty report read means none was made (Aurelia LI r3, ruling 2).
-      steps.push(step("transcribe", "Transcribed", "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
+      steps.push(step("transcribe", STEP_TITLE.transcribe, "current", "Waiting to be transcribed.", "The transcript appears here once it is saved."));
     } else {
-      steps.push(step("transcribe", "Transcribed", "hidden", `${PROCESSING_NOT_VISIBLE} ${opensFor}`));
+      steps.push(step("transcribe", STEP_TITLE.transcribe, "hidden", `${PROCESSING_NOT_VISIBLE} ${opensFor}`));
     }
   }
 
@@ -306,33 +356,39 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const draftUnread = i.draftRead === "failed";
   const approvalUnread = i.approvalRead === "failed";
   const approvedAt = approvalUnread ? null : i.approvedAt;
-  if (!draftUnread && i.draft === "building") steps.push(step("draft", "Lesson report draft", "current", "The draft is being written.", "It appears on this page when it is ready."));
-  else if (!draftUnread && i.draft === "ready") steps.push(step("draft", "Lesson report draft", "done", "A draft is ready to review."));
-  else if (approvedAt && (draftUnread || i.draft !== "failed")) steps.push(step("draft", "Lesson report draft", "done", "A draft is ready to review."));
-  else if (!draftUnread && i.draft === "failed") steps.push(step("draft", "Lesson report draft", "failed", "Writing the draft failed.", "Build it again from the lesson report."));
-  else if (draftUnread) steps.push(step("draft", "Lesson report draft", "unread", "This page could not read the lesson report draft, so whether one exists is not known here."));
-  else steps.push(step("draft", "Lesson report draft", "later", "No draft yet."));
+  if (!draftUnread && i.draft === "building") steps.push(step("draft", STEP_TITLE.draft, "current", "The draft is being written.", "It appears on this page when it is ready."));
+  else if (!draftUnread && i.draft === "ready") steps.push(step("draft", STEP_TITLE.draft, "done", "A draft is ready to review."));
+  else if (approvedAt && (draftUnread || i.draft !== "failed")) steps.push(step("draft", STEP_TITLE.draft, "done", "A draft is ready to review."));
+  else if (!draftUnread && i.draft === "failed") steps.push(step("draft", STEP_TITLE.draft, "failed", "Writing the draft failed.", "Build it again from the lesson report."));
+  else if (draftUnread) steps.push(step("draft", STEP_TITLE.draft, "unread", "This page could not read the lesson report draft, so whether one exists is not known here."));
+  else steps.push(step("draft", STEP_TITLE.draft, "later", "No draft yet."));
 
   // 6. approve
   steps.push(approvalUnread
-    ? step("approve", "Approved for families", "unread", "This page could not read whether the report is approved, so what families can see is not known here.")
+    ? step("approve", STEP_TITLE.approve, "unread", "This page could not read whether the report is approved, so what families can see is not known here.")
     : approvedAt
-      ? step("approve", "Approved for families", "done", "Approved. Families can see the class part and their own child's part.")
-      : step("approve", "Approved for families", "later", "Not approved. Families see nothing of this lesson's report yet."));
+      ? step("approve", STEP_TITLE.approve, "done", "Approved. Families can see the class part and their own child's part.")
+      : step("approve", STEP_TITLE.approve, "later", "Not approved. Families see nothing of this lesson's report yet."));
 
-  // The step that needs attention: a failure first, then a read that failed, then work under way, then the
-  // first step not reached.
+  // The step that needs attention: a failure first, then a recording stopped on purpose (until a report, from a pasted
+  // transcript, is approved), then a read that failed, then work under way, then the first step not reached. After a
+  // stop, the upload and the transcript that will not come are its consequences, not a step needing attention.
+  const wasStopped = steps.some((s) => s.state === "stopped");
   const current = steps.find((s) => s.state === "failed")
+    ?? (approvedAt ? undefined : steps.find((s) => s.state === "stopped"))
     ?? steps.find((s) => s.state === "unread")
     ?? steps.find((s) => s.state === "current")
-    ?? steps.find((s) => s.state === "blocked" && s.id === "transcribe")
+    ?? (wasStopped ? undefined : steps.find((s) => s.state === "blocked" && s.id === "transcribe"))
     ?? steps.find((s) => s.state === "hidden" && (s.id === "transcribe" || s.id === "record"))
     ?? steps.find((s) => s.state === "later")
     ?? null;
 
+  // A recording stopped on purpose is neutral, not the warn of a transcript that will not come (C6, R9 Minor 5); an
+  // approved report is still a success.
   let tone: Lifecycle["tone"] = "neutral";
   if (steps.some((s) => s.state === "failed")) tone = "danger";
-  else if (steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
+  else if (wasStopped && !approvedAt) tone = "neutral";
+  else if (!wasStopped && steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
   else if (approvedAt) tone = "success";
 
   const headline = !current
@@ -487,11 +543,13 @@ export function recordingRowState(l: Lifecycle): RecordingRowState | null {
   const rec = l.steps.filter((s) => s.id === "record" || s.id === "upload" || s.id === "lark" || s.id === "transcribe");
   if (!rec.length || rec[0].state === "skipped" || (rec.length === 1 && (rec[0].state === "blocked" || rec[0].state === "hidden"))) return null;
   const s = rec.find((x) => x.state === "failed")
+    ?? rec.find((x) => x.state === "stopped")
     ?? rec.find((x) => x.state === "current")
     ?? rec.find((x) => x.state === "blocked")
     ?? rec.find((x) => x.state === "hidden")
     ?? rec.find((x) => x.state === "later")
     ?? rec[rec.length - 1];
+  // A stopped recording is neutral (C6, R9 Minor 5), never the red of a failure.
   const tone: RecordingRowState["tone"] = s.state === "failed" ? "danger" : s.state === "blocked" ? "warn" : s.state === "done" ? "success" : "neutral";
   return { step: s.id, state: s.state, title: s.title, stateWord: s.stateWord, detail: s.detail, tone };
 }
@@ -548,7 +606,7 @@ export function audioPrivacyOf(
   // A report was saved: the early deletion is due (or waits for the hold), as the sentence says.
   if (transcribe?.state === "done") return { ...none, where: true, afterReport: true };
   // No report will come: a recording that did not complete, a refused run, or a class not switched on that day.
-  if (record?.state === "failed" || transcribe?.state === "blocked" || monitorOn === "no") return { ...none, noReportHere: true };
+  if (record?.state === "failed" || record?.state === "stopped" || transcribe?.state === "blocked" || monitorOn === "no") return { ...none, noReportHere: true };
   // Not known yet (waiting, running, a retry, or a state this login cannot see): both cases, each with its condition.
   return { where: true, afterReport: true, noReport: true, noReportHere: false };
 }
@@ -1441,21 +1499,28 @@ export type ReadinessKind =
 
 export interface ReportReadiness {
   kind: ReadinessKind;
-  tone: "danger" | "success" | "neutral";
+  /** "warn" is what is left to fix: an ordinary draft, never the red of a failure (Aurelia C6, R9 Minor 3). */
+  tone: "danger" | "warn" | "success" | "neutral";
   /** The state in one line, said first in the Report region. */
   title: string;
   /** The same, short, for the phone's approval bar. */
   short: string;
+  /**
+   * The line under the AI label: what families see. It never says "Not approved" again (the title and the header say
+   * it; Aurelia C6, R9 Minor 2), and a reopened approved report says the page holds the AI's draft (R9 Minor 1).
+   */
+  sub: string;
 }
 
 /**
  * Where a drafted report stands, said first in the Report region and in the phone's approval bar from ONE decision
  * (Aurelia C5, R8 Major 1 and Minor 2: the region's first screen said nothing about it, and after a refusal the page said
  * a green "Ready to approve" twice beside the failure). In order: what is left to fix; the lesson's details, once, as
- * waiting (the failure itself is said in the page header); the class list; a refused approval (never "Ready" beside it,
- * and said only once Approve can run again); approved, unless the draft was edited on this page since it was loaded
- * (edits are saved nowhere until Approve, so families have not seen them: "changed"); ready. Someone who cannot approve
- * (a TA) is told only whether it is approved.
+ * what Approve needs (the failure itself and its Try again are in the page header); the class list; a refused approval
+ * (never "Ready" beside it, and said only once Approve can run again); approved, unless the draft was rebuilt after the
+ * approval (C6, R9 Minor 1: families have seen none of it) or edited on this page since it was loaded (edits are saved
+ * nowhere until Approve, so families have not seen them): "changed"; ready. Someone who cannot approve (a TA) is told
+ * only whether it is approved, and whether the draft was rebuilt since.
  */
 export function reportReadiness(i: {
   problems: number;
@@ -1465,37 +1530,71 @@ export function reportReadiness(i: {
   canEdit: boolean;
   /** The draft or the review was changed on this page since it was loaded. Default false. */
   edited?: boolean;
+  /** When the draft on the page was written (its run's lesson_report_drafts.finished_at), or null / absent. */
+  draftAt?: string | null;
+  /** The approval was made on this page from the draft on it, so families see exactly this version. Default false. */
+  approvedHere?: boolean;
 }): ReportReadiness {
   const approvedOn = i.approvedAt ? hanoiDateTime(i.approvedAt) : "";
+  const when = (s: string | null | undefined) => (s ? Date.parse(s) : Number.NaN);
+  // Approved on this page from the draft on it: whatever the cached approval time says until it is read again, families
+  // have seen this draft (code review: "Rebuilt ... approve again" beside the success toast).
+  const rebuilt = !i.approvedHere && !!i.approvedAt && Number.isFinite(when(i.draftAt)) && Number.isFinite(when(i.approvedAt))
+    && when(i.draftAt) > when(i.approvedAt);
+  const seen = approvedOn ? `Families see the report approved on ${approvedOn}` : "Families see the approved report";
+  const again = i.canEdit ? "Changes here reach them only when you approve again." : "Changes reach them only when the class's teacher approves again.";
+  const notYet = i.canEdit ? "No family sees any of it until you approve." : "No family sees any of it until the class's teacher approves it.";
+  // While approved, whatever else the state is: what families see is the approved report, not this page.
+  const sub = !i.approvedAt ? notYet : `${seen}. ${again}`;
+
   const approved: ReportReadiness = {
     kind: "approved", tone: "success",
     title: approvedOn ? `Approved for families on ${approvedOn}` : "Approved for families",
     short: approvedOn ? `Approved ${approvedOn}` : "Approved",
+    // Reopened, the page shows the AI's draft (the approval does not write the draft back): say so, once.
+    sub: i.approvedHere ? `Families see this version. ${again}` : `This page shows the AI's draft; families see the approved version, edits included. ${again}`,
+  };
+  const rebuiltState: ReportReadiness = {
+    kind: "changed", tone: "neutral",
+    title: i.canEdit ? "Rebuilt since it was approved: approve again to share it" : "Rebuilt since it was approved: not shared with families yet",
+    short: "Rebuilt, not shared yet",
+    sub: `${seen}, not this draft.`,
   };
   if (!i.canEdit) {
-    return i.approvedAt ? approved : { kind: "not_approved", tone: "neutral", title: "Not approved yet", short: "Not approved yet" };
+    if (rebuilt) return rebuiltState;
+    return i.approvedAt ? approved : { kind: "not_approved", tone: "neutral", title: "Not approved yet", short: "Not approved yet", sub };
   }
   if (i.problems > 0) {
     return {
-      kind: "fix", tone: "danger",
+      kind: "fix", tone: "warn",
       title: i.problems === 1 ? "1 thing to fix before approving" : `${i.problems} things to fix before approving`,
       short: `${i.problems} to fix`,
+      sub,
     };
   }
-  if (i.classList === "lesson_failed") return { kind: "lesson_failed", tone: "neutral", title: "Waiting for the lesson's details", short: "Waiting for the lesson's details" };
+  if (i.classList === "lesson_failed") {
+    // Nothing is loading: the page waits for the teacher's Try again in the header (C6, R9 Minor 2), so no hourglass.
+    return { kind: "lesson_failed", tone: "neutral", title: "Approve needs the lesson's details: press Try again above", short: "Needs the lesson's details", sub };
+  }
   if (i.classList === "no_lesson") {
-    return { kind: "no_lesson", tone: "danger", title: "This lesson could not be found, so its report cannot be approved", short: "This lesson could not be found" };
+    return { kind: "no_lesson", tone: "danger", title: "This lesson could not be found, so its report cannot be approved", short: "This lesson could not be found", sub };
   }
   if (i.classList === "failed") {
-    return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded" };
+    return { kind: "list_failed", tone: "danger", title: "The class list could not be loaded, so the report cannot be approved yet", short: "The class list could not be loaded", sub };
   }
-  if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…" };
-  if (i.refused) return { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet" };
+  if (i.classList === "loading") return { kind: "list_loading", tone: "neutral", title: "Loading the class list: Approve is ready once it has loaded", short: "Loading the class list…", sub };
+  if (i.refused) {
+    // Approving AGAIN was refused: families still see the earlier approval, so not "not approved yet".
+    return i.approvedAt
+      ? { kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again", sub }
+      : { kind: "refused", tone: "neutral", title: "Not approved yet: the last try was refused", short: "Not approved yet", sub };
+  }
+  if (rebuilt) return rebuiltState;
   if (i.approvedAt && i.edited) {
-    return { kind: "changed", tone: "neutral", title: "Changed since it was approved: approve again to share the changes", short: "Changes not shared yet" };
+    return { kind: "changed", tone: "neutral", title: "Changed since it was approved: approve again to share the changes", short: "Changes not shared yet", sub };
   }
   if (i.approvedAt) return approved;
-  return { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve" };
+  return { kind: "ready", tone: "success", title: "Ready to approve", short: "Ready to approve", sub };
 }
 
 /**

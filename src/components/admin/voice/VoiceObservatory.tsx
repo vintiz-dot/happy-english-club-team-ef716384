@@ -9,8 +9,7 @@ import { Clock, RefreshCw } from "lucide-react";
 import { ErrorState, Page, PageHeader, SkeletonCard, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import { Button } from "@/components/ui/button";
-import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
-import { VOICE_SECTIONS, ageWords, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
+import { VOICE_SECTIONS, ageWords, readFailureDetail, sectionDiagnostics, snapshotAge, type Overview, type VoiceSectionId } from "@/lib/voiceAdmin";
 import { EnrolmentSection } from "./EnrolmentSection";
 import { HealthSection } from "./HealthSection";
 import { ModelsSection } from "./ModelsSection";
@@ -18,7 +17,7 @@ import { PrivacySection } from "./PrivacySection";
 import { ReliabilitySection } from "./ReliabilitySection";
 import { VerificationSection } from "./VerificationSection";
 import { BackToRegions, VoiceSectionLinks, goToSection } from "./VoiceSectionLinks";
-import { BASIS_NOTE, when } from "./voiceKit";
+import { BASIS_NOTE, VoiceDisclosure, when } from "./voiceKit";
 
 export interface VoiceObservatoryProps {
   overview: Overview | undefined;
@@ -27,14 +26,6 @@ export interface VoiceObservatoryProps {
   error: unknown;
   isFetching: boolean;
   onRefresh: () => void;
-}
-
-function errorMessage(e: unknown): string | null {
-  if (e && typeof e === "object" && "message" in e) {
-    const m = (e as { message?: unknown }).message;
-    return typeof m === "string" && m.trim() ? m : null;
-  }
-  return null;
 }
 
 /**
@@ -125,9 +116,9 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
           body={
             <>
               <span className="block">Nothing was changed. Try again; if it keeps failing, tell the developer.</span>
-              {/* On the kit's disclosure, like every other "Details" (C5, R8 Voices raise 3), not a bare <details>. */}
-              <ServerDetails className="mt-2" label="Details for the developer"
-                detail={errorMessage(error) ? `The database said: ${errorMessage(error)}` : null} />
+              {/* On the kit's disclosure (C5, R8 Voices raise 3), not a bare <details>. A request that never reached the
+                  database is not blamed on it (C6, R9 Minor 10): readFailureDetail. */}
+              <VoiceDisclosure className="mt-2" label="Details for the developer" text={readFailureDetail(error)} />
             </>
           }
           onRetry={onRefresh}
@@ -140,9 +131,13 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
           {/* What the figures rest on, said once for the page (C2, R5 Minor 10), not under every region. Missing or out-of-date
               figures are said in the published line under the header (C4, R7 Minor 8): one paragraph here, not two.
               C3 (R6 Minor 7): no command line on the page; the command is in docs/project-aurelia/status/C3-LI.md. */}
-          {/* C5 (R8 Minor 7): one press away, so one small paragraph is left above the tiles, not two. */}
-          <ServerDetails label="What these figures are" detail={BASIS_NOTE} className="max-w-prose" />
-          <VoiceSectionLinks diagnostics={diags} />
+          {/* C5 (R8 Minor 7): one press away, so one small paragraph is left above the tiles, not two. C6 (R9 Minor 10):
+              on the kit's Disclosure (VoiceDisclosure), and kept with the region links, so it no longer stands alone in
+              a band of empty paper. */}
+          <div className="space-y-4">
+            <VoiceDisclosure label="What these figures are" text={BASIS_NOTE} className="max-w-prose" />
+            <VoiceSectionLinks diagnostics={diags} />
+          </div>
           {/* Each region ends with a way back to the list of regions (C2, R5 Minor 10), each named by its region (C4). */}
           <div><ReliabilitySection o={o} diag={diag("reliability")} /><BackToRegions from="Reliability" /></div>
           <div><VerificationSection o={o} diag={diag("verification")} /><BackToRegions from="Verification" /></div>

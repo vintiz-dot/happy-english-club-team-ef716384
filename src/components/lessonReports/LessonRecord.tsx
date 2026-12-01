@@ -58,10 +58,15 @@ function failedReads(d: unknown): string[] | null {
 function Part({ title, staff, note, children }: { title: string; staff?: boolean; note?: string | null; children: ReactNode }) {
   return (
     <section className={part} aria-label={title}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* "Staff only" one way across the page: at the right of its heading, as a Section's action (C6, R9 craft). */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="text-hec-body font-semibold text-hec-ink">{title}</h3>
-        {staff && <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>}
-        {note && <span className="text-hec-caption text-hec-ink-soft sm:ml-auto">{note}</span>}
+        {staff || note ? (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {note && <span className="text-hec-caption text-hec-ink-soft">{note}</span>}
+            {staff && <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>}
+          </span>
+        ) : null}
       </div>
       {children}
     </section>

@@ -150,7 +150,8 @@ export default function TeacherClassReports() {
     const rec = recBy[r.id];
     return rec ? (
       <StatusBadge tone={rec.tone} icon={Mic}>
-        <span className="sr-only">Recording: </span>{rec.title}: {rec.stateWord.toLowerCase()}
+        {/* The record step's own name already says "Recording" (C6, R9 Minor 6: the steps are named as nouns). */}
+        {rec.step === "record" ? null : <span className="sr-only">Recording: </span>}{rec.title}: {rec.stateWord.toLowerCase()}
       </StatusBadge>
     ) : null;
   };

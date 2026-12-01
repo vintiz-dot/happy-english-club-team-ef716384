@@ -4,8 +4,9 @@
  * sample; below the code's own minimum (VOICE_RULES.fewAnswers) it is a shortfall in words, never a percentage.
  */
 import * as React from "react";
-import { CircleCheck, CircleDashed, Clock, Database, FileCode, type LucideIcon } from "lucide-react";
-import { StatusBadge, type Tone } from "@/components/aurelia";
+import { ChevronDown, CircleCheck, CircleDashed, Clock, Database, FileCode, type LucideIcon } from "lucide-react";
+import { FOCUS, StatusBadge, type Tone } from "@/components/aurelia";
+import { Disclosure, useMotionLevel } from "@/components/fx";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { VOICE_SECTIONS, ageWords, type Gate, type SectionDiagnostic, type VoiceSectionId } from "@/lib/voiceAdmin";
@@ -100,6 +101,31 @@ export function diagnosticState(d: SectionDiagnostic): { word: string; tone: Ton
  */
 export const BASIS_NOTE =
   "Reliability, Verification and Models are classroom validation: teachers' answers to voice groups in recorded lessons. Enrolment and Health are counts the lesson monitor and the database keep, not a benchmark. No synthetic benchmark is published to this page.";
+
+/**
+ * One thing a press away on this page ("What these figures are", "Details for the developer"), on the kit's Disclosure
+ * (grid rows, `tab` duration, instant at motion level "off"; the chevron turns only while motion is on). Admin's own,
+ * so the page no longer borrows a lesson workspace part for it (Aurelia C6, R9 Minor 10). Nothing when there is no text.
+ */
+export function VoiceDisclosure({ label, text, className }: { label: string; text: string | null | undefined; className?: string }) {
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  const level = useMotionLevel();
+  if (!text) return null;
+  return (
+    <div className={cn("min-w-0", className)}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
+        className={cn("inline-flex min-h-hec-target items-center gap-1 rounded-hec-md px-1 text-hec-small font-medium text-hec-ink underline-offset-4 hover:underline", FOCUS)}>
+        <ChevronDown aria-hidden="true"
+          className={cn("h-4 w-4 shrink-0", level !== "off" && "transition-transform duration-hec-tab ease-hec motion-reduce:transition-none", open && "rotate-180")} />
+        {label}
+      </button>
+      <Disclosure id={id} open={open}>
+        <p className="mt-1 whitespace-pre-wrap break-words rounded-hec-sm bg-hec-sunken px-3 py-2 text-hec-caption text-hec-ink-soft">{text}</p>
+      </Disclosure>
+    </div>
+  );
+}
 
 /** "N hours" or "N days" for a freshness rule. */
 function ruleWords(h: number): string {

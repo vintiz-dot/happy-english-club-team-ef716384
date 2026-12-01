@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Ban, CircleHelp, CircleX, EyeOff, Hourglass } from "lucide-react";
+import { Ban, CircleHelp, CircleStop, CircleX, EyeOff, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   EmptyState, ErrorState, FOCUS, Section, SkeletonCard, StatusBadge, TextLink, UnderlineTabs, UnderlineTabsContent,
@@ -159,9 +159,11 @@ function MonitorAbsent({ d, what, onRetry, retrying }: { d: LessonWorkspaceData;
   // state in the lifecycle's own words, as a line.
   const row = d.recording ? recordingRowState(d.lifecycle) : null;
   if (row && row.tone !== "success") {
+    // A recording stopped on purpose has a stop mark, never the X of a failure (C6, R9 Minor 5).
     const icon = row.state === "hidden" ? EyeOff
       : row.state === "current" || row.state === "later" ? Hourglass
-        : row.state === "failed" ? CircleX : Ban;
+        : row.state === "failed" ? CircleX
+          : row.state === "stopped" ? CircleStop : Ban;
     // The lifecycle's step sentence already says who can open a report; the notice would repeat it.
     const repeats = row.state === "hidden" && d.monitorAccess === "none_readable";
     return (
