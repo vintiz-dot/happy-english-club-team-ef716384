@@ -525,6 +525,25 @@ export const studentCopy = {
   "card.shared": { en: "Shared.", vi: "Đã chia sẻ.", draft: true },
   "card.saved": { en: "Profile card saved.", vi: "Đã lưu thẻ hồ sơ.", draft: true },
   "card.failed": { en: "The profile card could not be made. Try again.", vi: "Chưa tạo được thẻ hồ sơ. Hãy thử lại.", draft: true },
+  // ---- C4 STU (R7-STUDENT S1): the video hand-in, inside the homework sheet and on Record my video
+  "vhw.loading": { en: "Getting your video homework…", vi: "Đang lấy bài tập video của con…", draft: true },
+  "vhw.lookingFor": { en: "Your teacher is looking for", vi: "Cô/thầy mong con thể hiện", draft: true },
+  "vhw.teacherNote": { en: "A note from your teacher", vi: "Lời nhắn của cô/thầy", draft: true },
+  "vhw.sending": { en: "Sending your video. Keep this page open.", vi: "Đang gửi video của con. Con đừng đóng trang này nhé.", draft: true },
+  "vhw.failTitle": { en: "Your video was not sent.", vi: "Video của con chưa được gửi.", draft: true },
+  "vhw.failBody": { en: "Your recording is still here. Check the internet and try again.", vi: "Video con đã quay vẫn còn đây. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "vhw.waiting": { en: "Getting the video you sent…", vi: "Đang lấy video con đã gửi…", draft: true },
+  "vhw.handedLine": { en: "Your teacher will watch it soon. You can record it again until your teacher has checked it.", vi: "Cô/thầy sẽ xem sớm. Con vẫn có thể quay lại cho tới khi cô/thầy xem xong.", draft: true },
+  "vhw.recordAgain": { en: "Record again", vi: "Quay lại", draft: true },
+  "vhw.share": { en: "Show my video to my class after my teacher checks it", vi: "Cho lớp xem video của con sau khi cô/thầy xem", draft: true },
+  "vhw.shareHelp": { en: "Only your classmates and their families. Never your score.", vi: "Chỉ các bạn cùng lớp và gia đình các bạn. Không bao giờ có điểm của con.", draft: true },
+  "vhw.shareFailed": { en: "That setting was not changed. Try again.", vi: "Chưa đổi được cài đặt này. Hãy thử lại.", draft: true },
+  // ---- C4 STU (R7 S2): the bonus for an early first hand-in, said in the saved result (not a toast over the sheet)
+  "hwd.bonusEarly": { en: "Handed in early: {n} bonus points.", vi: "Nộp sớm: con được thưởng {n} điểm.", draft: true },
+  "hwd.bonusOnTime": { en: "Handed in on time: {n} bonus points.", vi: "Nộp đúng hạn: con được thưởng {n} điểm.", draft: true },
+  // ---- C4 STU (R7 S6): the catalogue could not read the child's own requests
+  "cat.requestsFailed": { en: "We couldn't check your requests.", vi: "Chưa kiểm tra được các yêu cầu của con.", draft: true },
+  "cat.requestsFailedBody": { en: "Asking to join waits until they load, so nothing is sent twice.", vi: "Con gửi yêu cầu được sau khi tải xong, để không gửi trùng.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
