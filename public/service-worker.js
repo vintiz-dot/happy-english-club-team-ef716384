@@ -26,7 +26,9 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
+          // "hec-*" caches belong to app features, not to this worker: the voice points model
+          // (hec-voiceprint-v1, 26.5 MB) is downloaded once and must survive a worker update.
+          if (cache !== CACHE_NAME && !cache.startsWith("hec-")) {
             console.log("[Service Worker] Deleting old cache:", cache);
             return caches.delete(cache);
           }
