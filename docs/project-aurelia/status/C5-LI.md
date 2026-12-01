@@ -1,4 +1,4 @@
-Where I am / next step: BUILT on `aurelia/c5-li` (from `9b4b961c`); code review and the final suite run are next. R8-LI-AUTH Major 1 and Minors 1, 2, 3, 4, 5, 6 (my side), 7, 8, 10, 11 are fixed, with the capture shift found and fixed. NOT run here: tsc, vite, eslint, bun, `run.mjs`, any preview server. Next for the lead: type-check and lint the combined code, run `run.mjs`, capture the URLs below, and take "Needs the lead".
+Where I am / next step: DONE on `aurelia/c5-li` (from `9b4b961c`). R8-LI-AUTH Major 1 and Minors 1, 2, 3, 4, 5, 6 (my side), 7, 8, 10, 11 are fixed, with the capture shift found and fixed; code-reviewed (medium) and its findings fixed; every suite that reads these files passes. NOT run here: tsc, vite, eslint, bun, `run.mjs`, any preview server. Next for the lead: type-check and lint the combined code, run `run.mjs`, capture the URLs below, and take "Needs the lead".
 
 # C5 LI: lesson intelligence and sign-in (corrective round 5)
 
@@ -42,6 +42,7 @@ Base `http://localhost:8091/?screen=<id>`; phone `/phone.html?w=390&h=844&q=scre
 | `c5li-report` | "Ready to approve" first, Approve beside it (desktop) / in the bar (phone) |
 | `c5li-report-problems` | "2 things to fix before approving" + "Show me the first" first; differs from `c5li-report` |
 | `c5li-report-approved` | "Approved for families on <date>" |
+| `c5li-report-changed` | approved, then the title edited on the page: "Changed since it was approved: approve again to share the changes" |
 | `c5li-report-refused` | after a refusal: "Not approved yet: the last try was refused" + Try again; bar "Not approved yet" + Try again |
 | `c5li-report-refused-approve` | the same, at Approve and share: the error with Details and no retry of its own |
 | `c5li-approve-refused-dialog` | the refusal in the dialog, focus on "Not yet" |
@@ -66,9 +67,20 @@ Base `http://localhost:8091/?screen=<id>`; phone `/phone.html?w=390&h=844&q=scre
 
 Rendered in jsdom over the fake client (scratch script `c5li-render-screens.mjs`, not in the repo): every c5li screen shows its words; the presses run (dialog focus on "Not yet", the feedback alert focused, the disclosures open).
 
-## Suites (run directly)
+## Code review (medium) and what it changed
 
-See the end of this file for the final run.
+Seven findings, all in my diff, all taken:
+- (important) After a refusal the strip's Approve was enabled while the class list loaded or had failed: a refusal is now said only once the class list is in hand (the class list's state comes first), and the strip's Approve waits for it.
+- (important) Once approved, the strip said a green "Approved for families on <date>" even after edits on the page. Edits are saved nowhere until Approve, so the page knows: an edit sets "changed" ("Changed since it was approved: approve again to share the changes", neutral; bar "Changes not shared yet" + Approve again); loading a run and approving clear it.
+- A TA was told "when you approve again": the TA's lines name the class's teacher.
+- Two filled Approves on a desktop: the strip's is an outline (the region's one filled button stays at the end of the draft).
+- "not switched on ... on the lesson's day" read today's switch as the lesson day's: now "not switched on for this class".
+- Voices' stale sentence began with a dangling "So": it stands on its own.
+- The phone bar's margins assume the shell's and the page's gutters (32 / 48 px): true wherever this editor is mounted (Layout `main` + `Page`); said in the code comment. Not changed further.
+
+## Suites (run directly, final run on the branch head)
+
+`lesson-workspace` 610, `lesson-report-navigation` 4, `voice-admin` 155, `signup-form` 43, `lesson-monitor-view` 48, `lesson-monitor-voices-view` 28, `navigation-reachability` 113, `session-class-report` 73, `lesson-report-view` 22, `lesson-report-batch` 24, `recorded-lesson-state` 53, `scripts/finance-reception-navigation.test.mjs` 2 (it bundles the preview, c5li.ts included). All pass, none failed.
 
 Tests changed for an intended change (disclosed; R8 asked for the first two): the rendered dialog case presses and blurs as a browser does and checks focus on "Not yet"; `voice-admin` reads the newest publish check's enrolment keys; the workspace suite's Processing source check follows the new rule, plus cases for `reportReadiness`, `abandonWords`, `audioPrivacyOf`, `monitorOnFor`, the switch in the lifecycle and the page's order; `signup-form` checks the reasons are first and focused.
 
