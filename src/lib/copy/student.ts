@@ -544,6 +544,39 @@ export const studentCopy = {
   // ---- C4 STU (R7 S6): the catalogue could not read the child's own requests
   "cat.requestsFailed": { en: "We couldn't check your requests.", vi: "Chưa kiểm tra được các yêu cầu của con.", draft: true },
   "cat.requestsFailedBody": { en: "Asking to join waits until they load, so nothing is sent twice.", vi: "Con gửi yêu cầu được sau khi tải xong, để không gửi trùng.", draft: true },
+  // ---- C5 STU (R8-STUDENT V10): the catalogue's note, one quiet sentence above the classes
+  "cat.requestsNote": { en: "We couldn't check your requests, so asking to join waits until they load.", vi: "Chưa kiểm tra được các yêu cầu của con, nên con gửi yêu cầu được sau khi tải xong.", draft: true },
+  // ---- C5 STU (R8 V1): the teacher's marking points, folded under the task
+  "vhw.lookingForToggle": { en: "What your teacher looks for", vi: "Điều cô/thầy mong con thể hiện", draft: true },
+  // ---- C5 STU (R8 V7): a file that is not a photo is called a file
+  "hwd.failUploadFileTitle": { en: "Your file did not upload.", vi: "Tệp của con chưa tải lên được.", draft: true },
+  "hwd.failUploadFileBody": { en: "Your writing and the file you chose are still here. Check the internet and try again.", vi: "Bài viết và tệp con đã chọn vẫn còn đây. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "hwd.failSaveFileBody": { en: "Your file is uploaded and your answer is still here. Try again to hand it in.", vi: "Tệp của con đã tải lên và bài làm vẫn còn đây. Hãy thử lại để nộp bài.", draft: true },
+  "hwd.fileAgain": { en: "Your writing is saved. Please choose the file again: {name}", vi: "Bài viết của con đã được lưu. Hãy chọn lại tệp: {name}", draft: true },
+  // ---- C5 STU (R8 V6): the video recorder's words, out of the component, one way of addressing the child ("con").
+  // The English is the recorder's own (a teacher's highlight recorder reads it too, with no Vietnamese).
+  "vrec.steps": { en: "Steps", vi: "Các bước", draft: true },
+  "vrec.about": { en: "Your video is about", vi: "Video của con nói về", draft: true },
+  "vrec.listen": { en: "Listen", vi: "Nghe", draft: true },
+  "vrec.practise": { en: "You can practise and record again as many times as you like.", vi: "Con có thể tập và quay lại bao nhiêu lần cũng được.", draft: true },
+  "vrec.inApp": { en: "If the camera does not work, open this page in Chrome or Safari. You can also choose a video you already made.", vi: "Nếu máy quay không hoạt động, con hãy mở trang này bằng Chrome hoặc Safari. Con cũng có thể chọn một video đã quay sẵn.", draft: true },
+  "vrec.cameraBlocked": { en: "The camera is blocked. Ask a grown-up to allow the camera and microphone for this site, then try again.", vi: "Máy quay đang bị chặn. Con hãy nhờ người lớn cho phép dùng máy quay và micro cho trang này, rồi thử lại.", draft: true },
+  "vrec.cameraFailed": { en: "We couldn't open the camera on this device.", vi: "Không mở được máy quay trên thiết bị này.", draft: true },
+  "vrec.orChoose": { en: "You can also choose a video you already made.", vi: "Con cũng có thể chọn một video đã quay sẵn.", draft: true },
+  "vrec.short": { en: "That was very short. Try telling us a bit more.", vi: "Video hơi ngắn. Con hãy nói thêm một chút nhé.", draft: true },
+  "vrec.tooBig": { en: "This video is too big (over 100 MB). Try a shorter one, or record it here.", vi: "Video này quá lớn (trên 100 MB). Con hãy chọn video ngắn hơn, hoặc quay ngay tại đây.", draft: true },
+  "vrec.tooLong": { en: "This video is longer than {n} minutes. Please choose a shorter one.", vi: "Video này dài hơn {n} phút. Con hãy chọn video ngắn hơn.", draft: true },
+  "vrec.record": { en: "Record my video", vi: "Quay video", draft: true },
+  "vrec.openCamera": { en: "Open camera", vi: "Mở máy quay", draft: true },
+  "vrec.choose": { en: "Choose a video", vi: "Chọn video", draft: true },
+  "vrec.start": { en: "Start recording", vi: "Bắt đầu quay", draft: true },
+  "vrec.recording": { en: "Recording", vi: "Đang quay", draft: true },
+  "vrec.left": { en: "{time} left", vi: "Còn {time}", draft: true },
+  "vrec.finished": { en: "I'm finished", vi: "Con xong rồi", draft: true },
+  "vrec.again": { en: "Record again", vi: "Quay lại", draft: true },
+  "vrec.send": { en: "Send this one", vi: "Gửi video này", draft: true },
+  "vrec.sending": { en: "Sending…", vi: "Đang gửi…", draft: true },
+  "vrec.switchCamera": { en: "Switch camera", vi: "Đổi máy quay", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
