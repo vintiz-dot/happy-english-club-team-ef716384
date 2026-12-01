@@ -39,7 +39,7 @@ Base `http://localhost:8091/?screen=<id>`; phone `/phone.html?w=390&h=844&q=scre
 | Screen | What it shows |
 |---|---|
 | `c4li-report` | The Report region (the workspace's default) with a draft that has nothing to fix: "Ready to approve" |
-| `c4li-report-problems` | The same with an undecided name suggestion: "1 thing to fix" under the draft's status (desktop), the phone bar's "Show me" |
+| `c4li-report-problems` | C3's problem draft (an undecided name suggestion and an empty quiz): "2 things to fix before approving." under the draft's status (desktop), the phone bar's "Show me" |
 | `c4li-approve-busy` | Approve pressed, then "Approve and share"; the approval never answers: "Approving…" in words, no spinner |
 | `c4li-approve-failed` | Refused by the database: the dialog stays open with "It did not work." |
 | `c4li-approve-failed-page` | Then "Not yet": the page's "The report was not approved" with Details (scrolled there) |
