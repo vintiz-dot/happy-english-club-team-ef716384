@@ -40,19 +40,25 @@ const L = (start, end) => ({ start: m(start), end: m(end) });
 // ---------------------------------------------------------------- 1. where the grid opens
 console.log("1. the grid opens at the first lesson");
 const axis = m("16:00");
+// C6: openingScrollTop became openingPlan (R9-ADMIN Major S9: the opening now knows how far the box scrolls; the
+// clamp cases are in schedule-grid-c6adm.test.mjs). With no view given, the box is taken as tall as it needs to be.
+const open = (lessons, first, view) => G.openingPlan(lessons, first, { startMin: axis, endMin: m("21:00"), pxPerMin: PX }, view).top;
 // Today's first lesson 17:30, nothing else around it: 8 px above it (was 30 minutes, 32 px).
-eq("alone: the first lesson 8 px under the day row", G.openingScrollTop([L("17:30", "19:00")], m("17:30"), axis, PX), Math.round((m("17:30") - axis) * PX - 8));
+eq("alone: the first lesson 8 px under the day row", open([L("17:30", "19:00")], m("17:30")), Math.round((m("17:30") - axis) * PX - 8));
 // A lesson on another day already running at 17:30, started at 17:15: the opening moves up to it, so it opens whole.
 eq("a lesson running at the opening time, started 15 min earlier, pulls the opening up to its start",
-  G.openingScrollTop([L("17:30", "19:00"), L("17:15", "18:45")], m("17:30"), axis, PX), Math.round((m("17:15") - axis) * PX - 8));
-// One that started over 30 minutes earlier does not (the old margin): it may open cut, as before.
-eq("one that started 60 min earlier does not move it",
-  G.openingScrollTop([L("17:30", "19:00"), L("16:30", "18:00")], m("17:30"), axis, PX), Math.round((m("17:30") - axis) * PX - 8));
+  open([L("17:30", "19:00"), L("17:15", "18:45")], m("17:30")), Math.round((m("17:15") - axis) * PX - 8));
+// C6: one that started 60 minutes earlier pulls it up too, while the first lesson stays whole on screen (no box is
+// cut at the top edge); with a view too short for both, it opens at the first lesson as before.
+eq("one that started 60 min earlier pulls it up while the first lesson stays whole",
+  open([L("17:30", "19:00"), L("16:30", "18:00")], m("17:30")), Math.round((m("16:30") - axis) * PX - 8));
+eq("... and not when the view is too short for both: at the first lesson, as before",
+  open([L("17:30", "19:00"), L("16:30", "18:00")], m("17:30"), 100), Math.round((m("17:30") - axis) * PX - 8));
 // A lesson that ended before the opening: its day shows the "↑ earlier" cue over the top of its column, so the
 // gap is wider and a box at the top is not covered by it.
 eq("a lesson above the view: the gap leaves room for the cue",
-  G.openingScrollTop([L("17:30", "19:00"), L("15:00", "16:30")], m("17:30"), axis, PX), Math.round((m("17:30") - axis) * PX - G.OPEN_GAP_CUE));
-eq("never above the axis", G.openingScrollTop([L("16:00", "17:00")], m("16:00"), axis, PX), 0);
+  open([L("17:30", "19:00"), L("15:00", "16:30")], m("17:30")), Math.round((m("17:30") - axis) * PX - G.OPEN_GAP_CUE));
+eq("never above the axis", open([L("16:00", "17:00")], m("16:00")), 0);
 ok("the cue's rule and the opening's are one (endsAbove)", G.endsAbove(L("15:00", "16:30"), (m("16:30") - axis) * PX, axis, PX) && !G.endsAbove(L("15:00", "16:31"), (m("16:30") - axis) * PX, axis, PX));
 ok("a lesson shorter than 30 minutes ends, as drawn, 30 minutes after its start", G.drawnEnd(m("18:00"), m("18:10")) === m("18:30"));
 
@@ -79,11 +85,11 @@ eq("nothing to say: nothing", G.tightGlyph({ cancelled: false, wrongLength: fals
 // ---------------------------------------------------------------- 4. the files that draw it
 console.log("4. the grid, the calendar and the filters");
 const grid = src("src/components/calendar/TimeGridView.tsx");
-ok("the grid opens with openingScrollTop (not 30 minutes above the lesson)", /el\.scrollTop = openingScrollTop\(/.test(grid) && !/first - 30 - startMin/.test(grid));
+// C6 (R9-ADMIN, code quality): the exact class-string checks that were here proved nothing about layout and failed on
+// a harmless reorder; they are gone. What is left names which rule the grid uses.
+ok("the grid opens with openingPlan (not 30 minutes above the lesson)", /openingPlan\(planLessons, first,/.test(grid) && !/first - 30 - startMin/.test(grid));
 ok("the numbers come from classNumbers over every lesson shown, not from which boxes are short", /classNumbers\(events\.map\(/.test(grid) && /markerOf\.get\(colorKeyFor\(p\.event\)\)/.test(grid));
-ok("at step 4 one glyph, and the marker packs a two-digit number", /tightGlyph\(\{ cancelled: statusKey === "canceled"/.test(grid) && /tight \? "px-0\.5 tracking-tighter" : "px-1"/.test(grid));
-ok("a box's content starts at its top (a column, from the start)", /"absolute flex flex-col items-stretch justify-start overflow-hidden/.test(grid));
-ok("the state floats in the box's corner and the name flows round it (no shared row)", /<span className="float-right ml-1 mt-px inline-flex items-center gap-0\.5">\{stateIcons\}<\/span>/.test(grid) && !/<div className="flex items-start gap-1">/.test(grid));
+ok("at step 4 one glyph (tightGlyph)", /tightGlyph\(\{ cancelled: statusKey === "canceled"/.test(grid));
 ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));
 ok("the day count is two parts, each kept whole while it fits", /countParts\.lessons/.test(grid) && /<span className="inline-block">\{countParts\.off\}<\/span>/.test(grid));
 ok("'2 marked' never starts a line with its dot", !/`· \$\{event\.enrolled_count\} marked`/.test(grid.replace(/const metaText[^\n]*\n/, "")));

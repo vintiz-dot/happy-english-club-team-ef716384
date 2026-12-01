@@ -6,7 +6,9 @@
  *                     that place can be scrolled to (C6: it was worked out without knowing how far the box scrolls, so
  *                     with evening lessons the browser clamped it and the grid opened cut across earlier lessons)
  *   boxUnderCue       whether a day's "↑ earlier" cue would sit over one of that day's boxes (it is then not drawn)
- *   classNumbers      the number each class shows when its box is too small for its name: one order for the period,
+ *   BOX_PADDING       a box's side padding at each step, as classes and pixels (boxTextWidth: what is left for text)
+ *   rowFits           whether a short box's row (marker, start time, glyphs) ends inside the box's content edge
+ *   classNumbers     the number each class shows when its box is too small for its name: one order for the period,
  *                     by first lesson, whatever the window's width (a class's number used to change with the width)
  *   tightGlyph        the one state glyph a box shows at the tightest step (two icons and the number did not fit a
  *                     24 px lane, and what did not fit was clipped)
@@ -147,6 +149,35 @@ export function openingPlan(
   if (reachable !== null) return { top: reachable, extendMin: 0 };
   const extendMin = Math.max(0, Math.min(Math.ceil((ideal - maxTop) / pxPerMin / 60) * 60, DAY_END - endMin));
   return { top: Math.min(ideal, Math.floor(maxTop + extendMin * pxPerMin)), extendMin };
+}
+
+/**
+ * A lesson box's side padding at each step, as the classes TimeGridView draws and as pixels, side by side so the two
+ * cannot drift (the C6 suite checks they agree with Tailwind's scale). C6 (R9-ADMIN Minor S3b): `compact` is the name
+ * steps' last try before the key, the narrow steps' padding (4 px more for a word than `full`).
+ */
+export const BOX_PADDING = {
+  full: { className: "py-1 pl-2 pr-1", left: 8, right: 4 },
+  compact: { className: "py-1 pl-1.5 pr-0.5", left: 6, right: 2 },
+  short: { className: "py-0.5 pl-1.5 pr-0.5", left: 6, right: 2 },
+  tight: { className: "py-0 pl-1 pr-px", left: 4, right: 1 },
+} as const;
+export type BoxPadding = keyof typeof BOX_PADDING;
+/** A lesson box's border on each side (px; the class rail sits inside the left padding). */
+export const BOX_BORDER = 1;
+
+/** The width a lesson box leaves for its text at a padding step (px): its width less both borders and that padding. */
+export function boxTextWidth(boxWidth: number, padding: BoxPadding): number {
+  return boxWidth - 2 * BOX_BORDER - BOX_PADDING[padding].left - BOX_PADDING[padding].right;
+}
+
+/**
+ * True when every part of a box's row (the marker, the start time, the state glyphs) ends at or before the box's
+ * content edge, with no tolerance (C6, R9-ADMIN Minor S10: the old test allowed a pixel and measured the padding box,
+ * so a start time running through the right padding and under the border was not caught, and read "17:3").
+ */
+export function rowFits(partRights: ReadonlyArray<number>, contentRight: number): boolean {
+  return partRights.every((right) => right <= contentRight + 0.01);
 }
 
 /**

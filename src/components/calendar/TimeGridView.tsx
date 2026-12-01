@@ -20,7 +20,17 @@ import {
   type CalendarEvent,
 } from "./lib/calendarStatus";
 import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
-import { OPEN_GAP, OPEN_GAP_CUE, boxUnderCue, classNumbers, endsAbove, openingPlan, tightGlyph } from "./lib/gridLayout";
+import {
+  BOX_PADDING,
+  OPEN_GAP,
+  OPEN_GAP_CUE,
+  boxUnderCue,
+  classNumbers,
+  endsAbove,
+  openingPlan,
+  rowFits,
+  tightGlyph,
+} from "./lib/gridLayout";
 
 /**
  * The week and day views, as an actual time axis.
@@ -210,8 +220,7 @@ function EventBlock({
     if (fit === 3) {
       // C6 (S10): the row's parts against the box's content edge, exactly; a start time past it goes to step 4.
       const row = rowRef.current;
-      const edge = contentRight(el);
-      if (row && Array.from(row.children).some((part) => part.getBoundingClientRect().right > edge + 0.01)) {
+      if (row && !rowFits(Array.from(row.children, (part) => part.getBoundingClientRect().right), contentRight(el))) {
         setFitState({ signature, fit: 4, compact });
         return;
       }
@@ -320,7 +329,7 @@ function EventBlock({
         // frame before that measure (never painted) inside the box. A column from the top (S4): a button centres
         // its content, so a number in a tall box read as a later start.
         "absolute flex flex-col items-stretch justify-start overflow-hidden rounded-hec-sm border text-left",
-        short ? (tight ? "py-0 pl-1 pr-px" : "py-0.5 pl-1.5 pr-0.5") : compact ? "py-1 pl-1.5 pr-0.5" : "py-1 pl-2 pr-1",
+        BOX_PADDING[short ? (tight ? "tight" : "short") : compact ? "compact" : "full"].className,
         "transition-shadow duration-hec-hover ease-hec hover:shadow-hec-2",
         FOCUS,
         past ? past.fill : color.tint,
