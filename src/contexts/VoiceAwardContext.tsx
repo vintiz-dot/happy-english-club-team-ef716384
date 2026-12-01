@@ -78,7 +78,6 @@ import {
 import {
   initialAlwaysOn,
   pillText,
-  queuesForLock,
   reduceAlwaysOn,
   wantsHandle,
   wantsLock,
@@ -506,6 +505,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         cur.allowed && cur.pref && cur.route === "listen" && !cur.support && (cur.profile === "ready" || cur.profile === "unknown");
       if (mayListen) unlockAudio();
       dispatch({ type: "GESTURE" });
+      // An iPhone shows one tab at a time, so the tab being tapped is the one that can listen: it takes
+      // voice points over from a tab in the background. (A random tap still never brings up the
+      // microphone question: with the permission reading "prompt" it then waits for a tap on the pill.)
+      if (mayListen && cur.lock === "busy" && !cur.claim && isIOS()) stealRef.current?.();
     };
     const opts: AddEventListenerOptions = { capture: true, passive: true };
     window.addEventListener("pointerup", onGesture, opts);
@@ -1091,12 +1094,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   };
 
   /* --------------------------------------------------------- the listener */
-  // One listener per person per device: the Web Lock. Other windows wait in its queue.
-  // A window that cannot listen (hidden and not capturing) lets it go (queuesForLock), and a tap on
-  // the pill of a waiting window takes it over (`steal`): the window that lost it stops and waits.
-  const lockQueue = queuesForLock(ao);
+  // One listener per person per device: the Web Lock. Other windows wait in its queue. A tap on the
+  // pill of a waiting window takes it over (`steal`; on an iPhone any tap does, see onGesture): the
+  // window that lost it stops and waits in the queue (review 1 Dec 2026: an iPhone's background tab
+  // kept it while Safari had stopped its microphone, and the tab in front had no way to listen).
   useEffect(() => {
-    if (!lockQueue || !userId) return;
+    if (!voiceOn || !userId) return;
     const locks = (navigator as unknown as { locks?: { request: (...a: unknown[]) => Promise<unknown> } }).locks;
     if (!locks?.request) {
       dispatch({ type: "LOCK", status: "held" });
@@ -1105,19 +1108,19 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       };
     }
     let done = false;
+    // Only this window's NEWEST request counts: a tap fires pointerup and click, so a take-over can be
+    // asked twice; an older request that is granted lets go at once, and its failure is not news.
+    let gen = 0;
+    let held = 0; // the request this window holds the lock with (0: none)
     let release: (() => void) | null = null;
     let waiting: AbortController | null = null;
     const name = `hec-voice-listener:${userId}`;
-    const hold = () =>
-      new Promise<void>((r) => {
-        release = r;
-        dispatch({ type: "LOCK", status: "held" });
-      });
     const ask = (opts: Record<string, unknown>) => {
+      const my = ++gen;
       let granted = false;
       locks
         .request(name, opts, (lock: unknown) => {
-          if (done) return undefined;
+          if (done || my !== gen) return undefined;
           if (!lock) {
             // ifAvailable: another window has it. Wait in the queue.
             dispatch({ type: "LOCK", status: "busy" });
@@ -1125,12 +1128,17 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             return undefined;
           }
           granted = true;
-          return hold();
+          return new Promise<void>((r) => {
+            held = my;
+            release = r;
+            dispatch({ type: "LOCK", status: "held" });
+          });
         })
         .catch((err: unknown) => {
-          if (done) return;
+          if (done || my !== gen) return;
           if (granted) {
             // Another window took it over (a tap on its pill): stop listening here and wait for it again.
+            held = 0;
             release = null;
             dispatch({ type: "LOCK", status: "busy" });
             queue();
@@ -1148,7 +1156,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     };
     ask({ mode: "exclusive", ifAvailable: true });
     stealRef.current = () => {
-      if (done) return;
+      if (done || held) return; // already this window's
       waiting?.abort();
       waiting = null;
       ask({ mode: "exclusive", steal: true });
@@ -1159,11 +1167,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       waiting?.abort();
       const r = release as (() => void) | null;
       release = null;
+      held = 0;
       if (r) r();
-      // Let go here (hidden, switched off, another person): the state machine stops the listener.
+      // Let go here (switched off, another person): the state machine stops the listener.
       dispatch({ type: "LOCK", status: "none" });
     };
-  }, [lockQueue, userId, dispatch]);
+  }, [voiceOn, userId, dispatch]);
 
   const stopListener = useCallback(() => {
     startToken.current++;

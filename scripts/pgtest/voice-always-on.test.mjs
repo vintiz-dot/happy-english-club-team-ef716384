@@ -158,7 +158,7 @@ console.log("state machine: focus, windows, claims, page");
   eq("visible again", h.visible, true);
 }
 
-console.log("state machine: the lock goes to the window that can listen (review 1 Dec 2026)");
+console.log("state machine: a waiting window takes voice points over (review 1 Dec 2026)");
 {
   // An iPhone with two tabs: the first one in the background had the lock while Safari had stopped its microphone.
   const busy = () => apply(A.initialAlwaysOn(), ...ON, { type: "PERMISSION", state: "prompt" }, { type: "GESTURE" }, { type: "LOCK", status: "busy" });
@@ -175,25 +175,14 @@ console.log("state machine: the lock goes to the window that can listen (review 
   const claimed = apply(busy(), { type: "CLAIM", owner: "voice-setup" }, { type: "GESTURE", onPill: true });
   eq("while something here uses the microphone, the pill takes nothing over", claimed.takeOver, false);
   const gone = apply(apply(busy(), { type: "GESTURE", onPill: true }), { type: "LOCK", status: "none" });
-  eq("let go before the lock came (hidden): the take-over lapses", gone.takeOver, false);
+  eq("the request let go before the lock came: the take-over lapses", gone.takeOver, false);
   eq("switched off: the take-over lapses", apply(apply(busy(), { type: "GESTURE", onPill: true }), { type: "PREF", on: false }).takeOver, false);
 
-  // The holder: which windows keep the lock or wait for it.
-  ok("visible, waiting for a tap: queues", A.queuesForLock(ready()));
-  ok("hidden, waiting for a tap: lets it go", !A.queuesForLock(apply(ready(), { type: "HIDDEN" })));
-  ok("hidden and listening (a laptop window behind another): keeps it", A.queuesForLock(apply(listening(), { type: "HIDDEN" })));
-  ok("hidden, the phone stopped the microphone: lets it go", !A.queuesForLock(apply(listening(), { type: "HIDDEN" }, { type: "NO_AUDIO" })));
-  ok("hidden, the phone wants a tap: lets it go", !A.queuesForLock(apply(listening(), { type: "HIDDEN" }, { type: "NO_AUDIO" }, { type: "NEEDS_TAP" })));
-  ok("hidden, opening the microphone: keeps it", A.queuesForLock(apply(ready(), { type: "GESTURE" }, { type: "HIDDEN" })));
-  ok("hidden, waiting for the window's focus: lets it go", !A.queuesForLock(apply(ready(), { type: "GESTURE" }, { type: "FOCUS_WAIT" }, { type: "HIDDEN" })));
-  ok("hidden, a problem being retried: lets it go", !A.queuesForLock(apply(listening(), { type: "ENGINE_ERROR" }, { type: "HIDDEN" })));
-  ok("switched off: nothing", !A.queuesForLock(apply(ready(), { type: "PREF", on: false })));
-  let y = apply(listening(), { type: "HIDDEN" }, { type: "NO_AUDIO" }, { type: "LOCK", status: "none" });
-  eq("let go: the listener stops", [y.lock, y.run.kind, A.wantsHandle(y)], ["none", "idle", false]);
-  y = apply(y, { type: "VISIBLE" });
-  ok("back in front: queues again", A.queuesForLock(y));
+  // Let go by the provider (switched off, another person) and given back.
+  let y = apply(listening(), { type: "LOCK", status: "none" });
+  eq("the lock let go: the listener stops", [y.lock, y.run.kind, A.wantsHandle(y)], ["none", "idle", false]);
   y = apply(y, { type: "LOCK", status: "held" });
-  eq("... and starts again (tapped before, permission not 'prompt')", y.state, "starting");
+  eq("... and starts again when it comes back (tapped before, permission not 'prompt')", y.state, "starting");
   let st = apply(listening(), { type: "LOCK", status: "busy" });
   eq("the lock taken over by another window: this one stops and shows the other window", [st.state, st.run.kind, A.wantsHandle(st)], ["other_window", "idle", false]);
 }

@@ -14,7 +14,7 @@
  *   waiting_focus    the browser holds the microphone until this window is clicked
  *   listening        listening for "HEC"
  *   other_window     another window of this person holds voice points (one listener per device);
- *                    a tap on the pill takes it over here
+ *                    a tap on the pill takes it over here (on an iPhone, any tap: the provider)
  *   paused_mic_busy  something else in the app is using the microphone
  *   backgrounded     the phone stopped the microphone (screen locked, call, another app)
  *   needs_tap        the phone gives the sound back only after a tap
@@ -177,20 +177,6 @@ export function initialAlwaysOn(over: Partial<AlwaysOnState> = {}): AlwaysOnStat
 /** Should this window hold (or queue for) the one-listener-per-device lock? */
 export function wantsLock(s: AlwaysOnState): boolean {
   return s.allowed && s.pref && s.profile === "ready" && !s.support && s.route === "listen";
-}
-
-/**
- * Should this window hold (or wait in the queue for) the lock NOW? A window that cannot listen
- * lets it go, so the window in front can have it (review 1 Dec 2026: an iPhone's background tab
- * kept it while Safari had stopped its microphone, and the tab in front could not listen): it is
- * hidden and not capturing (not running, and not opening a microphone with the window's focus).
- * A laptop window that is listening behind another one keeps it.
- */
-export function queuesForLock(s: AlwaysOnState): boolean {
-  if (!wantsLock(s)) return false;
-  if (s.visible) return true;
-  const r = s.run;
-  return r.kind === "running" || (r.kind === "starting" && !r.focusWait);
 }
 
 /** Should the provider keep a listener (open, opening, or waiting to get its sound back)? */
