@@ -212,17 +212,6 @@ export function TeacherJournalViewEnhanced() {
         </div>
       ) : null}
       {pickerNote}
-      <PageContextNote
-        note={linkNote}
-        what="the journal"
-        instead="no class is chosen yet"
-        clearLabel="Choose another class"
-        onClear={() => {
-          // The link's class goes with the link, back to "Choose a class".
-          if (linkApplied.current && selectedClassId === linkApplied.current) setSelectedClassId("");
-          clearLink();
-        }}
-      />
       <UnderlineTabs
         label="Journal kinds"
         value={activeTab}
@@ -274,6 +263,18 @@ export function TeacherJournalViewEnhanced() {
         </UnderlineTabsContent>
 
         <UnderlineTabsContent value="class" className="space-y-6 pt-6">
+          {/* The note names the class, so it belongs to the tab it filters: not above Student and Private journals (R9 N7). */}
+          <PageContextNote
+            note={linkNote}
+            what="the journal"
+            instead="no class is chosen yet"
+            clearLabel="Choose another class"
+            onClear={() => {
+              // The link's class goes with the link, back to "Choose a class".
+              if (linkApplied.current && selectedClassId === linkApplied.current) setSelectedClassId("");
+              clearLink();
+            }}
+          />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
               <Label htmlFor="journal-class-picker">Class</Label>
