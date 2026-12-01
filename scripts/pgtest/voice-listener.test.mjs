@@ -264,7 +264,11 @@ if (!haveSpeech) {
     const P = built.profile;
     ok("profile shape: 256-number unit embedding, 5 templates of 26-number frames", P.embedding.length === 256 && Math.abs(Math.hypot(...P.embedding) - 1) < 1e-3 && P.wakeTemplates.length === 5 && P.wakeTemplates.every((t) => t.every((f) => f.length === 26)));
     ok("threshold within [0.35, 0.5]", P.threshold >= 0.35 && P.threshold <= 0.5, f3(P.threshold));
-    note(`speaker threshold ${f3(P.threshold)}, wake threshold ${f3(P.wakeThreshold)}`);
+    // 1 Dec 2026: profiles are version 2 (all sound processing off) and carry a short-clip threshold
+    // learnt on 1.5 s windows, never above the 3 s one and never below the floor.
+    ok("profile version 2", P.version === 2, String(P.version));
+    ok("short-clip threshold within [0.35, threshold]", P.shortThreshold === undefined || (P.shortThreshold >= 0.35 && P.shortThreshold <= P.threshold), P.shortThreshold === undefined ? "none" : f3(P.shortThreshold));
+    note(`speaker threshold ${f3(P.threshold)} (short clips ${P.shortThreshold === undefined ? "same" : f3(P.shortThreshold)}), wake threshold ${f3(P.wakeThreshold)}`);
     const json = JSON.stringify(P);
     ok("profile is JSON-safe and small", json.length < 200000, `${(json.length / 1024).toFixed(0)} KB`);
 
@@ -281,6 +285,10 @@ if (!haveSpeech) {
     note(`B commands: ${B_all.map(f3).join(" ")}`);
     ok("every command clip by A (0.6-3 s long) is accepted", A_all.every((s) => s >= P.threshold), `min ${f3(Math.min(...A_all))}`);
     ok("every command clip by B is rejected", B_all.every((s) => s < P.threshold), `max ${f3(Math.max(...B_all))}`);
+    // What the engine really uses since 1 Dec 2026: the threshold for each clip's own length.
+    const thrOf = (c) => K.speakerThresholdFor(P, clipOf(c).length / 16000);
+    ok("every command clip by A passes the threshold for its length", A_all.every((s, i) => s >= thrOf(A.cmd[i])), A_all.map((s, i) => `${f3(s)}/${f3(thrOf(A.cmd[i]))}`).join(" "));
+    ok("every command clip by B fails the threshold for its length (precision first)", B_all.every((s, i) => s < thrOf(B.cmd[i])), B_all.map((s, i) => `${f3(s)}/${f3(thrOf(B.cmd[i]))}`).join(" "));
 
     console.log("wake word through the whole engine");
     // Stream = quiet noise + clip + quiet noise, fed in 20 ms blocks like the capture worklet.

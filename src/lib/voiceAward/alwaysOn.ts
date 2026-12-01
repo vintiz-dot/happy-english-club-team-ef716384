@@ -112,7 +112,9 @@ export type AlwaysOnEvent =
   | { type: "NEEDS_TAP" }
   | { type: "ENGINE_ERROR"; message?: string | null }
   | { type: "RETRY" }
-  | { type: "DEVICE_CHANGE" };
+  | { type: "DEVICE_CHANGE" }
+  /** The voiceprint was made again: the listener is opened again with the new one. */
+  | { type: "RESTART" };
 
 export const ALWAYS_ON_EVENTS: readonly AlwaysOnEvent["type"][] = [
   "USER_CHANGED",
@@ -137,6 +139,7 @@ export const ALWAYS_ON_EVENTS: readonly AlwaysOnEvent["type"][] = [
   "ENGINE_ERROR",
   "RETRY",
   "DEVICE_CHANGE",
+  "RESTART",
 ];
 
 /** Engine or worker problems are tried again after these waits, then the person taps. */
@@ -342,6 +345,10 @@ export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnS
       break;
     case "DEVICE_CHANGE":
       if (run.kind === "error" && run.error === "missing") s = { ...s, run: { kind: "starting", focusWait: false } };
+      break;
+    case "RESTART":
+      // While something else holds the microphone it waits, and starts when the claim is let go.
+      if (live(run.kind)) s = { ...s, run: s.claim ? { kind: "idle" } : { kind: "starting", focusWait: false } };
       break;
   }
   return settle(s);

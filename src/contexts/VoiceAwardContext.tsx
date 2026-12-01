@@ -1227,6 +1227,19 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     }
   }, [dispatch, unlockAudio]);
 
+  // The voiceprint was made again (or replaced): open the listener again with the new one.
+  const profileStamp = profile.profile ? `${profile.profile.userId}:${profile.profile.createdAt}` : null;
+  const lastStamp = useRef<string | null>(null);
+  useEffect(() => {
+    const before = lastStamp.current;
+    lastStamp.current = profileStamp;
+    if (!before || !profileStamp || before === profileStamp) return;
+    if (!handleRef.current && !startBusy.current) return;
+    stopListener();
+    const n = dispatch({ type: "RESTART" });
+    if (n.run.kind === "starting") void beginStart();
+  }, [profileStamp, stopListener, dispatch, beginStart]);
+
   // Start when the machine says so.
   const runKind = ao.run.kind;
   useEffect(() => {
