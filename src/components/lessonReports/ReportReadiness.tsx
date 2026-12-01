@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { ArrowUp, CheckCircle2, CircleAlert, CircleDashed, Hourglass, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowUp, CheckCircle2, CircleAlert, CircleDashed, Hourglass, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FOCUS, StatusBadge } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
-import type { ReportReadiness } from "@/lib/lessonWorkspace";
+import { fixBarWords, type ReportReadiness } from "@/lib/lessonWorkspace";
 
 /**
  * Where a drafted lesson report stands, on the lesson report page (src/pages/TeacherLessonReportReview.tsx): the strip
@@ -20,6 +20,17 @@ import type { ReportReadiness } from "@/lib/lessonWorkspace";
  *   whose state changed in place cross-faded (a green mark beside "refused" in a capture). A status that changes meaning
  *   changes at once; the action buttons keep their own hover transitions.
  * - Minor 7: after a refusal the strip has "See why", to the error and its details at Approve and share.
+ *
+ * Aurelia C7 (R10-LI-AUTH):
+ * - Major 2: an approved report with nothing new on the page offers no Approve: the bar says the approved state only, as
+ *   the strip does. Where Approve is offered again (a rebuilt draft, the teacher's edits, a refused try), the bar says
+ *   that approving replaces what families see and, when the page holds the AI's draft, that the corrections made to the
+ *   approved version are not in it (reportReadiness' `replaces`).
+ * - Minor 2: after a refusal the bar says it was refused, with "See why" beside Try again; while there is something to
+ *   fix it says the count, then the first problem named as the first (fixBarWords), never "2 to fix: ... 1 ...".
+ * - Minor 8: "Go to Approve" is gone from the strip (the bar pins, so Approve was offered twice on the first phone
+ *   screen), and "Ready to approve" is said once there: the bar's own status is for screen readers, its button says the
+ *   rest. The heading "See why" lands on draws the house's focus ring, not the browser's.
  */
 
 /** The Approve and share section's id (the page's EditorSection). */
@@ -37,11 +48,16 @@ export function goToSection(id: string, smooth: boolean): boolean {
   section.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
   const target = section.querySelector<HTMLElement>("h1, h2, h3") ?? section;
   if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  // The house's focus ring with its offset, not the browser's default ring tight against the glyphs (R10 Minor 8).
+  target.classList.add(...LANDING_RING.split(" "));
   target.focus({ preventScroll: true });
   return true;
 }
 
-/** A quiet, underlined action in the strip ("Show me the first", "Go to Approve", "See why"); a 44 px target. */
+/** The ring a heading that takes focus from a jump draws: FOCUS, on a rounded box. */
+const LANDING_RING = `rounded-hec-sm ${FOCUS}`;
+
+/** A quiet, underlined action in the strip and the bar ("Show me the first", "See why"); a 44 px target. */
 export function QuietAction({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
   return (
     <button type="button" onClick={onClick}
@@ -122,41 +138,67 @@ export function ReadinessStrip({ readiness, action }: { readiness: ReportReadine
  * end), above the phone's safe area, and marked `data-tools-clear` so the classroom-tools tab rises above it instead of
  * covering Approve. Full bleed: the shell's and the page's gutters together are 32 px, then 48 px from `sm` (C5, R8
  * Minor 5). It pins only where the document is the scroll container: Layout's <main> must not be one (R9 Major 1).
+ *
+ * C7 (R10-LI-AUTH): per state, ONE way on.
+ * - approved, nothing new: the state only, no button (Major 2: Approve again here replaced the teacher's corrections
+ *   with the AI's draft).
+ * - ready: Approve; the words "Ready to approve" are for screen readers only, since the strip above says them and the
+ *   button says the rest (Minor 8).
+ * - changed, refused: the state, and what approving again replaces (`replaces`), then Approve again / Try again; after a
+ *   refusal "See why" goes to the error and its details (Minor 2).
+ * - fix: the count and the first problem, with Show me (Minor 2).
  */
-export function ApprovalBar({ readiness, firstProblem, onShowMe, onRetryList, listRetrying, approve }: {
+export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSeeWhy, onRetryList, listRetrying, approve }: {
   readiness: ReportReadiness;
+  /** How many things are left to fix (approvalProblems' count). */
+  problems: number;
   /** The first thing to fix, in approvalProblems' words, while there is one. */
   firstProblem: string | null;
   onShowMe: () => void;
+  /** After a refusal: to the Approve section, where the error and its details are. */
+  onSeeWhy: () => void;
   onRetryList: () => void;
   listRetrying: boolean;
-  /** The page's Approve button (ApproveButton), shown in every other state. */
+  /** The page's Approve button (ApproveButton), shown in every state that can approve. */
   approve: ReactNode;
 }) {
+  const k = readiness.kind;
+  // The states that offer no Approve here: an approved report with nothing new, and someone who cannot approve.
+  const noAction = k === "approved" || k === "not_approved";
+  const status = k === "fix" ? (
+    <span className={cn("font-medium", INK.warn)}>{fixBarWords(problems, firstProblem)}</span>
+  ) : k === "ready" ? (
+    readiness.short
+  ) : (
+    <span className={k === "refused" || k === "changed" ? "font-medium text-hec-ink" : BAR_INK[readiness.tone]}>
+      {readiness.short}
+    </span>
+  );
   return (
-    <div data-approval-bar="" data-tools-clear=""
+    <div data-approval-bar="" data-tools-clear="" data-bar-state={k}
       className="sticky bottom-0 z-10 -mx-8 border-t border-hec-line bg-hec-paper px-8 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-12 sm:px-12 lg:hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className={cn("min-w-0 flex-1 basis-40 text-hec-small", AT_ONCE)} aria-live="polite">
-          {readiness.kind === "fix" ? (
-            <span className={INK.warn}>
-              <span className="font-medium">{readiness.short}</span>
-              {firstProblem ? <span className="text-hec-ink-soft">: {firstProblem}</span> : null}
-            </span>
-          ) : (
-            <span className={readiness.kind === "refused" || readiness.kind === "changed" ? "font-medium text-hec-ink" : BAR_INK[readiness.tone]}>
-              {readiness.short}
-            </span>
-          )}
+        {/* "Ready to approve" is said by the strip on the first screen and by the button everywhere: in the bar only for a
+            screen reader's live region (sr-only takes it out of the row, so the button is the bar's one line). */}
+        <p className={cn(k === "ready" ? "sr-only" : "min-w-0 flex-1 basis-40 text-hec-small", AT_ONCE)} aria-live="polite">
+          {status}
         </p>
-        {readiness.kind === "fix" ? (
+        {k === "refused" ? <QuietAction onClick={onSeeWhy}>See why</QuietAction> : null}
+        {readiness.replaces && !noAction && k !== "fix" ? (
+          // What Approve again does to the version families see, said before the button that does it (R10 Major 2).
+          <p data-replaces="" className={cn("flex basis-full items-start gap-2 text-hec-caption text-hec-ink", AT_ONCE)}>
+            <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-warn" />
+            <span className="min-w-0">{readiness.replaces}</span>
+          </p>
+        ) : null}
+        {k === "fix" ? (
           <Button type="button" variant="outline" onClick={onShowMe}>Show me</Button>
-        ) : readiness.kind === "list_failed" ? (
+        ) : k === "list_failed" ? (
           <Button type="button" variant="outline" onClick={onRetryList} disabled={listRetrying} aria-busy={listRetrying || undefined}
             aria-label={listRetrying ? undefined : "Try again: load the class list"}>
             {listRetrying ? "Trying again…" : "Try again"}
           </Button>
-        ) : approve}
+        ) : noAction ? null : approve}
       </div>
     </div>
   );
