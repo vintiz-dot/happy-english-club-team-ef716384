@@ -17,6 +17,8 @@ import { useThemeChoice } from "@/components/theme/IvoryScope";
 import type { ThemeChoice } from "@/lib/ivoryScope";
 import { setMotionLevel, useMotionLevel, useMotionLocked, type MotionLevel } from "@/components/fx/motion";
 import { soundManager } from "@/lib/soundManager";
+import { VoiceMenuSection } from "@/components/voiceAward/VoiceMenuSection";
+import { useVoiceAward } from "@/contexts/VoiceAwardContext";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
@@ -64,6 +66,9 @@ export function UserMenu({
   const accountButton = useRef<HTMLButtonElement>(null);
   const passwordSlot = useRef<HTMLSpanElement>(null);
   const openPassword = useRef(false);
+  // Voice points' set-up dialog lives at the app root (the provider owns it), so the menu closing cannot unmount it.
+  const { openSetup } = useVoiceAward();
+  const openVoice = useRef(false);
   useEffect(() => {
     passwordSlot.current?.querySelector("button")?.setAttribute("tabindex", "-1");
   }, []);
@@ -98,6 +103,13 @@ export function UserMenu({
         align="end"
         className="w-72 max-w-[calc(100vw-2rem)]"
         onCloseAutoFocus={(e) => {
+          if (openVoice.current) {
+            // Opening the voice set-up: it takes focus; it hands it back to the account button when it closes.
+            openVoice.current = false;
+            e.preventDefault();
+            openSetup();
+            return;
+          }
           if (!openPassword.current) return;
           // Opening the password dialog: let it take focus instead of the menu's button.
           openPassword.current = false;
@@ -175,6 +187,8 @@ export function UserMenu({
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {/* Voice points (staff only: renders nothing for anyone else; ends with its own separator). */}
+        <VoiceMenuSection onSetUp={() => { openVoice.current = true; }} />
         {/* An admin's profile, passkeys and devices, and the school's bank details (Admin > Account). */}
         {role === "admin" && (
           <DropdownMenuItem onSelect={() => navigate("/admin?tab=account")}>

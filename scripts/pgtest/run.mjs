@@ -53,6 +53,8 @@ const SUITES = [
   { name: "voice award overlay", file: "voice-award-overlay.test.mjs", migrations: [] },
   { name: "voice award flow", file: "voice-award-flow.test.mjs", migrations: [] },
   { name: "voice listener", file: "voice-listener.test.mjs", migrations: [] },
+  // Voice points always on (1 Dec 2026): the state machine, microphone claims, the lesson-now rule, the resampler.
+  { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },
   // Vocabulary: 10 new words a Hanoi day, held by the database; the word bank only through save-word.
   { name: "vocab daily cap", file: "vocab-daily-cap.test.mjs", migrations: [] },
@@ -478,6 +480,12 @@ const SUITES = [
   // status; and the screens' one rule for a print's state, the cards and the refusal words.
   { name: "voice roll call", file: "voice-roll-call.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121140000_lesson_speaker_marks.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261126090000_voice_admin_overview.sql", "20261128090000_lesson_mic_seats.sql", "20261128190000_voice_stats_health.sql", "20261130210000_voice_roll_call.sql"] },
   { name: "voice roll call screens", file: "voice-roll-call-lib.test.mjs", migrations: [] },
+  // Daily voice reading (1 Dec 2026): script marks, group kind and answer source, reading trust (2 teacher
+  // confirmations, then readings teach by themselves), untrain tombstones, the auto-name RPC, reading_today. The merge
+  // file comes last on purpose (its table lists are checked against the new trust table).
+  { name: "voice daily reading", file: "voice-daily-reading.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121140000_lesson_speaker_marks.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261126090000_voice_admin_overview.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128090000_lesson_mic_seats.sql", "20261128190000_voice_stats_health.sql", "20261130210000_voice_roll_call.sql", "20261201170000_voice_daily_reading.sql", "20261121120000_admin_merge_students.sql"] },
+  // The daily reading scripts (src/content/voiceScripts): 30 a band, sizes, sounds, the rotation, which band a class reads.
+  { name: "voice scripts", file: "voice-scripts.test.mjs", migrations: [] },
   // Lesson highlights (1 Dec 2026, docs/LESSON_HIGHLIGHTS_BUILD.md WP0): stars, runs, cards, the staff's decision, the bell,
   // the lesson monitor's live queue and may-continue (no monitor run opened).
   // The teacher's review page (WP2): tag sentences, card order, run wording, the TV window, polling, the one-tap plan.

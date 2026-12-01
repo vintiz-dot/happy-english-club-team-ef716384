@@ -6,6 +6,8 @@ import { LogOut, Menu, X, ChevronLeft, ChevronRight, ChevronDown } from "lucide-
 import ProfileSwitcher from "@/components/ProfileSwitcher";
 import { ChangePassword } from "@/components/auth/ChangePassword";
 import NotificationBell from "@/components/NotificationBell";
+// Voice points' header pill (staff only; renders nothing for anyone else or when voice points is off).
+import { VoiceStatusPill } from "@/components/voiceAward/VoiceStatusPill";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useIdentity, initialsOf } from "@/hooks/useIdentity";
@@ -247,6 +249,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               <div className="ml-auto flex shrink-0 items-center gap-1">
                 {/* Icon only, 44 px, named (the PWA button labels itself when its text is hidden). */}
                 <PWAInstallButton variant="ghost" sidebarOpen={false} className="min-h-hec-target min-w-hec-target text-hec-ink-soft" />
+                <VoiceStatusPill />
                 <NotificationBell />
                 {/* Change password is in the account menu (one way in, labelled), not a button on every page. */}
                 <UserMenu name={userName} role={role} avatarUrl={avatarUrl} onSignOut={signOut} />
@@ -542,6 +545,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               <span className={ivory ? "min-w-0 break-words font-display text-hec-h3 font-medium leading-tight text-hec-ink" : "min-w-0 break-words font-semibold"}>{shownTitle}</span>
             </div>
             <div className={ivory ? "flex shrink-0 items-center gap-1" : "flex items-center gap-2"}>
+              <VoiceStatusPill />
               <NotificationBell />
               {/* Ivory: Change password is in the account menu. The old look has no account menu, so it keeps the button. */}
               {!ivory && <ChangePassword />}
@@ -616,6 +620,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           rightSlot={
             <>
               <ProfileSwitcher />
+              <VoiceStatusPill />
               <NotificationBell />
               {!ivory && <ChangePassword />}
               {ivory && <UserMenu name={userName} role={role} avatarUrl={avatarUrl} onSignOut={signOut} />}

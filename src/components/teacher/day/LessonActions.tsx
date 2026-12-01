@@ -19,6 +19,9 @@ import { ClipboardCheck, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TextLink } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
+// The daily voice reading (voice session, 1 Dec 2026): renders nothing unless the lesson is running in a class
+// with the lesson monitor and Lark mics.
+import { RollCallLessonAction } from "@/components/voiceRollCall/RollCallLessonAction";
 import { REGISTER_ACTIONS, REGISTER_WORDS, registerOpensAt, type LessonState, type RegisterNote } from "./lessonState";
 
 export interface LessonActionsProps {
@@ -112,7 +115,7 @@ export function LessonActions({ sessionId, state, note, emphasis = "secondary", 
         className,
       )}
     >
-      {filled === "report" ? [report, register] : [register, report]}
+      {[...(filled === "report" ? [report, register] : [register, report]), <RollCallLessonAction key="voice" sessionId={sessionId} state={state} emphasis={emphasis} />]}
     </div>
   );
 }
