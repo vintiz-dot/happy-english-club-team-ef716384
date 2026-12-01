@@ -893,6 +893,22 @@ def _voice_embedders(ctx: dict) -> dict:
     return out
 
 
+def old_engine_marks(api, row: dict, window) -> list[dict]:
+    """The speaking board's marks for the old engine (no Lark mics), in lesson seconds. A voice roll call's or a daily
+    reading's mark (roll_call_part set, 20261130210000) still ends the turn before it but is never a tap that teaches
+    (D7): the old engine learns taps without a teacher's answer, and a roll call is taught only by that answer. A
+    database without the column is read as before."""
+    from supa import ApiError
+    q = {"session_id": f"eq.{row.get('session_id')}", "recording_id": f"eq.{row['recording_id']}", "order": "at.asc"}
+    try:
+        marks = api.select("lesson_speaker_marks", dict(q, select="kind,student_ids,offset_ms,roll_call_part")) or []
+    except ApiError:
+        marks = api.select("lesson_speaker_marks", dict(q, select="kind,student_ids,offset_ms")) or []
+    return [{"kind": "roll_call" if m.get("roll_call_part") else m["kind"], "student_ids": m.get("student_ids") or [],
+             "t_s": m["offset_ms"] / 1000.0 - window[0]}
+            for m in marks if m.get("offset_ms") is not None]
+
+
 def run_voice(api, row, wav: Path, body: dict, lv_teacher: dict, lv_room: dict, window, duration: float, guard):
     """Who said each line, while the lesson's audio is still on the laptop. Adds "m" (tapped child) and
     "g" (voice group) to lines and body["voice"]; returns what finish_voice keeps once the report is saved.
@@ -908,10 +924,7 @@ def run_voice(api, row, wav: Path, body: dict, lv_teacher: dict, lv_room: dict, 
         if lv_teacher.get("db") is not None and lv_room.get("db") is not None:
             labels = levels.label_seconds(lv_teacher["db"], lv_room["db"], levels.MID_MARGIN_DB,
                                           lv_teacher.get("cov"), lv_room.get("cov"))
-        marks = api.select("lesson_speaker_marks", {"session_id": f"eq.{row.get('session_id')}", "recording_id": f"eq.{rid}",
-                                                     "select": "kind,student_ids,offset_ms", "order": "at.asc"}) or []
-        marks = [{"kind": m["kind"], "student_ids": m.get("student_ids") or [], "t_s": m["offset_ms"] / 1000.0 - window[0]}
-                 for m in marks if m.get("offset_ms") is not None]
+        marks = old_engine_marks(api, row, window)
         turns = voice.tap_turns(marks, duration, labels)
         embs = _voice_embedders(VOICE)
         prints = {m: voiceprints.centroids(VOICE["allowed"], voice.SETTINGS["enrol_min_s"], m) for m in embs}
@@ -922,6 +935,7 @@ def run_voice(api, row, wav: Path, body: dict, lv_teacher: dict, lv_room: dict, 
         res["samples_by_model"] = {m: {sid: v for sid, v in sm.items() if sid in VOICE["allowed"]}
                                    for m, sm in res["samples_by_model"].items()}
         res["shown_model"] = voice.SETTINGS["shown_model"]
+        res["ch"] = "room"  # the old engine hears the children on the S500 room mic
         for m in res["skipped"]:  # not tried again tonight: a model that broke once is left out of the run
             VOICE["embedders"].pop(m, None)
         for i, sid in res["tapped"].items():
@@ -953,8 +967,15 @@ def finish_voice(api, row: dict, res) -> None:
         return
     rid = row["recording_id"]
     try:
-        groups = [{"key": g["key"], "seconds": g["seconds"], "lines": len(g["lines"]), "suggested": g["suggested"],
-                   "score": g["score"]} for g in res["groups"]]
+        groups = []
+        for g in res["groups"]:
+            d = {"key": g["key"], "seconds": g["seconds"], "lines": len(g["lines"]), "suggested": g["suggested"],
+                 "score": g["score"]}
+            if g.get("kind") in ("enrol", "roll_call", "reading"):   # no kind = an ordinary voice group (D4)
+                d["kind"] = g["kind"]
+            if g.get("wait"):   # a daily reading waiting for the teacher, and why (autoteach.py's code)
+                d["wait"] = g["wait"]
+            groups.append(d)
         bad = finite_numbers(groups)  # a NaN here made the database refuse every group of the 28 Nov pilot (HTTP 400)
         if bad:
             pc.log(f"{rid} voice groups: {len(bad)} figure(s) were not numbers (NaN/inf), saved as empty: {', '.join(bad)}")
@@ -963,18 +984,89 @@ def finish_voice(api, row: dict, res) -> None:
         pc.log(f"{rid} voice groups not saved (HTTP {e.status}); the report has none to name")
         return
     shown_model = res.get("shown_model") or voiceprints.DEFAULT_MODEL
+    ch = res.get("ch") or "room"
     voiceprints.save_pending(rid, row["session_date"], {
         g["key"]: (g["vec"], g["seconds"], {"vecs": g.get("vecs"), "guess": g.get("guesses"), "blind": g.get("blind"),
-                                           "shown": g["suggested"] is not None, "parts": g.get("parts")})
-        for g in res["groups"]}, shown_model)
+                                           "shown": g["suggested"] is not None, "parts": g.get("parts"),
+                                           "kind": g.get("kind"), "eligible": g.get("eligible"), "wait": g.get("wait"),
+                                           "student": g.get("suggested") if g.get("kind") == "reading" else None,
+                                           "detail": _auto_detail(g)})
+        for g in res["groups"]}, shown_model, ch=ch)
     n = 0
     for model, by_child in (res.get("samples_by_model") or {shown_model: res["samples"]}).items():
         for sid, items in by_child.items():
-            k = voiceprints.add(sid, items, "tap", rid, None, model, day=row.get("session_date"))
+            k = voiceprints.add(sid, items, "tap", rid, None, model, day=row.get("session_date"), ch=ch)
             if model == shown_model:
                 n += k
     if n:
         pc.log(f"{rid} voices: {n} voice sample(s) of {len(res['samples'])} child(ren) learned from taps")
+    auto_teach(api, row, res)
+
+
+def _auto_detail(g: dict) -> dict | None:
+    d = (g.get("auto_decision") or {}).get("detail")
+    if not d:
+        return None
+    import autoteach
+    return autoteach.clean_detail(d)
+
+
+def auto_teach(api, row: dict, res) -> list[str]:
+    """D4: after the groups are saved, the daily readings with nothing doubtful about them are named automatically by
+    the database (lesson_monitor_auto_name_voice_groups, admin only, which checks the child's trust and consent again).
+    Only the keys it NAMED become "auto" samples here, and are then marked learned; a refused key keeps waiting for the
+    teacher with the database's reason. A database without the function names nothing (they wait). Returns the named
+    keys. Never stops anything."""
+    if not res:
+        return []
+    rid = row["recording_id"]
+    teach = [g for g in res.get("groups") or [] if g.get("teach") and g.get("kind") == "reading" and g.get("suggested")]
+    if not teach:
+        return []
+    allowed = (VOICE or {}).get("allowed")
+    if allowed is not None:
+        teach = [g for g in teach if g["suggested"] in allowed]
+    if not teach:
+        return []
+    import autoteach
+    payload = [{"key": g["key"], "student": g["suggested"], "detail": autoteach.clean_detail(g["auto_decision"]["detail"])}
+               for g in teach]
+    try:
+        r = api.rpc("lesson_monitor_auto_name_voice_groups", {"p_recording": rid, "p_groups": payload}) or {}
+    except Exception as e:  # noqa: BLE001
+        if db_missing(e):
+            log_missing_once("auto_name", "voices: the database cannot name readings yet (20261201170000 not pasted); "
+                                          "every reading waits for the teacher")
+        else:
+            pc.log(f"{rid} readings not named automatically: error_{type(e).__name__.lower()}"[:120])
+        return []
+    by_key = {g["key"]: g for g in teach}
+    named = [k for k in (r.get("named") or []) if k in by_key] if isinstance(r, dict) else []
+    refused = [x for x in (r.get("refused") or []) if isinstance(x, dict)] if isinstance(r, dict) else []
+    taught = []
+    for key in named:
+        g = by_key[key]
+        n = 0
+        for model in (g.get("vecs") or {}):
+            items = [(p["vecs"][model], p["seconds"], p.get("part")) for p in g.get("parts") or [] if model in (p.get("vecs") or {})]
+            try:
+                n += voiceprints.add(g["suggested"], items, "auto", rid, key, model, day=row.get("session_date"), ch="lark")
+            except ValueError:
+                continue
+        voiceprints.update_pending(rid, key, auto=g["suggested"])
+        if n:
+            taught.append(key)
+    if named:
+        try:
+            api.rpc("lesson_monitor_voice_learned", {"p_recording": rid, "p_groups": named})
+        except Exception as e:  # noqa: BLE001 - learn_from_answers sees it again and learns it as "auto" then
+            pc.log(f"{rid} named readings not marked learned: error_{type(e).__name__.lower()}"[:120])
+    whys: dict[str, int] = {}
+    for x in refused:
+        whys[str(x.get("why") or "refused")[:32]] = whys.get(str(x.get("why") or "refused")[:32], 0) + 1
+    pc.log(f"{rid} daily readings: {len(named)} learned by themselves"
+           + (f", waiting: {', '.join(f'{k} {v}' for k, v in sorted(whys.items()))}" if whys else ""))
+    return named
 
 
 REPORT_RETRY_WAITS = (30, 120, 600)  # seconds between tries of the class report request (network or 5xx only)

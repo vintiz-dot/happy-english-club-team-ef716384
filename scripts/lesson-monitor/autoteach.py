@@ -1,0 +1,233 @@
+"""Auto-teach: a daily reading that teaches a child's voiceprint by itself (owner, 1 Dec 2026; D2, D4, D8).
+
+Every lesson each child reads a short script at their own Lark mic (rollcall.py, part "script"). A child's first two
+readings wait for the teacher ("this is <child>"); after that the DATABASE trusts the child's readings
+(lesson_monitor_voice_reading_trust) and a reading may teach by itself, but only when this engine finds nothing
+doubtful about it. Anything doubtful waits for the teacher, with a code the app words:
+
+  not_one_voice   the reading's windows are not clearly one voice (one-voice score under 0.65)
+  short           under 8 s of clean speech
+  not_seat_mic    the mic board seats the child at another mic at that moment
+  sounds_like     the voice is clearly closer to another child's print (rollcall.sounds_like)
+  no_print        the child has under 20 s of TEACHER-CONFIRMED samples heard on a Lark mic
+  weak_match      not close enough to the child's own confirmed samples
+  close_to_other  too close to another child's print (any consenting child in the school, not only the class)
+  models_disagree the next speaker model does not rank the child first
+  auto_share      the print would become more than half automatic samples
+  auto_off        the circuit breaker is off: too many automatic readings were found wrong
+  check           a random check: about 15 % of readings that would teach themselves go to the teacher anyway
+And from the database, when it refuses to name one (lesson_monitor_auto_name_voice_groups): first_readings, paused,
+no_consent, not_reading, answered, not_suggested.
+
+ANCHORING (D7): the reading is scored ONLY against the child's teacher-confirmed Lark samples (src "answer", ch
+"lark"), never against automatic or tap samples, so a print cannot drift on its own decisions. Other children are
+scored against their whole print.
+
+THE RULE (D8). Calibration live (scoring.Calibration): P(own) >= p_auto (0.99) and every other child's P <= 0.01.
+Otherwise the raw rule: own score >= the model's naming threshold + 0.10, own - best other >= 0.15, and the next
+loaded model also ranks the child first.
+
+CIRCUIT BREAKER: the teacher's answers to the checks (audited) and every automatic reading a teacher changed or took
+back (corrected) are counted in autoteach.json (ids and counts, no voice data). With at least 50 of them, more than
+2 % wrong switches auto-teach off ("auto_off") until the owner resets the file. Published in Admin > Voices' health.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+import numpy as np
+
+import pilot_common as pc
+
+SETTINGS = {
+    "one_voice_min": 0.65,
+    "clean_min_s": 8.0,
+    "confirmed_min_s": 20.0,     # teacher-confirmed Lark seconds before a reading may teach by itself
+    "raw_extra": 0.10,           # raw rule: own score >= the model's naming threshold + this
+    "raw_margin": 0.15,          # raw rule: own score - the best other child's >= this
+    "p_auto": 0.99,              # calibrated rule: own posterior >= this
+    "p_other_max": 0.01,         # calibrated rule: every other child's posterior <= this
+    "check_fraction": 0.15,      # of the readings that would teach themselves, this share goes to the teacher
+    "breaker_min": 50,           # audited + corrected readings needed before the breaker may switch off
+    "breaker_wrong_pct": 2.0,    # more than this share wrong switches auto-teach off
+    "top_k": 3,
+}
+
+WAIT_CODES = ("not_one_voice", "short", "not_seat_mic", "sounds_like", "no_print", "weak_match", "close_to_other",
+              "models_disagree", "auto_share", "auto_off", "check")
+DB_WAIT_CODES = ("first_readings", "paused", "no_consent", "not_reading", "answered", "not_suggested")
+DETAIL_KEYS = ("score", "other", "margin", "clean_s", "mic", "share", "one_voice", "model", "calibration")
+
+
+# ------------------------------------------------------------------ which samples anchor a reading
+def is_anchor(x: dict) -> bool:
+    """A teacher-confirmed sample heard on a Lark mic: the only samples a reading is scored against (D7)."""
+    return x.get("src") == "answer" and x.get("ch") == "lark"
+
+
+def anchors(samples: list[dict], exclude_rid: str | None = None) -> list[dict]:
+    return [x for x in samples or [] if is_anchor(x) and (exclude_rid is None or x.get("rid") != exclude_rid)]
+
+
+def _scores(vec: np.ndarray, prints: dict[str, list], k: int) -> dict[str, float]:
+    out = {}
+    for sid, vs in prints.items():
+        if len(vs):
+            c = np.sort(np.asarray(vs, dtype=np.float64) @ np.asarray(vec, dtype=np.float64))[::-1]
+            out[sid] = float(np.mean(c[:k]))
+    return out
+
+
+def _r(v, n=4):
+    return None if v is None or not np.isfinite(v) else round(float(v), n)
+
+
+# ------------------------------------------------------------------ the decision
+def decide(reading: dict, vecs: dict, child: str, own: dict, others: dict, *, shown: str, threshold: float,
+           next_model: str | None = None, confirmed_s: float = 0.0, counts: tuple[int, int] = (0, 0),
+           seat_mic: str | None = None, sounds_like: str | None = None, calib=None, breaker_off: bool = False,
+           check: bool = False, s: dict = SETTINGS) -> dict:
+    """{"teach": bool, "eligible": bool, "why": code | None, "detail": {numbers and codes}}. Pure.
+    reading: rollcall's group["reading"] ({mic, share, clean_s, one_voice}); vecs: {model: the reading's vector};
+    own: {model: [the child's ANCHOR vectors]}; others: {model: {other child: [vectors]}} (every consenting child with
+    a print, the child itself left out); counts: (samples, auto samples) of the child's shown-model print; calib: a
+    LIVE scoring.Calibration, or None for the raw rule. teach is True only when nothing is doubtful and it is not a
+    check; eligible says it would have taught itself (a check included)."""
+    det = {"clean_s": _r(reading.get("clean_s"), 1), "mic": reading.get("mic"), "share": _r(reading.get("share"), 2),
+           "one_voice": _r(reading.get("one_voice"), 3), "model": shown,
+           "calibration": calib.tag() if calib is not None else "raw"}
+
+    def wait(why):
+        return {"teach": False, "eligible": False, "why": why, "detail": det}
+    if reading.get("one_voice") is None or float(reading["one_voice"]) < s["one_voice_min"]:
+        return wait("not_one_voice")
+    if float(reading.get("clean_s") or 0.0) < s["clean_min_s"]:
+        return wait("short")
+    if seat_mic and reading.get("mic") and seat_mic != reading.get("mic"):
+        return wait("not_seat_mic")
+    if sounds_like:
+        return wait("sounds_like")
+    if confirmed_s < s["confirmed_min_s"] or not len(own.get(shown) or []) or shown not in vecs:
+        return wait("no_print")
+    v = np.asarray(vecs[shown], dtype=np.float64)
+    mine = _scores(v, {child: own[shown]}, s["top_k"]).get(child)
+    oth = _scores(v, {c: vs for c, vs in (others.get(shown) or {}).items() if c != child}, s["top_k"])
+    best_other = max(oth.values()) if oth else None
+    det.update(score=_r(mine), other=_r(best_other), margin=_r(mine - best_other) if best_other is not None else None)
+    if calib is not None:
+        post = calib.reading_posteriors(shown, mine, oth, float(reading.get("clean_s") or 0.0))
+        if post is None:
+            return wait("weak_match")
+        p_own, p_other = post
+        det.update(score=_r(p_own), other=_r(p_other), margin=None)
+        if p_own < s["p_auto"]:
+            return wait("weak_match")
+        if p_other is not None and p_other > s["p_other_max"]:
+            return wait("close_to_other")
+    else:
+        if mine is None or mine < threshold + s["raw_extra"]:
+            return wait("weak_match")
+        if best_other is not None and mine - best_other < s["raw_margin"]:
+            return wait("close_to_other")
+        if next_model:
+            if next_model not in vecs or not len(own.get(next_model) or []):
+                return wait("models_disagree")
+            v2 = np.asarray(vecs[next_model], dtype=np.float64)
+            m2 = _scores(v2, {child: own[next_model]}, s["top_k"]).get(child)
+            o2 = _scores(v2, {c: vs for c, vs in (others.get(next_model) or {}).items() if c != child}, s["top_k"])
+            if m2 is None or (o2 and max(o2.values()) >= m2):
+                return wait("models_disagree")
+    total, auto = counts
+    if 2 * (auto + 1) > total + 1:     # with this one, auto samples would pass half of the print
+        return wait("auto_share")
+    if breaker_off:
+        return wait("auto_off")
+    if check:
+        return {"teach": False, "eligible": True, "why": "check", "detail": det}
+    return {"teach": True, "eligible": True, "why": None, "detail": det}
+
+
+def clean_detail(d: dict) -> dict:
+    """The detail the database keeps (auto_detail): the whitelisted keys, numbers and short codes only."""
+    out = {}
+    for k in DETAIL_KEYS:
+        v = (d or {}).get(k)
+        if isinstance(v, bool) or v is None:
+            continue
+        if isinstance(v, (int, float)) and np.isfinite(v):
+            out[k] = v
+        elif isinstance(v, str) and len(v) <= 40 and all(ch.isalnum() or ch in "_:-." for ch in v):
+            out[k] = v
+    return out
+
+
+def is_check(rid: str | None, key: str, s: dict = SETTINGS) -> bool:
+    """Deterministic: the same recording and group are a check or not on every rerun (like voice.is_blind)."""
+    if not rid or s.get("check_fraction", 0) <= 0:
+        return False
+    h = int.from_bytes(hashlib.sha256(f"check:{rid}:{key}".encode()).digest()[:8], "big")
+    return (h % 10000) < int(round(s["check_fraction"] * 10000))
+
+
+# ------------------------------------------------------------------ the circuit breaker
+def state_file():
+    import voiceprints
+    return voiceprints.vp_dir() / "autoteach.json"
+
+
+def load_state() -> dict:
+    p = state_file()
+    if not p.exists():
+        return {"audited": {}, "corrected": {}}
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return {"audited": {}, "corrected": {}}
+    d.setdefault("audited", {})
+    d.setdefault("corrected", {})
+    return d
+
+
+def save_state(d: dict) -> None:
+    pc.out(state_file()).write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
+
+
+def note_teacher_answer(rid: str, key: str, g: dict, a: dict) -> None:
+    """A teacher's answer to a reading that would have taught itself (a check: right or wrong) or that did (auto:
+    a different answer is a correction). An "unknown" answer to a check says nothing and is not counted."""
+    d = load_state()
+    tag = f"{rid}:{key}"
+    right = a.get("answer") == "child" and a.get("student_id") and a.get("student_id") == (g.get("auto") or g.get("student"))
+    if g.get("auto"):
+        if not right:
+            d["corrected"][tag] = 1
+    elif g.get("eligible"):
+        if a.get("answer") == "unknown":
+            d["audited"].pop(tag, None)
+        else:
+            d["audited"][tag] = "right" if right else "wrong"
+    save_state(d)
+
+
+def note_untrained(rid: str, key: str) -> None:
+    """An automatic answer a teacher took back (cleared): counted as corrected (precision first)."""
+    import voiceprints
+    g = ((voiceprints.load_pending(rid) or {}).get("groups") or {}).get(key) or {}
+    if g.get("auto"):
+        d = load_state()
+        d["corrected"][f"{rid}:{key}"] = 1
+        save_state(d)
+
+
+def breaker(d: dict | None = None, s: dict = SETTINGS) -> dict:
+    """{"audited", "audited_wrong", "corrected", "n", "wrong", "wrong_pct", "off"}: counts only."""
+    d = d if d is not None else load_state()
+    audited = len(d.get("audited") or {})
+    aw = sum(1 for v in (d.get("audited") or {}).values() if v == "wrong")
+    corrected = len(d.get("corrected") or {})
+    n, wrong = audited + corrected, aw + corrected
+    pct = round(100.0 * wrong / n, 2) if n else None
+    off = bool(n >= s["breaker_min"] and pct is not None and pct > s["breaker_wrong_pct"]) or bool(d.get("off"))
+    return {"audited": audited, "audited_wrong": aw, "corrected": corrected, "n": n, "wrong": wrong, "wrong_pct": pct,
+            "off": off}

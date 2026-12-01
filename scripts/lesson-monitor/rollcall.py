@@ -24,6 +24,13 @@ WHAT IS CHECKED, PER PART (ids, codes and numbers into the report's mics.enrol.r
 NOTHING IS LEARNED UNTIL THE TEACHER CONFIRMS: the child's group goes to the report like any voice card, suggested as
 the tapped child; only the teacher's "this is <child>" teaches (nightly.learn_from_answers adds each part as its own
 dated sample). A roll call of a child without voiceprint consent is refused by the database and skipped here.
+
+THE DAILY READING (owner, 1 Dec 2026; D1): every lesson each child reads a short script (20-30 s) at their own Lark
+mic, one mark with roll_call_part 'script' and the script's id (script_id, e.g. "junior-07"). A reading is its OWN
+group (kind "reading"), one sample once taught, with a lower floor than the full roll call: `script_min_speech_s` of
+clean speech (a 25 s reading holds about 15 s), and a part ends at `script_max_part_s`. The full roll call (read +
+talk, 20 s together) stays as it is for a child with no print or a weak one. After a child's first two readings are
+confirmed by the teacher, a reading may teach by itself (autoteach.py decides; the database checks again).
 """
 from __future__ import annotations
 
@@ -34,13 +41,17 @@ import enrol
 import voice
 
 SR = 16000
-PARTS = ("read", "talk")
+ROLL_CALL_PARTS = ("read", "talk")
+SCRIPT = "script"
+PARTS = ROLL_CALL_PARTS + (SCRIPT,)
 SETTINGS = {
     "max_part_s": 150.0,       # a forgotten "Done" ends the part here (the screen stops itself at 120 s)
     "min_part_s": 3.0,
     "trim_s": 0.5,             # the tap comes a moment before the child starts
     "min_speech_s": enrol.SETTINGS["min_speech_s"],   # clean speech of one child in one lesson, both parts together
     "sounds_like_margin": 0.05,
+    "script_min_speech_s": 8.0,   # a daily reading: clean speech of the one reading
+    "script_max_part_s": 90.0,    # a daily reading's part ends here at the latest
 }
 
 
@@ -58,21 +69,31 @@ def split_marks(marks: list[dict]) -> tuple[list[dict], list[dict]]:
     return plain, rc
 
 
-def turns_from_marks(marks: list[dict], duration_s: float, s: dict = SETTINGS) -> list[tuple[str, float, float, str]]:
+def turns_from_marks(marks: list[dict], duration_s: float, s: dict = SETTINGS) -> list[tuple]:
     """[(child, from, to, part)] in lesson seconds: each roll-call mark until the next mark of any kind, at most
-    max_part_s; never ended by the teacher's voice."""
+    max_part_s; never ended by the teacher's voice. A daily reading is (child, from, to, "script", script id), at most
+    script_max_part_s (its script id None when the database has no script_id column yet)."""
     ms = sorted((m for m in marks or [] if m.get("t_s") is not None), key=lambda m: float(m["t_s"]))
     out = []
     for i, m in enumerate(ms):
         ids = m.get("student_ids") or []
         if m.get("part") not in PARTS or m.get("kind") not in ("student", "roll_call") or len(ids) != 1:
             continue
+        cap = s["script_max_part_s"] if m["part"] == SCRIPT else s["max_part_s"]
         a = max(0.0, float(m["t_s"]) + s["trim_s"])
-        b = float(ms[i + 1]["t_s"]) if i + 1 < len(ms) else a + s["max_part_s"]
-        b = min(b, a + s["max_part_s"], float(duration_s))
+        b = float(ms[i + 1]["t_s"]) if i + 1 < len(ms) else a + cap
+        b = min(b, a + cap, float(duration_s))
         if b - a >= s["min_part_s"]:
-            out.append((ids[0], a, b, m["part"]))
+            out.append((ids[0], a, b, SCRIPT, script_id(m.get("script_id"))) if m["part"] == SCRIPT
+                       else (ids[0], a, b, m["part"]))
     return out
+
+
+def script_id(v) -> str | None:
+    """A script id as the database allows it (^(picture|junior|teen)-[0-9]{2}$), else None."""
+    import re
+    v = str(v or "")
+    return v if re.fullmatch(r"(picture|junior|teen)-[0-9]{2}", v) else None
 
 
 def _r(v, n=1):
@@ -85,14 +106,17 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
     "vecs"}], one sample each once confirmed) and "roll_call": True. rows: one per roll-call part, ids and numbers only;
     a row of a kept group carries "_g" (the group itself) until name_rows() swaps it for the group's final key."""
     shown = shown or voice.SETTINGS["shown_model"]
-    es = enrol.SETTINGS
     rows: list[dict] = []
     per: dict[str, dict] = {}
-    for sid, a, b, part in rturns:
+    readings: list[dict] = []   # one group each (the daily reading, D1)
+    for t in rturns:
+        sid, a, b, part = t[0], t[1], t[2], t[3]
         d = enrol.turn_mic_detail(act, a, b)
         row = {"child": sid, "part": part, "outcome": "refused", "reason": None, "seconds": _r(b - a),
                "clean_s": None, "heard_s": _r(d["heard_s"]), "teacher_s": _r(d["teacher_s"]), "share": _r(d["share"], 2),
                "lead_db": _r(d["lead_db"]), "mic": d["mic"]}
+        if part == SCRIPT:
+            row["script_id"] = t[4] if len(t) > 4 else None
         rows.append(row)
         mic = d["mic"]
         if mic is None:
@@ -106,59 +130,81 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
         if not wins:
             row["reason"] = "too_little_speech"
             continue
-        c = per.setdefault(sid, {"parts": [], "first": a})
-        c["parts"].append({"part": part, "mic": mic, "wins": wins, "row": row})
+        p = {"part": part, "mic": mic, "wins": wins, "row": row, "share": d["share"], "lead_db": d["lead_db"]}
+        if part == SCRIPT:
+            readings.append({"sid": sid, "parts": [p], "first": a, "script_id": row["script_id"]})
+        else:
+            c = per.setdefault(sid, {"sid": sid, "parts": [], "first": a})
+            c["parts"].append(p)
 
     groups = []
-    for sid, c in sorted(per.items(), key=lambda kv: kv[1]["first"]):
-        secs = sum(e - t for p in c["parts"] for t, e in p["wins"])
-
-        def refuse(reason):
-            for p in c["parts"]:
-                p["row"]["reason"] = reason
-        if secs < s["min_speech_s"]:
-            refuse("too_little_speech")
-            continue
-        wins = [(p["mic"], t, e, k) for k, p in enumerate(c["parts"]) for t, e in p["wins"]]
-        w = np.array([e - t for _, t, e, _ in wins])
-        vecs_by: dict[str, np.ndarray] = {}
-        for model, emb in embedders.items():
-            try:
-                vecs_by[model] = np.array([voice.unit(np.asarray(emb.embed(audio[m][int(t * SR): int(e * SR)]), dtype=np.float64))
-                                           for m, t, e, _ in wins])
-            except Exception:  # noqa: BLE001 - an extra model failing leaves only its vector out
-                if model == shown:
-                    raise
-        if shown not in vecs_by:
-            continue
-        V = vecs_by[shown]
-        mean = voice.unit((V * w[:, None]).sum(axis=0))
-        one = float(np.median(V @ mean))
-        if not np.isfinite(one) or one < es["one_voice_min"]:
-            refuse("not_one_voice")
-            continue
-        which = np.array([k for _, _, _, k in wins])
-        parts = []
-        for k, p in enumerate(c["parts"]):
-            sel = which == k
-            pw = w[sel]
-            parts.append({"part": p["part"], "seconds": round(float(pw.sum()), 1),
-                          "vecs": {m: voice.unit((vs[sel] * pw[:, None]).sum(axis=0)) for m, vs in vecs_by.items()}})
-        vecs = {m: voice.unit((vs * w[:, None]).sum(axis=0)) for m, vs in vecs_by.items()}
-        g = {"key": None, "segments": [], "lines": [], "seconds": round(secs, 1), "vec": vecs[shown], "vecs": vecs,
-             "suggested": sid, "score": round(one, 3), "blind": False, "guesses": {}, "roll_call": True,
-             "enrol": {"mics": sorted({p["mic"] for p in c["parts"]}), "windows": len(wins), "one_voice": round(one, 3),
-                       "roll_call": True},
-             "spans": [(t, e) for _, t, e, _ in wins], "parts": parts}
-        other = sounds_like(vecs[shown], sid, (prints or {}).get(shown) or {}, shown, s)
-        if other:
-            g["sounds_like"] = other
-        groups.append(g)
-        for p in c["parts"]:
-            p["row"].update(outcome="group", reason=None, _g=g)
-            if other:
-                p["row"]["sounds_like"] = other
+    todo = [(c, s["min_speech_s"], "roll_call") for c in per.values()] + \
+           [(c, s["script_min_speech_s"], "reading") for c in readings]
+    for c, floor, kind in sorted(todo, key=lambda x: x[0]["first"]):
+        g = _part_group(c, floor, kind, audio, embedders, prints, s, shown)
+        if g is not None:
+            groups.append(g)
     return groups, rows
+
+
+def _part_group(c: dict, floor: float, kind: str, audio: dict, embedders: dict, prints: dict | None, s: dict,
+                shown: str) -> dict | None:
+    """One child's roll call (kind "roll_call": read + talk) or one daily reading (kind "reading") as a voice group,
+    or None with each part's row saying why (too_little_speech, not_one_voice)."""
+    es = enrol.SETTINGS
+    sid = c["sid"]
+    secs = sum(e - t for p in c["parts"] for t, e in p["wins"])
+
+    def refuse(reason):
+        for p in c["parts"]:
+            p["row"]["reason"] = reason
+    if secs < floor:
+        refuse("too_little_speech")
+        return None
+    wins = [(p["mic"], t, e, k) for k, p in enumerate(c["parts"]) for t, e in p["wins"]]
+    w = np.array([e - t for _, t, e, _ in wins])
+    vecs_by: dict[str, np.ndarray] = {}
+    for model, emb in embedders.items():
+        try:
+            vecs_by[model] = np.array([voice.unit(np.asarray(emb.embed(audio[m][int(t * SR): int(e * SR)]), dtype=np.float64))
+                                       for m, t, e, _ in wins])
+        except Exception:  # noqa: BLE001 - an extra model failing leaves only its vector out
+            if model == shown:
+                raise
+    if shown not in vecs_by:
+        return None
+    V = vecs_by[shown]
+    mean = voice.unit((V * w[:, None]).sum(axis=0))
+    one = float(np.median(V @ mean))
+    if not np.isfinite(one) or one < es["one_voice_min"]:
+        refuse("not_one_voice")
+        return None
+    which = np.array([k for _, _, _, k in wins])
+    parts = []
+    for k, p in enumerate(c["parts"]):
+        sel = which == k
+        pw = w[sel]
+        parts.append({"part": p["part"], "seconds": round(float(pw.sum()), 1),
+                      "vecs": {m: voice.unit((vs[sel] * pw[:, None]).sum(axis=0)) for m, vs in vecs_by.items()}})
+    vecs = {m: voice.unit((vs * w[:, None]).sum(axis=0)) for m, vs in vecs_by.items()}
+    g = {"key": None, "segments": [], "lines": [], "seconds": round(secs, 1), "vec": vecs[shown], "vecs": vecs,
+         "suggested": sid, "score": round(one, 3), "blind": False, "guesses": {}, "roll_call": True, "kind": kind,
+         "enrol": {"mics": sorted({p["mic"] for p in c["parts"]}), "windows": len(wins), "one_voice": round(one, 3),
+                   "roll_call": True},
+         "spans": [(t, e) for _, t, e, _ in wins], "parts": parts}
+    if kind == "reading":
+        p0 = c["parts"][0]
+        g["reading"] = {"script_id": c.get("script_id"), "mic": p0["mic"], "share": p0.get("share"),
+                        "lead_db": p0.get("lead_db"), "clean_s": round(secs, 1), "one_voice": round(one, 3),
+                        "at": (c["first"], max(e for _, _, e, _ in wins))}
+    other = sounds_like(vecs[shown], sid, (prints or {}).get(shown) or {}, shown, s)
+    if other:
+        g["sounds_like"] = other
+    for p in c["parts"]:
+        p["row"].update(outcome="group", reason=None, _g=g)
+        if other:
+            p["row"]["sounds_like"] = other
+    return g
 
 
 def sounds_like(vec: np.ndarray, sid: str, prints: dict, model: str, s: dict = SETTINGS) -> str | None:

@@ -665,20 +665,37 @@ def voice_part(groups: list[dict], rest: list[dict] | None = None) -> dict:
             "samples_seconds": {}}
 
 
-def prints_for(models, allowed: set[str], min_s: float, exclude_rid: str | None = None) -> dict:
-    """{model: {child: [unit vectors]}}: every sample of every consenting child known well enough (several per child).
-    exclude_rid: leave out the samples a lesson's own answers made (replay.py scores a lesson it must not have learned
-    from: a held-out lesson)."""
+def naming_samples(samples: list[dict], min_s: float) -> list[dict]:
+    """The samples a child is named by on the Lark mics: only Lark-channel samples once the child has min_s of them
+    (1 Dec 2026, D7: the old S500 room-mic taps sound different from a child's own Lark mic), else every sample."""
+    import voiceprints
+    lark = [x for x in samples if voiceprints.channel(x) == "lark"]
+    return lark if sum(float(x.get("s", 0)) for x in lark) >= min_s else list(samples)
+
+
+def print_samples(models, allowed: set[str], min_s: float, exclude_rid: str | None = None) -> dict:
+    """{model: {child: [sample dicts]}}: the samples prints_for names by (naming_samples), for children with
+    voiceprint consent and at least min_s of them."""
     import voiceprints
     out = {}
     for m in models:
         d = {}
         for sid, vp in voiceprints.load_all(m).items():
             smp = [x for x in vp.samples if exclude_rid is None or x.get("rid") != exclude_rid]
+            smp = naming_samples(smp, min_s)
             if sid in allowed and sum(x.get("s", 0) for x in smp) >= min_s and smp:
-                d[sid] = [np.asarray(x["e"], dtype=np.float64) for x in smp]
+                d[sid] = smp
         out[m] = d
     return out
+
+
+def prints_for(models, allowed: set[str], min_s: float, exclude_rid: str | None = None) -> dict:
+    """{model: {child: [unit vectors]}}: every sample of every consenting child known well enough (several per child),
+    only the Lark-channel ones once a child has enough of them (naming_samples).
+    exclude_rid: leave out the samples a lesson's own answers made (replay.py scores a lesson it must not have learned
+    from: a held-out lesson)."""
+    return {m: {sid: [np.asarray(x["e"], dtype=np.float64) for x in smp] for sid, smp in d.items()}
+            for m, d in print_samples(models, allowed, min_s, exclude_rid).items()}
 
 
 def seats_in_lesson(entries: list[dict], row: dict, window) -> attribute.Seats:
@@ -770,6 +787,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     tracks = {m: _read(p) for m, p in lk.aligned.items()}
     stop = (lambda: guard.should_stop()) if guard is not None else None
     prints = prints_for(list(embedders), allowed, voice.SETTINGS["enrol_min_s"])
+    calib = live_calibration()
     seats = seats_in_lesson(mic_map(api, row), row, window)
     import enrol
     import rollcall
@@ -780,7 +798,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     turns = enrol.tap_turns_from_marks(plain, body["lesson"]["duration_s"], lk.act)
     rturns = [t for t in rollcall.turns_from_marks(rc_marks, body["lesson"]["duration_s"]) if t[0] in allowed]
     # no board: the teacher's taps say roughly where the children were (offered first in the groups, never a name)
-    hints = seats_from_taps(turns + [(sid, a, b) for sid, a, b, _ in rturns], lk.act) if seats.empty() else None
+    hints = seats_from_taps(turns + [(t[0], t[1], t[2]) for t in rturns], lk.act) if seats.empty() else None
     if hints is not None:
         log(f"{rid} lark: no mic board; seats guessed from {len(turns)} tap(s) for {len(hints.by_child)} child(ren), "
             "as answers to offer only")
@@ -798,18 +816,22 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     # enrolment (enrol.py): the board's one-child taps become one pre-labelled voice group per child, which teaches
     # voiceprints only once the teacher answers it; segments inside a tapped turn belong to that group
     egroups, erefused = enrol.enrol_groups(lk.act, tracks, turns, embedders) if turns and embedders else ([], [])
+    for g in egroups:
+        g.setdefault("kind", "enrol")
     offered = {g["suggested"] for g in egroups}
     inside = [any(sid in offered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b in turns) for r in results]
-    # the voice roll call: one group per child holding one sample per part, taught only by the teacher's answer
+    # the voice roll call: one group per child holding one sample per part, taught only by the teacher's answer; a
+    # daily reading (part "script"): one group per reading, which may teach by itself (autoteach.py, below)
     rgroups, rc_rows = rollcall.enrol_parts(lk.act, tracks, rturns, embedders, prints) if rturns and embedders else ([], [])
     roffered = {g["suggested"] for g in rgroups}
-    inside = [i or any(sid in roffered and a <= (r["a"] + r["e"]) / 2 < b for sid, a, b, _ in rturns)
+    inside = [i or any(t[0] in roffered and t[1] <= (r["a"] + r["e"]) / 2 < t[2] for t in rturns)
               for r, i in zip(results, inside)]
     egroups = egroups + rgroups
     rest = [r for r, i in zip(results, inside) if not i]
     # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
     groups = merge_groups(attribute.make_groups(rest, rid, budget), rest, egroups)
+    n_read = reading_decisions(groups, rid, list(embedders), allowed, seats, calib=calib, log=log)
     short_n, short_s = attribute.not_offered(rest)
     line_sources(body["lines"], lk.source, lk.act)
     spans = [{"a": r["a"], "e": r["e"], "group": r.get("group")} for r in rest]
@@ -839,8 +861,70 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     named = sum(1 for r in results if r["named"])
     log(f"{rid} lark: {len(results)} segments, {named} named, {len(groups)} voice groups "
         f"({short_n} short clip(s), {short_s} s, not offered), {len(sugg)} board correction(s); {lk.timing['attribute']} s")
+    if n_read:
+        waits: dict[str, int] = {}
+        for g in groups:
+            if g.get("kind") == "reading":
+                k = g.get("wait") or ("teach" if g.get("teach") else "wait")
+                waits[k] = waits.get(k, 0) + 1
+        log(f"{rid} daily readings: {n_read}; " + ", ".join(f"{k} {v}" for k, v in sorted(waits.items())))
     return {"groups": groups, "samples": {}, "samples_by_model": {}, "shown_model": voice.SETTINGS["shown_model"],
-            "results": results}
+            "results": results, "ch": "lark"}
+
+
+def live_calibration():
+    """The calibration to decide with, when it is LIVE (voice_admin.py calibrate promoted it); else None, and the raw
+    rules decide. Never stops a lesson."""
+    try:
+        import scoring
+        return scoring.load_calibration(live_only=True)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def reading_decisions(groups: list[dict], rid: str, models: list[str], allowed: set[str], seats, calib=None,
+                      log=None) -> int:
+    """Each daily reading's auto-teach decision (autoteach.decide), on the group: "teach" (send it to the database to be
+    named automatically), "eligible" (it would have taught itself; kept only in the sealed pending file), "wait" (the
+    code the app words) and "auto_decision" (with its numbers). Readings are scored against the child's teacher-confirmed
+    Lark samples only, and against every consenting child's print in the school. Returns how many readings."""
+    import autoteach
+    import voice
+    import voiceprints
+    readings = [g for g in groups if g.get("kind") == "reading" and g.get("suggested")]
+    if not readings:
+        return 0
+    shown = voice.SETTINGS["shown_model"]
+    order = [shown] + [m for m in models if m != shown]
+    next_model = order[1] if len(order) > 1 else None
+    every = print_samples(order, allowed, voice.SETTINGS["enrol_min_s"])
+    off = autoteach.breaker()["off"]
+    for g in readings:
+        sid = g["suggested"]
+        own: dict[str, list] = {}
+        confirmed_s, counts = 0.0, (0, 0)
+        for m in order:
+            try:
+                vp = voiceprints.load(sid, m)
+            except ValueError:
+                vp = None
+            smp = vp.samples if vp else []
+            anc = autoteach.anchors(smp, exclude_rid=rid)
+            own[m] = [np.asarray(x["e"], dtype=np.float64) for x in anc]
+            if m == shown:
+                confirmed_s = float(sum(float(x.get("s", 0)) for x in anc))
+                counts = (len(smp), sum(1 for x in smp if x.get("src") == "auto"))
+        others = {m: {c: [np.asarray(x["e"], dtype=np.float64) for x in smp] for c, smp in (every.get(m) or {}).items()
+                      if c != sid} for m in order}
+        rd = g.get("reading") or {}
+        at = rd.get("at") or (0.0, 0.0)
+        seat_mic = seats.mic_of(sid, (float(at[0]) + float(at[1])) / 2) if seats is not None else None
+        d = autoteach.decide(rd, g.get("vecs") or {}, sid, own, others, shown=shown, threshold=voice.threshold_for(shown),
+                             next_model=next_model, confirmed_s=confirmed_s, counts=counts, seat_mic=seat_mic,
+                             sounds_like=g.get("sounds_like"), calib=calib, breaker_off=off,
+                             check=autoteach.is_check(rid, g["key"]))
+        g.update(auto_decision=d, wait=d["why"], eligible=d["eligible"], teach=d["teach"])
+    return len(readings)
 
 
 def engine_file() -> Path:
@@ -975,17 +1059,20 @@ def read_marks(api, row: dict, window) -> list[dict]:
     """The speaking board's taps in lesson seconds (as nightly.run_voice reads them); [] when none or unreadable."""
     from supa import ApiError
     q = {"session_id": f"eq.{row.get('session_id')}", "recording_id": f"eq.{row['recording_id']}", "order": "at.asc"}
-    try:
-        # "part": the voice roll call's roll_call_part (rollcall.py, 20261130210000); a database without that column
-        # refuses the select, and the marks are read as before
+    # "part": the voice roll call's roll_call_part (rollcall.py, 20261130210000) and the daily reading's script_id
+    # (20261201170000); a database without a column refuses the select, and the marks are read with what it has
+    marks = None
+    for cols in ("kind,student_ids,offset_ms,roll_call_part,script_id", "kind,student_ids,offset_ms,roll_call_part",
+                 "kind,student_ids,offset_ms"):
         try:
-            marks = api.select("lesson_speaker_marks", dict(q, select="kind,student_ids,offset_ms,roll_call_part")) or []
+            marks = api.select("lesson_speaker_marks", dict(q, select=cols)) or []
+            break
         except ApiError:
-            marks = api.select("lesson_speaker_marks", dict(q, select="kind,student_ids,offset_ms")) or []
-    except ApiError:
+            continue
+    if marks is None:
         return []
     return [{"kind": m["kind"], "student_ids": m.get("student_ids") or [], "t_s": m["offset_ms"] / 1000.0 - window[0],
-             "part": m.get("roll_call_part")}
+             "part": m.get("roll_call_part"), "script_id": m.get("script_id")}
             for m in marks if m.get("offset_ms") is not None]
 
 
