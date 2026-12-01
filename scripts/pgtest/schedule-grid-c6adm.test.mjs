@@ -167,8 +167,28 @@ console.log("2. the \"↑ earlier\" cue and the boxes of its day");
     /boxUnderCue\(lessons, top, startMin, PX_PER_MIN\)/.test(grid) && /!aboveDay\?\.blocked \? above\[above\.length - 1\] : null/.test(grid));
   ok("the cues are read before the first paint and again after every fit of the box (R9 (c))",
     /useLayoutEffect\(\(\) => \{\s*const el = scrollRef\.current;\s*if \(!el\) return;\s*const perDay/.test(grid) && /reopenRef\.current\(\);/.test(grid) && /readRef\.current\(\);\s*\};/.test(grid));
-  ok("the cue's press leaves room for the day's next cue when more is above",
-    /el\.scrollTop = Math\.max\(0, at - \(more \? OPEN_GAP_CUE : OPEN_GAP\)\);/.test(grid));
+  ok("the cue's press uses the opening's rule with the earlier lesson first (on its own day)",
+    /const showLesson[\s\S]{0,400}openingPlan\(\s*planLessons,\s*toMinutes\(event\.start_time\),[\s\S]{0,120}event\.date,\s*\);\s*el\.scrollTop = plan\.top;/.test(grid));
+  // The press's case: two lessons back to back on one day, 15:00-16:00 and 16:00-17:00, the view at 17:30. The cue
+  // brings 16:00 in; 8 px above it the 15:00 box would be an 8 px sliver with no cue. Both come in whole instead.
+  const day = [L("sat", "15:00", "16:00"), L("sat", "16:00", "17:00")];
+  const press = G.openingPlan(day, m("16:00"), { startMin: axis, endMin: m("20:00"), pxPerMin: PX }, 294, "sat");
+  ok("the press on back-to-back lessons leaves no sliver: the 15:00 box comes in whole too",
+    press.top <= Math.floor(y("15:00") - G.OPEN_GAP) && press.extendMin === 0, JSON.stringify(press));
+}
+
+// The first lesson's own day: a longer lesson starting at the same time on another day does not stretch what must be
+// whole on screen (code review, C6).
+{
+  const axis = { startMin: m("08:00"), endMin: m("21:00"), pxPerMin: PX };
+  // Wednesday's 16:30-18:00 runs across 17:30, so the opening moves up to 16:30 to show it whole; with Saturday's
+  // three hours counted as the first lesson, today's would no longer fit that opening and it would not move.
+  const lessons = [L("tue", "17:30", "18:30"), L("sat", "17:30", "20:30"), L("wed", "16:30", "18:00")];
+  const withDay = G.openingPlan(lessons, m("17:30"), axis, 200, "tue");
+  const anyDay = G.openingPlan(lessons, m("17:30"), axis, 200);
+  ok("the first lesson's day decides what must be whole (Saturday's 17:30-20:30 does not)",
+    withDay.top === Math.floor((m("16:30") - m("08:00")) * PX - G.OPEN_GAP) && withDay.extendMin === 0 && anyDay.top !== withDay.top,
+    JSON.stringify({ withDay, anyDay }));
 }
 
 // ---------------------------------------------------------------- 3. names and start times at 1024 (S3b, S10)
@@ -196,18 +216,30 @@ console.log("3. what a box leaves for its text at 1024 (R9-ADMIN Minors S3b and 
   ok("a name is measured on its text and tried compact before the key", /if \(name && textOverflows\(name\)\)/.test(grid) && /compact \? \{ signature, fit: 3, compact \} : \{ signature, fit, compact: true \}/.test(grid));
   ok("step 3 measures each part of the row against the content edge (rowFits)", /rowFits\(Array\.from\(row\.children, \(part\) => part\.getBoundingClientRect\(\)\.right\), contentRight\(el\)\)/.test(grid));
   ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));
+  ok("a box is measured again for a new marker number and when a font finishes loading",
+    /\/\/ C6: the marker's number[^\n]*\n\s*marker \?\? "",/.test(grid) && /addEventListener\?\.\("loadingdone", again\)/.test(grid));
+  // C5's rules, kept (C6 code review: their checks were exact class strings; here as sets of classes, in any order).
+  const classesOf = (re) => (re.exec(grid)?.[1] ?? "").split(/\s+/).filter(Boolean);
+  const button = classesOf(/"(absolute flex[^"]*overflow-hidden[^"]*)"/);
+  ok("S4: a box's content is a column from its top, never centred",
+    ["flex", "flex-col", "justify-start", "overflow-hidden"].every((c) => button.includes(c)) && !button.includes("justify-center"), button.join(" "));
+  ok("S5: at step 4 the marker packs a two-digit number", /tight \? "([^"]*)"/.test(grid) && classesOf(/tight \? "([^"]*)"/).includes("tracking-tighter"));
+  ok("S3: the state icons float in the box's corner and the name flows round them",
+    /<span className="([^"]*)">\{stateIcons\}<\/span>/.test(grid) && classesOf(/<span className="([^"]*)">\{stateIcons\}<\/span>/).includes("float-right"));
 }
 
 // ---------------------------------------------------------------- 4. the grid's opening in the component
 console.log("4. the opening in TimeGridView");
 {
   const grid = src("src/components/calendar/TimeGridView.tsx");
-  ok("the view given to openingPlan is the box's height under the day row",
-    /const view = el\.clientHeight - \(dayRowRef\.current\?\.offsetHeight \?\? 0\);/.test(grid) && /ref=\{dayRowRef\}/.test(grid));
+  ok("the view given to openingPlan is the box's height under the day row, and the first lesson's day with it",
+    /const viewHeight = \(el: HTMLElement\) => el\.clientHeight - \(dayRowRef\.current\?\.offsetHeight \?\? 0\);/.test(grid) &&
+      /ref=\{dayRowRef\}/.test(grid) && /viewHeight\(el\),\s*firstDay,\s*\);/.test(grid));
   ok("the axis runs on by the plan's extendMin and the opening is set again once it is drawn",
     /const endMin = Math\.min\(24 \* 60, lessonsEndMin \+ extendMin\);/.test(grid) && /\}, \[extendMin, anchorKey\]\);/.test(grid));
-  ok("the person's own move of the grid stops the re-opening (wheel, touch, press, key)",
-    /\["wheel", "touchstart", "pointerdown", "keydown"\]/.test(grid) && /opened\.current\.touched = true/.test(grid));
+  ok("the person's own move of the grid stops the re-opening (wheel, touch, press, key, focus)",
+    /\["wheel", "touchstart", "pointerdown", "keydown", "focusin"\]/.test(grid) && /opened\.current\.touched = true/.test(grid));
+  ok("nothing to open at: the axis drops any longer hours", /if \(!openRef\.current\(\)\) \{\s*setExtendMin\(0\);\s*return;\s*\}/.test(grid));
 }
 
 // ---------------------------------------------------------------- 5. the admin home's Today after a change (H8)
@@ -233,6 +265,8 @@ console.log("6. the profile says the class's weekly lessons (R9-ADMIN Minor P5)"
     S.describeSlots([slot(3, "17:30:00", "19:00:00"), slot(1, "17:30", "19:00")]), "Mon 17:30-19:00, Wed 17:30-19:00");
   eq("Sunday is the week's last day, as on the Schedule", S.describeSlots([slot(0, "15:00", "16:00"), slot(6, "15:00", "16:00")]), "Sat 15:00-16:00, Sun 15:00-16:00");
   eq("no slots: nothing", S.describeSlots([]), null);
+  eq("a day's slots by their time, an unpadded \"9:00:00\" written whole", S.describeSlots([slot(6, "10:30", "12:00"), slot(6, "9:00:00", "10:30")]),
+    "Sat 09:00-10:30, Sat 10:30-12:00");
   const overview = src("src/components/student/StudentOverviewTab.tsx");
   ok("the profile's fact is \"Weekly lessons\" from the class page's own line; \"Lesson length\" only without slots",
     /label="Weekly lessons"/.test(overview) && /describeSlots\(slots\)/.test(overview) && /label="Lesson length"/.test(overview) && !/label="Pattern"/.test(overview));
@@ -246,7 +280,8 @@ console.log("7. carried items in the profiles");
   ok("the three profiles find the linked e-mail through one held listUsers call", pages.every((p) => /linkedAccountEmail\(queryClient, data\./.test(p) && !/action: 'listUsers'/.test(p)));
   const held = src("src/components/admin/profile/linkedAccountEmail.ts");
   ok("held under Sign-in accounts' key (its changes mark it stale) and read again on a miss",
-    /\["admin-users", "linked-account-email"\]/.test(held) && /if \(!found && !readNow\)/.test(held) && /action: "listUsers"/.test(held));
+    /\["admin-users", "linked-account-email"\]/.test(held) && /if \(!found && age > JUST_READ\)/.test(held) && /action: "listUsers"/.test(held) &&
+      (held.match(/retry: false/g) || []).length === 2);
   ok("the record pages' tab strips carry the edge shade",
     ["src/pages/StudentDetail.tsx", "src/pages/TeacherProfile.tsx", "src/pages/ClassDetail.tsx"].every((f) => /listClassName=\{TAB_STRIP_EDGE_CUE\}/.test(src(f))));
 }

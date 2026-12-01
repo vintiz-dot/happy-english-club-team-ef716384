@@ -85,9 +85,9 @@ eq("nothing to say: nothing", G.tightGlyph({ cancelled: false, wrongLength: fals
 // ---------------------------------------------------------------- 4. the files that draw it
 console.log("4. the grid, the calendar and the filters");
 const grid = src("src/components/calendar/TimeGridView.tsx");
-// C6 (R9-ADMIN, code quality): the exact class-string checks that were here proved nothing about layout and failed on
-// a harmless reorder; they are gone. What is left names which rule the grid uses.
-ok("the grid opens with openingPlan (not 30 minutes above the lesson)", /openingPlan\(planLessons, first,/.test(grid) && !/first - 30 - startMin/.test(grid));
+// C6 (R9-ADMIN, code quality): the exact class-string checks that were here failed on a harmless reorder; the S4, S5
+// and float rules are now checked by their classes as a set, in any order (schedule-grid-c6adm.test.mjs section 3).
+ok("the grid opens with openingPlan (not 30 minutes above the lesson)", /openingPlan\(\s*planLessons,\s*first,/.test(grid) && !/first - 30 - startMin/.test(grid));
 ok("the numbers come from classNumbers over every lesson shown, not from which boxes are short", /classNumbers\(events\.map\(/.test(grid) && /markerOf\.get\(colorKeyFor\(p\.event\)\)/.test(grid));
 ok("at step 4 one glyph (tightGlyph)", /tightGlyph\(\{ cancelled: statusKey === "canceled"/.test(grid));
 ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));

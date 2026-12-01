@@ -22,8 +22,6 @@ import {
 import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
 import {
   BOX_PADDING,
-  OPEN_GAP,
-  OPEN_GAP_CUE,
   boxUnderCue,
   classNumbers,
   endsAbove,
@@ -193,6 +191,8 @@ function EventBlock({
     statusKey,
     variance ? variance.deltaMinutes : "",
     timeBeforeTeacher ? "t" : "",
+    // C6: the marker's number (a refetch can make it "10"), which step 3 and 4 must fit.
+    marker ?? "",
   ].join("|");
   const [fitState, setFitState] = useState<{ signature: string; fit: Fit; compact: boolean }>({
     signature,
@@ -234,16 +234,27 @@ function EventBlock({
     }
   });
 
+  // Measured again from step 0 when the box's width changes (to a twentieth of a pixel: the fit is measured to less
+  // than a pixel) or when a font finishes loading (a word's width changes with no change to the box).
   useEffect(() => {
     const el = boxRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      const w = Math.round(entries[0]?.contentRect.width ?? 0);
-      if (lastWidth.current !== null && lastWidth.current !== w) setWidthTick((t) => t + 1);
-      lastWidth.current = w;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (!el) return;
+    const again = () => setWidthTick((t) => t + 1);
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            const w = entries[0]?.contentRect.width ?? 0;
+            if (lastWidth.current !== null && Math.abs(lastWidth.current - w) > 0.05) again();
+            lastWidth.current = w;
+          });
+    ro?.observe(el);
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    fonts?.addEventListener?.("loadingdone", again);
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.("loadingdone", again);
+    };
   }, []);
 
   const short = fit >= 3;
@@ -580,14 +591,24 @@ export default function TimeGridView({
     () => events.map((e) => ({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time), day: e.date })),
     [events],
   );
+  // The height of the hours in view under the day row (px).
+  const viewHeight = (el: HTMLElement) => el.clientHeight - (dayRowRef.current?.offsetHeight ?? 0);
   // Opens the grid for what is shown now; false when there is nothing to open at yet.
   const openGrid = (): boolean => {
     const el = scrollRef.current;
     if (!el) return false;
     const first = openingMinutes(events, todayKey);
     if (first === null) return false;
-    const view = el.clientHeight - (dayRowRef.current?.offsetHeight ?? 0);
-    const plan = openingPlan(planLessons, first, { startMin, endMin: lessonsEndMin, pxPerMin: PX_PER_MIN }, view);
+    // The day `openingMinutes` took its time from: today, else the next day with a lesson, else the first shown.
+    const at = events.filter((e) => toMinutes(e.start_time) === first).map((e) => e.date).sort();
+    const firstDay = todayKey && at.includes(todayKey) ? todayKey : (todayKey && at.find((d) => d > todayKey)) || at[0];
+    const plan = openingPlan(
+      planLessons,
+      first,
+      { startMin, endMin: lessonsEndMin, pxPerMin: PX_PER_MIN },
+      viewHeight(el),
+      firstDay,
+    );
     opened.current = { key: anchorKey, top: plan.top, touched: false };
     setExtendMin(plan.extendMin);
     // Set again once a longer axis is drawn (the extendMin effect below): until then the browser may clamp it.
@@ -684,7 +705,7 @@ export default function TimeGridView({
     // Nothing on screen yet: wait for the lessons rather than settle on the empty top (and drop another period's
     // longer axis meanwhile).
     if (!openRef.current()) {
-      if (!samePeriod) setExtendMin(0);
+      setExtendMin(0);
       return;
     }
     if (samePeriod) return;
@@ -719,7 +740,8 @@ export default function TimeGridView({
     const touch = () => {
       if (opened.current) opened.current.touched = true;
     };
-    const kinds = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    // focusin too: a Tab into the grid scrolls it to the focused lesson, with the key pressed outside it.
+    const kinds = ["wheel", "touchstart", "pointerdown", "keydown", "focusin"] as const;
     for (const kind of kinds) el.addEventListener(kind, touch, { passive: true });
     return () => {
       for (const kind of kinds) el.removeEventListener(kind, touch);
@@ -779,18 +801,20 @@ export default function TimeGridView({
   );
 
   // The cue's press: the nearest earlier lesson comes into view just under the day row, at once (no animation, under
-  // every motion setting), and takes focus, since the cue itself goes once nothing is above. C6: when its day has a
-  // lesson further up still, it opens under that day's cue band, so the cue for the rest stays drawn above it.
+  // every motion setting), and takes focus, since the cue itself goes once nothing is above. C6: by the opening's own
+  // rule with that lesson first (openingPlan on the axis as drawn): no box is left cut at the top edge (a lesson just
+  // before it is brought in whole as well), and a day with lessons further up keeps its cue's band free.
   const showLesson = (event: CalendarEvent) => {
     const el = scrollRef.current;
     if (!el) return;
-    const at = (toMinutes(event.start_time) - startMin) * PX_PER_MIN;
-    const more = (byDate[event.date] || []).some(
-      (e) =>
-        e.id !== event.id &&
-        endsAbove({ start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) }, at - OPEN_GAP, startMin, PX_PER_MIN),
+    const plan = openingPlan(
+      planLessons,
+      toMinutes(event.start_time),
+      { startMin, endMin, pxPerMin: PX_PER_MIN },
+      viewHeight(el),
+      event.date,
     );
-    el.scrollTop = Math.max(0, at - (more ? OPEN_GAP_CUE : OPEN_GAP));
+    el.scrollTop = plan.top;
     const box = Array.from(el.querySelectorAll<HTMLElement>("[data-event-id]")).find(
       (node) => node.dataset.eventId === event.id,
     );

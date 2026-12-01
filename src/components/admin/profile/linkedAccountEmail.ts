@@ -21,6 +21,8 @@ import { supabase } from "@/integrations/supabase/client";
 export const SIGN_IN_ACCOUNTS_KEY = ["admin-users", "linked-account-email"] as const;
 /** How long a list read for one profile serves the next (ms). */
 const HELD_FOR = 60_000;
+/** A list younger than this is not read again for a missing account (a link to a removed account would read twice). */
+const JUST_READ = 5_000;
 
 type Account = { id: string; email?: string | null };
 
@@ -37,12 +39,17 @@ export async function linkedAccountEmail(
   userId: string,
 ): Promise<{ email: string | null; failed: boolean }> {
   try {
-    const before = queryClient.getQueryState(SIGN_IN_ACCOUNTS_KEY)?.dataUpdatedAt ?? 0;
-    let accounts = await queryClient.fetchQuery({ queryKey: SIGN_IN_ACCOUNTS_KEY, queryFn: readAccounts, staleTime: HELD_FOR });
+    // One call, as before: no retry (the app's default would retry once, and the header would wait for it).
+    let accounts = await queryClient.fetchQuery({
+      queryKey: SIGN_IN_ACCOUNTS_KEY,
+      queryFn: readAccounts,
+      staleTime: HELD_FOR,
+      retry: false,
+    });
     let found = accounts.find((account) => account.id === userId);
-    const readNow = (queryClient.getQueryState(SIGN_IN_ACCOUNTS_KEY)?.dataUpdatedAt ?? 0) !== before;
-    if (!found && !readNow) {
-      accounts = await queryClient.fetchQuery({ queryKey: SIGN_IN_ACCOUNTS_KEY, queryFn: readAccounts, staleTime: 0 });
+    const age = Date.now() - (queryClient.getQueryState(SIGN_IN_ACCOUNTS_KEY)?.dataUpdatedAt ?? 0);
+    if (!found && age > JUST_READ) {
+      accounts = await queryClient.fetchQuery({ queryKey: SIGN_IN_ACCOUNTS_KEY, queryFn: readAccounts, staleTime: 0, retry: false });
       found = accounts.find((account) => account.id === userId);
     }
     return { email: found?.email ?? null, failed: false };

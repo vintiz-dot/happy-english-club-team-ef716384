@@ -79,8 +79,9 @@ export interface OpeningPlan {
 
 /**
  * Where the grid opens (C6, R9-ADMIN Major S9). `first` is the opening lesson's start (openingMinutes: today's first
- * lesson, else the next day's, else the first shown), minutes since midnight; `lessons` are every lesson shown; `view`
- * is the height of the grid's body in view under its day row (px; left out, no limit).
+ * lesson, else the next day's, else the first shown), minutes since midnight, on `firstDay`; `lessons` are every
+ * lesson shown; `view` is the height of the grid's body in view under its day row (px; left out, no limit). The
+ * Schedule's "↑ earlier" press uses it too, with the earlier lesson as `first`.
  *
  * The opening is the LOWEST scroll position (the closest to "the first lesson at the top", C5) at which:
  *   - the first lesson is at least OPEN_GAP under the day row, and whole on screen (or, when it is taller than the
@@ -101,6 +102,7 @@ export function openingPlan(
   first: number,
   axis: GridAxis,
   view: number = Number.POSITIVE_INFINITY,
+  firstDay?: string,
 ): OpeningPlan {
   const { startMin, endMin, pxPerMin } = axis;
   const y = (minutes: number) => (minutes - startMin) * pxPerMin;
@@ -110,8 +112,13 @@ export function openingPlan(
     day: lesson.day ?? "",
   }));
   const anchorTop = y(first);
+  // The first lesson's box, or the longest starting then on its day (`firstDay`; any day when it is not given).
   let anchorEnd = y(first + 30);
-  for (const box of boxes) if (Math.abs(box.a - anchorTop) < 0.5 && box.b > anchorEnd) anchorEnd = box.b;
+  for (const box of boxes) {
+    if (Math.abs(box.a - anchorTop) < 0.5 && (firstDay === undefined || box.day === firstDay) && box.b > anchorEnd) {
+      anchorEnd = box.b;
+    }
+  }
   // The part of the first lesson that must be on screen: all of it, or what a view opened just above it can show.
   const need = Math.min(anchorEnd, anchorTop - OPEN_GAP_CUE + view);
 
