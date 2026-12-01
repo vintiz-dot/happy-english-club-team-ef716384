@@ -1,0 +1,422 @@
+/**
+ * Voice points, always on: the state machine (owner, 1 Dec 2026, decision O4).
+ *
+ * Voice points listens from the moment the app is open until it is closed,
+ * between lessons too, on laptops and iPhones. This reducer decides what the
+ * listener should be doing and what the pill in the header says; the provider
+ * (src/contexts/VoiceAwardContext.tsx) does the browser work and reports back
+ * with events. A command said outside a lesson is answered there, not here.
+ *
+ * States (what the pill shows):
+ *   hidden           not staff, switched off, no voiceprint on this device, or a page that never listens
+ *   waiting_tap      waiting for the first tap (a browser starts sound only after one)
+ *   starting         the microphone is opening or the voice model is loading
+ *   waiting_focus    the browser holds the microphone until this window is clicked
+ *   listening        listening for "HEC"
+ *   other_window     another window of this person is listening (one listener per device)
+ *   paused_mic_busy  something else in the app is using the microphone
+ *   backgrounded     the phone stopped the microphone (screen locked, call, another app)
+ *   needs_tap        the phone gives the sound back only after a tap
+ *   error            blocked, no microphone, a problem being retried, or not possible here
+ *
+ * Pure: imports nothing. scripts/pgtest/voice-always-on.test.mjs holds it.
+ */
+
+export type PillState =
+  | "hidden"
+  | "waiting_tap"
+  | "starting"
+  | "waiting_focus"
+  | "listening"
+  | "other_window"
+  | "paused_mic_busy"
+  | "backgrounded"
+  | "needs_tap"
+  | "error";
+
+export const PILL_STATES: readonly PillState[] = [
+  "hidden",
+  "waiting_tap",
+  "starting",
+  "waiting_focus",
+  "listening",
+  "other_window",
+  "paused_mic_busy",
+  "backgrounded",
+  "needs_tap",
+  "error",
+];
+
+/** Voiceprint on this device: outdated = made before 1 Dec 2026 (microphone settings changed). */
+export type ProfileStatus = "unknown" | "ready" | "missing" | "outdated";
+export type Permission = "granted" | "prompt" | "denied" | "unknown";
+/** none: not asked for (or let go); busy: another window holds it and this one waits; held: this window listens. */
+export type LockStatus = "none" | "busy" | "held";
+export type RouteMode = "listen" | "never";
+/** Why opening the microphone failed. */
+export type FailWhy = "denied" | "missing" | "busy" | "timeout" | "engine" | "unsupported" | "gesture" | "aborted";
+export type ErrorKind = "denied" | "missing" | "engine" | "unsupported";
+
+export type Run =
+  | { kind: "idle" }
+  | { kind: "starting"; focusWait: boolean }
+  | { kind: "running" }
+  | { kind: "backgrounded" }
+  | { kind: "needs_tap" }
+  | { kind: "error"; error: ErrorKind; retryInMs: number | null; message: string | null };
+
+export interface AlwaysOnState {
+  /** Teacher or admin, signed in. */
+  allowed: boolean;
+  /** The person's choice on this device (absent = on once a voiceprint exists). */
+  pref: boolean;
+  profile: ProfileStatus;
+  /** Why voice points cannot run on this device at all (old iPhone, Lockdown Mode), or null. */
+  support: string | null;
+  route: RouteMode;
+  lock: LockStatus;
+  /** The owner of an exclusive microphone claim, or null. */
+  claim: string | null;
+  permission: Permission;
+  /** A tap or a key press has happened in this page (sound may start). */
+  activated: boolean;
+  visible: boolean;
+  run: Run;
+  /** Failed starts in a row (engine, worker, busy microphone, time-outs); reset when sound flows. */
+  attempts: number;
+  /** Goes up whenever the provider should try to get the capture back (it watches the number). */
+  recover: number;
+  /** What the pill shows; always derive(state). */
+  state: PillState;
+}
+
+export type AlwaysOnEvent =
+  | { type: "USER_CHANGED"; allowed: boolean }
+  | { type: "PREF"; on: boolean }
+  | { type: "PROFILE"; status: ProfileStatus }
+  | { type: "SUPPORT"; problem: string | null }
+  | { type: "ROUTE"; mode: RouteMode }
+  | { type: "LOCK"; status: LockStatus }
+  | { type: "CLAIM"; owner: string | null }
+  | { type: "PERMISSION"; state: Permission }
+  | { type: "GESTURE"; onPill?: boolean }
+  | { type: "MIC_OPEN_OK" }
+  | { type: "MIC_OPEN_FAIL"; why: FailWhy; message?: string | null }
+  | { type: "FOCUS_WAIT" }
+  | { type: "FOCUS" }
+  | { type: "VISIBLE" }
+  | { type: "HIDDEN" }
+  | { type: "TRACK"; state: "muted" | "unmuted" | "ended" }
+  | { type: "CTX"; state: string }
+  | { type: "NO_AUDIO" }
+  | { type: "NEEDS_TAP" }
+  | { type: "ENGINE_ERROR"; message?: string | null }
+  | { type: "RETRY" }
+  | { type: "DEVICE_CHANGE" };
+
+export const ALWAYS_ON_EVENTS: readonly AlwaysOnEvent["type"][] = [
+  "USER_CHANGED",
+  "PREF",
+  "PROFILE",
+  "SUPPORT",
+  "ROUTE",
+  "LOCK",
+  "CLAIM",
+  "PERMISSION",
+  "GESTURE",
+  "MIC_OPEN_OK",
+  "MIC_OPEN_FAIL",
+  "FOCUS_WAIT",
+  "FOCUS",
+  "VISIBLE",
+  "HIDDEN",
+  "TRACK",
+  "CTX",
+  "NO_AUDIO",
+  "NEEDS_TAP",
+  "ENGINE_ERROR",
+  "RETRY",
+  "DEVICE_CHANGE",
+];
+
+/** Engine or worker problems are tried again after these waits, then the person taps. */
+export const RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 15000, 60000];
+
+export function initialAlwaysOn(over: Partial<AlwaysOnState> = {}): AlwaysOnState {
+  const s: AlwaysOnState = {
+    allowed: false,
+    pref: false,
+    profile: "unknown",
+    support: null,
+    route: "listen",
+    lock: "none",
+    claim: null,
+    permission: "unknown",
+    activated: false,
+    visible: true,
+    run: { kind: "idle" },
+    attempts: 0,
+    recover: 0,
+    state: "hidden",
+    ...over,
+  };
+  return settle(s);
+}
+
+/** Should this window hold (or queue for) the one-listener-per-device lock? */
+export function wantsLock(s: AlwaysOnState): boolean {
+  return s.allowed && s.pref && s.profile === "ready" && !s.support && s.route === "listen";
+}
+
+/** Should the provider keep a listener (open, opening, or waiting to get its sound back)? */
+export function wantsHandle(s: AlwaysOnState): boolean {
+  const k = s.run.kind;
+  return wantsLock(s) && s.lock === "held" && (k === "starting" || k === "running" || k === "backgrounded" || k === "needs_tap");
+}
+
+/** The listener stands aside (a claim): paused on a laptop, microphone let go on an iPhone. */
+export function isPaused(s: AlwaysOnState): boolean {
+  return !!s.claim;
+}
+
+function autoStartOk(s: AlwaysOnState): boolean {
+  return s.activated && s.permission !== "prompt" && s.permission !== "denied" && !s.claim;
+}
+
+function settle(s: AlwaysOnState): AlwaysOnState {
+  let n = s;
+  if (!wantsLock(n)) {
+    if (n.lock !== "none" || n.run.kind !== "idle" || n.attempts !== 0) n = { ...n, lock: "none", run: { kind: "idle" }, attempts: 0 };
+  } else if (n.lock !== "held") {
+    if (n.run.kind !== "idle") n = { ...n, run: { kind: "idle" } };
+  } else if (n.run.kind === "idle" && autoStartOk(n)) {
+    n = { ...n, run: { kind: "starting", focusWait: false } };
+  }
+  const state = derive(n);
+  return state === n.state ? n : { ...n, state };
+}
+
+export function derive(s: AlwaysOnState): PillState {
+  if (!s.allowed || !s.pref || s.profile !== "ready" || s.route === "never") return "hidden";
+  if (s.support) return "error";
+  if (s.lock === "busy") return "other_window";
+  if (s.claim) return "paused_mic_busy";
+  if (s.lock !== "held") return s.activated ? "starting" : "waiting_tap";
+  switch (s.run.kind) {
+    case "idle":
+      return s.permission === "denied" ? "error" : "waiting_tap";
+    case "starting":
+      return s.run.focusWait ? "waiting_focus" : "starting";
+    case "running":
+      return "listening";
+    case "backgrounded":
+      return "backgrounded";
+    case "needs_tap":
+      return "needs_tap";
+    case "error":
+      return "error";
+  }
+  return "hidden";
+}
+
+function failed(s: AlwaysOnState, message: string | null): AlwaysOnState {
+  const attempts = s.attempts + 1;
+  const retryInMs = attempts <= RETRY_DELAYS_MS.length ? RETRY_DELAYS_MS[attempts - 1] : null;
+  return { ...s, attempts, run: { kind: "error", error: "engine", retryInMs, message } };
+}
+
+const live = (k: Run["kind"]) => k === "starting" || k === "running" || k === "backgrounded" || k === "needs_tap";
+
+export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnState {
+  let s = prev;
+  const run = s.run;
+  switch (e.type) {
+    case "USER_CHANGED":
+      // Nothing of the last person may remain; what belongs to the page (taps, focus, route, device) stays.
+      s = {
+        ...s,
+        allowed: !!e.allowed,
+        pref: false,
+        profile: "unknown",
+        lock: "none",
+        claim: s.claim,
+        run: { kind: "idle" },
+        attempts: 0,
+      };
+      break;
+    case "PREF":
+      s = { ...s, pref: !!e.on };
+      break;
+    case "PROFILE":
+      s = { ...s, profile: e.status };
+      break;
+    case "SUPPORT":
+      s = { ...s, support: e.problem || null };
+      break;
+    case "ROUTE":
+      s = { ...s, route: e.mode };
+      break;
+    case "LOCK":
+      // A lock that arrives after this window stopped wanting it is let go by the provider.
+      s = wantsLock(s) ? { ...s, lock: e.status } : { ...s, lock: "none" };
+      break;
+    case "CLAIM":
+      s = { ...s, claim: e.owner || null };
+      break;
+    case "PERMISSION":
+      s = { ...s, permission: e.state };
+      if (e.state === "granted" && run.kind === "error" && run.error === "denied") s = { ...s, run: { kind: "idle" } };
+      else if (e.state === "denied" && run.kind !== "error" && run.kind !== "idle") {
+        s = { ...s, run: { kind: "error", error: "denied", retryInMs: null, message: null } };
+      }
+      break;
+    case "GESTURE": {
+      s = { ...s, activated: true };
+      const onPill = !!e.onPill;
+      const may = wantsLock(s) && s.lock === "held" && !s.claim;
+      if (!may) break;
+      if (run.kind === "idle") {
+        if (onPill || (s.permission !== "prompt" && s.permission !== "denied")) s = { ...s, run: { kind: "starting", focusWait: false } };
+      } else if (run.kind === "needs_tap") {
+        // The tap gave the sound back to the page: try to get the capture going again.
+        s = { ...s, run: { kind: "backgrounded" }, recover: s.recover + 1 };
+      } else if (run.kind === "backgrounded" && onPill) {
+        s = { ...s, recover: s.recover + 1 };
+      } else if (run.kind === "error" && onPill && run.error !== "unsupported") {
+        s = { ...s, attempts: run.retryInMs === null ? 0 : s.attempts, run: { kind: "starting", focusWait: false } };
+      }
+      break;
+    }
+    case "MIC_OPEN_OK":
+      if (live(run.kind) || run.kind === "error") s = { ...s, run: { kind: "running" }, attempts: 0 };
+      break;
+    case "MIC_OPEN_FAIL":
+      if (e.why === "aborted") break;
+      if (e.why === "gesture") {
+        // Sound would not start without a tap: wait for one (not an error).
+        s = { ...s, activated: false, run: { kind: "idle" } };
+      } else if (e.why === "denied") {
+        s = { ...s, permission: "denied", run: { kind: "error", error: "denied", retryInMs: null, message: e.message ?? null } };
+      } else if (e.why === "missing") {
+        s = { ...s, run: { kind: "error", error: "missing", retryInMs: null, message: e.message ?? null } };
+      } else if (e.why === "unsupported") {
+        s = { ...s, support: e.message || "Voice points cannot run in this browser.", run: { kind: "idle" } };
+      } else {
+        s = failed(s, e.message ?? null);
+      }
+      break;
+    case "FOCUS_WAIT":
+      if (run.kind === "starting") s = { ...s, run: { kind: "starting", focusWait: true } };
+      break;
+    case "FOCUS":
+      if (run.kind === "starting" && run.focusWait) s = { ...s, run: { kind: "starting", focusWait: false } };
+      break;
+    case "VISIBLE":
+      s = { ...s, visible: true };
+      if (run.kind === "backgrounded") s = { ...s, recover: s.recover + 1 };
+      break;
+    case "HIDDEN":
+      s = { ...s, visible: false };
+      break;
+    case "TRACK":
+      if (e.state === "unmuted") {
+        if (run.kind === "backgrounded") s = { ...s, run: { kind: "running" } };
+      } else if (run.kind === "running") {
+        s = { ...s, run: { kind: "backgrounded" }, recover: s.recover + 1 };
+      }
+      break;
+    case "CTX":
+      if (e.state !== "running" && run.kind === "running") s = { ...s, run: { kind: "backgrounded" }, recover: s.recover + 1 };
+      break;
+    case "NO_AUDIO":
+      if (run.kind === "running") s = { ...s, run: { kind: "backgrounded" }, recover: s.recover + 1 };
+      break;
+    case "NEEDS_TAP":
+      if (run.kind === "backgrounded" || run.kind === "starting" || run.kind === "running") s = { ...s, run: { kind: "needs_tap" } };
+      break;
+    case "ENGINE_ERROR":
+      if (live(run.kind)) s = failed(s, e.message ?? null);
+      break;
+    case "RETRY":
+      if (run.kind === "error" && run.error === "engine" && run.retryInMs !== null) s = { ...s, run: { kind: "starting", focusWait: false } };
+      break;
+    case "DEVICE_CHANGE":
+      if (run.kind === "error" && run.error === "missing") s = { ...s, run: { kind: "starting", focusWait: false } };
+      break;
+  }
+  return settle(s);
+}
+
+/* ------------------------------------------------------------ the words */
+
+const OWNER_TEXT: Record<string, string> = {
+  "voice-setup": "your voice set-up",
+  "phone-mic": "the phone microphone page",
+  highlights: "the video recorder",
+};
+
+export function claimOwnerText(owner: string | null): string {
+  return (owner && OWNER_TEXT[owner]) || "another part of the app";
+}
+
+export interface PillText {
+  /** A word or two, shown beside the dot on wide screens. */
+  label: string;
+  /** A full sentence: the button's label for a screen reader, and its tooltip. */
+  detail: string;
+}
+
+export const RETRY_TAP_LABEL = "Mic problem — tap to retry";
+
+/** The pill's words for a state (the provider adds the lesson and what the listener is doing). */
+export function pillText(s: AlwaysOnState): PillText {
+  switch (s.state) {
+    case "hidden":
+      return { label: "", detail: "" };
+    case "waiting_tap":
+      return s.permission === "prompt"
+        ? { label: "Tap to start", detail: "Voice points is off until you tap here. The browser will ask to use the microphone." }
+        : { label: "Tap to start", detail: "Voice points starts listening for HEC at your first tap or key press." };
+    case "starting":
+      return { label: "Starting…", detail: "Voice points is starting the microphone." };
+    case "waiting_focus":
+      return { label: "Click here", detail: "Click this window to start listening for HEC." };
+    case "listening":
+      return { label: "Listening", detail: "Voice points is listening for HEC." };
+    case "other_window":
+      return { label: "Other window", detail: "Voice points is listening in another window." };
+    case "paused_mic_busy":
+      return { label: "Paused", detail: `Voice points is paused while ${claimOwnerText(s.claim)} uses the microphone.` };
+    case "backgrounded":
+      return { label: "Paused", detail: "The phone stopped the microphone. Listening starts again when you come back to this page." };
+    case "needs_tap":
+      return { label: "Tap to listen", detail: "Tap to listen again." };
+    case "error":
+      return errorText(s);
+  }
+  return { label: "", detail: "" };
+}
+
+function errorText(s: AlwaysOnState): PillText {
+  if (s.support) return { label: "Not available", detail: s.support };
+  const r = s.run;
+  if (r.kind === "idle" || (r.kind === "error" && r.error === "denied")) {
+    return {
+      label: "Mic blocked",
+      detail: "The microphone is blocked for this site. Allow it in the browser settings, then tap here.",
+    };
+  }
+  if (r.kind === "error" && r.error === "missing") {
+    return { label: "No microphone", detail: "No microphone was found. Plug one in and listening starts again." };
+  }
+  if (r.kind === "error" && r.retryInMs !== null) {
+    const sec = Math.round(r.retryInMs / 1000);
+    return { label: "Mic problem", detail: `The microphone stopped. Trying again in ${sec} s.` };
+  }
+  return { label: RETRY_TAP_LABEL, detail: "The microphone keeps stopping. Tap to try again." };
+}
+
+/** Should a click on the pill start (or restart) listening, rather than open the tools? */
+export function pillClickStarts(state: PillState): boolean {
+  return state === "waiting_tap" || state === "needs_tap" || state === "waiting_focus" || state === "error" || state === "backgrounded";
+}
