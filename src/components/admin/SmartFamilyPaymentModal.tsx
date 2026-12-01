@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,23 +8,34 @@ import { supabase } from "@/integrations/supabase/client";
 import { functionErrorMessage } from "@/lib/functionError";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { Users, ArrowDown, Check, AlertCircle, Loader2, Wallet, ChevronDown, ChevronUp } from "lucide-react";
+import { Users, ArrowDown, Check, AlertCircle, Loader2, Wallet, ChevronDown, RotateCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatVND } from "@/lib/money";
 import { dayjs, monthKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
-import { TextLink } from "@/components/aurelia";
+import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
+import { FAMILY_BALANCES, joinNames } from "@/lib/copy/finance";
+import { newReadPause, type BalanceRead } from "@/lib/familyBalanceRead";
+import { readChildBalance, readChildBalances, useSecondsUntil } from "./readFamilyBalances";
+import {
+  PendingFamilyPaymentsPanel,
+  invalidateAfterFamilyPayment,
+  useLeaveGuard,
+  usePendingFamilyPayments,
+} from "./PendingFamilyPayments";
 import {
   FAMILY_PAYMENT_HOLD,
   FAMILY_PAYMENT_OUTCOME,
+  FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
   afterLookup,
   afterResend,
+  forgetInFlight,
+  forgetMonthInFlight,
   functionErrorBody,
   holdFamily,
   holdsAfter,
@@ -35,8 +46,10 @@ import {
   recordedHref,
   releaseFamily,
   releaseMonth,
+  rememberInFlight,
   retryKeyLookup,
   sessionGuardStorage,
+  settlesInFlight,
   statusOfFunctionError,
   writeGuard,
   type FamilyPaymentOutcome,
@@ -60,15 +73,14 @@ interface DiscountDetail {
   appliedToClass?: string;
 }
 
+/**
+ * One child of the family and their balance as calculate-tuition answered it (C4, R7 Major 2).
+ * `read` null = being read; `{ ok: false }` = could not be read: never a debt of 0.
+ */
 interface SiblingBalance {
   id: string;
   name: string;
-  debt: number;
-  credit: number;
-  baseAmount: number;
-  totalDiscount: number;
-  totalAmount: number; // post-discount current month charges
-  discounts: DiscountDetail[];
+  read: BalanceRead | null;
 }
 
 interface AllocationPreview {
@@ -79,6 +91,23 @@ interface AllocationPreview {
   remaining: number;
   afterDebt: number;
 }
+
+/** Read children first, highest debt first (the function's own order); unread ones after, by name. */
+function sortSiblings(list: SiblingBalance[]): SiblingBalance[] {
+  return [...list].sort((a, b) => {
+    const da = a.read?.ok ? a.read.debt : null;
+    const db = b.read?.ok ? b.read.debt : null;
+    if (da !== null && db !== null) return db - da;
+    if (da !== null) return -1;
+    if (db !== null) return 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+const discountsOf = (read: BalanceRead | null): DiscountDetail[] =>
+  read?.ok
+    ? read.discounts.map((d: any) => ({ name: d?.name, type: d?.type, value: d?.value, amount: d?.amount, appliedToClass: d?.appliedToClass }))
+    : [];
 
 export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentModalProps) {
   const [loading, setLoading] = useState(false);
@@ -99,15 +128,29 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       writeGuard(sessionGuardStorage(), next);
       return next;
     });
+  // One family and month settled (a Retry or a payment found in flight answered recorded or deleted).
+  const releaseHold = (familyId: string, month: string) => setHolds((prev) => releaseFamily(prev, familyId, month));
   // The press with no clear answer, as it was sent (its key included), while this dialog
   // stays open: Retry sends exactly this again (A35). Memory only: the memo may hold a name.
+  // The same payment is also kept in this tab's storage, without the memo, from BEFORE it
+  // was sent (C4): a lost tab finds it again when a dialog opens (PendingFamilyPayments).
   const [unclear, setUnclear] = useState<{ familyId: string; month: string; body: Record<string, unknown> & { idempotencyKey: string; amount: number } } | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [loadingBalances, setLoadingBalances] = useState(false);
   const [families, setFamilies] = useState<Family[]>([]);
+  // The family list's read (C4, R7 Major 2): a failed read is said, never "none found".
+  const [familiesState, setFamiliesState] = useState<"loading" | "ready" | "failed">("loading");
   const [selectedFamilyId, setSelectedFamilyId] = useState<string>("");
   const [siblings, setSiblings] = useState<SiblingBalance[]>([]);
-  
+  // The family's children could not be read at all (the students read failed).
+  const [childrenFailed, setChildrenFailed] = useState(false);
+  // While calculate-tuition asks to wait (429), until when (display only).
+  const [waitUntil, setWaitUntil] = useState(0);
+  const waitSeconds = useSecondsUntil(waitUntil);
+  const pauseRef = useRef(newReadPause(setWaitUntil));
+  // Each family or month read gets a number; an answer to an older one is dropped.
+  const balanceRun = useRef(0);
+
   const [formData, setFormData] = useState({
     amount: "",
     method: "Bank Transfer",
@@ -131,6 +174,16 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     return data;
   };
 
+  // Payments sent before this page was left (C4, R7 Major 3): asked about with their own
+  // keys each time the dialog opens; Send again uses the same key.
+  const pending = usePendingFamilyPayments({
+    open,
+    send: sendSmartFamilyPayment,
+    nameOf: (id) => families.find((f) => f.id === id)?.name ?? null,
+    onSettled: (entry) => releaseHold(entry.familyId, entry.month),
+    queryClient,
+  });
+
   const tuitionMonth = useTuitionMonthConfirmation(formData.month, open, {
     // The oldest month the family still owes (pattern D). Picking it changes the
     // month, which resets the confirmation: the admin still confirms by hand.
@@ -152,19 +205,28 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     if (selectedFamilyId) {
       loadSiblingBalances();
     } else {
+      balanceRun.current += 1;
       setSiblings([]);
+      setChildrenFailed(false);
+      setLoadingBalances(false);
     }
   }, [selectedFamilyId, formData.month]);
 
   const loadFamilies = async () => {
-    // Get families with 2+ active students
-    const { data: studentsData } = await supabase
-      .from("students")
-      .select("family_id, families(id, name)")
-      .eq("is_active", true)
-      .not("family_id", "is", null);
+    setFamiliesState("loading");
+    try {
+      // Get families with 2+ active students
+      const { data: studentsData, error } = await supabase
+        .from("students")
+        .select("family_id, families(id, name)")
+        .eq("is_active", true)
+        .not("family_id", "is", null);
 
-    if (studentsData) {
+      if (error || !studentsData) {
+        setFamilies([]);
+        setFamiliesState("failed");
+        return;
+      }
       // Count students per family
       const familyCounts = new Map<string, { count: number; name: string }>();
       studentsData.forEach((s: any) => {
@@ -187,87 +249,88 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       });
 
       setFamilies(eligibleFamilies.sort((a, b) => a.name.localeCompare(b.name)));
+      setFamiliesState("ready");
+    } catch {
+      setFamilies([]);
+      setFamiliesState("failed");
     }
   };
 
   const loadSiblingBalances = async () => {
+    const run = ++balanceRun.current;
+    const month = formData.month;
+    // The previous family's or month's balances go at once: nothing (Settle All, the preview,
+    // Record) may be worked out from them while the new ones are read (C4 review).
+    setSiblings([]);
     setLoadingBalances(true);
+    setChildrenFailed(false);
     try {
-      const { data: studentsData } = await supabase
+      const { data: studentsData, error } = await supabase
         .from("students")
         .select("id, full_name")
         .eq("family_id", selectedFamilyId)
         .eq("is_active", true)
         .order("full_name");
+      if (run !== balanceRun.current) return;
 
+      if (error) {
+        setSiblings([]);
+        setChildrenFailed(true);
+        return;
+      }
       if (!studentsData || studentsData.length === 0) {
         setSiblings([]);
         return;
       }
 
-      // Parallel fetch - all siblings at once
-      const balancePromises = studentsData.map(async (student) => {
-        try {
-          const { data } = await supabase.functions.invoke("calculate-tuition", {
-            body: { studentId: student.id, month: formData.month }
-          });
-          return {
-            id: student.id,
-            name: student.full_name,
-            debt: data?.carry?.carryOutDebt ?? 0,
-            credit: data?.carry?.carryOutCredit ?? 0,
-            baseAmount: data?.baseAmount ?? 0,
-            totalDiscount: data?.totalDiscount ?? 0,
-            totalAmount: data?.totalAmount ?? 0,
-            discounts: (data?.discounts ?? []).map((d: any) => ({
-              name: d.name,
-              type: d.type,
-              value: d.value,
-              amount: d.amount,
-              appliedToClass: d.appliedToClass,
-            })),
-          };
-        } catch (e) {
-          console.error(`Failed to fetch balance for ${student.id}:`, e);
-          return {
-            id: student.id,
-            name: student.full_name,
-            debt: 0,
-            credit: 0,
-            baseAmount: 0,
-            totalDiscount: 0,
-            totalAmount: 0,
-            discounts: [],
-          };
-        }
-      });
-
-      const balances = await Promise.all(balancePromises);
-      
-      // Sort by debt descending
-      balances.sort((a, b) => b.debt - a.debt);
-      setSiblings(balances);
+      // A few at a time, waiting when the tuition function asks to (C4, R7 Major 2). A
+      // failed read stays a failed read: never a debt of 0.
+      const reads = await readChildBalances(studentsData.map((s) => s.id), month, pauseRef.current);
+      if (run !== balanceRun.current) return;
+      setSiblings(sortSiblings(studentsData.map((s, i) => ({ id: s.id, name: s.full_name, read: reads[i] }))));
+    } catch {
+      if (run === balanceRun.current) {
+        setSiblings([]);
+        setChildrenFailed(true);
+      }
     } finally {
-      setLoadingBalances(false);
+      if (run === balanceRun.current) setLoadingBalances(false);
     }
   };
 
-  // Calculate allocation preview
+  /** Read one child's balance again (the row's Read again). */
+  const rereadChild = async (id: string) => {
+    const run = balanceRun.current;
+    const month = formData.month;
+    setSiblings((prev) => prev.map((s) => (s.id === id ? { ...s, read: null } : s)));
+    const read = await readChildBalance(id, month, pauseRef.current);
+    if (run !== balanceRun.current) return;
+    setSiblings((prev) => sortSiblings(prev.map((s) => (s.id === id ? { ...s, read } : s))));
+  };
+
+  // Every child's balance read (C4): only then is there a family total, a preview or a Record.
+  const unreadSiblings = siblings.filter((s) => !s.read?.ok);
+  const failedSiblings = siblings.filter((s) => s.read !== null && !s.read.ok);
+  const allRead = siblings.length > 0 && unreadSiblings.length === 0;
+  const debtOf = (s: SiblingBalance): number => (s.read?.ok ? s.read.debt : 0);
+
+  // Calculate allocation preview (only from balances that were read)
   const allocationPreview = useMemo((): AllocationPreview[] => {
     const amount = parseInt(formData.amount) || 0;
-    if (amount <= 0 || siblings.length === 0) return [];
+    if (amount <= 0 || siblings.length === 0 || !allRead) return [];
 
     const preview: AllocationPreview[] = [];
     let remaining = amount;
 
     for (const sibling of siblings) {
-      const applied = Math.min(sibling.debt, remaining);
-      const afterDebt = sibling.debt - applied;
-      
+      const debt = debtOf(sibling);
+      const applied = Math.min(debt, remaining);
+      const afterDebt = debt - applied;
+
       preview.push({
         studentId: sibling.id,
         studentName: sibling.name,
-        debt: sibling.debt,
+        debt,
         applied,
         remaining: remaining - applied,
         afterDebt,
@@ -277,24 +340,35 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     }
 
     return preview;
-  }, [formData.amount, siblings]);
+  }, [formData.amount, siblings, allRead]);
 
-  const totalFamilyDebt = siblings.reduce((sum, s) => sum + s.debt, 0);
+  // The family's debt, added up here from the balances the function answered: null while
+  // any child's could not be read (never a smaller real-looking figure).
+  const totalFamilyDebt: number | null = allRead ? siblings.reduce((sum, s) => sum + debtOf(s), 0) : null;
   const paymentAmount = parseInt(formData.amount) || 0;
-  const leftoverAmount = Math.max(0, paymentAmount - totalFamilyDebt);
-  const totalApplied = Math.min(paymentAmount, totalFamilyDebt);
-  // The chosen family and month waits for Recorded to be checked (see `holds`).
-  const heldNow = !!selectedFamilyId && isHeld(holds, selectedFamilyId, formData.month);
+  const leftoverAmount = totalFamilyDebt === null ? 0 : Math.max(0, paymentAmount - totalFamilyDebt);
+  const totalApplied = totalFamilyDebt === null ? 0 : Math.min(paymentAmount, totalFamilyDebt);
+  // A payment for the chosen family and month was sent before this page was left and is not settled yet (C4).
+  const pendingHere = !!selectedFamilyId && pending.pendingFor(selectedFamilyId, formData.month);
+  // The chosen family and month waits for Recorded to be checked (see `holds`), or for its payment in flight.
+  const heldNow = !!selectedFamilyId && (isHeld(holds, selectedFamilyId, formData.month) || pendingHere);
   // The held press is the one still in memory (same family and month): Retry is offered (A35).
   const canRetry = heldNow && !!unclear && unclear.familyId === selectedFamilyId && unclear.month === formData.month;
   const selectedFamilyName = families.find((f) => f.id === selectedFamilyId)?.name ?? "This family";
   const formMonthLabel = dayjs(`${formData.month}-01`).format("MMMM YYYY");
+  // Held only by a payment in flight (listed in the panel above): the panel is where it is settled.
+  const heldOnlyByPending = pendingHere && !isHeld(holds, selectedFamilyId, formData.month);
   // Opens Finance > Recorded for the month and counts as having looked for every held
-  // family of that month (the same rule as Batch Payment); the dialog closes so the list shows.
+  // family of that month (the same rule as Batch Payment), its payments in flight included;
+  // the dialog closes so the list shows.
   const checkRecorded = (month: string) => {
     setHolds((prev) => releaseMonth(prev, month));
+    forgetMonthInFlight(sessionGuardStorage(), month);
     handleClose();
   };
+
+  // Leaving the page while a payment is on its way asks first (C4, R7 Major 3).
+  useLeaveGuard(loading || retrying || pending.sending);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,6 +380,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       toast.error("Please select a family");
       return;
     }
+
+    // A child's balance could not be read: the amount and any leftover cannot be checked (C4).
+    if (!allRead) { toast.warning(FAMILY_BALANCES.recordOff(joinNames(unreadSiblings.map((s) => s.name)))); return; }
 
     if (paymentAmount <= 0) {
       toast.error("Please enter a valid amount");
@@ -330,9 +407,15 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         // payment sent again (Retry) is never a second one.
         idempotencyKey: newRetryKey(),
       };
+      // Kept in this tab BEFORE it is sent (C4, R7 Major 3): a tab lost on the way still
+      // knows the payment and its key, and the next dialog asks about it first.
+      rememberInFlight(sessionGuardStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now());
       sent = payload;
 
-      showRecorded(await sendSmartFamilyPayment(payload));
+      const data = await sendSmartFamilyPayment(payload);
+      // A definite answer: no longer in flight.
+      forgetInFlight(sessionGuardStorage(), payload.idempotencyKey);
+      showRecorded(data);
     } catch (error: any) {
       console.error("Error posting smart family payment:", error);
       const message: string = error?.message || "No answer from the server";
@@ -349,6 +432,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         toast.warning(outcome === "already" ? FAMILY_PAYMENT_HOLD.toastAlready(sentForLabel) : FAMILY_PAYMENT_HOLD.toastUnknown(sentForLabel));
       }
       if (holdsAfter(outcome)) setHolds((prev) => holdFamily(prev, selectedFamilyId, sentFor));
+      // Refused or already recorded is a definite answer; no answer keeps the payment in flight, with its key.
+      if (sent && settlesInFlight(outcome)) forgetInFlight(sessionGuardStorage(), sent.idempotencyKey);
       // No clear answer: keep what was sent, with its key, for Retry while this dialog is open.
       if (outcome === "unknown" && sent) setUnclear({ familyId: selectedFamilyId, month: sentFor, body: sent });
     } finally {
@@ -366,11 +451,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     // the function answered without an error: one Seal for the family payment
     showSeal("Recorded");
 
-    // Invalidate queries
-    queryClient.invalidateQueries({ queryKey: ["admin-tuition"] });
-    queryClient.invalidateQueries({ queryKey: ["admin-tuition-live"] });
-    queryClient.invalidateQueries({ queryKey: ["payments"] });
-    queryClient.invalidateQueries({ queryKey: ["family-payment-activity"] });
+    // Every list the payment changed, the admin home's balances included (C4).
+    invalidateAfterFamilyPayment(queryClient);
 
     onClose();
     resetForm();
@@ -389,7 +471,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     const key = attempt.body.idempotencyKey;
     const label = dayjs(`${attempt.month}-01`).format("MMMM YYYY");
     const settle = () => {
-      setHolds((prev) => releaseFamily(prev, attempt.familyId, attempt.month));
+      releaseHold(attempt.familyId, attempt.month);
+      forgetInFlight(sessionGuardStorage(), key);
       setUnclear(null);
     };
     setRetrying(true);
@@ -457,11 +540,14 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   };
 
   const handleSettleAll = () => {
+    if (totalFamilyDebt === null) return;
     setFormData(prev => ({ ...prev, amount: totalFamilyDebt.toString() }));
   };
 
+  const failedNames = joinNames(failedSiblings.map((s) => s.name));
+
   return (
-    <Dialog open={open} onOpenChange={() => { if (!loading && !retrying) handleClose(); }}>
+    <Dialog open={open} onOpenChange={() => { if (!loading && !retrying && !pending.sending) handleClose(); }}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -470,30 +556,41 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             Record a family payment
           </DialogTitle>
           <DialogDescription>
-            Automatically distribute payment across siblings with waterfall allocation
+            One payment for the family, put on each child's bill, highest debt first. The server decides the split.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Family Selection */}
+          {/* Payments sent before this page was left, asked about first (C4, R7 Major 3). */}
+          <PendingFamilyPaymentsPanel pending={pending} onCheckRecorded={checkRecorded} />
+
+          {/* Family */}
           <div className="space-y-3">
-            <Label htmlFor="smart-family-family">Select Family</Label>
-            <Select value={selectedFamilyId} onValueChange={setSelectedFamilyId}>
-              <SelectTrigger id="smart-family-family">
-                <SelectValue placeholder="Choose a family with siblings..." />
-              </SelectTrigger>
-              <SelectContent>
-                {families.map((family) => (
-                  <SelectItem key={family.id} value={family.id}>
-                    {family.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {families.length === 0 && (
-              <p className="text-hec-small text-hec-ink-soft">
-                No families with multiple active students found
-              </p>
+            <Label htmlFor="smart-family-family">Family</Label>
+            {familiesState === "failed" ? (
+              <ErrorState
+                title={FAMILY_BALANCES.familiesFailedTitle}
+                body={FAMILY_BALANCES.familiesFailedBody}
+                onRetry={() => void loadFamilies()}
+              />
+            ) : (
+              <>
+                <Select value={selectedFamilyId} onValueChange={setSelectedFamilyId} disabled={familiesState === "loading"}>
+                  <SelectTrigger id="smart-family-family" className="min-h-hec-target">
+                    <SelectValue placeholder={familiesState === "loading" ? FAMILY_BALANCES.familiesLoading : "Choose a family with two or more children"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {families.map((family) => (
+                      <SelectItem key={family.id} value={family.id}>
+                        {family.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {familiesState === "ready" && families.length === 0 && (
+                  <p className="text-hec-small text-hec-ink-soft">{FAMILY_BALANCES.familiesNone}</p>
+                )}
+              </>
             )}
           </div>
 
@@ -508,17 +605,28 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             />
           </div>
 
-          {/* Sibling Balances */}
+          {/* Each child's balance */}
           {tuitionMonth.field}
           {selectedFamilyId && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label>Sibling Balances (Sorted by Debt)</Label>
-                {loadingBalances && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-hec-small font-medium text-hec-ink" id="smart-family-balances-label">Each child's balance, highest debt first</p>
+                {loadingBalances && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />}
               </div>
-              
-              {loadingBalances ? (
-                <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
+
+              {/* The tuition function asked to wait: said, never a silent gap (C4). */}
+              {waitSeconds > 0 && (
+                <p role="status" className="text-hec-small text-hec-ink-soft">{FAMILY_BALANCES.waiting(waitSeconds)}</p>
+              )}
+
+              {childrenFailed ? (
+                <ErrorState
+                  title={FAMILY_BALANCES.childrenFailed}
+                  onRetry={() => void loadSiblingBalances()}
+                  retrying={loadingBalances}
+                />
+              ) : loadingBalances ? (
+                <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line" role="status" aria-label="Reading each child's balance">
                   {[1, 2, 3].map((i) => (
                     <div key={i} className="flex items-center justify-between p-3">
                       <div className="flex items-center gap-3">
@@ -530,63 +638,102 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                   ))}
                 </div>
               ) : (
-                <div className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
-                  {siblings.map((sibling, index) => (
-                    <div key={sibling.id} className="p-3 space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 items-start gap-3">
-                          <div className="h-6 w-6 shrink-0 rounded-full bg-hec-sunken text-hec-ink-soft flex items-center justify-center text-hec-caption font-medium tabular-nums">
-                            {index + 1}
+                <ul aria-labelledby="smart-family-balances-label" className="border border-hec-line rounded-hec-md divide-y divide-hec-line">
+                  {siblings.map((sibling, index) => {
+                    const read = sibling.read;
+                    const discounts = discountsOf(read);
+                    return (
+                      <li key={sibling.id} className="p-3 space-y-2">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
+                            <div className="h-6 w-6 shrink-0 rounded-full bg-hec-sunken text-hec-ink-soft flex items-center justify-center text-hec-caption font-medium tabular-nums">
+                              {index + 1}
+                            </div>
+                            <span className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{sibling.name}</span>
                           </div>
-                          <span className="min-w-0 whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{sibling.name}</span>
-                        </div>
-                        <Badge variant="secondary" className={(sibling.debt > 0 ? "shrink-0 whitespace-nowrap tabular-nums" : "shrink-0 whitespace-nowrap border-hec-leaf/30 bg-hec-leaf-tint text-hec-leaf")}>
-                          {sibling.debt > 0 ? `Owes ${formatVND(sibling.debt)}` : "Settled"}
-                        </Badge>
-                      </div>
-
-                      {/* Discount breakdown */}
-                      {sibling.baseAmount > 0 && (
-                        <div className="ml-9 text-hec-caption space-y-1">
-                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-hec-ink-soft tabular-nums">
-                            <span className="whitespace-nowrap">Base: {formatVND(sibling.baseAmount)}</span>
-                            {sibling.totalDiscount > 0 && (
-                              <span className="whitespace-nowrap text-hec-ink-soft">Disc: -{formatVND(sibling.totalDiscount)}</span>
-                            )}
-                            <span className="whitespace-nowrap font-medium text-hec-ink">Net: {formatVND(sibling.totalAmount)}</span>
-                          </div>
-
-                          {sibling.discounts.length > 0 && (
-                            <Collapsible>
-                              <CollapsibleTrigger className="flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-brass hover:underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
-                                <ChevronDown className="h-3 w-3" />
-                                <span>{sibling.discounts.length} discount{sibling.discounts.length > 1 ? 's' : ''} applied</span>
-                              </CollapsibleTrigger>
-                              <CollapsibleContent className="pt-1 space-y-0.5">
-                                {sibling.discounts.map((d, i) => (
-                                  <div key={i} className="flex items-baseline justify-between gap-4 text-hec-ink-soft">
-                                    <span className="min-w-0 whitespace-normal break-words">
-                                      {d.name}
-                                      {d.type === 'percent' ? ` (${d.value}%)` : ''}
-                                      {d.appliedToClass ? ` · ${d.appliedToClass}` : ''}
-                                    </span>
-                                    <span className="shrink-0 whitespace-nowrap text-hec-ink tabular-nums">-{formatVND(d.amount)}</span>
-                                  </div>
-                                ))}
-                              </CollapsibleContent>
-                            </Collapsible>
+                          {read === null ? (
+                            <span className="flex shrink-0 items-center gap-2 text-hec-small text-hec-ink-soft">
+                              <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                              {FAMILY_BALANCES.reading}
+                            </span>
+                          ) : read.ok ? (
+                            read.debt > 0 ? (
+                              <StatusBadge tone="neutral" className="whitespace-nowrap tabular-nums">Owes {formatVND(read.debt)}</StatusBadge>
+                            ) : (
+                              <StatusBadge tone="success" className="whitespace-nowrap">Settled</StatusBadge>
+                            )
+                          ) : (
+                            <StatusBadge tone="warn" className="whitespace-nowrap">{FAMILY_BALANCES.notRead}</StatusBadge>
                           )}
                         </div>
-                      )}
-                    </div>
-                  ))}
+
+                        {/* A balance that could not be read: why, and Read again for this child (C4). */}
+                        {read !== null && !read.ok && (
+                          <div className="ml-9 space-y-1 text-hec-small">
+                            <p className="text-hec-ink-soft">{FAMILY_BALANCES.why[read.reason]}</p>
+                            {read.detail ? <p className="break-words text-hec-caption text-hec-ink-soft">{read.detail}</p> : null}
+                            <Button type="button" variant="outline" size="sm" className="min-h-hec-target gap-2" onClick={() => void rereadChild(sibling.id)}>
+                              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                              {FAMILY_BALANCES.readAgain}
+                              <span className="sr-only"> ({sibling.name})</span>
+                            </Button>
+                          </div>
+                        )}
+
+                        {/* Discount breakdown */}
+                        {read?.ok && (read.baseAmount ?? 0) > 0 && (
+                          <div className="ml-9 text-hec-caption space-y-1">
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-hec-ink-soft tabular-nums">
+                              <span className="whitespace-nowrap">Base: {formatVND(read.baseAmount ?? 0)}</span>
+                              {(read.totalDiscount ?? 0) > 0 && (
+                                <span className="whitespace-nowrap text-hec-ink-soft">Disc: -{formatVND(read.totalDiscount ?? 0)}</span>
+                              )}
+                              {read.totalAmount !== null && (
+                                <span className="whitespace-nowrap font-medium text-hec-ink">Net: {formatVND(read.totalAmount)}</span>
+                              )}
+                            </div>
+
+                            {discounts.length > 0 && (
+                              <Collapsible>
+                                <CollapsibleTrigger className="flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-brass hover:underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                                  <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                                  <span>{discounts.length} discount{discounts.length > 1 ? 's' : ''} applied</span>
+                                </CollapsibleTrigger>
+                                <CollapsibleContent className="pt-1 space-y-0.5">
+                                  {discounts.map((d, i) => (
+                                    <div key={i} className="flex items-baseline justify-between gap-4 text-hec-ink-soft">
+                                      <span className="min-w-0 whitespace-normal break-words">
+                                        {d.name}
+                                        {d.type === 'percent' ? ` (${d.value}%)` : ''}
+                                        {d.appliedToClass ? ` · ${d.appliedToClass}` : ''}
+                                      </span>
+                                      <span className="shrink-0 whitespace-nowrap text-hec-ink tabular-nums">-{formatVND(d.amount)}</span>
+                                    </div>
+                                  ))}
+                                </CollapsibleContent>
+                              </Collapsible>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {!childrenFailed && siblings.length > 0 && (
+                <div className="flex items-baseline justify-between gap-4 text-hec-small">
+                  <span className="min-w-0 text-hec-ink-soft">Family's debt, after discounts</span>
+                  {totalFamilyDebt !== null ? (
+                    <span className="shrink-0 whitespace-nowrap font-semibold text-hec-ink tabular-nums">{formatVND(totalFamilyDebt)}</span>
+                  ) : failedSiblings.length > 0 ? (
+                    // Never a smaller real-looking total (C4, R7 Major 2).
+                    <span className="min-w-0 text-right font-medium text-hec-warn">{FAMILY_BALANCES.totalUnavailable(failedSiblings.length)}</span>
+                  ) : (
+                    <span className="shrink-0 text-hec-ink-soft">{FAMILY_BALANCES.reading}</span>
+                  )}
                 </div>
               )}
-              
-              <div className="flex items-baseline justify-between gap-4 text-hec-small">
-                <span className="min-w-0 text-hec-ink-soft">Total Family Debt (post-discount):</span>
-                <span className="shrink-0 whitespace-nowrap font-semibold text-hec-ink tabular-nums">{formatVND(totalFamilyDebt)}</span>
-              </div>
             </div>
           )}
 
@@ -595,10 +742,10 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="min-w-0 space-y-2">
-                  <Label htmlFor="amount">Payment Amount (VND) *</Label>
+                  <Label htmlFor="smart-family-amount">Amount (VND)</Label>
                   <div className="flex gap-2">
                     <Input
-                      id="amount"
+                      id="smart-family-amount"
                       type="number"
                       value={formData.amount}
                       onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
@@ -607,22 +754,31 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                       aria-describedby="smart-family-amount-help"
                       className="min-w-0 flex-1 text-hec-body tabular-nums"
                     />
-                    <Button type="button" variant="outline" size="sm" onClick={handleSettleAll}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSettleAll}
+                      disabled={totalFamilyDebt === null}
+                      className="min-h-hec-target"
+                    >
                       Settle All
                     </Button>
                   </div>
                   <p id="smart-family-amount-help" className="text-hec-caption text-hec-ink-soft">
-                    Whole đồng. "Settle All" fills in the family's debt shown above.
+                    {totalFamilyDebt === null
+                      ? `Whole đồng. ${FAMILY_BALANCES.settleAllOff}`
+                      : "Whole đồng. \"Settle All\" fills in the family's debt shown above."}
                   </p>
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="method">Payment Method</Label>
+                  <Label htmlFor="smart-family-method">Method</Label>
                   <Select
                     value={formData.method}
                     onValueChange={(v) => setFormData({ ...formData, method: v })}
                   >
-                    <SelectTrigger id="method">
+                    <SelectTrigger id="smart-family-method" className="min-h-hec-target">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -634,9 +790,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="date">Date</Label>
+                  <Label htmlFor="smart-family-date">Receipt date</Label>
                   <Input
-                    id="date"
+                    id="smart-family-date"
                     type="date"
                     value={formData.occurredAt}
                     onChange={(e) => setFormData({ ...formData, occurredAt: e.target.value })}
@@ -645,9 +801,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="memo">Memo (Optional)</Label>
+                  <Label htmlFor="smart-family-memo">Memo (optional)</Label>
                   <Input
-                    id="memo"
+                    id="smart-family-memo"
                     value={formData.memo}
                     onChange={(e) => setFormData({ ...formData, memo: e.target.value })}
                     placeholder="Payment note"
@@ -655,12 +811,15 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 </div>
               </div>
 
-              {/* Allocation Preview */}
-              {paymentAmount > 0 && (
+              {/* Allocation Preview: only from balances that were all read (C4). */}
+              {paymentAmount > 0 && !allRead && failedSiblings.length > 0 && (
+                <p className="text-hec-small text-hec-warn">{FAMILY_BALANCES.previewOff}</p>
+              )}
+              {paymentAmount > 0 && allRead && (
                 <Card className="bg-hec-sunken">
                   <CardContent className="pt-4 sm:pt-6 space-y-3">
                     <div className="flex items-center gap-2 text-hec-body font-medium text-hec-ink">
-                      <Users className="h-4 w-4" />
+                      <Users className="h-4 w-4" aria-hidden="true" />
                       Payment allocation preview
                     </div>
                     <p className="text-hec-caption text-hec-ink-soft">
@@ -677,7 +836,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                           <span className="whitespace-nowrap text-hec-ink-soft tabular-nums">
                             (debt: {formatVND(alloc.debt)})
                           </span>
-                          <ArrowDown className="h-3 w-3 text-hec-ink-soft" />
+                          <ArrowDown className="h-3 w-3 text-hec-ink-soft" aria-hidden="true" />
                           <span className={(alloc.applied > 0 ? "whitespace-nowrap font-medium text-hec-ink tabular-nums" : "text-hec-ink-soft")}>
                             {alloc.applied > 0 ? `Apply: ${formatVND(alloc.applied)}` : "—"}
                           </span>
@@ -706,7 +865,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
               {/* Leftover Handling */}
               {leftoverAmount > 0 && (
                 <Alert className={"rounded-hec-md border-hec-warn/30 bg-hec-warn-tint text-hec-ink [&>svg]:text-hec-warn"}>
-                  <AlertCircle className="h-4 w-4" />
+                  <AlertCircle className="h-4 w-4" aria-hidden="true" />
                   <AlertDescription>
                     <div className="space-y-3">
                       <p className="font-medium tabular-nums">
@@ -717,7 +876,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                         {siblings[0]?.name ?? "the first child"}'s next bill.
                       </p>
                       <p className="text-hec-small text-hec-ink-soft">
-                        It is recorded on {siblings[0]?.name ?? "the first child"}'s {formData.month} bill (the child
+                        It is recorded on {siblings[0]?.name ?? "the first child"}'s {formMonthLabel} bill (the child
                         listed first), and their next bill starts with it as credit.
                       </p>
                     </div>
@@ -727,68 +886,86 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             </>
           )}
 
-          {/* What the last press came to, in the one reading both family dialogs make (C3):
-              refused (provably nothing written) is red; no answer and already recorded are amber,
-              and the family and month is then held (the panel below). */}
-          {submitError && !loading && (
-            submitError.outcome === "refused" ? (
-              <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
-                <p className="font-medium text-hec-danger">{FAMILY_PAYMENT_OUTCOME.refused}</p>
-                <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
-              </div>
-            ) : (
-              <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
-                <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_OUTCOME[submitError.outcome]}</p>
-                <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
-              </div>
-            )
-          )}
-
-          {/* The chosen family and month is held (C3, R6 Major 2): an earlier press here or in
-              Batch Payment got no clear answer. The amount stays on screen; Record stays off
-              until Recorded payments for the month was opened from this link. */}
-          {heldNow && !loading && (
-            <div role="status" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
-              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
-              <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
-              {/* A35: the press is still in memory with its key, so it can be sent again safely. */}
-              {canRetry && unclear && (
-                <Button type="button" variant="outline" size="sm" onClick={handleRetry} disabled={retrying} className="whitespace-normal text-center">
-                  {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
-                  {retrying ? FAMILY_PAYMENT_RETRY.busy : FAMILY_PAYMENT_RETRY.button(formatVND(unclear.body.amount))}
-                </Button>
-              )}
-              <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
-                {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
-                <span className="sr-only"> ({selectedFamilyName})</span>
-              </TextLink>
-            </div>
-          )}
-
-          {/* Why Record is off, in words, read with the button (aria-describedby). */}
-          {heldNow && !loading && (
-            <p id="smart-family-held-reason" className="text-hec-small text-hec-warn" role="status">
-              {FAMILY_PAYMENT_HOLD.recordOff(selectedFamilyName, formMonthLabel)}
+          {/* Why Record is off while a balance could not be read (C4), read with the button. */}
+          {!heldNow && failedSiblings.length > 0 && (
+            <p id="smart-family-unread-reason" className="text-hec-small text-hec-warn">
+              {FAMILY_BALANCES.recordOff(failedNames)}
             </p>
           )}
 
+          {/* A refusal that provably wrote nothing is red (C3); the press may be corrected and sent again. */}
+          {submitError && !loading && submitError.outcome === "refused" && (
+            <div role="alert" className="break-words rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-danger">{FAMILY_PAYMENT_OUTCOME.refused}</p>
+              <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
+            </div>
+          )}
+          {/* No answer or already recorded on a family that is not held (a hold was not kept): amber. */}
+          {submitError && !loading && submitError.outcome !== "refused" && !heldNow && (
+            <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_OUTCOME[submitError.outcome]}</p>
+              <p className="mt-1 text-hec-ink-soft">{submitError.message}</p>
+            </div>
+          )}
+
+          {/* The chosen family and month is held (C3, R6 Major 2): an earlier press here or in
+              Batch Payment got no clear answer. ONE panel says it (C4, R7 Minor 3: it was said
+              four times): what happened, what to do, the function's own sentence, the Recorded
+              link. Retry, when the press is still in memory, is the footer's primary. The
+              amount stays on screen; Record stays off. */}
+          {heldNow && !loading && (
+            <div id="smart-family-held-reason" role="status" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+              {heldOnlyByPending ? (
+                <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_PENDING.holdsRecord(selectedFamilyName, formMonthLabel)}</p>
+              ) : (
+                <>
+                  <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
+                  <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+                  {submitError && submitError.outcome !== "refused" ? (
+                    <p className="text-hec-caption text-hec-ink-soft">{submitError.message}</p>
+                  ) : null}
+                  <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
+                    {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
+                    <span className="sr-only"> ({selectedFamilyName})</span>
+                  </TextLink>
+                </>
+              )}
+            </div>
+          )}
+
           <DialogFooter className="sm:flex-wrap">
-            <Button type="button" variant="outline" onClick={handleClose} disabled={loading || retrying}>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={loading || retrying || pending.sending} className="min-h-hec-target">
               Close without recording
             </Button>
-            <Button
-              type="submit"
-              disabled={loading || siblings.length === 0 || paymentAmount <= 0 || heldNow}
-              aria-describedby={heldNow ? "smart-family-held-reason" : undefined}
-              className="whitespace-normal text-center"
-            >
-              {loading && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
-              {loading
-                ? "Recording..."
-                : heldNow
-                  ? FAMILY_PAYMENT_HOLD.recordOffButton
-                  : paymentAmount > 0 ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
-            </Button>
+            {/* A35: the held press is still in memory with its key, so the safe way on is to
+                send that same payment again: the footer's primary (C4, R7 Minor 3). */}
+            {canRetry && unclear && (
+              <Button
+                type="button"
+                onClick={handleRetry}
+                disabled={retrying}
+                aria-describedby="smart-family-held-reason"
+                className="min-h-hec-target whitespace-normal text-center"
+              >
+                {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+                {retrying ? FAMILY_PAYMENT_RETRY.busy : FAMILY_PAYMENT_RETRY.button(formatVND(unclear.body.amount))}
+              </Button>
+            )}
+            {!canRetry && (
+              <Button
+                type="submit"
+                disabled={loading || siblings.length === 0 || !allRead || paymentAmount <= 0 || heldNow}
+                aria-describedby={heldNow ? "smart-family-held-reason" : failedSiblings.length > 0 ? "smart-family-unread-reason" : undefined}
+                className="min-h-hec-target whitespace-normal text-center"
+              >
+                {loading && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+                {loading
+                  ? "Recording..."
+                  : heldNow
+                    ? FAMILY_PAYMENT_HOLD.recordOffButton
+                    : paymentAmount > 0 ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
