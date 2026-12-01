@@ -23,6 +23,7 @@ import {
   trackName, uploadMbps, uploadSpeedLine, uploadStatus, addMinutes, type LessonLike,
 } from "@/lib/recorderUi";
 import type { ChunkMeta, DeviceProfile, HeldAudio, Level, ProfileResolution, RecorderError, RecorderState, TrackRole, UploadProgress, MarkerKind } from "@/lib/recorder";
+import { uploadStatsLine } from "@/lib/recorder/uploadStats";
 import { useRecorderDeps } from "./RecorderDeps";
 import type { RecorderLike } from "./engine";
 import { dayDeps, fetchClassSwitch, fetchMissingConsentCount, fetchOwnUnfinished, fetchRecorderSettings, fetchTodayLessons } from "./data";
@@ -413,6 +414,7 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
 
   const switchOff = switchQ.isSuccess && !switchOn;
   const ss = sessionState();
+  const statsLine = uploadStatsLine(upload?.stats);
 
   return (
     <div className={cn("space-y-5", capturing && "pb-14")}>
@@ -508,6 +510,8 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
             <section aria-label="Saving" className="space-y-1">
               {uploadStatus(upload, online).map((l) => <Status key={l.text} line={l} live />)}
               {capturing ? <Status line={uploadSpeedLine(speed)} /> : null}
+              {/* 1 Dec 2026: which leg of the upload is slow, e.g. "Upload 6.1 s per chunk · slowest: read-back 3.9 s · 2 retries". */}
+              {statsLine ? <Status line={statsLine} className="text-sm text-hec-ink-soft" /> : null}
             </section>
           ) : null}
 

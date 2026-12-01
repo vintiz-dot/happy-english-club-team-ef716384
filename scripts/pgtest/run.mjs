@@ -397,6 +397,10 @@ const SUITES = [
   { name: "recorder engine", file: "../recorder/unit.test.mjs", migrations: [] },
   { name: "recorder screens logic", file: "../recorder/ui.test.mjs", migrations: [] },
   { name: "recorder screens render", file: "../recorder/screens.test.mjs", migrations: [] },
+  // 2 Dec 2026: a Stop is sent at once, never behind the upload queue (1 Dec: queued 1 h 52 min, recording abandoned).
+  { name: "recorder stop not queued", file: "recorder-stop-not-queued.test.mjs", migrations: [] },
+  // 2 Dec 2026: registration in its own lane, up to 3 uploads per track at once, per-leg timings (1 Dec: 50 min behind).
+  { name: "recorder upload lanes", file: "recorder-upload-lanes.test.mjs", migrations: [] },
   // The phone link's private Realtime channel: only the account in the topic, teacher or admin (23 Nov 2026).
   { name: "recorder phone link channel", file: "recorder-link-realtime.test.mjs", migrations: ["20261123170000_recorder_link_realtime.sql"] },
   // The retention schedule (pg_cron / pg_net stand-ins: pglite has neither).

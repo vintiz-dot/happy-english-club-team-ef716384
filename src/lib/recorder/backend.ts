@@ -8,6 +8,7 @@
 // not applied), hence the local types here (C1-architecture, assumption 6).
 
 import type { RecorderFormat, ServerRecording, StopReason, TrackRole } from "./types";
+import type { UploadStats } from "./uploadStats";
 import { RecorderError, toRecorderError } from "./errors";
 
 /**
@@ -79,6 +80,16 @@ export interface RecorderBackend {
    * chunks are registered / still unconfirmed. Optional.
    */
   trackState?(id: string, track: TrackRole): Promise<TrackState>;
+  /**
+   * 1 Dec 2026: how long each leg of the chunk upload takes (uploadStats.ts),
+   * into class_recordings.client_info.upload_stats, the row's other
+   * client_info keys kept. The recording's teacher may update client_info
+   * while the row is armed / recording / uploading (policy
+   * class_recordings_update and the column grant, 20261112100000); a closed
+   * row keeps its client_info (the update trigger). Optional; the uploader
+   * calls it at most every 2 minutes and ignores its failures.
+   */
+  saveUploadStats?(id: string, stats: UploadStats): Promise<void>;
 }
 
 export interface TrackState {
@@ -141,10 +152,17 @@ export function fromFileStore(e: unknown, what: string): RecorderError {
   return toRecorderError(e, what);
 }
 
-export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFiles } = {}): RecorderBackend {
+/**
+ * `uploadStats`: give the backend saveUploadStats. By default it is on where
+ * the app builds the backend (createRecorder always passes the file store)
+ * and off for a backend made from a client alone, as the engine's tests do:
+ * they count and fail class_recordings updates to test the Stop, and a stats
+ * write would be one of them.
+ */
+export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFiles; uploadStats?: boolean } = {}): RecorderBackend {
   const files = opts.files;
   const rec = () => client.from("class_recordings");
-  return {
+  const backend: RecorderBackend = {
     async serverTime() { return String(await unwrap(client.rpc("recorder_server_time"), "server time")); },
     async arm(input) {
       return unwrap(rec().insert({ purpose: "lesson", client_info: {}, ...input }).select(REC_COLUMNS).single(), "arm");
@@ -262,4 +280,15 @@ export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFi
       await unwrap(client.from("class_recording_tracks").update(patch).eq("recording_id", id).eq("track", track), "track settings");
     },
   };
+  if (opts.uploadStats ?? !!files) {
+    backend.saveUploadStats = async (id, stats) => {
+      const row = await unwrap(rec().select("client_info").eq("id", id).maybeSingle(), "upload stats");
+      // A row this teacher cannot read is not written: client_info is never rebuilt from nothing.
+      if (!row) return;
+      const info = (row as any).client_info;
+      const keep = info && typeof info === "object" && !Array.isArray(info) ? info : {};
+      await unwrap(rec().update({ client_info: { ...keep, upload_stats: stats } }).eq("id", id).select("id").maybeSingle(), "upload stats");
+    };
+  }
+  return backend;
 }
