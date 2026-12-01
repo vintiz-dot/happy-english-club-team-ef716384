@@ -64,6 +64,7 @@ import {
   type BalancesToCheck,
 } from "@/lib/adminBalances";
 import { returnState } from "@/components/admin/class/returnPath";
+import { OwingNames } from "@/components/admin/OwingNames";
 
 interface Alert {
   id: string;
@@ -485,7 +486,13 @@ export function BalanceDetail({ b, thisMonth }: { b: BalanceToCheck; thisMonth: 
         <Money amount={b.amount} /> {month ? <>{OWED_BEFORE} <span className="whitespace-nowrap">{month}</span></> : "owed from past months' bills"}
         {b.kind === "family" ? <span className="whitespace-nowrap">, for the family</span> : null}
       </span>
-      {owing ? <span className={cn(NAME, "block text-hec-ink-soft")}>{owing}</span> : null}
+      {/* C4 (R7-ADMIN Minor): each child's name kept whole ("Nguyễn Hoàng / Phương Thảo Nguyên" split a name). The
+          words are owingWords' ("Owing: " and the server's list), one name to a block. */}
+      {owing && b.owingChildren ? (
+        <span className="block text-balance text-hec-ink-soft">
+          <OwingNames names={b.owingChildren} />
+        </span>
+      ) : null}
     </>
   );
 }

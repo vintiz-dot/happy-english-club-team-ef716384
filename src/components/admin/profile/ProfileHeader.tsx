@@ -24,7 +24,7 @@ import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { carry } from "@/components/fx/Carry";
 import { dur, ease, stagger, useMotionLevel } from "@/components/fx/motion";
-import { FOCUS, PageHeader, Stat, StatRow, StatusBadge, TextLink, type Tone } from "@/components/aurelia";
+import { FOCUS, PageHeader, Stat, StatRow, StatusBadge, type Tone } from "@/components/aurelia";
 import type { Decision, DecisionAction } from "./profileDecisions";
 
 // ---------------------------------------------------------------- arrival (once per record per page load)
@@ -174,11 +174,28 @@ export interface ProfileFact {
   hint?: React.ReactNode;
 }
 
-/** TextLink's own look, for a decision's route that carries history state (TextLink takes no state). */
+/**
+ * TextLink's own look, for a decision's action. C4 (R7-ADMIN Minor): the 44 px target is kept by padding with an
+ * equal negative margin (as the home's "How this is worked out"), so a link that wraps under its sentence sits one
+ * small gap below it instead of 42 px, and every item is the same distance from the next.
+ */
 const DECISION_LINK = cn(
-  "inline-flex min-h-hec-target items-center gap-1 rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
+  "-my-3 inline-flex min-h-hec-target items-center rounded-hec-sm text-hec-small font-medium text-hec-brass underline-offset-4 transition-colors duration-hec-hover ease-hec hover:underline",
   FOCUS,
 );
+
+/**
+ * A decision link's words with its arrow in the same run of text, joined to the last word by a no-break space, so a
+ * label that wraps keeps "→" after its last word ("Open <child>'s / bills →"), never alone at the row's far edge.
+ */
+function DecisionLinkWords({ label }: { label: string }) {
+  return (
+    <span className="min-w-0 whitespace-normal break-words [hyphens:none]">
+      {label}
+      <span aria-hidden="true">{" →"}</span>
+    </span>
+  );
+}
 
 /**
  * "Needs a decision": one line per item, each with its sentence and one action.
@@ -188,9 +205,15 @@ const DECISION_LINK = cn(
 export function DecisionLine({
   items,
   onAction,
+  words,
 }: {
   items: Decision[];
   onAction: (action: DecisionAction) => void;
+  /**
+   * A decision's sentence drawn richer than its plain `text`, by the decision's id (C4: the family's balance with
+   * its figure and each child's name kept whole). Same words as `text`.
+   */
+  words?: Partial<Record<string, React.ReactNode>>;
 }) {
   const headingId = React.useId();
   if (items.length === 0) return null;
@@ -204,25 +227,24 @@ export function DecisionLine({
       </h2>
       <ul className="mt-1 space-y-0">
         {items.map((item) => (
-          <li key={item.id} className="flex min-w-0 flex-wrap items-center gap-x-3">
-            <span className="min-w-0 whitespace-normal break-words py-2 text-hec-body text-hec-ink">{item.text}</span>
+          <li key={item.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+            <span className="min-w-0 whitespace-normal break-words text-hec-body text-hec-ink">
+              {words?.[item.id] ?? item.text}
+            </span>
             {item.action ? (
               item.action.kind === "route" ? (
-                item.action.state !== undefined ? (
-                  // A route that hands its page something in the history state (a search, never in the address).
-                  <Link to={item.action.to} state={item.action.state} className={DECISION_LINK}>
-                    <span className="min-w-0 whitespace-normal break-words">{item.action.label}</span>
-                    <span aria-hidden="true" className="shrink-0">→</span>
-                  </Link>
-                ) : (
-                  <TextLink to={item.action.to} arrow>
-                    {item.action.label}
-                  </TextLink>
-                )
+                // A route may hand its page something in the history state (a search, never in the address).
+                <Link to={item.action.to} state={item.action.state} className={DECISION_LINK}>
+                  <DecisionLinkWords label={item.action.label} />
+                </Link>
               ) : (
-                <TextLink onClick={() => onAction(item.action as DecisionAction)} arrow>
-                  {item.action.label}
-                </TextLink>
+                <button
+                  type="button"
+                  onClick={() => onAction(item.action as DecisionAction)}
+                  className={DECISION_LINK}
+                >
+                  <DecisionLinkWords label={item.action.label} />
+                </button>
               )
             ) : null}
           </li>
@@ -258,6 +280,8 @@ export interface ProfileHeaderProps {
   /** What needs a decision (profileDecisions.ts); nothing shown when empty. */
   decisions?: Decision[];
   onDecision?: (action: DecisionAction) => void;
+  /** A decision's sentence drawn richer than its plain text, by its id (DecisionLine's `words`). */
+  decisionWords?: Partial<Record<string, React.ReactNode>>;
 }
 
 /** Column count of the facts row from `lg`. */
@@ -281,6 +305,7 @@ export function ProfileHeader({
   actions,
   decisions,
   onDecision,
+  decisionWords,
 }: ProfileHeaderProps) {
   const factList = facts ?? [];
   const decisionList = decisions ?? [];
@@ -330,7 +355,7 @@ export function ProfileHeader({
       ) : null}
       {decisionList.length > 0 && onDecision ? (
         <ArrivalBeat index={3} className="order-2 sm:order-3">
-          <DecisionLine items={decisionList} onAction={onDecision} />
+          <DecisionLine items={decisionList} onAction={onDecision} words={decisionWords} />
         </ArrivalBeat>
       ) : null}
     </div>
