@@ -30,9 +30,14 @@ export function PrivacySection() {
           Voiceprints, voice embeddings, audio, transcripts, any model's guess for a particular group, and which groups were blind. None of
           these is part of this page's data.
         </Definition>
+        {/* True before and after the voice roll call's database update (20261130210000, waiting for the owner's paste),
+            which lets an enrolment entry also carry lessons, the newest sample's date and roll-call seconds (C5, R8 Minor
+            8). voice-admin.test.mjs holds every key the newest publish check accepts to a phrase here. */}
         <Definition term="What the database accepts">
-          Published figures may hold accuracy, enrolment, settings and health only. The database refuses anything else, an enrolment entry
-          with more than a child's id, seconds and samples, and a health part that names a child.
+          Published figures may hold accuracy, enrolment, settings and health only. The database refuses anything else: an enrolment entry
+          that holds more than a child's id and that child's own counts and dates (seconds of voice and samples; once the voice roll
+          call's database update is in, also lessons, the newest sample's date and roll-call seconds), and a health part that names a
+          child. Never a voiceprint or audio.
         </Definition>
       </dl>
     </Section>

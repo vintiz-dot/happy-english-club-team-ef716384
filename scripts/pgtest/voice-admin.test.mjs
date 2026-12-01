@@ -386,6 +386,21 @@ const base = () => ({
   // C3 (R6-ADMIN N5, owner 30 Nov 2026): a section is never held back until scrolled into view.
   const sections = ["ModelsSection", "ReliabilitySection", "VerificationSection"].map((n) => readFileSync(resolve(repo, `src/components/admin/voice/${n}.tsx`), "utf8"));
   ok("the models, reliability and verification charts show as soon as their data is ready (no DataReveal)", sections.every((s) => !/<DataReveal|import \{ DataReveal \}/.test(s)));
+  // C5 LI (R8 Minor 8): the Privacy region names every enrolment key the NEWEST publish check accepts (read from the
+  // migrations, so a new key fails here until the page says it), and never claims the old three-key list as the whole.
+  const { readdirSync } = await import("node:fs");
+  const migDir = resolve(repo, "supabase/migrations");
+  const publishers = readdirSync(migDir).filter((f) => f.endsWith(".sql")).sort()
+    .map((f) => readFileSync(resolve(migDir, f), "utf8"))
+    .filter((s) => /FUNCTION public\.lesson_monitor_publish_voice_stats/.test(s) && /jsonb_object_keys\(e\)/.test(s));
+  const newest = publishers[publishers.length - 1] ?? "";
+  const keyList = newest.match(/jsonb_object_keys\(e\) k\s+WHERE k NOT IN \(([^)]+)\)/);
+  const keys = keyList ? [...keyList[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  const PHRASE = { student_id: "a child's id", seconds: "seconds of voice", samples: "samples", lessons: "lessons", newest: "the newest sample's date", roll_call_s: "roll-call seconds" };
+  const privacy = readFileSync(resolve(repo, "src/components/admin/voice/PrivacySection.tsx"), "utf8").replace(/\s+/g, " ");
+  ok("the Privacy region names every enrolment key the newest publish check accepts",
+    keys.length >= 3 && keys.every((k) => PHRASE[k] && privacy.includes(PHRASE[k])), `keys: ${JSON.stringify(keys)}`);
+  ok("the Privacy region no longer says the three-key list is all there is", !/more than a child's id, seconds and samples, and/.test(privacy));
 }
 
 // ---------------------------------------------------------------- the migration
