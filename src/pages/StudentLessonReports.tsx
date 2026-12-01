@@ -7,7 +7,6 @@ import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { EmptyState, Page, PageHeader } from "@/components/aurelia";
 import { NAME } from "@/components/aurelia/shared";
-import { Button } from "@/components/ui/button";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useAuth } from "@/hooks/useAuth";
 import { carry } from "@/components/fx/Carry";
@@ -24,8 +23,9 @@ import {
   SiblingLinksPlaceholder,
 } from "@/components/family/ChildPageStates";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
+import { NobodyStudying } from "@/components/family/AllLeftStates";
+import { useEmptyRoster } from "@/components/family/useEmptyRoster";
 import { familyCopy } from "@/lib/copy/family";
-import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { fill } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +57,11 @@ import { cn } from "@/lib/utils";
  * that way) takes the family branch too (R6 Minor 6), so the stored child's reports are never shown under no name;
  * the "choose a child" line is Tuition's (R6 Minor 7); a link the page cannot show is replaced in the address by the
  * child shown, the note kept for that child, its reason behind "Why?" (R6 Minor 9).
+ *
+ * C7 FAM (R10 Major 1): with nobody on the account studying now the page decides as the home and Tuition do
+ * (useEmptyRoster, childSelection.emptyRosterState) and draws the same states (NobodyStudying): a family whose children
+ * have all left is told so, whether a bill is still to pay and the way to their bills, never "No children are linked".
+ * R10 Minor 4: the family page is "Class reports", the menu's name, its lead on one line as Tuition's.
  */
 export default function StudentLessonReports() {
   const { studentId: selected, setStudentId } = useStudentProfile();
@@ -70,6 +75,10 @@ export default function StudentLessonReports() {
   // ---- a family login: the rule Tuition uses (C2 FAM, R5 Minor 2)
   const family = useFamilyRoster(isFamily);
   const choice = isFamily ? resolveChild({ linked: named, selected, roster: family.roster }) : null;
+  // C7 FAM (R10 Major 1): nobody on the account studies now. Before "No children are linked" can be said, the page asks
+  // what the home and Tuition ask (useEmptyRoster: this family's children who have left, the same read and the same
+  // rule), so a family whose children have all left reads "has left" here too, with the way to their bills.
+  const empty = useEmptyRoster(isFamily && family.live && family.kids.length === 0);
   const shownId = choice?.kind === "child" ? choice.id : undefined;
   const shownName = shownId ? family.kids.find((k) => k.id === shownId)?.full_name.trim() || null : null;
   // R5 Major 1: a child's reports are asked for and drawn only under that child's full name.
@@ -116,7 +125,8 @@ export default function StudentLessonReports() {
   // in words addressed to the child; a family sign-in, a parent arriving with ?student= and staff keep the family
   // wording exactly. Presentation only: the read is the same for both.
   const audience = role === "student" && !named ? "child" : "family";
-  const reportsTitle = studentLessonsCopy["reports.title"];
+  // C7 FAM (R10 Minor 4): the family page's name is the menu's ("Class reports"); the child's own login keeps its own.
+  const reportsTitle = familyCopy["reports.lead"];
 
   if (!isFamily) {
     // The child's own login and staff: unchanged (a child named by a well-formed id, else the selected child). While
@@ -148,17 +158,16 @@ export default function StudentLessonReports() {
     );
   } else if (!familyChildId) {
     content =
-      family.live && family.kids.length === 0 ? (
-        <EmptyState
-          as="h2"
-          kind="none"
-          title={<FamilyBi k="home.noChildren" viClassName="font-sans text-hec-small" />}
-          body={<FamilyBi k="home.noChildrenSteps" viClassName="text-hec-caption" />}
-          action={
-            <Button type="button" variant="outline" className="min-h-hec-target" onClick={family.retry} disabled={family.retrying}>
-              {family.retrying ? biText("home.retrying") : biText("home.checkAgain")}
-            </Button>
-          }
+      empty.state !== null ? (
+        // C7 FAM (R10 Major 1): the home's and Tuition's decision: still asking (the skeleton), every child has left
+        // (who, whether a bill is still to pay, the way to their bills), left with no bill in twelve months, could not
+        // check (Try again), or nobody on record at all ("No children are linked", Check again asking both reads).
+        <NobodyStudying
+          empty={empty}
+          page="reports"
+          pending={<ReportsSkeleton label={biText("link.loadingChild")} />}
+          onRetryRoster={family.retry}
+          rosterRetrying={family.retrying}
         />
       ) : (
         // R6 Minor 7: Tuition's words for the same state (a parent is addressed; the names are the links above).
@@ -185,8 +194,11 @@ export default function StudentLessonReports() {
         <span className="sr-only"> · {reportsTitle.en}</span>
       </>
     ) : (
-      <BiText k="reports.title" always />
+      // C7 FAM (R10 Minor 4): the menu's name for the page ("Class reports"), as in the bar, the header and the tab
+      <FamilyBi k="reports.lead" viClassName="font-sans" />
     );
+  // With nobody studying now the state below says it all; "each report was checked by a teacher" describes nothing.
+  const quietState = empty.state !== null && empty.state !== "pending";
 
   return (
     <Layout title="Class reports">
@@ -197,10 +209,15 @@ export default function StudentLessonReports() {
           <SiblingLinksPlaceholder />
         ) : null}
         <ChildHeading
-          // what the page is, above the child's name; when no child is named the title says it already
-          lead={!choice || choice.kind === "waiting" || (shownName && familyChildId) ? <BiText k="reports.title" always /> : undefined}
+          // what the page is, above the child's name; when no child is named the title says it already. C7 FAM (R10
+          // Minor 4): one line, the Vietnamese after a dot in caption size, as Tuition's lead.
+          lead={
+            !choice || choice.kind === "waiting" || (shownName && familyChildId) ? (
+              <FamilyBi k="reports.lead" inline viClassName="text-hec-caption" />
+            ) : undefined
+          }
           title={title}
-          description={<LkText k="lk.reports.sub" always />}
+          description={quietState ? undefined : <LkText k="lk.reports.sub" always />}
           announce={switched && shownName ? fill(familyCopy["reports.showing"].en, { name: shownName }) : ""}
         />
         {rosterFailed && shownName ? (

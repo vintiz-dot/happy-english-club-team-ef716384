@@ -305,6 +305,34 @@ export const familyCopy = {
   "period.whichWeek": { en: "Which week", vi: "Tuần nào", draft: true },
   "period.whichTerm": { en: "Which term", vi: "Học kỳ nào", draft: true },
   "period.whichMonth": { en: "Which month", vi: "Tháng nào", draft: true },
+
+  // ---- Aurelia C7 FAM (R10-FAMILY)
+  // R10 Minor 2: what a "has left" state says about money, from the newest bill's trigger-kept carry (never an amount).
+  "left.owingNow": { en: "A bill is still to pay.", vi: "Còn hóa đơn phải đóng.", draft: true },
+  "left.clearNow": { en: "Nothing is left to pay on the newest bill.", vi: "Hóa đơn gần nhất không còn khoản nào phải đóng.", draft: true },
+  "left.clearNowMany": { en: "Nothing is left to pay on their newest bills.", vi: "Hóa đơn gần nhất của các con không còn khoản nào phải đóng.", draft: true },
+  // (one child with ONE bill holding money: "the bills" would be plural for one) {month} "September 2026" / "09/2026"
+  "home.oneLeftBodyMonth": { en: "The bill for {month} is on the Tuition page.", vi: "Hóa đơn tháng {month} ở trang Học phí.", draft: true },
+  "home.seeBillOne": { en: "See {name}'s bill", vi: "Xem hóa đơn của {name}", draft: true },
+  // R10 Major 1, Minor 1: a page about one child (class reports, Homework, Schedule) when every child has left.
+  // {what} is one of page.what.* below.
+  "left.onlyStudying": { en: "This page shows {what} only for children studying at the school now.", vi: "Trang này chỉ hiển thị {what} của các con đang học tại trung tâm.", draft: true },
+  "left.onlyStudyingPage": { en: "This page is only for children studying at the school now.", vi: "Trang này chỉ dành cho các con đang học tại trung tâm.", draft: true },
+  "page.what.reports": { en: "class reports", vi: "báo cáo buổi học", draft: true },
+  "page.what.homework": { en: "homework", vi: "bài tập", draft: true },
+  "page.what.schedule": { en: "the timetable", vi: "lịch học", draft: true },
+  "page.what.examReports": { en: "exam reports", vi: "kết quả kiểm tra", draft: true },
+  // the heading of /student/dashboard without a tab, for a family login with no child shown
+  "page.child": { en: "Your child's page", vi: "Trang của con", draft: true },
+  // R10 Minor 1: Homework and Schedule for a family login with no child shown. The list of children failed: the header
+  // has the one Try again (ProfileSwitcher), so the page points to it instead of drawing a second.
+  "noChild.rosterFailed": { en: "The list of your children could not be loaded", vi: "Chưa tải được danh sách các con", draft: true },
+  "noChild.rosterFailedBody": { en: "Nothing about a child is shown until it is. Use Try again at the top of the page.", vi: "Trang chưa hiển thị thông tin của con nào cho đến khi tải được danh sách. Hãy bấm Thử lại ở phía trên trang.", draft: true },
+  // ...several children, none chosen yet: the names are in the header's list
+  "noChild.chooseTop": { en: "Choose a child at the top of the page", vi: "Hãy chọn tên con ở phía trên trang", draft: true },
+  "noChild.chooseTopBody": { en: "This page then shows {what} for that child.", vi: "Trang sẽ hiển thị {what} của con bạn chọn.", draft: true },
+  // R10 Minor 4: the class reports' lead, the menu's name for the page (was "Daily class reports"), on one line
+  "reports.lead": { en: "Class reports", vi: "Báo cáo buổi học", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;

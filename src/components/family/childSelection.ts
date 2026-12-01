@@ -406,6 +406,26 @@ export function leftBillsPath(leftIds: readonly string[]): string {
 }
 
 /**
+ * C7 FAM (R10 Minor 2): what a "has left" state says about money, from each child's `owing` (the newest bill's
+ * trigger-maintained carry, read by the page; never an amount, nothing worked out here).
+ *  - "owing": at least one child still has something to pay; `owingIds` lists them, in the order given;
+ *  - "clear": every child's newest bill has nothing left to pay;
+ *  - "unknown": otherwise (a carry could not be read and none is owing): nothing is said about money.
+ * `primary`: the way to the bills is the state's filled action, unless nothing is left to pay for anyone (then a
+ * quieter link: nothing is due, so nothing pushes the family to a bill).
+ */
+export function leftMoneyView(kids: ReadonlyArray<Pick<LeftChild, "id" | "owing">>): {
+  state: "owing" | "clear" | "unknown";
+  owingIds: string[];
+  primary: boolean;
+} {
+  const owingIds = kids.filter((k) => k.owing === "owing").map((k) => k.id);
+  if (owingIds.length > 0) return { state: "owing", owingIds, primary: true };
+  if (kids.length > 0 && kids.every((k) => k.owing === "clear")) return { state: "clear", owingIds: [], primary: false };
+  return { state: "unknown", owingIds: [], primary: true };
+}
+
+/**
  * C5 FAM (R8 Minor 1): the month a left child's statement opens on. The address names none (the left row links the
  * child only), so it is the child's newest month with money: the tabs back to a current child keep no old month.
  * An address that names a month keeps it.

@@ -10,7 +10,13 @@
 //     the picker allows; the age that tells siblings apart.
 // Aurelia C3 FAM: a child who has LEFT with a bill holding money is reachable on Tuition (R6 Major 2), and a held
 // lesson nobody marked is never called "Present" on the statement (R6 Major 1, tuitionLessonMarks.ts, also pure).
+// Aurelia C7 FAM (R10): what a has-left state says about money (leftMoneyView), and a SOURCE check that every family
+// page that can say "No children are linked" decides with the one rule (emptyRosterState), so a fourth page cannot
+// regress (R10 Major 1: the class reports said it to a family whose children had all left).
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   CHILD_PARAM,
   addressesChild,
@@ -22,6 +28,7 @@ import {
   leftBillsPath,
   leftChildMonth,
   leftChildrenWithBills,
+  leftMoneyView,
   leftPartView,
   leftReadOf,
   owingFromCarry,
@@ -37,6 +44,11 @@ import {
 } from "../../src/components/family/childSelection.ts";
 import { lessonsToCheck, lineWord } from "../../src/components/family/tuitionLessonMarks.ts";
 import { billShownInMonth } from "../../src/lib/finance/monthRoster.ts";
+import { familyCopy } from "../../src/lib/copy/family.ts";
+import { familyTuitionCopy } from "../../src/lib/copy/familyTuition.ts";
+import { navCopy } from "../../src/lib/copy/navigation.ts";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 let pass = 0;
 const check = (name, fn) => {
@@ -564,6 +576,145 @@ check("the home sends an all-left family to their bills: one child's own bill, o
   const q = new URLSearchParams(leftBillsPath(["kid-huy"]).split("?")[1]);
   assert.equal(q.get("month"), null);
   assert.equal(leftChildMonth({ months: ["2026-10", "2026-09"] }, q.get("month")), "2026-10");
+});
+
+// ---- Aurelia C7 FAM (R10-FAMILY)
+
+check("a has-left state says whether a bill is still to pay, from each child's newest carry, never an amount (leftMoneyView)", () => {
+  const kid = (id, owing) => ({ id, owing });
+  // one child still owes: said, and the way to the bills is the page's filled action
+  assert.deepEqual(leftMoneyView([kid("huy", "owing")]), { state: "owing", owingIds: ["huy"], primary: true });
+  // several: the ones still owing, in the order given (leftChildrenWithBills puts them first)
+  assert.deepEqual(leftMoneyView([kid("huy", "owing"), kid("ha", "clear"), kid("minh", "unknown")]), { state: "owing", owingIds: ["huy"], primary: true });
+  assert.deepEqual(leftMoneyView([kid("huy", "owing"), kid("ha", "owing")]).owingIds, ["huy", "ha"]);
+  // every newest bill has nothing left to pay: said, and the link is quieter (nothing pushes a paid-up family)
+  assert.deepEqual(leftMoneyView([kid("ha", "clear")]), { state: "clear", owingIds: [], primary: false });
+  assert.deepEqual(leftMoneyView([kid("ha", "clear"), kid("lan", "clear")]), { state: "clear", owingIds: [], primary: false });
+  // a carry that could not be read: nothing is said about money (never "nothing to pay"), the link stays the action
+  assert.deepEqual(leftMoneyView([kid("minh", "unknown")]), { state: "unknown", owingIds: [], primary: true });
+  assert.deepEqual(leftMoneyView([kid("ha", "clear"), kid("minh", "unknown")]), { state: "unknown", owingIds: [], primary: true });
+  // nobody: nothing said
+  assert.equal(leftMoneyView([]).state, "unknown");
+  // end to end with the read's own rule: Huy's newest bill carries 1.1M -> owing; Hà's carries 0 -> clear
+  const months = { first: "2025-12", last: "2026-11" };
+  const holdsMoney = (b) => billShownInMonth(b, new Set());
+  const kids = leftChildrenWithBills({
+    students: [{ id: "huy", full_name: "Lê Gia Huy" }, { id: "ha", full_name: "Lê Thu Hà" }],
+    bills: [
+      { student_id: "huy", month: "2026-09", total_amount: 2100000, base_amount: 2100000, recorded_payment: 1000000, carry_out_debt: 1100000 },
+      { student_id: "ha", month: "2026-06", total_amount: 2100000, base_amount: 2100000, recorded_payment: 2100000, carry_out_debt: 0 },
+    ],
+    rosterIds: [],
+    months,
+    holdsMoney,
+  });
+  assert.deepEqual(leftMoneyView(kids), { state: "owing", owingIds: ["huy"], primary: true });
+});
+
+// The source of the app, comments left out (a comment may quote the sentence it guards against).
+const SRC = join(REPO, "src");
+const sourceFiles = (dir) =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return sourceFiles(p);
+    return /\.(ts|tsx)$/.test(name) ? [p] : [];
+  });
+const code = (file) =>
+  readFileSync(file, "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+const rel = (file) => relative(REPO, file).replace(/\\/g, "/");
+const ALL = sourceFiles(SRC).map((file) => ({ file: rel(file), text: code(file) }));
+const read = (path) => ALL.find((f) => f.file === path)?.text ?? assert.fail(`${path} is missing`);
+const COPY_FILE = "src/lib/copy/family.ts";
+
+check("'No children are linked' is drawn by ONE component, and only for the 'noChildren' state (R10 Major 1)", () => {
+  const sentence = familyCopy["home.noChildren"];
+  const drawers = ALL.filter(
+    (f) =>
+      f.file !== COPY_FILE &&
+      (/home\.noChildren["'`]/.test(f.text) || f.text.includes(sentence.en) || f.text.includes(sentence.vi)),
+  ).map((f) => f.file);
+  // a page that wants the sentence uses NoChildrenLinked; it never draws the key or the words itself
+  assert.deepEqual(drawers, ["src/components/family/AllLeftStates.tsx"], `drawn outside the shared component: ${drawers.join(", ")}`);
+  const states = read("src/components/family/AllLeftStates.tsx");
+  // the key sits inside NoChildrenLinked, and NobodyStudying draws that only for the "noChildren" state
+  const own = states.slice(states.indexOf("export function NoChildrenLinked"), states.indexOf("export function NobodyStudying"));
+  assert.ok(/home\.noChildren["']/.test(own), "NoChildrenLinked draws the sentence");
+  assert.equal((states.match(/home\.noChildren["']/g) ?? []).length, 1, "the sentence is drawn in one place");
+  const sw = states.slice(states.indexOf("export function NobodyStudying"));
+  assert.equal((sw.match(/<NoChildrenLinked\b/g) ?? []).length, 1);
+  const branch = sw.slice(sw.indexOf('case "noChildren":'), sw.indexOf("default:"));
+  assert.ok(branch.includes("<NoChildrenLinked"), "NobodyStudying draws it only in the noChildren branch");
+});
+
+check("every family page that can say 'No children are linked' decides with the one rule first (emptyRosterState)", () => {
+  // the hook every page but Tuition uses runs the rule (and the read Tuition reads)
+  const hook = read("src/components/family/useEmptyRoster.ts");
+  assert.ok(hook.includes("emptyRosterState(") && hook.includes("useLeftChildren(") && hook.includes("asksLeftChildren("));
+  // whoever renders the sentence's component or the state switch reaches it through the rule
+  for (const f of ALL) {
+    if (f.file === "src/components/family/AllLeftStates.tsx") continue;
+    if (/<NoChildrenLinked\b/.test(f.text)) {
+      assert.ok(f.text.includes("emptyRosterState("), `${f.file} draws "No children are linked" without emptyRosterState`);
+    }
+    if (/<NobodyStudying\b/.test(f.text)) {
+      assert.ok(f.text.includes("useEmptyRoster("), `${f.file} draws the empty-roster states without useEmptyRoster`);
+    }
+  }
+  // the four bar pages and Tuition: each draws the shared states (never a sentence of its own)
+  assert.ok(read("src/pages/FamilyDashboard.tsx").includes("<NobodyStudying"), "the home");
+  assert.ok(read("src/pages/StudentLessonReports.tsx").includes("<NobodyStudying"), "the class reports");
+  assert.ok(read("src/pages/StudentAssignments.tsx").includes("<FamilyNoChildShown"), "Homework");
+  assert.ok(read("src/pages/StudentDashboard.tsx").includes("<FamilyNoChildShown"), "the Schedule");
+  assert.ok(read("src/components/family/FamilyNoChildShown.tsx").includes("<NobodyStudying"));
+  assert.ok(read("src/pages/Tuition.tsx").includes("<NoChildrenLinked"), "Tuition");
+  // and the class reports no longer decide by the roster alone ("kids.length === 0" straight to the sentence)
+  assert.ok(!/kids\.length === 0 \? \(\s*<EmptyState/.test(read("src/pages/StudentLessonReports.tsx")));
+});
+
+check("the family words these pages draw exist in the copy files (no key the copy lacks)", () => {
+  const keyLike = /^[a-z]+(\.[A-Za-z_]+)+$/;
+  // the shared components: every key-shaped string is a family (or navigation) key
+  for (const path of ["src/components/family/AllLeftStates.tsx", "src/components/family/FamilyNoChildShown.tsx"]) {
+    const text = read(path);
+    const literals = [...text.matchAll(/"([^"\n]+)"/g)].map((m) => m[1]).filter((s) => keyLike.test(s));
+    assert.ok(literals.length > 5, `${path}: found its keys`);
+    for (const k of literals) assert.ok(k in familyCopy || k in navCopy, `${path}: "${k}" is not in family.ts or navigation.ts`);
+  }
+  // the pages: every FamilyBi key, biText key and familyCopy[...] key
+  for (const path of ["src/pages/StudentLessonReports.tsx", "src/pages/FamilyDashboard.tsx", "src/pages/Tuition.tsx"]) {
+    const text = read(path);
+    const keys = [
+      ...[...text.matchAll(/<FamilyBi\s+k="([^"]+)"/g)].map((m) => m[1]),
+      ...[...text.matchAll(/biText\("([^"]+)"/g)].map((m) => m[1]),
+      ...[...text.matchAll(/familyCopy\["([^"]+)"\]/g)].map((m) => m[1]),
+    ];
+    for (const k of keys) assert.ok(k in familyCopy, `${path}: "${k}" is not in family.ts`);
+  }
+  // Tuition's state words: every state has a family key
+  for (const k of ["settled", "overpaid", "settled_later", "settled_in", "underpaid", "unpaid", "open"]) {
+    assert.ok(`tuition.state.${k}` in familyTuitionCopy, k);
+  }
+});
+
+check("the bill's state says the same thing in both languages: 'Part paid', never 'Underpaid' (R10 Minor 3)", () => {
+  assert.equal(familyTuitionCopy["tuition.state.underpaid"].en, "Part paid");
+  assert.equal(familyTuitionCopy["tuition.state.underpaid"].vi, "Đã thanh toán một phần");
+  assert.equal(familyTuitionCopy["tuition.state.open"].en, "Nothing charged yet");
+  // the family statement takes its English from the family copy, not the admin badge's words
+  const tuition = read("src/pages/Tuition.tsx");
+  assert.ok(!tuition.includes("getIvoryTuitionStatusBadge("), "Tuition draws the family's words");
+  assert.ok(tuition.includes("familyStateWords("));
+});
+
+check("the home, Tuition and the shared hook read the school's month, not the device's (R10 Minor 4)", () => {
+  assert.ok(read("src/components/family/useEmptyRoster.ts").includes("monthsOffered(monthKey())"));
+  assert.ok(!read("src/pages/FamilyDashboard.tsx").includes('dayjs().format("YYYY-MM")'));
+  const child = read("src/pages/Tuition.tsx");
+  const fn = child.slice(child.indexOf("function ChildTuition"));
+  assert.ok(fn.includes("const currentMonth = monthKey();"));
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);
