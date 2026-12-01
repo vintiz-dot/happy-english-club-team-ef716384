@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
+  ArrowLeft, Check, CheckCircle2, CircleAlert, CircleDashed, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
@@ -21,7 +21,8 @@ import { DownloadFailed, ReportStage, downloadBusyLabel, useClassReportDownload 
 import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
-  approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, serverDetail, workspaceRegionOf, type ReportFixTarget,
+  approvalSummary, backTargetOf, hanoiDateTime, lessonDay, problemTarget, reportReadiness, serverDetail, workspaceRegionOf,
+  type ClassListState, type ReportFixTarget, type ReportReadiness,
 } from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, readDraft, type Draft, type Met, type QuizKind, type QuizQuestion, type Review,
@@ -56,6 +57,14 @@ import {
  * it loads the page says so, and a failed read (of the class list or of the lesson) is a failure with Try again, never
  * "Lesson not found". One filled button per region (an accepted name suggestion is a pressed outline). Every field's
  * spoken name starts with its visible label and says which child, objective, question, photo or item it belongs to.
+ *
+ * Aurelia C5 (R8 Major 1, Minors 2 and 5): with a draft, the region OPENS with where the report stands, in one line, and
+ * its next action ("2 things to fix before approving" + "Show me the first"; "Ready to approve" + Approve on a desktop;
+ * "Approved for families on <date>"), with the AI label under it; then the draft. "What this lesson covered" and "Lesson
+ * photos" follow the draft (with no draft they still come first: photos go in before Build). The strip and the phone's
+ * bar say ONE decision (reportReadiness): after a refused approval neither says "Ready", and the page's error keeps no
+ * second retry; a failed lesson read is said once, in the header. On a phone Rebuild is a compact outline button, so the
+ * region's own task is the first full-width control.
  */
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 
@@ -85,18 +94,19 @@ function StaffOnly() {
   return <StatusBadge tone="neutral" icon={Lock}>Staff only</StatusBadge>;
 }
 
-/** One part of the editor: an Aurelia Section (a hairline above, no card), staff-only parts marked so in words. */
+/**
+ * One part of the editor: an Aurelia Section (a hairline above, no card), staff-only parts marked so in words. The
+ * "Staff only" chip sits beside the heading (the Section's action), not on a line of its own (C5, R8 craft).
+ */
 function EditorSection({ id, title, staff, note, action, divided = true, children }: {
   id?: string; title: string; staff?: boolean; note?: ReactNode; action?: ReactNode; divided?: boolean; children: ReactNode;
 }) {
-  const description = staff || note ? (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {staff ? <StaffOnly /> : null}
-      {note ? <span>{note}</span> : null}
-    </span>
-  ) : undefined;
+  const description = note ? <span>{note}</span> : undefined;
+  const side = staff && action
+    ? <span className="flex flex-wrap items-center gap-2"><StaffOnly />{action}</span>
+    : action ?? (staff ? <StaffOnly /> : undefined);
   return (
-    <Section id={id} title={title} as="h2" size="md" divided={divided} description={description} action={action}
+    <Section id={id} title={title} as="h2" size="md" divided={divided} description={description} action={side}
       className="scroll-mt-24">
       {children}
     </Section>
@@ -218,11 +228,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const names = records.data?.names ?? {};
   // C4 (R7 Minor 3): the class list (who is enrolled, by name) is what Approve needs. Its state is said in words: never
   // "Ready to approve" while it loads or after its read failed, and a failed read is a failure with Try again.
-  const classList: "ready" | "loading" | "failed" | "no_lesson" = records.data ? "ready"
-    : records.isError || lesson.isError ? "failed"
-      : lesson.isSuccess && !lesson.data ? "no_lesson" : "loading";
-  const retryClassList = () => { if (lesson.isError) void lesson.refetch(); else void records.refetch(); };
-  const classListRetrying = lesson.isError ? lesson.isFetching : records.isFetching;
+  // C5 (R8 Minor 2): a failed read of the LESSON is its own state: the header says it once, with Try again; the rest of
+  // the page waits for it in words, with no second retry, and never blames the class list for it.
+  const classList: ClassListState = records.data ? "ready"
+    : lesson.isError ? "lesson_failed"
+      : records.isError ? "failed"
+        : lesson.isSuccess && !lesson.data ? "no_lesson" : "loading";
+  const retryClassList = () => { void records.refetch(); };
+  const classListRetrying = !!records.isFetching;
   const photoUrl = useMemo(() => new Map((photos.data ?? []).map((p) => [p.id, p.url])), [photos.data]);
 
   const edit = (fn: (d: Draft) => void) => setDraft((d) => { if (!d) return d; const c = structuredClone(d); fn(c); return c; });
@@ -235,6 +248,10 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const [approveOpen, setApproveOpen] = useState(false);
   const [buildFailure, setBuildFailure] = useState<{ detail: string | null } | null>(null);
   const [approveFailure, setApproveFailure] = useState<{ detail: string | null } | null>(null);
+  // Where the report stands: ONE decision for the region's first line and the phone's bar (C5, R8 Major 1 / Minor 2).
+  const readiness = reportReadiness({
+    problems: problems.length, classList, refused: !!approveFailure, approvedAt: approved.data?.approved_at ?? null, canEdit,
+  });
 
   const runBuild = async () => {
     const redo = !!approved.data;
@@ -319,20 +336,49 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const L = lesson.data;
   const building = buildDraft.isPending || row?.status === "building";
 
+  // The lesson's set-up: what it covered and its photos (staff only). With no draft they come first, because photos go
+  // in before Build; with a draft they follow it, so the region opens with the report's state (C5, R8 Major 1).
+  const setup = L ? (
+    <>
+      <EditorSection title="What this lesson covered" staff divided={!!draft}>
+        <LessonPlanPicker sessionId={sessionId} classId={L.class_id} date={L.date} canEdit={canEdit} />
+      </EditorSection>
+      <EditorSection title="Lesson photos" staff>
+        <LessonPhotoCapture sessionId={sessionId} classId={L.class_id} />
+      </EditorSection>
+    </>
+  ) : null;
+
+  // The strip's next action. Approve and the class list's retry stand here on a desktop only: on a phone the approval
+  // bar carries them, on the same first screen, and two filled Approves would show at once.
+  const readinessAction: ReactNode = readiness.kind === "fix" ? (
+    <button type="button" onClick={() => jumpTo(problems[0])}
+      className={cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-hec-small font-medium text-hec-ink underline underline-offset-4 hover:text-hec-brass", FOCUS)}>
+      Show me the first
+    </button>
+  ) : readiness.kind === "ready" || readiness.kind === "refused" ? (
+    <div className="hidden lg:block">
+      <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending} disabled={false} onClick={onApprove} />
+    </div>
+  ) : readiness.kind === "list_failed" ? (
+    <Button type="button" variant="outline" className="hidden lg:inline-flex" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
+      {classListRetrying ? "Trying again…" : "Load the class list again"}
+    </Button>
+  ) : null;
+
   // The region the workspace opens on.
   const editor = (
     <div className="space-y-8">
-      {L && (
-        <EditorSection title="What this lesson covered" staff divided={false}>
-          <LessonPlanPicker sessionId={sessionId} classId={L.class_id} date={L.date} canEdit={canEdit} />
-        </EditorSection>
-      )}
-
-      {L && (
-        <EditorSection title="Lesson photos" staff>
-          <LessonPhotoCapture sessionId={sessionId} classId={L.class_id} />
-        </EditorSection>
-      )}
+      {draft ? (
+        <ReadinessStrip readiness={readiness} action={readinessAction}
+          sub={approved.data && readiness.kind !== "approved"
+            ? `Families see the report approved on ${hanoiDateTime(approved.data.approved_at)}. Changes here reach them only when you approve again.`
+            : approved.data
+              ? "Changes here reach families only when you approve again."
+              : canEdit
+                ? "Not approved: no family sees any of it until you approve."
+                : "Not approved: no family sees any of it until the class's teacher approves it."} />
+      ) : setup}
 
       {buildFailure && (
         <ErrorState title={WORDS.buildFailedTitle}
@@ -376,19 +422,6 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
       {draft && (
         <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
-          <DraftStatus approvedAt={approved.data?.approved_at ?? null} />
-          {/* On a desktop the count of what is left to fix is said here too, not only after a dozen sections (C4, R7
-              "what would raise the score" 6). A phone has its approval bar. A link, not a second filled button. */}
-          {canEdit && problems.length > 0 ? (
-            <p className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-hec-small text-hec-danger lg:flex">
-              <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-              <span className="font-medium">{problems.length === 1 ? "1 thing to fix before approving." : `${problems.length} things to fix before approving.`}</span>
-              <button type="button" onClick={() => jumpTo(problems[0])}
-                className={cn("inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-hec-small font-medium text-hec-ink underline underline-offset-4 hover:text-hec-brass", FOCUS)}>
-                Show me the first
-              </button>
-            </p>
-          ) : null}
           <Sources draft={draft} model={row?.model ?? null} />
 
           <EditorSection id={FIX_ID.lesson} title="The lesson">
@@ -506,6 +539,12 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               <p role="status" aria-live="polite" className="mb-3 flex items-center gap-2 text-hec-small text-hec-ink-soft">
                 <Hourglass aria-hidden="true" className="h-4 w-4 shrink-0" />
                 Loading the class list: the children's names follow.
+              </p>
+            ) : classList === "lesson_failed" ? (
+              // The lesson's own read failed: said once, with Try again, in the page header (C5, R8 Minor 2).
+              <p className="mb-3 flex items-center gap-2 text-hec-small text-hec-ink-soft">
+                <Hourglass aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Waiting for the lesson's details: the children's names follow.
               </p>
             ) : null}
             <ul className="divide-y divide-hec-line border-y border-hec-line">
@@ -690,9 +729,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   : "Nothing reaches a family until you approve."}>
                 <div className="space-y-4">
                   {approveFailure && (
+                    // No retry of its own (C5, R8 Minor 2): the one way on is the Approve button, which says "Try again".
                     <ErrorState title={WORDS.approveFailedTitle}
-                      body={<><p>{WORDS.approveFailedBody}</p><ServerDetails detail={approveFailure.detail} /></>}
-                      onRetry={onApprove} retrying={approve.isPending} retryingLabel="Approving…" />
+                      body={<><p>{WORDS.approveFailedBody}</p><ServerDetails detail={approveFailure.detail} /></>} />
                   )}
                   {problems.length > 0 ? (
                     <div className="space-y-2">
@@ -712,65 +751,76 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                       </ul>
                     </div>
                   ) : null}
-                  {/* "Ready" only when nothing is left to fix AND the class list is in hand (C4, R7 Minor 3). */}
-                  {classList === "ready" ? (problems.length === 0 ? (
-                    <p className="flex items-start gap-2 text-hec-small text-hec-leaf">
-                      <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>Ready to approve. You will see what goes to families before anything is sent.</span>
-                    </p>
-                  ) : null) : classList === "loading" ? (
-                    <p role="status" aria-live="polite" className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
-                      <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>Loading the class list. Approve is ready once it has loaded.</span>
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <p className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-hec-small text-hec-danger">
-                        <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>{classList === "no_lesson"
-                          ? "This lesson could not be found, so its report cannot be approved."
-                          : "The class list could not be loaded, so the report cannot be approved yet. Nothing was sent to families."}</span>
+                  {/* The state in words, from the same decision as the region's first line (reportReadiness). "Ready" is
+                      said there and in the phone bar, never a third time here, and never beside a refusal (C5, R8 Minor 2). */}
+                  {problems.length > 0 || readiness.kind === "refused" ? null
+                    : readiness.kind === "ready" || readiness.kind === "approved" ? (
+                      <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+                        <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" />
+                        <span>Nothing is left to fix. You will see what goes to families before anything is sent.</span>
                       </p>
-                      {classList === "failed" ? (
-                        <Button type="button" variant="outline" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
-                          {classListRetrying ? "Trying again…" : "Load the class list again"}
-                        </Button>
-                      ) : null}
-                    </div>
-                  )}
+                    ) : readiness.kind === "list_loading" ? (
+                      <p role="status" aria-live="polite" className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+                        <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>Loading the class list. Approve is ready once it has loaded.</span>
+                      </p>
+                    ) : readiness.kind === "lesson_failed" ? (
+                      <p className="flex items-start gap-2 text-hec-small text-hec-ink-soft">
+                        <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>Waiting for the lesson's details. Approve is ready once they have loaded.</span>
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <p className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-hec-small text-hec-danger">
+                          <CircleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>{readiness.kind === "no_lesson"
+                            ? "This lesson could not be found, so its report cannot be approved."
+                            : "The class list could not be loaded, so the report cannot be approved yet. Nothing was sent to families."}</span>
+                        </p>
+                        {readiness.kind === "list_failed" ? (
+                          <Button type="button" variant="outline" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}>
+                            {classListRetrying ? "Trying again…" : "Load the class list again"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    )}
                   <div className="hidden lg:block">
-                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={problems.length > 0 || classList !== "ready"} onClick={onApprove} />
+                    <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending}
+                      disabled={problems.length > 0 || classList !== "ready"} onClick={onApprove} />
                   </div>
                 </div>
               </EditorSection>
 
               {/* On a phone the approval stays in reach while the teacher works down the draft: what is left to fix,
-                  a way to it, and Approve. It settles under the section above at the end of the draft. */}
-              <div className="sticky bottom-0 z-10 -mx-4 border-t border-hec-line bg-hec-paper px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-6 sm:px-6 lg:hidden">
+                  a way to it, and Approve. It settles under the section above at the end of the draft. It says the same
+                  decision as the region's first line (reportReadiness). Full bleed: the shell's and the page's gutters
+                  together are 32 px, then 48 px from `sm` (C5, R8 Minor 5). */}
+              <div className="sticky bottom-0 z-10 -mx-8 border-t border-hec-line bg-hec-paper px-8 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-12 sm:px-12 lg:hidden">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <p className="min-w-0 flex-1 basis-40 text-hec-small" aria-live="polite">
-                    {problems.length > 0 ? (
+                    {readiness.kind === "fix" ? (
                       <span className="text-hec-danger">
-                        <span className="font-medium">{problems.length === 1 ? "1 to fix" : `${problems.length} to fix`}</span>
+                        <span className="font-medium">{readiness.short}</span>
                         <span className="text-hec-ink-soft">: {problems[0]}</span>
                       </span>
-                    ) : classList === "ready" ? (
-                      <span className="text-hec-leaf">Ready to approve</span>
-                    ) : classList === "loading" ? (
-                      <span className="text-hec-ink-soft">Loading the class list…</span>
                     ) : (
-                      <span className="text-hec-danger">{classList === "no_lesson" ? "This lesson could not be found" : "The class list could not be loaded"}</span>
+                      <span className={cn(
+                        readiness.kind === "refused" ? "font-medium text-hec-ink"
+                          : readiness.tone === "success" ? "text-hec-leaf"
+                            : readiness.tone === "danger" ? "text-hec-danger" : "text-hec-ink-soft",
+                      )}>{readiness.short}</span>
                     )}
                   </p>
-                  {problems.length > 0 ? (
+                  {readiness.kind === "fix" ? (
                     <Button type="button" variant="outline" onClick={() => jumpTo(problems[0])}>Show me</Button>
-                  ) : classList === "failed" ? (
+                  ) : readiness.kind === "list_failed" ? (
                     <Button type="button" variant="outline" onClick={retryClassList} disabled={classListRetrying} aria-busy={classListRetrying || undefined}
                       aria-label={classListRetrying ? undefined : "Try again: load the class list"}>
                       {classListRetrying ? "Trying again…" : "Try again"}
                     </Button>
                   ) : (
-                    <ApproveButton again={!!approved.data} busy={!!approve.isPending} disabled={classList !== "ready"} onClick={onApprove} />
+                    <ApproveButton again={!!approved.data} retry={readiness.kind === "refused"} busy={!!approve.isPending}
+                      disabled={classList !== "ready"} onClick={onApprove} />
                   )}
                 </div>
               </div>
@@ -778,6 +828,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           )}
         </fieldset>
       )}
+
+      {/* With a draft, the lesson's set-up follows it (C5, R8 Major 1). */}
+      {draft ? setup : null}
     </div>
   );
 
@@ -803,24 +856,28 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               </>
             )}
             actions={onReport && (approved.data || canEdit) ? (
-              <>
+              // "Build report" with no draft is the region's first task and keeps the phone's full width. Rebuild and
+              // Download are secondary: on a phone they keep their own width in one wrapping row (the header makes each
+              // DIRECT child full width, so they sit in a row of their own), and the first full-width control is the
+              // region's own (C5, R8 Major 1).
+              <HeaderActions compact={!(canEdit && !row)}>
                 {canEdit && (
                   // "Build report" is the page's first task when there is no draft; "Rebuild" is a secondary action
                   // (outline), so on a phone Play stays the one filled control on Recording (C2, R5 Minor 9). Busy is
                   // said in words (C3), never a spinner.
-                  <Button variant={row ? "outline" : "default"} onClick={() => onBuild()} disabled={building} aria-busy={building || undefined}>
+                  <Button variant={row ? "outline" : "default"} size={row ? "sm" : "default"} onClick={() => onBuild()} disabled={building} aria-busy={building || undefined}>
                     {building ? <Hourglass aria-hidden="true" className="h-4 w-4" />
                       : row ? <RefreshCw aria-hidden="true" className="h-4 w-4" /> : <Sparkles aria-hidden="true" className="h-4 w-4" />}
                     {buildDraft.isPending ? "Starting the draft…" : row?.status === "building" ? "Building the draft…" : row ? "Rebuild" : "Build report"}
                   </Button>
                 )}
                 {approved.data && (
-                  <Button variant="outline" onClick={() => { void download.run(sessionId); }} disabled={download.busy} aria-busy={download.busy || undefined}>
+                  <Button variant="outline" size="sm" className="whitespace-normal text-left" onClick={() => { void download.run(sessionId); }} disabled={download.busy} aria-busy={download.busy || undefined}>
                     <Download aria-hidden="true" className="h-4 w-4" />
                     {download.busy ? downloadBusyLabel(download.progress) : "Download all children's reports"}
                   </Button>
                 )}
-              </>
+              </HeaderActions>
             ) : undefined}
           />
           <ReportStage stageRef={download.stageRef} />
@@ -853,10 +910,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           onOpenChange={setApproveOpen}
           title={approved.data ? "Approve this report again?" : "Approve and share this report with families?"}
           description={approvalLines ? (
+            // `text-pretty`: no word left alone on a line ("part." was, R8 Minor 5).
             <span className="block space-y-1">
-              {approvalLines.map((line) => <span key={line} className="block">{line}</span>)}
+              {approvalLines.map((line) => <span key={line} className="block text-pretty">{line}</span>)}
             </span>
-          ) : "Each family sees the class part and their own child's part."}
+          ) : <span className="text-pretty">Each family sees the class part and their own child's part.</span>}
           keepLabel="Not yet"
           actionLabel={approved.data ? "Approve again" : "Approve and share"}
           busyLabel="Approving…"
@@ -867,26 +925,52 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   );
 }
 
-function ApproveButton({ again, busy, disabled, onClick }: { again: boolean; busy: boolean; disabled: boolean; onClick: () => void }) {
+/** After a refusal (`retry`) the one way on says "Try again", named for what it does (C5, R8 Minor 2). */
+function ApproveButton({ again, retry = false, busy, disabled, onClick }: { again: boolean; retry?: boolean; busy: boolean; disabled: boolean; onClick: () => void }) {
   return (
-    <Button type="button" className="w-full lg:w-auto" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined}>
+    <Button type="button" className="w-full lg:w-auto" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined}
+      aria-label={!busy && retry ? `Try again: ${again ? "approve again" : "approve and share with families"}` : undefined}>
       <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-      {busy ? "Approving…" : again ? "Approve again" : "Approve and share with families"}
+      {busy ? "Approving…" : retry ? "Try again" : again ? "Approve again" : "Approve and share with families"}
     </Button>
   );
 }
 
-/** The AI's text is a draft until a teacher approves it; said in words above it, as the data says. */
-function DraftStatus({ approvedAt }: { approvedAt: string | null }) {
+/** On a phone the header's secondary buttons keep their own width, in a row; the primary keeps the full width. */
+function HeaderActions({ compact, children }: { compact: boolean; children: ReactNode }) {
+  return compact ? <div className="flex flex-wrap items-center gap-2 sm:gap-3">{children}</div> : <>{children}</>;
+}
+
+const READINESS_ICON: Record<ReportReadiness["kind"], typeof CheckCircle2> = {
+  fix: CircleAlert, refused: CircleAlert, lesson_failed: Hourglass, no_lesson: CircleAlert, list_failed: CircleAlert,
+  list_loading: Hourglass, approved: CheckCircle2, ready: CheckCircle2, not_approved: CircleDashed,
+};
+
+/**
+ * Where a drafted report stands, said FIRST in the Report region (C5, R8 Major 1): the state in one line with its next
+ * action, then the AI label and who sees it. The state is never colour alone (an icon and words), and its words are
+ * reportReadiness's, the same as the phone's approval bar. Not a live region: the bar is (on a phone), and both together
+ * would say each change twice. The AI's text is labelled a draft until a teacher approves it, as the data says.
+ */
+function ReadinessStrip({ readiness, action, sub }: { readiness: ReportReadiness; action: ReactNode; sub: string }) {
+  const Icon = READINESS_ICON[readiness.kind];
+  const box = readiness.tone === "danger" ? "border-hec-danger/30 bg-hec-danger-tint"
+    : readiness.tone === "success" ? "border-hec-leaf/30 bg-hec-leaf-tint" : "border-hec-line bg-hec-sunken";
+  const ink = readiness.tone === "danger" ? "text-hec-danger" : readiness.tone === "success" ? "text-hec-leaf" : "text-hec-ink";
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <StatusBadge tone="warn" icon={Sparkles}>Draft written by the AI</StatusBadge>
-      <span className="text-hec-small text-hec-ink-soft">
-        {approvedAt
-          ? `Families see the report approved on ${hanoiDateTime(approvedAt)}. Changes here reach them only when you approve again.`
-          : "Not approved: no family sees any of it until you approve."}
-      </span>
-    </div>
+    <section aria-label="Where this report stands" className={cn("space-y-2 rounded-hec-md border p-4", box)}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className={cn("flex min-w-0 flex-1 basis-60 items-start gap-2 text-hec-body font-semibold", ink)}>
+          <Icon aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+          <span className="min-w-0 break-words">{readiness.title}</span>
+        </p>
+        {action}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <StatusBadge tone="warn" icon={Sparkles}>Draft written by the AI</StatusBadge>
+        <span className="min-w-0 text-hec-small text-hec-ink-soft">{sub}</span>
+      </div>
+    </section>
   );
 }
 
