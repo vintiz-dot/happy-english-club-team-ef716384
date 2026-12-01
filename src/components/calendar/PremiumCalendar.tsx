@@ -492,7 +492,12 @@ export default function PremiumCalendar({
                 type="button"
                 onClick={() => setShowMiniCalendar((v) => !v)}
                 aria-expanded={showMiniCalendar}
-                className="flex min-h-hec-target items-center gap-1.5 rounded-hec-md px-2 font-display text-hec-h2 font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                className={cn(
+                  "flex min-h-hec-target items-center gap-1.5 rounded-hec-md px-2 font-display font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring",
+                  // C5 (R8-ADMIN Major S3): below 1280 px a size smaller, so the dates and the view switch share one
+                  // row at 1024 (they were two rows, with the state chips on two more, above the lessons).
+                  isMobile ? "text-hec-h2" : "text-hec-h3 xl:text-hec-h2",
+                )}
               >
                 <PeriodLabel text={cursorLabel(view, cursor, isMobile)} />
                 <CalendarDays
@@ -529,7 +534,9 @@ export default function PremiumCalendar({
                 // icon alone, so the view switch can be read, not guessed.
                 className={cn(
                   "relative rounded-hec-sm text-hec-ink-soft hover:text-hec-ink",
-                  isMobile ? "h-auto min-h-hec-target flex-col gap-0.5 px-2 py-1" : "px-3",
+                  // Below 1280 px each view button is 10 px narrower (C5, S3), so the switch fits beside the dates at
+                  // 1024; the words stay (an icon alone means another view on the class page; R8-ADMIN Minor S7).
+                  isMobile ? "h-auto min-h-hec-target flex-col gap-0.5 px-2 py-1" : "gap-1.5 px-2 xl:gap-2 xl:px-3",
                   view === key && "bg-hec-raised text-hec-ink shadow-hec-1 hover:bg-hec-raised",
                 )}
               >
@@ -596,8 +603,12 @@ export default function PremiumCalendar({
               {keyOpen ? "Hide the key" : "Key: what the colours and icons mean"}
             </button>
           ) : null}
+          {/* C5 (R8-ADMIN Major S3): one line with the count below 1280 px, where the whole sentence took a line of its
+              own above the lessons; its second half from 1280. */}
           {isAdmin && !isMobile && view !== "agenda" && (
-            <span className="ml-auto">Drag a lesson to move it; the move is checked before it is saved</span>
+            <span className="ml-auto">
+              Drag a lesson to move it<span className="hidden xl:inline">; the move is checked before it is saved</span>
+            </span>
           )}
         </div>
         {legend ? (
@@ -671,6 +682,10 @@ export default function PremiumCalendar({
                     isAdmin={isAdmin}
                     isMobile={isMobile}
                     colorFor={colorFor}
+                    // The boxes say a wrong length only where the "wrong length" chip is offered (R7-TEACHER N6), and
+                    // on a class's own page keep the time before the teacher.
+                    showVariance={showVarianceChip}
+                    timeBeforeTeacher={singleClass}
                   />
                 )}
                 {view === "agenda" && (
