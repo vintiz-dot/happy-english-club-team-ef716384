@@ -42,6 +42,7 @@ import {
   familiesHeldByRuns,
   familiesWithKeptPayments,
   forgetInFlight,
+  forgottenSinceSent,
   functionErrorBody,
   holdFamily,
   holdsAfter,
@@ -147,7 +148,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // stays open: Retry sends exactly this again (A35). Memory only: the memo may hold a name.
   // The same payment is also kept in this tab's storage, without the memo, from BEFORE it
   // was sent (C4): a lost tab finds it again when a dialog opens (PendingFamilyPayments).
-  const [unclear, setUnclear] = useState<{ familyId: string; month: string; body: Record<string, unknown> & { idempotencyKey: string; amount: number } } | null>(null);
+  // `kept` (C8, R11-FINANCE Major 2): whether the payment was kept in this browser when it was sent (storage
+  // allowed it). Only then can a Retry tell that another tab has checked and forgotten it since.
+  const [unclear, setUnclear] = useState<{ familyId: string; month: string; body: Record<string, unknown> & { idempotencyKey: string; amount: number }; kept: boolean } | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [loadingBalances, setLoadingBalances] = useState(false);
   const [families, setFamilies] = useState<Family[]>([]);
@@ -429,8 +432,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     // Read the store again just before sending (C5, R8 Major 1): a payment for this family and
     // month kept since the dialog opened (another tab, or another admin at this desk, C6) holds it
     // too, as does a Batch run of this browser that sent it (C6). Shown above.
+    // C8 (R11-FINANCE Major 1): a Batch run still going in another tab holds every family it has not answered yet.
     const keptNow = familiesWithKeptPayments(readShownInFlight(inFlightStorage(), userId, Date.now()), [selectedFamilyId], formData.month).length > 0
-      || familiesHeldByRuns(readBatchRuns(inFlightStorage(), Date.now()), [selectedFamilyId], formData.month).length > 0;
+      || familiesHeldByRuns(readBatchRuns(inFlightStorage(), Date.now()), [selectedFamilyId], formData.month, Date.now()).length > 0;
     if (keptNow) {
       toast.warning(FAMILY_PAYMENT_HOLD.recordOffListed);
       pending.reload();
@@ -442,6 +446,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     setUnclear(null);
     // What was sent, kept for Retry when the answer is unclear.
     let sent: (Record<string, unknown> & { idempotencyKey: string; amount: number }) | null = null;
+    // Whether this browser kept it before the send (C8): a Retry then checks it is still kept.
+    let keptAtSend = false;
     try {
       const payload = {
         familyId: selectedFamilyId,
@@ -458,7 +464,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       // Kept in this browser BEFORE it is sent (C4, R7 Major 3), owned by the admin sending it
       // (C5): a tab lost on the way still knows the payment and its key, and the next dialog
       // this admin opens asks about it first.
-      rememberInFlight(inFlightStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now(), userId);
+      keptAtSend = rememberInFlight(inFlightStorage(), payload, formData.memo.trim() ? "typed" : "none", Date.now(), userId) !== null;
       sent = payload;
 
       const data = await sendSmartFamilyPayment(payload);
@@ -490,7 +496,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       // Refused or already recorded is a definite answer; no answer keeps the payment in flight, with its key.
       if (sent && settlesInFlight(outcome)) forgetInFlight(inFlightStorage(), sent.idempotencyKey);
       // No clear answer: keep what was sent, with its key, for Retry while this dialog is open.
-      if (outcome === "unknown" && sent) setUnclear({ familyId: selectedFamilyId, month: sentFor, body: sent });
+      if (outcome === "unknown" && sent) setUnclear({ familyId: selectedFamilyId, month: sentFor, body: sent, kept: keptAtSend });
     } finally {
       setLoading(false);
     }
@@ -530,6 +536,17 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       forgetInFlight(inFlightStorage(), key);
       setUnclear(null);
     };
+    /**
+     * C8 (R11-FINANCE Major 2): the payment was kept when it was sent and its key is no longer kept: it was checked
+     * and forgotten in another tab, where the family may have been recorded with a new amount since. Nothing is sent;
+     * Retry goes from this dialog, and this tab's hold stays until Recorded payments is checked.
+     */
+    const refuseForgotten = () => {
+      setUnclear(null);
+      setSubmitError({ message: FAMILY_PAYMENT_PENDING.forgottenElsewhere, month: attempt.month, outcome: "unknown" });
+      toast.warning(FAMILY_PAYMENT_PENDING.forgottenElsewhere);
+    };
+    if (forgottenSinceSent(inFlightStorage(), key, attempt.kept)) { refuseForgotten(); return; }
     setRetrying(true);
     setSubmitError(null);
     try {
@@ -548,6 +565,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       // "deleted" is answered by the payment's own send too, in the function's words.
       // Every tab now knows it was sent again (no "forget" offered for 10 minutes; C6 review).
       touchInFlight(inFlightStorage(), key, Date.now());
+      // C8 (R11 Major 2): read the store again just before sending (the lookup above took time), after the touch so
+      // a forget in another tab from now on is refused as "still on its way".
+      if (forgottenSinceSent(inFlightStorage(), key, attempt.kept)) { refuseForgotten(); return; }
       try {
         const data = await sendSmartFamilyPayment(attempt.body);
         if (afterResend({ data }, key) === "recorded") {
