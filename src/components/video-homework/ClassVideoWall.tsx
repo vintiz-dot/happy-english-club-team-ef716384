@@ -6,17 +6,17 @@
  *
  * Presentation: paper cards, 56 px targets and Vietnamese beneath for the two youngest bands, dates with the
  * year and no emoji for a teenager. An empty wall and a failed read each say one calm sentence.
+ * C4 STU (R6/R7): every band reads the app's own date ("Sat 28 Nov", the year only when it is not this year).
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Play } from "lucide-react";
-import { dayjs } from "@/lib/date";
 import { signedVideoUrl, videoDb } from "@/lib/video/recorder";
 import { SignedVideo } from "./SignedVideo";
 import { PaperCard, PaperMedia } from "@/components/student/walls/PaperCard";
 import { BiText } from "@/components/student/walls/BiText";
 import { Emoji } from "@/components/student/walls/Emoji";
-import { useWallBand } from "@/components/student/walls/useWallBand";
+import { shortDate } from "@/components/student/homework/homeworkLook";
 import { wallsCopy } from "@/lib/copy/studentWalls";
 
 interface WallItem {
@@ -45,7 +45,6 @@ function Poster({ path }: { path: string | null }) {
 
 export function ClassVideoWall({ classId, className, studentId }: { classId: string; className?: string; studentId: string }) {
   const qc = useQueryClient();
-  const { teen } = useWallBand();
   const [playing, setPlaying] = useState<string | null>(null);
   const key = ["class-video-wall", classId, studentId];
 
@@ -109,7 +108,7 @@ export function ClassVideoWall({ classId, className, studentId }: { classId: str
               <div className="flex items-start justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{v.mine ? <BiText entry={wallsCopy["videos.you"]} /> : v.student_name}</p>
-                  <p className="break-words text-hec-small text-hec-ink-soft">{v.homework_title} · {dayjs(v.submitted_at).format(teen ? "D MMM YYYY" : "MMM D")}</p>
+                  <p className="break-words text-hec-small text-hec-ink-soft">{v.homework_title} · {shortDate(v.submitted_at)}</p>
                 </div>
                 <button
                   type="button"

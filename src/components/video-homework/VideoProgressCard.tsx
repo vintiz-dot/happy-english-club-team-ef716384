@@ -3,16 +3,16 @@
  * are moving, and the things that keep coming up (a knowledge gap is
  * something seen in two or more of the last five videos, not one slip).
  * Encouraging wording; no ranking against anyone else.
+ * C4 STU (R6/R7): the dates are the app's own ("Sat 28 Nov", with the year when it is not this year), not "Nov 28".
  */
 import { useQuery } from "@tanstack/react-query";
 import { TrendingUp, TrendingDown, Minus, Target } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { dayjs } from "@/lib/date";
 import { videoDb } from "@/lib/video/recorder";
 import { gradeForScore, summarizeProgress, type ProgressVideo } from "@/lib/videoHomework";
 import { BiText } from "@/components/student/walls/BiText";
 import { Emoji } from "@/components/student/walls/Emoji";
-import { useWallBand } from "@/components/student/walls/useWallBand";
+import { shortDate } from "@/components/student/homework/homeworkLook";
 import { wallsCopy } from "@/lib/copy/studentWalls";
 
 /** Calm and specific: what the scores did, never "better and better", no emoji. */
@@ -35,7 +35,6 @@ const GRADE_LABEL: Record<string, string> = {
 const TYPE_EMOJI: Record<string, string> = { grammar: "🧩", vocabulary: "📚", pronunciation: "🗣️", syntax: "🧱", other: "✏️" };
 
 export function VideoProgressCard({ studentId }: { studentId: string }) {
-  const { teen } = useWallBand();
   const { data, isError, isLoading } = useQuery({
     queryKey: ["video-progress", studentId],
     queryFn: async () => {
@@ -81,7 +80,7 @@ export function VideoProgressCard({ studentId }: { studentId: string }) {
             <div key={`${s.date}-${s.title}`} className="flex items-start justify-between gap-2 text-hec-body text-hec-ink">
               <span className="min-w-0 break-words">{s.title}</span>
               <span className="flex items-center gap-2 shrink-0">
-                <span className="text-hec-caption tabular-nums text-hec-ink-soft">{dayjs(s.date).format(teen ? "D MMM YYYY" : "MMM D")}</span>
+                <span className="text-hec-caption tabular-nums text-hec-ink-soft">{shortDate(s.date)}</span>
                 <Badge variant="secondary">{GRADE_LABEL[gradeForScore(s.score)] ?? gradeForScore(s.score)}</Badge>
               </span>
             </div>
