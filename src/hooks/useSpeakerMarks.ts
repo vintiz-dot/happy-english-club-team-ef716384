@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,6 +32,9 @@ export function useSpeakerMarks(sessionId: string, opts: SpeakerMarksOptions = {
   const say = useCallback((m: string) => { if (onError) onError(m); else toast.error(m); }, [onError]);
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<SpeakerState>(NOBODY);
+  // The marks THIS device made, newest last: Undo takes back only these (never a TA's mark from another phone).
+  const own = useRef<string[]>([]);
+  const [ownCount, setOwnCount] = useState(0);
 
   const roster = useQuery({
     queryKey: ["speaker-roster", sessionId],
@@ -81,24 +84,29 @@ export function useSpeakerMarks(sessionId: string, opts: SpeakerMarksOptions = {
     const before = state;
     setState(next);
     setBusy(true);
-    const { error } = await db.from("lesson_speaker_marks").insert({
+    const { data, error } = await db.from("lesson_speaker_marks").insert({
       // class, maker, time, recording and offset are the server's (trigger).
       session_id: sessionId, kind: next.kind, student_ids: next.studentIds, client_at: new Date().toISOString(),
-    });
+    }).select("id");
     setBusy(false);
     if (error) { setState(before); say(`Not saved: ${error.message}`); return; }
+    const id = (data as { id: string }[] | null)?.[0]?.id;
+    if (id) { own.current.push(id); setOwnCount(own.current.length); }
     if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(30);
     void marks.refetch();
   }, [state, sessionId, marks, say]);
 
+  /** Takes back the last mark THIS device made (a mark from another device is never undone from here). */
   const undo = useCallback(async () => {
-    if (!latest) return;
+    const id = own.current[own.current.length - 1];
+    if (!id) return;
     setBusy(true);
-    const { error } = await db.from("lesson_speaker_marks").delete().eq("id", latest.id);
+    const { error } = await db.from("lesson_speaker_marks").delete().eq("id", id);
     setBusy(false);
     if (error) { say(`Undo failed: ${error.message}`); return; }
+    own.current.pop(); setOwnCount(own.current.length);
     await marks.refetch();
-  }, [latest, marks, say]);
+  }, [marks, say]);
 
-  return { roster, register, marks, latest, state, busy, kids, name, send, undo };
+  return { roster, register, marks, latest, state, busy, kids, name, send, undo, canUndo: ownCount > 0 };
 }

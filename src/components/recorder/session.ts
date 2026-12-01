@@ -941,6 +941,8 @@ function stripHost(): HTMLElement {
   if (!stripHostEl) {
     stripHostEl = document.createElement("div");
     stripHostEl.setAttribute("data-speaker-strip-host", "");
+    // The bar is a live region (status / alert): the strip's chips must not be read out on every change.
+    stripHostEl.setAttribute("aria-live", "off");
   }
   return stripHostEl;
 }

@@ -15,16 +15,18 @@
  * Both are loaded on demand, sit in their own error boundary and are hidden on any error: they never call a
  * recorder API, and the bar, Stop and "Start recording now" do not wait for them.
  */
-import { Component, lazy, Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { hanoiDate } from "@/lib/recorderUi";
+import { lazyRetry } from "@/lib/lazyRetry";
 import { boot, followUser, readyFor, stripSnapshot, subscribeStrip, unsentHint } from "./session";
 import { dayDeps } from "./data";
 
-const SpeakerBarStrip = lazy(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.SpeakerBarStrip })));
-const HighlightsReadyLine = lazy(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.HighlightsReadyLine })));
+// lazyRetry: a plain React lazy keeps a rejected import for the life of the tab, so one failed fetch would hide the strip for every later lesson.
+const SpeakerBarStrip = lazyRetry(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.SpeakerBarStrip })));
+const HighlightsReadyLine = lazyRetry(() => import("@/components/speakers/SpeakerBarStrip").then((m) => ({ default: m.HighlightsReadyLine })));
 
 /** Hides what it holds on any error (a failed load included): the strip is never worth breaking the page for. */
 export class HideOnError extends Component<{ children: ReactNode }, { failed: boolean }> {

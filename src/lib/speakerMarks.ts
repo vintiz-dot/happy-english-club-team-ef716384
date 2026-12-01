@@ -158,3 +158,23 @@ export function highlightsMissing(err: { code?: string | null; message?: string 
 export function stripStartsOpen(stored: boolean | null | undefined, fullscreen: boolean): boolean {
   return fullscreen ? false : stored === true;
 }
+
+/**
+ * The row a star inserts: the lesson, the children picked (none = whoever the speaker marks say) and the time the
+ * teacher PRESSED the star. Pressed, never picked: "who was it?" can wait 5 s, and the server stamps `at` at the
+ * insert, so the press time is what tells the lesson monitor where the moment is. The server fills the rest.
+ */
+export function starRow(sessionId: string, studentIds: string[], pressedAtIso: string): { session_id: string; client_at: string; student_ids?: string[] } {
+  const row: { session_id: string; client_at: string; student_ids?: string[] } = { session_id: sessionId, client_at: pressedAtIso };
+  if (studentIds.length) row.student_ids = studentIds;
+  return row;
+}
+
+/**
+ * A key that changes who is speaking (a child, teacher, everyone, nobody) or undoes a mark waits while the last
+ * write is still going: "3 then Z" fast must not undo the PREVIOUS mark, and a one-child mark is attendance proof.
+ * The star is its own path.
+ */
+export function keyWaitsForIdle(a: KeyAction): boolean {
+  return a.kind !== "star";
+}

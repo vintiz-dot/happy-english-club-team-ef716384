@@ -137,23 +137,48 @@ console.log('\n5. the strip on the recording bar (1 Dec 2026)');
   ok('outside full screen the last choice is kept; unknown = collapsed', S.stripStartsOpen(true, false) === true && S.stripStartsOpen(false, false) === false && S.stripStartsOpen(null, false) === false);
   ok('the hold is the board\'s 450 ms', S.LONG_PRESS_MS === 450);
 
+  // 1: the star's time is the PRESS, not the pick (who was it? can wait 5 s; the server stamps `at` at the insert)
+  const pressedAt = '2026-12-01T10:00:00.000Z';
+  const r1 = S.starRow('sess-1', ['kid-a'], pressedAt);
+  ok('starRow: the press time is client_at, the pick goes in student_ids, nothing else', eq(r1, { session_id: 'sess-1', client_at: pressedAt, student_ids: ['kid-a'] }));
+  ok('starRow: no pick = no student_ids (whoever the speaker marks say)', eq(S.starRow('sess-1', [], pressedAt), { session_id: 'sess-1', client_at: pressedAt }) && !('student_ids' in S.starRow('sess-1', [], pressedAt)));
+  // 4: speaker keys and Z wait while a write is going; the star is its own path
+  ok('keys that mark or undo wait for the last write; the star does not',
+    ['student', 'teacher', 'chorus', 'stop', 'undo'].every((k) => S.keyWaitsForIdle({ kind: k, id: 'x' })) && S.keyWaitsForIdle({ kind: 'star' }) === false);
+
   const strip = read('src', 'components', 'speakers', 'SpeakerBarStrip.tsx');
   const code = strip.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const boot = read('src', 'components', 'recorder', 'RecorderBoot.tsx');
   ok('the strip never calls a recorder API (no session / engine / controller import, no stop, startNow, arm)',
     !/components\/recorder|lib\/recorder|\.\/session|\.\/engine/.test(code.replace(/\/\/ eslint[^\n]*/g, '')) && !/\b(startNow|startRecordingNow|armTick|allowSound|rec\.stop|\.arm\()/.test(code));
-  ok('the star writes only the lesson, the picked children and the device time (the server fills the rest)',
-    /from\("lesson_highlight_marks"\)\.insert\(row\)/.test(code) && /row: Record<string, unknown> = \{ session_id: sessionId, client_at:/.test(code) && /row\.student_ids = ids/.test(code)
+  ok('the star writes only the lesson, the picked children and the press time (the server fills the rest)',
+    /from\("lesson_highlight_marks"\)\.insert\(row\)/.test(code) && /starRow\(sessionId, ids, pressedAt\)/.test(code)
     && !/class_id|made_by|offset_ms|recording_id/.test(code));
   ok('the star\'s undo deletes that row by its id', /from\("lesson_highlight_marks"\)\.delete\(\)\.eq\("id", id\)/.test(code));
   ok('the star waits for its table (a probe hides it), and a missing table on insert hides it', /highlight-star-probe/.test(code) && /probe\.data\?\.ok === true/.test(code) && /setGone\(true\)/.test(code));
+  ok('the probe hides the star ONLY for a missing table: no throw on offline / 5xx / timeout',
+    /ok: !highlightsMissing\(error\)/.test(code) && /catch \{ return \{ ok: true \}; \}/.test(code) && !/throw new Error\(error\.message\)/.test(code.slice(code.indexOf('highlight-star-probe'), code.indexOf('const starOk'))));
   ok('keys are opt-in: the listener exists only while Keys is on, and goes through keyIgnored', /if \(!keysOn/.test(code) && /keyIgnored\(e, modalOpen\(\)\)/.test(code));
   ok('the modal test does not match the deck player (role=dialog without aria-modal / data-state)', /\[role="dialog"\]\[data-state="open"\]/.test(code) && !/'\[role="dialog"\]'/.test(code));
   ok('localStorage holds booleans only, under the user id', /PREFS \+ userId/.test(code) && /open: p\.open === true, keys: p\.keys === true/.test(code) && !/full_name|name:/.test(code.slice(code.indexOf('const PREFS'), code.indexOf('function modalOpen'))));
   ok('"Highlights ready": polled every 30 s for 20 minutes, only for the stopped lesson, linked to the review page',
     /WATCH_MS = 20 \* 60_000/.test(code) && /30_000/.test(code) && /lesson_highlight_runs/.test(code) && /eq\("status", "draft"\)/.test(code) && /\/teacher\/lesson-highlights\/\$\{sessionId\}/.test(code));
+  ok('the press time is taken when the star is pressed and sent whatever the pick time (onStar records it, saveStar reads it)',
+    /pressed\.current = new Date\(\)\.toISOString\(\)/.test(code) && /const pressedAt = pressed\.current \?\? new Date\(\)\.toISOString\(\)/.test(code) && /pressed\.current = null/.test(code));
+  ok('a star waiting for a pick is saved (no child, press time) when the strip unmounts',
+    /useEffect\(\(\) => \(\) => \{[\s\S]*?if \(pressed\.current\) void saveRef\.current\(\[\]\);[\s\S]*?\}, \[\]\)/.test(code) && /saveRef\.current = saveStar/.test(code));
+  ok('keys and chips write one at a time: the busy guard covers every mark, long press and mark undo, and Z needs an own mark',
+    /keyWaitsForIdle\(a\) && \(busy \|\| sending\.current\)/.test(code) && /const guarded = useCallback/.test(code) && /if \(!sm\.canUndo\) return;/.test(code) && /guarded\(async \(\) => \{ last\.current = \{ kind: "mark" \}; await send\(tap\(/.test(code));
+  ok('"Highlights ready" goes inside the full-screen element when there is one, and stops asking once dismissed',
+    /useFullscreenContainer\(\)/.test(code) && /createPortal\(line, fsContainer \?\? document\.body\)/.test(code) && /enabled: !over && !dismissed/.test(code));
+  const hook = read('src', 'hooks', 'useSpeakerMarks.ts');
+  ok('Undo takes back only the marks THIS device inserted (never a TA phone\'s), and is disabled when there is none',
+    /\.insert\(\{[\s\S]*?\}\)\.select\("id"\)/.test(hook) && /own\.current\.push\(id\)/.test(hook) && /delete\(\)\.eq\("id", id\)/.test(hook) && !/eq\("id", latest\.id\)/.test(hook) && /canUndo: ownCount > 0/.test(hook)
+    && /disabled=\{busy \|\| !canUndo\}/.test(read('src', 'components', 'speakers', 'SpeakerTapPanel.tsx')));
   ok('RecorderBoot renders the strip through a portal into the bar\'s host, in an error boundary that hides it',
     /createPortal\(/.test(boot) && /strip\.host/.test(boot) && /class HideOnError/.test(boot) && /getDerivedStateFromError/.test(boot) && /<HideOnError/.test(boot));
+  ok('RecorderBoot loads the strip with lazyRetry (a plain lazy keeps a failed import for the whole tab)',
+    /import \{ lazyRetry \} from "@\/lib\/lazyRetry"/.test(boot) && /const SpeakerBarStrip = lazyRetry\(/.test(boot) && /const HighlightsReadyLine = lazyRetry\(/.test(boot) && !/\blazy\(/.test(boot.replace(/lazyRetry\(/g, '')));
   ok('the strip and its line are shown to teachers and admins only', /role === "teacher" \|\| role === "admin"/.test(boot) && /staff && uid && strip\.host/.test(boot));
 }
 

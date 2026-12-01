@@ -14,14 +14,16 @@
  * Keys (opt-in): 1-9 the children in order, T, E, 0, S, Z (speakerMarks.keyToTile). localStorage holds booleans only.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, GraduationCap, Keyboard, MicOff, Star, Undo2, Users, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { givenName } from "@/lib/givenName";
 import { useSpeakerMarks, type SpeakerKid } from "@/hooks/useSpeakerMarks";
+import { useFullscreenContainer } from "@/hooks/useFullscreenContainer";
 import {
-  highlightsMissing, keyIgnored, keyToTile, LONG_PRESS_MS, NOBODY, speakingLabel, stripStartsOpen, tap, tapOne,
+  highlightsMissing, keyIgnored, keyToTile, keyWaitsForIdle, LONG_PRESS_MS, NOBODY, speakingLabel, starRow, stripStartsOpen, tap, tapOne,
   type KeyAction, type SpeakerKind,
 } from "@/lib/speakerMarks";
 
@@ -66,6 +68,10 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const starBusy = useRef(false);
+  /** The moment the star was PRESSED while "who was it?" waits for a pick: it is what the row's client_at says. */
+  const pressed = useRef<string | null>(null);
+  /** A mark or an undo is being written: the next one waits (a fast "3 then Z" must not undo the previous mark). */
+  const sending = useRef(false);
   const last = useRef<{ kind: "star"; id: string } | { kind: "mark" } | null>(null);
 
   // Full screen always starts collapsed; outside it, what the person chose last.
@@ -78,7 +84,13 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
     setNote({ text, tone, undoStar });
     noteTimer.current = setTimeout(() => setNote(null), undoStar ? 8_000 : 6_000);
   }, []);
-  useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current); if (pickTimer.current) clearTimeout(pickTimer.current); }, []);
+  // A star still waiting for a pick when the strip goes (Stop, the recorder screen opening) is saved, with no child.
+  const saveRef = useRef<(ids: string[]) => Promise<void>>(async () => {});
+  useEffect(() => () => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    if (pickTimer.current) clearTimeout(pickTimer.current);
+    if (pressed.current) void saveRef.current([]);
+  }, []);
 
   const onError = useCallback((m: string) => say(m), [say]);
   const sm = useSpeakerMarks(sessionId, { onError, pollMs: 20_000 });
@@ -90,9 +102,11 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
     staleTime: 5 * 60_000,
     retry: false,
     queryFn: async () => {
-      const { error } = await db.from("lesson_highlight_marks").select("id").eq("session_id", sessionId).limit(1);
-      if (error && !highlightsMissing(error)) throw new Error(error.message);
-      return { ok: !error };
+      // Only a MISSING table hides the star. Offline, a 5xx or a timeout leave it there: the insert says what failed.
+      try {
+        const { error } = await db.from("lesson_highlight_marks").select("id").eq("session_id", sessionId).limit(1);
+        return { ok: !highlightsMissing(error) };
+      } catch { return { ok: true }; }
     },
   });
   const starOk = probe.data?.ok === true && !gone;
@@ -106,12 +120,13 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
   const saveStar = useCallback(async (ids: string[]) => {
     if (pickTimer.current) { clearTimeout(pickTimer.current); pickTimer.current = null; }
     setPick(false);
+    const pressedAt = pressed.current ?? new Date().toISOString();
+    pressed.current = null;
     if (starBusy.current) return;
     starBusy.current = true;
     try {
-      // The server fills class, maker, time, recording and offset. Only the lesson and (if picked) the child go.
-      const row: Record<string, unknown> = { session_id: sessionId, client_at: new Date().toISOString() };
-      if (ids.length) row.student_ids = ids;
+      // The server fills class, maker, time, recording and offset. Only the lesson, the picked child and the PRESS time go.
+      const row = starRow(sessionId, ids, pressedAt);
       const { data, error } = await db.from("lesson_highlight_marks").insert(row).select("id").single();
       if (error) {
         if (highlightsMissing(error)) setGone(true); else say(`Star not saved: ${error.message}`);
@@ -124,9 +139,11 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
       say(`Star not saved: ${e instanceof Error ? e.message : "try again"}`);
     } finally { starBusy.current = false; }
   }, [sessionId, say, short]);
+  saveRef.current = saveStar;
 
   const onStar = useCallback(() => {
     if (!starOk || starBusy.current) return;
+    pressed.current = new Date().toISOString();
     if (state.kind === "student" && state.studentIds.length) { void saveStar([]); return; }   // the marks say who it was
     // Nobody is marked: who was it? (the pick goes in student_ids; no pick saves the moment as it is)
     setPick(true);
@@ -140,13 +157,21 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
     if (last.current?.kind === "star" && last.current.id === id) last.current = null;
     say("Star undone", "ok");
   };
-  const undoLast = useCallback(async () => {
-    if (last.current?.kind === "star") { await undoStar(last.current.id); return; }
-    await sm.undo();
-    last.current = null;
-  }, [sm]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** One write at a time for marks and mark-undos: a second key while one is going is dropped, like a disabled chip. */
+  const guarded = useCallback((fn: () => Promise<unknown>) => {
+    if (sending.current) return;
+    sending.current = true;
+    void fn().catch(() => null).finally(() => { sending.current = false; });
+  }, []);
+  const undoLast = useCallback(() => {
+    if (last.current?.kind === "star") { void undoStar(last.current.id); return; }
+    if (!sm.canUndo) return;   // only this device's own marks are undone
+    guarded(async () => { await sm.undo(); last.current = null; });
+  }, [sm, guarded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mark = useCallback((next: ReturnType<typeof tapOne>) => { last.current = { kind: "mark" }; void send(next); }, [send]);
+  const mark = useCallback((next: ReturnType<typeof tapOne>) => {
+    guarded(async () => { last.current = { kind: "mark" }; await send(next); });
+  }, [send, guarded]);
 
   /** What a tile or a key does. In "who was it?" a child is the pick; nothing else is a mark. */
   const act = useCallback((a: KeyAction) => {
@@ -155,15 +180,16 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
       else if (a.kind === "star") void saveStar([]);
       return;
     }
+    if (keyWaitsForIdle(a) && (busy || sending.current)) return;
     switch (a.kind) {
       case "student": mark(tapOne(state, { kind: "student", id: a.id })); break;
       case "teacher": mark(tapOne(state, { kind: "teacher" })); break;
       case "chorus": mark(tapOne(state, { kind: "chorus" })); break;
       case "stop": if (state.kind !== "stop") mark(NOBODY); break;
       case "star": onStar(); break;
-      case "undo": void undoLast(); break;
+      case "undo": undoLast(); break;
     }
-  }, [pick, state, mark, saveStar, onStar, undoLast]);
+  }, [pick, busy, state, mark, saveStar, onStar, undoLast]);
   const actRef = useRef(act);
   actRef.current = act;
   const kidIds = useMemo(() => kids.slice(0, 9).map((k) => k.student_id), [kids]);
@@ -233,7 +259,7 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
             {kids.map((k, i) => (
               <Chip key={k.student_id} on={!pick && isOn("student", k.student_id)} disabled={busy && !pick}
                 onClick={() => act({ kind: "student", id: k.student_id })}
-                onLongPress={pick ? undefined : () => { last.current = { kind: "mark" }; void send(tap(state, { kind: "student", id: k.student_id })); }}>
+                onLongPress={pick ? undefined : () => guarded(async () => { last.current = { kind: "mark" }; await send(tap(state, { kind: "student", id: k.student_id })); })}>
                 <Avatar kid={k} />
                 <span className="break-words">{givenName(k.full_name) || k.full_name}</span>
                 {keysOn && i < 9 ? <Key k={String(i + 1)} /> : null}
@@ -242,7 +268,7 @@ export function SpeakerBarStrip({ sessionId, userId, fullscreen }: { sessionId: 
             {!pick ? (
               <>
                 <Chip on={false} disabled={busy || state.kind === "stop"} onClick={() => act({ kind: "stop" })}><MicOff className="h-4 w-4" aria-hidden /> Nobody{keysOn ? <Key k="0" /> : null}</Chip>
-                <Chip on={false} disabled={busy} onClick={() => act({ kind: "undo" })}><Undo2 className="h-4 w-4" aria-hidden /> Undo{keysOn ? <Key k="Z" /> : null}</Chip>
+                <Chip on={false} disabled={busy || (!sm.canUndo && last.current?.kind !== "star")} onClick={() => act({ kind: "undo" })}><Undo2 className="h-4 w-4" aria-hidden /> Undo{keysOn ? <Key k="Z" /> : null}</Chip>
               </>
             ) : null}
           </div>
@@ -305,9 +331,11 @@ export function HighlightsReadyLine({ sessionId, stoppedAt }: { sessionId: strin
     const t = setTimeout(() => setOver(true), left);
     return () => clearTimeout(t);
   }, [stoppedAt]);
+  // Only the full-screen element and what is inside it is painted in full screen: the line goes inside it then.
+  const fsContainer = useFullscreenContainer();
   const q = useQuery({
     queryKey: ["highlights-ready-line", sessionId],
-    enabled: !over,
+    enabled: !over && !dismissed,
     retry: false,
     refetchInterval: (query) => (query.state.data?.missing ? false : 30_000),
     queryFn: async () => {
@@ -322,7 +350,7 @@ export function HighlightsReadyLine({ sessionId, stoppedAt }: { sessionId: strin
   const n = q.data?.drafts ?? 0;
   if (over || dismissed || q.data?.missing || n < 1) return null;
   const href = `/teacher/lesson-highlights/${sessionId}`;
-  return (
+  const line = (
     <div className="fixed bottom-16 left-3 z-[60] max-w-[calc(100vw-1.5rem)] rounded-xl bg-foreground text-background shadow-lg px-3 py-2 text-sm font-semibold flex items-center gap-3" role="status" data-highlights-ready>
       <a href={href} className="underline break-words min-w-0"
         onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", href); window.dispatchEvent(new PopStateEvent("popstate")); }}>
@@ -333,4 +361,5 @@ export function HighlightsReadyLine({ sessionId, stoppedAt }: { sessionId: strin
       </button>
     </div>
   );
+  return createPortal(line, fsContainer ?? document.body);
 }

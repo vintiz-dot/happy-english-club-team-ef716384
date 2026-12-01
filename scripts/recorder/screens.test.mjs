@@ -702,6 +702,7 @@ console.log("=== 1 Dec 2026: lesson highlights - the strip on the recording bar 
     ok("recording: the host node is the first thing in the bar and the snapshot names the lesson", !!v1.host && v1.sessionId === "s1" && bar().firstChild === v1.host && v1.host.parentNode === bar() && v1.fullscreen === false, JSON.stringify([v1.sessionId, v1.fullscreen]));
     ok("...the model of the live bar offers it too", S.floatingBarModel(S.sessionState().state, "", false, S.barExtra()).speakers?.sessionId === "s1");
     const host = v1.host;
+    ok("the strip's host is not a live region (the bar's own text is the one announced)", host.getAttribute("aria-live") === "off" && /^(status|alert)$/.test(bar().getAttribute("role") ?? "") && !!bar().getAttribute("aria-live"));
     const inside = g.document.createElement("span"); inside.id = "strip-content"; host.appendChild(inside);   // what the portal renders
     for (let i = 0; i < 5; i++) { r.emitUpload(i); S.setLessonLabel("Mars " + i); }
     r.emit("stalled"); r.emit("recording"); await flush();

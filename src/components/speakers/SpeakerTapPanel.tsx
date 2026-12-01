@@ -50,7 +50,7 @@ export function SpeakerTapPanel({ sessionId, embedded = false }: { sessionId: st
     retry: false,
   });
   // The reads and the two writes are shared with the strip on the recording bar (useSpeakerMarks).
-  const { roster, marks, latest, state, busy, kids, name, send, undo } = useSpeakerMarks(sessionId);
+  const { roster, marks, state, busy, kids, name, send, undo, canUndo } = useSpeakerMarks(sessionId);
   const describe = (m: { kind: SpeakerKind; student_ids: string[] | null }) =>
     m.kind === "teacher" ? "Teacher" : m.kind === "chorus" ? "Everyone (chorus)" : m.kind === "stop" ? "Nobody"
       : `${isConversation(m) ? "Conversation: " : ""}${(m.student_ids ?? []).map(name).join(" + ")}`;
@@ -78,7 +78,7 @@ export function SpeakerTapPanel({ sessionId, embedded = false }: { sessionId: st
       <Button variant="outline" className={cn("flex-1 border-2 border-destructive text-destructive font-semibold", embedded ? "min-h-11" : "min-h-14 text-lg")} disabled={busy || state.kind === "stop"} onClick={() => void send(NOBODY)}>
         <MicOff className="h-5 w-5 mr-2" aria-hidden /> Nobody / stop
       </Button>
-      <Button variant="outline" className={embedded ? "min-h-11" : "min-h-14"} disabled={busy || !latest} onClick={() => void undo()} aria-label="Undo the last mark">
+      <Button variant="outline" className={embedded ? "min-h-11" : "min-h-14"} disabled={busy || !canUndo} onClick={() => void undo()} aria-label="Undo my last mark">
         <Undo2 className="h-5 w-5 mr-1" aria-hidden /> Undo
       </Button>
     </div>
