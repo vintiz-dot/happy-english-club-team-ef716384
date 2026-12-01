@@ -47,8 +47,9 @@
  * marked and with no note is not counted as attended. Those lessons are now dated on the portrait; the tabs carry each
  * child's age; a switch is announced however it was made (useChildSwitched).
  *
- * C6 FAM (R9 Major 1): with nobody studying now, the home asks Tuition's question (useLeftChildren, family login only)
- * and decides with Tuition's rule (childSelection.emptyRosterState): a family whose children have all left is told so,
+ * C6 FAM (R9 Major 1): with nobody studying now, the home asks Tuition's question (useLeftChildren, for the logins
+ * Tuition asks for: childSelection.asksLeftChildren) and decides with Tuition's rule (childSelection.emptyRosterState):
+ * a family whose children have all left is told so,
  * with one way to their bills, never "No children are linked"; a failed read says it could not check, with Try again.
  */
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
@@ -596,7 +597,7 @@ export default function FamilyDashboard() {
 
   // C6 FAM (R9 Major 1): nobody on the account studies now. Before "No children are linked" can be said, the home asks
   // Tuition's own question (useLeftChildren: this family's children who have left and their bills in the twelve months
-  // Tuition offers; family login only; the same cache entry Tuition reads) and decides with Tuition's own rule
+  // Tuition offers; the logins Tuition asks for; the same cache entry Tuition reads) and decides with Tuition's own rule
   // (childSelection.emptyRosterState), so the two pages never contradict each other. A bill's figures stay Tuition's.
   const noneStudying = ready && children.length === 0;
   // A family login, or one whose role could not be read once the sign-in settled: Tuition's own rule.
