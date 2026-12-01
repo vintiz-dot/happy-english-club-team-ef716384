@@ -46,7 +46,8 @@ function toSaturday(): number {
  */
 let scrolled = false;
 function scrollWhenSettled(label: string, find: () => HTMLElement | null, block: ScrollLogicalPosition) {
-  if (scrolled || typeof window === "undefined") return;
+  // C6 (R9-ADMIN Process): &scroll=0 stops the harness's scroll, for a fullPage capture cropped to the part wanted.
+  if (scrolled || typeof window === "undefined" || param("scroll") === "0") return;
   scrolled = true;
   const started = Date.now();
   let lastTop: number | null = null;
@@ -64,7 +65,12 @@ function scrollWhenSettled(label: string, find: () => HTMLElement | null, block:
     lastTop = top;
     if (still >= 3) {
       window.clearInterval(timer);
-      el.scrollIntoView({ block, behavior: "auto" });
+      // C6 (R9-ADMIN Process): the WINDOW is scrolled (scrollIntoView, under the capture tool, pushed the whole shell
+      // down under a blank band). The element's own scroll-margin keeps it clear of the sticky top bar.
+      const box = el.getBoundingClientRect();
+      const margin = parseFloat(window.getComputedStyle(el).scrollMarginTop) || 72;
+      const target = block === "center" ? top - Math.max(0, (window.innerHeight - box.height) / 2) : top - margin;
+      window.scrollTo({ top: Math.max(0, target), left: 0, behavior: "auto" });
     }
   }, 300);
 }
@@ -83,7 +89,7 @@ const todaySection = (): HTMLElement | null => {
 /** The profile's first "Session rate" fact (P2), or with &to=ended the Ended section's heading (P3). */
 const rateFact = (): HTMLElement | null => {
   if (param("to") === "ended") {
-    const heading = byText(document, "h2", /^Ended$|^Other enrolments$/);
+    const heading = byText(document, "h2, h3", /^Ended$|^Other enrolments$/);
     return heading?.closest("section") ?? null;
   }
   return byText(document, "dt", /^Session rate/)?.parentElement ?? null;

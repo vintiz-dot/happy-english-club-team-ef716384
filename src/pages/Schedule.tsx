@@ -132,7 +132,13 @@ const Schedule = () => {
             it pushed today's lessons below the first screen on a phone and at 1280 x 900. */}
         {role === "admin" && (
           <div id={SYNC_ID} className="scroll-mt-20">
-            <SessionGenerator onSuccess={() => queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] })} />
+            <SessionGenerator
+              onSuccess={() => {
+                queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
+                // C6 (R9-ADMIN Minor H8): lessons made for today show on the admin home's Today at once.
+                queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
+              }}
+            />
           </div>
         )}
       </Page>
@@ -145,6 +151,8 @@ const Schedule = () => {
           onClose={() => setAddSessionDate(null)}
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: ["calendar-sessions"] });
+            // C6 (R9-ADMIN Minor H8): a lesson added for today is on the admin home's Today when the admin goes back.
+            queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
             setAddSessionDate(null);
           }}
         />

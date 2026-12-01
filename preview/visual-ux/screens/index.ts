@@ -25,6 +25,7 @@ import { C4LI_SCREENS } from "./c4li";
 import { C4ADM_SCREENS } from "./c4adm";
 import { C5_STU_SCREENS } from "./c5stu";
 import { C5ADM_SCREENS } from "./c5adm";
+import { C6ADM_SCREENS } from "./c6adm";
 import { C5LI_SCREENS } from "./c5li";
 import { C6_TCH_SCREENS } from "./c6tch";
 import { C6LI_SCREENS } from "./c6li";
@@ -60,6 +61,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C4ADM_SCREENS,
   ...C5_STU_SCREENS,
   ...C5ADM_SCREENS,
+  ...C6ADM_SCREENS, // C6 ADM: the Schedule's opening at 1024/1280/1440, Today and the Ended table scrolled by the window
   ...C5LI_SCREENS,
   ...C6_TCH_SCREENS, // C6 TCH: the R9 teacher states (links, Materials, Next lessons failed save, engagement between lessons)
   ...C6LI_SCREENS, // C6 LI: R9's states at first paint (a lift, never a scroll), and &lift= for any screen

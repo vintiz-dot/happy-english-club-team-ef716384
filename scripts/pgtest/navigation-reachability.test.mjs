@@ -181,6 +181,20 @@ for (const role of ["admin", "teacher"]) {
   ok(`${role}: every palette shortcut opens a route it may open`, bad.length === 0, bad);
 }
 
+// C6 ADM (R9-ADMIN carried): Reception's "Open access cards" opens Data > Sign-in accounts by `?sub=users`, a
+// sub-view the menu does not list. The address must open a route the admin may open, and Data must read `?sub=users`
+// as that tab (an unknown `sub` falls back to the first tab, which would leave the admin on Export and import).
+{
+  const data = src("src/components/admin/tabs/DataTab.tsx");
+  const reception = src("src/components/admin/tabs/ReceptionTab.tsx");
+  const r = routeFor("/admin?tab=data&sub=users");
+  ok("admin: Reception's access-card link opens a route the admin may open", !!r && (!r.allowed || r.allowed.includes("admin")) && !NOT_FOR.admin[r.path],
+    r ? r.path : "no route");
+  ok("admin: ?tab=data&sub=users is Data's Sign-in accounts tab (read from the address, drawn as a panel)",
+    /\{ value: "users", label: "Sign-in accounts" \}/.test(data) && /params\.get\("sub"\)/.test(data) && /<UnderlineTabsContent value="users"/.test(data) &&
+    /to="\/admin\?tab=data&sub=users"/.test(reception));
+}
+
 // ---- The owner's findings, one by one ---------------------------------------------------------------------
 const adminR = G.navRoutes("admin");
 for (const p of ["/classes", "/tuition", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/speakers", "/teacher/videos", "/admin/enrollment-requests"]) {

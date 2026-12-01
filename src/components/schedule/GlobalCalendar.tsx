@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { dayjs } from "@/lib/date";
@@ -164,6 +164,12 @@ const GlobalCalendar = ({
   const [openFailed, setOpenFailed] = useState(false);
   const { studentId } = useStudentProfile();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  // C6 (R9-ADMIN Minor H8): a lesson moved here (a drag, its Undo, the pay check) may leave today or arrive in it, so
+  // the admin home's Today is read again, as the register sheet already does (["today-agenda", day]). A read only.
+  const refreshToday = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["today-agenda"] });
+  }, [queryClient]);
   // The Schedule: a lesson opened here is its own history entry (see keepInAddress). Not for the
   // student's read-only drawer, and not when a caller takes the click over.
   const sessionInAddress = keepInAddress && role !== "student" && !onSelectSession;
@@ -549,6 +555,7 @@ const GlobalCalendar = ({
                 : undefined,
             });
             void refetch();
+            refreshToday();
           }}
         />
       )}
@@ -567,7 +574,10 @@ const GlobalCalendar = ({
           op={payDialog.op}
           args={payDialog.args}
           onClose={() => setPayDialog(null)}
-          onDone={() => void refetch()}
+          onDone={() => {
+            void refetch();
+            refreshToday();
+          }}
         />
       )}
 
