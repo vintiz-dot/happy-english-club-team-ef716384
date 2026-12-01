@@ -321,7 +321,7 @@ export function TranscriptPlayer({
                 </summary>
                 <div className="mt-2 space-y-3 border-l-2 border-hec-line pl-4">
                   <SpeakerClassLegend />
-                  <p className="text-hec-caption text-hec-ink-soft">
+                  <p className="text-hec-caption text-hec-ink">
                     Grey and "(unsure)": {WORDING.uncertainLine} "(may not be speech)": {WORDING.fadedLine}
                   </p>
                 </div>
