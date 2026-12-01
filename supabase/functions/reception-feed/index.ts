@@ -6,12 +6,19 @@
  * Never contact details, families, money or anything about one child beyond
  * what the board already shows in class.
  *
+ * Lesson highlights (optional, only while Admin > Reception > Screen has
+ * "Lesson highlights at pick-up" on): each of today's lessons may carry
+ * recap / cards / numbers / stars / last, built by _lib/reception-lesson-cards.ts.
+ * Names, photos, the approved quote, its translation and tag: never an id,
+ * `why`, a score or an award's notes. Redeploy this function when that lib changes.
+ *
  * Supabase setting: verify_jwt = false (the TV has no session).
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
 import QRCode from "npm:qrcode@1.5.4";
 import { fileStoreEnvFromDeno, signedReadUrls } from "../_lib/file-store.ts";
 import { highlightLinksForToday } from "../_lib/reception-highlight-links.ts";
+import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_lib/reception-lesson-cards.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -67,6 +74,51 @@ const noteFor = (name: string) => {
   const key = Object.keys(PROGRAMME_NOTES).find((k) => name.toLowerCase().includes(k));
   return key ? PROGRAMME_NOTES[key] : null;
 };
+
+// ---------------------------------------------------------------- lesson highlights (WP3)
+// Reads what _lib/reception-lesson-cards.ts needs. Every query tolerates a missing table (the migration
+// 20261201180000 is pasted by the owner): the answer is then simply no cards. The select lists name their
+// columns: `why` (staff-only) and an award's `notes` are never read.
+const rowsOf = (r: any): any[] => (r && !r.error ? r.data ?? [] : []);
+
+async function loadLessonFields(db: any, today: string, todayRows: any[], roster: Map<string, Set<string>>,
+  kids: Map<string, { id: string; name: string; photo: string | null }>): Promise<Map<string, LessonFields>> {
+  const sessions: SessionRow[] = todayRows.map((r) => ({ id: r.id, class_id: r.class_id, date: today, start_time: String(r.start_time) }));
+  const ids = sessions.map((s) => s.id);
+  const classIds = [...new Set(sessions.map((s) => s.class_id))];
+  const [cardsRes, runsRes, plansRes, pointsRes, skillsRes] = await Promise.all([
+    db.from("lesson_highlight_cards")
+      .select("session_id, class_id, student_id, quote_en, quote_vi, tag, tag_word, status, show_until")
+      .eq("status", "approved").gte("show_until", today).in("class_id", classIds).limit(500),
+    db.from("lesson_highlight_runs").select("session_id, status, stats").in("session_id", ids),
+    db.from("session_lesson_plans")
+      .select("session_id, position, lesson:curriculum_lessons(lesson, unit_from, unit_to, vocabulary, words_in_context, grammar, big_question)")
+      .in("session_id", ids),
+    db.from("point_transactions").select("session_id, student_id, points, type").in("session_id", ids).gt("points", 0).limit(2000),
+    db.from("skill_assessments").select("session_id, student_id, skill").in("session_id", ids).limit(2000),
+  ]);
+  const cards = rowsOf(cardsRes);
+  const points = rowsOf(pointsRes);
+  const known = new Set(ids);
+  const otherIds = [...new Set(cards.map((c) => c.session_id).filter((id: string) => !known.has(id)))];
+  let otherSessions: SessionRow[] = [];
+  if (otherIds.length) {
+    otherSessions = rowsOf(await db.from("sessions").select("id, class_id, date, start_time").in("id", otherIds))
+      .map((r) => ({ id: r.id, class_id: r.class_id, date: r.date, start_time: String(r.start_time) }));
+  }
+  // Families who said no, asked of the database again; if that cannot be read, no child is shown.
+  const children = [...new Set([...cards.map((c) => c.student_id), ...points.map((p) => p.student_id)])];
+  let optedOut: Set<string> | null = new Set();
+  if (children.length) {
+    const r: any = await db.from("students").select("id, reception_video_opt_out").in("id", children);
+    if (r.error) optedOut = null;
+    else for (const k of r.data ?? []) if (k.reception_video_opt_out) optedOut.add(k.id);
+  }
+  return lessonFieldsForToday({
+    today, sessions, roster, kids, optedOut, cards, otherSessions,
+    runs: rowsOf(runsRes), plans: rowsOf(plansRes), points, skills: rowsOf(skillsRes),
+  });
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -127,7 +179,7 @@ Deno.serve(async (req) => {
       // in the reception tv").
       db.rpc("leaderboard_tv_feed", { p_top: 1000 }),
       // Today's lessons: the screen puts a class first around its start and end (focus.js).
-      db.from("sessions").select("class_id, start_time, end_time, status").eq("date", t.today).neq("status", "Canceled").order("start_time"),
+      db.from("sessions").select("id, class_id, start_time, end_time, status").eq("date", t.today).neq("status", "Canceled").order("start_time"),
       // Teachers' class highlights an admin approved (20261129090000). Until
       // that migration is pasted this errors and the screen simply has none.
       db.from("class_highlights").select("*").eq("status", "approved").or(`show_until.is.null,show_until.gte.${t.today}`)
@@ -331,9 +383,21 @@ Deno.serve(async (req) => {
       highlights,
       weekday: new Date(`${t.today}T00:00:00Z`).getUTCDay(),
     });
+    // Lesson highlights at pick-up (docs/LESSON_HIGHLIGHTS_BUILD.md, WP3): only while an admin switched the
+    // section on in Admin > Reception > Screen; every field is optional, so an older TV ignores it.
+    let lessonFields = new Map<string, LessonFields>();
+    if (settings.sections?.lesson_highlights === true && todayRows.length) {
+      try {
+        lessonFields = await loadLessonFields(db, t.today, todayRows, roster, kids);
+      } catch (e) {
+        console.warn("reception-feed: lesson highlights failed", e instanceof Error ? e.message : e);
+      }
+    }
     const todaySessions = todayRows.map((r: any) => ({
       class_name: classById.get(r.class_id).name, start: String(r.start_time).slice(0, 5), end: String(r.end_time).slice(0, 5),
       highlight_ids: links.get(r.class_id) ?? [],
+      // the session's own id never leaves: only the fields built from it
+      ...(lessonFields.get(r.id) ?? {}),
     }));
     // class and children stay on the server
     highlights = highlights.map(({ class_id: _c, student_ids: _s, ...h }) => h);

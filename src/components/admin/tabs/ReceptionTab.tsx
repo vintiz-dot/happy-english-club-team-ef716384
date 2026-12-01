@@ -123,7 +123,8 @@ const KIND_ICON: Partial<Record<Kind, LucideIcon>> = {
   photo: ImageIcon,
   course: GraduationCap,
 };
-const SECTIONS: { key: string; label: string }[] = [
+// optIn: a section that plays only once an admin switches it on (the others play unless switched off).
+const SECTIONS: { key: string; label: string; optIn?: boolean }[] = [
   { key: "welcome", label: "Welcome" },
   { key: "parents", label: "For parents (why HEC, Zalo, short messages)" },
   { key: "leaderboard", label: "Centre leaderboard" },
@@ -136,6 +137,7 @@ const SECTIONS: { key: string; label: string }[] = [
   { key: "photos", label: "Photos" },
   { key: "announcements", label: "News & events" },
   { key: "feedback", label: "Feedback & QR codes" },
+  { key: "lesson_highlights", label: "Lesson highlights at pick-up", optIn: true },
 ];
 
 const blank = (): Partial<Item> => ({ kind: "announcement", title_en: "", title_vi: "", body_en: "", body_vi: "", stat_value: "", image_url: null, student_id: null, starts_on: null, ends_on: null, sort_order: 0, is_active: true, images: [], video_source: "upload", video_url: null, youtube_id: null, source_url: null, play_seconds: null, sound: false });
@@ -1055,7 +1057,7 @@ function ScreenPanel({ settings, onChange }: { settings: Settings; onChange: () 
   const defaultFeedbackUrl = `${window.location.origin}/feedback`;
   const [f, setF] = useState({
     scene_seconds: settings.scene_seconds,
-    sections: { ...Object.fromEntries(SECTIONS.map((s) => [s.key, true])), ...(settings.sections ?? {}) } as Record<string, boolean>,
+    sections: { ...Object.fromEntries(SECTIONS.map((s) => [s.key, !s.optIn])), ...(settings.sections ?? {}) } as Record<string, boolean>,
     feedback_url: settings.feedback_url ?? defaultFeedbackUrl,
     zalo_url: settings.zalo_url,
     google_review_url: settings.google_review_url,
@@ -1101,7 +1103,7 @@ function ScreenPanel({ settings, onChange }: { settings: Settings; onChange: () 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {SECTIONS.map((s) => (
                 <label key={s.key} className="flex min-h-hec-target items-center gap-2 text-hec-small text-hec-ink">
-                  <Switch checked={f.sections[s.key] !== false} onCheckedChange={(v) => setF({ ...f, sections: { ...f.sections, [s.key]: v } })} /> {s.label}
+                  <Switch checked={s.optIn ? f.sections[s.key] === true : f.sections[s.key] !== false} onCheckedChange={(v) => setF({ ...f, sections: { ...f.sections, [s.key]: v } })} /> {s.label}
                 </label>
               ))}
             </div>

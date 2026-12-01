@@ -6,7 +6,7 @@ window.HEC_DEMO_FEED = {
  "champions_month": "2026-10",
  "settings": {
   "scene_seconds": 8,
-  "sections": {}
+  "sections": { "lesson_highlights": true }
  },
  "stats": {
   "students": 64,
@@ -869,8 +869,28 @@ window.HEC_DEMO_FEED = {
  },
  "youtube": [],
  "today_sessions": [
-  { "class_name": "Jupiter", "start": "17:10", "end": "18:40", "highlight_ids": ["demo-h1", "demo-h2"] },
-  { "class_name": "SKY 1", "start": "18:45", "end": "20:15" }
+  { "class_name": "Jupiter", "start": "17:10", "end": "18:40", "highlight_ids": ["demo-h1", "demo-h2"],
+    "recap": { "lesson": "Read (Unit 3)", "words": ["enormous", "creature", "habitat", "survive", "protect"], "grammar": "Comparatives: bigger than, more dangerous than",
+      "ask_en": "What does 'enormous' mean?", "ask_vi": "Ba mẹ hỏi con: “enormous” nghĩa là gì?" },
+    "cards": [
+      { "name": "Lan Anh (demo)", "photo": null, "quote_en": "The giraffe is enormous and it eats leaves from very tall trees.", "quote_vi": "Con hươu cao cổ rất to lớn và ăn lá trên những cây rất cao.", "tag": "target_word", "tag_word": "enormous" },
+      { "name": "Bảo Nam (demo)", "photo": null, "quote_en": "Why do penguins live where it is so cold?", "quote_vi": "Tại sao chim cánh cụt sống ở nơi lạnh như vậy?", "tag": "question", "tag_word": null },
+      { "name": "Hà My (demo)", "photo": null, "quote_en": "I think a good habitat for a frog is a pond with lots of plants because it needs water and food, and it can hide from birds there.", "quote_vi": "Con nghĩ môi trường sống tốt cho ếch là cái ao có nhiều cây vì nó cần nước và thức ăn, và có thể trốn chim ở đó.", "tag": "own_idea", "tag_word": null },
+      { "name": "Minh Khoa (demo)", "photo": null, "quote_en": "I can protect animals.", "quote_vi": "Con có thể bảo vệ động vật.", "tag": "full_sentence", "tag_word": null }
+    ],
+    "numbers": { "children_spoke": 7, "english_lines": 23, "words": ["enormous", "habitat", "protect"] },
+    "stars": [
+      { "name": "Bảo Nam (demo)", "photo": null, "points": 4, "skills": [ { "en": "Speaking", "vi": "Nói" } ] },
+      { "name": "Gia Hân (demo)", "photo": null, "points": 3, "skills": [ { "en": "Teamwork", "vi": "Làm việc nhóm" }, { "en": "Focus", "vi": "Tập trung" } ] },
+      { "name": "Hà My (demo)", "photo": null, "points": 5, "skills": [ { "en": "Writing", "vi": "Viết" } ] },
+      { "name": "Lan Anh (demo)", "photo": null, "points": 6, "skills": [ { "en": "Speaking", "vi": "Nói" }, { "en": "Listening", "vi": "Nghe" } ] },
+      { "name": "Minh Khoa (demo)", "photo": null, "points": 2, "skills": [ { "en": "Class participation", "vi": "Tham gia lớp" } ] }
+    ] },
+  { "class_name": "SKY 1", "start": "18:45", "end": "20:15",
+    "last": { "lesson_date": "2026-11-14", "cards": [
+      { "name": "Gia Bảo (demo)", "photo": null, "quote_en": "My favourite season is summer because I can swim.", "quote_vi": "Mùa con thích nhất là mùa hè vì con có thể đi bơi.", "tag": "full_sentence", "tag_word": null },
+      { "name": "Thu Trang (demo)", "photo": null, "quote_en": "What is the tallest mountain in the world?", "quote_vi": "Ngọn núi nào cao nhất thế giới?", "tag": "question", "tag_word": null }
+    ] } }
  ],
  "highlights": [
   { "id": "demo-h1", "class_name": "Jupiter", "title": "Show and tell", "caption_vi": "Các con kể về món đồ yêu thích", "caption_en": "Show and tell: our favourite things", "duration_seconds": 20, "lesson_date": "2026-11-16", "video_url": "assets/demo-video.mp4" },

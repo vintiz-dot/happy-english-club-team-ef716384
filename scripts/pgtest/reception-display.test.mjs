@@ -65,6 +65,15 @@ ok("anon cannot read the display token", (await tryAs(null, null, "anon", () => 
 await as(ADMIN, "admin", "authenticated", () => db.query(`UPDATE public.reception_settings SET scene_seconds = 20`));
 eq("an admin changes the timing", (await one(`SELECT scene_seconds FROM public.reception_settings`)).scene_seconds, 20);
 
+console.log("=== lesson highlights at pick-up (WP3): a section that starts off ===");
+eq("it is not among the default sections (the feed and the TV need exactly true)", (await one(`SELECT sections ? 'lesson_highlights' AS has FROM public.reception_settings`)).has, false);
+await as(PARENT, "family", "authenticated", () => db.query(`UPDATE public.reception_settings SET sections = sections || '{"lesson_highlights": true}'::jsonb`));
+eq("a parent cannot switch it on", (await one(`SELECT sections ? 'lesson_highlights' AS has FROM public.reception_settings`)).has, false);
+ok("an admin switches it on", (await tryAs(ADMIN, "admin", "authenticated", () => db.query(
+  `UPDATE public.reception_settings SET sections = sections || '{"lesson_highlights": true}'::jsonb`))) === null);
+eq("and the setting reads back as exactly true", (await one(`SELECT sections -> 'lesson_highlights' AS v FROM public.reception_settings`)).v, true);
+await as(ADMIN, "admin", "authenticated", () => db.query(`UPDATE public.reception_settings SET sections = sections - 'lesson_highlights'`));
+
 console.log("=== feedback from the QR form ===");
 ok("anon sends feedback", (await tryAs(null, null, "anon", () => db.query(
   `INSERT INTO public.reception_feedback (name, relation, rating, message, may_show) VALUES ('Lan','parent',5,'  Great teachers!  ',true)`))) === null);

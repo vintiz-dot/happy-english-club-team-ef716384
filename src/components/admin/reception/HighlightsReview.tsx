@@ -78,8 +78,88 @@ export default function HighlightsReview() {
         </CardContent>
       </Card>
 
+      <LessonCards />
+
       <OptOut onChange={refresh} />
     </div>
+  );
+}
+
+type LessonCard = {
+  id: string; session_id: string; quote_en: string; quote_vi: string | null; tag: string; tag_word: string | null;
+  show_until: string | null; students?: { full_name: string } | null; classes?: { name: string } | null; sessions?: { date: string } | null;
+};
+const TAG_WORDS: Record<string, string> = {
+  target_word: "used the lesson's word", full_sentence: "full sentence", question: "asked a question",
+  own_idea: "own idea", long_answer: "long answer", teacher_star: "teacher's star",
+};
+const hanoiToday = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+/**
+ * Lesson highlights (docs/LESSON_HIGHLIGHTS_BUILD.md): the sentences a lesson's staff approved for the pick-up
+ * screen. An admin can take any of them off through lesson_highlights_decide, the same call the teacher's page
+ * uses. Until the database update is applied the table is missing and this says so instead of failing.
+ */
+function LessonCards() {
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ["hl-lesson-cards"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("lesson_highlight_cards" as any)
+        .select("id, session_id, quote_en, quote_vi, tag, tag_word, show_until, students(full_name), classes(name), sessions(date)")
+        .eq("status", "approved").gte("show_until", hanoiToday())
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) {
+        const missing = error.code === "42P01" || error.code === "PGRST205" || /schema cache|does not exist/i.test(error.message);
+        if (missing) return null;
+        throw error;
+      }
+      return (data ?? []) as unknown as LessonCard[];
+    },
+  });
+  const remove = useMutation({
+    mutationFn: async (c: LessonCard) => {
+      const { error } = await supabase.rpc("lesson_highlights_decide" as any, { p_session: c.session_id, p_approve: [], p_remove: [c.id] });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => { toast.success("Taken off the screen."); qc.invalidateQueries({ queryKey: ["hl-lesson-cards"] }); },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Lesson highlights on the screen</CardTitle>
+        <CardDescription>
+          Sentences a lesson's staff approved for the pick-up screen (and the class's next drop-off). Switch the whole feature on or off under
+          Screen, "Lesson highlights at pick-up". Remove one here if it should not be shown.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {list.isLoading ? <Loader2 className="h-4 w-4 animate-spin" />
+          : list.error ? <p className="text-sm text-destructive">Could not load: {(list.error as Error).message}</p>
+          : list.data === null ? <p className="text-sm text-muted-foreground">Lesson highlights are not set up yet.</p>
+          : (list.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No approved lesson highlights are waiting to be shown.</p>
+          : (list.data ?? []).map((c) => (
+            <div key={c.id} className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-3 text-sm">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="font-medium">{c.students?.full_name ?? "Child"} <span className="font-normal text-muted-foreground">
+                  · {c.classes?.name ?? "Class"} · lesson {c.sessions?.date ?? "?"}</span></div>
+                <div>“{c.quote_en}”</div>
+                {c.quote_vi && <div className="text-muted-foreground">{c.quote_vi}</div>}
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <Badge variant="secondary">{TAG_WORDS[c.tag] ?? c.tag}{c.tag === "target_word" && c.tag_word ? `: ${c.tag_word}` : ""}</Badge>
+                  <span className="text-muted-foreground">shown until {c.show_until ?? "?"}</span>
+                </div>
+              </div>
+              <Button size="sm" variant="outline" disabled={remove.isPending}
+                onClick={() => { if (window.confirm("Take this sentence off the screen?")) remove.mutate(c); }}>
+                <X className="mr-1 h-4 w-4" />Remove
+              </Button>
+            </div>
+          ))}
+      </CardContent>
+    </Card>
   );
 }
 

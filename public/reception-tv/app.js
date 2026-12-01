@@ -271,6 +271,13 @@
       b = boardOf(f, c.class_name);
       list.push({ t: c.mode === "arrive" ? ["Welcome, " + c.class_name, "Chào mừng lớp " + c.class_name] : ["Great work, " + c.class_name, "Lớp " + c.class_name + " giỏi lắm"],
         html: classCard(f, c, b), secs: 1.3 });
+      // Lesson highlights (WP3): pick-up shows the lesson just finished (recap, star sentences, numbers, stars),
+      // drop-off shows the class's last lesson. Only while an admin switched the section on.
+      var ls = lhOn() ? lessonOf(f, c) : null;
+      if (ls) {
+        var lhs = c.mode === "arrive" ? lastLessonScenes(c, ls) : leaveScenes(c, ls);
+        for (j = 0; j < lhs.length; j++) list.push(lhs[j]);
+      }
       hs = linkedHighlights(f, c, 4);
       for (j = 0; j < hs.length; j++) list.push(highlightScene(hs[j]));
       if (b && (b.everyone || b.top || []).length) {
@@ -289,6 +296,140 @@
     if (on("feedback") && (f.feedback || []).length) list.push({ t: ["Families Say", "Phụ huynh nói gì"], html: feedback(f, (f.feedback || []).slice(0, 2)), secs: 1.2 });
     if (on("parents")) list.push({ t: ["Why families choose HEC", "Vì sao ba mẹ chọn HEC"], html: whyHec(f), secs: 1.3 });
     return list;
+  }
+
+  // ------------------------------------------------------------ lesson highlights
+  // The feed (reception-feed, _lib/reception-lesson-cards.ts) sends, per lesson in today_sessions and only when an
+  // admin switched "Lesson highlights at pick-up" on: recap (A), cards (B), numbers (C), stars (D) and, for the
+  // next drop-off, last (the class's previous lesson's cards). All optional: an older feed has none of them.
+  // Opt-in: unlike the other sections, this one plays only when the setting is exactly true.
+  function lhOn() {
+    return !!(feed && feed.settings && feed.settings.sections && feed.settings.sections.lesson_highlights === true);
+  }
+  function lessonOf(f, c) {
+    var ss = f.today_sessions || [];
+    for (var i = 0; i < ss.length; i++) if (ss[i] && ss[i].class_name === c.class_name && ss[i].start === c.start) return ss[i];
+    return null;
+  }
+  var LH_TAGS = {
+    target_word: ["used today's word", "dùng từ của bài"],
+    full_sentence: ["said a full sentence", "nói được cả câu"],
+    question: ["asked a great question", "hỏi một câu hỏi hay"],
+    own_idea: ["shared an idea of their own", "nói ý của riêng mình"],
+    long_answer: ["gave a long answer", "trả lời thật dài"],
+    teacher_star: ["teacher's star", "ngôi sao của thầy cô"]
+  };
+  function tagLine(card) {
+    if (!card || !LH_TAGS.hasOwnProperty(card.tag)) return "";
+    var t = LH_TAGS[card.tag], w = card.tag === "target_word" && card.tag_word ? " “" + card.tag_word + "”" : "";
+    return '<span class="lh-tag">' + esc(t[1] + w) + '<span class="lh-tag-en"> · ' + esc(t[0] + w) + "</span></span>";
+  }
+  // A rotating window over a list, so a long list is seen across the passes of the playlist.
+  var lhOffset = {};
+  function rotate(list, key, n) {
+    var out = [], start = lhOffset[key] || 0, i;
+    if (!list.length) return out;
+    n = Math.min(n, list.length);
+    for (i = 0; i < n; i++) out.push(list[(start + i) % list.length]);
+    lhOffset[key] = (start + n) % list.length;
+    return out;
+  }
+  // Two or three cards to a scene.
+  function groupsOf(list) {
+    var n = list.length;
+    if (n <= 3) return [list];
+    if (n === 4) return [list.slice(0, 2), list.slice(2)];
+    if (n === 5) return [list.slice(0, 3), list.slice(3)];
+    return [list.slice(0, 3), list.slice(3, 6)];
+  }
+  // A quote is at most 220 characters and shows on at most three lines: the type gets smaller as it gets longer
+  // (and bigger when a card has the scene to itself), and the box cuts at three lines whatever happens.
+  function quoteSize(len, n) {
+    var base = len <= 70 ? 40 : len <= 120 ? 36 : len <= 170 ? 33 : 30;
+    return Math.round(base * (n === 1 ? 1.2 : n === 2 ? 1.25 : 1.08));
+  }
+  function lhCard(c, n, i) {
+    var q = String(c.quote_en || ""), size = quoteSize(q.length, n), line = Math.round(size * 1.28);
+    var vi = c.quote_vi ? '<div class="lh-vi">' + esc(c.quote_vi) + "</div>" : "";
+    return '<div class="lh-card card row rise d' + ((i % 5) + 1) + '">' + photo(c, n === 1 ? 220 : n === 2 ? 160 : 128) +
+      '<div class="lh-body grow"><div class="lh-name">' + esc(c.name) + tagLine(c) + "</div>" +
+      '<div class="lh-q" style="font-size:' + size + "px;line-height:" + line + "px;max-height:" + line * 3 + 'px">“' + esc(q) + "”</div>" + vi + "</div></div>";
+  }
+  function lhCards(list) {
+    var html = "";
+    for (var i = 0; i < list.length; i++) html += lhCard(list[i], list.length, i);
+    return '<div class="col lh-list" style="height:100%">' + html + "</div>";
+  }
+  function cardScenes(list, key, title) {
+    var out = [], cs = filter(list || [], function (x) { return x && x.quote_en; });
+    if (!cs.length) return out;
+    var gs = groupsOf(rotate(cs, key, 6));
+    for (var g = 0; g < gs.length; g++) out.push({ t: title, html: lhCards(gs[g]), secs: 1.6 });
+    return out;
+  }
+  function leaveScenes(c, ls) {
+    var out = [], g;
+    if (ls.recap) out.push({ t: ["Today we learned", "Hôm nay con đã học"], html: recapHtml(ls.recap), secs: 1.5 });
+    var cs = cardScenes(ls.cards, "lh:" + c.class_name + c.start, ["Star sentences · " + c.class_name, "Câu nói hay của lớp " + c.class_name]);
+    for (g = 0; g < cs.length; g++) out.push(cs[g]);
+    var nh = ls.numbers ? numbersHtml(ls.numbers) : "";
+    if (nh) out.push({ t: ["Our class today", "Lớp mình hôm nay"], html: nh, secs: 1.2 });
+    var st = filter(ls.stars || [], function (x) { return x && x.name; }), pages = chunk(st, 8);
+    for (g = 0; g < pages.length; g++) {
+      out.push({ t: ["Stars of the lesson" + (pages.length > 1 ? " (" + (g + 1) + "/" + pages.length + ")" : ""), "Ngôi sao của buổi học"], html: starsHtml(pages[g]), secs: 1.3 });
+    }
+    return out;
+  }
+  function lastLessonScenes(c, ls) {
+    if (!ls.last || !ls.last.cards) return [];
+    return cardScenes(ls.last.cards, "lhlast:" + c.class_name + c.start, ["Last lesson in " + c.class_name, "Buổi trước lớp " + c.class_name]);
+  }
+  // A. Today we learned
+  function recapHtml(r) {
+    var words = "", i;
+    for (i = 0; i < (r.words || []).length && i < 5; i++) words += '<div class="lh-word rise d' + ((i % 5) + 1) + '">' + esc(r.words[i]) + "</div>";
+    var grammar = r.grammar ? '<div class="lead rise d3" style="margin-top:26px"><span class="gold">Ngữ pháp · Grammar:</span> ' + esc(r.grammar) + "</div>" : "";
+    var ask = r.ask_en ? '<div class="lh-ask card rise d4"><div class="eyebrow">Ba mẹ hỏi con · Ask your child</div>' +
+      '<div class="h-md" style="margin-top:12px">' + esc(r.ask_en) + "</div>" +
+      (r.ask_vi ? '<div class="vi-strong" style="margin-top:10px;font-size:28px">' + esc(r.ask_vi) + "</div>" : "") + "</div>" : "";
+    return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
+      '<div class="eyebrow rise">Hôm nay con đã học · Today we learned</div>' +
+      '<div class="h-xl rise d1" style="margin-top:14px;font-size:80px">' + esc(r.lesson) + "</div>" +
+      (words ? '<div class="row wrap lh-words">' + words + "</div>" : "") + grammar + ask + "</div>";
+  }
+  // C. Our class today: class-level figures only
+  function numbersHtml(n) {
+    var cells = [], html = "", i;
+    if (n.children_spoke > 0) cells.push([n.children_spoke, "children spoke English today", "bạn đã nói tiếng Anh hôm nay"]);
+    if (n.english_lines > 0) cells.push([n.english_lines, "English sentences found", "câu tiếng Anh đã nói"]);
+    var words = n.words || [];
+    if (words.length) cells.push([words.length, "of today's words used", "từ của bài đã được dùng"]);
+    if (!cells.length) return "";
+    for (i = 0; i < cells.length; i++) {
+      html += '<div class="bignum card rise d' + (i + 1) + '"><div class="n">' + esc(fmt(cells[i][0])) + '</div><div class="l">' + esc(cells[i][2]) +
+        '<span class="en-s">' + esc(cells[i][1]) + "</span></div></div>";
+    }
+    var chips = "";
+    for (i = 0; i < words.length && i < 6; i++) chips += '<div class="lh-word small rise d' + ((i % 5) + 1) + '">' + esc(words[i]) + "</div>";
+    return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
+      '<div class="h-md rise" style="text-align:center">Cả lớp đã cùng nói tiếng Anh!</div>' +
+      '<div class="lead rise d1" style="text-align:center;margin:6px 0 10px;color:#aebbd6">Our class spoke English together today</div>' +
+      '<div class="row bignums" style="-webkit-justify-content:center;justify-content:center">' + html + "</div>" +
+      (chips ? '<div class="row wrap lh-words" style="-webkit-justify-content:center;justify-content:center;margin-top:40px">' + chips + "</div>" : "") + "</div>";
+  }
+  // D. Stars of the lesson: what each child earned in this lesson, in name order (never a ranking)
+  function starsHtml(list) {
+    var html = "";
+    for (var i = 0; i < list.length; i++) {
+      var k = list[i], sk = "";
+      for (var j = 0; j < (k.skills || []).length && j < 2; j++) sk += '<span class="lh-skill">' + esc(k.skills[j].vi) + ' <span class="en">· ' + esc(k.skills[j].en) + "</span></span>";
+      html += '<div class="lh-star card col rise d' + ((i % 5) + 1) + '">' + photo(k, 96) + '<div class="lh-sn">' + esc(k.name) + "</div>" +
+        '<div class="cc-star">★ +' + fmt(k.points) + "</div>" + (sk ? '<div class="lh-skills">' + sk + "</div>" : "") + "</div>";
+    }
+    return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
+      '<div class="h-md rise" style="text-align:center">Các ngôi sao của buổi học hôm nay</div>' +
+      '<div class="lead rise d1" style="text-align:center;margin:6px 0 30px;color:#aebbd6">Stars earned in today\'s lesson</div>' +
+      '<div class="row wrap lh-stars" style="-webkit-justify-content:center;justify-content:center">' + html + "</div></div>";
   }
 
   // The class's own card: who is in it, and a line for the parent.
