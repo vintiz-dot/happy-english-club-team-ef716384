@@ -174,7 +174,8 @@ export function measurePlace(btn: HTMLElement | null): Place | null {
   // A modal is open: its scrim covers the button, and the page behind it is not what the tab sits on.
   if (document.querySelector('[role="dialog"][data-state="open"]')) return null;
   const vh = window.innerHeight;
-  const vw = window.innerWidth;
+  // The layout viewport without a scrollbar: the tab is fixed against it.
+  const vw = document.documentElement.clientWidth || window.innerWidth;
   const baseBottom = btn ? Number.parseFloat(getComputedStyle(btn).bottom) || 16 : 16;
   const mine = (el: Element) => !!btn && (el === btn || btn.contains(el));
   // 2. A bar along the bottom edge.
