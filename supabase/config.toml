@@ -301,6 +301,9 @@ verify_jwt = true
 [functions.lesson-report-draft]
 verify_jwt = true
 
+[functions.lesson-highlights-judge]
+verify_jwt = true
+
 # Saves the month's missing / out-of-date bills (hourly pg_cron, 20261123090000) and
 # the Recalculate button on Finance > Tuition. Admin JWT or the schedule_runner token.
 [functions.refresh-month-bills]
