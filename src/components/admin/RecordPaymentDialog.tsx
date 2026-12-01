@@ -18,6 +18,7 @@ import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, 
 import { formatVND } from "@/lib/money";
 import { showSeal } from "@/components/fx/showSeal";
 import { dayjs } from "@/lib/date";
+import { invalidateAdminHomeAfterPayment } from "@/lib/paymentRefresh";
 
 interface RecordPaymentDialogProps {
   open: boolean;
@@ -149,6 +150,8 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
         });
         queryClient.invalidateQueries({ queryKey: ["admin-tuition-live", month] });
         queryClient.invalidateQueries({ queryKey: ["student-tuition", item.student_id, month] });
+        // A press with no answer may have been recorded: the admin home's balances too (C5, R8-ADMIN H7).
+        invalidateAdminHomeAfterPayment(queryClient);
         return;
       }
       const recordedAfter = saved.data!.recordedAfter;
@@ -175,6 +178,8 @@ export const RecordPaymentDialog = ({ open, onClose, item, month, onSuccess }: R
       // Background refresh for eventual consistency
       queryClient.invalidateQueries({ queryKey: ["admin-tuition-live", month] });
       queryClient.invalidateQueries({ queryKey: ["student-tuition", item.student_id, month] });
+      // The admin home's balances and the Finance overview too (C5, R8-ADMIN H7).
+      invalidateAdminHomeAfterPayment(queryClient);
 
       toast.success(
         mode === "correction" 

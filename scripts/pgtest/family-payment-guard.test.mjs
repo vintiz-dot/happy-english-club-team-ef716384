@@ -783,5 +783,24 @@ console.log("\n26. The preview seeds the store the dialogs read (R8 Major 3: C4 
     /else if \(param\("keep"\) !== "1"\) \{[\s\S]{0,200}removeItem\(FAMILY_PAYMENT_IN_FLIGHT_STORE\)/.test(seed));
 }
 
+console.log("\n27. Every single-payment path reads the admin home's balances again (C5, R8-ADMIN H7)");
+{
+  const refresh = read("src/lib/paymentRefresh.ts");
+  ok("one helper, the two keys", /export const ADMIN_HOME_PAYMENT_KEYS = \["admin-balances-to-check", "finance-overview"\] as const;/.test(refresh)
+    && /for \(const key of ADMIN_HOME_PAYMENT_KEYS\) void queryClient\.invalidateQueries\(\{ queryKey: \[key\] \}\);/.test(refresh));
+  for (const [file, calls] of [
+    ["src/components/admin/RecordedPaymentManager.tsx", 2],   // edit and reverse
+    ["src/components/admin/RecordPaymentDialog.tsx", 2],      // recorded, and an answer that may have recorded
+    ["src/components/admin/QuickPayPanel.tsx", 1],
+    ["src/components/admin/BatchPaymentDialog.tsx", 1],
+    ["src/components/admin/FamilyPaymentModal.tsx", 1],
+  ]) {
+    const src = read(file);
+    ok(`${file.split("/").pop()} calls it after the payment (${calls})`,
+      (src.match(/invalidateAdminHomeAfterPayment\(queryClient\);/g) || []).length === calls && /from "@\/lib\/paymentRefresh"/.test(src));
+  }
+  ok("the family dialogs' own refresh still covers both keys", /"finance-overview", "admin-balances-to-check"/.test(read("src/components/admin/PendingFamilyPayments.tsx")));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

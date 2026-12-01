@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { formatVND } from "@/lib/money";
 import { showSeal } from "@/components/fx/showSeal";
+import { invalidateAdminHomeAfterPayment } from "@/lib/paymentRefresh";
 
 interface FamilyPaymentModalProps {
   open: boolean;
@@ -260,6 +261,8 @@ export function FamilyPaymentModal({ open, onClose }: FamilyPaymentModalProps) {
       queryClient.invalidateQueries({ queryKey: ["student-tuition"] });
       queryClient.invalidateQueries({ queryKey: ["admin-finance"] });
       queryClient.invalidateQueries({ queryKey: ["payments"] });
+      // The admin home's balances and the Finance overview too (C5, R8-ADMIN H7).
+      invalidateAdminHomeAfterPayment(queryClient);
 
       onClose();
       resetForm();

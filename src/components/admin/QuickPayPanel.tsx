@@ -28,6 +28,7 @@ import { earlierOwing, owingRowNote } from "@/lib/owingMonth";
 import { labelForPayment, monthCharged } from "@/lib/invoiceStatus";
 import { CHANGED_SINCE_LOADED } from "@/lib/recordedPaymentWrite";
 import { DIFFERENT_PAYMENT_LABEL, paymentKeys, receiptDateToday, recordPayment, waitingDuplicateMessage, type PaymentAttempt } from "@/lib/recordPayment";
+import { invalidateAdminHomeAfterPayment } from "@/lib/paymentRefresh";
 import { formatVND } from "@/lib/money";
 import { ErrorState, SkeletonRows } from "@/components/aurelia";
 import { showSeal } from "@/components/fx/showSeal";
@@ -234,6 +235,8 @@ export function QuickPayPanel({ month }: QuickPayPanelProps) {
       });
       queryClient.invalidateQueries({ queryKey: ["admin-tuition-live", month] });
       queryClient.invalidateQueries({ queryKey: ["finance-summary"] });
+      // The admin home's balances and the Finance overview too (C5, R8-ADMIN H7).
+      invalidateAdminHomeAfterPayment(queryClient);
 
       if (failCount === 0) {
         toast.success(`Recorded ${successCount} payment${successCount === 1 ? "" : "s"} totalling ${formatVND(totalToCollect)}`);
