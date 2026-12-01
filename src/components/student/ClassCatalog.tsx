@@ -16,6 +16,9 @@
  * for "none pending" (that offered "Request to join" again for a class already asked for). While it is being read or
  * has failed, the cards' request buttons wait (disabled), and a failed read says so above the cards with Retry. The
  * insert is unchanged. "Sending…" carries its Vietnamese.
+ *
+ * C5 STU (R8-STUDENT V10): that note is one quiet sentence (warn tone, the icon beside it, Try again as a text button;
+ * the student hand-in's own failure look, FailPanel), not a full danger panel louder than the classes. Still an alert.
  */
 import { useId, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +29,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { EmptyState, ErrorState, SkeletonCard, Surface } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
+import { FailPanel } from "@/components/student/homework/FailPanel";
 import { BADGE_NEUTRAL, BUTTON, BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
@@ -198,17 +202,17 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
     <>
       {/* C4 STU (R7 S6): the child's requests could not be read: said once above the cards, with Retry; the cards stay
           readable and their request buttons wait, so a class already asked for is never offered again */}
+      {/* C5 STU (R8 V10): one quiet sentence with a text-button Try again, not a full danger panel over the classes
+          the child came to choose (they loaded fine); still an alert, so it is announced */}
       {requestsUnknown && (
-        <ErrorState
+        <FailPanel
+          tone="warn"
           className="mb-4"
-          title={<Bi k="cat.requestsFailed" />}
-          body={<Bi k="cat.requestsFailedBody" />}
+          title="cat.requestsNote"
           onRetry={() => {
             void refetchRequests();
           }}
           retrying={requestsFetching}
-          retryLabel={en("next.retry")}
-          retryingLabel={en("next.retrying")}
         />
       )}
       <ul className="grid gap-4 sm:grid-cols-2">
