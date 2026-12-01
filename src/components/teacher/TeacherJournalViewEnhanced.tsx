@@ -77,6 +77,8 @@ export function TeacherJournalViewEnhanced() {
     setActiveTab("class");
   }, [linkClassId, classes]);
   const clearLink = () => setSearchParams((prev) => withClass(prev, null), { replace: true });
+  // The class picker shows the link's class (R10 N10: said under the picker, not by a note with its own button).
+  const fromLink = linkNote.kind === "class" && !!linkClassId && selectedClassId === linkClassId;
   const pickClass = (id: string) => {
     setSelectedClassId(id);
     if (linkCtx.classId || linkCtx.sessionId) clearLink();
@@ -263,23 +265,15 @@ export function TeacherJournalViewEnhanced() {
         </UnderlineTabsContent>
 
         <UnderlineTabsContent value="class" className="space-y-6 pt-6">
-          {/* The note names the class, so it belongs to the tab it filters: not above Student and Private journals (R9 N7). */}
-          <PageContextNote
-            note={linkNote}
-            what="the journal"
-            instead="no class is chosen yet"
-            clearLabel="Choose another class"
-            onClear={() => {
-              // The link's class goes with the link, back to "Choose a class".
-              if (linkApplied.current && selectedClassId === linkApplied.current) setSelectedClassId("");
-              clearLink();
-            }}
-          />
+          {/* A link's class is the picker's own value, so the picker is the one control for it: no note with a
+              "Choose another class" button a screen above it, doing what the picker does (R10 N10, R9 N7's second
+              half). A link that cannot be used is still said here, in its tab (R9 N7), and picking a class clears it. */}
+          {linkNote.kind !== "class" ? <PageContextNote note={linkNote} what="the journal" instead="no class is chosen yet" /> : null}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
               <Label htmlFor="journal-class-picker">Class</Label>
               <Select value={selectedClassId} onValueChange={pickClass}>
-                <SelectTrigger id="journal-class-picker">
+                <SelectTrigger id="journal-class-picker" aria-describedby={fromLink ? "journal-class-from-link" : undefined}>
                   <SelectValue placeholder="Select a class" />
                 </SelectTrigger>
                 <SelectContent>
@@ -290,6 +284,14 @@ export function TeacherJournalViewEnhanced() {
                   ))}
                 </SelectContent>
               </Select>
+              {/* Where the picker's class came from, said quietly under it while it is the link's. */}
+              {fromLink ? (
+                <p id="journal-class-from-link" className="text-pretty text-hec-caption text-hec-ink-soft">
+                  {linkNote.kind === "class" && linkNote.lesson
+                    ? `Chosen by the link to your lesson on ${linkNote.lesson}.`
+                    : "Chosen by the link that opened this page."}
+                </p>
+              ) : null}
             </div>
             {newEntryButton}
           </div>

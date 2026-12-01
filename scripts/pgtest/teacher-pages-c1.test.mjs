@@ -191,8 +191,13 @@ ok("the tools button is an edge tab: it rises above a bottom bar, slides off con
   && /const peek = \(moneyPage \|\| place\.blocked\)/.test(launcher) && !/bottom-4 right-4/.test(launcher) && /transition-\[color,background-color,transform\]/.test(launcher));
 ok("the tools tab is 44 px wide and measures on change, never on a timer (R8 N2)",
   /const TAB_W = 44;/.test(launcher) && /w-11/.test(launcher) && !/setInterval/.test(launcher) && /new ResizeObserver/.test(launcher) && !/new MutationObserver/.test(launcher) && /TAB_MARGIN/.test(launcher));
-ok("the Journal's clear button says what it does: it does not promise every class (R8 N8)",
-  !/clearLabel="Show every class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")) && /clearLabel="Choose another class"/.test(src("src/components/teacher/TeacherJournalViewEnhanced.tsx")));
+// R8 N8 gave the Journal's note a "Choose another class" button; R10 N10: the class picker under it already does
+// that, so the note has no button at all, and where the picker's class came from is said under the picker.
+const journal = src("src/components/teacher/TeacherJournalViewEnhanced.tsx");
+ok("the Journal has one control for its class, the picker: no clear button that repeats it, none promising every class (R8 N8, R10 N10)",
+  !/clearLabel=/.test(journal) && !/onClear=/.test(journal)
+  && /\{linkNote\.kind !== "class" \? <PageContextNote note=\{linkNote\} what="the journal" instead="no class is chosen yet" \/> : null\}/.test(journal)
+  && /Chosen by the link to your lesson on \$\{linkNote\.lesson\}\./.test(journal) && /aria-describedby=\{fromLink \? "journal-class-from-link" : undefined\}/.test(journal));
 // C7 TCH (R10 N2, replacing R9 N1's class-string check): the links per row at each width the home is checked at,
 // counted from the grid class NowNext really uses. R9's card at 1024 had two rows of links (five wrapped as 3 + 2);
 // C6's grid made three (2 + 2 + 1, "Leaderboard" alone, the card 44 px taller).
