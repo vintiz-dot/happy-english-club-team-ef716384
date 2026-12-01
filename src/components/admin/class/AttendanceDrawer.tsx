@@ -361,7 +361,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       // (confirm "row"), else by one quiet toast naming the lesson (C4 N3). A sheet closed while the save was on
       // its way always gets the toast: nothing else is left to say it.
       if (kept) toast.warning(kept);
-      else if (confirm === "toast" || !mountedRef.current) {
+      // A refused Held flip has already said "The register was saved, but…": no second toast beside it (C4 review).
+      else if (!heldRefusedRef.current && (confirm === "toast" || !mountedRef.current)) {
         const lesson = [session.class_name || session.classes?.name, session.start_time?.slice(0, 5)].filter(Boolean).join(" ");
         toast.success(lesson ? `Register saved · ${lesson}` : "Attendance saved");
       }

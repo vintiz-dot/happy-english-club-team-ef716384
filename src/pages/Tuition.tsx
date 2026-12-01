@@ -188,7 +188,7 @@ function AdminTuition() {
  * replaced in the address by the child shown (the note stays for that child), its reason behind "Why?".
  */
 function ChildTuition() {
-  const { user, role } = useAuth();
+  const { user, role, loading: authLoading } = useAuth();
   const { studentId: selected, setStudentId } = useStudentProfile();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
@@ -227,8 +227,12 @@ function ChildTuition() {
           holdsMoney: (bill) => billShownInMonth(bill, NOT_ENROLLED),
         })
       : [];
+  // C4 lead (review): while the sign-in still settles the role, a link to a left child must wait, not be read as
+  // "nobody has left" and replaced by a current child.
   const left: LeftRead | undefined = !live
     ? undefined
+    : authLoading
+      ? { status: "pending" }
     : !leftEnabled
       ? { status: "ready", ids: [] }
       : leftQuery.data

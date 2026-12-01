@@ -282,8 +282,16 @@ export function ClassroomToolsLauncher() {
       else if (top - before > 4) setTucked(true);
       else if (before - top > 4) setTucked(false);
     };
+    // C4 review: tucked on a phone, then the window widens without a scroll: it must come back.
+    const onWidth = () => {
+      if (!phone.matches) setTucked(false);
+    };
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+    phone.addEventListener?.("change", onWidth);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      phone.removeEventListener?.("change", onWidth);
+    };
   }, []);
   // Money pages (payroll, finance, tuition, reports) hold right-aligned amounts, and no classroom tool is used
   // there: the tab peeks from the edge at every width unless a tool is live (R7 N4: it covered money from 768 px).

@@ -20,6 +20,7 @@ import { C4_TCH_SCREENS } from "./c4tch";
 import { C4_FIN_SCREENS } from "./c4fin";
 import { C4_STU_SCREENS } from "./c4stu";
 import { C4LI_SCREENS } from "./c4li";
+import { C4ADM_SCREENS } from "./c4adm";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -45,5 +46,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C4_FIN_SCREENS, // C4-FIN: fin-periods again, months pinned (after C1FIN on purpose)
   ...C4_STU_SCREENS,
   ...C4LI_SCREENS,
+  ...C4ADM_SCREENS,
 };
-import { C4ADM_SCREENS } from "./c4adm"; Object.assign(SCREENS, C4ADM_SCREENS); // C4 ADM (one line, its own file)
