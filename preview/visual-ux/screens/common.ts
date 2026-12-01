@@ -42,4 +42,6 @@ export const SHELL_RPCS: Record<string, (args: any) => any> = {
   tuition_bill_gaps: () => [],
   is_teacher_of_class: () => true,
   lesson_speaker_roster: () => [],
+  // The teacher's day asks whether a lesson has a daily voice reading (RollCallLessonAction): not here.
+  lesson_voice_reading_today: () => ({ applies: false, why_not: "no_monitor", present: 0, done: 0 }),
 };

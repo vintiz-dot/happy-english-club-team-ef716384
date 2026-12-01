@@ -160,11 +160,18 @@ export function voiceGroupsReadFailed(rows: GroupRow[] | null | undefined): bool
   return !!rows && FAILED_VOICE_READS.has(rows);
 }
 
+/** A voice group row with the daily reading's columns (20261201170000); absent before that migration is pasted. */
+export type VoiceGroupRow = GroupRow & { kind?: string | null; answer_source?: string | null; wait_reason?: string | null };
+
 /**
  * A report's voice groups and the teacher's answers (20261124120000). Empty before that migration is pasted.
  * The result is unchanged for every caller (`data` is `[]` when the read fails); voiceGroupsReadFailed(data)
  * tells the two apart. Structural sharing is off so a failed `[]` is never swapped for an earlier, successful
  * `[]` (or the other way round).
+ *
+ * The rows also carry kind, answer_source and wait_reason (20261201170000), so "Name the voices" can tell a reading
+ * from an ordinary voice group. A database without them refuses the whole read (42703), so the read falls back to
+ * the columns every database has: the list never goes blank for want of that migration.
  */
 export function useVoiceGroups(reportId: string | null) {
   return useQuery({
@@ -172,16 +179,21 @@ export function useVoiceGroups(reportId: string | null) {
     enabled: !!reportId,
     retry: false,
     structuralSharing: false,
-    queryFn: async (): Promise<GroupRow[]> => {
-      const { data, error } = await db.from("lesson_monitor_voice_groups")
-        .select("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id")
+    queryFn: async (): Promise<VoiceGroupRow[]> => {
+      let { data, error } = await db.from("lesson_monitor_voice_groups")
+        .select("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id, kind, answer_source, wait_reason")
         .eq("report_id", reportId);
       if (error) {
-        const none: GroupRow[] = [];
+        ({ data, error } = await db.from("lesson_monitor_voice_groups")
+          .select("group_key, seconds, line_count, suggested_student, suggested_score, answer, student_id")
+          .eq("report_id", reportId));
+      }
+      if (error) {
+        const none: VoiceGroupRow[] = [];
         FAILED_VOICE_READS.add(none);
         return none;
       }
-      return ((data ?? []) as GroupRow[]).map((r) => ({ ...r, seconds: Number(r.seconds) }));
+      return ((data ?? []) as VoiceGroupRow[]).map((r) => ({ ...r, seconds: Number(r.seconds) }));
     },
   });
 }

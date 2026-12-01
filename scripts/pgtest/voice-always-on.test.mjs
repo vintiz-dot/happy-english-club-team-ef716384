@@ -365,6 +365,25 @@ console.log("the pill's words and clicks");
   const starts = A.PILL_STATES.filter((s) => A.pillClickStarts(s));
   eq("a click starts listening in these states (otherwise it opens the tools)", starts, ["waiting_tap", "waiting_focus", "other_window", "backgrounded", "needs_tap", "error"]);
   eq("what a click does, said after the sentence", [A.pillActionText("listening"), A.pillActionText("waiting_tap"), A.pillActionText("other_window")], ["Open voice points.", "Tap to start listening.", "Tap to listen in this window instead."]);
+
+  // The account menu has no "here" to tap: its own sentence, and an item that starts listening (VoiceMenuSection).
+  const menu = (s) => A.menuText(s.state, A.pillText(s).detail);
+  for (const [name, s] of Object.entries(states)) {
+    if (name === "listening") continue;
+    const m = menu(s);
+    ok(`${name}: the menu never says "tap here" or "tap to"`, !/tap here|tap to/i.test(m.line) && /[.]$/.test(m.line), m.line);
+    eq(`${name}: the menu offers to start exactly where a tap on the pill would`, m.start !== null, A.pillClickStarts(s.state));
+  }
+  const prompt = apply(ready(), { type: "PERMISSION", state: "prompt" });
+  eq("waiting for the first tap, the browser to ask: not listening yet, and the start item",
+    menu(prompt), { line: "Not listening yet. The browser will ask to use the microphone.", start: A.MENU_START_LABEL });
+  eq("the start item's words", A.MENU_START_LABEL, "Start listening now");
+  eq("other window: listen here instead", menu(states.other_window).start, "Listen in this window instead");
+  eq("mic blocked: the menu points to its own item", menu(blocked).line, "Mic blocked. Allow the microphone for this site in the browser settings, then choose Start listening now.");
+  eq("tap to retry: the menu says the problem without 'tap'", menu(tapRetry).line, "Mic problem. The microphone keeps stopping.");
+  const unsupported = apply(ready(), { type: "SUPPORT", problem: "Voice points cannot run while Lockdown Mode is on for this iPhone." });
+  eq("not possible on this device: no start item", [unsupported.state, menu(unsupported).start], ["error", null]);
+  eq("paused while another part of the app uses the mic: its sentence, no start item", menu(states.paused_mic_busy).start, null);
 }
 
 console.log("microphone claims");

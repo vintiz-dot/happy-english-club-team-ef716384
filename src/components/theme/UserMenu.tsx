@@ -101,7 +101,10 @@ export function UserMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-72 max-w-[calc(100vw-2rem)]"
+        // A phone is shorter than the menu with Voice points in it: it scrolls inside the screen (8 px clear of the
+        // edges), so Change password and Sign out stay reachable.
+        collisionPadding={8}
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain"
         onCloseAutoFocus={(e) => {
           if (openVoice.current) {
             // Opening the voice set-up: it takes focus; it hands it back to the account button when it closes.

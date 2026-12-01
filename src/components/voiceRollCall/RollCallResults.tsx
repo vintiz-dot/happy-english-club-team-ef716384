@@ -117,12 +117,16 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
           // One answer per voice group: a full roll call's read and talk share one group; a reading has its own.
           const readingGroups = [...new Map(k.parts.filter((p) => p.part === "script" && p.outcome === "group" && p.group)
             .map((p): [string, RollCallResult] => [p.group as string, p])).values()];
+          const words = k.parts.map((p) => resultWords(p, nameOf, { childName: child, confirmedSoFar: confirmedOf(k.childId), onReport: true }));
           return (
             <li key={k.childId} className="space-y-2 py-3">
               <p className="text-hec-body font-semibold text-hec-ink">{child}</p>
               <ul className="space-y-2">
                 {k.parts.map((p, i) => {
-                  const w = resultWords(p, nameOf, { childName: child, confirmedSoFar: confirmedOf(k.childId) });
+                  const w = words[i];
+                  // What to do is said once per child, after the last part that says it (a full roll call's read and
+                  // talk share one voice group, and so one sentence).
+                  const next = w.next && !words.slice(i + 1).some((x) => x.next === w.next) ? w.next : null;
                   return (
                     <li key={i} className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -130,7 +134,7 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
                         <StatusBadge tone={w.tone}>{w.title}</StatusBadge>
                       </div>
                       <p className="text-hec-small text-hec-ink">{w.why}</p>
-                      {w.next ? <p className="text-hec-small text-hec-ink-soft">{w.next}</p> : null}
+                      {next ? <p className="text-hec-small text-hec-ink-soft">{next}</p> : null}
                     </li>
                   );
                 })}
@@ -141,8 +145,8 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
                 if (p.autoLearned) {
                   return (
                     <div key={g} className="flex flex-wrap items-center gap-2">
-                      <TextLink onClick={() => listen(g)}>Listen</TextLink>
-                      <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={() => answer(g, k.childId, "not", true)}>
+                      <TextLink className="min-w-hec-target justify-center" onClick={() => listen(g)}>Listen</TextLink>
+                      <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(g, k.childId, "not", true)}>
                         Not {child}
                       </Button>
                     </div>
@@ -155,13 +159,13 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
                 const quick = quickYes(p);
                 return (
                   <div key={g} className="flex flex-wrap items-center gap-2">
-                    <TextLink onClick={() => listen(g)}>{quick ? "Listen" : "Listen and answer"}</TextLink>
+                    <TextLink className="min-w-hec-target justify-center" onClick={() => listen(g)}>{quick ? "Listen" : "Listen and answer"}</TextLink>
                     {quick ? (
-                      <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={() => answer(g, k.childId, "yes", false)}>
+                      <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(g, k.childId, "yes", false)}>
                         Yes, {child}
                       </Button>
                     ) : null}
-                    <Button size="sm" variant="outline" className="min-h-10" disabled={pending} onClick={() => answer(g, k.childId, "not", false)}>
+                    <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(g, k.childId, "not", false)}>
                       Not {child}
                     </Button>
                   </div>

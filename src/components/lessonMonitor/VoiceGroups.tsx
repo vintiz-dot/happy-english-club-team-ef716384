@@ -7,7 +7,8 @@ import { mmss, type ViewLine } from "@/lib/lessonMonitor";
 import {
   VOICE_WORDING, groupsToName, linesOf, tappedIn, type GroupHint, type GroupRow, type GroupSpan, type LineVoice, type VoiceAnswer,
 } from "@/lib/lessonMonitorVoices";
-import { useNameVoiceGroup } from "@/hooks/useLessonMonitor";
+import { useNameVoiceGroup, type VoiceGroupRow } from "@/hooks/useLessonMonitor";
+import { groupQuickYes, isRollCallGroup, waitWords } from "@/lib/voiceRollCall";
 
 /**
  * "Voices in this lesson": the teacher names each voice group once (a child,
@@ -15,6 +16,12 @@ import { useNameVoiceGroup } from "@/hooks/useLessonMonitor";
  * carries that name, and a named child with voiceprint consent becomes better
  * known to the laptop. The computer's suggestion is a question; nothing is
  * named until the teacher answers.
+ *
+ * A group made by the voice roll call or a daily reading (kind 'roll_call' / 'reading', 20261201170000) carries the
+ * child the teacher TAPPED, not a guess: "Tapped as <child>", and why a reading waits. It follows the lesson report's
+ * rule (quickYes): a filled one-tap "Yes" only for a reading nothing points away from; any other such group offers an
+ * outline "Yes" once the teacher has played it (with no audio left, the tapped child is in the list instead). A
+ * reading the lesson monitor named by itself says "Learned by itself". Ordinary voice groups are as they were.
  */
 export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play, hints, spans }: {
   reportId: string;
@@ -32,6 +39,12 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
 }) {
   const name = useNameVoiceGroup();
   const [busy, setBusy] = useState<string | null>(null);
+  // The groups the teacher has played here: a roll call or a doubtful reading offers "Yes" only after that.
+  const [played, setPlayed] = useState<ReadonlySet<string>>(() => new Set());
+  const playOf = (group: string) => (play ? (t: number, until?: number) => {
+    setPlayed((s) => (s.has(group) ? s : new Set(s).add(group)));
+    play(t, until);
+  } : undefined);
   const answer = async (group: string, a: VoiceAnswer | null, childId?: string) => {
     setBusy(group);
     try {
@@ -60,6 +73,17 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
           const done = g.answer !== null;
           const h = hints?.get(g.group_key);
           const seated = (h?.seated ?? []).filter((k) => k !== hint);
+          const row = g as VoiceGroupRow;
+          const fromRollCall = isRollCallGroup(row);
+          // Ordinary groups keep their filled "Yes"; a roll call part or a reading follows the report's rule.
+          const quick = !fromRollCall || groupQuickYes(row);
+          // Something of the group can be played here: its moments, or a line of it.
+          const audible = !!play && ((spans?.get(g.group_key) ?? []).length > 0 || idx.some((i) => !!lines[i]));
+          const yes = hint && (quick || (audible && played.has(g.group_key))) ? hint : null;
+          // The suggested child stays out of "Another child…" while "Yes" offers them or will once played; with
+          // nothing to play, a doubtful group has no "Yes", so the child is in the list.
+          const held = hint && (yes || audible) ? hint : null;
+          const hear = playOf(g.group_key);
           return (
             <li key={g.group_key} className={cn("rounded-hec-md border p-3 space-y-2", done ? "border-hec-line bg-hec-sunken" : "border-hec-line-strong")}
               data-voice-group={g.group_key}>
@@ -67,21 +91,32 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
                 <span className="font-medium text-hec-ink">Voice {g.group_key.slice(1)}</span>
                 <span className="text-hec-ink-soft tabular-nums">{Math.round(g.seconds)} s, {g.line_count} line{g.line_count === 1 ? "" : "s"}</span>
                 {done ? (
-                  <span className="inline-flex items-center gap-1 rounded-hec-sm bg-hec-leaf-tint px-2 py-0.5 text-hec-caption text-hec-leaf">
-                    <Check className="h-3 w-3" aria-hidden />
-                    {g.answer === "child" && g.student_id ? nameOf(g.student_id)
-                      : g.answer === "several" ? VOICE_WORDING.several : g.answer === "teacher" ? VOICE_WORDING.teacher : VOICE_WORDING.unknown}
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-hec-sm bg-hec-leaf-tint px-2 py-0.5 text-hec-caption text-hec-leaf">
+                      <Check className="h-3 w-3" aria-hidden />
+                      {g.answer === "child" && g.student_id ? nameOf(g.student_id)
+                        : g.answer === "several" ? VOICE_WORDING.several : g.answer === "teacher" ? VOICE_WORDING.teacher : VOICE_WORDING.unknown}
+                    </span>
+                    {row.answer_source === "auto" ? <span className="text-hec-caption text-hec-ink-soft">Learned by itself</span> : null}
+                  </>
                 ) : g.suggested_student ? (
-                  <span className="rounded-hec-sm bg-hec-brass/10 px-2 py-0.5 text-hec-caption text-hec-ink">{VOICE_WORDING.suggestion(nameOf(g.suggested_student))}</span>
+                  <span className="rounded-hec-sm bg-hec-brass/10 px-2 py-0.5 text-hec-caption text-hec-ink">
+                    {fromRollCall ? `Tapped as ${nameOf(g.suggested_student)}` : VOICE_WORDING.suggestion(nameOf(g.suggested_student))}
+                  </span>
                 ) : (
                   <span className="text-hec-caption text-hec-ink-faint">{VOICE_WORDING.notSure}</span>
                 )}
               </div>
+              {fromRollCall && !done ? (
+                <p className="text-hec-caption text-hec-ink-soft" data-group-why={g.group_key}>
+                  {row.kind === "reading" ? waitWords(row.wait_reason, hint ? nameOf(hint) : "this child") : "From the voice roll call."}
+                  {quick || yes ? "" : audible ? " Listen first: Yes appears once you have played it." : " Nothing to play: choose the child in the list only if you are sure."}
+                </p>
+              ) : null}
               {(spans?.get(g.group_key) ?? []).length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hec-small" data-group-spans={g.group_key}>
-                  {(spans?.get(g.group_key) ?? []).map((sp, n) => play ? (
-                    <button key={n} type="button" onClick={() => play(sp.a, sp.e)} aria-label={`Play ${n + 1}, ${mmss(sp.a)}`}
+                  {(spans?.get(g.group_key) ?? []).map((sp, n) => hear ? (
+                    <button key={n} type="button" onClick={() => hear(sp.a, sp.e)} aria-label={`Play ${n + 1}, ${mmss(sp.a)}`}
                       className="inline-flex items-center gap-0.5 tabular-nums text-hec-brass hover:underline">
                       <Play className="h-3 w-3" aria-hidden />Play {n + 1} <span className="text-hec-ink-soft">({mmss(sp.a)})</span>
                     </button>
@@ -91,8 +126,8 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
               <ul className="space-y-0.5">
                 {idx.map((i) => lines[i] && (
                   <li key={i} className="flex items-baseline gap-2 text-hec-small text-hec-ink">
-                    {play ? (
-                      <button type="button" onClick={() => play(lines[i].t)} aria-label={`Play ${mmss(lines[i].t)}`}
+                    {hear ? (
+                      <button type="button" onClick={() => hear(lines[i].t)} aria-label={`Play ${mmss(lines[i].t)}`}
                         className="inline-flex shrink-0 items-center gap-0.5 tabular-nums text-hec-brass hover:underline">
                         <Play className="h-3 w-3" aria-hidden />{mmss(lines[i].t)}
                       </button>
@@ -101,7 +136,7 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
                   </li>
                 ))}
               </ul>
-              {tapped && !done && <p className="text-hec-caption text-hec-ink-faint">{VOICE_WORDING.tapped} ({nameOf(tapped)})</p>}
+              {tapped && !done && !(fromRollCall && tapped === hint) && <p className="text-hec-caption text-hec-ink-faint">{VOICE_WORDING.tapped} ({nameOf(tapped)})</p>}
               {h?.enrol && !done && <p className="text-hec-caption text-hec-ink-faint">{VOICE_WORDING.voiceCard}</p>}
               {!done && h?.mic && seated.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" data-seated-at={h.mic}>
@@ -120,17 +155,17 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   {busy === g.group_key && <Loader2 className="h-4 w-4 animate-spin text-hec-ink-soft" aria-label="Saving" />}
-                  {hint && (
-                    <Button type="button" size="sm" disabled={!!busy} onClick={() => void answer(g.group_key, "child", hint)}>
-                      Yes, {nameOf(hint)}
+                  {yes && (
+                    <Button type="button" size="sm" variant={quick ? "default" : "outline"} disabled={!!busy} onClick={() => void answer(g.group_key, "child", yes)}>
+                      Yes, {nameOf(yes)}
                     </Button>
                   )}
                   <label className="inline-flex items-center gap-1 text-hec-small text-hec-ink">
                     <span className="sr-only">Another child</span>
                     <select className="min-h-9 rounded-hec-sm border border-hec-line bg-hec-surface px-2 text-hec-small"
                       value="" disabled={!!busy} onChange={(e) => e.target.value && void answer(g.group_key, "child", e.target.value)}>
-                      <option value="">{hint ? "Another child…" : seated.length ? VOICE_WORDING.someoneElse : "Which child…"}</option>
-                      {kids.filter((k) => k.id !== hint).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+                      <option value="">{held ? "Another child…" : seated.length ? VOICE_WORDING.someoneElse : "Which child…"}</option>
+                      {kids.filter((k) => k.id !== held).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
                     </select>
                   </label>
                   <Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={() => void answer(g.group_key, "several")}>{VOICE_WORDING.several}</Button>

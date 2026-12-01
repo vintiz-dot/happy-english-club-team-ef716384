@@ -462,3 +462,28 @@ export function pillActionText(state: PillState): string {
   if (state === "other_window") return "Tap to listen in this window instead.";
   return pillClickStarts(state) ? "Tap to start listening." : "Open voice points.";
 }
+
+export const MENU_START_LABEL = "Start listening now";
+
+/**
+ * The account menu's words for a state (VoiceMenuSection). The pill's sentence says "tap here", and in the menu there
+ * is no "here": the menu says where things stand (`line`) and offers its own item that starts listening (`start`, the
+ * same as a tap on the pill; null when starting is not what is needed, or not possible on this device).
+ */
+export function menuText(state: PillState, detail: string): { line: string; start: string | null } {
+  const start = !pillClickStarts(state) || /Not available:/.test(detail)
+    ? null
+    : state === "other_window" ? "Listen in this window instead" : MENU_START_LABEL;
+  switch (state) {
+    case "waiting_tap":
+      return { line: /will ask to use the microphone/.test(detail) ? "Not listening yet. The browser will ask to use the microphone." : "Not listening yet.", start };
+    case "needs_tap":
+      return { line: "Listening stopped.", start };
+    case "waiting_focus":
+      return { line: "Not listening yet: this window was not in front.", start };
+  }
+  const line = detail
+    .replace(/,? then tap here\./, `, then choose ${MENU_START_LABEL}.`)
+    .replace(` — tap to retry`, "");
+  return { line, start };
+}

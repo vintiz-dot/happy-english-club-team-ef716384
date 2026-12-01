@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState, ErrorState, Section, SkeletonCard, StatusBadge } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
-import { PRINT_WORDS, printState, readStatus, resultWords, trustWords, type RollCallResult, type StatusChild } from "@/lib/voiceRollCall";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
+import { dayLabel, PRINT_WORDS, printState, readStatus, resultWords, trustWords, type RollCallResult, type StatusChild } from "@/lib/voiceRollCall";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -27,10 +28,11 @@ function secs(n: number | null) {
   return n === null ? "not reported" : n >= 60 ? `${Math.floor(n / 60)} min ${Math.round(n % 60)} s` : `${Math.round(n)} s`;
 }
 
-/** "Daily reading 2026-12-03 (junior-07)" or "Roll call 2026-12-01, reading". */
+/** "Daily reading Thu 3 Dec (junior-07)" or "Roll call Tue 1 Dec, reading". */
 function rowLabel(r: RollCallResult) {
-  if (r.part === "script") return `Daily reading ${r.date ?? ""}${r.scriptId ? ` (${r.scriptId})` : ""}`;
-  return `Roll call ${r.date ?? ""}${r.part ? `, ${r.part === "read" ? "reading" : "talking"}` : ""}`;
+  const day = dayLabel(r.date);
+  if (r.part === "script") return `Daily reading${day ? ` ${day}` : ""}${r.scriptId ? ` (${r.scriptId})` : ""}`;
+  return `Roll call${day ? ` ${day}` : ""}${r.part ? `, ${r.part === "read" ? "reading" : "talking"}` : ""}`;
 }
 
 /**
@@ -49,7 +51,8 @@ export function PrintStatusList({ classId, nameOf, divided = true }: { classId: 
       {q.isLoading ? <SkeletonCard lines={4} label="Loading the voiceprints" /> : q.error ? (
         notInstalled((q.error as Error).message)
           ? <EmptyState compact kind="none" title="Not switched on yet" body="The database change for the voice roll call is still to be pasted." />
-          : <ErrorState title="The voiceprints could not be loaded" body={(q.error as Error).message} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+          : <ErrorState title="The voiceprints could not be loaded" onRetry={() => void q.refetch()} retrying={q.isFetching}
+              body={<><p>Check the connection, then try again.</p><ServerDetails className="mt-1" detail={(q.error as Error).message} /></>} />
       ) : !q.data?.children.length ? (
         <EmptyState compact kind="none" title="No children in this class" />
       ) : (
@@ -67,7 +70,7 @@ export function PrintStatusList({ classId, nameOf, divided = true }: { classId: 
                 </div>
                 <p className="text-hec-small text-hec-ink-soft">
                   {w.say}
-                  {c.consent === "granted" && c.publishedAt && (c.seconds ?? 0) > 0 ? ` Voice on file: ${secs(c.seconds)}${c.lessons !== null ? ` from ${c.lessons} lesson${c.lessons === 1 ? "" : "s"}` : ""}${c.newest ? `, newest ${c.newest}` : ""}.` : ""}
+                  {c.consent === "granted" && c.publishedAt && (c.seconds ?? 0) > 0 ? ` Voice on file: ${secs(c.seconds)}${c.lessons !== null ? ` from ${c.lessons} lesson${c.lessons === 1 ? "" : "s"}` : ""}${c.newest ? `, newest ${dayLabel(c.newest)}` : ""}.` : ""}
                 </p>
                 {trust ? <p className="text-hec-small text-hec-ink">{trust.line}</p> : null}
                 {last.length ? (

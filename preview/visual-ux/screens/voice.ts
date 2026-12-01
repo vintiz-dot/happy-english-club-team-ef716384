@@ -20,6 +20,7 @@
 //                 another child, no other print, a spot check (no reason stored), and the roll call to confirm
 //   voice-shell   /teacher/dashboard with the account menu opened by the preview: its Voice points section
 //                 &menu=closed                leave the menu closed (the header alone)
+//                 &menu=end                   open it and scroll it to its end (Sign out on a short phone screen)
 //                 &print=none|ready|outdated  the voiceprint on this device (default none: the pill renders nothing).
 //                                             A made-up profile is written to this origin's IndexedDB; nothing is real.
 //
@@ -331,13 +332,20 @@ if (typeof window !== "undefined" && SCREEN.startsWith("voice-") && typeof index
 }
 
 // ---------------------------------------------------------------- presses the preview makes by itself
-type Step = { press: string } | { openMenu: true };
+type Step = { press: string } | { openMenu: true } | { menuEnd: true };
 const DRIVE: Record<string, Step[]> = {
   ...(param("run") === "reading" ? { "voice-daily": [{ press: "Start reading" }] } : {}),
-  ...(param("menu") === "closed" ? {} : { "voice-shell": [{ openMenu: true }] }),
+  ...(param("menu") === "closed" ? {} : { "voice-shell": [{ openMenu: true }, ...(param("menu") === "end" ? [{ menuEnd: true } as Step] : [])] }),
 };
 const visible = (el: HTMLElement) => el.getClientRects().length > 0;
 function act(step: Step): boolean {
+  if ("menuEnd" in step) {
+    // The open menu, scrolled to its last item (it scrolls inside the screen when it is taller than it).
+    const menu = Array.from(document.querySelectorAll<HTMLElement>('[role="menu"]')).find(visible);
+    if (!menu || !/Sign out/.test(menu.textContent ?? "")) return false;
+    menu.scrollTop = menu.scrollHeight;
+    return true;
+  }
   if ("press" in step) {
     const b = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((x) => x.textContent?.trim() === step.press && !x.disabled && visible(x));
     if (!b) return false;

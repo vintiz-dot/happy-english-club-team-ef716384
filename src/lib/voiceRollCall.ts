@@ -81,15 +81,18 @@ export interface RosterChild extends PrintFigures {
   ageYears: number | null;
 }
 
-/** Can this child do the roll call today: consent granted and marked Present or Late (or not marked yet). */
-export function canRollCall(c: RosterChild): boolean {
-  return c.consent === "granted" && (c.attendance === null || c.attendance === "Present" || c.attendance === "Late");
+/**
+ * Can this child do the roll call today: consent granted and marked Present or Late; a child with no mark only while
+ * the register is not taken (`taken`), as for the daily reading.
+ */
+export function canRollCall(c: RosterChild, taken = false): boolean {
+  return canReadToday(c, taken);
 }
 
 /** The list order: those who can go now, neediest first, then by name; then everyone else by name. */
-export function rollCallOrder(kids: RosterChild[], today: string): RosterChild[] {
+export function rollCallOrder(kids: RosterChild[], today: string, taken = false): RosterChild[] {
   return [...kids].sort((a, b) => {
-    const ca = canRollCall(a) ? 0 : 1, cb = canRollCall(b) ? 0 : 1;
+    const ca = canRollCall(a, taken) ? 0 : 1, cb = canRollCall(b, taken) ? 0 : 1;
     if (ca !== cb) return ca - cb;
     const na = NEED[printState(a, today)], nb = NEED[printState(b, today)];
     if (ca === 0 && na !== nb) return na - nb;
@@ -133,13 +136,15 @@ const micKey = (m: number | null) => (typeof m === "number" && m >= 1 && m <= 4 
 
 /**
  * The daily list: those who can read now, by their Lark mic on the board (1 to 4, then children not seated) and
- * then by name, so the teacher walks round the room; then everyone else by name.
+ * then by name, so the teacher walks round the room; those who already had their turn in this lesson (`done`: a
+ * reading or a roll call part) after them, in the same order; then everyone else by name.
  */
-export function dailyOrder(kids: RosterChild[], taken: boolean): RosterChild[] {
+export function dailyOrder(kids: RosterChild[], taken: boolean, done: ReadonlySet<string> = new Set()): RosterChild[] {
+  const rank = (k: RosterChild) => (!canReadToday(k, taken) ? 2 : done.has(k.id) ? 1 : 0);
   return [...kids].sort((a, b) => {
-    const ca = canReadToday(a, taken) ? 0 : 1, cb = canReadToday(b, taken) ? 0 : 1;
+    const ca = rank(a), cb = rank(b);
     if (ca !== cb) return ca - cb;
-    if (ca === 0 && micKey(a.mic) !== micKey(b.mic)) return micKey(a.mic) - micKey(b.mic);
+    if (ca < 2 && micKey(a.mic) !== micKey(b.mic)) return micKey(a.mic) - micKey(b.mic);
     return a.name.localeCompare(b.name);
   });
 }
@@ -194,7 +199,7 @@ export function isScriptId(v: unknown): v is string {
 export type ReadingBand = "picture" | "junior" | "teen";
 export const READING_BANDS: ReadingBand[] = ["picture", "junior", "teen"];
 export const READING_BAND_WORDS: Record<ReadingBand, string> = {
-  picture: "Picture texts (grades 1-3)",
+  picture: "Picture texts (up to grade 3)",
   junior: "Junior texts (grades 4-6)",
   teen: "Teen texts (grades 7 and up)",
 };
@@ -515,20 +520,40 @@ export function quickYes(r: Pick<RollCallResult, "outcome" | "part" | "answer" |
     && typeof r.wait === "string" && QUICK_YES_WAITS.has(r.wait);
 }
 
-/** What a teacher reads for one part: a title, why (with the engine's own figures), and what to do next time. */
+/** A voice group made by the voice roll call or a daily reading (lesson_monitor_voice_groups.kind, 20261201170000). */
+export function isRollCallGroup(g: Pick<GroupAnswer, "kind">): boolean {
+  return g.kind === "reading" || g.kind === "roll_call";
+}
+
+/**
+ * quickYes for a voice group under "Name the voices": a filled one-tap "Yes, <child>" only for a waiting reading the
+ * report would offer it for. A roll call part, a spot check (no reason stored) or a doubtful reading is answered
+ * after listening.
+ */
+export function groupQuickYes(g: Pick<GroupAnswer, "kind" | "answer" | "wait_reason">, soundsLike: string | null = null): boolean {
+  return g.kind === "reading" && quickYes({ outcome: "group", part: "script", answer: g.answer ?? null, wait: code(g.wait_reason), soundsLike });
+}
+
+/**
+ * What a teacher reads for one part: a title, why (with the engine's own figures), and what to do next time.
+ * `onReport`: the words sit on the lesson report, next to its own "Not <child>" button (else: the class's page).
+ */
 export function resultWords(
   r: RollCallResult,
   nameOf: (id: string) => string = () => "another child",
-  o: { childName?: string; confirmedSoFar?: number | null } = {},
+  o: { childName?: string; confirmedSoFar?: number | null; onReport?: boolean } = {},
 ): { title: string; why: string; next: string | null; tone: "success" | "warn" | "neutral" } {
   const child = o.childName ?? nameOf(r.childId);
   if (r.outcome === "group") {
-    const warn = r.soundsLike ? ` Careful: this voice sounds more like ${nameOf(r.soundsLike)} than the child you tapped. Listen before you confirm.` : "";
+    // Said once: a reading that waits because it sounds like another child already says so in its reason.
+    const warn = r.soundsLike && r.wait !== "sounds_like"
+      ? ` Careful: this voice sounds more like ${nameOf(r.soundsLike)} than the child you tapped. Listen before you confirm.` : "";
     if (r.autoLearned) {
       return {
         title: "Learned by itself",
         why: `One clear voice at ${micWord(r.mic)}; closest to ${child}'s voiceprint and to no one else's.`,
-        next: `Not ${child}? Answer "Not ${child}" on the lesson report and it is taken back out.`,
+        next: o.onReport ? `Press "Not ${child}" and it is taken back out.`
+          : `Not ${child}? Answer "Not ${child}" on the lesson report and it is taken back out.`,
         tone: "success",
       };
     }
@@ -660,6 +685,20 @@ export function trustState(t: ReadingTrust | null | undefined): TrustState | nul
   return "waiting";
 }
 
+/** A lesson's day as the app writes it: "Tue 1 Dec" (a YYYY-MM-DD date; anything else is returned as it is). */
+export function dayLabel(date: string | null | undefined): string {
+  if (!date) return "";
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(`${date}T00:00:00Z`) : NaN;
+  if (!Number.isFinite(t)) return date;
+  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(t));
+}
+
+/** A lesson's day and times: "Tue 1 Dec, 17:55-19:25". */
+export function lessonWhen(date: string | null | undefined, start: string | null | undefined, end: string | null | undefined): string {
+  const times = start && end ? `${start.slice(0, 5)}-${end.slice(0, 5)}` : "";
+  return [dayLabel(date), times].filter(Boolean).join(", ");
+}
+
 /** "3 Dec" in Hanoi. */
 export function shortDay(iso: string | null | undefined): string {
   const t = iso ? Date.parse(iso) : NaN;
@@ -672,6 +711,7 @@ export function trustWords(t: ReadingTrust | null | undefined, child: string): {
   const st = trustState(t);
   if (!st || !t) return null;
   const n = Math.min(Math.max(0, Math.trunc(t.confirmed ?? 0)), READING_CONFIRMATIONS);
+  const waiting = typeof t.waiting === "number" && t.waiting > 0 ? Math.trunc(t.waiting) : 0;
   if (st === "auto") {
     const k = t.learned;
     return {
@@ -686,9 +726,18 @@ export function trustWords(t: ReadingTrust | null | undefined, child: string): {
       line: `${why}; the next ${READING_CONFIRMATIONS} wait for you.${n > 0 ? ` ${n} of ${READING_CONFIRMATIONS} confirmed since.` : ""}`,
     };
   }
+  // "Waiting for you" only when a reading waits. A child with no reading yet has nothing to say here (the pages say
+  // once how readings start to teach by themselves).
+  if (waiting > 0) {
+    return {
+      label: `Waiting for you: ${n} of ${READING_CONFIRMATIONS} confirmed`, tone: "neutral",
+      line: `Waiting for the teacher: ${n} of ${READING_CONFIRMATIONS} readings confirmed.`,
+    };
+  }
+  if (n === 0) return null;
   return {
-    label: `Waiting for you: ${n} of ${READING_CONFIRMATIONS} confirmed`, tone: "neutral",
-    line: `Waiting for the teacher: ${n} of ${READING_CONFIRMATIONS} readings confirmed.`,
+    label: `${n} of ${READING_CONFIRMATIONS} readings confirmed`, tone: "neutral",
+    line: `${n} of ${READING_CONFIRMATIONS} readings confirmed. After ${READING_CONFIRMATIONS}, a clear reading teaches by itself.`,
   };
 }
 

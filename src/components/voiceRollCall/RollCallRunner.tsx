@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PART_MAX_S, PART_TARGET_S, type Card, type Part } from "@/lib/voiceRollCall";
@@ -28,6 +28,13 @@ export function RollCallRunner({
     const t = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(t);
   }, []);
+  // On a phone the page's header pushed the turn below the fold: bring it to the top and move focus to its heading.
+  const boxRef = useRef<HTMLElement>(null);
+  const headRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    boxRef.current?.scrollIntoView?.({ block: "start" });
+    headRef.current?.focus({ preventScroll: true });
+  }, []);
   const secs = Math.max(0, Math.floor((now - startedAt) / 1000));
   const target = PART_TARGET_S[part];
   const enough = secs >= target;
@@ -40,7 +47,7 @@ export function RollCallRunner({
   const younger = card.band === "younger";
 
   return (
-    <section aria-label={`${name}'s voice roll call`} className="space-y-5 rounded-hec-lg border border-hec-line-strong bg-hec-raised p-4 sm:p-6">
+    <section ref={boxRef} aria-label={`${name}'s voice roll call`} className="scroll-mt-20 space-y-5 rounded-hec-lg border border-hec-line-strong bg-hec-raised p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-hec-body text-hec-ink-soft">
           <span className="font-semibold text-hec-ink">{name}</span>
@@ -52,7 +59,7 @@ export function RollCallRunner({
 
       {part === "read" ? (
         <div>
-          <h2 className="font-serif text-2xl text-hec-ink sm:text-3xl">{card.read.title}</h2>
+          <h2 ref={headRef} tabIndex={-1} className="font-serif text-2xl text-hec-ink outline-none sm:text-3xl">{card.read.title}</h2>
           <ol className={cn("mt-4 space-y-3", younger ? "text-3xl leading-snug sm:text-4xl" : "text-2xl leading-relaxed sm:text-3xl")}>
             {card.read.lines.map((l, i) => (
               <li key={i} className="flex items-start gap-3 text-hec-ink">

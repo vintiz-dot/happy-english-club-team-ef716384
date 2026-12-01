@@ -14,8 +14,9 @@ import { ReadingRunner } from "@/components/voiceRollCall/ReadingRunner";
 import { readingTodayKey, useVoiceReadingToday } from "@/components/voiceRollCall/useVoiceReadingToday";
 import { SCRIPTS } from "@/content/voiceScripts";
 import { childReadsEarly, childScriptBand, classReadsEarly, classScriptBand, scriptFor, SCRIPT_TARGET_S, type DailyScript, type ScriptBand } from "@/lib/voiceScripts";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import {
-  canReadToday, canRollCall, cardBandOf, dailyOrder, dailyReadingHref, isReadingBand, needsFullRollCall, nextReader, notTodayWords,
+  canReadToday, canRollCall, cardBandOf, dailyOrder, dailyReadingHref, isReadingBand, lessonWhen, needsFullRollCall, nextReader, notTodayWords,
   partMark, pickCard, PER_LESSON, PRINT_WORDS, printState, READING_BAND_WORDS, READING_BANDS, READING_CONFIRMATIONS, READING_WHY_NOT,
   registerTaken, rollCallOrder, rollCallsDone, stopMark, trustState, trustWords,
   type Card, type CardBand, type ReadingBand, type ReadingTrust, type RosterChild,
@@ -42,6 +43,14 @@ const hanoiToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_C
 const notInstalled = (m: string) => /roll_call|script_id|does not exist|schema cache|Could not find the function/i.test(m);
 const NOT_ON = "The voice roll call is not switched on yet: its database change is still to be pasted.";
 const NOT_ON_DAILY = "The daily voice reading is not switched on yet: its database change is still to be pasted.";
+/** A read that failed, in the house's words; the server's own message waits behind "Details". */
+const failedBody = (detail: string) => (
+  <>
+    <p>Check the connection, then try again.</p>
+    <ServerDetails className="mt-1" detail={detail} />
+  </>
+);
+const START_RECORDER_FIRST = "Start the recorder first: the buttons below stay off until it runs.";
 
 /** The class's text band as a teacher chose it on this device (per class id; no names). */
 const bandKey = (classId: string) => `hec.voiceReading.band.${classId}`;
@@ -291,12 +300,15 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
   // Before the RPC sends it, any mark counts.
   const rtTaken = rt?.registerTaken;
   const taken = typeof rtTaken === "boolean" ? rtTaken : registerTaken(roster.data ?? []);
-  const kids = useMemo(() => (daily ? dailyOrder(roster.data ?? [], taken) : rollCallOrder(roster.data ?? [], today)),
-    [roster.data, today, daily, taken]);
+  const readSet = useMemo(() => marks.data?.read ?? new Set<string>(), [marks.data]);
+  const rollSet = useMemo(() => marks.data?.roll ?? new Set<string>(), [marks.data]);
+  // The daily list puts the children who already had their turn in this lesson after the rest.
+  const kids = useMemo(() => (daily ? dailyOrder(roster.data ?? [], taken, new Set([...readSet, ...rollSet]))
+    : rollCallOrder(roster.data ?? [], today, taken)),
+  [roster.data, today, daily, taken, readSet, rollSet]);
   const nameOf = (id: string) => kids.find((k) => k.id === id)?.name ?? "a child";
   const live = recording.data?.status === "recording";
-  const readSet = marks.data?.read ?? new Set<string>();
-  const rollSet = marks.data?.roll ?? new Set<string>();
+  const recorderOff = !recording.isLoading && !live;
 
   const refresh = () => {
     void marks.refetch();
@@ -390,16 +402,20 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
   };
 
   const className = lesson.data?.classes?.name ?? "class";
-  const meta = lesson.data ? `${lesson.data.date} ${lesson.data.start_time.slice(0, 5)}-${lesson.data.end_time.slice(0, 5)}` : undefined;
-  const recorderWarning = !recording.isLoading && !live ? (
+  const meta = lesson.data ? lessonWhen(lesson.data.date, lesson.data.start_time, lesson.data.end_time) : undefined;
+  const recorderWarning = recorderOff ? (
     <p role="status" className="rounded-hec-lg border border-hec-warn bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
       The recorder is not running for this lesson. Start it first: {daily ? "the reading" : "the roll call"} is timed by the recording.
     </p>
   ) : null;
+  // Said again where the disabled buttons are, so a teacher far down the list knows why.
+  const recorderFirst = recorderOff ? (
+    <p className="mb-3 rounded-hec-md bg-hec-warn-tint px-3 py-2 text-hec-small text-hec-ink">{START_RECORDER_FIRST}</p>
+  ) : null;
   const rosterState = roster.isLoading ? <SkeletonCard lines={4} label="Loading the children" /> : roster.error ? (
     notInstalled((roster.error as Error).message)
       ? <EmptyState compact kind="none" title="Not switched on yet" body={NOT_ON} />
-      : <ErrorState title="The children could not be loaded" body={(roster.error as Error).message} onRetry={() => void roster.refetch()} retrying={roster.isFetching} />
+      : <ErrorState title="The children could not be loaded" body={failedBody((roster.error as Error).message)} onRetry={() => void roster.refetch()} retrying={roster.isFetching} />
   ) : !kids.length ? <EmptyState compact kind="none" title="No children in this lesson" /> : null;
 
   // ---------------------------------------------------------------- the runners
@@ -442,43 +458,46 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
             {recorderWarning}
             <Section title="Children" size="md">
               {rosterState ?? (
-                <ul className="divide-y divide-hec-line">
-                  {kids.map((k) => {
-                    const st = printState(k, today);
-                    const can = canRollCall(k);
-                    const mic = mics[k.id] !== undefined ? mics[k.id] : k.mic;
-                    const band = fullBandOf(k);
-                    const did = rollSet.has(k.id);
-                    return (
-                      <li key={k.id} className={cn("space-y-2 py-3", !can && "opacity-60")}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-hec-body font-semibold text-hec-ink">{k.name}</span>
-                          <StatusBadge tone={PRINT_WORDS[st].tone}>{PRINT_WORDS[st].label}</StatusBadge>
-                          {did ? <StatusBadge tone="success">Done today</StatusBadge> : null}
-                          {readSet.has(k.id) ? <StatusBadge tone="success">Read today</StatusBadge> : null}
-                          {k.attendance === "Absent" || k.attendance === "Excused" ? <span className="text-hec-small text-hec-ink-soft">{k.attendance} today</span> : null}
-                        </div>
-                        {can ? (
+                <>
+                  {recorderFirst}
+                  <ul className="divide-y divide-hec-line">
+                    {kids.map((k) => {
+                      const st = printState(k, today);
+                      const can = canRollCall(k, taken);
+                      const mic = mics[k.id] !== undefined ? mics[k.id] : k.mic;
+                      const band = fullBandOf(k);
+                      const did = rollSet.has(k.id);
+                      return (
+                        <li key={k.id} className={cn("space-y-2 py-3", !can && "opacity-60")}>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-hec-small text-hec-ink-soft">Lark mic:</span>
-                            {[1, 2, 3, 4].map((m) => (
-                              <Button key={m} size="sm" variant={mic === m ? "default" : "outline"} className="min-h-10 min-w-10" aria-pressed={mic === m}
-                                onClick={() => setMics((s) => ({ ...s, [k.id]: mic === m ? null : m }))}>{m}</Button>
-                            ))}
-                            <Button size="sm" variant="ghost" className="min-h-10" onClick={() => setBands((s) => ({ ...s, [k.id]: band === "younger" ? "older" : "younger" }))}>
-                              {band === "younger" ? "Younger card" : "Older card"} (change)
-                            </Button>
-                            <Button className="min-h-10 sm:ml-auto" disabled={busy || !live} onClick={() => void startFull(k)}>
-                              {did ? "Again" : "Start"}
-                            </Button>
+                            <span className="text-hec-body font-semibold text-hec-ink">{k.name}</span>
+                            <StatusBadge tone={PRINT_WORDS[st].tone}>{PRINT_WORDS[st].label}</StatusBadge>
+                            {did ? <StatusBadge tone="success">Done today</StatusBadge> : null}
+                            {readSet.has(k.id) ? <StatusBadge tone="success">Read today</StatusBadge> : null}
                           </div>
-                        ) : (
-                          <p className="text-hec-small text-hec-ink-soft">{k.consent === "granted" ? "Not here today." : PRINT_WORDS[st].say}</p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                          {can ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-hec-small text-hec-ink-soft">Lark mic:</span>
+                              {[1, 2, 3, 4].map((m) => (
+                                <Button key={m} size="sm" variant={mic === m ? "default" : "outline"} aria-pressed={mic === m}
+                                  onClick={() => setMics((s) => ({ ...s, [k.id]: mic === m ? null : m }))}>{m}</Button>
+                              ))}
+                              <Button size="sm" variant="ghost" onClick={() => setBands((s) => ({ ...s, [k.id]: band === "younger" ? "older" : "younger" }))}>
+                                {band === "younger" ? "Younger card" : "Older card"} (change)
+                              </Button>
+                              {/* A child who already did it today: a quiet "Again", so the next child's Start stands out. */}
+                              <Button className="sm:ml-auto" variant={did ? "outline" : "default"} disabled={busy || !live} onClick={() => void startFull(k)}>
+                                {did ? "Again" : "Start"}
+                              </Button>
+                            </div>
+                          ) : (
+                            <p className="text-hec-small text-hec-ink-soft">{notTodayWords(k, taken)}</p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
               )}
             </Section>
             {lesson.data?.class_id ? <PrintStatusList classId={lesson.data.class_id} nameOf={nameOf} /> : null}
@@ -508,7 +527,7 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
         {header}
         {!readingToday.error || notInstalled(msg)
           ? <EmptyState compact kind="none" title="Not switched on yet" body={NOT_ON_DAILY} />
-          : <ErrorState title="Today's reading could not be loaded" body={msg} onRetry={() => void readingToday.refetch()} retrying={readingToday.isFetching} />}
+          : <ErrorState title="Today's reading could not be loaded" body={failedBody(msg)} onRetry={() => void readingToday.refetch()} retrying={readingToday.isFetching} />}
       </>
     );
   }
@@ -532,21 +551,20 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
       {recorderWarning}
 
       <Section title="Today's text" size="md" divided={false}
-        description={todayScript ? `Text ${todayScript.id}: every child reads it today. A new text each lesson.` : undefined}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="neutral">{READING_BAND_WORDS[classBand]}</StatusBadge>
-            <Button size="sm" variant="ghost" className="min-h-10" aria-expanded={pickBand} onClick={() => setPickBand((v) => !v)}>Change</Button>
-          </div>
-        }>
+        description={todayScript ? `Text ${todayScript.id}: every child reads it today. A new text each lesson.` : undefined}>
+        {/* The band and its Change sit in the body, not beside the title: on a phone they squeezed the title. */}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <StatusBadge tone="neutral">{READING_BAND_WORDS[classBand]}</StatusBadge>
+          <Button size="sm" variant="ghost" aria-expanded={pickBand} onClick={() => setPickBand((v) => !v)}>Change</Button>
+        </div>
         {pickBand ? (
           <div role="group" aria-label="Texts for this class" className="mb-4 flex flex-wrap gap-2">
             {READING_BANDS.map((b) => (
-              <Button key={b} size="sm" variant={b === classBand ? "default" : "outline"} className="min-h-10" aria-pressed={b === classBand} onClick={() => chooseBand(b)}>
+              <Button key={b} size="sm" variant={b === classBand ? "default" : "outline"} aria-pressed={b === classBand} onClick={() => chooseBand(b)}>
                 {READING_BAND_WORDS[b]}
               </Button>
             ))}
-            {bandOverride ? <Button size="sm" variant="ghost" className="min-h-10" onClick={() => chooseBand(null)}>Use the course's texts</Button> : null}
+            {bandOverride ? <Button size="sm" variant="ghost" onClick={() => chooseBand(null)}>Use the course's texts</Button> : null}
             <p className="w-full text-hec-small text-hec-ink-soft">Kept for this class on this device.</p>
           </div>
         ) : null}
@@ -566,6 +584,7 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
       <Section title="Children" size="md">
         {rosterState ?? (
           <>
+            {recorderFirst}
             {!taken ? <p className="mb-2 text-hec-small text-hec-ink-soft">The register is not taken yet, so every child with voiceprint consent is listed.</p> : null}
             <ul className="divide-y divide-hec-line">
               {kids.map((k) => {
@@ -589,15 +608,16 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-hec-small text-hec-ink-soft">{k.mic ? `At Lark mic ${k.mic} on the board` : "No Lark mic on the board"}</span>
                           <span className="flex flex-wrap gap-2 sm:ml-auto">
+                            {/* A child who already had their turn today: quiet outline buttons, so the next child's stand out. */}
                             {full ? (
                               <>
-                                <Button className="min-h-10" disabled={!canStart} onClick={() => void startFull(k)}>
+                                <Button variant={rolled ? "outline" : "default"} disabled={!canStart} onClick={() => void startFull(k)}>
                                   {rolled ? "Full roll call again" : "Full roll call (read + talk)"}
                                 </Button>
-                                <Button variant="outline" className="min-h-10" disabled={!canStart || !scriptOf(k)} onClick={() => void startReading(k)}>Reading only</Button>
+                                <Button variant="outline" disabled={!canStart || !scriptOf(k)} onClick={() => void startReading(k)}>Reading only</Button>
                               </>
                             ) : (
-                              <Button className="min-h-10" disabled={!canStart || !scriptOf(k)} onClick={() => void startReading(k)}>
+                              <Button variant={read || rolled ? "outline" : "default"} disabled={!canStart || !scriptOf(k)} onClick={() => void startReading(k)}>
                                 {read ? "Read again" : "Start reading"}
                               </Button>
                             )}
