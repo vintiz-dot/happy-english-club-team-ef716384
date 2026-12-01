@@ -34,6 +34,7 @@
 //   &batchrun=going            Batch Payment: a run from an earlier opening still finishing in this tab
 //                              (1 of 2 families answered, told to stop): "A Batch Payment run is still
 //                              finishing" and Record off. Made up: nothing is being sent.
+//   &big=1                     every child's debt ten times larger: Batch's "Recorded in all" is eight digits
 //   &paylimit=1                the first smart-family-payment payment answers 429 (retryAfter 20)
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
@@ -155,7 +156,8 @@ export function c4finWorld(): DbPart {
       return { data: { studentId, month, error: "Made-up answer without a balance" }, error: null };
     }
     if (!(studentId in DEBT)) return base.functions?.["calculate-tuition"]?.(body) ?? { data: null, error: null };
-    const debt = DEBT[studentId];
+    // &big=1 (C5, R8 Major 4): every debt ten times larger, so a Batch total is eight digits (33.000.000 ₫).
+    const debt = DEBT[studentId] * (param("big") === "1" ? 10 : 1);
     const charge = 1_800_000;
     return {
       data: {
