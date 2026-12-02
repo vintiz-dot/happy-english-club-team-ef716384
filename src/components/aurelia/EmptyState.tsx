@@ -59,7 +59,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
           <span
             aria-hidden="true"
             className={cn(
-              "mb-1 inline-flex items-center justify-center rounded-full bg-hec-sunken text-hec-ink-soft",
+              "mb-1 inline-flex items-center justify-center rounded-full bg-hec-sunken text-hec-ink-soft dark:bg-hec-raised",
               compact ? "h-10 w-10" : "h-12 w-12",
             )}
           >

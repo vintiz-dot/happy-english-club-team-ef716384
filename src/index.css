@@ -2195,6 +2195,24 @@ html[data-hec-theme="ivory"][data-hec-tide]:not(.dark) {
   }
 }
 
+/* C9 lead (R12-FAMILY Minor 5, R12-STUDENT): the app's own Motion Off (Settings, `data-hec-motion="off"` on <html>)
+   is honoured like the device's request: every semantic duration goes to zero (a chevron's turn, a duration-hec-*
+   transition), and a spinner stands still, as the skeleton does. Calm keeps its durations. */
+html[data-hec-motion="off"][data-hec-theme="ivory"],
+html[data-hec-motion="off"] [data-hec-theme="ivory"] {
+  --hec-motion-press: 0.01ms;
+  --hec-motion-hover: 0.01ms;
+  --hec-motion-menu: 0.01ms;
+  --hec-motion-tab: 0.01ms;
+  --hec-motion-overlay: 0.01ms;
+  --hec-motion-page: 0.01ms;
+  --hec-motion-data: 0.01ms;
+  --hec-motion-celebrate: 0.01ms;
+}
+html[data-hec-motion="off"] [class*="animate-spin"] {
+  animation: none !important;
+}
+
 /* ---- Page entrance (used by the Aurelia `Page`): one fade and an 8 px rise,
    `page` duration, played once when the element mounts. Transform and
    opacity only; it never sets pointer-events, so the page is usable from the
