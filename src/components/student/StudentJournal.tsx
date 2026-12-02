@@ -5,6 +5,8 @@ import { JournalList } from "@/components/journal/JournalList";
 import { JournalViewer } from "@/components/journal/JournalViewer";
 import { PageHeader, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 import { LkText } from "@/components/student/looking/LkText";
+import { useChildAudience } from "@/components/student/familyAudience";
+import { FamilyBi } from "@/components/family/FamilyBi";
 import { Plus, Users } from "lucide-react";
 
 interface StudentJournalProps {
@@ -36,6 +38,9 @@ export function StudentJournal({ studentId }: StudentJournalProps) {
   const [viewingEntry, setViewingEntry] = useState<JournalEntry | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeTab, setActiveTab] = useState<JournalTab>("personal");
+  // C10 FAM (R13-FAMILY Minor 1): a family login reads the child's journal as the parent: "Khôi's journal", "About your
+  // child", both languages; never "My journals" / "the journals you write with your teacher". A child's own login: as before.
+  const { family, childName } = useChildAudience();
 
   const handleSave = () => {
     setIsCreating(false);
@@ -60,8 +65,18 @@ export function StudentJournal({ studentId }: StudentJournalProps) {
   return (
     <div className="space-y-6 md:space-y-8">
       <PageHeader
-        title={<LkText k="lk.journal.title" />}
-        description={<LkText k="lk.journal.sub" />}
+        title={
+          family ? (
+            childName ? (
+              <FamilyBi k="childPage.journal.title" vars={{ name: childName }} viClassName="font-sans" />
+            ) : (
+              <FamilyBi k="childPage.journal.titleNoName" viClassName="font-sans" />
+            )
+          ) : (
+            <LkText k="lk.journal.title" />
+          )
+        }
+        description={family ? <FamilyBi k="childPage.journal.sub" /> : <LkText k="lk.journal.sub" />}
         actions={
           <>
             <Button
@@ -97,7 +112,7 @@ export function StudentJournal({ studentId }: StudentJournalProps) {
         onValueChange={(v) => setActiveTab(v as JournalTab)}
         items={[
           { value: "personal", label: <LkText k="lk.journal.personal" /> },
-          { value: "student", label: <LkText k="lk.journal.aboutMe" /> },
+          { value: "student", label: family ? <FamilyBi k="childPage.journal.aboutChild" /> : <LkText k="lk.journal.aboutMe" /> },
           { value: "class", label: <LkText k="lk.journal.class" /> },
         ]}
       >
