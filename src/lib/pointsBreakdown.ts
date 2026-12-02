@@ -147,13 +147,22 @@ export interface ChartPoint {
   entry: boolean;
 }
 
+/** The number of days in a month key ("2026-02" is 28); 31 when it is not one. */
+export function daysInMonth(month: string): number {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(month));
+  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate() : 31;
+}
+
 /**
  * The running total as the chart draws it on a day-of-month axis (C9, R12-ADMIN Minor P9). The old chart put each day
  * with points on a category axis, equally spaced whatever the gap (1, 2, 3 and 28 Dec drew the 3rd-to-28th like one
- * day), and the step ended at the month's last change, so its rise was an edge and the fill stopped a level below the
- * total. Now: 0 from the 1st when the first points came later, each day with points (`entry`), and the last level run
- * on to `lastDay` (chartLastDay), so the fill ends at the total. No point is made up: the steps between are the total
- * as it stood.
+ * day). Now: 0 from the 1st when the first points came later, then each day with points (`entry`).
+ * C10 (R13-ADMIN Minor P11): a day is an interval, from its start (`d`) to the next day's start. C9 drew the last level
+ * only up to the last day's START, so when the last points were on the last day drawn (points given today, the common
+ * case in term time) nothing ran on: the rise was a vertical edge at the chart's right side and the fill stopped a level
+ * below the total. Now a closing point always sits at the END of the last day drawn (`lastDay + 1`, chartLastDay), so
+ * the last day's step has a day's width and is filled at the total. No point is made up: the steps between are the
+ * total as it stood, and nothing is drawn after the last day drawn (today, in this month).
  */
 export function chartPoints(series: ReadonlyArray<{ day: string; total: number }>, lastDay: number): ChartPoint[] {
   const out: ChartPoint[] = [];
@@ -165,16 +174,43 @@ export function chartPoints(series: ReadonlyArray<{ day: string; total: number }
   if (out.length === 0) return out;
   if (out[0].d > 1) out.unshift({ d: 1, total: 0, entry: false });
   const last = out[out.length - 1];
-  if (lastDay > last.d) out.push({ d: lastDay, total: last.total, entry: false });
+  out.push({ d: Math.max(lastDay, last.d) + 1, total: last.total, entry: false });
   return out;
 }
 
-/** The chart's day ticks: the 1st and every seventh day after it, and the last day when it is three or more on. */
-export function dayTicks(lastDay: number): number[] {
+/**
+ * The chart's x axis (C10, R13-ADMIN Minor P11): the whole month, from the start of the 1st to the end of its last day.
+ * The month keeps its shape: this month reads "so far", its line stopping at the end of today, and one day is never
+ * stretched across the whole chart on the 1st or the 2nd.
+ */
+export function chartDomain(month: string): [number, number] {
+  return [1, daysInMonth(month) + 1];
+}
+
+/**
+ * The chart's day ticks (C10, R13-ADMIN Minor P11): the 1st and every seventh day after it within the month, and always
+ * the last day drawn (today in this month, the month's end before it), where the line stops; C9 dropped it when it was
+ * fewer than three days on. A seventh-day tick within four days of it is left out, so two labels never run into each
+ * other on a phone. Each tick is a day's start.
+ */
+export function dayTicks(daysIn: number, lastDay: number = daysIn): number[] {
+  const end = Math.max(1, Math.round(daysIn));
+  const last = Math.max(1, Math.min(end, Math.round(lastDay)));
   const ticks: number[] = [];
-  for (let d = 1; d <= Math.max(1, lastDay); d += 7) ticks.push(d);
-  if (lastDay - ticks[ticks.length - 1] >= 3) ticks.push(lastDay);
-  return ticks;
+  for (let d = 1; d <= end; d += 7) if (d === last || Math.abs(d - last) >= 4) ticks.push(d);
+  if (!ticks.includes(last)) ticks.push(last);
+  return ticks.sort((a, b) => a - b);
+}
+
+/**
+ * Whether Total spans a whole row so no figure stands alone on a last row (C10, R13-ADMIN Minor P11), as `StatRow`
+ * lays its figures out: two to a row on a phone, and two to a row from `sm` to `lg` when `columns` is 2 or 4 (three for
+ * 3). With an odd count there, Total takes the first row by itself: five figures are 1 + 2 + 2 on a phone, not
+ * 2 + 2 + 1 with "Penalty −2" alone.
+ */
+export function totalSpans(n: number, columns: 2 | 3 | 4): { phone: boolean; small: boolean } {
+  const odd = n % 2 === 1;
+  return { phone: odd, small: odd && columns !== 3 };
 }
 
 /** A day of `month` as the axis and the tooltip name it: "8 Dec". */
