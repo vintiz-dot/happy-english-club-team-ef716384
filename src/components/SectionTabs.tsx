@@ -55,7 +55,10 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
   return (
     <nav aria-label={section.label} className={cn("relative -mx-1 mb-4", ivory ? "border-b border-hec-line" : "border-b border-border/60")}>
       <div ref={scroller} className="overflow-x-auto px-1 scrollbar-hide">
-        <ul className="flex min-w-max gap-1">
+        {/* C10 lead (R13-TEACHER N8): one strip style. In Ivory the section strip is drawn as the kit's UnderlineTabs
+            (24 px apart, 4 px padding, medium weight, the brass line under the current one), so a page with its own tabs
+            under this strip shows two strips of one kind. */}
+        <ul className={cn("flex min-w-max", ivory ? "gap-x-6" : "gap-1")}>
           {section.members.map((m) => {
             const active = memberActive(m, pathname, search);
             return (
@@ -66,16 +69,21 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
                   aria-current={active ? "page" : undefined}
                   onClick={() => { if (!active) navProgress.start(); }}
                   className={cn(
-                    "inline-flex min-h-[44px] items-center whitespace-nowrap border-b-2 px-4 text-sm transition-colors",
                     ivory
-                      ? "text-hec-small focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring"
-                      : "focus-premium",
-                    active
-                      ? cn("font-medium", ivory ? "border-hec-brass text-hec-ink" : "border-blue-600 text-blue-700 dark:text-blue-300")
-                      : cn("border-transparent", ivory ? "text-hec-ink-soft hover:text-hec-ink" : "text-muted-foreground hover:text-foreground"),
+                      ? cn(
+                          "relative inline-flex min-h-hec-target items-center whitespace-nowrap rounded-hec-sm px-1 text-hec-small font-medium transition-colors duration-hec-hover ease-hec focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring",
+                          active ? "text-hec-ink" : "text-hec-ink-soft hover:text-hec-ink",
+                        )
+                      : cn(
+                          "inline-flex min-h-[44px] items-center whitespace-nowrap border-b-2 px-4 text-sm transition-colors focus-premium",
+                          active ? "border-blue-600 font-medium text-blue-700 dark:text-blue-300" : "border-transparent text-muted-foreground hover:text-foreground",
+                        ),
                   )}
                 >
                   {m.label}
+                  {ivory && active ? (
+                    <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-hec-brass" />
+                  ) : null}
                 </Link>
               </li>
             );
