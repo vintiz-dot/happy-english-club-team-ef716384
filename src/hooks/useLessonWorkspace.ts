@@ -190,14 +190,14 @@ export function useLessonWorkspace(sessionId: string | undefined) {
       const rec = (reportRow && recRows.find((x) => x.id === reportRow.recording_id)) ?? recRows[0] ?? null;
 
       let recording: WorkspaceRecording | null = null;
-      let lark: { importing: number; complete: number } | null = null;
+      let lark: LifecycleInput["lark"] = null;
       let run: { outcome: string; reason: string | null } | null = null;
       if (rec) {
         const [last, tracks, runs] = await Promise.all([
           // The LAST confirmed teacher/room chunk (a Lark mic's times are on its own clock), as RecordedInClass reads it.
           soft<any[]>(db.from("class_recording_chunks").select("t_end_ms").eq("recording_id", rec.id)
             .in("track", ["teacher", "room"]).not("confirmed_at", "is", null).order("t_end_ms", { ascending: false }).limit(1)),
-          soft<any[]>(db.from("class_recording_tracks").select("track, import_state").eq("recording_id", rec.id)),
+          soft<any[]>(db.from("class_recording_tracks").select("track, import_state, import_updated_at, expected_ms").eq("recording_id", rec.id)),
           // Admin only (RLS): for anyone else this comes back empty, which says nothing.
           isAdmin
             ? soft<any[]>(db.from("lesson_monitor_runs").select("outcome, reason").eq("recording_id", rec.id).limit(1))
@@ -212,6 +212,21 @@ export function useLessonWorkspace(sessionId: string | undefined) {
         lark = mic.length
           ? { importing: mic.filter((t: any) => t.import_state === "importing").length, complete: mic.filter((t: any) => t.import_state === "complete").length }
           : null;
+        // An unfinished import: when it last moved, and its confirmed parts (one read, only then), so a dead one reads
+        // "Stopped" rather than "In progress" (lessonLifecycle's larkProgress).
+        const importingMics = mic.filter((t: any) => t.import_state === "importing");
+        if (lark && importingMics.length) {
+          const parts = await soft<any[]>(db.from("class_recording_chunks").select("track").eq("recording_id", rec.id)
+            .in("track", importingMics.map((t: any) => t.track)).not("confirmed_at", "is", null));
+          const stamps = importingMics.map((t: any) => Date.parse(t.import_updated_at ?? "")).filter((x: number) => Number.isFinite(x));
+          const need = importingMics.reduce((a: number, t: any) => a + (Number(t.expected_ms) > 0 ? Math.ceil(Number(t.expected_ms) / 240000) : NaN), 0);
+          lark = {
+            ...lark, readAt: Date.now(), audioGone: recording.audioDeleted,
+            lastUpdateAt: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
+            partsDone: parts.ok && parts.data ? parts.data.length : null,
+            partsTotal: Number.isFinite(need) ? need : null,
+          };
+        }
         run = runs.ok && runs.data && runs.data[0] ? { outcome: String(runs.data[0].outcome), reason: runs.data[0].reason ?? null } : null;
       }
 

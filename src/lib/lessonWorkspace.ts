@@ -84,8 +84,8 @@ export interface LifecycleInput {
   abandonReason?: string | null;
   /** The refusal / failure reason code of the processing run, when the caller could read it (admin). */
   runReason?: string | null;
-  /** Lark mic tracks of the recording (class_recording_tracks.import_state), when readable. */
-  lark: { importing: number; complete: number } | null;
+  /** Lark mic tracks of the recording (class_recording_tracks.import_state), when readable; LarkProgress is optional. */
+  lark: ({ importing: number; complete: number } & LarkProgress) | null;
   /** lesson_report_drafts.status, or null when there is none or it is unreadable. */
   draft: "building" | "ready" | "failed" | null;
   /** lesson_reports.approved_at, or null. */
@@ -118,7 +118,7 @@ export interface LifecycleStep {
   detail: string;
   /** What happens next, when something does. */
   next: string | null;
-  /** Never a made-up figure: true only when a real percentage exists. None exists today. */
+  /** Never a made-up figure: set only when a real percentage exists. Only a running Lark import has one (its parts on the server). */
   percent: number | null;
   /**
    * A "current" step on which nothing is running (Aurelia C7, R10 Minor 3): "queue" waits for the lesson monitor to take
@@ -338,9 +338,14 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     // 3. Lark mics: only when the lesson has them
     if (i.lark && i.lark.importing + i.lark.complete > 0) {
       const n = i.lark.importing + i.lark.complete;
-      steps.push(i.lark.importing > 0
-        ? step("lark", STEP_TITLE.lark, "current", `${i.lark.complete} of ${n} mic track${n === 1 ? "" : "s"} imported.`, "The import finishes on the computer that started it.")
-        : step("lark", STEP_TITLE.lark, "done", `${n} mic track${n === 1 ? "" : "s"} imported.`));
+      // An import nobody is running any more reads "Stopped", with since when and the way to carry on (owner, 2 Dec 2026:
+      // Jupiter's import died with its page at 23:30 and the step said "In progress" for 7 hours). larkProgress, at the end.
+      const lk = i.lark.importing > 0 ? larkProgress(i.lark) : null;
+      steps.push(i.lark.importing === 0
+        ? step("lark", STEP_TITLE.lark, "done", `${n} mic track${n === 1 ? "" : "s"} imported.`)
+        : lk?.stalledSince
+          ? { ...step("lark", STEP_TITLE.lark, "blocked", `${i.lark.complete} of ${n} mic track${n === 1 ? "" : "s"} imported. No part has reached the server since ${lk.stalledSince}${lk.parts ? `; ${lk.parts} are there` : ""}.`, larkCarryOn(i.lark, r.key === "ready")), stateWord: LARK_STOPPED_WORD }
+          : { ...step("lark", STEP_TITLE.lark, "current", `${i.lark.complete} of ${n} mic track${n === 1 ? "" : "s"} imported${lk?.parts ? `; ${lk.parts} are on the server` : ""}.`, lk?.known ? LARK_KEEP_OPEN : "The import finishes on the computer that started it."), percent: lk?.percent ?? null });
     }
 
     // 4. transcribe
@@ -405,6 +410,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
     ?? (approvedAt ? undefined : steps.find((s) => s.state === "stopped"))
     ?? steps.find((s) => s.state === "unread")
     ?? steps.find((s) => s.state === "current")
+    ?? steps.find((s) => s.state === "blocked" && s.id === "lark")
     ?? (wasStopped ? undefined : steps.find((s) => s.state === "blocked" && s.id === "transcribe"))
     ?? steps.find((s) => s.state === "hidden" && (s.id === "transcribe" || s.id === "record"))
     ?? steps.find((s) => s.state === "later")
@@ -416,6 +422,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   if (steps.some((s) => s.state === "failed")) tone = "danger";
   else if (wasStopped && !approvedAt) tone = "neutral";
   else if (!wasStopped && steps.some((s) => s.state === "blocked" && s.id === "transcribe")) tone = "warn";
+  else if (steps.some((s) => s.state === "blocked" && s.id === "lark")) tone = "warn";
   else if (approvedAt) tone = "success";
 
   const headline = !current
@@ -1866,4 +1873,68 @@ export function fitFigures(f: Pick<MicTrackFit, "method" | "residualMs" | "drift
   if (f.offsetS !== null) parts.push(`offset ${round1(f.offsetS)} s`);
   if (f.windows !== null) parts.push(`${f.inliers ?? "?"} of ${f.windows} moments agreed`);
   return parts.join(", ");
+}
+
+// ---------------------------------------------------------------- Lark mic import: running or stopped (2 Dec 2026)
+
+/**
+ * What the page read about an unfinished Lark import, beyond each track's import_state. Every field is optional: a reader
+ * that sends none gets the step exactly as before (Aurelia continuation's condition, 2 Dec 2026).
+ * - lastUpdateAt: the newest class_recording_tracks.import_updated_at among the tracks still importing (the server
+ *   moves it on every part registered or confirmed, so it stands still once nobody is uploading);
+ * - readAt: when the page read it (ms), so the rule stays pure and testable;
+ * - partsDone / partsTotal: confirmed 4-minute parts of those tracks, and how many they need (ceil(expected_ms / 240000));
+ * - audioGone: the lesson's audio is deleted, so the import can no longer be carried on (recorder__mic_target_ok).
+ */
+export interface LarkProgress {
+  lastUpdateAt?: string | null;
+  readAt?: number | null;
+  partsDone?: number | null;
+  partsTotal?: number | null;
+  audioGone?: boolean;
+}
+
+/** An importing track whose last part reached the server longer ago than this is not being uploaded by anyone. */
+export const LARK_STALL_MS = 10 * 60_000;
+/** The step's word for it: an import no page is running, never "In progress". */
+export const LARK_STOPPED_WORD = "Stopped";
+/** Said under a running import: the upload lives only in that open page. */
+export const LARK_KEEP_OPEN = "Keep \"Add Lark mics\" open on the computer doing the upload: leaving or reloading that page stops it.";
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A moment as Hanoi reads it, "23:30 on 1 Dec" (UTC+7 all year). Unreadable: "". */
+export function hanoiTimeOnDay(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  const d = new Date(t + 7 * 3600_000);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} on ${d.getUTCDate()} ${MONTH_SHORT[d.getUTCMonth()]}`;
+}
+
+/**
+ * The unfinished import, as the step says it: `known` when the page read when it last moved; `stalledSince` (Hanoi words)
+ * when nothing has moved for LARK_STALL_MS; `parts` ("36 of 78 parts") and `percent` only from figures the page read.
+ */
+export function larkProgress(p: LarkProgress): { known: boolean; stalledSince: string | null; parts: string | null; percent: number | null } {
+  const last = p.lastUpdateAt ? Date.parse(p.lastUpdateAt) : NaN;
+  const known = Number.isFinite(last) && typeof p.readAt === "number" && Number.isFinite(p.readAt);
+  const stalledSince = known && (p.readAt as number) - last > LARK_STALL_MS ? hanoiTimeOnDay(p.lastUpdateAt) || null : null;
+  const done = p.partsDone, total = p.partsTotal;
+  const figures = typeof done === "number" && typeof total === "number" && Number.isInteger(done) && Number.isInteger(total) && total > 0 && done >= 0;
+  const shown = figures ? Math.min(done as number, total as number) : 0;
+  return {
+    known,
+    stalledSince,
+    parts: figures ? `${shown} of ${total} part${total === 1 ? "" : "s"}` : null,
+    percent: figures ? Math.floor((100 * shown) / (total as number)) : null,
+  };
+}
+
+/** How a stopped import is carried on, with the app's own labels; `hasReport`: a report was already made without it. */
+export function larkCarryOn(p: LarkProgress, hasReport: boolean): string {
+  if (p.audioGone) return "It cannot be carried on: the lesson's audio has been deleted.";
+  const how = "To carry on, sign in as the person who started it, open Record & transcripts > Recorded in class, press \"Add Lark mics\" on this lesson and pick the same files again.";
+  return hasReport
+    ? `${how} The report was made without these mics: when every transmitter is added, press "Transcribe again with the mics".`
+    : `${how} When every transmitter is added, press "Done, transcribe now".`;
 }
