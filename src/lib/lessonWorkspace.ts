@@ -177,10 +177,11 @@ const waitingStep = (waiting: NonNullable<LifecycleStep["waiting"]>, s: Lifecycl
   ({ ...s, waiting, stateWord: WAITING_WORD[waiting] });
 
 /**
- * The upload step's word when a recording that did not complete had saved some audio (Aurelia C8, R11 Minor 3): it
- * reached the server while the lesson was recorded, and the upload ended with the recording.
+ * When a recording that did not complete had saved some audio (Aurelia C8, R11 Minor 3), the upload is done: what was
+ * saved reached the server while the lesson was recorded. Its word is "Done", as every done step's (C9, R12 Minor 9: a
+ * stop drawn with the done mark beside the word "Stopped"); the sentence says when it ended.
  */
-export const UPLOAD_ENDED = { stopped: "Stopped with the recording", failed: "Ended with the recording" } as const;
+export const UPLOAD_ENDED = { stopped: "before the recorder was stopped", failed: "before the recording ended" } as const;
 
 /** The step, marked as a quiet consequence of a stop when `quiet` (C7, R10 Minor 4). */
 const quietIf = (quiet: boolean, s: LifecycleStep): LifecycleStep => (quiet ? { ...s, quiet: true } : s);
@@ -340,10 +341,8 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
       // "Will not happen" beside "21 min of audio were saved" (C8, R11 Minor 3). With nothing saved, nothing was
       // uploaded: after a stop, a consequence in quiet ink, not a warning (C7, R10 Minor 4).
       if (saved) {
-        steps.push({
-          ...step("upload", STEP_TITLE.upload, "done", `${saved} reached the server; nothing more is uploaded.`),
-          stateWord: stopped ? UPLOAD_ENDED.stopped : UPLOAD_ENDED.failed,
-        });
+        steps.push(step("upload", STEP_TITLE.upload, "done",
+          `${saved} reached the server ${stopped ? UPLOAD_ENDED.stopped : UPLOAD_ENDED.failed}; nothing more is uploaded.`));
       } else {
         steps.push(quietIf(stopped, step("upload", STEP_TITLE.upload, "blocked",
           stopped ? "Nothing is uploaded after the recorder was stopped." : "Nothing more is uploaded for a failed recording.")));
@@ -414,7 +413,7 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   steps.push(approvalUnread
     // One verb for this read across the page (C8, R11 Minor 4): the header chip reads "Approval for families: could not
     // be checked", as the report's own strip says "Could not check whether this report was approved".
-    ? { ...step("approve", STEP_TITLE.approve, "unread", "This page could not check whether the report is approved, so what families can see is not known here."), stateWord: "Could not be checked" }
+    ? { ...step("approve", STEP_TITLE.approve, "unread", "This page could not check whether the report is approved, so what families can see is not known here."), stateWord: APPROVAL_UNCHECKED_WORD }
     : approvedAt
       ? step("approve", STEP_TITLE.approve, "done", "Approved. Families can see the class part and their own child's part.")
       : step("approve", STEP_TITLE.approve, "later", "Not approved. Families see nothing of this lesson's report yet."));
@@ -458,6 +457,28 @@ export function lessonLifecycle(i: LifecycleInput): Lifecycle {
   const nextWord = current && current.state === "later" ? NEXT_WORD[current.id] : null;
 
   return { steps, current, headline, tone, canPaste, caveat, recordingSeen, nextWord };
+}
+
+/** The approval step's word when the page could not read whether the report is approved (one verb: "check"). */
+export const APPROVAL_UNCHECKED_WORD = "Could not be checked";
+
+/**
+ * The header chip's line (Aurelia C9, R12 Minor 3). The workspace reads the approval on its own; when the lesson report
+ * page's own check of it has since failed (`approvalUnchecked`), the chip must not say "Approval for families: not yet"
+ * beside the strip's "Could not check whether this report was approved". The approval step is then said as the lifecycle
+ * says an approval it could not read, where that step would be the chip's: only a failure, or a recording stopped on
+ * purpose, comes before it (lessonLifecycle's order). An approval the workspace did read stays as read (an approval is
+ * never taken back; the header's "Approved" badge says when). Null: no chip (every step done).
+ */
+export function lifecycleChip(
+  life: Pick<Lifecycle, "steps" | "current" | "headline" | "tone">, approvalUnchecked = false,
+): { headline: string; tone: Lifecycle["tone"] } | null {
+  const approve = life.steps.find((s) => s.id === "approve");
+  const before = life.current && (life.current.state === "failed" || life.current.state === "stopped");
+  if (approvalUnchecked && approve && approve.state !== "done" && approve.state !== "unread" && !before) {
+    return { headline: `${STEP_TITLE.approve}: ${APPROVAL_UNCHECKED_WORD.toLowerCase()}`, tone: life.tone };
+  }
+  return life.current ? { headline: life.headline, tone: life.tone } : null;
 }
 
 // ---------------------------------------------------------------- 1b. what the caller may read
@@ -1588,15 +1609,16 @@ export function approvalSummary(c: ApprovalCounts): string[] {
     // Approved elsewhere while the page was open: who and when first (C8, R11 Major 1).
     if (c.meanwhile) {
       out.push(c.meanwhile);
-      out.push("Approving replaces that version with this draft.");
+      out.push("Approving replaces that version.");
     } else {
       const on = c.approvedAt ? hanoiDateTime(c.approvedAt) : "";
       out.push(`This replaces the report families see now${on ? `, approved on ${on}` : ""}.`);
     }
-    // "Any": the page cannot know whether corrections were made (C8, R11 Minor 2: it said they were).
-    out.push("Any corrections made to that report are not in this draft, so families will no longer see them.");
+    // The loss in its one sentence (C9, R12 Minor 5), as the strip, the bar and Approve and share say it.
+    out.push(LOSS_WORDS);
   } else if (c.again) out.push("This replaces the report families see now.");
-  out.push("Each family sees the class part and their own child's part.");
+  // One line in the dialog's measure (C9, R12 Minor 9: "...their own / child's part." wrapped short).
+  out.push(FAMILY_PARTS);
   out.push(c.children > 0
     ? `Parts go out for ${kids(c.children)}${c.leftOut > 0 ? `; ${kids(c.leftOut)} ${c.leftOut === 1 ? "is" : "are"} left out` : ""}.`
     : "No child's part goes out.");
@@ -1648,22 +1670,36 @@ export function approvalReplaces(i: { approvedAt: string | null; approvedHere?: 
 }
 
 /**
- * The sentence for each case, where Approve is offered again. "Any corrections" (Aurelia C8, R11 Minor 2): the page
- * cannot know whether the approved version was corrected, only that this draft does not have what was.
+ * What replacing the approved version with the page's draft loses, in ONE sentence wherever it is said: the strip, the
+ * phone bar, Approve and share and the dialog (Aurelia C9, R12 Minor 5: the same loss was worded four ways). "Any
+ * corrections" (C8, R11 Minor 2): the page cannot know whether the approved version was corrected, only that this draft
+ * does not have what was.
  */
+export const LOSS_WORDS = "This draft does not have any corrections made to the approved version.";
+
+/** What each family receives, in one line of the dialog's measure (C9, R12 Minor 9). */
+export const FAMILY_PARTS = "Each family sees the class part and their child's part.";
+
+/** The sentence for each case, where Approve is offered again: that it replaces, then (from the AI's draft) the loss. */
 export const REPLACE_WORDS = {
-  lost: "Approving again replaces what families see now with this draft, which does not have any corrections made to their version.",
+  lost: `Approving again replaces what families see now. ${LOSS_WORDS}`,
   kept: "Approving again replaces what families see now with this version.",
 } as const;
 
 /**
+ * The phone bar's replace line on a short screen (C9, R12 Minor 6): one line, so Approve again stays on the first screen
+ * of a 375 x 667 phone. The whole sentence is in the strip above it and in the dialog Approve opens.
+ */
+export const REPLACE_SHORT = "Approving again replaces what families see";
+
+/**
  * Approve and share's note when the report is approved with nothing new on the page (Aurelia C8, R11 Minor 2: "edit the
  * draft above and approve it again" led into the loss the dialog then warned about). What families see, and that a change
- * starts again from the AI's draft.
+ * starts again from the AI's draft, which lacks the corrections (the one loss sentence, C9).
  */
 export function approvedNote(approvedAt: string | null): string {
   const on = hanoiDateTime(approvedAt);
-  return `Families see the version approved${on ? ` on ${on}` : ""}. To change it, you start again from the AI's draft: any corrections made when it was approved are not on this page.`;
+  return `Families see the version approved${on ? ` on ${on}` : ""}. To change it, you start again from the AI's draft. ${LOSS_WORDS}`;
 }
 
 /**
@@ -1751,28 +1787,33 @@ export function reportReadiness(i: {
       title: "Checking whether this report was already approved",
       short: "Checking the approval…", sub: unknownWords, replaces: null,
     };
-  // The page holds the AI's draft (reopened, or rebuilt since): any corrections made to the approved version are not in
-  // it. "Any" (C8, R11 Minor 2): the page cannot know whether there were corrections.
-  const lostWords = "Approving again replaces it with this draft, which does not have any corrections made then.";
+  // The page holds the AI's draft (reopened, or rebuilt since): what families see, then the one loss sentence (C9, R12
+  // Minor 5: the loss was worded four ways).
+  const lostSub = `${seen}. ${LOSS_WORDS}`;
 
   const approved: ReportReadiness = {
     kind: "approved", tone: "success",
     title: approvedOn ? `Approved for families on ${approvedOn}` : "Approved for families",
-    short: approvedOn ? `Approved ${approvedOn}` : "Approved",
+    // The bar: no date (C9, R12 Minor 9: the approved phone screen said the date three times; the strip and the header
+    // say it).
+    short: "Approved for families",
     // Reopened, the page shows the AI's draft (the approval does not write the draft back): say so, once, and that there
-    // is nothing here to approve (C7, R10 Major 2).
+    // is nothing here to approve (C7, R10 Major 2). What a change would lose is said where it would happen: Approve and
+    // share's note, and the changed state's (C9, R12 Minors 5 and 9: "which has any corrections..." read as a question).
     sub: i.approvedHere
       ? `Families see this version. ${again}`
       : i.canEdit
-        ? "This page shows the AI's draft, not the version families see, which has any corrections made when it was approved. Nothing here needs approving."
-        : `This page shows the AI's draft, not the version families see, which has any corrections made when it was approved. ${again}`,
+        ? "This page shows the AI's draft, not the version families see. Nothing here needs approving."
+        : `This page shows the AI's draft, not the version families see. ${again}`,
     replaces: null,
   };
   const rebuiltState: ReportReadiness = {
     kind: "changed", tone: "neutral",
-    title: i.canEdit ? "Rebuilt since it was approved: approve again to share it" : "Rebuilt since it was approved: not shared with families yet",
+    // A rebuilt draft is always the lost case (it needs !approvedHere): the title says what approving does, not "approve
+    // again to share it" (C9, R12 Minor 5: the title invited the loss the bar under it warned about).
+    title: i.canEdit ? "Rebuilt: approving replaces the approved report" : "Rebuilt since it was approved: not shared with families yet",
     short: "Rebuilt, not shared yet",
-    sub: i.canEdit ? `${seen}. ${lostWords}` : `${seen}, not this draft.`,
+    sub: i.canEdit ? lostSub : `${seen}, not this draft.`,
     replaces: i.canEdit ? replaces : null,
   };
   if (!i.canEdit) {
@@ -1809,9 +1850,9 @@ export function reportReadiness(i: {
     return i.approvedAt
       ? {
         kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again: refused",
-        // Its Try again replaces what families see: the strip says so too (C7, R10 Major 2).
+        // Its Try again replaces what families see: the strip says so too (C7, R10 Major 2), with the one loss sentence (C9).
         sub: replacing === "lost"
-          ? `${seen}. ${lostWords}`
+          ? `${seen}. Approving again replaces it. ${LOSS_WORDS}`
           : `${seen}. Approving again replaces it with this version.`,
         replaces,
       }
@@ -1825,8 +1866,9 @@ export function reportReadiness(i: {
       kind: "changed", tone: "neutral",
       title: replacing === "lost" ? "Changed: approving replaces the approved report" : "Changed since it was approved: approve again to share the changes",
       short: "Changes not shared yet",
+      // The title says it replaces; the sub-line what families see, then the one loss sentence (C9, R12 Minor 5).
       sub: replacing === "lost"
-        ? `${seen}. This page holds the AI's draft with your changes, without any corrections made then: approving again replaces that version.`
+        ? lostSub
         : `${seen}. Approving again replaces it with this version, your new changes included.`,
       replaces,
     };
