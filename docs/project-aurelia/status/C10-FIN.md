@@ -94,7 +94,7 @@ Old-file check (`scratchpad c10fin-oldfile-check.mjs`, the suite's own `recordRe
 
 ## Suites run here
 
-`family-payment-guard` 641 passed (C9: 607; new sections 54-58; every earlier assertion this round changes is marked "C10 (changed on purpose)"); `family-payment-retry-key`, `family-payment-tx`, `money-write-paths`, `money-format`, `school-month-stamps`, `teacher-payroll-totals`, `owing-month`, `month-roster`, `node --test scripts/finance-reception-navigation.test.mjs`: counts in the final report. Every changed .ts/.tsx passes `c10-parse-check`. Not run (brief): tsc, vite, bun (`scripts/functionError.test.ts` reads both dialogs' invoke lines, unchanged), `run.mjs`.
+`family-payment-guard` 641 passed (C9: 607; new sections 54-58; every earlier assertion this round changes is marked "C10 (changed on purpose)"); `family-payment-retry-key` 81; `family-payment-tx` 26; `money-write-paths` 20; `money-format` 40; `school-month-stamps` 40; `teacher-payroll-totals` 20; `owing-month` 53; `month-roster` 42; `node --test scripts/finance-reception-navigation.test.mjs` 2 passed (twice; its first run, straight after the other suites on a loaded machine, timed out in `openTab` and passed on both reruns). No other suite reads the changed files (`grep` over `scripts/`). Every changed .ts/.tsx passes `c10-parse-check`. Not run (brief): tsc, vite, bun (`scripts/functionError.test.ts` reads both dialogs' invoke lines, unchanged), `run.mjs`.
 
 ## Needs the lead
 
