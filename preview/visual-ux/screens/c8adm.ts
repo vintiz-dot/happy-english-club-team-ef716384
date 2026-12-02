@@ -36,9 +36,15 @@
 // &theme=dark works as on every screen; the phone frame is /phone.html?w=390&h=844&q=screen%3D<id>.
 // docs/project-aurelia/status/C8-ADM.md lists the URLs and sizes.
 //
+// Added in C10 (R13-ADMIN Major S19; kept in this file, whose plans it shares, so it needs no new registration):
+//   c8adm-schedule-phone-crowded   the week as c8adm-schedule-phone-scrolled, with two more classes beside Sunday's
+//                                  15:00 Kindy Sunbeams, so the week has more numbered classes than the phone's key
+//                                  lists whole (KEY_PHONE_ALL): the key names the classes numbered on the days in view,
+//                                  and says so ("Numbered boxes on the days in view:"); its check fails otherwise
+//
 // Registration (screens/index.ts): import { C8ADM_SCREENS } from "./c8adm"; ...C8ADM_SCREENS
 import { CLASSES } from "../adminFixtures";
-import { hanoiMonth, hanoiToday, params } from "../helpers";
+import { day, hanoiMonth, hanoiToday, params } from "../helpers";
 import { C1_PROFILE_SCREENS } from "./c1profiles";
 import { C4ADM_SCREENS } from "./c4adm";
 import { C5ADM_SCREENS } from "./c5adm";
@@ -172,10 +178,20 @@ function keyUncovered(box: HTMLElement): string | null {
   return null;
 }
 
+/** The crowded week's check: the key covers the view, and it is the key of the days in view (C10, S19). */
+function crowdedKey(box: HTMLElement): string | null {
+  const uncovered = keyUncovered(box);
+  if (uncovered) return uncovered;
+  return box.querySelector("[data-grid-key][data-key-filtered]")
+    ? null
+    : "the key is not limited to the days in view (the week should have more numbered classes than the phone lists whole)";
+}
+
 const PLANS: Record<string, Plan> = {
   "c8adm-schedule-week": { find: gridBox, lift: null, check: keyUncovered },
   "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
   "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
+  "c8adm-schedule-phone-crowded": { find: gridBox, lift: 0, realScroll: true, check: crowdedKey },
   "c8adm-points": { find: pointsDrawn, lift: 16 },
   "c8adm-points-loading": { find: pointsLoading, lift: 16 },
   "c8adm-points-failed": { find: pointsDrawn, lift: 16 },
@@ -400,6 +416,53 @@ function withPoints(rows: any[], extra: Partial<DbPart> = {}): DbPart {
   return { ...built, ...extra, tables, pause: [...(built.pause ?? []), ...(extra.pause ?? [])], fail: [...(built.fail ?? []), ...(extra.fail ?? [])] };
 }
 
+/** Days from today to this week's Sunday (the Schedule's week runs Monday to Sunday). */
+function toSunday(): number {
+  const dow = new Date(`${day(0)}T12:00:00`).getDay(); // 0 Sunday .. 6 Saturday
+  return dow === 0 ? 0 : 7 - dow;
+}
+
+/** A lesson shaped like the world's own lessons of that class (as c4adm's lessonLike), at the given day and times. */
+function lessonOf(tables: Record<string, any[]>, id: string, classId: string, d: number, start: string, end: string): any {
+  const sessions = tables.sessions ?? [];
+  const template = sessions.find((s: any) => s.class_id === classId) ?? sessions[0];
+  const cls = (tables.classes ?? []).find((c: any) => c.id === classId);
+  const name = cls?.name ?? template?.class?.name ?? "A class";
+  return {
+    ...template,
+    id,
+    class_id: classId,
+    date: day(d),
+    start_time: `${start}:00`,
+    end_time: `${end}:00`,
+    status: "Scheduled",
+    notes: null,
+    rate_override_vnd: null,
+    canceled_at: null,
+    canceled_by: null,
+    canceled_reason: null,
+    attendance: [],
+    classes: { ...(template?.classes ?? {}), id: classId, name },
+    class: { name },
+  };
+}
+
+/**
+ * C10 (R13-ADMIN Major S19): the Schedule's week with Flyers Comets and Movers Sparks beside Sunday's 15:00 Kindy
+ * Sunbeams, three to a slot, so on a phone the week has five numbered classes, more than the key lists whole.
+ */
+function crowdedWeek(): DbPart {
+  const base = C5ADM_SCREENS["c5adm-schedule-week-2"].build();
+  const tables = { ...(base.tables ?? {}) } as Record<string, any[]>;
+  const sunday = toSunday();
+  tables.sessions = [
+    ...(tables.sessions ?? []),
+    lessonOf(tables, "ses-c10-sun-flyers", CLASSES.flyers.id, sunday, "15:00", "16:00"),
+    lessonOf(tables, "ses-c10-sun-movers", CLASSES.movers.id, sunday, "15:00", "16:00"),
+  ];
+  return { ...base, tables };
+}
+
 /** 30 made-up raw log entries, newest first. */
 function auditLogs(): any[] {
   const actions = ["update", "insert", "update", "delete"];
@@ -444,6 +507,7 @@ export const C8ADM_SCREENS: Record<string, ScreenDef> = {
   "c8adm-schedule-week": C5ADM_SCREENS["c5adm-schedule-week-2"],
   "c8adm-schedule-week-scrolled": C5ADM_SCREENS["c5adm-schedule-week-2"],
   "c8adm-schedule-phone-scrolled": C5ADM_SCREENS["c5adm-schedule-week-2"],
+  "c8adm-schedule-phone-crowded": { ...C5ADM_SCREENS["c5adm-schedule-week-2"], build: crowdedWeek },
   "c8adm-points": { ...PROFILE, build: () => withPoints(longChildPoints()) },
   "c8adm-points-loading": { ...PROFILE, build: () => withPoints(longChildPoints(), { pause: ["point_transactions"] }) },
   "c8adm-points-failed": { ...PROFILE, build: () => withPoints(longChildPoints(), { fail: ["point_transactions"] }) },
