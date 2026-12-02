@@ -73,6 +73,14 @@ Only results of commands that were actually run are recorded here. All runs are 
 | CSP and the preload, live | sha256 of the served script vs the live header | 2 Dec | `18605fb7` | equal: `sha256-3QJhw2FG7X1PHP6S40P2z7WjFEdPwIn2eQBhW9nD0jM=` |
 | Builders' syntax | `c10-parse-check.mjs` on every changed .ts/.tsx (new this round) | 2 Dec | each C7 branch | clean |
 | Deployed content | GitHub check-runs + chunk grep | 2 Dec | `4677a6ca` | https://ccd98aa1.happy-class-mate.pages.dev; "Nothing here needs approving", "Replace the report families see?", "have left the school" |
+| **R11 + R12 reviews, rounds C8 and C9 (checkpoints 11 and 12)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 2 Dec | `55fc3d60` | **36,854 / 180 suites, 0 failed** (app and edge functions type-checks included) |
+| After main's Lark fixes | `lesson-workspace`, `lesson-report-approval`, `lark-left-out-files` | 2 Dec | `d8889138` | 803, 71, 54: pass |
+| App type-check | `tsc -p tsconfig.app.json` | 2 Dec | `d8889138` | exit 0 |
+| CSP script hashes | `csp-headers.test.mjs` (new): all four recomputed from their files | 2 Dec | `2e403f86` | 12 pass; all four equal the live policy |
+| Table head sticky rule | `aurelia-thead-sticky.test.mjs` (new, jsdom) | 2 Dec | `74891fa2` | 7 pass; 2 fail with the box rule removed |
+| Lead's rendered checks | Chrome over CDP (`c13-cdp-measure.mjs`): Install 44 px, strip and h1 at one x, Motion Off durations, a toast's 200 ms, the dark disc | 2 Dec | lead commits | as stated in each commit |
+| Deployed content | GitHub check-runs + every chunk from the entry | 2 Dec | `d8889138` | https://2aff4651.happy-class-mate.pages.dev; "Keep my changes", "Rebuilt: approving replaces the approved report", "waiting payments again", "No points yet this lesson", the Motion Off CSS rule |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

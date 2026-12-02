@@ -1,6 +1,65 @@
-Aurelia final review ready: integrated candidate `20e68685` (2 Dec 2026, https://85532396.happy-class-mate.pages.dev), checkpoint 11 = the R11 reviews, corrective round C8, the lead's R11 fixes and two migrations for the owner. Earlier candidates below for history.
+Aurelia final review ready: integrated candidate `d8889138` (2 Dec 2026, https://2aff4651.happy-class-mate.pages.dev), checkpoint 12 = the R12 reviews, corrective round C9 and the lead's R12 fixes. Earlier candidates below for history.
 
-## Aurelia final review ready: the integrated candidate `20e68685` (2 Dec 2026), checkpoint 11 = R11 reviews + round C8
+## Aurelia final review ready: the integrated candidate `d8889138` (2 Dec 2026), checkpoint 12 = R12 reviews + round C9
+
+- **Base SHA** `ac9a0740` (after checkpoint 11 and the second migration file). **Implementation SHA** `d8889138` on main, deployed at **https://2aff4651.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: 4 of 4 success). https://happy-class-mate.pages.dev serves the same entry (`index-XAfxWeqn.js`).
+- **Deployed content checks** (all 409 chunks reachable from the entry read): "Keep my changes" in `AttendanceDrawer-DDE6lhmL.js`; "Rebuilt: approving replaces the approved report" in `lessonWorkspace-DkDF45N0.js`; "waiting payments again" in `SmartFamilyPaymentModal-DmQOAWjq.js`; "No points yet this lesson" in `TeacherClassDetail-ZZ827udy.js`; the Motion Off spinner rule in `index-B9dW-O_a.css`. A control string never shipped was not found.
+- **No edge function and no migration changed in this checkpoint** (`git diff ac9a0740 d8889138 -- supabase/functions supabase/migrations` is empty). The one migration still to paste is from checkpoint 11's follow-up: `docs/sql/PASTE-2026-12-02b-lesson-report-approval-closes-the-old-door.sql`.
+- **What it holds**, in `git log --first-parent ac9a0740..d8889138`:
+  - six corrective builders (`aurelia/c9-{fam,tch,adm,li,fin,stu}`, accounts in `status/C9-*.md`), from the R12 reviews (`reviews/R12-*.md`);
+  - the lead's R12 fixes (below);
+  - other sessions' main: Lark imports outliving their page (`b23cf08b`, `409d5d74`) and the Lark step's R12 Minor 11 fixes (`ebfe6b3a`, the three findings passed on from R12-LI-AUTH).
+
+### The R12 Majors, one by one
+
+| Interface | R12 Major | What changed | Evidence |
+|---|---|---|---|
+| Homework journey | in the young and early bands the grade moment's "Read all" sat half under the card's foot, and the opened comment stayed hidden below it | a long comment folds at three lines in those bands; Pip stands beside the medallion while it folds (88 px); "Read all" scrolls the words to their top inside the card; a fade in the card's colour where the words continue; the foot's line is the strong line token. A reward moment may use 100dvh (the lead's call, `docs/DESIGN_SYSTEM.md` section 12) | `student-band-portals` 136 (53 new; 35 fail on the old files) |
+| Class workspace and Schedule | after the page scroll the week box needs, the key of numbered boxes was always off screen | the key sits in the box's sticky header with the day row and is counted in its height; a "↓ Today 17:30" button scrolls the page to today's first lesson on press (the page never scrolls by itself); the after-scroll capture now keeps production's box height | `schedule-grid-c9adm` 85 |
+
+### The Minors (all six reviews)
+
+- **Family:** the More sheet's four pages hold the remembered-child rule (never a departed child's journal, videos, class work or resources; Resources no longer finds one through `linked_user_id` for a family); Homework names the child from the list the rule trusts when the list fails mid-visit; `StateFrame` folded into `EmptyState`; a failed list is said once, with one Try again (the lead: the header steps aside where the page says it, `drawsOwnRosterFailure`). `family-child-switch` 63.
+- **Teacher:** "Discard changes" asks first, naming the count, with "Keep my changes" focused and 16 px from Try again; an unchanged saved register has no filled Save; the dropped connection said once; the live chip fair to a child who took part early; payroll names only the amounts missing; the phone header keeps the time with its date; the bell's routes clicked in jsdom (`bell-routes-render.mjs`). `register-draft` 179, `teacher-pages-c1` 143, `navigation-reachability` 120.
+- **Admin:** P9 Points and rankings (a day axis, dots only on days with points, Try again re-reads the months); P10 the board's heading level; D1 the audit log's dates on the school's clock with View on the row's line (`src/lib/schoolDateTime.ts`).
+- **Lesson reports:** approved somewhere else closes the dialog and says who and when, nothing sent; the header chip says it could not check; one "See why" on a phone; one loss sentence; the rebuilt bar inside a 375 x 667 screen; a polite live sentence for an approval picked up meanwhile; a refusal stands only while the approval it was refused against is current; PT409 read like 40001. `lesson-workspace` 803, `lesson-report-approval` 71.
+- **Finance (money gate notified):** Batch re-reads each family's balance (the same calculate-tuition read Configure makes) just before sending it and sends nothing when the children, a debt or a credit moved or the read fails, never changing an amount; a heartbeat more than 2 minutes ahead is no longer live (clearable after checking Recorded) and a run whose record is cleared stops; both Retries pace their key lookup on 429; waits shown as waits, "Send the N waiting payments again" with the same bodies and keys; families left out mid-run listed with the Recorded link; "check Recorded" said once. `family-payment-guard` 607, `family-payment-retry-key` 81, `family-payment-tx` 26, `money-write-paths` 20.
+- **Student:** Z2 the header says Handed in while the hand-in is read back; Z3/Z4 the camera boxes keep their marks and words; Z5 "Choose a video" leads after the camera fails; Z6/Z7 a teacher's or the child's own file opens through `FileOpen` ("Opening…", a failure line with Try again); Z8 at 200 % text "See it" moves into the words.
+
+### The lead's own changes in this checkpoint
+
+- Family shell: Install a 44 px target (measured over CDP; Chrome keeps the control content-box), a two-line header at 1280, the tab titled in both languages.
+- Motion Off is honoured in CSS: every `--hec-motion-*` to zero, spinners still, the shell's colour transition and CSS entrances at once, no press compression (`index.css`, `ui/button.tsx`); toasts on the 200 ms token, not sonner's 400 ms; `MOTION_SYSTEM.md` rows for sign-in's fade and the Web Animations exception.
+- Kit: `EmptyState`'s disc raised in dark; `TextLink` draws the `ArrowRight` icon (one arrow form); `PageHeader` `actionsPlacement="title"` (Voices' Refresh on the title's line).
+- Shell: the teacher's section strip in the page's column (first tab and h1 both at x 288 at 1280, 418 at 1700); the menu's reveal shows the current group's heading whole.
+- A child's journal invitation opens that child's journal (`journalInvitationPath`) and is shown in the teacher's bell (the class filter hid it; found by C9-TCH).
+- Tests: `csp-headers` (12) recomputes all four CSP script hashes from their files; `aurelia-thead-sticky` (7) renders the table head's two sticky rules.
+
+### Click-through (preview: `node ../node_modules/vite/bin/vite.js --config preview/visual-ux/vite.config.ts --port 8094` from the repo; the deploy signed out only)
+
+1. Preview phone frame `phone.html?w=375&h=844&q=screen%3Dc9stu-grade-long-early-open`: the young grade moment, "Read all" pressed, the comment at the top of the words, Close in the foot.
+2. `?screen=c8adm-schedule-week-scrolled` at 1024 x 768: the key of numbered boxes above the day row after the scroll; `?screen=c8adm-schedule-week` at 1280 x 720: the "↓ Today" button on the first screen.
+3. `phone.html?w=375&h=812&q=screen%3Dc9-register-discard%26pointer%3Dcoarse%26reset%3D1`: "Discard your 2 changes?" with "Keep my changes" focused.
+4. `?screen=fin-periods&sub=summary&month=2026-11&open=batch&balance=moved`: Results list Trần as not sent because its balance moved, with the Recorded link.
+5. `?screen=c9li-stale-approved`: approved elsewhere, the strip says who and when, nothing sent.
+6. Phone frame `screen=c7fam-journal&roster=fail` (390): one "Children could not be loaded" with one Try again, nothing in the header.
+7. Deploy: https://2aff4651.happy-class-mate.pages.dev/auth answers the sign-in page with the preload meta and script; the policy header carries the four hashes `csp-headers` checks.
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `node scripts/pgtest/run.mjs` (full) | `55fc3d60` (all six merges and main) | **36,854 assertions across 180 suites, 0 failed**, the app type-check and the edge functions type-check included |
+| `lesson-workspace`, `lesson-report-approval`, `lark-left-out-files` after main's Lark fixes | `d8889138` | 803, 71, 54: pass |
+| `tsc --noEmit -p tsconfig.app.json` | `d8889138` | exit 0 |
+| `design-tokens-check.mjs` | lead commits | PASS |
+| Cloudflare + GitHub checks | `d8889138` | success (4 of 4) |
+
+- **Waiting on the owner:** paste `docs/sql/PASTE-2026-12-02b-lesson-report-approval-closes-the-old-door.sql` (a stale approval answers 409 and the unguarded approval is closed to signed-in accounts; the page already handles both answers). The money gate session has the finance changes in its queue (offline).
+- **Still unverified:** authenticated journeys on the deploy (no staging login), authenticated performance and INP, a screen reader and keyboard pass by a person, a native Vietnamese reader (new drafts listed in each `status/C9-*.md`), motion at normal speed, a real iPhone. The R13 screenshots (172, `aurelia-cont-shots/r13`) are for the R13 reviews.
+- **Rollback:** Cloudflare Pages "Rollback" to https://85532396.happy-class-mate.pages.dev (`20e68685`), or `git revert -m 1` of the six `aurelia/c9-*` merges and the lead's commits above. Nothing server side to roll back.
+
+## (superseded by checkpoint 12) Aurelia final review ready: the integrated candidate `20e68685` (2 Dec 2026), checkpoint 11 = R11 reviews + round C8
 
 - **Base SHA** `4677a6ca` (checkpoint 10). **Implementation SHA** `20e68685` on main, deployed at **https://85532396.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: success). https://happy-class-mate.pages.dev serves the same entry (`index-C8P1kYLz.js`).
 - **Deployed content checks:** `SmartFamilyPaymentModal-*.js` holds "Not sent yet: the run will send it" and "checked and forgotten in another tab"; `AttendanceDrawer-*.js` holds "are kept on this device"; `useLessonReport-*.js` calls `approve_lesson_report_if_unchanged`.
