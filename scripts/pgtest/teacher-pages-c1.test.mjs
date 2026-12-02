@@ -387,6 +387,9 @@ ok("every link but Language support carries the class", (classPage.match(/\{ lab
 ok("on a phone the tab strip fades over a fixed 2rem, and the selected tab is scrolled clear of it (R10 N9)",
   /\[mask-image:linear-gradient\(to_right,black_calc\(100%_-_2rem\),transparent\)\]/.test(classPage) && /const TAB_FADE_PX = 32;/.test(classPage)
   && /'\[role="tab"\]\[data-state="active"\]'/.test(classPage) && /list\.scrollLeft \+= Math\.min\(over, left\)/.test(classPage) && !/black_80%/.test(classPage));
+ok("R13 N4: the step runs again whenever the strip or any tab changes size (the Roster count arriving, a font, a narrower window)",
+  /const observer = new ResizeObserver\(clearOfFade\);\s*observer\.observe\(list\);\s*list\.querySelectorAll<HTMLElement>\('\[role="tab"\]'\)\.forEach\(\(t\) => observer\.observe\(t\)\);\s*return \(\) => observer\.disconnect\(\);/.test(classPage)
+  && /clearOfFade\(\);\s*if \(typeof ResizeObserver === "undefined"\)/.test(classPage) && /\}, \[tabsWrap, activeTab\]\);/.test(classPage));
 // R10 N11: the payroll statement.
 const payroll = src("src/pages/TeacherPayroll.tsx");
 const payrollShown = payroll.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");

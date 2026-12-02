@@ -85,14 +85,29 @@ export default function TeacherClassDetail() {
   // The selected tab is brought clear of that fade, not only inside the strip's box (UnderlineTabs' own reveal runs
   // first, as a child's layout effect): at 390 "Materials" sat under the fade and read as the dimmest tab (R10 N9).
   // Phone only, where the fade is drawn; it moves the strip's own scroll, never focus or the page, and no animation.
+  // R13 N4: and again whenever the strip or any tab changes size. The Roster count arrives after the tabs and widens
+  // Roster, which pushed Materials back under the fade with nothing to run this step again; a font arriving or the
+  // window narrowing did the same. A ResizeObserver on the list and every tab (as UnderlineTabs keeps its underline).
   useLayoutEffect(() => {
     const list = tabsWrap?.querySelector<HTMLElement>('[role="tablist"]');
-    const tab = list?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
-    if (!list || !tab) return;
-    if (typeof window.matchMedia === "function" && window.matchMedia("(min-width: 640px)").matches) return;
-    const over = tab.getBoundingClientRect().right - (list.getBoundingClientRect().right - TAB_FADE_PX);
-    const left = list.scrollWidth - list.clientWidth - list.scrollLeft;
-    if (over > 0 && left > 0) list.scrollLeft += Math.min(over, left);
+    if (!list) return;
+    const clearOfFade = () => {
+      const tab = list.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+      if (!tab) return;
+      if (typeof window.matchMedia === "function" && window.matchMedia("(min-width: 640px)").matches) return;
+      const over = tab.getBoundingClientRect().right - (list.getBoundingClientRect().right - TAB_FADE_PX);
+      const left = list.scrollWidth - list.clientWidth - list.scrollLeft;
+      if (over > 0 && left > 0) list.scrollLeft += Math.min(over, left);
+    };
+    clearOfFade();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", clearOfFade);
+      return () => window.removeEventListener("resize", clearOfFade);
+    }
+    const observer = new ResizeObserver(clearOfFade);
+    observer.observe(list);
+    list.querySelectorAll<HTMLElement>('[role="tab"]').forEach((t) => observer.observe(t));
+    return () => observer.disconnect();
   }, [tabsWrap, activeTab]);
 
   // "Contact Admin": one notification in every admin's bell, worded by the
