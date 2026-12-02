@@ -38,6 +38,8 @@ const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? 
 const eq = (n, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); ok(n, a === b, a === b ? "" : `got ${a}, want ${b}`); };
 const tick = () => new Promise((r) => setTimeout(r, 1));
 async function until(fn, ms = 4000) { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await tick(); } return false; }
+/** The page that went away may still land the parts it had in flight: wait until the server has been quiet a while. */
+async function settled(srv) { for (let last = -1; last !== srv.confirms; ) { last = srv.confirms; await new Promise((r) => setTimeout(r, 150)); } }
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
 const ME = "11111111-1111-1111-1111-111111111111";
@@ -165,7 +167,7 @@ for (const kind of ["blob", "handle"]) {
   srv.onConfirm = (s) => { if (s.confirms === 4) a.stop(); }; // the page goes away after 4 parts
   await a.add(addInput());
   await until(() => srv.confirms >= 4);
-  await new Promise((r) => setTimeout(r, 60)); // the parts in flight land (or not)
+  await settled(srv); // the parts in flight land (or not)
   srv.onConfirm = null;
   const before = srv.confirms;
   ok(`${kind}: stopped part way`, srv.finished.length === 0 && before < 2 * PARTS, `confirmed ${before}`);
@@ -197,7 +199,7 @@ console.log("=== where the device kept nothing, it names the files and carries o
   srv.onConfirm = (s) => { if (s.confirms === 3) a.stop(); };
   await a.add(addInput());
   await until(() => srv.confirms >= 3);
-  await new Promise((r) => setTimeout(r, 60));
+  await settled(srv);
   srv.onConfirm = null;
   const b = tab({ store, keep, srv });
   await b.start(ME);
