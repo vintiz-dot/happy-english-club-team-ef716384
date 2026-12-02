@@ -4,6 +4,51 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C8: R12 independent re-reviews (2 Dec 2026, of checkpoint 11 at `20e68685`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r12 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r12`, 75 shots of the C8 states) beside r11 and r10, and the code at `95c7d245`. Files: `reviews/R12-*.md`. **No Blocker. Eight interfaces now at their bars** (from three): the family tuition statement, family class reports, the teacher home, the class page, the teacher's payroll page, admin navigation, the lesson reports list and sign-in. Both R11 money-safety Majors are closed and seen. The owner pasted both migrations of 2 Dec (`20261202130000`, `20261202130100`); both checked live.
+
+| Interface | Bar | R11 | R12 | New Majors at R12 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 88 | 88 | - |
+| Student home, young and early | 95 | 91 | 91 | - |
+| Homework journey | 95 | 91 | 87.4 | in the young and early bands the grade moment's "Read all" is half under the card's foot and its opened comment stays hidden below it (seen for the first time; older than C8) |
+| Lessons and reports (student) | 90 | 79 | 79 | - |
+| Other student pages | 90 | 83 | 83 | - |
+| Family home | 95 | 84 | 84 | - |
+| Child's portrait | 95 | 89 | 89 | - |
+| **Family tuition** | 90 | 92 | **92 (PASS)** | - |
+| **Class reports (family)** | 90 | 89.4 | **92.4 (PASS)** | - |
+| Family navigation | 90 | 82 | 85 | - (R11's Major fixed and seen in light and dark) |
+| **Teacher home** | 95 | 97 | **97 (PASS)** | - |
+| Attendance page | 95 | 91 | 91 | - |
+| Register sheet | 95 | 88.4 | 93 | - (R11's Major fixed and seen: a dropped connection keeps the marks) |
+| Assignments and grading | 90 | 87.4 | 87.4 | - |
+| **Class page, tools, materials** | 90 | 93.4 | **93.4 (PASS)** | - |
+| Teacher navigation | 90 | 84.4 | 86 | - |
+| **Teacher payroll page** | 90 | 87 | **91 (PASS)** | - |
+| Admin home | 95 | 90 | 91 | - |
+| Directories and profiles | 90 | 80 | 88 | - (Points and rankings fixed and seen in four states) |
+| Class workspace and Schedule | 90 | 82 | 88 | after the page scroll the new week box needs, the key of numbered boxes is always off screen (caused by C8's box) |
+| Reception, requests, approvals, data | 90 | 85 | 88 | - |
+| **Admin navigation** | 90 | 89 | **92 (PASS)** | - |
+| Finance overview and tuition lists | 90 | 79 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 78 | 80 | - (both R11 Majors closed and seen; no new way to record a payment twice found) |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 80 | 80 | - |
+| Reports and Checks | 90 | 80 | 80 | - |
+| Lesson workspace | 95 | 83.4 | 86.4 | - (the page can no longer approve over an approval it did not just read; hardening left: revoke the unguarded approval) |
+| **Lesson reports list and pilot reader** | 90 | 89.4 | **93.4 (PASS)** | - |
+| Voices admin | 95 | 90.4 | 92 | - |
+| **Sign-in, reset, claim, the bare address** | 92 | 89.6 | **92.6 (PASS)** | - |
+| System screens and feedback | 92 | 90.4 | 90.4 | - |
+
+**Read plainly:**
+
+- Eight pass. Fifteen rose, fifteen held, one fell (the homework journey, from defects photographed for the first time).
+- Two Majors remain, both presentation: the young grade moment's "Read all", and the Schedule's key after its new scroll.
+- Closest to their bars: the register sheet 93 (95), Voices 92 (95), the young home 91 (95), the admin home 91 (95), the attendance page 91 (95), system screens 90.4 (92).
+
 ## Round C7: R11 independent re-reviews (2 Dec 2026, of checkpoint 10 at `4677a6ca`)
 
 Fresh reviewer agents (Opus), none of them a builder, from the r11 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r11`, 96 shots of the C7 states) beside r10 and r9, and the code at `6108df03`. Files: `reviews/R11-*.md`. **No Blocker. Three interfaces now at their bars: the family tuition statement (92/90), the teacher home (97/95) and the class page with its tools and materials (93.4/90).** The R11 Majors are the corrective round C8's brief; the lead's own (a sticky head pushed down inside its own scroll box, the toasts' place, the remembered child) are fixed in the lead's commit after these reviews.
