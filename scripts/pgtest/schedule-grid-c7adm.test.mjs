@@ -145,9 +145,9 @@ console.log("3. TimeGridView: the cue line, the labels, balanced names, one font
 {
   const grid = src("src/components/calendar/TimeGridView.tsx");
   ok("the cue is a button inside the day row's line (data-cue-line), the whole line its press area, over no lesson",
-    /\{(?:cueRoom|lineDrawn) \? \(\s*<div data-cue-line[^>]*style=\{\{ height: CUE_LINE \}\}/.test(grid) && !/absolute left-1\/2 top-full/.test(grid));
+    /\{cueRoom \? \(\s*<div data-cue-line[^>]*style=\{\{ height: CUE_LINE \}\}/.test(grid) && !/absolute left-1\/2 top-full/.test(grid));
   ok("the line is kept by cueLineNeeded, measured without it, and the grid opens again when it comes or goes",
-    /cueLineNeeded\(planLessons, startMin, PX_PER_MIN, el\.scrollHeight - line - el\.clientHeight\)/.test(grid) && /\}, \[(?:cueRoom|lineDrawn)\]\);/.test(grid));
+    /cueLineNeeded\(planLessons, startMin, PX_PER_MIN, el\.scrollHeight - line - el\.clientHeight\)/.test(grid) && /\}, \[cueRoom\]\);/.test(grid));
   ok("no cue rule left over the grid (boxUnderCue, the blocked flag)", !/boxUnderCue|blocked/.test(grid));
   ok("each hour's label is drawn by hourLabelTop, not centred on its line",
     /top: hourLabelTop\(m, startMin, PX_PER_MIN\)/.test(grid) && !/right-2 -translate-y-1\/2/.test(grid));
@@ -156,8 +156,8 @@ console.log("3. TimeGridView: the cue line, the labels, balanced names, one font
   const teacher = classesOf(/<div className="([^"]*text-hec-ink-soft)">\s*\{event\.teacher_name\}/);
   ok("S14: the class name and the teacher's name are balanced", name.includes("text-balance") && teacher.includes("text-balance"), `${name} | ${teacher}`);
   ok("one font listener for the grid, passed to every box", (grid.match(/addEventListener\?\.\("loadingdone"/g) || []).length === 1 && /fontTick=\{fontTick\}/.test(grid));
-  // C9 (R12-ADMIN S18): the day row is in the box's sticky header with the key of numbered boxes (the line is kept as
-  // lineDrawn for the "↓ Today" cue too); the header sticks to the grid's own box as the day row did.
+  // C9 (R12-ADMIN S18): the day row is in the box's sticky header with the key of numbered boxes; the header sticks to
+  // the grid's own box as the day row did.
   ok("the day row sticks to the grid's own scroll box (top-0), not under the window's bar",
     /className="sticky top-0 z-40 grid/.test(grid) || /<div ref=\{dayRowRef\} data-grid-header="" className="sticky top-0 z-40 bg-hec-surface">/.test(grid));
 }

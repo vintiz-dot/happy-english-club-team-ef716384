@@ -488,11 +488,11 @@ const CUE_PILL =
   "inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec group-hover:bg-hec-sunken group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-hec-ring";
 
 /**
- * "↓ Today 17:30" (C9, R12-ADMIN Minor S17): in the cue line of the day the grid opened for, while the box is sized
- * to the window and that day's first lesson is below the window's bottom edge (gridLayout.belowWindowCue). The day's
- * word ("Today", "Thu") is dropped, leaving "↓ 17:30", when the pill would not fit its column (a week at 1024 px):
- * the column is that day's, its date is above, and the full sentence is the button's name. Measured before the paint,
- * and again when the column's width changes.
+ * "↓ Today 17:30" (C9, R12-ADMIN Minor S17): in the column of the day the grid opened for (in its cue line, or just
+ * under the header when no line is drawn), while the box is sized to the window and that day's first lesson is below
+ * the window's bottom edge (gridLayout.belowWindowCue). The day's word ("Today", "Thu") is dropped, leaving
+ * "↓ 17:30", when the pill would not fit its column (a week at 1024 px): the column is that day's, its date is above,
+ * and the full sentence is the button's name. Measured before the paint, and again when the column's width changes.
  */
 function BelowCue({ word, time, label, onPress }: { word: string; time: string; label: string; onPress: () => void }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -707,43 +707,11 @@ export default function TimeGridView({
     const line = dayRowRef.current?.querySelector<HTMLElement>("[data-cue-line]")?.offsetHeight ?? 0;
     const needed = cueLineNeeded(planLessons, startMin, PX_PER_MIN, el.scrollHeight - line - el.clientHeight);
     setCueRoom((was) => (was === needed ? was : needed));
-    measureBelowLine();
   };
-  // C9 (R12-ADMIN Minor S17): the cue line is also kept for the "↓ Today 17:30" cue when, on the first screen (the
-  // page at its top), a box sized to the window runs past the window's bottom edge with the opening lesson below it.
-  // Decided with every opening and fit, never on a scroll of the page (so the grid never jumps as the page scrolls),
-  // and with the line counted whether or not it is drawn now, so drawing it cannot change the answer.
-  const [belowLine, setBelowLine] = useState(false);
-  const measureBelowLine = () => {
-    const el = scrollRef.current;
-    const anchor = openingAnchor();
-    let needed = false;
-    if (el && anchor && boxMode.current === "window" && typeof window !== "undefined") {
-      const row = dayRowRef.current;
-      const line = row?.querySelector<HTMLElement>("[data-cue-line]")?.offsetHeight ?? 0;
-      const header = Math.max(0, (row?.offsetHeight ?? 0) - line) + CUE_LINE;
-      const body = (lessonsEndMin - startMin) * PX_PER_MIN;
-      const boxHeight = Math.min(parseFloat(el.style.maxHeight) || el.clientHeight, header + body);
-      const plan = openingPlan(
-        planLessons,
-        anchor.first,
-        { startMin, endMin: lessonsEndMin, pxPerMin: PX_PER_MIN },
-        Math.max(1, boxHeight - header),
-        anchor.firstDay,
-      );
-      needed = belowWindowCue({
-        mode: "window",
-        room: window.innerHeight - (el.getBoundingClientRect().top + window.scrollY),
-        header,
-        top: plan.top,
-        lessonY: (anchor.first - startMin) * PX_PER_MIN,
-      });
-    }
-    setBelowLine((was) => (was === needed ? was : needed));
-  };
-  const lineDrawn = cueRoom || belowLine;
-  // Whether the "↓" cue shows now: the page's scroll and the grid's own move it on and off screen (a state set only
-  // when it changes, so a scroll re-renders the grid only then). It shows only in a line already drawn.
+  // C9 (R12-ADMIN Minor S17): whether the "↓ Today 17:30" cue shows now (gridLayout.belowWindowCue): the page's scroll
+  // and the grid's own move the opening lesson on and off screen. A state set only when it changes, so a scroll
+  // re-renders the grid only then. The cue takes no room of its own (it sits in the cue line when that is drawn, else
+  // just under the header), so showing or hiding it never moves the grid.
   const [belowNow, setBelowNow] = useState(false);
   const readBelow = () => {
     const el = scrollRef.current;
@@ -957,11 +925,10 @@ export default function TimeGridView({
   }, [extendMin, anchorKey]);
 
   // The cue line came or went (C7): the view under the day row changed by its height, so the opening is worked out
-  // again for it, in the same commit, before the paint (unless the person has moved the grid). C9: the line is kept
-  // for the "↑ earlier" cues or for the "↓ Today 17:30" cue (lineDrawn).
+  // again for it, in the same commit, before the paint (unless the person has moved the grid).
   useLayoutEffect(() => {
     reopenRef.current();
-  }, [lineDrawn]);
+  }, [cueRoom]);
 
   // C9 (R12-ADMIN Minor S17): the "↓" cue follows the page's scroll (and a resize). It only reads where the box is; it
   // never fits the box or opens the grid, so nothing in the grid moves as the page scrolls.
@@ -1180,10 +1147,21 @@ export default function TimeGridView({
                 : [];
             // The nearest of them (the latest to start) is the one the cue brings into view.
             const nearest = above.length > 0 ? above[above.length - 1] : null;
+            // C9 (R12-ADMIN Minor S17): "↓ Today 17:30" in the opening day's column while its first lesson is below the
+            // window. A day never has both cues: its first lesson is either above the view or below the window.
+            const belowCue =
+              !nearest && belowNow && belowAnchor && belowAnchor.day === dayKey && belowAnchor.lessons.length > 0 ? (
+                <BelowCue
+                  word={isToday ? "Today" : day.format("ddd")}
+                  time={formatTime(belowAnchor.lessons[0].start_time)}
+                  label={`Show ${isToday ? "today's first lesson" : `the first lesson on ${day.format("dddd D MMMM")}`}, below the window: ${formatTime(belowAnchor.lessons[0].start_time)}, ${belowAnchor.lessons.map((e) => e.class_name).join(" and ")}`}
+                  onPress={showBelow}
+                />
+              ) : null;
             return (
               // A column: the day's button over the cue line, which every column keeps at the same height while the
               // line is drawn (the row's columns stretch to its tallest, the button takes what the line leaves).
-              <div key={dayKey} className="flex min-w-0 flex-col">
+              <div key={dayKey} className="relative flex min-w-0 flex-col">
                 <button
                   type="button"
                   onClick={() => onOpenDay?.(dayKey)}
@@ -1231,10 +1209,18 @@ export default function TimeGridView({
                     C8 (R11-ADMIN Minor S16): the line stays 28 px, and the press area is 44 px: it reaches up into the
                     bottom of its own day's button (CUE_TARGET_OVERLAP), never down over a lesson; the day's count stays
                     above it. The focus ring is drawn round the pill.
-                    C9 (R12-ADMIN Minor S17): the same line holds "↓ Today 17:30" in the opening day's column while
-                    that lesson is below the window (BelowCue). A day never has both: its first lesson is either above
-                    the view or below the window. */}
-                {lineDrawn ? (
+                    C9 (R12-ADMIN Minor S17): the same line holds "↓ Today 17:30" (belowCue) when it is drawn. When it is
+                    not, the cue sits in a line of the same height just under the header that takes no room (absolute):
+                    the line is never drawn for it, so it never adds an empty band under every day (it would stay after
+                    the page scroll, the phone's "no cue band" R12 kept) and never moves the grid as it comes and goes.
+                    It covers nothing there: while it shows, that day's first lesson is below the window, so the top of
+                    its column in view holds none of that day's lessons. */}
+                {!cueRoom && belowCue ? (
+                  <div data-below-line="" className="absolute inset-x-0 top-full min-w-0" style={{ height: CUE_LINE }}>
+                    {belowCue}
+                  </div>
+                ) : null}
+                {cueRoom ? (
                   <div data-cue-line className="relative min-w-0" style={{ height: CUE_LINE }}>
                     {nearest ? (
                       <button
@@ -1252,14 +1238,9 @@ export default function TimeGridView({
                           {above.length === 1 ? formatTime(nearest.start_time) : `${above.length} earlier`}
                         </span>
                       </button>
-                    ) : belowNow && belowAnchor && belowAnchor.day === dayKey && belowAnchor.lessons.length > 0 ? (
-                      <BelowCue
-                        word={isToday ? "Today" : day.format("ddd")}
-                        time={formatTime(belowAnchor.lessons[0].start_time)}
-                        label={`Show ${isToday ? "today's first lesson" : `the first lesson on ${day.format("dddd D MMMM")}`}, below the window: ${formatTime(belowAnchor.lessons[0].start_time)}, ${belowAnchor.lessons.map((e) => e.class_name).join(" and ")}`}
-                        onPress={showBelow}
-                      />
-                    ) : null}
+                    ) : (
+                      belowCue
+                    )}
                   </div>
                 ) : null}
               </div>
