@@ -490,8 +490,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     } catch (e: unknown) {
       setApproving(false);
       if (isApprovalChanged(e)) {
-        // Approved elsewhere since the page read it; nothing was written. Read it again so the page says who approved it
-        // and when, and never send it again on its own: the teacher decides, from the dialog the next Approve opens.
+        // Approved elsewhere since the page read it; nothing was written. Read the approval anew so the page says who
+        // approved it and when, and never send it again on its own: the teacher decides, from the dialog the next Approve
+        // opens.
         try { await readApprovalNow(); } catch { /* the dialog says nothing was sent; the page keeps what it read */ }
         throw new Error(WORDS.approvedWhileOpen);
       }

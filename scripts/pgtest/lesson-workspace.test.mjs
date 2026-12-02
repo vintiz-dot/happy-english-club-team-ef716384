@@ -901,9 +901,10 @@ console.log("=== C3 Major 1: the Report region's rules ===");
   ok("a refusal is said in the house's words; the server's own only behind Details", /throw new Error\(WORDS\.buildRefused\)/.test(page) && /throw new Error\(WORDS\.approveRefused\)/.test(page)
     && !/\$\{row\.error\}/.test(page) && !/e\?\.message/.test(page) && /<ServerDetails detail=\{row\.error\} \/>/.test(page));
   ok("the build call and its argument are unchanged", /const redo = !!approved\.data;/.test(page) && (page.match(/buildDraft\.mutateAsync\(/g) ?? []).length === 1 && /await buildDraft\.mutateAsync\(redo\);/.test(page));
-  // C8 (R11 Major 1), an intended change: the page marks the next approval time it reads as its own just before the call.
+  // C8 (R11 Major 1, the lead's addition), an intended change: the same arguments go with the approval time just read
+  // (sendApproval: the guarded function, or approve_lesson_report unchanged until it is pasted).
   ok("the approval's arguments are built as before and sent once",
-    /const args = buildApproval\(draft, review, \{\s*sessionId, enrolled: records\.data\.enrolled, workOwner: records\.data\.workOwner,\s*lessonPhotoIds: \(photos\.data \?\? \[\]\)\.map\(\(p\) => p\.id\), model: row\?\.model \?\? null,\s*\}\);\s*(?:\/\/[^\n]*\n\s*)*ownPending\.current = true;\s*try \{\s*await approve\.mutateAsync\(args\);/.test(page)
+    /const args = buildApproval\(draft, review, \{\s*sessionId, enrolled: records\.data\.enrolled, workOwner: records\.data\.workOwner,\s*lessonPhotoIds: \(photos\.data \?\? \[\]\)\.map\(\(p\) => p\.id\), model: row\?\.model \?\? null,\s*\}\);\s*(?:\/\/[^\n]*\n\s*)*setApproving\(true\);\s*let sent: ApprovalSent;\s*try \{\s*sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(page)
     && (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
   ok("Absent reads red with its word", /tone=\{absent \? "danger" : "neutral"\}/.test(page) && /\/\^absent\$\/i\.test\(s\.attendance/.test(page));
   // C4 (R7 Minor 12): "no spinner" is no longer claimed from the page's source text (its dialogs spun while this passed);
@@ -1522,6 +1523,350 @@ console.log("=== C7 LI (R10-LI-AUTH): nothing new to approve, what Approve again
       && /<DetailsDisclosure label="Where the audio goes" triggerClassName="-ml-1">/.test(pilot) && !/<Disclosure /.test(pilot)
       && /<DetailsDisclosure className="mt-2" label="Details for the developer"/.test(obs) && !/export function VoiceDisclosure/.test(kit)
       && !/lessonWorkspace\//.test(obs));
+}
+
+// C8 LI (R11-LI-AUTH): Major 1, a page opened before someone else approved. The approval is read again when the page comes
+// back into view and, above all, BEFORE any approve dialog; the dialog is decided from that answer, names who approved
+// meanwhile and when, and its own button reads once more before anything is sent. A failed check opens nothing and says so.
+console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, who approved meanwhile, the Minors ===");
+{
+  const R0 = { problems: 0, classList: "ready", refused: false, approvedAt: null, canEdit: true };
+  const rr = (over) => W.reportReadiness({ ...R0, ...over });
+  const AT = "2026-11-29T10:42:00Z";
+  // Major 1, the words
+  eq("Major 1: who approved meanwhile: you (another page or device), a name, or who could have",
+    [W.approvedMeanwhileWords({ at: AT, by: "u-1", me: "u-1", name: null }), W.approvedMeanwhileWords({ at: AT, by: "u-2", me: "u-1", name: " Cô Lan " }),
+      W.approvedMeanwhileWords({ at: AT, by: "u-2", me: "u-1", name: null }), W.approvedMeanwhileWords({ at: null, by: null, me: null, name: null })],
+    ["While this page was open, you approved this report on another page or device (29 Nov 2026, 17:42).",
+      "While this page was open, Cô Lan approved this report on 29 Nov 2026, 17:42.",
+      "While this page was open, another teacher of this class or an admin approved this report on 29 Nov 2026, 17:42.",
+      "While this page was open, another teacher of this class or an admin approved this report."]);
+  const mw = W.approvedMeanwhileWords({ at: AT, by: "u-2", me: "u-1", name: "Cô Lan" });
+  eq("Major 1: the replace dialog names who and when first, then the loss",
+    W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: true, lostCorrections: true, approvedAt: AT, meanwhile: mw }).slice(0, 3),
+    [mw, "Approving replaces that version with this draft.", "Any corrections made to that report are not in this draft, so families will no longer see them."]);
+  const cf = rr({ approvedAt: AT, edited: true, checkFailed: true });
+  eq("Major 1: a failed check before Approve is the failed state whatever was read before: no Approve, what is safe said",
+    [cf.kind, cf.tone, cf.title, cf.sub, cf.replaces], ["approval_failed", "danger", "Could not check whether this report was approved", "Approve waits until it can check; nothing was sent.", null]);
+  eq("Major 1: …a TA is never in it (only Approve checks); nothing new is still 'approved'",
+    [rr({ approvedAt: AT, canEdit: false, checkFailed: true }).kind, rr({ approvedAt: AT, checkFailed: true }).kind], ["approved", "approved"]);
+  // Minor 2
+  eq("Minor 2: approved, nothing new: what families see, and that a change starts again from the AI's draft",
+    W.approvedNote(AT), "Families see the version approved on 29 Nov 2026, 17:42. To change it, you start again from the AI's draft: any corrections made when it was approved are not on this page.");
+  eq("Minor 2: changed on a reopened report: the title says it replaces the approved report; approved here, 'share the changes'",
+    [rr({ approvedAt: AT, edited: true }).title, rr({ approvedAt: AT, edited: true, approvedHere: true }).title],
+    ["Changed: approving replaces the approved report", "Changed since it was approved: approve again to share the changes"]);
+  ok("Minor 2: no sentence claims there were corrections (every one says 'any')",
+    [rr({ approvedAt: AT }).sub, rr({ approvedAt: AT, draftAt: "2026-11-30T02:00:00Z" }).sub, rr({ approvedAt: AT, edited: true }).sub, W.REPLACE_WORDS.lost, W.approvedNote(AT),
+      ...W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: true, lostCorrections: true, approvedAt: AT })]
+      .every((s) => !/\bthe corrections made\b|\bThe corrections\b/.test(s)));
+  // Minor 3
+  const sw = life({ status: "abandoned", abandonReason: "switch_off", recordedS: 1260 });
+  const up = sw.steps.find((s) => s.id === "upload");
+  eq("Minor 3: a stopped recording that saved 21 min: the upload ended with it, never 'Will not happen'",
+    [up.state, up.stateWord, up.detail, sw.steps[0].detail],
+    ["done", "Stopped with the recording", "21 min reached the server; nothing more is uploaded.", "The recorder was switched off for this class. 21 min of audio were saved."]);
+  // A recording that did not finish keeps its audio and is transcribed (recordedLessonState "rescues" it); one that is
+  // still "failed" with minutes saved is one whose audio was deleted since: they reached the server all the same.
+  const nfs = life({ status: "abandoned", abandonReason: "never finished", recordedS: 600, audioDeleted: true }).steps.find((s) => s.id === "upload");
+  eq("Minor 3: a failed recording that saved audio: 'Ended with the recording'", [nfs.state, nfs.stateWord, nfs.detail],
+    ["done", "Ended with the recording", "10 min reached the server; nothing more is uploaded."]);
+  eq("Major 1: sameMoment: one instant written two ways is the same; null only matches null",
+    [W.sameMoment("2026-12-01T14:00:00+00:00", "2026-12-01T14:00:00Z"), W.sameMoment("2026-12-01T14:00:00Z", "2026-12-01T14:20:00Z"), W.sameMoment(null, null), W.sameMoment(null, AT), W.sameMoment("soon", "soon")],
+    [true, false, true, false, true]);
+  // Minor 4: one verb for the approval's read in the header chip too.
+  const un = life({}, { draft: "ready", approvalRead: "failed" });
+  eq("Minor 4: the header chip says the approval 'could not be checked' (one verb with the strip)",
+    [un.steps.find((s) => s.id === "approve").stateWord, un.headline], ["Could not be checked", "Approval for families: could not be checked"]);
+
+  // Major 1, the reads
+  const hook = read2("src/hooks/useLessonReport.ts");
+  ok("Major 1: the approval read refetches on focus and visibility, on this query only (stale at once)",
+    /queryKey: key\(sessionId, "report"\),\s*enabled: !!sessionId,\s*staleTime: 0,\s*refetchOnWindowFocus: true,/.test(hook)
+      && /window\.addEventListener\("focus", again\)/.test(hook) && /window\.removeEventListener\("focus", again\)/.test(hook)
+      && /\{ cancelRefetch: false \}/.test(hook));
+  const app = read2("src/App.tsx");
+  ok("Major 1: the app's own default is unchanged (no refetch on focus elsewhere)", /refetchOnWindowFocus: false,/.test(app));
+  ok("Major 1: the read before Approve cancels an older read, reads now, puts the answer in the cache, and gives up after a while",
+    /await qc\.cancelQueries\(\{ queryKey: k, exact: true \}\);/.test(hook) && /Promise\.race\(\[readApprovedReport\(sessionId\), late\]\)/.test(hook)
+      && /qc\.setQueryData\(k, fresh\);/.test(hook) && /const CHECK_TIMEOUT_MS = 15_000;/.test(hook));
+  ok("Major 1: the approval read names who approved (approved_by), in the one read both use",
+    /\.select\("id, approved_at, approved_by, review_homework_id, photo_ids"\)/.test(hook) && (hook.match(/from\("lesson_reports"\)/g) ?? []).length === 1);
+  const page = read2("src/pages/TeacherLessonReportReview.tsx");
+  const onApproveSrc = page.slice(page.indexOf("const onApprove = async () => {"), page.indexOf("const confirmApprove = async () => {"));
+  ok("Major 1: onApprove reads the approval BEFORE it opens any dialog, and decides the dialog from that answer",
+    onApproveSrc.indexOf("await readApprovalNow()") > 0 && onApproveSrc.indexOf("await readApprovalNow()") < onApproveSrc.indexOf("setApproveOpen(true)")
+      && /reportReadiness\(\{ \.\.\.readinessIn, checkFailed: false, approvedAt: freshAt, approvedHere: here \}\)/.test(onApproveSrc)
+      && (onApproveSrc.match(/setApproveOpen\(true\)/g) ?? []).length === 1 && !/approved\.data/.test(onApproveSrc.slice(onApproveSrc.indexOf("await readApprovalNow()"))));
+  ok("Major 1: a failed check opens no dialog and says so (the failed state)",
+    /\} catch \{\s*checkFailedAt\.current = Date\.now\(\);\s*setCheckFailed\(true\);\s*setChecking\(false\);\s*return;\s*\}/.test(onApproveSrc));
+  const confirmSrc = page.slice(page.indexOf("const confirmApprove = async () => {"), page.indexOf("// What the approval would send"));
+  ok("Major 1: the dialog's button reads once more and stops, before anything is sent, if the approval changed",
+    confirmSrc.indexOf("await readApprovalNow()") > 0 && confirmSrc.indexOf("await readApprovalNow()") < confirmSrc.indexOf("approve.mutateAsync(")
+      && /if \(\(latest\?\.approved_at \?\? null\) !== dialogFor\.approvedAt\) throw new Error\(WORDS\.approvedWhileOpen\);/.test(confirmSrc));
+  ok("Major 1: every Approve on the page goes through onApprove (no call that skips the check)",
+    (page.match(/onClick=\{pressApprove\}/g) ?? []).length === 3 && !/onClick=\{onApprove\}/.test(page) && /const pressApprove = \(\) => \{ void onApprove\(\); \};/.test(page)
+      && (page.match(/onConfirm=\{confirmApprove\}/g) ?? []).length === 1);
+  // Minor 1
+  const scopeAt = page.indexOf('data-approval-scope=""'), fsEnd = page.indexOf("</fieldset>"), barAt = page.indexOf("<ApprovalBar readiness={readiness}");
+  const scopeEnd = page.indexOf("      </div>\n\n      {/* With a draft, the lesson's set-up follows it");
+  ok("Minor 1: the phone bar is outside the fieldset, the last child of the block that starts at the strip",
+    scopeAt > 0 && page.indexOf("<ReadinessStrip", scopeAt) > scopeAt && fsEnd > scopeAt && barAt > fsEnd && scopeEnd > barAt
+      && /\{draft && canEdit \? \(\s*<ApprovalBar/.test(page));
+  // Minor 4
+  ok("Minor 4: below lg only the bar's 'Show me' goes to the first problem", /<QuietAction className="hidden lg:inline-flex" onClick=\{\(\) => jumpTo\(problems\[0\]\)\}>Show me the first<\/QuietAction>/.test(page));
+  ok("Minor 4: the check's retry is 'Check again' on the strip, Approve and share and the bar; never 'Read it again'",
+    (page.match(/<CheckAgainButton /g) ?? []).length === 2 && !/Read it again/.test(page) && /<CheckAgainButton busy=\{approvalRetrying\}/.test(read2("src/components/lessonReports/ReportReadiness.tsx")));
+  ok("Minor 4: the dialog's lines share one measure and keep their dates whole",
+    /<span className="block max-w-prose space-y-1">\s*\{approvalLines\.map\(\(line\) => <span key=\{line\} className="block text-pretty"><Dated text=\{line\} \/><\/span>\)\}/.test(page));
+  // Minor 5
+  const pilot = read2("src/pages/TeacherLessonReports.tsx");
+  ok("Minor 5: the pilot row's button takes the row (Read it here at one right edge); Open lesson report on its own line with an icon arrow",
+    /className=\{cn\("flex w-full min-w-0 min-h-hec-target items-center gap-3/.test(pilot) && /<li key=\{r\.id\} className="border-b border-hec-line py-2">/.test(pilot)
+      && /className=\{cn\(LINK, "ml-2"\)\}/.test(pilot) && /<ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" \/>/.test(pilot) && !/>→</.test(pilot));
+  // Minor 8
+  const obs = read2("src/components/admin/voice/VoiceObservatory.tsx");
+  ok("Minor 8: Voices' failed page has one retry (the error's): the header's Refresh is gone while it has failed",
+    /const failed = !isLoading && \(isError \|\| !o\);/.test(obs) && /actions=\{failed \? undefined : \(/.test(obs));
+  const auth = read2("src/pages/Auth.tsx");
+  ok("Minor 8: sign-in's access card leaves no word alone on a line", /<span className="block text-pretty text-hec-caption text-hec-ink-soft">\s*<BiLine k=\{mode === "forgot" \? "card\.bodyForgot" : "card\.bodyLogin"\}/.test(auth));
+}
+
+// C8 LI (R11 Major 1), rendered: the real page in jsdom, the reads stubbed with made-up rows. The approval the page opened
+// with is "none"; somebody else approves while it is open; the teacher presses Approve.
+console.log("=== C8 LI: the stale approval, rendered (the real lesson report page) ===");
+{
+  const { JSDOM } = await import("jsdom");
+  const fixtures = {
+    "@/hooks/useLessonReport": `
+      import { useSyncExternalStore } from "react";
+      const READY = {
+        lesson: { title: "Sea animals", summary: "We named sea animals." },
+        objectives: [{ text: "Name six sea animals", met: "yes" }, { text: "Use can / can't", met: "partly" }],
+        students: [{ student_id: "kid-1", attendance: "Present", points: 3, name_moments: [] }],
+        quiz: { title: "Quiz", questions: [{ kind: "choice", prompt: "A dolphin can ___", options: ["swim", "fly"], answer: "swim" }] },
+      };
+      const store = { data: null, at: 1, subs: new Set() };
+      const emit = () => { store.at += 1; store.subs.forEach((f) => f()); };
+      const subscribe = (f) => { store.subs.add(f); return () => store.subs.delete(f); };
+      export const useApprovedReport = () => {
+        const data = useSyncExternalStore(subscribe, () => store.data);
+        return { data, isSuccess: true, isPending: false, isError: false, isFetching: false, isFetchedAfterMount: true, dataUpdatedAt: store.at, refetch: async () => ({}) };
+      };
+      // The check before Approve: what the database answers NOW (window.__next), or a failure.
+      export const useReadApprovalNow = () => async () => {
+        window.__reads = (window.__reads ?? 0) + 1;
+        if (window.__next === "fail") throw new Error("Failed to fetch");
+        if (window.__next !== undefined) { store.data = window.__next; emit(); }
+        return store.data;
+      };
+      export const useReadApproverName = () => async (id) => (window.__names ?? {})[id] ?? null;
+      export const useApproverName = (_s, id, enabled) => ({ data: enabled ? (window.__names ?? {})[id] ?? null : null });
+      export const useReadWorkspaceAgain = () => () => { window.__workspaceAgain = (window.__workspaceAgain ?? 0) + 1; };
+      // The approval (sendApproval's answer): it records the approval time the page sent; window.__refuse makes the
+      // database refuse as the guard does (APPROVAL_CHANGED) because that approval was made in between.
+      export const useApproveReport = () => ({
+        isPending: false,
+        mutateAsync: async (v) => {
+          window.__rpc = (window.__rpc ?? 0) + 1;
+          window.__expected = v.expectedApprovedAt;
+          if (window.__refuse) {
+            window.__next = window.__refuse;
+            window.__refuse = undefined;
+            throw { code: "40001", message: "APPROVAL_CHANGED: the report was approved again", details: null, hint: null };
+          }
+          store.data = { id: "lr-1", approved_at: "2026-12-01T15:30:00Z", approved_by: "teacher-1", review_homework_id: null, photo_ids: [] };
+          window.__next = undefined;
+          emit();
+          // The guard answers the same instant written the jsonb way.
+          return { report_id: "lr-1", homework_id: null, approved_at: "2026-12-01T15:30:00+00:00", guarded: true };
+        },
+      });
+      export const useBuildDraft = () => ({ isPending: false, mutateAsync: async () => ({}) });
+      export const useLessonDraft = (id) => ({ data: { status: "ready", session_id: id, run: 1, body: READY, model: null, error: null, finished_at: "2026-12-01T10:00:00Z" } });
+      export const useLessonReportTeacherCan = () => ({ data: true });
+      export const useLessonPhotos = () => ({ data: [] });
+      export const useLessonInfo = () => ({ data: null, isLoading: false, isError: false, isSuccess: true });
+      export const useLessonRecords = () => ({ data: { names: { "kid-1": "An" }, enrolled: ["kid-1"], workOwner: {} }, isFetching: false });
+    `,
+    "@/hooks/useAuth": "export const useAuth = () => ({ user: { id: 'teacher-1' } });",
+    "@/components/Layout": "export default ({ children }) => children;",
+    "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({ busy: false, run: async () => {}, progress: null, stageRef: null, failure: null }); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => 'Downloading…';",
+    "@/components/lessonReports/LessonPhotoCapture": "export default () => null;",
+    "@/components/lessonReports/LessonPlanPicker": "export default () => null;",
+    "@/components/lessonWorkspace/LessonWorkspace": "export const LessonLifecycleChip = () => null; export const LessonWorkspace = ({ report }) => report;",
+  };
+  const out = await build({
+    absWorkingDir: repo, bundle: true, write: false, format: "iife", jsx: "automatic", logLevel: "silent",
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" },
+    loader: { ".css": "empty", ".png": "empty", ".jpg": "empty", ".svg": "empty" },
+    plugins: [{ name: "c8li-fixtures", setup(b) {
+      b.onResolve({ filter: /^@\// }, ({ path }) => (path in fixtures ? { path, namespace: "c8li" } : undefined));
+      b.onLoad({ filter: /.*/, namespace: "c8li" }, ({ path }) => ({ contents: fixtures[path], resolveDir: repo, loader: "tsx" }));
+    } }],
+    stdin: {
+      resolveDir: repo, loader: "tsx", contents: `
+        import { createRoot } from "react-dom/client";
+        import { MemoryRouter, Route, Routes } from "react-router-dom";
+        import Page from "@/pages/TeacherLessonReportReview";
+        createRoot(document.getElementById("app")).render(
+          <MemoryRouter initialEntries={["/teacher/lesson-report/ses-1?view=report"]}>
+            <Routes><Route path="/teacher/lesson-report/:sessionId" element={<Page />} /></Routes>
+          </MemoryRouter>
+        );
+      `,
+    },
+  });
+  const code = out.outputFiles[0].text;
+  const until = async (read) => { const end = Date.now() + 5000; do { const v = read(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } while (Date.now() < end); return null; };
+  /** One fresh page per case: a new window, the bundle evaluated in it, made-up answers set first. */
+  async function open(setup) {
+    const dom = new JSDOM('<div id="app"></div>', { url: "https://hec.test/", runScripts: "outside-only", pretendToBeVisual: true });
+    const w = dom.window;
+    w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+    w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    w.HTMLElement.prototype.scrollIntoView = function () { w.__scrolled = this.id || this.tagName; };
+    w.HTMLElement.prototype.hasPointerCapture = () => false;
+    w.scrollTo = () => {};
+    w.structuredClone = (v) => structuredClone(v); // each edit clones the draft; jsdom's window has none
+    setup?.(w);
+    w.eval(code);
+    const doc = w.document;
+    await until(() => doc.body.textContent.includes("Ready to approve"));
+    const buttons = (label) => [...doc.querySelectorAll("button")].filter((b) => b.textContent.trim() === label);
+    const press = async (label, within) => {
+      const scope = within ? doc.querySelector(within) : doc;
+      const b = [...(scope?.querySelectorAll("button") ?? [])].find((x) => x.textContent.trim() === label && !x.disabled);
+      b?.click();
+      await new Promise((r) => setTimeout(r, 30));
+      return !!b;
+    };
+    const type = async (label, text) => {
+      const input = doc.querySelector(`input[aria-label="${label}"]`);
+      Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set.call(input, `${input.value}${text}`);
+      input.dispatchEvent(new w.Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 30));
+    };
+    return { w, doc, buttons, press, type, text: () => doc.body.textContent.replace(/\s+/g, " "), dialog: () => doc.querySelector('[role="alertdialog"]') };
+  }
+  const ELSEWHERE = { id: "lr-1", approved_at: "2026-12-01T14:00:00Z", approved_by: "admin-9", review_homework_id: null, photo_ids: [] };
+  const logged = console.log, errored = console.error;
+  console.log = () => {}; // the click sound's "no Web Audio" line
+  // A page that throws while rendering is a failure, not a line of noise (jsdom passes the window's errors to this console).
+  const renderErrors = [];
+  console.error = (...a) => {
+    const s = a.map((x) => (x instanceof Error ? `${x.name}: ${x.message}` : String(x))).join(" ");
+    if (/ReferenceError|TypeError|Uncaught|The above error occurred/.test(s)) renderErrors.push(s.slice(0, 200));
+  };
+  const results = [];
+  const note = (n, c, x = "") => results.push([n, c, x]);
+  try {
+    // A. Nothing edited here; approved elsewhere meanwhile: no dialog, the page says it is approved and who approved it.
+    {
+      const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; });
+      note("the page opens ready to approve (no approval read yet)", p.text().includes("Ready to approve") && p.buttons("Approve and share with families").length > 0);
+      p.w.__next = ELSEWHERE;
+      await p.press("Approve and share with families");
+      const said = await until(() => p.text().includes("While this page was open, Cô Lan approved this report on 1 Dec 2026, 21:00."));
+      note("A: Approve read the approval first (once), and opened NO dialog", p.w.__reads === 1 && !p.dialog(), `reads ${p.w.__reads}`);
+      note("A: the strip now says approved, who approved it and when; nothing offers Approve", !!said
+        && p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "approved"
+        && p.buttons("Approve and share with families").length === 0 && p.buttons("Approve again").length === 0, p.text().slice(0, 400));
+      note("A: the strip is brought into view with focus on it (the button pressed has gone)", p.w.__scrolled === "lr-readiness" && p.doc.activeElement?.id === "lr-readiness");
+      note("A: nothing was sent; the workspace's own approval read is asked again", (p.w.__rpc ?? 0) === 0 && (p.w.__workspaceAgain ?? 0) >= 1);
+      p.w.close();
+    }
+    // B. The teacher edited; approved elsewhere meanwhile: the replace dialog, naming who and when, the loss stated.
+    {
+      const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; });
+      await p.type("Title", " (edited)");
+      p.w.__next = ELSEWHERE;
+      await p.press("Approve and share with families");
+      const dlg = await until(() => p.dialog());
+      const dt = dlg ? dlg.textContent.replace(/\s+/g, " ") : "";
+      note("B: the dialog opened only after the read, as the replace dialog", p.w.__reads === 1 && /Replace the report families see\?/.test(dt)
+        && !/Approve and share this report with families\?/.test(dt), dt.slice(0, 300));
+      note("B: it names who approved meanwhile and when, first, then what is lost",
+        dt.indexOf("While this page was open, Cô Lan approved this report on 1 Dec 2026, 21:00.") >= 0
+          && dt.indexOf("While this page was open") < dt.indexOf("Any corrections made to that report are not in this draft")
+          && /Approving replaces that version with this draft\./.test(dt), dt.slice(0, 400));
+      note("B: its button says what it does; focus is on Not yet", p.buttons("Replace what families see").length === 1
+        && p.doc.activeElement?.textContent.trim() === "Not yet", `active: ${p.doc.activeElement?.textContent}`);
+      note("B: the date in it never breaks", !!dlg && [...dlg.querySelectorAll("span.whitespace-nowrap")].some((s) => s.textContent === "1 Dec 2026, 21:00"));
+      // Someone approves AGAIN while the dialog stands open: its button reads once more and sends nothing.
+      p.w.__next = { ...ELSEWHERE, approved_at: "2026-12-01T14:20:00Z", approved_by: "teacher-2" };
+      await p.press("Replace what families see", '[role="alertdialog"]');
+      const stopped = await until(() => p.dialog()?.textContent.includes("It did not work."));
+      note("B: approved again while the dialog was open: the button read again and sent nothing", !!stopped && p.w.__reads === 2 && (p.w.__rpc ?? 0) === 0
+        && /this report was approved somewhere else while this was open/.test(p.dialog()?.textContent ?? ""));
+      await p.press("Not yet", '[role="alertdialog"]');
+      await until(() => !p.dialog());
+      // Pressed again: the dialog names the newer approval; confirmed with nothing newer, it is sent once.
+      await p.press("Approve again");
+      const dlg2 = await until(() => p.dialog());
+      const dt2 = dlg2 ? dlg2.textContent.replace(/\s+/g, " ") : "";
+      note("B: pressed again, the dialog names the newer approval (who could have, when no name is readable)",
+        /While this page was open, another teacher of this class or an admin approved this report on 1 Dec 2026, 21:20\./.test(dt2) && p.w.__reads === 3, dt2.slice(0, 300));
+      await p.press("Replace what families see", '[role="alertdialog"]');
+      await until(() => !p.dialog());
+      note("B: confirmed with nothing newer: one more read, then the approval is sent once, with the approval time just read, exactly",
+        p.w.__reads === 4 && p.w.__rpc === 1 && p.w.__expected === "2026-12-01T14:20:00Z", `reads ${p.w.__reads} rpc ${p.w.__rpc} expected ${p.w.__expected}`);
+      const after = await until(() => p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "approved");
+      // Its own approval time comes back from the guard written another way ("+00:00" against "Z"): still its own.
+      note("B: after its own approval the page is approved, and says no one else (nor 'you, elsewhere') approved it", !!after
+        && !p.doc.querySelector("[data-approved-meanwhile]") && !/While this page was open/.test(p.text()));
+      p.w.close();
+    }
+    // E. The database refuses (the guard: approved in between the page's last read and the call): nothing is retried; the
+    // page reads again and says who approved it, never "refused".
+    {
+      const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; });
+      await p.type("Title", " (edited)");
+      await p.press("Approve and share with families");
+      const dlg = await until(() => p.dialog());
+      p.w.__refuse = ELSEWHERE;
+      await p.press("Approve and share", '[role="alertdialog"]');
+      const stopped = await until(() => p.dialog()?.textContent.includes("It did not work."));
+      note("E: the first approval goes with 'no approval seen' (null), and the refusal is said in the dialog", !!dlg && !!stopped && p.w.__expected === null
+        && /this report was approved somewhere else while this was open/.test(p.dialog()?.textContent ?? ""));
+      const told = await until(() => p.text().includes("While this page was open, Cô Lan approved this report on 1 Dec 2026, 21:00."));
+      await new Promise((r) => setTimeout(r, 300));
+      note("E: the page read it again (once) and says who approved it; the approval was never sent again", !!told && p.w.__reads === 3 && p.w.__rpc === 1,
+        `reads ${p.w.__reads} rpc ${p.w.__rpc}`);
+      note("E: it is not taken for a refusal of the report (no 'refused' state, no server error on the page)",
+        p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "changed" && !/the last try was refused|The report was not approved/.test(p.text()));
+      p.w.close();
+    }
+    // C. The check fails: no dialog, the page says so, and Check again is the one way on.
+    {
+      const p = await open();
+      p.w.__next = "fail";
+      await p.press("Approve and share with families");
+      const said = await until(() => p.text().includes("Could not check whether this report was approved"));
+      note("C: a failed check opens no dialog and says so; nothing offers Approve; Check again does", !!said && !p.dialog() && (p.w.__rpc ?? 0) === 0
+        && p.buttons("Approve and share with families").length === 0 && p.buttons("Check again").length >= 1, p.text().slice(0, 300));
+      p.w.__next = undefined;
+      await p.press("Check again");
+      const back = await until(() => p.text().includes("Ready to approve"));
+      note("C: Check again reads it; with no approval the page is ready again", !!back && p.w.__reads === 2);
+      p.w.close();
+    }
+    // D. Nothing changed: the first-time dialog, still only after the read.
+    {
+      const p = await open();
+      await p.press("Approve and share with families");
+      const dlg = await until(() => p.dialog());
+      note("D: no approval anywhere: the plain dialog, opened after the read", !!dlg && p.w.__reads === 1
+        && /Approve and share this report with families\?/.test(dlg.textContent) && !/While this page was open|replaces/i.test(dlg.textContent));
+      p.w.close();
+    }
+  } finally {
+    console.log = logged;
+    console.error = errored;
+  }
+  for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
+  ok("rendered: every case ran", results.length === 19, String(results.length));
+  ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
