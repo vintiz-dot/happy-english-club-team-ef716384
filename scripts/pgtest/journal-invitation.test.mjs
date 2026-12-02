@@ -82,6 +82,7 @@ eq("running it again changes nothing", (await db.query(`SELECT id, metadata FROM
   ok("the bell opens an invitation through journalInvitationPath", /'journal_collaboration'\) \{[\s\S]{0,400}navigate\(journalInvitationPath\(metadata\)\)/.test(bell));
   const page = readFileSync(new URL("../../src/components/teacher/TeacherJournalViewEnhanced.tsx", import.meta.url), "utf8");
   ok("the journal page selects the child named by ?student= on Student journals", /searchParams\.get\("student"\)/.test(page) && /setActiveTab\("student"\)/.test(page));
+  ok("the journal page says when the invitation's child is not in the teacher's classes (C10 TCH, R13 N7)", /const linkStudentOutside =/.test(page) && /title="Not in your classes"/.test(page));
 }
 
 console.log(`journal-invitation: ${pass} passed, ${fail} failed`);
