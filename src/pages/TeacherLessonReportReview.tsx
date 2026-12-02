@@ -984,7 +984,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               note={!approvalKnown
                 ? (approvalRead === "loading" && !checkFailed
                   ? "Checking whether this report was already approved."
-                  : "Approve waits until it can check whether this report was approved. Nothing was sent.")
+                  : "Approve waits until it can check whether this report was approved.")
                 : !approved.data
                   ? "Nothing reaches a family until you approve."
                   : <Dated text={nothingNew ? approvedNote(approved.data.approved_at) : replacing === "lost" ? REPLACE_WORDS.lost : REPLACE_WORDS.kept} />}>
