@@ -336,7 +336,31 @@ ok("no 'Figure unavailable from N scheduled lessons': the fallback is never put 
 ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size)",
   (payroll.match(/<dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
   && /projectedText === FIGURE_UNAVAILABLE \?/.test(payroll) && /earnedText === FIGURE_UNAVAILABLE \?/.test(payroll));
-ok("why the figures are unavailable is said once, under the statement's title", (payroll.match(/Payroll did not send this month's amounts; they show here once it does\./g) || []).length === 1);
+ok("why the figures are unavailable is said once, under the statement's title (one sentence, from payrollMissingSentence)",
+  (payroll.match(/payrollMissingSentence\(/g) || []).length === 1 && !/Payroll did not send (this month's amounts|your)/.test(payrollShown)
+  && /missingSentence \? ` \$\{missingSentence\}` : ""/.test(payroll)
+  && /payrollMissingSentence\(\{ earned: earnedText === FIGURE_UNAVAILABLE, scheduled: projectedEarnings === null, lost: lostIncome === null \}\)/.test(payroll));
+// C9 TCH (R12 N2): the sentence names only what payroll did not send. C8's "Payroll did not send this month's amounts"
+// stood over a Lost income of 270.000 ₫ that it had sent.
+{
+  const PW = await (async () => {
+    const o = await build({ entryPoints: [resolve(repo, "src/lib/copy/teacherPayroll.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+    const fq = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-pw-")), "module.mjs");
+    writeFileSync(fq, o.outputFiles[0].text);
+    return import(pathToFileURL(fq).href);
+  })();
+  const say = (earned, scheduled, lost) => PW.payrollMissingSentence({ earned, scheduled, lost });
+  eq("Earned missing, Lost income sent (the captured state): Earned named, the projection said as its consequence, no 'this month's amounts'",
+    say(true, false, false), "Payroll did not send your earned amount for this month, so the projected total is unavailable too; they show here once it does.");
+  ok("...and it never claims Lost income was not sent", !/lost income|this month's amounts/i.test(say(true, false, false)));
+  eq("only the scheduled lessons' amount missing", say(false, true, false),
+    "Payroll did not send the amount of your scheduled lessons for this month, so the projected total is unavailable too; they show here once it does.");
+  eq("only Lost income missing: one thing, 'it shows'", say(false, false, true), "Payroll did not send your lost income for this month; it shows here once it does.");
+  eq("Earned and Lost income missing", say(true, false, true),
+    "Payroll did not send your earned amount or your lost income for this month, so the projected total is unavailable too; they show here once it does.");
+  eq("everything missing: this month's amounts (then it is true)", say(true, true, true), "Payroll did not send this month's amounts; they show here once it does.");
+  eq("everything sent: nothing said", say(false, false, false), null);
+}
 ok("the CSV keeps its column names", /\["Date", "Class", "Start Time", "End Time", "Status", "Duration \(hrs\)", "Paid", "Rate", "Amount"\]/.test(payroll) && /"Held Total"/.test(payroll) && /"Total Projected"/.test(payroll));
 ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");
