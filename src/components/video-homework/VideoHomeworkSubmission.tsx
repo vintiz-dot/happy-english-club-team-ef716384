@@ -43,14 +43,17 @@
  *   X4  `taskListen`: the sheet's "What to do" reads the task aloud itself, so when the cue card does not print the
  *       task either, the recorder has no Listen for it (it sat two steps below the task for the young bands).
  *   X5  that read-back note is bare inside the leaf "Handed in" box (no warn box nested in it).
+ *
+ * C9 STU (R12-STUDENT Z7), presentation only; the share write is unchanged: a share setting that was not saved is said
+ * in a line under its switch (a toast now sits on the sheet's close button), and the switch goes back to the saved
+ * value. This file raises no toast any more.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, ChevronDown, RefreshCw, Star } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, RefreshCw, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { soundManager } from "@/lib/soundManager";
 import { VideoRecorder } from "./VideoRecorder";
@@ -180,8 +183,6 @@ export default function VideoHomeworkSubmission({
   const [showCriteria, setShowCriteria] = useState(false);
   const criteriaId = useId();
 
-  /** A toast in the student copy: the Vietnamese beneath only for the bands that read it. */
-  const sayLine = (k: StudentCopyKey) => (beneath ? { description: vi(k) } : undefined);
 
   useEffect(() => {
     if (state?.submission) setShare(state.submission.share_with_class);
@@ -320,7 +321,9 @@ export default function VideoHomeworkSubmission({
     onSuccess: () => qc.invalidateQueries({ queryKey: ["video-homework", homeworkId, studentId] }),
     onError: (e: unknown) => {
       console.error("Video share setting not changed:", e);
-      toast.error(en("vhw.shareFailed"), sayLine("vhw.shareFailed"));
+      // C9 STU (R12 Z7): said in a line under the switch, not a toast over the sheet's close button; and the switch
+      // goes back to what the school holds, so it never shows a setting that was not saved
+      if (state?.submission) setShare(state.submission.share_with_class);
     },
   });
 
@@ -429,21 +432,30 @@ export default function VideoHomeworkSubmission({
   );
 
   const shareRow = (
-    <div className="flex items-center justify-between gap-3 border-t border-hec-line pt-3">
-      <Label htmlFor={`share-${homeworkId}`} className="min-w-0 text-hec-body font-normal leading-snug text-hec-ink">
-        <Bi k="vhw.share" viClassName="text-hec-caption" />
-        <span className="block text-hec-small text-hec-ink-soft">
-          <Bi k="vhw.shareHelp" viClassName="text-hec-caption" />
-        </span>
-      </Label>
-      <Switch
-        id={`share-${homeworkId}`}
-        checked={share}
-        onCheckedChange={(v) => {
-          setShare(v);
-          if (sub) toggleShare.mutate(v);
-        }}
-      />
+    <div className="space-y-2 border-t border-hec-line pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor={`share-${homeworkId}`} className="min-w-0 text-hec-body font-normal leading-snug text-hec-ink">
+          <Bi k="vhw.share" viClassName="text-hec-caption" />
+          <span className="block text-hec-small text-hec-ink-soft">
+            <Bi k="vhw.shareHelp" viClassName="text-hec-caption" />
+          </span>
+        </Label>
+        <Switch
+          id={`share-${homeworkId}`}
+          checked={share}
+          onCheckedChange={(v) => {
+            setShare(v);
+            if (sub) toggleShare.mutate(v);
+          }}
+        />
+      </div>
+      {/* C9 STU (R12 Z7): the setting that was not saved is said here, under its switch (no toast over the sheet) */}
+      {toggleShare.isError && (
+        <p role="alert" className="flex items-start gap-2 text-hec-small text-hec-ink">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
+          <Bi k="vhw.shareFailed" className="min-w-0" viClassName="text-hec-caption" />
+        </p>
+      )}
     </div>
   );
 
