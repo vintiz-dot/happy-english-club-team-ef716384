@@ -11,6 +11,10 @@
  * lesson's, and only those the teacher ticked.
  *
  * Imports nothing: scripts/pgtest/lesson-report-approval.test.mjs runs it.
+ *
+ * Aurelia C8 (R11 Major 1): sendApproval sends it through the guarded function with the approval time the page read just
+ * before, so a page that is out of date cannot replace an approval made meanwhile; until the owner pastes the guard, the
+ * call is approve_lesson_report as before.
  */
 
 export const CLASS_PART_SCHEMA = "hec-lesson-report/1";
@@ -297,4 +301,48 @@ export function buildApproval(d: Draft, r: Review, rec: ApprovalRecords): Approv
     : null;
 
   return { p_session: rec.sessionId, p_class_part, p_staff_part, p_students, p_photo_ids: shared.map((p) => p.photo_id), p_quiz };
+}
+
+// ------------------------------------------------------------------ sending it (Aurelia C8, R11 Major 1)
+
+/**
+ * The guarded approval (migration 20261202130000_lesson_report_approval_guard.sql, pasted by the owner): the same
+ * arguments as approve_lesson_report plus `p_expected_approved_at`, the approval time the page read just before (null:
+ * it saw none). When the report's approval is no longer that one it writes nothing and raises 40001 "APPROVAL_CHANGED";
+ * otherwise it answers approve_lesson_report's answer plus `approved_at`.
+ */
+export const GUARDED_APPROVE_RPC = "approve_lesson_report_if_unchanged";
+export const APPROVE_RPC = "approve_lesson_report";
+
+/** PostgREST's answer for a function it does not have (PGRST202): the guard is not pasted yet. */
+export function isMissingFunction(e: unknown): boolean {
+  return !!e && typeof e === "object" && (e as { code?: unknown }).code === "PGRST202";
+}
+
+/** The guard's refusal: the report was approved again since the page read it, and nothing was written. */
+export function isApprovalChanged(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const { code, message } = e as { code?: unknown; message?: unknown };
+  const words = String(message ?? "");
+  return /^APPROVAL_CHANGED/.test(words) || (code === "40001" && words.includes("APPROVAL_CHANGED"));
+}
+
+/** What an approval answers: the report, its review homework, and (from the guard) when it was approved. */
+export interface ApprovalSent { report_id: string; homework_id: string | null; approved_at?: string | null; guarded: boolean }
+
+/** A PostgREST call as the caller (supabase.rpc), as this module needs it. */
+export type ApprovalRpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+
+/**
+ * Send the approval: the guarded function first, with the approval time the page just read, exactly as PostgREST gave it.
+ * Its refusal is thrown as it came and is never retried here. Only when the guard is not installed (PGRST202) is the
+ * approval sent as it always was: approve_lesson_report, the same arguments, nothing added.
+ */
+export async function sendApproval(rpc: ApprovalRpc, args: ApprovalArgs, expectedApprovedAt: string | null): Promise<ApprovalSent> {
+  const guarded = await rpc(GUARDED_APPROVE_RPC, { ...args, p_expected_approved_at: expectedApprovedAt });
+  if (!guarded.error) return { ...(guarded.data as Omit<ApprovalSent, "guarded">), guarded: true };
+  if (!isMissingFunction(guarded.error)) throw guarded.error;
+  const plain = await rpc(APPROVE_RPC, args as unknown as Record<string, unknown>);
+  if (plain.error) throw plain.error;
+  return { ...(plain.data as Omit<ApprovalSent, "guarded">), guarded: false };
 }

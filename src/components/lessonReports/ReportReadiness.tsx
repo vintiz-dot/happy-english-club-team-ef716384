@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowUp, CheckCircle2, CircleAlert, CircleDashed, Hourglass, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowUp, CheckCircle2, CircleAlert, CircleDashed, History, Hourglass, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FOCUS, StatusBadge } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
@@ -31,10 +31,41 @@ import { fixBarWords, type ReportReadiness } from "@/lib/lessonWorkspace";
  * - Minor 8: "Go to Approve" is gone from the strip (the bar pins, so Approve was offered twice on the first phone
  *   screen), and "Ready to approve" is said once there: the bar's own status is for screen readers, its button says the
  *   rest. The heading "See why" lands on draws the house's focus ring, not the browser's.
+ *
+ * Aurelia C8 (R11-LI-AUTH):
+ * - Major 1: the page checks the approval again before any approve dialog; while it does, Approve says "Checking…"
+ *   (`checking`). An approval made elsewhere while the page was open is said in the strip (`notice`), naming who and when.
+ *   A check that failed is the approval_failed state, with ONE retry, "Check again", in the strip, the bar and Approve
+ *   and share (Minor 4: "Read it again" and "Try again" named one retry two ways).
+ * - Minor 1: the bar is placed by the page as the last child of the block that starts at the strip (not inside the
+ *   draft's fieldset), so its sticky box can pin from the first phone screen in every state.
+ * - Minor 4: a date never breaks between its day and its month (`Dated`).
  */
+
+/** A date as hanoiDateTime / lessonDay write it ("1 Dec 2026, 21:00", "1 Dec 2026"). */
+const DATE_IN_TEXT = /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}(?:, \d{2}:\d{2})?/g;
+
+/**
+ * Text whose dates never break across lines (C8, R11 Minor 4: "approved on 1 / Dec 2026, 21:00" in the dialog). The words
+ * around a date still wrap; only the date itself is kept whole.
+ */
+export function Dated({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(DATE_IN_TEXT)) {
+    const at = m.index ?? 0;
+    if (at > last) parts.push(text.slice(last, at));
+    parts.push(<span key={at} className="whitespace-nowrap">{m[0]}</span>);
+    last = at + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return <>{parts}</>;
+}
 
 /** The Approve and share section's id (the page's EditorSection). */
 export const APPROVE_SECTION_ID = "lr-approve";
+/** The strip's id: the page brings it into view when the check before Approve finds the report approved meanwhile. */
+export const READINESS_ID = "lr-readiness";
 
 /**
  * Take the teacher to a section and put focus on its heading (made focusable for this, tabindex -1), so a keyboard or
@@ -68,16 +99,29 @@ export function QuietAction({ onClick, className, children }: { onClick: () => v
 }
 
 /** After a refusal (`retry`) the one way on says "Try again", named for what it does (C5, R8 Minor 2). */
-export function ApproveButton({ again, retry = false, outline = false, busy, disabled, onClick }: {
+export function ApproveButton({ again, retry = false, outline = false, busy, checking = false, disabled, onClick }: {
   again: boolean; retry?: boolean; busy: boolean; disabled: boolean; onClick: () => void;
   /** The strip's copy at the top of the region: outline, so the region keeps one filled button. */
   outline?: boolean;
+  /** The approval is being checked again before the dialog opens (C8, R11 Major 1): said in words, never a spinner. */
+  checking?: boolean;
 }) {
+  const waiting = busy || checking;
   return (
-    <Button type="button" variant={outline ? "outline" : "default"} className="w-full lg:w-auto" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined}
-      aria-label={!busy && retry ? `Try again: ${again ? "approve again" : "approve and share with families"}` : undefined}>
-      <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-      {busy ? "Approving…" : retry ? "Try again" : again ? "Approve again" : "Approve and share with families"}
+    <Button type="button" variant={outline ? "outline" : "default"} className="w-full lg:w-auto" onClick={onClick} disabled={waiting || disabled} aria-busy={waiting || undefined}
+      aria-label={!waiting && retry ? `Try again: ${again ? "approve again" : "approve and share with families"}` : undefined}>
+      {checking && !busy ? <Hourglass aria-hidden="true" className="h-4 w-4" /> : <CheckCircle2 aria-hidden="true" className="h-4 w-4" />}
+      {busy ? "Approving…" : checking ? "Checking…" : retry ? "Try again" : again ? "Approve again" : "Approve and share with families"}
+    </Button>
+  );
+}
+
+/** The one retry of the approval's check, everywhere it is offered (C8, R11 Minor 4). */
+export function CheckAgainButton({ busy, onClick, className }: { busy: boolean; onClick: () => void; className?: string }) {
+  return (
+    <Button type="button" variant="outline" className={className} onClick={onClick} disabled={busy} aria-busy={busy || undefined}
+      aria-label={busy ? undefined : "Check again whether this report was approved"}>
+      {busy ? "Checking…" : "Check again"}
     </Button>
   );
 }
@@ -114,21 +158,32 @@ const AT_ONCE = "transition-none [&_*]:transition-none";
  * are reportReadiness's, the same as the phone's approval bar. Not a live region: the bar is (on a phone), and both
  * together would say each change twice. The AI's text is labelled a draft until a teacher approves it, as the data says.
  */
-export function ReadinessStrip({ readiness, action }: { readiness: ReportReadiness; action: ReactNode }) {
+export function ReadinessStrip({ readiness, action, notice }: {
+  readiness: ReportReadiness; action: ReactNode;
+  /** An approval made elsewhere while the page was open, in approvedMeanwhileWords' sentence (C8, R11 Major 1). */
+  notice?: string | null;
+}) {
   const Icon = READINESS_ICON[readiness.kind];
   return (
-    <section aria-label="Where this report stands" data-readiness={readiness.kind}
+    <section id={READINESS_ID} aria-label="Where this report stands" data-readiness={readiness.kind}
       className={cn("space-y-2 rounded-hec-md border p-4 transition-none", BOX[readiness.tone])}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className={cn("flex min-w-0 flex-1 basis-60 items-start gap-2 text-hec-body font-semibold", AT_ONCE, INK[readiness.tone])}>
           <Icon aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
-          <span className="min-w-0 break-words">{readiness.title}</span>
+          <span className="min-w-0 break-words text-pretty"><Dated text={readiness.title} /></span>
         </p>
         {action}
       </div>
+      {notice ? (
+        // What changed under the page, said before what families see now (the sub-line), so the state above reads true.
+        <p data-approved-meanwhile="" className={cn("flex items-start gap-2 text-hec-small font-medium text-hec-ink", AT_ONCE)}>
+          <History aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
+          <span className="min-w-0 text-pretty"><Dated text={notice} /></span>
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge tone="warn" icon={Sparkles}>Draft written by the AI</StatusBadge>
-        <span className="min-w-0 text-hec-small text-hec-ink-soft">{readiness.sub}</span>
+        <span className="min-w-0 text-pretty text-hec-small text-hec-ink-soft"><Dated text={readiness.sub} /></span>
       </div>
     </section>
   );
@@ -179,7 +234,7 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
     readiness.short
   ) : (
     <span className={k === "refused" || k === "changed" ? "font-medium text-hec-ink" : BAR_INK[readiness.tone]}>
-      {readiness.short}
+      <Dated text={readiness.short} />
     </span>
   );
   return (
@@ -196,7 +251,7 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
           // What Approve again does to the version families see, said before the button that does it (R10 Major 2).
           <p data-replaces="" className={cn("flex basis-full items-start gap-2 text-hec-caption text-hec-ink", AT_ONCE)}>
             <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-warn" />
-            <span className="min-w-0">{readiness.replaces}</span>
+            <span className="min-w-0 text-pretty">{readiness.replaces}</span>
           </p>
         ) : null}
         {k === "fix" ? (
@@ -207,10 +262,8 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
             {listRetrying ? "Trying again…" : "Try again"}
           </Button>
         ) : k === "approval_failed" ? (
-          <Button type="button" variant="outline" onClick={onRetryApproval} disabled={approvalRetrying} aria-busy={approvalRetrying || undefined}
-            aria-label={approvalRetrying ? undefined : "Try again: read whether this report was already approved"}>
-            {approvalRetrying ? "Trying again…" : "Try again"}
-          </Button>
+          // The one retry of the check, named as it is everywhere on the page (C8, R11 Minor 4).
+          <CheckAgainButton busy={approvalRetrying} onClick={onRetryApproval} />
         ) : noAction ? null : approve}
       </div>
     </div>

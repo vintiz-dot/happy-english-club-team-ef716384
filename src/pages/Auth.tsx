@@ -517,7 +517,8 @@ const Auth = () => {
               <span className="block text-hec-small font-semibold text-hec-ink">
                 <BiLine k="card.title" viClassName="text-hec-caption font-normal" />
               </span>
-              <span className="block text-hec-caption text-hec-ink-soft">
+              {/* `text-pretty` (inherited by both lines): no word left alone on a line ("password." was at 390, R11 Minor 8). */}
+              <span className="block text-pretty text-hec-caption text-hec-ink-soft">
                 <BiLine k={mode === "forgot" ? "card.bodyForgot" : "card.bodyLogin"} viClassName="text-hec-caption" />
               </span>
               <span className="block text-hec-small font-semibold text-hec-brass">
