@@ -1,6 +1,48 @@
-Aurelia final review ready: integrated candidate `4677a6ca` (2 Dec 2026, https://ccd98aa1.happy-class-mate.pages.dev), checkpoint 10 = the R10 reviews, corrective round C7 and the lead's R10 shell fixes. Earlier candidates below for history.
+Aurelia final review ready: integrated candidate `20e68685` (2 Dec 2026, https://85532396.happy-class-mate.pages.dev), checkpoint 11 = the R11 reviews, corrective round C8, the lead's R11 fixes and two migrations for the owner. Earlier candidates below for history.
 
-## Aurelia final review ready: the integrated candidate `4677a6ca` (2 Dec 2026), checkpoint 10 = R10 reviews + round C7
+## Aurelia final review ready: the integrated candidate `20e68685` (2 Dec 2026), checkpoint 11 = R11 reviews + round C8
+
+- **Base SHA** `4677a6ca` (checkpoint 10). **Implementation SHA** `20e68685` on main, deployed at **https://85532396.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: success). https://happy-class-mate.pages.dev serves the same entry (`index-C8P1kYLz.js`).
+- **Deployed content checks:** `SmartFamilyPaymentModal-*.js` holds "Not sent yet: the run will send it" and "checked and forgotten in another tab"; `AttendanceDrawer-*.js` holds "are kept on this device"; `useLessonReport-*.js` calls `approve_lesson_report_if_unchanged`.
+- **At their bars after R11** (scores in `QUALITY_SCORECARD.md`, round C7): the family tuition statement (92/90), the teacher home (97/95), the class page with its tools (93.4/90).
+- **What it holds**, in `git log --first-parent 4677a6ca..20e68685`:
+  - the R11 independent reviews (`reviews/R11-*.md`) and the lead's R11 fixes (`58633df9`: toasts at the top under the header, a sticky table head in its own scroll box, the remembered child forgotten on a complete read);
+  - smart-family-payment **v12** deployed on the owner's yes (`7f5dc180`; KNOWN_ISSUES A43);
+  - six corrective builders (`aurelia/c8-{fin,stu,fam,tch,adm,li}`, status `status/C8-*.md`);
+  - the lead's follow-ups (`useAttendanceProof` keeps its last answer, `EmptyState` icon, the bell's journal link, the switcher follows the page's retry) and integration fixes;
+  - two migrations written and tested, NOT applied (the owner pastes them): `20261202130000_lesson_report_approval_guard`, `20261202130100_journal_invitation_names_its_journal`, both in `docs/sql/PASTE-2026-12-02-approval-guard-and-journal-invitations.sql`;
+  - other sessions' main: class highlights background uploads (`80db1a10`), the Lark import's "Stopped" step (`8c9f1101`).
+
+### The R11 Majors, one by one
+
+| Interface | R11 Major | What changed | Evidence |
+|---|---|---|---|
+| Payment dialogs | a family a live Batch run in another tab had not reached held nothing | while a run's heartbeat is fresh, every family it has not answered holds Record ("queued" included), with words that say the run will send it; Batch re-reads every hold before EACH family and sends no held family; a run paused 1:45 stops before its next family | `family-payment-guard` 533 (sections 42-46) |
+| Payment dialogs | a payment forgotten in one tab could be sent again from another tab's open dialog | Send again and both Retries re-read the kept store just before sending and send nothing when the key is gone ("checked and forgotten in another tab"); the hold stays | same suite; deployed string |
+| Register sheet | on a classroom Wi-Fi with no internet a failed save AND a failed re-read replaced every mark with an error | with rows held, the list, marks, search and Save bar stay, with one note that the marks are kept on this device; only a first read with no rows shows the full error; the words name the button by its real label | `register-draft` 157 (a rendered case fails on the old file) |
+| Homework journey | the grade moment could not scroll, so Close could leave the screen | the layer is capped at `100dvh` within the safe areas, the card's words scroll, Close sits in a foot that never scrolls; a long comment folds to four lines with "Read all" | `student-band-portals` 83 (31 new cases fail on the old files) |
+| Family navigation | a remembered child who had left kept showing Homework and the Schedule | the shell forgets it on a complete read (`rememberedChild.ts`, lead); the pages draw a remembered child only if the live list holds it (`useRememberedChildShown`) | `remembered-child` 9, `family-child-switch` 55 |
+| Lesson workspace | a page opened before someone else approved overwrote that approval without warning | the approval is read again on focus and BEFORE any dialog; approved elsewhere: the danger dialog names who and when, or no dialog when nothing is new; a failed check withdraws Approve; the guarded database call (`approve_lesson_report_if_unchanged`, falling back while the migration is not pasted) refuses a stale approval in the database itself | `lesson-workspace` 781, `lesson-report-approval` 68, `lesson-reports` section G 16 |
+| Directories and profiles | "Points and rankings" off the design system, a failed read shown as "Total Points 0" | skeleton, empty, `ErrorState` with Try again, `Stat`s, `ChartFrame` with the chart tokens, no recharts animation | `schedule-grid-c8adm` 75 and the admin suites |
+| Class workspace and Schedule | below about 900 px tall the week grid was a 240 px box showing two hours | a window-sized box on short screens and phones (7 to 11 hours after one page scroll); the opening rule unchanged. Trade-off: at 1024 x 768 today's evening lessons appear after the first page scroll | `schedule-grid-c8adm` 75 |
+
+Also in the round: a homework sheet that rebuilt itself into an empty form when the list read failed after a hand-in (a real bug, found by the student builder); enrolment dates pre-filled with Hanoi's day (`school-month-stamps` now scans every file in `src/`).
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `node scripts/pgtest/run.mjs` (full) | the C8 merge before main's last commits | 36,345 assertions across 175 suites; 3 failed, then fixed: `money write paths` (the approval calls were behind constants), `journal invitation` (a Windows exit abort), `tuition bill check` (fixed on main by the money session) |
+| `ONLY=` 14 suites on the combined code | `20e68685` | 2,158 assertions, 0 failed, the type-check, `tuition bill check` 107, `highlight uploads` 153 and `lesson workspace` 781 included |
+| `tsc --noEmit -p tsconfig.app.json` | `20e68685` | exit 0 |
+| Cloudflare + GitHub checks | `20e68685` | success (4 of 4) |
+
+- **Waiting on the owner:** paste `docs/sql/PASTE-2026-12-02-approval-guard-and-journal-invitations.sql` (the page already uses the guarded approval and falls back until it is live; the bell opens the invitation's class once it is).
+- **Still unverified:** authenticated journeys on the deploy (no staging login; a production login was offered and declined), authenticated performance and INP, a screen-reader and keyboard pass by a person, a native Vietnamese reader, motion at normal speed, 200 % zoom on every portal, a real iPhone.
+- **Rollback:** Cloudflare Pages "Rollback" to https://ccd98aa1.happy-class-mate.pages.dev (`4677a6ca`), or `git revert -m 1` of the six `aurelia/c8-*` merges and the lead's commits above. smart-family-payment v12 rolls back by redeploying v11's source (`204e72c2`).
+
+
+## (superseded by checkpoint 11) Aurelia final review ready: the integrated candidate `4677a6ca` (2 Dec 2026), checkpoint 10 = R10 reviews + round C7
 
 - **Base SHA** `ecd01f44` (checkpoint 9). **Implementation SHA** `4677a6ca` on main, deployed at **https://ccd98aa1.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`). https://happy-class-mate.pages.dev serves the same entry.
 - **The first interface at its bar:** the family tuition statement, 91 against 90 (R10-FAMILY). Every other interface is still below; scores in `QUALITY_SCORECARD.md` (round C6).
