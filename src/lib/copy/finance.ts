@@ -111,7 +111,7 @@ const SINCE_CLOSE_LEAD = (month: string) =>
 const SINCE_CLOSE_MORE = (month: string, collectedListed: boolean) =>
   "The Summary shows the closing copy; Finance > Recorded and each child's bill show today's figures."
   + (collectedListed
-    ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total Collected line above does (once the saved bills are refreshed, hourly)."
+    ? " Recorded's Total recorded is today's, so it differs from the closing copy as the Total collected line above does (once the saved bills are refreshed, hourly)."
     : "")
   + " Recorded's Still owed adds up each bill's balance without taking credit on other bills off, so it is not the same figure as Outstanding, before or after the close.";
 
@@ -123,19 +123,19 @@ export const SINCE_CLOSE = {
   title: (on: string | null) => `Changed since the close${on ? ` on ${on}` : ""}`,
   // C4 (R7 Minor 1): "they differ by what is listed here" held for Collected only. Recorded's
   // Still owed adds bill balances without netting credit, so it never matches Outstanding.
-  // `collectedListed`: whether the Total Collected line is in the list above.
+  // `collectedListed`: whether the Total collected line is in the list above.
   body: (month: string, collectedListed = true) => `${SINCE_CLOSE_LEAD(month)} ${SINCE_CLOSE_MORE(month, collectedListed)}`,
   /** C5 (R8 Minor 1): the panel shows only this first sentence; the rest sits behind `why`. */
   lead: (month: string) => SINCE_CLOSE_LEAD(month),
   more: (month: string, collectedListed = true) => SINCE_CLOSE_MORE(month, collectedListed),
   why: "Why Recorded shows other figures",
   whyHide: "Hide why Recorded shows other figures",
-  /** One figure: "Total Collected: 13.460.000 ₫ as closed · 13.760.000 ₫ now (+300.000 ₫)". */
+  /** One figure: "Total collected: 13.460.000 ₫ as closed · 13.760.000 ₫ now (+300.000 ₫)". */
   line: (label: string, asClosed: string, now: string, delta: string) => `${label}: ${asClosed} as closed · ${now} now (${delta})`,
   /** The words around the figures when each figure is drawn on its own (C5, R8 Minor 1: never split from its ₫). */
   asClosedWord: "as closed",
   nowWord: "now",
-  /** Beside Total Collected (the snapshot on screen). */
+  /** Beside Total collected (the snapshot on screen). */
   collectedNow: (now: string, up: boolean) =>
     up
       ? `${now} now: a payment was recorded after the close`
@@ -193,7 +193,7 @@ export const CLOSE_DIALOG_WORDS_VI = {
 export const RECORDED_TILE = {
   recorded: "Recorded as paid on this month's saved bills, added up.",
   /** The month has a closing copy (C3, R6 Major 1): these are today's figures, not the copy's. */
-  recordedClosed: "Recorded as paid on this month's saved bills today, added up: anything recorded after the close is in it. Finance > Summary shows the closing copy's Total Collected once that copy covers every billed child.",
+  recordedClosed: "Recorded as paid on this month's saved bills today, added up: anything recorded after the close is in it. Finance > Summary shows the closing copy's Total collected once that copy covers every billed child.",
   rate: (rate: number) =>
     `${rate}% of Payable, bill by bill: an overpaid bill counts as paid in full, never more. Finance > Summary's rate counts all bills together, so it can differ.`,
   nothingPayable: "Nothing is payable on this month's bills, so there is no rate.",

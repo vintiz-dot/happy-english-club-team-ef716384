@@ -156,13 +156,13 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
   const sinceClose = drift && data?.snapshot
     ? [
         drift.collectedDelta !== 0
-          ? { label: "Total Collected", asClosed: data.snapshot.totalCollected, now: data.live.totalCollected, delta: drift.collectedDelta }
+          ? { label: "Total collected", asClosed: data.snapshot.totalCollected, now: data.live.totalCollected, delta: drift.collectedDelta }
           : null,
         drift.outstandingDelta !== 0
           ? { label: "Outstanding, net of credit", asClosed: data.snapshot.totalOutstanding, now: data.live.totalOutstanding, delta: drift.outstandingDelta }
           : null,
         drift.revenueDelta !== 0
-          ? { label: "Total Expected Revenue", asClosed: data.snapshot.totalExpectedRevenue, now: data.live.totalExpectedRevenue, delta: drift.revenueDelta }
+          ? { label: "Total expected revenue", asClosed: data.snapshot.totalExpectedRevenue, now: data.live.totalExpectedRevenue, delta: drift.revenueDelta }
           : null,
       ].filter((l): l is { label: string; asClosed: number; now: number; delta: number } => !!l)
     : [];
@@ -457,7 +457,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                     action={linkTo("overview", "Each child's balance")}
                   />
                   <Stat
-                    label="Total Collected"
+                    label="Total collected"
                     value={formatVND(displayed.totalCollected)}
                     period={figurePeriod}
                     comparison={otherValue("totalCollected", drift?.collectedDelta)}
@@ -475,7 +475,7 @@ export function FinanceSummary({ period, viewHref }: FinanceSummaryProps) {
                 {sinceClosePanel && <div className="sm:hidden">{sinceClosePanel}</div>}
                 <StatRow columns={2} phoneColumns={1} className={`${SUPPORTING_FIGURES} ${HINT_MEASURE}`}>
                   <Stat
-                    label="Total Expected Revenue"
+                    label="Total expected revenue"
                     value={formatVND(displayed.totalExpectedRevenue)}
                     period={figurePeriod}
                     comparison={otherValue("totalExpectedRevenue", drift?.revenueDelta)}
