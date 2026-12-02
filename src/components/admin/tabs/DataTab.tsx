@@ -34,6 +34,7 @@ import {
   UnderlineTabsContent,
   TextLink,
 } from "@/components/aurelia";
+import { dateTimeText } from "@/lib/schoolDateTime";
 
 const VIEWS = [
   { value: "backup", label: "Export and import" },
@@ -667,15 +668,20 @@ const DataTab = () => {
                       <Tbody>
                         {logs.map((log) => (
                           <Tr key={log.id}>
+                            {/* C9 (R12-ADMIN Minor D1): the school's way, on Hanoi's clock ("2 Dec 2026, 07:27:34"),
+                                not the device's ("12/2/2026, 7:27:34 AM" read as 12 February on a Vietnamese machine).
+                                Seconds kept: they order entries made in the same minute. */}
                             <Td className="whitespace-nowrap tabular-nums">
-                              {new Date(log.occurred_at).toLocaleString()}
+                              {dateTimeText(log.occurred_at, { seconds: true })}
                             </Td>
                             <Td className="font-medium">{log.action}</Td>
                             <Td>{log.entity}</Td>
                             <Td className="font-mono text-hec-caption">{log.entity_id?.slice(0, 8)}</Td>
                             <Td>
                               <details className="cursor-pointer">
-                                <summary className="flex min-h-hec-target items-center rounded-hec-sm text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">View</summary>
+                                {/* C9 (D1): the word on the row's line (it sat in the middle of its 44 px target, 12 px
+                                    below the other cells' text); the target reaches up into the cell's padding. */}
+                                <summary className="-mt-3 flex min-h-hec-target items-start rounded-hec-sm pt-3 text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">View</summary>
                                 <pre className="mt-2 rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink">
                                   {JSON.stringify(log.diff, null, 2)}
                                 </pre>
@@ -695,7 +701,7 @@ const DataTab = () => {
                         fields={[
                           // C7 (R10-ADMIN P6, the same risk): a date and time is long, so it is not a one-line
                           // `numeric` field (which may run out of its half of the row); it wraps at its spaces.
-                          { label: "When", value: <span className="tabular-nums">{new Date(log.occurred_at).toLocaleString()}</span> },
+                          { label: "When", value: <span className="tabular-nums">{dateTimeText(log.occurred_at, { seconds: true })}</span> },
                         ]}
                         actions={
                           <details className="w-full cursor-pointer">

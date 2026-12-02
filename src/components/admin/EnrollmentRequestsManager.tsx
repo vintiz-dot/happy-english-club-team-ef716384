@@ -23,8 +23,10 @@ import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog"
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
 import { todayKey } from "@/lib/date";
+import { dateText } from "@/lib/schoolDateTime";
 
-const dateOf = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+// C9 (R12-ADMIN Minor D1): Hanoi's day, written the school's way ("2 Dec 2026"; never the device's zone or "Sept").
+const dateOf = (iso?: string | null) => dateText(iso);
 
 /**
  * The last requests an admin decided, so a request that left the queue can still be found. Read separately from the
@@ -183,7 +185,7 @@ export function EnrollmentRequestsManager() {
 
   const [declining, setDeclining] = useState<any | null>(null);
   const busyId: string | null = resolveMutation.isPending ? (resolveMutation.variables?.requestId ?? null) : null;
-  const askedOn = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+  const askedOn = dateOf;
 
   if (isLoading) {
     return <SkeletonRows rows={4} label="Loading enrolment requests" />;
