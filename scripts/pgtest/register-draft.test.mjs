@@ -413,8 +413,9 @@ ok("N6: the Save bar's link only asks; discardChanges runs only from the questio
 ok("N6: the link is quieter than a link that leads somewhere (soft ink, underlined), and 16 px clear of the button on a phone",
   /className="text-hec-ink-soft underline decoration-hec-line-strong hover:text-hec-ink"/.test(sheetJsx) && /<div className="flex pb-2 sm:pb-0">/.test(sheetJsx)
   && /<div className="flex flex-col gap-2 sm:flex-row/.test(sheetJsx));
-ok("N6: 'Keep my changes' takes the first focus; after a discard the focus goes to the Save bar's button",
-  /keepChangesRef\.current\?\.focus\(\);/.test(sheetJsx) && /onCloseAutoFocus=\{\(e\) => \{\s*if \(!discardedRef\.current\) return;\s*discardedRef\.current = false;\s*e\.preventDefault\(\);\s*saveRef\.current\?\.focus\(\);/.test(sheetJsx));
+ok("N6: 'Keep my changes' takes the first focus; after a discard the focus goes back to the first child's mark, never Save",
+  /keepChangesRef\.current\?\.focus\(\);/.test(sheetJsx)
+  && /onCloseAutoFocus=\{\(e\) => \{\s*if \(!discardedRef\.current\) return;\s*discardedRef\.current = false;\s*e\.preventDefault\(\);[\s\S]{0,400}?\(firstMark\(\) \?\? titleRef\.current\)\?\.focus\(\);/.test(sheetJsx));
 ok("N4: Save is an outline exactly when the lesson is held, nothing changed, nothing failed and it has started",
   /const nothingToSend = registerSaved && unsavedCount === 0 && !failure && !isFutureSession;/.test(drawer)
   && /variant=\{nothingToSend \? "outline" : "default"\}/.test(sheetJsx) && /disabled=\{saving\}/.test(sheetJsx));
@@ -661,7 +662,9 @@ ok("N3: one separator at every width, and the date and the lesson's time in one 
   ok("(rendered) N6: Discard 2 changes: the stored marks are back, the kept copy is gone, nothing was sent",
     !question() && rows().filter((r) => /Changed/.test(r.textContent)).length === 0
     && D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now()) === null && globalThis.__c8net.saves.length === 0);
-  ok("(rendered) N6: after the discard the focus is on the Save bar's button", document.activeElement === saveBar(), document.activeElement?.outerHTML?.slice(0, 80));
+  ok("(rendered) N6: after the discard the focus is back on the first child's mark (not on Save)",
+    document.activeElement?.hasAttribute("data-register-chip") && rows()[0]?.contains(document.activeElement) && document.activeElement !== saveBar(),
+    document.activeElement?.outerHTML?.slice(0, 80));
   await s4.unmount();
 
   // Case 5 (C9 TCH, R12 N3, N4): a held lesson reopened with nothing changed: Save is an outline; one change makes it

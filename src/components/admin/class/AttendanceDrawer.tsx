@@ -760,7 +760,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   };
   // R12 N6: "Discard changes" removes the only copy of marks nobody has saved (also the one kept on this device while
   // the connection is down), so it asks first, naming how many go; "Keep my changes" is focused and is what Escape
-  // does. After a discard the focus goes to the Save bar's button (the link is gone); after Keep, back to the link.
+  // does. After a discard the focus goes to the first child's mark (the link is gone); after Keep, back to the link.
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // The count the question names, kept as it was asked while the dialog closes (the marks are back by then, so the live
   // count reads 0 during the 200 ms close).
@@ -1532,8 +1532,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
 
       {/* R12 N6: "Discard changes" in the Save bar asks once, naming how many marks go. "Keep my changes" is focused and
           is what Escape and the dialog's X do (the focus then returns to the link); discarding puts the stored marks
-          back and removes the copy kept on this device (discardChanges, unchanged), and the focus goes to the Save bar's
-          button. Nothing here saves or writes to the server. */}
+          back and removes the copy kept on this device (discardChanges, unchanged), and the focus goes back to the first
+          child's mark. Nothing here saves or writes to the server. */}
       <Dialog
         open={confirmDiscard && unsavedCount > 0}
         onOpenChange={(open) => { if (!open) setConfirmDiscard(false); }}
@@ -1549,7 +1549,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             if (!discardedRef.current) return;
             discardedRef.current = false;
             e.preventDefault();
-            saveRef.current?.focus();
+            // Back to marking, as when the sheet opens: the first child's mark (never the Save button, which would send the
+            // stored marks on the next Enter), else the title.
+            (firstMark() ?? titleRef.current)?.focus();
           }}
         >
           <DialogHeader>
