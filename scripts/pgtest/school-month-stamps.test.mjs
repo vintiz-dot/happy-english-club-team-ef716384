@@ -76,7 +76,11 @@ ok("todayKey formats today in the default zone", /export function todayKey\(\) \
 const UTC_DAY = /toISOString\(\)\.(?:slice|substring|substr)\(0, ?10\)|toISOString\(\)\.split\(\s*['"]T['"]\s*\)\[0\]/;
 // A file is a payment or finance file by its name or its folder. The list is worked out from the tree, so a new
 // finance file is covered the day it is added.
-const FINANCE_NAME = /(payment|payroll|tuition|financ|invoice|ledger|expendit|discount|refund|settle|reconcil|money|payhistory|payrate|closemonth|sibling|receipt|statement|bill|quickpay|checkproblems)/i;
+// C8 ADM (R11-FINANCE Minor 5): enrolment files too ("enrol" in the name: Enrollment..., Enrol..., EnrolmentSection).
+// An enrolment's start and end dates decide bills: calculate-tuition bills a lesson inside the enrolment, and
+// monthRoster puts a child in a month by them. EnrollmentManager (new enrolment, end an enrolment) and
+// EnrollmentRequestsManager (approve a request) wrote the UTC day, through the money guard, and were not scanned.
+const FINANCE_NAME = /(payment|payroll|tuition|financ|invoice|ledger|expendit|discount|refund|settle|reconcil|money|payhistory|payrate|closemonth|sibling|receipt|statement|bill|quickpay|checkproblems|enrol)/i;
 const FINANCE_DIRS = ["src/components/admin/finance/", "src/components/admin/payroll/", "src/components/admin/discount/", "src/components/admin/reports/", "src/components/admin/invoice/", "src/lib/finance/"];
 const isFinance = (rel) => FINANCE_NAME.test(rel.split("/").pop()) || FINANCE_DIRS.some((d) => rel.startsWith(d));
 /** The UTC day stamps that do not mean "today", by file: the line's text and why it stays. */
@@ -115,6 +119,20 @@ ok("  every allowed UTC day is still there and still has its reason (the allow-l
 // The rule finds what it is meant to find (a check that could never fail proves nothing).
 ok("  the pattern catches each UTC day form", ["new Date().toISOString().slice(0, 10)", "d.toISOString().slice(0,10)", "x.toISOString().split('T')[0]", 'x.toISOString().split("T")[0]', "x.toISOString().substring(0, 10)"].every((t) => UTC_DAY.test(t))
   && !UTC_DAY.test("todayKey()") && !UTC_DAY.test("new Date().toISOString().slice(0, 7)"));
+
+// The enrolment files are in the scan, and their three dates are Hanoi's day (C8 ADM, R11-FINANCE Minor 5).
+{
+  const enrolFiles = ["src/components/admin/EnrollmentManager.tsx", "src/components/admin/EnrollmentRequestsManager.tsx",
+    "src/components/admin/EnrollStudentDialog.tsx", "src/components/admin/ModifyEnrollmentModal.tsx", "src/components/admin/class/ClassEnrollments.tsx"];
+  ok("the scan reads the enrolment files", enrolFiles.every((f) => financeFiles.includes(f)), enrolFiles.filter((f) => !financeFiles.includes(f)).join(", "));
+  const manager = read("src/components/admin/EnrollmentManager.tsx");
+  const requests = read("src/components/admin/EnrollmentRequestsManager.tsx");
+  const importsToday = (s) => /import \{[^}]*\btodayKey\b[^}]*\} from "@\/lib\/date"/.test(s);
+  ok("  a new enrolment with no date picked starts on Hanoi's day", importsToday(manager) && /start_date: startDate \|\| todayKey\(\),/.test(manager));
+  ok("  ending an enrolment ends it on Hanoi's day (through the money guard, as before)", /op: "end",\s*(\/\/[^\n]*\n\s*)*args: \{ student_id: row\.student_id, class_id: row\.class_id, end_date: todayKey\(\) \}/.test(manager));
+  ok("  approving a request starts the enrolment on Hanoi's day (through the money guard, as before)",
+    importsToday(requests) && /op: "enroll",\s*(\/\/[^\n]*\n\s*)*args: \{ student_id: studentId, class_id: classId, start_date: todayKey\(\) \}/.test(requests));
+}
 
 for (const f of ["src/components/admin/SmartFamilyPaymentModal.tsx", "src/components/admin/BatchFamilyPaymentModal.tsx"]) {
   const s = read(f);

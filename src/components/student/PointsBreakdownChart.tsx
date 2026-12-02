@@ -1,24 +1,83 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+/**
+ * "Points and rankings" on the student profile: one class's points for a month (or every class's together).
+ *
+ * C8 ADM (R11-ADMIN Major P8): brought onto the design system. It was the one legacy block of the profile: a spinner
+ * while loading, Title Case ("Points Breakdown (This Class)", "Points Over Time"), shadcn cards inside the section, a
+ * chart palette of its own, recharts' default 1.5 s draw-in on every mount and month change (under reduced motion and
+ * motion Off too), and a failed read shown as "Total Points 0 / 0 transactions".
+ * Now: the four states (a skeleton shaped like the figures and the chart; "No points in <month>"; an ErrorState with
+ * Try again, never a 0; the figures), the month as `Stat`s (one per kind of point, not the first two), the running
+ * total in `ChartFrame` with the chart tokens, drawn by day as a step (points arrive on a day, not between days), and
+ * no recharts animation: the chart is revealed once as it comes into view (`DataReveal`, the fx rules: full a clip and
+ * a fade, calm a fade, off at once), and a month change simply shows the new month. The "Points by type" bar chart is
+ * gone: it drew the figures the Stats now give, one per kind.
+ * The reads are as before (the same tables, filters and query keys, which the points dialogs invalidate). The wording
+ * and the shaping are src/lib/pointsBreakdown.ts (pure, tested).
+ */
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, TrendingUp } from "lucide-react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { format, parseISO } from "date-fns";
-import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ChartFrame, EmptyState, ErrorState, Stat, StatRow, TextLink, chartTheme } from "@/components/aurelia";
+import { DataReveal } from "@/components/fx";
 import { monthKey } from "@/lib/date";
+import { cn } from "@/lib/utils";
+import {
+  entriesText,
+  kindLabel,
+  monthLabel,
+  pickerMonths,
+  pointsByKind,
+  pointsText,
+  pointsTotal,
+  runningTotalByDay,
+  runningTotalSummary,
+  type PointRow,
+} from "@/lib/pointsBreakdown";
 
 interface PointsBreakdownChartProps {
   studentId: string;
   classId?: string;
 }
 
+/** The loading state: the figures' row and the chart's box under one spoken status (no spinner). */
+function PointsSkeleton({ cells }: { cells: number }) {
+  const block = "hec-skeleton block rounded-hec-sm bg-hec-sunken";
+  return (
+    <div role="status" aria-live="polite" className="min-w-0">
+      <span className="sr-only">Loading points</span>
+      <div aria-hidden="true" className="space-y-8">
+        <div className={cn("grid grid-cols-2 gap-x-6 gap-y-8", cells >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+          {Array.from({ length: cells }, (_, i) => (
+            <div key={i} className="space-y-2 border-t border-hec-line pt-4">
+              <span className={cn(block, "h-3.5 w-20")} />
+              <span className={cn(block, "h-8 w-16")} />
+              <span className={cn(block, "h-3 w-14")} />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3">
+          <span className={cn(block, "h-5 w-36")} />
+          <span className={cn(block, "h-[220px] w-full")} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChartProps) {
   const [selectedMonth, setSelectedMonth] = useState(() => monthKey()) /* the school's month (Hanoi), not UTC's: checkpoint 7 review */;
+  const pickerId = useId();
 
-  // Fetch point transactions for the selected month
-  const { data: transactions, isLoading } = useQuery({
+  // The month's point rows (unchanged read; the points dialogs invalidate "point-breakdown").
+  const {
+    data: transactions,
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["point-breakdown", studentId, classId, selectedMonth],
     queryFn: async () => {
       let query = supabase
@@ -38,8 +97,12 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
     },
   });
 
-  // Get available months
-  const { data: availableMonths } = useQuery({
+  // The months that have points (unchanged read; "available-months").
+  const {
+    data: availableMonths,
+    isError: monthsFailed,
+    refetch: refetchMonths,
+  } = useQuery({
     queryKey: ["available-months", studentId, classId],
     queryFn: async () => {
       let query = supabase
@@ -53,215 +116,124 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
 
       const { data, error } = await query;
       if (error) throw error;
-      
+
       const uniqueMonths = [...new Set(data?.map(t => t.month))].sort().reverse();
       return uniqueMonths;
     },
   });
 
-  // Process data for cumulative chart
-  const cumulativeData = transactions?.reduce((acc, transaction) => {
-    const lastTotal = acc.length > 0 ? acc[acc.length - 1].total : 0;
-    acc.push({
-      date: format(parseISO(transaction.date), "d MMM"),
-      points: transaction.points,
-      total: lastTotal + transaction.points,
-      type: transaction.type,
-    });
-    return acc;
-  }, [] as any[]) || [];
+  const months = useMemo(() => pickerMonths(availableMonths ?? [], selectedMonth, monthKey()), [availableMonths, selectedMonth]);
+  const rows: PointRow[] = useMemo(
+    () => (transactions ?? []).map((t: any) => ({ points: Number(t.points) || 0, type: String(t.type ?? ""), date: String(t.date ?? "") })),
+    [transactions],
+  );
+  const kinds = useMemo(() => pointsByKind(rows), [rows]);
+  const series = useMemo(() => runningTotalByDay(rows), [rows]);
+  const month = monthLabel(selectedMonth);
+  const t = chartTheme();
 
-  // Process data for type breakdown
-  const typeBreakdown = transactions?.reduce((acc, transaction) => {
-    const existing = acc.find((item: any) => item.type === transaction.type);
-    if (existing) {
-      existing.points += transaction.points;
-      existing.count += 1;
-    } else {
-      acc.push({
-        type: transaction.type,
-        points: transaction.points,
-        count: 1,
-      });
-    }
-    return acc;
-  }, [] as any[]) || [];
-
-  const totalPoints = transactions?.reduce((sum, t) => sum + t.points, 0) || 0;
-
-  const chartConfig = {
-    homework: {
-      label: "Homework",
-      color: "hsl(var(--chart-1))",
-    },
-    participation: {
-      label: "Participation",
-      color: "hsl(var(--chart-2))",
-    },
-    bonus: {
-      label: "Bonus",
-      color: "hsl(var(--chart-3))",
-    },
-    penalty: {
-      label: "Penalty",
-      color: "hsl(var(--chart-4))",
-    },
-    total: {
-      label: "Total Points",
-      color: "hsl(var(--primary))",
-    },
-  };
-
+  let body: ReactNode;
   if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-8">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </CardContent>
-      </Card>
+    body = <PointsSkeleton cells={3} />;
+  } else if (isError) {
+    // A failed read is said, never shown as "0 points".
+    body = (
+      <ErrorState
+        as="h4"
+        title="The points could not be loaded"
+        body={`No total is shown for ${month} until they load.`}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+      />
+    );
+  } else if (rows.length === 0) {
+    body = (
+      <EmptyState
+        as="h4"
+        kind="none"
+        compact
+        title={`No points in ${month}`}
+        body={classId ? "No points were given in this class that month." : "No points were given in any class that month."}
+      />
+    );
+  } else {
+    const columns = Math.min(4, Math.max(2, kinds.length + 1)) as 2 | 3 | 4;
+    body = (
+      <div className="min-w-0 space-y-8">
+        <StatRow columns={columns}>
+          <Stat label="Total" value={pointsText(pointsTotal(rows))} unit="points" period={month} hint={entriesText(rows.length)} />
+          {kinds.map((kind) => (
+            <Stat
+              key={kind.type}
+              label={kindLabel(kind.type)}
+              value={pointsText(kind.points)}
+              unit="points"
+              hint={entriesText(kind.count)}
+            />
+          ))}
+        </StatRow>
+        <DataReveal id={`points-running-total:${studentId}:${classId ?? "all"}`}>
+          <ChartFrame
+            as="h4"
+            title="Running total"
+            unit="points"
+            period={month}
+            summary={runningTotalSummary(series, month)}
+            height={220}
+          >
+            <AreaChart data={series} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
+              <CartesianGrid {...t.gridProps} />
+              <XAxis dataKey="label" {...t.axisProps} />
+              <YAxis allowDecimals={false} {...t.axisProps} />
+              <Tooltip
+                {...t.tooltipProps}
+                formatter={(value) => [`${pointsText(Number(value))} points`, "Running total"]}
+              />
+              {/* No recharts animation: the reveal above is the chart's one entrance (fx rules). */}
+              <Area
+                type="stepAfter"
+                dataKey="total"
+                stroke={t.series[0]}
+                strokeWidth={2}
+                fill={t.series[0]}
+                fillOpacity={0.12}
+                dot={{ r: 3, fill: t.series[0], strokeWidth: 0 }}
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ChartFrame>
+        </DataReveal>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <TrendingUp className="h-5 w-5 text-primary" />
-          <h3 className="text-lg font-semibold">
-            Points Breakdown {classId ? '(This Class)' : '(All Classes)'}
-          </h3>
-        </div>
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label htmlFor={pickerId} className="text-hec-small font-medium text-hec-ink-soft">
+          Month
+        </label>
         <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-          <SelectTrigger className="w-[180px]" aria-label="Month">
-            <SelectValue placeholder="Select month" />
+          {/* Sized to its value, which stays on one line ("December / 2026" wrapped inside a 180 px box at 390). */}
+          <SelectTrigger id={pickerId} className="w-auto min-w-[11rem] [&>span]:whitespace-nowrap">
+            <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {availableMonths?.map((month) => (
-              <SelectItem key={month} value={month}>
-                {format(parseISO(`${month}-01`), "MMMM yyyy")}
+            {months.map((m) => (
+              <SelectItem key={m} value={m}>
+                {monthLabel(m)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        {monthsFailed ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-ink-soft">
+            Other months could not be listed.
+            <TextLink onClick={() => void refetchMonths()}>Try again</TextLink>
+          </p>
+        ) : null}
       </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Points</CardDescription>
-            <CardTitle className="font-sans text-3xl tabular-nums">{totalPoints}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {transactions?.length || 0} transactions
-            </p>
-          </CardContent>
-        </Card>
-
-        {typeBreakdown.slice(0, 2).map((item) => (
-          <Card key={item.type}>
-            <CardHeader className="pb-2">
-              <CardDescription className="capitalize">{item.type}</CardDescription>
-              <CardTitle className="font-sans text-3xl tabular-nums">{item.points}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-xs text-muted-foreground">
-                {item.count} {item.count === 1 ? 'transaction' : 'transactions'}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {cumulativeData.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Points Over Time</CardTitle>
-            <CardDescription>
-              Cumulative points earned throughout {format(parseISO(`${selectedMonth}-01`), "MMMM yyyy")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={chartConfig} className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={cumulativeData}>
-                  <defs>
-                    <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis 
-                    dataKey="date" 
-                    className="text-xs"
-                    tick={{ fill: "hsl(var(--muted-foreground))" }}
-                  />
-                  <YAxis 
-                    className="text-xs"
-                    tick={{ fill: "hsl(var(--muted-foreground))" }}
-                  />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Area
-                    type="monotone"
-                    dataKey="total"
-                    stroke="hsl(var(--primary))"
-                    fillOpacity={1}
-                    fill="url(#colorTotal)"
-                    strokeWidth={2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-      )}
-
-      {typeBreakdown.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Points by Type</CardTitle>
-            <CardDescription>
-              Breakdown of points earned by activity type
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ChartContainer config={chartConfig} className="h-[250px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={typeBreakdown}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis 
-                    dataKey="type" 
-                    className="text-xs capitalize"
-                    tick={{ fill: "hsl(var(--muted-foreground))" }}
-                  />
-                  <YAxis 
-                    className="text-xs"
-                    tick={{ fill: "hsl(var(--muted-foreground))" }}
-                  />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar 
-                    dataKey="points" 
-                    fill="hsl(var(--primary))" 
-                    radius={[8, 8, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </ChartContainer>
-          </CardContent>
-        </Card>
-      )}
-
-      {transactions?.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <TrendingUp className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-center">
-              No points earned yet for {format(parseISO(`${selectedMonth}-01`), "MMMM yyyy")}
-            </p>
-          </CardContent>
-        </Card>
-      )}
+      {body}
     </div>
   );
 }

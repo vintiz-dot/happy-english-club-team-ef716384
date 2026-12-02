@@ -176,11 +176,18 @@ const OverviewTab = () => {
         {/*
           The HEC Welcome (fx/Welcome): the greeting is the page's h1. The date reads above it (CSS order, as the
           student home does) and the sentence below; neither is ever delayed.
+          C8 (R11-ADMIN carried, Accessibility): the h1 also says the page's job to a screen reader, which moves by
+          headings ("Good morning. The school today"); the eye reads the greeting, with the date and the sentence.
         */}
         <Welcome
           scope="admin-home"
           userId={user?.id}
-          lines={[word]}
+          lines={[
+            <>
+              {word}
+              <span className="sr-only">. The school today</span>
+            </>,
+          ]}
           className="flex min-w-0 flex-col gap-2 space-y-0"
           headingClassName={cn(NAME, "order-2 font-display text-hec-display font-medium text-hec-ink")}
         >
@@ -194,10 +201,13 @@ const OverviewTab = () => {
 
         {/* C4 (R7-ADMIN Major H4): side by side from 1280 px. At 1024 the Today column was a third of the page (about
             190 px), too narrow for a class name and its state, so up to 1279 px Today follows the decisions at the
-            page's full width, as on a phone. */}
+            page's full width, as on a phone. C8 (R11-ADMIN 2.1 Visual): seven twelfths and five, not eight and four,
+            so at 1440 a long class name wraps once in Today (it took three lines in 330 px) and a row's two chips
+            sit side by side. */}
         <Split
           phoneOrder="main-first"
           stackBelow="xl"
+          ratio="7-5"
           asideLabel="Today"
           main={
             <Section title="Needs a decision" divided={false}>

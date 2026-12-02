@@ -11,6 +11,7 @@ import { Users, X, Calendar } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+import { todayKey } from "@/lib/date";
 
 interface Student {
   id: string;
@@ -147,7 +148,9 @@ export function EnrollmentManager() {
       const enrollmentData: any = {
         student_id: selectedStudent,
         class_id: selectedClass,
-        start_date: startDate || new Date().toISOString().split("T")[0],
+        // Hanoi's day when no date was picked, not UTC's (R11-FINANCE Minor 5: between 00:00 and 07:00 Hanoi the UTC day
+        // is yesterday, and an enrolment from yesterday bills yesterday's lesson; on the 1st it is last month's roster).
+        start_date: startDate || todayKey(),
       };
 
       if (discountType && discountValue && discountCadence) {
@@ -217,7 +220,8 @@ export function EnrollmentManager() {
       const r = await money.run({
         entity: "enrollment",
         op: "end",
-        args: { student_id: row.student_id, class_id: row.class_id, end_date: new Date().toISOString().split("T")[0] },
+        // Ends today in Hanoi, not UTC (R11-FINANCE Minor 5).
+        args: { student_id: row.student_id, class_id: row.class_id, end_date: todayKey() },
       });
       if (r.status === "refused") throw new Error(r.message);
       if (r.status === "dialog") return;

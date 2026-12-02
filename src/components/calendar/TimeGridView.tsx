@@ -23,13 +23,18 @@ import { countLessons, dayCountParts, dayCountWords } from "./lib/lessonCount";
 import {
   BOX_PADDING,
   CUE_LINE,
+  MIN_BOX,
+  USEFUL_HOURS,
   classNumbers,
   cueLineNeeded,
   endsAbove,
+  gridBoxHeight,
   hourLabelTop,
   openingPlan,
   rowFits,
   tightGlyph,
+  windowBoxHeight,
+  type BoxMode,
 } from "./lib/gridLayout";
 
 /**
@@ -48,12 +53,24 @@ const SLOT_MIN = 30;
 const SLOT_H = 32;
 const PX_PER_MIN = SLOT_H / SLOT_MIN;
 const GUTTER = "3.5rem";
+// The box's floor (MIN_BOX) and its height rule (gridBoxHeight) are in ./lib/gridLayout (C8, R11-ADMIN Major S15).
+
 /**
- * The grid box is never shorter than this (px): the day row and about five half-hours. C5 (R8-ADMIN Major S3): it was
- * 288 with a day row 100 px tall; the day row is now one line for the date and one or two for the count (about 64 to
- * 82 px), and at 1024 x 768 the old floor alone ran the box past the window's bottom edge.
+ * The height of the shell's bar that stays on screen when the page scrolls: Layout's --hec-sticky-top on the root (R10-
+ * ADMIN N8). Layout sets it after its first paint; before that, the same measure Layout makes (the tallest header marked
+ * `data-hec-sticky-top` that is displayed).
  */
-const MIN_BOX = 240;
+function stickyTopPx(): number {
+  if (typeof document === "undefined") return 0;
+  const set = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hec-sticky-top"));
+  if (Number.isFinite(set)) return set;
+  let top = 0;
+  document.querySelectorAll<HTMLElement>("[data-hec-sticky-top]").forEach((el) => {
+    if (el.offsetParent === null && getComputedStyle(el).position !== "fixed") return;
+    top = Math.max(top, Math.round(el.getBoundingClientRect().height));
+  });
+  return top;
+}
 
 /** The `FOCUS` ring of docs/DESIGN_SYSTEM.md s.15. */
 const FOCUS =
@@ -592,8 +609,8 @@ export default function TimeGridView({
   // C6 (R9-ADMIN Major S9): where the box can really scroll to (gridLayout.openingPlan). The axis ends an hour after
   // the last lesson, so with evening lessons the box stopped short of C5's opening and the browser clamped it into
   // the weekend's 15:00 boxes, cut under the day row with the "↑ earlier" pill on their text. Now the opening knows
-  // the box's height: it cuts no box at the top edge, leaves the cue's band free over any day that shows the cue, and
-  // keeps today's first lesson whole on screen; when the lowest such place is out of reach, a higher one is taken
+  // the box's height: it cuts no box at the top edge and keeps today's first lesson whole on screen (the cue has its
+  // own line in the day row since C7, below); when the lowest such place is out of reach, a higher one is taken
   // (the earlier lessons whole as well), and only when there is none does the axis run on by empty hours.
   // Until the person moves the grid themselves (a wheel, a touch, a press or a key in it), it is opened again
   // whenever the box changes size or what it shows changes, so it is never one worked out for another height (the
@@ -626,16 +643,23 @@ export default function TimeGridView({
     const needed = cueLineNeeded(planLessons, startMin, PX_PER_MIN, el.scrollHeight - line - el.clientHeight);
     setCueRoom((was) => (was === needed ? was : needed));
   };
+  // The lesson the grid opens at: its start (openingMinutes) and the day it took it from (today, else the next day
+  // with a lesson, else the first shown); null when there is nothing to open at yet.
+  const openingAnchor = (): { first: number; firstDay: string } | null => {
+    const first = openingMinutes(events, todayKey);
+    if (first === null) return null;
+    const at = events.filter((e) => toMinutes(e.start_time) === first).map((e) => e.date).sort();
+    const firstDay = todayKey && at.includes(todayKey) ? todayKey : (todayKey && at.find((d) => d > todayKey)) || at[0];
+    return { first, firstDay };
+  };
   // Opens the grid for what is shown now; false when there is nothing to open at yet.
   const openGrid = (): boolean => {
     const el = scrollRef.current;
     if (!el) return false;
     measureCueRoom();
-    const first = openingMinutes(events, todayKey);
-    if (first === null) return false;
-    // The day `openingMinutes` took its time from: today, else the next day with a lesson, else the first shown.
-    const at = events.filter((e) => toMinutes(e.start_time) === first).map((e) => e.date).sort();
-    const firstDay = todayKey && at.includes(todayKey) ? todayKey : (todayKey && at.find((d) => d > todayKey)) || at[0];
+    const anchor = openingAnchor();
+    if (anchor === null) return false;
+    const { first, firstDay } = anchor;
     const plan = openingPlan(
       planLessons,
       first,
@@ -658,26 +682,45 @@ export default function TimeGridView({
     else measureCueRoom();
     readRef.current();
   };
+  // A box sized to the window, a little shorter if its opening would otherwise add empty hours (windowBoxHeight, C8).
+  const windowFit = (height: number, dayRow: number): number => {
+    const anchor = openingAnchor();
+    if (anchor === null) return height;
+    return windowBoxHeight({
+      lessons: planLessons,
+      first: anchor.first,
+      firstDay: anchor.firstDay,
+      axis: { startMin, endMin: lessonsEndMin, pxPerMin: PX_PER_MIN },
+      height,
+      dayRow,
+      minHeight: Math.max(MIN_BOX, Math.round(dayRow + USEFUL_HOURS * 60 * PX_PER_MIN)),
+    });
+  };
   const reopenRef = useRef(reopenGrid);
   const openRef = useRef(openGrid);
+  const windowFitRef = useRef(windowFit);
   useLayoutEffect(() => {
     reopenRef.current = reopenGrid;
     openRef.current = openGrid;
+    windowFitRef.current = windowFit;
   });
 
-  // The box is as tall as the room left on the first screen below its top (C3, R6 Major S1). It used to be
-  // `max(26rem, 70vh)`: when the whole time window fitted that box, nothing scrolled, the opening above had
-  // nothing to move, and today's 17:30 lessons sat at y 882 of a 900 px screen under the empty 13:00 rows.
-  // Sized to the room left, the box scrolls inside itself and the opening puts today's first lesson right
-  // under the day row, on the first screen. Never below MIN_BOX (a day row and about five half-hours) nor above
-  // the old cap; measured from the document's top, so a scrolled page measures the same. A grid whose day row
-  // is not on the first screen at all keeps the old box (there is no first screen to fit, and a short box only
-  // costs the person who scrolls to it). Set before the opening below runs (same commit, declared first);
-  // again when what sits above it changes height (the calendar's Filters, a chip that appears: a
-  // ResizeObserver on the calendar, `data-calendar-root`; the key of numbered boxes, in the same commit, below),
-  // and when the window's width, or its height by more than a phone's address bar, changes. A style on the
-  // element: no re-render, and nothing animates.
+  // The box's height (gridBoxHeight). C3 (R6 Major S1): as tall as the room left on the first screen below its
+  // top. It used to be `max(26rem, 70vh)`: when the whole time window fitted that box, nothing scrolled, the opening
+  // above had nothing to move, and today's 17:30 lessons sat at y 882 of a 900 px screen under the empty 13:00 rows.
+  // Sized to the room left, the box scrolls inside itself and the opening puts today's first lesson right under the
+  // day row, on the first screen. C8 (R11-ADMIN Major S15): only while that room holds the day row and four hours.
+  // On a 768 px laptop, at 1280 x 800 and on a phone it held two, and the box stayed a 240 px porthole after the page
+  // was scrolled to it; there the box is the window under the shell's bar instead, so one page scroll brings a grid
+  // that fills the window (nine hours and more), and the opening works for that view by the same rule. A grid whose
+  // top is not on the first screen at all is sized to the window too. Measured from the document's top, so a
+  // scrolled page measures the same; the day row without its cue line (which comes and goes with the box). Set
+  // before the opening below runs (same commit, declared first); again when what sits above it changes height (the
+  // calendar's Filters, a chip that appears: a ResizeObserver on the calendar, `data-calendar-root`; the key of
+  // numbered boxes, in the same commit, below), and when the window's width, or its height by more than a phone's
+  // address bar, changes. A style on the element: no re-render, and nothing animates.
   const lastFit = useRef<{ w: number; h: number } | null>(null);
+  const boxMode = useRef<BoxMode | null>(null);
   const fitRef = useRef<(force: boolean) => void>(() => {});
   useLayoutEffect(() => {
     const fit = (force: boolean) => {
@@ -688,11 +731,22 @@ export default function TimeGridView({
       const last = lastFit.current;
       if (!force && last && last.w === w && Math.abs(last.h - h) < 120) return;
       lastFit.current = { w, h };
-      const docTop = el.getBoundingClientRect().top + window.scrollY;
-      const cap = Math.round(Math.max(416, h * 0.7));
-      const onFirstScreen = docTop < h - 120;
-      const room = Math.round(h - docTop - 16);
-      const next = `${onFirstScreen ? Math.max(MIN_BOX, Math.min(room, cap)) : cap}px`;
+      const row = dayRowRef.current;
+      const cueLine = row?.querySelector<HTMLElement>("[data-cue-line]")?.offsetHeight ?? 0;
+      const dayRow = Math.max(0, (row?.offsetHeight ?? 0) - cueLine);
+      const box = gridBoxHeight({
+        viewport: h,
+        docTop: el.getBoundingClientRect().top + window.scrollY,
+        stickyTop: stickyTopPx(),
+        dayRow,
+        pxPerMin: PX_PER_MIN,
+        previous: boxMode.current,
+      });
+      boxMode.current = box.mode;
+      // For the capture tool and a reader of the page: which rule sized the box.
+      if (el.dataset.boxMode !== box.mode) el.dataset.boxMode = box.mode;
+      const height = box.mode === "window" ? windowFitRef.current(box.height, dayRow) : box.height;
+      const next = `${height}px`;
       if (el.style.maxHeight !== next) el.style.maxHeight = next;
       // C6 (S9): the opening and the cues follow the box's new height.
       reopenRef.current();
@@ -729,6 +783,14 @@ export default function TimeGridView({
   useLayoutEffect(() => {
     fitRef.current(true);
   }, [keySig]);
+
+  // C8: a box sized to the window is made a little shorter only for the lessons shown (windowBoxHeight), so a new
+  // period or other lessons size it again, before the opening below runs (declared first, same commit). A refetch of
+  // the same lessons changes nothing here.
+  const lessonsSig = `${anchorKey}|${startMin}|${lessonsEndMin}|${todayKey ?? ""}|${planLessons.map((l) => `${l.day}:${l.start}-${l.end}`).join(",")}`;
+  useLayoutEffect(() => {
+    if (boxMode.current === "window") fitRef.current(true);
+  }, [lessonsSig]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -883,9 +945,10 @@ export default function TimeGridView({
       ) : null}
     <div
       ref={scrollRef}
-      // The grid scrolls inside its own box (both ways on a phone); the box is never taller than most of
-      // the screen, so the page around it still scrolls past it. The class is the first paint's height; the
-      // room left on the screen replaces it before the first paint (above).
+      // The grid scrolls inside its own box (both ways on a phone); the box is never taller than the window under
+      // the shell's bar, so the page around it still scrolls past it. The class is the first paint's height; the
+      // fit above replaces it before the first paint (gridBoxHeight; data-box-mode says which rule sized it).
+      data-grid-box=""
       className="max-h-[max(26rem,70vh)] overflow-auto"
     >
       <div style={{ minWidth: isMobile ? days.length * colMinWidth + 56 : undefined }}>
@@ -948,8 +1011,10 @@ export default function TimeGridView({
                     </span>
                   </span>
                   {/* Wraps under the date in a narrow column (a week at 1024 or 768 px), never cut, and only between
-                      its two parts (C5, R8-ADMIN Minor S6): each is an inline block, kept whole while it fits. */}
-                  <span className="px-0.5 text-center text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
+                      its two parts (C5, R8-ADMIN Minor S6): each is an inline block, kept whole while it fits.
+                      C8 (R11-ADMIN Minor S16): above the cue's press area, which reaches up into this button's
+                      bottom, so a press on the count still opens the day. */}
+                  <span className="relative z-[1] px-0.5 text-center text-hec-caption leading-tight tabular-nums text-hec-ink-faint">
                     <span className="inline-block">{countParts.lessons}</span>
                     {countParts.off ? (
                       <>
@@ -962,9 +1027,12 @@ export default function TimeGridView({
                 {/* The cue for lessons above the view, in the day row's own line (C7, R10-ADMIN Minors S12 and S13). It
                     hung under the row over the top of the column: the opening kept a band free for it, and its
                     invisible 44 px press area lay over the lesson below it, so a press on that lesson's name scrolled
-                    the grid instead. Here the whole line under the day is its press area, over nothing. */}
+                    the grid instead. Here the whole line under the day is its press area, over nothing.
+                    C8 (R11-ADMIN Minor S16): the line stays 28 px, and the press area is 44 px: it reaches up into the
+                    bottom of its own day's button (CUE_TARGET_OVERLAP), never down over a lesson; the day's count stays
+                    above it. The focus ring is drawn round the pill. */}
                 {cueRoom ? (
-                  <div data-cue-line className="flex min-w-0 items-stretch" style={{ height: CUE_LINE }}>
+                  <div data-cue-line className="relative min-w-0" style={{ height: CUE_LINE }}>
                     {nearest ? (
                       <button
                         type="button"
@@ -975,11 +1043,12 @@ export default function TimeGridView({
                             : `${above.length} earlier lessons on ${day.format("dddd D MMMM")}. Show the latest, ${formatTime(nearest.start_time)}, ${nearest.class_name}`
                         }
                         className={cn(
-                          "group flex w-full min-w-0 items-center justify-center rounded-hec-sm",
-                          "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hec-ring",
+                          // From the line's bottom up: 44 px (the young scale's 56), the pill centred in the line.
+                          "group absolute inset-x-0 bottom-0 flex min-h-hec-target min-w-0 items-end justify-center rounded-hec-sm pb-1",
+                          "focus-visible:outline-none",
                         )}
                       >
-                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec group-hover:bg-hec-sunken">
+                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec group-hover:bg-hec-sunken group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-hec-ring">
                           <ArrowUp aria-hidden className="h-3 w-3 shrink-0" />
                           {above.length === 1 ? formatTime(nearest.start_time) : `${above.length} earlier`}
                         </span>

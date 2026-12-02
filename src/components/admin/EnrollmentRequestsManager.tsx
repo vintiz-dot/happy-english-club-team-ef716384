@@ -22,6 +22,7 @@ import {
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
 import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialog";
+import { todayKey } from "@/lib/date";
 
 const dateOf = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -161,7 +162,8 @@ export function EnrollmentRequestsManager() {
       const r = await money.run({
         entity: "enrollment",
         op: "enroll",
-        args: { student_id: studentId, class_id: classId, start_date: new Date().toISOString().split("T")[0] },
+        // Starts today in Hanoi, not UTC (R11-FINANCE Minor 5: between 00:00 and 07:00 Hanoi the UTC day is yesterday).
+        args: { student_id: studentId, class_id: classId, start_date: todayKey() },
       });
       if (r.status === "refused") throw new Error(r.message);
       if (r.status === "dialog") {

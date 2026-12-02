@@ -8,6 +8,9 @@
  *   cueLineNeeded     whether the day row keeps its line for the "↑ earlier" cues (C7: the cue sits in the day row now,
  *                     never over the grid, so it can neither cover a lesson nor push the opening about)
  *   hourLabelTop      where an hour's label is drawn: just under its line, so a line at the top edge keeps its label
+ *   gridBoxHeight     how tall the grid's own scroll box is: the room left on the first screen when that holds the day
+ *                     row and four hours, else the window under the shell's bar (C8, R11-ADMIN Major S15: on a 768 px
+ *                     laptop and on a phone the first screen's room was a 240 px box showing two hours, for good)
  *   BOX_PADDING       a box's side padding at each step, as classes and pixels (boxTextWidth: what is left for text)
  *   rowFits           whether a short box's row (marker, start time, glyphs) ends inside the box's content edge
  *   classNumbers     the number each class shows when its box is too small for its name: one order for the period,
@@ -16,7 +19,7 @@
  *                     24 px lane, and what did not fit was clipped)
  *
  * Pure: imports nothing, so the suites load it with Node's type stripping (scripts/pgtest/schedule-grid-c5adm.test.mjs,
- * schedule-grid-c6adm.test.mjs and schedule-grid-c7adm.test.mjs).
+ * schedule-grid-c6adm.test.mjs, schedule-grid-c7adm.test.mjs and schedule-grid-c8adm.test.mjs).
  */
 
 /** Space kept above the first lesson when the grid opens (px): the box's border and a breath under the day row. */
@@ -26,8 +29,12 @@ export const OPEN_GAP = 8;
  * press area. C7 (R10-ADMIN Minors S12 and S13): the cue used to hang under the day row over the top of its column. The
  * opening had to keep a 28 px band free for it, which at 1024 x 900 ran the axis on by two empty evening hours, and its
  * invisible 44 px press area lay over the top of the lesson below it. In the day row it covers nothing.
+ * C8 (R11-ADMIN Minor S16): the line stays 28 px, and the cue's press area is the full 44 px (CUE_TARGET_OVERLAP more,
+ * reaching up into the bottom of its own day's button; the day's count stays above it and still opens the day).
  */
 export const CUE_LINE = 28;
+/** How far the cue's 44 px press area reaches up past its 28 px line, into its day's button (px). */
+export const CUE_TARGET_OVERLAP = 44 - CUE_LINE;
 /** The space between an hour's line and the top of its label (px). */
 export const HOUR_LABEL_GAP = 2;
 /**
@@ -72,6 +79,123 @@ export function cueLineNeeded(
  */
 export function hourLabelTop(minutes: number, startMin: number, pxPerMin: number): number {
   return (minutes - startMin) * pxPerMin + HOUR_LABEL_GAP;
+}
+
+/**
+ * The grid's scroll box is never shorter than this (px): the day row and about five half-hours. C5 (R8-ADMIN Major S3):
+ * it was 288 with a day row 100 px tall, and at 1024 x 768 that floor alone ran the box past the window's bottom edge.
+ */
+export const MIN_BOX = 240;
+/** Space kept between the grid's box and the window's bottom edge (px). */
+export const BOX_GAP = 16;
+/**
+ * The hours of lessons the first screen must hold under the day row before the box is fitted to it (C8, R11-ADMIN Major
+ * S15). Fewer, and the box is sized to the window instead: one page scroll brings a grid that fills the window.
+ */
+export const USEFUL_HOURS = 4;
+/**
+ * How far past the floor the first screen's room must be before a box sized to the window goes back to fitting the first
+ * screen (px). The day row's height takes part in the floor and can change with the box (a scrollbar narrows the columns
+ * and a count wraps, at most a caption line): without this band the box could flip between the two sizes.
+ */
+export const BOX_MODE_BAND = 24;
+
+/** How the box was sized: to the room left on the first screen, or to the window under the shell's bar. */
+export type BoxMode = "first-screen" | "window";
+
+export interface BoxFitInput {
+  /** The window's height (innerHeight). */
+  viewport: number;
+  /** The box's top, from the document's top (so a scrolled page measures the same). */
+  docTop: number;
+  /** The height of the shell's bar that stays on screen when the page scrolls (Layout's --hec-sticky-top). */
+  stickyTop: number;
+  /** The day row's height WITHOUT the "↑ earlier" cue line (the line comes and goes with the box; it must not decide). */
+  dayRow: number;
+  /** The grid's scale (px per minute). */
+  pxPerMin: number;
+  /** The mode the box had before, if any (BOX_MODE_BAND). */
+  previous?: BoxMode | null;
+}
+
+export interface BoxFit {
+  height: number;
+  mode: BoxMode;
+}
+
+/**
+ * The grid box's height (C8, R11-ADMIN Major S15).
+ *
+ * C3 (R6 Major S1) sized the box to the room left on the first screen below its top, so the opening put today's first
+ * lesson right under the day row on the first screen. That holds on a 900 px window. On a 768 px laptop (about 650 px of
+ * window), at 1280 x 800, and on a phone, everything above the grid (the title, the Sync button, the dates, the view
+ * switch, the chips, the key) takes 500 px or more: the room left was under MIN_BOX, so the box was a 240 px porthole
+ * with two hours in it, and it stayed that size once the page was scrolled to it.
+ *
+ * Now: when the room left holds the day row and USEFUL_HOURS of lessons, the box fits it as before (never above the old
+ * cap, max(416, 70% of the window)). When it does not (and when the box's top is not on the first screen at all), the
+ * box is the window under the shell's sticky bar, less BOX_GAP: the first screen shows the day row and the top of the
+ * hours, and one page scroll brings the whole box into view under the bar, nine or more hours of the week at once.
+ * Never below MIN_BOX. A box that was sized to the window goes back only when the room is BOX_MODE_BAND past the floor.
+ */
+export function gridBoxHeight({ viewport, docTop, stickyTop, dayRow, pxPerMin, previous = null }: BoxFitInput): BoxFit {
+  const room = Math.round(viewport - docTop - BOX_GAP);
+  const floor = Math.round(Math.max(0, dayRow) + USEFUL_HOURS * 60 * pxPerMin);
+  const needed = previous === "window" ? floor + BOX_MODE_BAND : floor;
+  if (room >= needed) {
+    const cap = Math.round(Math.max(416, viewport * 0.7, floor));
+    return { height: Math.max(MIN_BOX, Math.min(room, cap)), mode: "first-screen" };
+  }
+  return { height: Math.max(MIN_BOX, Math.round(viewport - Math.max(0, stickyTop) - BOX_GAP)), mode: "window" };
+}
+
+/**
+ * A box sized to the window, made shorter only if its opening would otherwise run the axis on by empty hours (C8). A view
+ * nearly as tall as the axis leaves the opening one hour of room to move in (the axis ends an hour after the last
+ * lesson), and a single box across that hour (the weekend's 09:00-10:30 at 1280 x 800) left no place that cuts no box and
+ * keeps today's lesson whole: the opening rule's last resort added four empty evening hours. A few pixels less view
+ * slides that hour of room clear of the box. So: the tallest height from `height` down to `minHeight` (in `step` px)
+ * whose opening (openingPlan, the cue line as the grid would draw it) needs no added hours; `height` itself when none
+ * does (the rule's own last resort then stands). Pure, the same sums the grid makes when it opens.
+ */
+export function windowBoxHeight({
+  lessons,
+  first,
+  firstDay,
+  axis,
+  height,
+  dayRow,
+  minHeight,
+  step = 2,
+}: {
+  lessons: ReadonlyArray<GridLesson>;
+  /** The opening lesson's start (openingMinutes) and its day. */
+  first: number;
+  firstDay?: string;
+  /** The axis as drawn from the lessons, with no added hours. */
+  axis: GridAxis;
+  /** The box sized to the window (gridBoxHeight). */
+  height: number;
+  /** The day row without its cue line. */
+  dayRow: number;
+  /** Never below this (the four-hour floor). */
+  minHeight: number;
+  step?: number;
+}): number {
+  const body = (axis.endMin - axis.startMin) * axis.pxPerMin;
+  const start = Math.round(height);
+  for (let h = start; h >= minHeight; h -= Math.max(1, step)) {
+    const line = cueLineNeeded(lessons, axis.startMin, axis.pxPerMin, body + dayRow - h) ? CUE_LINE : 0;
+    const view = h - dayRow - line;
+    if (view <= 0) break;
+    if (openingPlan(lessons, first, axis, view, firstDay).extendMin === 0) return h;
+  }
+  return start;
+}
+
+/** The hours of the axis a box shows under its day row (and its cue line, when drawn), for the suites and the notes. */
+export function hoursInView(boxHeight: number, dayRow: number, cueLine: number, pxPerMin: number): number {
+  return Math.max(0, boxHeight - dayRow - cueLine) / pxPerMin / 60;
 }
 
 /** A lesson as the opening sees it: minutes since midnight, and its day. */
