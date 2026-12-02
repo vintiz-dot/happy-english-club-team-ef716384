@@ -11,7 +11,7 @@ import { isClickBlocked, trackClickResult } from "@/lib/pendingClick";
 // system (OUTSIDE_ROUTES in src/lib/ivoryScope.ts: the recorder and audit
 // clips) and for print copies. Delete it when those are released.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium ring-offset-background transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 premium-click hover:scale-[1.02] active:scale-[0.98] active:brightness-95 active:transition-transform active:duration-100",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium ring-offset-background transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 premium-click hover:scale-[1.02] active:scale-[0.98] active:brightness-95 active:transition-transform active:duration-100 [[data-hec-motion=off]_&]:hover:scale-100 [[data-hec-motion=off]_&]:active:scale-100",
   {
     variants: {
       variant: {

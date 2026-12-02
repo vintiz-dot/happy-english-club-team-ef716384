@@ -37,7 +37,13 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
     el.addEventListener("scroll", update, { passive: true });
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
     ro?.observe(el);
+    // C10 lead (R13-LI-AUTH): the labels widen after the fonts arrive, and the box itself may not change size; watch
+    // the list too, and look again once the fonts are in, so the fade is there whenever a tab is cut.
+    if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    let gone = false;
+    void (typeof document !== "undefined" && document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { if (!gone) update(); });
     return () => {
+      gone = true;
       el.removeEventListener("scroll", update);
       ro?.disconnect();
     };

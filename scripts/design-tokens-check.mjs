@@ -154,7 +154,9 @@ const usedTw = new Set();
 for (const m of tw.matchAll(/var\(\s*(--hec-[A-Za-z0-9_-]+)/g)) usedTw.add(m[1]);
 // Variables that script sets on <html> at run time, so no stylesheet scope defines them:
 // --hec-tide is written by src/components/fx/Tide.tsx (Signature tier, DESIGN_SYSTEM s.9b).
-const RUNTIME_VARS = new Set(["--hec-tide"]);
+// --hec-strip-left / --hec-strip-width are written by src/components/aurelia/Page.tsx (the page's content column for the
+// shell's section strip, C10 lead); they are read only under html[data-hec-page-fit], which Page sets with them.
+const RUNTIME_VARS = new Set(["--hec-tide", "--hec-strip-left", "--hec-strip-width"]);
 for (const name of new Set([...used, ...usedTw])) {
   if (RUNTIME_VARS.has(name)) continue;
   if (!light.has(name)) fail(`var(${name}) is used but not defined in the light scope`);

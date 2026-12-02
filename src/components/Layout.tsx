@@ -736,10 +736,12 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
           {/* What the assistant set up, until the admin says it looks right or undoes it */}
           <AiActionBanner />
           {/* The tab strip of a multi-page section (teacher menu): the same pages, one entry in the sidebar.
-              C9 lead (R10-TEACHER N13): in the page's own column (Page "workspace": centred, max-w-6xl, the same
-              padding), so the strip, the eyebrow and the h1 share one left edge instead of starting 32 px apart. */}
+              C9 lead (R10-TEACHER N13): in the page's own column, so the strip, the eyebrow and the h1 share one left
+              edge. C10 lead (R13-TEACHER N5): the column the page publishes (Page measures its content column:
+              reading pages, `max-w-4xl`, `px-0` included; `.hec-strip-col` in index.css); until a Page has measured,
+              the workspace frame. */}
           {ivory ? (
-            <div className="mx-auto w-full min-w-0 max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="hec-strip-col mx-auto w-full min-w-0 max-w-6xl px-4 sm:px-6 lg:px-8">
               <SectionTabs groups={navGroups} />
             </div>
           ) : (

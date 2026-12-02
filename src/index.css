@@ -2226,7 +2226,19 @@ html[data-hec-motion="off"] *::after {
 /* C9 lead (R8-TEACHER N7): a toast arrives within the teacher's 200 ms (the `tab` token), not sonner 1.7's own
    400 ms; transform, opacity, height, box-shadow in sonner's order. Off and reduced motion still zero it above. */
 [data-sonner-toast] {
-  transition-duration: var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), var(--hec-motion-hover, 140ms);
+  /* C10 lead (R13-TEACHER N10): height does not animate (transform, opacity and clip-path only, MOTION_SYSTEM s.6). */
+  transition-duration: var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), 0s, var(--hec-motion-hover, 140ms);
+}
+
+/* C10 lead (R13-TEACHER N5): the shell's section strip takes the page's content column, as the page measured it
+   (Page publishes --hec-strip-left / --hec-strip-width on <html> with data-hec-page-fit). */
+html[data-hec-page-fit] .hec-strip-col {
+  margin-left: var(--hec-strip-left);
+  margin-right: 0;
+  width: var(--hec-strip-width);
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* ---- Page entrance (used by the Aurelia `Page`): one fade and an 8 px rise,

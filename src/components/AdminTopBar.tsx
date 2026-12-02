@@ -142,7 +142,7 @@ export function AdminTopBar({ title, rightSlot }: AdminTopBarProps) {
                       <BreadcrumbItem>
                         {c.href && !isLast ? (
                           <BreadcrumbLink
-                            className={ivory ? `cursor-pointer rounded-hec-sm text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink ${FOCUS}` : "cursor-pointer hover:text-foreground transition-colors"}
+                            className={ivory ? `inline-flex cursor-pointer items-center rounded-hec-sm text-hec-small text-hec-ink-soft transition-colors duration-hec-1 ease-hec hover:text-hec-ink ${FOCUS}` : "cursor-pointer hover:text-foreground transition-colors"}
                             onClick={() => navigate(c.href!)}
                           >
                             {c.label}

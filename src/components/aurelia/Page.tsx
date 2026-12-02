@@ -15,6 +15,40 @@ const WIDTH: Record<PageVariant, string> = {
   full: "max-w-none",
 };
 
+/*
+ * C10 lead (R13-TEACHER N5): the shell's section strip (Layout, `.hec-strip-col`) lines up with the page under it,
+ * whatever width or padding the page asks for (a reading page passing `max-w-4xl`, a page with `px-0`). The OUTERMOST
+ * mounted Page measures its content column (its box less its padding) against <main>'s content box and publishes it
+ * on <html>: `--hec-strip-left`, `--hec-strip-width` and `data-hec-page-fit`. Measured again when the page or <main>
+ * changes size; withdrawn when the last Page leaves. Reads only; nothing is drawn by it.
+ */
+const mountedPages = new Set<HTMLElement>();
+function publishPageColumn(): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const all = [...mountedPages].filter((p) => p.isConnected && !!p.closest("main"));
+  const outer = all.find((p) => !all.some((q) => q !== p && q.contains(p)));
+  const main = outer?.closest("main");
+  const clear = () => {
+    root.removeAttribute("data-hec-page-fit");
+    root.style.removeProperty("--hec-strip-left");
+    root.style.removeProperty("--hec-strip-width");
+  };
+  if (!outer || !main) return clear();
+  const pr = outer.getBoundingClientRect();
+  const pcs = getComputedStyle(outer);
+  const mr = main.getBoundingClientRect();
+  const mcs = getComputedStyle(main);
+  const padL = parseFloat(pcs.paddingLeft) || 0;
+  const padR = parseFloat(pcs.paddingRight) || 0;
+  const width = pr.width - padL - padR;
+  const left = pr.left + padL - (mr.left + (parseFloat(mcs.paddingLeft) || 0));
+  if (!(width > 0) || !Number.isFinite(left)) return clear();
+  root.style.setProperty("--hec-strip-left", `${Math.max(0, Math.round(left))}px`);
+  root.style.setProperty("--hec-strip-width", `${Math.round(width)}px`);
+  root.setAttribute("data-hec-page-fit", "");
+}
+
 export interface PageProps extends React.HTMLAttributes<HTMLElement> {
   /** Reading width. Default "workspace". */
   variant?: PageVariant;
@@ -38,10 +72,36 @@ export interface PageProps extends React.HTMLAttributes<HTMLElement> {
  */
 export const Page = React.forwardRef<HTMLElement, PageProps>(
   ({ variant = "workspace", as = "div", enter = true, className, children, ...rest }, ref) => {
+    const own = React.useRef<HTMLElement | null>(null);
+    const setRef = React.useCallback(
+      (node: HTMLElement | null) => {
+        own.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as React.MutableRefObject<HTMLElement | null>).current = node;
+      },
+      [ref],
+    );
+    React.useLayoutEffect(() => {
+      const el = own.current;
+      if (!el || typeof window === "undefined") return;
+      mountedPages.add(el);
+      publishPageColumn();
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => publishPageColumn()) : null;
+      ro?.observe(el);
+      const main = el.closest("main");
+      if (main) ro?.observe(main);
+      window.addEventListener("resize", publishPageColumn);
+      return () => {
+        ro?.disconnect();
+        window.removeEventListener("resize", publishPageColumn);
+        mountedPages.delete(el);
+        publishPageColumn();
+      };
+    }, [variant, className]);
     return React.createElement(
       as,
       {
-        ref,
+        ref: setRef,
         className: cn(
           "mx-auto w-full min-w-0 space-y-8 px-4 pb-16 pt-6 sm:px-6 lg:space-y-12 lg:px-8 lg:pt-12",
           WIDTH[variant],

@@ -80,6 +80,8 @@ The same tokens, different amounts.
 | `UnderlineTabs` (Aurelia's tab strip, since checkpoint 9) | the brass line slides from the old tab: a FLIP with the Web Animations API (`translateX` + `scaleX` from the old tab's place and width), `tab` (200 ms), `cubic-bezier(0.22, 1, 0.36, 1)`; no framer-motion, so the sign-in path stays free of it | slides the same (only Off stills it) | jumps (motion level Off, and always on a device asking for reduced motion: `useMotionLocked`) |
 | Sign-in's form switch (`Auth.tsx`: sign in / create account / forgot password) | the heading and the form fade in (opacity only) over `tab` (200 ms), `ease-out`, with the Web Animations API; never on the first paint, only when the person switches | same | at once |
 | `Disclosure` | height and opacity over `tab` | same | at once (also under OS reduced motion) |
+| Toasts (sonner, `ui/sonner.tsx`; the timing in `src/index.css`) | arrive and leave over `tab` (200 ms): transform and opacity; the height of the stack changes at once | same | at once (the app's Off and the device's request) |
+| Ivory dialogs and alert dialogs (`animate-hec-in` / `-out`) | enter over `overlay` (280 ms), leave over `menu` (180 ms) | same | at once |
 | `Pressable` | scale 0.98 over `press` | same | no scale |
 
 Off never hides information: every state an animation shows is also in text (an `aria-label`, an sr-only word, or the visible figure).
