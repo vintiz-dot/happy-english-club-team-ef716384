@@ -84,7 +84,7 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 import { speak, stopSpeaking } from "@/lib/video/kidVideo";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
-import { calmState, dateLine, type LineSpec } from "./homework/homeworkLook";
+import { calmState, dateLine, dayLine, type LineSpec } from "./homework/homeworkLook";
 import { BadgeWords, DateWords } from "./homework/StateWords";
 import { FileOpenFailed, FileOpening, useFileOpen } from "./homework/FileOpen";
 import type { SubmissionPhase } from "./HomeworkSubmission";
@@ -250,12 +250,9 @@ export default function HomeworkDetailDialog({
   const state = calmState({ ...homework, submission: shownSubmission });
   // the header's line is always the due date; what was handed in or graded is said in the body
   const due = dateLine(homework, null);
-  // when it was set: "Set 26 Nov", and "Giao ngày 26/11" beneath for the bands that read Vietnamese (R11 Y4)
-  const setOn = ((): LineSpec | null => {
-    if (!homework.created_at) return null;
-    const d = new Date(homework.created_at);
-    return Number.isNaN(d.getTime()) ? null : { key: "hwd.set", vars: { date: format(d, "d MMM") }, viVars: { date: format(d, "d/M") } };
-  })();
+  // when it was set: "Set Thu 26 Nov", and "Giao ngày 26/11" beneath for the bands that read Vietnamese (R11 Y4);
+  // C10 STU (R13 A6): through the one day line, the same form as the due date beside it ("Due Thu 3 Dec")
+  const setOn: LineSpec | null = dayLine("hwd.set", homework.created_at);
   const className = homework.classes?.name || en("hwl.classFallback");
   const files: any[] = homework.homework_files || [];
   // Z6: a teacher's file is read and handed over as a download; "Opening…" on its row, a failure said under it
@@ -445,8 +442,21 @@ export default function HomeworkDetailDialog({
             )}
             {homework.body && (
               <div className="pt-1">
-                {/* a quiet outline button: the dialog's one primary is the hand-in at its foot (C1 STU-HW) */}
-                <HomeworkPdfDownload homework={homework} className={className} teacherName={teacherName} variant="pill-compact" />
+                {/* a quiet outline button: the dialog's one primary is the hand-in at its foot (C1 STU-HW). C10 STU
+                    (R13 A4): in the child's words, with no toast over the sheet's close button; a sheet that could
+                    not be made is said under the button, with Try again */}
+                <HomeworkPdfDownload
+                  homework={homework}
+                  className={className}
+                  teacherName={teacherName}
+                  variant="pill-compact"
+                  child={{
+                    label: <Bi k="hwd.pdf" viClassName="text-hec-caption" />,
+                    making: <Bi k="hwd.pdfMaking" viClassName="text-hec-caption" />,
+                    open: <Bi k="hwd.pdfOpen" viClassName="text-hec-caption" />,
+                    failure: (retry) => <FileOpenFailed k="hwd.pdfFail" onRetry={retry} className="mt-2" />,
+                  }}
+                />
               </div>
             )}
           </div>

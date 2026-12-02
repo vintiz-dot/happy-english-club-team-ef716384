@@ -37,7 +37,8 @@ import { BiText } from "@/components/student/walls/BiText";
 import { useChildAudience } from "@/components/student/familyAudience";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 import { FinishState } from "@/components/student/home/FinishState";
-import { dueKind, shortDay } from "@/components/student/home/dueWords";
+import { dueKind } from "@/components/student/home/dueWords";
+import { shortDate, shortDateVi } from "@/components/student/homework/homeworkLook";
 import { Disclosure } from "@/components/fx/Disclosure";
 import { pressClass } from "@/components/fx/Pressable";
 import { useAgeBand } from "@/hooks/useAgeBand";
@@ -136,7 +137,9 @@ export function HomeworkView(p: HomeworkViewProps) {
   // open." still says "One is due tomorrow" when the first item on the screen is already past due. Work past its date
   // never gets date words.
   const nextItem = groups.next[0] ?? groups.late[0] ?? null;
-  const say = (t: (k: StudentCopyKey, v?: Record<string, string | number>) => string): string => {
+  // C10 STU (R13 A6): the date in each language's own form, as the cards and the sheet write it ("Thu 3 Dec" over
+  // "3/12"; the Vietnamese line used to carry the English date)
+  const say = (t: (k: StudentCopyKey, v?: Record<string, string | number>) => string, viLine = false): string => {
     if (assignments.length === 0) return t("hwl.sub.none");
     if (todoCount === 0) return t("status.allDone");
     const first = todoCount === 1 ? t("status.openOne") : t("status.openMany", { n: todoCount });
@@ -145,16 +148,17 @@ export function HomeworkView(p: HomeworkViewProps) {
     const second =
       kind === "today" ? t("status.dueToday")
       : kind === "tomorrow" ? t("status.dueTomorrow")
-      : kind === "later" && due ? t("status.dueOn", { date: shortDay(due) })
+      : kind === "later" && due ? t("status.dueOn", { date: viLine ? shortDateVi(due) : shortDate(due) })
       : "";
     return second ? `${first} ${second}` : first;
   };
+  // R13 A5: pretty, so the line never ends on one word ("...có hạn hôm / nay.")
   const sentence = (
     <>
-      <span className="block">{say(en)}</span>
+      <span className="block text-pretty">{say(en)}</span>
       {beneath && (
-        <span lang="vi" className="block text-hec-small text-hec-ink-soft">
-          {say(vi)}
+        <span lang="vi" className="block text-pretty text-hec-small text-hec-ink-soft">
+          {say(vi, true)}
         </span>
       )}
     </>

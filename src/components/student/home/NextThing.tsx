@@ -22,8 +22,8 @@ import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
 import { FROM_HOME, homeworkHref } from "@/lib/studentHomework";
-import { shortDate } from "@/components/student/homework/homeworkLook";
-import { dueKind, viShortDate } from "./dueWords";
+import { dayLine } from "@/components/student/homework/homeworkLook";
+import { dueKind } from "./dueWords";
 import type { HomeData } from "./types";
 
 function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
@@ -68,10 +68,11 @@ function DueBadge({ due }: { due: string | null | undefined }) {
   if (kind === "tomorrow") return <StatusBadge tone="warn" icon={Clock} className={shape}>{words(en("next.dueTomorrow"), vi("next.dueTomorrow"))}</StatusBadge>;
   // later AND past: the plain date in the neutral badge ("Due Thu 26 Nov"), as the cards' dateLine prints it.
   // Past work keeps its date: never red, never "late", never hidden (R1 finding 4, round 2).
-  if ((kind === "later" || kind === "past") && due) {
-    return (
-      <StatusBadge className={shape}>{words(en("next.due", { date: shortDate(due) }), vi("next.due", { date: viShortDate(due) }))}</StatusBadge>
-    );
+  // C10 STU (R13 A6): through the one day line, so the Vietnamese is the list's and the sheet's ("Hạn nộp 30/11",
+  // not "Hạn nộp T2 30/11")
+  const line = (kind === "later" || kind === "past") && due ? dayLine("next.due", due) : null;
+  if (line) {
+    return <StatusBadge className={shape}>{words(en(line.key, line.vars), vi(line.key, line.viVars))}</StatusBadge>;
   }
   return <StatusBadge className={shape}>{words(en("next.noDue"), vi("next.noDue"))}</StatusBadge>;
 }
