@@ -158,8 +158,11 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
               className={cn("flex w-full min-w-0 min-h-hec-target items-center gap-3 rounded-hec-md px-2 py-1 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut. */}
-                  <span className="min-w-0 break-words text-hec-body font-medium text-hec-ink">{cls ? `${cls} · ${day}` : `Monitor report · ${day}`}</span>
+                  {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut; the date
+                      stays whole (C9, R12 Minor 10: "29 Nov / 2026" at 390). */}
+                  <span className="min-w-0 break-words text-hec-body font-medium text-hec-ink">
+                    {cls || "Monitor report"} · <span className="whitespace-nowrap">{day}</span>
+                  </span>
                   {!r.first_opened_at && <StatusBadge tone="brass" icon={null}>New</StatusBadge>}
                   {/* The minutes the teacher said reading it took (the feedback form), said as such. */}
                   {r.reading_minutes !== null && <span className="text-hec-caption text-hec-ink-soft">took you {r.reading_minutes} min to read</span>}

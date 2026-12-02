@@ -3,7 +3,7 @@ import { ArrowUp, CheckCircle2, CircleAlert, CircleDashed, History, Hourglass, S
 import { Button } from "@/components/ui/button";
 import { FOCUS, StatusBadge } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
-import { fixBarWords, type ReportReadiness } from "@/lib/lessonWorkspace";
+import { REPLACE_SHORT, fixBarWords, type ReportReadiness } from "@/lib/lessonWorkspace";
 
 /**
  * Where a drafted lesson report stands, on the lesson report page (src/pages/TeacherLessonReportReview.tsx): the strip
@@ -40,6 +40,14 @@ import { fixBarWords, type ReportReadiness } from "@/lib/lessonWorkspace";
  * - Minor 1: the bar is placed by the page as the last child of the block that starts at the strip (not inside the
  *   draft's fieldset), so its sticky box can pin from the first phone screen in every state.
  * - Minor 4: a date never breaks between its day and its month (`Dated`).
+ *
+ * Aurelia C9 (R12-LI-AUTH):
+ * - Minor 6: the bar has no top margin of its own (`!mt-0`; the page gives Approve and share its bottom space), so its
+ *   sticky box can rise to the strip's top; on a short screen (under 740 px tall) its replace line is one short line
+ *   (REPLACE_SHORT), so on a 375 x 667 phone Approve again is on the first screen. The whole sentence stays in the strip
+ *   and the dialog.
+ * - Minor 7: an approval made elsewhere and picked up while the page was open (`notice`) is said in a polite live region
+ *   at every width, once, when it appears. Only that sentence is in it; the bar's own region says the state on a phone.
  */
 
 /** A date as hanoiDateTime / lessonDay write it ("1 Dec 2026, 21:00", "1 Dec 2026"). */
@@ -155,12 +163,17 @@ const AT_ONCE = "transition-none [&_*]:transition-none";
 /**
  * Where a drafted report stands, said FIRST in the Report region (C5, R8 Major 1): the state in one line with its next
  * action, then the AI label and what families see. The state is never colour alone (an icon and words), and its words
- * are reportReadiness's, the same as the phone's approval bar. Not a live region: the bar is (on a phone), and both
- * together would say each change twice. The AI's text is labelled a draft until a teacher approves it, as the data says.
+ * are reportReadiness's, the same as the phone's approval bar. The strip itself is not a live region: the bar is (on a
+ * phone), and both together would say each change twice. Only the notice of an approval made elsewhere is (C9, R12
+ * Minor 7): on a desktop nothing else would tell a screen reader that the report was approved meanwhile and that the
+ * Approve it was about to use has gone. The AI's text is labelled a draft until a teacher approves it, as the data says.
  */
 export function ReadinessStrip({ readiness, action, notice }: {
   readiness: ReportReadiness; action: ReactNode;
-  /** An approval made elsewhere while the page was open, in approvedMeanwhileWords' sentence (C8, R11 Major 1). */
+  /**
+   * An approval made elsewhere while the page was open, in approvedMeanwhileWords' sentence (C8, R11 Major 1), and,
+   * when the page's own approval stopped for it, that nothing was sent (C9, R12 Minor 2).
+   */
   notice?: string | null;
 }) {
   const Icon = READINESS_ICON[readiness.kind];
@@ -174,13 +187,18 @@ export function ReadinessStrip({ readiness, action, notice }: {
         </p>
         {action}
       </div>
-      {notice ? (
-        // What changed under the page, said before what families see now (the sub-line), so the state above reads true.
-        <p data-approved-meanwhile="" className={cn("flex items-start gap-2 text-hec-small font-medium text-hec-ink", AT_ONCE)}>
-          <History aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
-          <span className="min-w-0 text-pretty"><Dated text={notice} /></span>
-        </p>
-      ) : null}
+      {/* A polite live region that is always there (a region inserted with its words is often not spoken), so the notice
+          is said once when it appears, at every width (C9, R12 Minor 7). Empty, it takes no space: no margin of its own,
+          and the notice carries the strip's 8 px above it. */}
+      <div role="status" aria-live="polite" data-meanwhile-live="" className="!mt-0">
+        {notice ? (
+          // What changed under the page, said before what families see now (the sub-line), so the state above reads true.
+          <p data-approved-meanwhile="" className={cn("flex items-start gap-2 pt-2 text-hec-small font-medium text-hec-ink", AT_ONCE)}>
+            <History aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
+            <span className="min-w-0 text-pretty"><Dated text={notice} /></span>
+          </p>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge tone="warn" icon={Sparkles}>Draft written by the AI</StatusBadge>
         <span className="min-w-0 text-pretty text-hec-small text-hec-ink-soft"><Dated text={readiness.sub} /></span>
@@ -191,10 +209,12 @@ export function ReadinessStrip({ readiness, action, notice }: {
 
 /**
  * Below `lg`: the approval stays in reach while the teacher works down the draft: what is left to fix and a way to it,
- * or Approve. Sticky to the bottom of the screen inside the draft (it settles under the Approve section at the draft's
- * end), above the phone's safe area, and marked `data-tools-clear` so the classroom-tools tab rises above it instead of
- * covering Approve. Full bleed: the shell's and the page's gutters together are 32 px, then 48 px from `sm` (C5, R8
- * Minor 5). It pins only where the document is the scroll container: Layout's <main> must not be one (R9 Major 1).
+ * or Approve. Sticky to the bottom of the screen within the block that runs from the strip to the end of the draft (the
+ * page places it there, C8; it settles under the Approve section at the draft's end), above the phone's safe area, and
+ * marked `data-tools-clear` so the classroom-tools tab rises above it instead of covering Approve. No top margin (C9, R12
+ * Minor 6): a sticky box's margin stays inside its block, so a margin kept it 32 px below the strip's top. Full bleed: the
+ * shell's and the page's gutters together are 32 px, then 48 px from `sm` (C5, R8 Minor 5). It pins only where the
+ * document is the scroll container: Layout's <main> must not be one (R9 Major 1).
  *
  * C7 (R10-LI-AUTH): per state, ONE way on.
  * - approved, nothing new: the state only, no button (Major 2: Approve again here replaced the teacher's corrections
@@ -239,7 +259,7 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
   );
   return (
     <div data-approval-bar="" data-tools-clear="" data-bar-state={k}
-      className="sticky bottom-0 z-10 -mx-8 border-t border-hec-line bg-hec-paper px-8 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-12 sm:px-12 lg:hidden">
+      className="sticky bottom-0 z-10 -mx-8 border-t border-hec-line bg-hec-paper px-8 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 !mt-0 sm:-mx-12 sm:px-12 lg:hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* "Ready to approve" is said by the strip on the first screen and by the button everywhere: in the bar only for a
             screen reader's live region (sr-only takes it out of the row, so the button is the bar's one line). */}
@@ -251,7 +271,9 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
           // What Approve again does to the version families see, said before the button that does it (R10 Major 2).
           <p data-replaces="" className={cn("flex basis-full items-start gap-2 text-hec-caption text-hec-ink", AT_ONCE)}>
             <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-warn" />
-            <span className="min-w-0 text-pretty">{readiness.replaces}</span>
+            {/* Under 740 px tall, one short line (C9, R12 Minor 6): the whole sentence is in the strip and the dialog. */}
+            <span className="min-w-0 text-pretty [@media(max-height:740px)]:hidden">{readiness.replaces}</span>
+            <span data-replaces-short="" className="hidden min-w-0 [@media(max-height:740px)]:inline">{REPLACE_SHORT}</span>
           </p>
         ) : null}
         {k === "fix" ? (
