@@ -368,7 +368,7 @@ Every interactive element is at least 44 x 44 CSS px: `min-h-hec-target min-w-he
 - No horizontal scroll, ever. Every flex child that holds text gets `min-w-0`; nothing has a fixed width above 343 px (375 minus the gutters); decorative layers that bleed are clipped by their wrapper (`overflow-clip`). A wide table becomes a list of rows at 375 (section 15), not a scrolling table.
 - The primary action of a screen is reachable by a thumb: in the lower half, full width (`w-full sm:w-auto`), and if the content is longer than the screen, in a bar that stays above the bottom nav. One primary action per screen.
 - Fixed bars respect the notch and the home indicator: `pb-[env(safe-area-inset-bottom)]`. Content under a fixed bottom nav ends with `pb-24`.
-- Dialogs at 375 are inset 16 px, at most `85dvh` tall and scroll inside; their buttons stack, full width.
+- Dialogs at 375 are inset 16 px, at most `85dvh` tall and scroll inside; their buttons stack, full width. Exception (lead, C9): a child's reward moment (the grade and level-up moments, `RewardMoment.tsx`) is a full-screen layer, not a dialog: it may use `100dvh` less 32 px within the safe areas, so the folded young card is read without an inner scroll; its Close sits in a foot that never scrolls.
 - Check at 320 too: nothing may be cut, though it may wrap more.
 
 ## 13. Names are never truncated
