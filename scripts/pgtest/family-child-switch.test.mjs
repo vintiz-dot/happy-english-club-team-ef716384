@@ -59,6 +59,8 @@ import { billShownInMonth } from "../../src/lib/finance/monthRoster.ts";
 import { familyCopy } from "../../src/lib/copy/family.ts";
 import { familyTuitionCopy } from "../../src/lib/copy/familyTuition.ts";
 import { navCopy } from "../../src/lib/copy/navigation.ts";
+import { fill, studentCopy } from "../../src/lib/copy/student.ts";
+import { wallsCopy } from "../../src/lib/copy/studentWalls.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -1009,6 +1011,165 @@ check("the preview reaches the More pages, the failed list mid-visit and the she
   const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
   assert.ok(main.includes('get("picker") === "1"') && main.includes("{PICKER ? <Suspense fallback={null}><ProfilePicker /></Suspense> : null}"));
   assert.ok(main.includes('<Route path="/student/journal" element={<StudentJournal />} />'));
+});
+
+// ---- Aurelia C10 FAM (R13-FAMILY)
+
+const CHILD_PAGE_KEYS = Object.keys(familyCopy).filter((k) => k.startsWith("childPage."));
+
+check("a family login reads the child's pages in both languages, whatever the child's age; a child's login as before (R13 Minor 1)", () => {
+  // the one place the language rule lives: the band's viBeneath (Bi, useCopy, BiText, LkText, readingLine all read it)
+  const band = read("src/hooks/useAgeBand.tsx");
+  assert.ok(/const viBeneath = band === "early" \|\| band === "young" \|\| viSwitch \|\| role === "family";/.test(band));
+  // the child's own switch is left out for a family login (it would change nothing the parent can see)
+  assert.ok(/const ageLocksLanguage = band === "early" \|\| band === "young" \|\| role === "family";/.test(read("src/components/student/band/LookChoice.tsx")));
+});
+
+check("the parent's words for the child's pages: English with a Vietnamese draft, never the child's 'your teacher' or 'My' (R13 Minor 1)", () => {
+  assert.ok(CHILD_PAGE_KEYS.length >= 30, "the family's words for Homework and the four More pages");
+  for (const k of CHILD_PAGE_KEYS) {
+    const e = familyCopy[k];
+    assert.ok(e.en && e.vi && e.draft === true, `${k}: English with a Vietnamese draft`);
+    assert.ok(!/\byour (teachers?|classmates|homework|speaking|resources|class|first|latest)\b/i.test(e.en), `${k} speaks to the child: ${e.en}`);
+    assert.ok(!/^My\b/.test(e.en) && !/\bYou\b/.test(e.en), `${k} is the child's voice: ${e.en}`);
+    // the Vietnamese never asks the child to do something ("Con thử ... nhé")
+    assert.ok(!/\bnhé\b/.test(e.vi) && !/^Con /.test(e.vi), `${k}: ${e.vi}`);
+  }
+  // a title names the child in both languages; its no-name twin is the menu's name for the page
+  for (const page of ["journal", "videos", "res"]) {
+    const t = familyCopy[`childPage.${page}.title`];
+    assert.ok(t.en.includes("{name}") && t.vi.includes("{name}"), `childPage.${page}.title`);
+    assert.equal(fill(t.en, { name: "Khôi" }).startsWith("Khôi's "), true);
+  }
+  assert.equal(familyCopy["childPage.journal.titleNoName"].en, navCopy["family.journal"].en);
+  assert.equal(familyCopy["childPage.videos.titleNoName"].en, navCopy["family.videos"].en);
+  assert.equal(familyCopy["childPage.res.titleNoName"].en, navCopy["family.resources"].en);
+  // the child's own words are unchanged (only the family-login branch moved)
+  assert.equal(studentCopy["hwl.empty.body"].en, "When your teacher sets homework, it appears here.");
+  assert.equal(studentCopy["lk.journal.title"].en, "My journals");
+  assert.equal(wallsCopy["videos.title"].en, "My videos");
+});
+
+check("Homework with a child shown speaks to the parent: the family branch only (R13 Minor 1)", () => {
+  const view = read("src/components/student/homework/HomeworkView.tsx");
+  assert.ok(view.includes("const forParent = audience.family;"));
+  // the sentence under the title is left out while the list is empty (the empty state says it), for the parent only
+  assert.ok(/description=\{isLoading \|\| isError \|\| \(forParent && assignments\.length === 0\) \? undefined : sentence\}/.test(view));
+  for (const k of ["childPage.hw.emptyBody", "childPage.hw.waiting", "childPage.hw.doneBody", "childPage.hw.errorTitle", "childPage.hw.errorBody", "childPage.hw.loading", "childPage.hw.label"]) {
+    assert.ok(view.includes(`"${k}"`), `${k} is drawn`);
+  }
+  // each family word replaces the child's only when forParent; the child's key stays for the child
+  for (const k of ["hwl.empty.body", "hwl.done.body", "next.error", "hwl.error.body", "hwl.section.waiting"]) {
+    assert.ok(view.includes(`"${k}"`), `${k} is still the child's`);
+  }
+  // the grown-up page for every band (the early page is a Grade 1 child's), the plain finish line, no card offer
+  assert.ok(view.includes('if (band === "early" && !forParent) {'));
+  assert.ok(view.includes('<FinishState band={forParent ? "junior" : band} />') && view.includes('!forParent && band === "junior" && dueCards > 0'));
+  // the family title's Vietnamese in the sans, as under every family title
+  assert.ok(/always\s+viClassName="font-sans"/.test(view));
+  // a parent opens a homework to read it: "Open", never "Start"
+  const card = read("src/components/student/homework/HomeworkCard.tsx");
+  assert.ok(/forParent && looked\.cta === "hwl\.cta\.start" \? \{ \.\.\.looked, cta: "hwl\.cta\.open" as const \} : looked/.test(card));
+  assert.equal((view.match(/forParent=\{forParent\}/g) ?? []).length, 5, "every list of cards (four) and the card in them");
+});
+
+check("the More sheet's pages with a child shown name him and speak to the parent (R13 Minor 1)", () => {
+  const journal = read("src/components/student/StudentJournal.tsx");
+  assert.ok(journal.includes("useChildAudience()") && journal.includes('"childPage.journal.title"') && journal.includes('"childPage.journal.aboutChild"'));
+  assert.ok(journal.includes('"lk.journal.title"'), "the child's own title stays the child's");
+  const videos = read("src/pages/StudentVideos.tsx");
+  assert.ok(videos.includes("useChildAudience()") && videos.includes('"childPage.videos.title"') && videos.includes('"childPage.videos.foot"'));
+  assert.ok(videos.includes("<VideoProgressCard studentId={studentId} forParent={family} />") && videos.includes("forParent={family} />)"));
+  const progress = read("src/components/video-homework/VideoProgressCard.tsx");
+  assert.ok(progress.includes('"childPage.videos.journey"') && progress.includes('"childPage.videos.checkedMany"'));
+  const wall = read("src/components/video-homework/ClassVideoWall.tsx");
+  assert.ok(wall.includes("v.mine && !forParent ?"), "the child's own video under the child's name, never 'You'");
+  const gallery = read("src/pages/StudentClassGallery.tsx");
+  assert.ok(gallery.includes('kid && !family ? wallsCopy["classWall.title.kid"]'), "the class's 'Class gallery', never the young child's 'Our class wall'");
+  assert.ok(gallery.includes('"childPage.gallery.sub"') && gallery.includes("forParent={family}"));
+  assert.ok(read("src/components/student/ClassWorkGallery.tsx").includes('"childPage.gallery.emptyBody"'));
+  const res = read("src/pages/StudentResources.tsx");
+  for (const k of ["childPage.res.title", "childPage.res.emptyNone", "childPage.res.emptyNoMatch", "childPage.res.errorTitle"]) assert.ok(res.includes(`"${k}"`), k);
+  // the page hooks stay above every early return (React #310): the audience is read before the family state returns
+  for (const path of ["src/pages/StudentVideos.tsx", "src/pages/StudentClassGallery.tsx", "src/pages/StudentResources.tsx"]) {
+    const text = read(path);
+    assert.ok(text.indexOf("useChildAudience()") < text.indexOf('if (view === "family")'), `${path}: the hook before the early return`);
+  }
+  assert.ok(journal.indexOf("useChildAudience()") < journal.indexOf("if (isCreating || editingId)"));
+});
+
+check("Homework and the Schedule draw by the hook's view: one decision (childPageView) for all six pages (R13 Minor 5)", () => {
+  const hw = read("src/pages/StudentAssignments.tsx");
+  assert.ok(hw.includes("const { studentId, view } = useRememberedChildShown();"));
+  assert.ok(hw.includes('view === "child" && studentId ?') && hw.includes('view === "wait" ?') && hw.includes('view === "family" ?'));
+  const dash = read("src/pages/StudentDashboard.tsx");
+  assert.ok(dash.includes("const { studentId, view } = useRememberedChildShown();"));
+  assert.ok(dash.includes('view !== "wait" ?') && dash.includes('view === "family" ?') && dash.includes('view === "own" && role === "student"'));
+  for (const text of [hw, dash]) {
+    assert.ok(!text.includes("asksLeftChildren("), "no copy of the family rule");
+    assert.ok(!/rememberedShown|shown ===|authLoading/.test(text), "no copy of the wait rule");
+  }
+  // and the view is the tested function's, for every login
+  assert.ok(read("src/components/family/useRememberedChildShown.ts").includes("childPageView({ studentId, hydrated: isHydrated === true, settling, shown, role })"));
+});
+
+check("the gallery's Vietnamese says 'của' once (R13 Minor 5)", () => {
+  const what = { what: familyCopy["page.what.gallery"].vi };
+  for (const k of ["left.onlyStudying", "noChild.chooseTopBody"]) {
+    const vi = fill(familyCopy[k].vi, what);
+    assert.ok(!/của\s+\S+\s+của\b/.test(vi) && !/của lớp của/.test(vi), `${k}: ${vi}`);
+    assert.equal((vi.match(/(^|\s)của(\s|$)/g) ?? []).length, 1, `${k}: ${vi}`);
+  }
+});
+
+check("the portrait's homework box holds in dark: a card surface and a hairline, not the sunken well (R13 Minor 3)", () => {
+  const portrait = read("src/components/family/portrait/ChildPortrait.tsx");
+  const box = portrait.match(/<div className="max-w-prose rounded-r-hec-md[^"]*">/)?.[0] ?? "";
+  assert.ok(box.includes("bg-hec-surface") && box.includes("border-hec-line") && box.includes("border-l-hec-brass"), box);
+  assert.ok(!box.includes("bg-hec-sunken") && !box.includes("dark:"), box);
+});
+
+check("Tuition keeps the month and its year together in a title and sets its Vietnamese in the sans (R13 Minor 4)", () => {
+  const tuition = read("src/pages/Tuition.tsx");
+  assert.ok(tuition.includes('const monthTitle = monthLabel.replace(/ /g, "\\u00A0");'));
+  for (const k of ["tuition.noBill.title", "tuition.none.title", "tuition.failed.title", "tuition.documents"]) {
+    assert.ok(new RegExp(`k="${k.replace(/\./g, "\\.")}" vars=\\{\\{ month: monthTitle \\}\\} viVars=\\{viMonth\\} viClassName=\\{TITLE_VI\\}`).test(tuition), `${k}: the month whole, the Vietnamese in the sans`);
+    // "tháng" and the month are one unit in the Vietnamese
+    assert.ok(familyTuitionCopy[k].vi.includes("tháng\u00A0{month}"), k);
+    const en = fill(familyTuitionCopy[k].en, { month: "December\u00A02026" });
+    assert.ok(en.includes("December\u00A02026"));
+  }
+  assert.ok(tuition.includes('const TITLE_VI = "font-sans text-hec-small";'));
+  const bi = read("src/components/family/tuition/TuitionCopy.tsx");
+  assert.ok(bi.includes('className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}'));
+});
+
+check("the home's Homework row names and selects its child; the reports' code is fetched on demand (R13 section 5)", () => {
+  const portrait = read("src/components/family/portrait/ChildPortrait.tsx");
+  assert.ok(portrait.includes('note="links.homeworkNoteNamed"') && portrait.includes("onClick={() => onOpenHomework?.()}"));
+  assert.ok(familyCopy["links.homeworkNoteNamed"].en.includes("{name}") && familyCopy["links.homeworkNoteNamed"].vi.includes("{name}"));
+  const home = read("src/pages/FamilyDashboard.tsx");
+  assert.ok(/onOpenHomework=\{\(\) => \{\s*if \(studentId !== kid\.id\) setStudentId\(kid\.id\);\s*\}\}/.test(home), "the app's one selection, as the tabs set it");
+  // not on every visit: no fetch on mount, only on the intent (pointer, press, focus) and before the carry
+  assert.ok(!portrait.includes("useEffect("), "nothing fetched when the portrait mounts");
+  assert.equal((portrait.match(/import\("@\/pages\/StudentLessonReports"\)/g) ?? []).length, 1);
+  assert.ok(portrait.includes("onPointerEnter={onIntent}") && portrait.includes("onPointerDown={onIntent}") && portrait.includes("onFocus={onIntent}"));
+  assert.ok(portrait.includes("void loadReportsCode().then(go, go);") && portrait.includes("window.setTimeout(go, REPORTS_WAIT_MS);"));
+});
+
+check("the two preview fixtures show what they are named for, or say they do not (R13 Minor 5)", () => {
+  const screens = readFileSync(join(REPO, "preview/visual-ux/screens/c7fam.ts"), "utf8");
+  // the homework answer per child: the departed child's quiz is always planted, and asking for it is an error
+  assert.ok(screens.includes("get_student_homeworks: (args: any) => homeworkFor(args?.p_student_id ?? null, failNow)"));
+  assert.ok(/if \(studentId === LEFT_CHILD_ID\) \{[\s\S]*?data-preview-error/.test(screens));
+  assert.ok(!screens.includes("homeworkRpc:"), "no answer that ignores which child is asked");
+  // &roster=failnow: the next page (the header mounts afresh), then a check of the frame
+  assert.ok(screens.includes("window.setTimeout(openThePageAgain, 300);"));
+  assert.ok(screens.includes('window.history.pushState({ usr: null, key: "c10fam-next-page", idx }, "", "/__preview-next-page");'));
+  assert.ok(screens.includes('document.documentElement.setAttribute("data-preview-ready", "")') && screens.includes('"data-preview-error",'));
+  // main.tsx's `*` route sends an unknown address straight back to the screen's own
+  const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
+  assert.ok(main.includes('<Route path="*" element={screen === "not-found" ? <NotFound /> : <Navigate to={path + window.location.search} replace />} />'));
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);

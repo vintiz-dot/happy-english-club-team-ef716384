@@ -347,7 +347,7 @@ function ChildTuition() {
   const viMonth = { month: viMonthLabel };
   // C10 FAM (R13-FAMILY Minor 4): in a TITLE the month and its year are one unit ("December 2026", a no-break space),
   // so a balanced heading at 390 never reads "December / 2026"; the Vietnamese keeps "tháng 12/2026" whole in its copy.
-  const monthTitle = monthLabel.replace(/ /g, " ");
+  const monthTitle = monthLabel.replace(/ /g, "\u00A0");
   // ...and the Vietnamese under a serif title is set in the sans, as under every other family title
   const TITLE_VI = "font-sans text-hec-small";
   // The live region below speaks only after a real switch of child (not on opening the page or changing the month).
