@@ -77,7 +77,6 @@ import {
   FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
   FAMILY_PAYMENT_UNKNOWN_LEAD,
-  FAMILY_PAYMENT_WAIT,
   afterLookupAnswer,
   afterResend,
   batchDefaultMemo,
@@ -93,6 +92,7 @@ import {
   holdFamily,
   holdsAfter,
   isHeld,
+  isLimitWait,
   isWaitAnswer,
   keepBatchRun,
   keptMeanwhile,
@@ -344,6 +344,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   const [retrying, setRetrying] = useState(false);
   // What the last Retry could not do, in words (display only).
   const [retryNote, setRetryNote] = useState<string | null>(null);
+  // C10 (R13-FINANCE Minor 5): when the note is a lookup asked to wait, until when (the server's own time); 0 = no wait.
+  // The note counts down to "You can retry now", and Retry waits for it.
+  const [retryNoteUntil, setRetryNoteUntil] = useState(0);
+  const retryWaitSeconds = useSecondsUntil(retryNote ? retryNoteUntil : 0);
+  const retryWaitSaid = useWaitAnnouncement(retryWaitSeconds > 0, FAMILY_PAYMENT_RETRY.retryWaitStarted, FAMILY_PAYMENT_RETRY.retryNow);
 
   // The one call to smart-family-payment: each payment, its Retry and the key lookup. The
   // function's own sentence, not "non-2xx status code"; the HTTP status and the answer's
@@ -437,6 +442,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       setUnclearSent(new Map());
       setUnclearKept(new Set());
       setRetryNote(null);
+      setRetryNoteUntil(0);
       // Opened on a later day (a tab left open overnight): today's date, unless the admin typed one.
       const was = dateDefault.current;
       const today = todayKey();
@@ -832,6 +838,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     // The families whose payment this browser kept before sending it (C8, R11 Major 2).
     const keptSent = new Set<string>();
     setRetryNote(null);
+    setRetryNoteUntil(0);
     let completed = 0;
     // Stopped before every family was sent (the dialog was closed or left): never a Seal then.
     let stoppedEarly = false;
@@ -1030,7 +1037,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
    */
   const retryUnclear = async () => {
     const waiting = results.filter((r) => r.outcome === "unknown" && unclearSent.has(r.familyId));
-    if (waiting.length === 0 || retrying || processing) return;
+    // C10 (R13-FINANCE Minor 5): not while the server's wait from the last lookup runs (Retry is off then too).
+    if (waiting.length === 0 || retrying || processing || retryWaitSeconds > 0) return;
     const month = resultsMonth;
     const label = dayjs(`${month}-01`).format("MMMM YYYY");
     // C8 (R11-FINANCE Major 2): a payment kept when it was sent whose key is no longer kept was checked and forgotten
@@ -1064,6 +1072,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
     }
     setRetrying(true);
     setRetryNote(null);
+    setRetryNoteUntil(0);
     // Stops before the next family (and ends a wait) once the dialog is closed or left (C5, R8 Major 2). C9: set before
     // the lookup, which now waits too.
     const stop = { stopped: false };
@@ -1085,7 +1094,10 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
       if (lookedUp === "wait") {
         // C9 (R12-FINANCE Minor 4): still asked to wait after every paced wait: a wait (amber), with the server's time,
         // never "could not be confirmed". Nothing was sent; every hold and key stays.
-        setRetryNote(FAMILY_PAYMENT_RETRY.lookupWait(retryAfterSeconds(429, lookup) ?? 30));
+        // C10 (R13-FINANCE Minor 5): and until when, so the note counts down to "You can retry now".
+        const seconds = retryAfterSeconds(429, lookup) ?? 30;
+        setRetryNote(FAMILY_PAYMENT_RETRY.lookupWait(seconds));
+        setRetryNoteUntil(Date.now() + seconds * 1000);
         return;
       }
       if (lookedUp === "not-confirmed") {
@@ -1157,6 +1169,15 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
   // The waits still in memory as they went (keys included): "Send the waiting payments again" can send them.
   const resendableCount = results.filter(r => r.outcome === "refused" && r.wait === true && waitSent.has(r.familyId)).length;
   const noAnswerCount = results.filter(r => r.outcome === "unknown").length;
+  // C10 (R13-FINANCE Minor 8): the no-answer payments another tab checked and forgot (none of them was sent again).
+  const goneCount = results.filter(r => r.outcome === "unknown" && r.gone === true).length;
+  // C10 (R13-FINANCE Minor 5): why the server asked to wait, from the waiting rows: its payment limit, a child's balance
+  // still being calculated (passed on from calculate-tuition), or both.
+  const limitWaitCount = results.filter(r => r.outcome === "refused" && r.wait === true && isLimitWait(r.error)).length;
+  const waitWhy: "limit" | "calculating" | "both" = limitWaitCount === waitCount ? "limit" : limitWaitCount === 0 ? "calculating" : "both";
+  // C10 (R13-FINANCE Minor 2): one tile per outcome the admin has to read, the families "Not sent by this run" included.
+  const tileCount = 3 + (waitCount > 0 ? 1 : 0) + (leftOut.length > 0 ? 1 : 0);
+  const tileCols = tileCount === 3 ? "grid-cols-3" : tileCount === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-5";
   // "Already recorded": the function says this payment is in the books and nothing more was recorded.
   const alreadyCount = results.filter(r => r.outcome === "already").length;
   // No-answer payments still in memory with their keys: Retry can send them (A35).
@@ -1659,21 +1680,31 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                   no answer is never counted as failed: it may have been recorded. A count of 0 is
                   drawn in ink, its colour only when there is something to see (C5, R8 Major 4). */}
               {/* C9 (R12-FINANCE Minor 1): a wait is not a refusal. Payments the server asked to wait for have their own
-                  amber tile ("Not recorded yet"), shown only when there is one; the red "Not recorded" counts refusals. */}
-              <div className={`grid gap-2 sm:gap-3 ${waitCount > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+                  amber tile, shown only when there is one; the red "Not recorded" counts refusals. C10 (R13-FINANCE Minor 2):
+                  the wait tile says "Asked to wait" (it read as a softer "Not recorded"), the families the run reached and did
+                  not send have a tile too (shown only when there is one; the tiles said "0 Not recorded" above such a family),
+                  and "No answer", the one that may have been recorded, is the strongest: its icon, its tinted card. */}
+              <div className={`grid gap-2 sm:gap-3 ${tileCols}`} data-batch-tiles="">
                 {([
                   { label: "Recorded", count: successCount, tone: "text-hec-leaf" },
                   { label: "Not recorded", count: refusedCount, tone: "text-hec-danger" },
-                  ...(waitCount > 0 ? [{ label: FAMILY_BATCH_RUN.waitingTile, count: waitCount, tone: "text-hec-warn" }] : []),
-                  { label: "No answer", count: noAnswerCount, tone: "text-hec-warn" },
-                ] as { label: string; count: number; tone: string }[]).map((tile) => (
-                  <Card key={tile.label}>
-                    <CardContent className="p-3 text-center sm:p-4">
-                      <p className={`font-sans text-hec-h1 font-semibold tabular-nums ${tile.count > 0 ? tile.tone : "text-hec-ink"}`}>{tile.count}</p>
-                      <p className="text-hec-caption text-hec-ink-soft">{tile.label}</p>
-                    </CardContent>
-                  </Card>
-                ))}
+                  ...(waitCount > 0 ? [{ label: FAMILY_BATCH_RUN.waitingTile, count: waitCount, tone: "text-hec-warn", icon: Clock }] : []),
+                  ...(leftOut.length > 0 ? [{ label: FAMILY_BATCH_RUN.notSentTile, count: leftOut.length, tone: "text-hec-warn" }] : []),
+                  { label: "No answer", count: noAnswerCount, tone: "text-hec-warn", icon: CircleHelp, strong: true },
+                ] as { label: string; count: number; tone: string; icon?: typeof Clock; strong?: boolean }[]).map((tile) => {
+                  const TileIcon = tile.icon;
+                  return (
+                    <Card key={tile.label} className={tile.strong && tile.count > 0 ? "border-hec-warn/40 bg-hec-warn-tint" : undefined}>
+                      <CardContent className="p-3 text-center sm:p-4">
+                        <p className={`flex items-center justify-center gap-1.5 font-sans text-hec-h1 font-semibold tabular-nums ${tile.count > 0 ? tile.tone : "text-hec-ink"}`}>
+                          {TileIcon && tile.count > 0 ? <TileIcon className="h-5 w-5 shrink-0" aria-hidden="true" /> : null}
+                          {tile.count}
+                        </p>
+                        <p className="text-hec-caption text-hec-ink-soft">{tile.label}</p>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
               {/* The total the admin checks against the bank statement, on its own full-width row so
                   an eight-digit figure is never cut (C5, R8 Major 4). */}
@@ -1693,7 +1724,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="min-w-0">{FAMILY_BATCH_RUN.waitingLead(waitCount)}</span>
                   </h3>
-                  <p className="text-hec-ink">{FAMILY_BATCH_RUN.waitingHow(waitCount)}</p>
+                  {/* C10 (R13-FINANCE Minor 5): the reason from the rows (the payment limit, or a balance still being calculated). */}
+                  <p className="text-hec-ink">{FAMILY_BATCH_RUN.waitingHow(waitCount, waitWhy)}</p>
                   {resendableCount > 0 && (
                     <p id="batch-family-waiting-when" className="font-medium text-hec-ink tabular-nums">
                       {/* The countdown is not announced each second: its start and end are, above. */}
@@ -1708,21 +1740,38 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 </section>
               )}
               {noAnswerCount > 0 && (
-                <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
-                  {noAnswerCount === 1 ? "One payment" : `${noAnswerCount} payments`} got no answer and may have been
-                  recorded. Check each family's payments for {resultsMonthLabel} in Finance &gt; Recorded before
-                  sending {noAnswerCount === 1 ? "it" : "them"} again: if a payment is there, do not enter it again.
-                  This dialog will not send {noAnswerCount === 1 ? "that family" : "those families"} for{" "}
-                  {resultsMonthLabel} again until you have opened Recorded from {noAnswerCount === 1 ? "its row" : "their rows"}
-                  {retryableCount > 0 ? ", or a Retry below has settled it" : ""}.
-                </p>
+                // C10 (R13-FINANCE Minor 8): what is true of these payments now. "Before sending them again" only while a
+                // Retry is offered; when every one was checked and forgotten in another tab, that is said, and no send.
+                <div role="alert" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink" data-batch-no-answer="">
+                  <p className="font-medium">{FAMILY_BATCH_RUN.noAnswerLead(noAnswerCount)}</p>
+                  <p>
+                    {goneCount === noAnswerCount
+                      ? FAMILY_BATCH_RUN.noAnswerAllGone(noAnswerCount, resultsMonthLabel)
+                      : retryableCount > 0
+                        ? FAMILY_BATCH_RUN.noAnswerRetry(noAnswerCount, resultsMonthLabel)
+                        : FAMILY_BATCH_RUN.noAnswerCheck(noAnswerCount, resultsMonthLabel)}
+                  </p>
+                </div>
               )}
               {/* A35: the payments with no answer are still in memory with their keys, so they can be sent again safely. */}
               {retryableCount > 0 && (
                 <div className="space-y-2">
-                  <Button type="button" onClick={retryUnclear} disabled={retrying} className="min-h-hec-target whitespace-normal text-center">
+                  {/* C10 (R13-FINANCE Minor 5): off while the server's wait from the last lookup runs (counted down in the note).
+                      Minor 7: a short label on a phone (the long one broke over two lines with its icon stranded). */}
+                  <Button
+                    type="button"
+                    onClick={retryUnclear}
+                    disabled={retrying || retryWaitSeconds > 0}
+                    aria-describedby={retryNote && retryNoteUntil > 0 ? "batch-family-retry-when" : undefined}
+                    className="min-h-hec-target whitespace-normal text-center"
+                  >
                     {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
-                    {retrying ? FAMILY_PAYMENT_RETRY.busy : FAMILY_PAYMENT_RETRY.batchButton(retryableCount)}
+                    {retrying ? FAMILY_PAYMENT_RETRY.busy : (
+                      <>
+                        <span className="sm:hidden">{FAMILY_PAYMENT_RETRY.batchButtonShort(retryableCount)}</span>
+                        <span className="hidden sm:inline">{FAMILY_PAYMENT_RETRY.batchButton(retryableCount)}</span>
+                      </>
+                    )}
                   </Button>
                   <p className="text-hec-caption text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.retryHow(resultsMonthLabel)}</p>
                   {/* A Retry paced on the payment limit says so while it waits (C4); C9 (R12-FINANCE Minor 4): its key
@@ -1735,8 +1784,19 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                 </div>
               )}
               {retryNote && (
-                <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">{retryNote}</p>
+                <div role="alert" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
+                  <p>{retryNote}</p>
+                  {/* C10 (R13-FINANCE Minor 5): a lookup asked to wait says when Retry can go: counting down, then "now". The
+                      countdown is drawn aria-hidden; its start and end are said once (below). */}
+                  {retryNoteUntil > 0 ? (
+                    <p id="batch-family-retry-when" className="font-medium tabular-nums" data-batch-retry-when="">
+                      <span aria-hidden="true">{retryWaitSeconds > 0 ? FAMILY_PAYMENT_RETRY.retryIn(retryWaitSeconds) : FAMILY_PAYMENT_RETRY.retryNow}</span>
+                      <span className="sr-only">{retryWaitSeconds > 0 ? FAMILY_PAYMENT_RETRY.retryWaitStarted : FAMILY_PAYMENT_RETRY.retryNow}</span>
+                    </p>
+                  ) : null}
+                </div>
               )}
+              <p role="status" className="sr-only">{retryWaitSaid}</p>
               {alreadyCount > 0 && (
                 <p role="alert" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small text-hec-ink">
                   {alreadyCount === 1 ? "One payment was" : `${alreadyCount} payments were`} answered "already recorded":
@@ -1763,6 +1823,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     )}
                     <div className="flex-1 min-w-0">
                       <span className="whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{r.familyName}</span>
+                      {/* C10 (R13-FINANCE Minor 7): on a phone the amount goes under the name, so the reason and the link
+                          below keep the row's width (beside it, they were a 150-px column). */}
+                      <span className="block whitespace-nowrap text-hec-small font-medium text-hec-ink tabular-nums sm:hidden">{formatVND(r.amount)}</span>
                       {r.outcome === "recorded" ? (
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
                           Recorded: <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} children
@@ -1770,14 +1833,19 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                         </p>
                       ) : r.outcome === "refused" ? (
                         <>
-                          {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. */}
+                          {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. C10 (R13-FINANCE
+                              Minor 5): the waiting block above says what a wait is and when they can go, so the row says only
+                              "Asked to wait." beside its clock (it repeated the block's two sentences on every row). */}
                           <p className={`text-hec-caption font-medium ${r.wait ? "text-hec-warn" : "text-hec-danger"}`}>
-                            {r.wait ? FAMILY_PAYMENT_WAIT : FAMILY_PAYMENT_OUTCOME.refused}
+                            {r.wait ? FAMILY_BATCH_RUN.waitingRow : FAMILY_PAYMENT_OUTCOME.refused}
                           </p>
                           {/* The function's own sentence, its months in words ("for November 2026", C7 R10 Minor 7). C9 (R12-FINANCE
                               Minor 1): under a wait, the limiter's raw "Rate limit exceeded. Please try again later." becomes
-                              front-desk words (waitSentence); any other sentence stays the function's own. */}
-                          <p className="text-hec-caption text-hec-ink-soft">{r.wait ? waitSentence(r.error) : monthsInWords(r.error)}</p>
+                              front-desk words (waitSentence); any other sentence stays the function's own. C10: a wait's sentence
+                              is drawn only when it says more than the block (a balance still being calculated, by name). */}
+                          {r.wait && isLimitWait(r.error) ? null : (
+                            <p className="text-hec-caption text-hec-ink-soft">{r.wait ? waitSentence(r.error) : monthsInWords(r.error)}</p>
+                          )}
                         </>
                       ) : (
                         <>
@@ -1796,7 +1864,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                         </>
                       )}
                     </div>
-                    <span className="shrink-0 whitespace-nowrap text-hec-small font-medium text-hec-ink tabular-nums">{formatVND(r.amount)}</span>
+                    <span className="hidden shrink-0 whitespace-nowrap text-hec-small font-medium text-hec-ink tabular-nums sm:inline">{formatVND(r.amount)}</span>
                   </div>
                 ))}
                 {/* C9 (R12-FINANCE Minor 2): a family the run reached and did not send is listed here, with the results that
@@ -1807,6 +1875,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     <CircleHelp className="h-5 w-5 text-hec-warn shrink-0" aria-hidden="true" />
                     <div className="flex-1 min-w-0">
                       <span className="whitespace-normal break-words hyphens-none text-hec-body font-medium text-hec-ink">{s.familyName}</span>
+                      {/* C10 (R13-FINANCE Minor 7): on a phone the amount it would have sent goes under the name. */}
+                      <span className="block whitespace-nowrap text-hec-small font-medium text-hec-ink-soft tabular-nums sm:hidden">{formatVND(s.amount)}</span>
                       <p className="text-hec-caption font-medium text-hec-warn">{FAMILY_BATCH_RUN.notSentByRun}</p>
                       <p className="text-hec-caption text-hec-ink-soft">{s.reason}</p>
                       <TextLink to={recordedHref(resultsMonth)} onClick={() => checkRecorded(resultsMonth)} arrow>
@@ -1815,7 +1885,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                       </TextLink>
                     </div>
                     {/* What it would have sent: not counted in "Recorded in all". */}
-                    <span className="shrink-0 whitespace-nowrap text-hec-small font-medium text-hec-ink-soft tabular-nums">{formatVND(s.amount)}</span>
+                    <span className="hidden shrink-0 whitespace-nowrap text-hec-small font-medium text-hec-ink-soft tabular-nums sm:inline">{formatVND(s.amount)}</span>
                   </div>
                 ))}
               </div>
@@ -1893,8 +1963,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
           )}
           {step === "results" && (
             <>
-              {/* C9 (R12-FINANCE Minor 1): with payments waiting to be sent again, Done is the second choice. */}
-              <Button variant={resendableCount > 0 ? "outline" : "default"} className="min-h-hec-target" onClick={handleClose} disabled={processing || retrying}>
+              {/* C9 (R12-FINANCE Minor 1): with payments waiting to be sent again, Done is the second choice. C10 (R13-FINANCE
+                  Minor 3): so it is beside Retry (filled, above): one filled primary, never Done when payments are unsettled. */}
+              <Button variant={retryableCount > 0 || resendableCount > 0 ? "outline" : "default"} className="min-h-hec-target" onClick={handleClose} disabled={processing || retrying}>
                 Done
               </Button>
               {/* C9 (R12-FINANCE Minor 1): the payments the server asked to wait for, sent again exactly as they went (same
@@ -1910,7 +1981,9 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                   data-batch-send-waiting=""
                 >
                   <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {FAMILY_BATCH_RUN.sendWaitingAgain(resendableCount)}
+                  {/* C10 (R13-FINANCE Minor 7): a short label on a phone (the long one broke over two lines, its icon stranded). */}
+                  <span className="sm:hidden">{FAMILY_BATCH_RUN.sendWaitingAgainShort(resendableCount)}</span>
+                  <span className="hidden sm:inline">{FAMILY_BATCH_RUN.sendWaitingAgain(resendableCount)}</span>
                 </Button>
               )}
             </>
