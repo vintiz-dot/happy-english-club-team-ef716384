@@ -1901,6 +1901,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                   keys), as a new run through the same checks; once the server's own time is over. */}
               {resendableCount > 0 && (
                 <Button
+                  // One filled primary: a Retry for payments with no answer (filled, above) comes first when there is one.
+                  variant={retryableCount > 0 ? "outline" : "default"}
                   className="min-h-hec-target gap-2 whitespace-normal text-center"
                   onClick={() => void sendWaitingAgain()}
                   disabled={processing || retrying || waitResendSeconds > 0}
