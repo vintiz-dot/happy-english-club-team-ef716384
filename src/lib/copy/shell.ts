@@ -41,10 +41,11 @@ export const shellCopy = {
   "error.back": { en: "Back", vi: "Quay lại", draft: true },
   "error.reload": { en: "Reload this page", vi: "Tải lại trang", draft: true },
   "error.home": { en: "Go to my home page", vi: "Về trang chính", draft: true },
-  // While a lesson records (the English is the sentence the boundary always showed, word for word).
+  // While a lesson records. Aurelia C10 (R13 Minor 8): one instruction, the one the filled button carries ("Reload (the
+  // recording resumes)"); it no longer says "press Back", which is drawn only when there is an in-app page to go back to.
   "error.recording": {
-    en: "A lesson is being recorded and it carries on. Reloading resumes the recording by itself after a few seconds; or press Back and reload after the lesson.",
-    vi: "Buổi học đang được ghi âm và vẫn tiếp tục. Tải lại trang thì việc ghi âm sẽ tự tiếp tục sau vài giây; hoặc bấm Quay lại và tải lại sau buổi học.",
+    en: "A lesson is being recorded and it carries on. Reloading resumes the recording by itself after a few seconds.",
+    vi: "Buổi học đang được ghi âm và vẫn tiếp tục. Tải lại trang thì việc ghi âm sẽ tự tiếp tục sau vài giây.",
     draft: true,
   },
   "error.reloadRecording": {
@@ -52,10 +53,25 @@ export const shellCopy = {
     vi: "Tải lại (việc ghi âm sẽ tiếp tục)",
     draft: true,
   },
-  // While Lark mics are being added to a lesson (src/lib/larkImports, 2 Dec 2026).
+  // While Lark mics are being added to a lesson (src/lib/larkImports, 2 Dec 2026). Aurelia C10 (R13 Minor 8): one
+  // instruction under the filled button that matches it. A reload is not free (the parts in flight start again, and the
+  // browser may ask for the files: words.ts "needs_permission" / "needs_files"), so Try again is the filled button and the
+  // reload says what it costs; nothing says "press Back" or "once it has finished", which this page cannot show.
   "error.larkImport": {
-    en: "Lark mics are being added to a lesson and the upload carries on. Press Back and reload once it has finished; a reload now stops it for a moment and it carries on after.",
-    vi: "Micro Lark đang được thêm vào một buổi học và việc tải lên vẫn tiếp tục. Hãy bấm Quay lại và tải lại trang khi đã xong; tải lại bây giờ sẽ dừng một lúc rồi tiếp tục.",
+    en: "Lark mics are being added to a lesson. Try again first: it leaves the upload running. A reload pauses the upload: it carries on afterwards, but you may be asked to allow or choose the files again.",
+    vi: "Micro Lark đang được thêm vào một buổi học. Hãy bấm Thử lại trước: việc tải lên vẫn tiếp tục. Tải lại trang sẽ tạm dừng việc tải lên: sau đó việc tải lên sẽ tiếp tục, nhưng bạn có thể được hỏi cho phép hoặc chọn lại các tệp.",
+    draft: true,
+  },
+  // The same, when the page failed because the app was updated (a stale chunk): only a reload opens the page, so it is the
+  // filled button, and this says what it does to the upload. Said after the update's own sentence.
+  "error.larkImportChunk": {
+    en: "Lark mics are being added to a lesson. A reload pauses the upload: it carries on afterwards, but you may be asked to allow or choose the files again.",
+    vi: "Micro Lark đang được thêm vào một buổi học. Tải lại trang sẽ tạm dừng việc tải lên: sau đó việc tải lên sẽ tiếp tục, nhưng bạn có thể được hỏi cho phép hoặc chọn lại các tệp.",
+    draft: true,
+  },
+  "error.reloadLark": {
+    en: "Reload (pauses the Lark upload)",
+    vi: "Tải lại (tạm dừng việc tải lên Lark)",
     draft: true,
   },
 
