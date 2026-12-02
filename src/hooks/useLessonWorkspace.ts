@@ -134,6 +134,9 @@ export function useLessonWorkspace(sessionId: string | undefined) {
     queryKey: ["lesson-workspace", sessionId, role ?? null, userId],
     enabled: !!sessionId,
     staleTime: 60_000,
+    // While a Lark import is unfinished, read again every minute: "Stopped" is judged against the time of the read, so an
+    // open page would otherwise keep saying "In progress" after the import died (R12-LI-AUTH Minor 11).
+    refetchInterval: (q) => ((q.state.data as LessonWorkspaceData | undefined)?.lifecycleInput?.lark?.importing ?? 0) > 0 ? 60_000 : false,
     queryFn: async (): Promise<LessonWorkspaceData> => {
       const { data: s, error } = await db.from("sessions")
         .select("id, class_id, date, start_time, end_time, status, teacher_id, classes(name)").eq("id", sessionId).maybeSingle();

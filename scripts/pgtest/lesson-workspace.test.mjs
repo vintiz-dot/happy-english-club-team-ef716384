@@ -2064,7 +2064,7 @@ console.log("=== Lark import: running or stopped ===");
   const stopped = life({ hasReport: true }, { lark: dead });
   const s1 = lk(stopped);
   eq("stopped: blocked, its word Stopped", [s1.state, s1.stateWord], ["blocked", "Stopped"]);
-  eq("stopped: since when (Hanoi) and the parts there", s1.detail, "0 of 3 mic tracks imported. No part has reached the server since 23:30 on 1 Dec; 36 of 78 parts are there.");
+  eq("stopped: since when (Hanoi) and the parts there", s1.detail, "0 of 3 mic tracks imported. No part has reached the server since 1 Dec 2026, 23:30; 36 of 78 parts are there.");
   ok("stopped: names the page and buttons as the app labels them",
     /Record & transcripts > Recorded in class/.test(s1.next) && /press "Add Lark mics" on this lesson and pick the same files again/.test(s1.next)
       && /press "Transcribe again with the mics"/.test(s1.next), s1.next);
@@ -2107,10 +2107,10 @@ console.log("=== Lark import: running or stopped ===");
   // a finished import is unchanged by the new fields
   eq("done: unchanged", lk(life({ hasReport: true }, { lark: { importing: 0, complete: 3, lastUpdateAt: "2026-12-01T16:30:39Z", readAt: at } })).detail, "3 mic tracks imported.");
 
-  // Hanoi words
-  eq("hanoiTimeOnDay: 23:30 on 1 Dec, past midnight, unreadable",
-    [W.hanoiTimeOnDay("2026-12-01T16:30:39Z"), W.hanoiTimeOnDay("2026-12-01T17:52:53Z"), W.hanoiTimeOnDay("x"), W.hanoiTimeOnDay(null)],
-    ["23:30 on 1 Dec", "00:52 on 2 Dec", "", ""]);
+  // the page's own date format, and the open page rereads while an import is unfinished
+  eq("stopped: the date is the page's own format (hanoiDateTime)", W.hanoiDateTime("2026-12-01T16:30:39Z"), "1 Dec 2026, 23:30");
+  ok("the workspace read refetches every minute while an import is unfinished", /refetchInterval: \(q\) =>.*lark.{1,3}importing.*60_000 : false/.test(readFileSync(resolve(repo, "src/hooks/useLessonWorkspace.ts"), "utf8")));
+  ok("stopped: no instruction to sign in as someone else", !/sign in as/.test(s1.next) && /^The person who started it can carry on:/.test(s1.next), s1.next);
 
   // the readers send the facts: when it last moved, the expected length, and one read of confirmed mic parts
   const hook = readFileSync(resolve(repo, "src/hooks/useLessonWorkspace.ts"), "utf8");

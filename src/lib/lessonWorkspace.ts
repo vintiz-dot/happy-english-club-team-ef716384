@@ -2026,15 +2026,6 @@ export const LARK_STOPPED_WORD = "Stopped";
  */
 export const LARK_KEEP_OPEN = "Keep the app open on the computer doing the upload (any page will do): it pauses if that computer sleeps or the browser is closed, and carries on when it is back.";
 
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** A moment as Hanoi reads it, "23:30 on 1 Dec" (UTC+7 all year). Unreadable: "". */
-export function hanoiTimeOnDay(iso: string | null | undefined): string {
-  const t = iso ? Date.parse(iso) : NaN;
-  if (!Number.isFinite(t)) return "";
-  const d = new Date(t + 7 * 3600_000);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} on ${d.getUTCDate()} ${MONTH_SHORT[d.getUTCMonth()]}`;
-}
 
 /**
  * The unfinished import, as the step says it: `known` when the page read when it last moved; `stalledSince` (Hanoi words)
@@ -2043,7 +2034,7 @@ export function hanoiTimeOnDay(iso: string | null | undefined): string {
 export function larkProgress(p: LarkProgress): { known: boolean; stalledSince: string | null; parts: string | null; percent: number | null } {
   const last = p.lastUpdateAt ? Date.parse(p.lastUpdateAt) : NaN;
   const known = Number.isFinite(last) && typeof p.readAt === "number" && Number.isFinite(p.readAt);
-  const stalledSince = known && (p.readAt as number) - last > LARK_STALL_MS ? hanoiTimeOnDay(p.lastUpdateAt) || null : null;
+  const stalledSince = known && (p.readAt as number) - last > LARK_STALL_MS ? hanoiDateTime(p.lastUpdateAt) || null : null;
   const done = p.partsDone, total = p.partsTotal;
   const figures = typeof done === "number" && typeof total === "number" && Number.isInteger(done) && Number.isInteger(total) && total > 0 && done >= 0;
   const shown = figures ? Math.min(done as number, total as number) : 0;
@@ -2058,7 +2049,7 @@ export function larkProgress(p: LarkProgress): { known: boolean; stalledSince: s
 /** How a stopped import is carried on, with the app's own labels; `hasReport`: a report was already made without it. */
 export function larkCarryOn(p: LarkProgress, hasReport: boolean): string {
   if (p.audioGone) return "It cannot be carried on: the lesson's audio has been deleted.";
-  const how = "To carry on, sign in as the person who started it, open Record & transcripts > Recorded in class, press \"Add Lark mics\" on this lesson and pick the same files again.";
+  const how = "The person who started it can carry on: Record & transcripts > Recorded in class, press \"Add Lark mics\" on this lesson and pick the same files again.";
   return hasReport
     ? `${how} The report was made without these mics: when every transmitter is added, press "Transcribe again with the mics".`
     : `${how} When every transmitter is added, press "Done, transcribe now".`;
