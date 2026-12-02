@@ -13,6 +13,12 @@
  *   On a day with two lessons of a class, a child who took part in the first is not "Last engaged 180 min ago" from the
  *   second's first minute while a child with no point all day looks fine (`pointsByChild`). The words keep the day's
  *   points.
+ * - Nobody is marked down for having taken part (R12 N1). Inside one lesson, a child whose last point is over
+ *   QUIET_MINUTES old turned amber while a child with no point at all stayed neutral. Now, once the lesson has run longer
+ *   than QUIET_MINUTES (`minutesIntoLesson`), a child with no point yet is quiet too: the same amber, worded "No points
+ *   yet this lesson". Before that, nobody has had time to be quiet, and "no point yet" stays neutral. A child with no
+ *   point in this lesson carries `notYet`: the HUD draws its dot as a ring, so "never" and "a while ago" differ in shape,
+ *   not only in a dot's shade (and `warm`, plain, never looks like "not yet").
  */
 
 /** A child with no point for longer than this, during a lesson, is quiet. */
@@ -61,7 +67,12 @@ export interface LiveChip {
   hint: string;
   /** A recency dot: only while a lesson runs, only for a child who is not Absent or Excused. */
   dot: boolean;
+  /** No point yet in the lesson running now (R12 N1): the dot is drawn as a ring, not filled. */
+  notYet: boolean;
 }
+
+/** What a chip says for a child with no point yet in the lesson running now. */
+export const NO_POINTS_YET = "No points yet this lesson";
 
 /** "No points today", "1 point today", "12 points today". */
 export function pointsTodayWords(points: number): string {
@@ -74,17 +85,27 @@ export function liveChip(input: {
   minutesSinceLast: number | null;
   pointsToday: number;
   running: boolean;
+  /**
+   * Minutes since the running lesson started, on the school's clock (null or left out: not known). Past QUIET_MINUTES a
+   * child with no point yet is quiet like a child whose last point is that old (R12 N1).
+   */
+  minutesIntoLesson?: number | null;
 }): LiveChip {
   const att = (input.attendance || "").toLowerCase();
-  if (att === "absent") return { tone: "absent", mark: "Absent", hint: "Absent today", dot: false };
-  if (att === "excused") return { tone: "excused", mark: "Excused", hint: "Excused today", dot: false };
-  if (!input.running) return { tone: "still", mark: null, hint: pointsTodayWords(input.pointsToday), dot: false };
+  if (att === "absent") return { tone: "absent", mark: "Absent", hint: "Absent today", dot: false, notYet: false };
+  if (att === "excused") return { tone: "excused", mark: "Excused", hint: "Excused today", dot: false, notYet: false };
+  if (!input.running) return { tone: "still", mark: null, hint: pointsTodayWords(input.pointsToday), dot: false, notYet: false };
   const m = input.minutesSinceLast;
-  if (m === null) return { tone: "none", mark: null, hint: "No activity yet this lesson", dot: true };
+  if (m === null) {
+    const into = input.minutesIntoLesson;
+    const quietByNow = typeof into === "number" && Number.isFinite(into) && into > QUIET_MINUTES;
+    return { tone: quietByNow ? "cold" : "none", mark: null, hint: NO_POINTS_YET, dot: true, notYet: true };
+  }
   return {
     tone: m <= 5 ? "hot" : m <= QUIET_MINUTES ? "warm" : "cold",
     mark: null,
     hint: `Last engaged ${m} min ago · ${pointsTodayWords(input.pointsToday).toLowerCase()}`,
     dot: true,
+    notYet: false,
   };
 }
