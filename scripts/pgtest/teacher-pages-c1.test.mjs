@@ -198,6 +198,19 @@ ok("the Journal has one control for its class, the picker: no clear button that 
   !/clearLabel=/.test(journal) && !/onClear=/.test(journal)
   && /\{linkNote\.kind !== "class" \? <PageContextNote note=\{linkNote\} what="the journal" instead="no class is chosen yet" \/> : null\}/.test(journal)
   && /Chosen by the link to your lesson on \$\{linkNote\.lesson\}\./.test(journal) && /aria-describedby=\{fromLink \? "journal-class-from-link" : undefined\}/.test(journal));
+// C10 TCH (R13 N7): an invitation about a child outside the teacher's classes says so, in place of "Choose a student";
+// only once the pickers have loaded, and never for a failed read (that has its own error).
+ok("R13 N7: ?student= naming a child not listed: 'Not in your classes', said why, tied to the picker",
+  /const linkStudentOutside =\s*!!linkStudentId && !pickersLoading && !pickersFailed && !selectedStudentId && !students\.some\(\(s\) => s\.id === linkStudentId\);/.test(journal)
+  && /\) : linkStudentOutside \? \([\s\S]{0,200}<EmptyState\s+id="journal-student-outside"\s+kind="forbidden"\s+title="Not in your classes"\s+body="This invitation is about a child who is not in your classes, so their journal is not listed here\. Pick one of your students to read theirs\."/.test(journal)
+  && /<SelectTrigger id="journal-student-picker" aria-describedby=\{linkStudentOutside \? "journal-student-outside" : undefined\}>/.test(journal)
+  && /title="Choose a student"/.test(journal));
+// C10 TCH (R13 N8): no cut tab label at 375, and New entry lines up with the select (the link's note on its own row).
+ok("R13 N8: the journal kinds are short below sm (Students, Classes, Private) and whole from sm",
+  ["Students", "Classes", "Private"].every((w, i) => new RegExp(`<span className="sm:hidden">${w}</span><span className="hidden sm:inline">${["Student journals", "Class journals", "Private journals"][i]}</span>`).test(journal)));
+ok("R13 N8: on the Class tab the picker and New entry share the grid's first row (bottoms aligned), the note under the picker",
+  /sm:grid sm:grid-cols-\[minmax\(0,24rem\)_1fr\] sm:items-end/.test(journal) && /<p id="journal-class-from-link" className="[^"]*sm:col-start-1 sm:row-start-2/.test(journal)
+  && /<div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end">\{newEntryButton\}<\/div>/.test(journal));
 // C7 TCH (R10 N2, replacing R9 N1's class-string check): the links per row at each width the home is checked at,
 // counted from the grid class NowNext really uses. R9's card at 1024 had two rows of links (five wrapped as 3 + 2);
 // C6's grid made three (2 + 2 + 1, "Leaderboard" alone, the card 44 px taller).
