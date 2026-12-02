@@ -159,8 +159,9 @@ export function remeasureAfterFirstPaint(measure: () => void): () => void {
     frame = 0;
   }
   try {
-    const fonts = typeof document !== "undefined" ? (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts : undefined;
-    fonts?.ready?.then(run, () => undefined);
+    const ready: Promise<unknown> | undefined =
+      typeof document !== "undefined" ? (document as { fonts?: { ready?: Promise<unknown> } }).fonts?.ready : undefined;
+    ready?.then(run, () => undefined);
   } catch {
     /* no font loading API: the frame above and the observer are enough */
   }
