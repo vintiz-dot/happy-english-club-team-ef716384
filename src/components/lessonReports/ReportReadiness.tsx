@@ -48,6 +48,11 @@ import { REPLACE_SHORT, fixBarWords, type ReportReadiness } from "@/lib/lessonWo
  *   and the dialog.
  * - Minor 7: an approval made elsewhere and picked up while the page was open (`notice`) is said in a polite live region
  *   at every width, once, when it appears. Only that sentence is in it; the bar's own region says the state on a phone.
+ *
+ * Aurelia C10 (R13-LI-AUTH):
+ * - Minor 4: the notice's live region is atomic (the whole sentence is spoken, not the text node that changed).
+ * - Minor 5: the bar's replace line is the short line at every height (no 740 px query): the strip and the dialog say
+ *   the whole loss, so the bar no longer repeats it on a tablet.
  */
 
 /** A date as hanoiDateTime / lessonDay write it ("1 Dec 2026, 21:00", "1 Dec 2026"). */
@@ -189,8 +194,10 @@ export function ReadinessStrip({ readiness, action, notice }: {
       </div>
       {/* A polite live region that is always there (a region inserted with its words is often not spoken), so the notice
           is said once when it appears, at every width (C9, R12 Minor 7). Empty, it takes no space: no margin of its own,
-          and the notice carries the strip's 8 px above it. */}
-      <div role="status" aria-live="polite" data-meanwhile-live="" className="!mt-0">
+          and the notice carries the strip's 8 px above it. C10 (R13 Minor 4): atomic, so the whole notice is spoken, never
+          the one text node that changed (Dated splits the sentence around its date); the page sets it once, whole, with
+          the approver's name already read. */}
+      <div role="status" aria-live="polite" aria-atomic="true" data-meanwhile-live="" className="!mt-0">
         {notice ? (
           // What changed under the page, said before what families see now (the sub-line), so the state above reads true.
           <p data-approved-meanwhile="" className={cn("flex items-start gap-2 pt-2 text-hec-small font-medium text-hec-ink", AT_ONCE)}>
@@ -271,9 +278,10 @@ export function ApprovalBar({ readiness, problems, firstProblem, onShowMe, onSee
           // What Approve again does to the version families see, said before the button that does it (R10 Major 2).
           <p data-replaces="" className={cn("flex basis-full items-start gap-2 text-hec-caption text-hec-ink", AT_ONCE)}>
             <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hec-warn" />
-            {/* Under 740 px tall, one short line (C9, R12 Minor 6): the whole sentence is in the strip and the dialog. */}
-            <span className="min-w-0 text-pretty [@media(max-height:740px)]:hidden">{readiness.replaces}</span>
-            <span data-replaces-short="" className="hidden min-w-0 [@media(max-height:740px)]:inline">{REPLACE_SHORT}</span>
+            {/* One short line at every height (C10, R13 Minor 5: on a tablet the whole sentence repeated the strip's loss
+                sentence on the same screen; on a short phone it hid the strip). The strip says the loss where the state
+                is read, and the dialog before anything is sent. */}
+            <span data-replaces-short="" className="min-w-0 text-pretty">{REPLACE_SHORT}</span>
           </p>
         ) : null}
         {k === "fix" ? (
