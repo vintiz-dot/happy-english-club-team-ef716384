@@ -27,6 +27,8 @@ import {
   answerIsFor,
   asksLeftChildren,
   drawsOwnChildControl,
+  drawsOwnRosterFailure,
+  ROSTER_FAILURE_PATHS,
   emptyRosterState,
   leftBillsPath,
   leftChildMonth,
@@ -264,6 +266,37 @@ check("one child control per page: the header switcher steps aside where the pag
   // every other page keeps it (Homework, Schedule, ...)
   assert.equal(drawsOwnChildControl("/student/assignments", "family"), false);
   assert.equal(drawsOwnChildControl("/", "family"), false);
+});
+
+check("C9 (R12-FAMILY Minor 1): a failed list is said once: the header steps aside where the page says it", () => {
+  // Homework and the pages under /student/dashboard say it themselves (FamilyNoChildShown) while they show no child
+  assert.equal(drawsOwnRosterFailure("/student/assignments", "family", false), true);
+  assert.equal(drawsOwnRosterFailure("/student/assignments/", "family", false), true);
+  assert.equal(drawsOwnRosterFailure("/student/dashboard", "family", false), true);
+  // a login whose role could not be read gets the family rule, as the pages do (asksLeftChildren)
+  assert.equal(drawsOwnRosterFailure("/student/assignments", null, false), true);
+  // with a child shown the page says nothing about the list: the header keeps saying it
+  assert.equal(drawsOwnRosterFailure("/student/assignments", "family", true), false);
+  assert.equal(drawsOwnRosterFailure("/student/dashboard", "family", true), false);
+  // a child's own login is told to choose, not that the list failed: the header keeps it
+  assert.equal(drawsOwnRosterFailure("/student/assignments", "student", false), false);
+  // every other page keeps the header's (the More sheet's pages until they draw FamilyNoChildShown)
+  assert.equal(drawsOwnRosterFailure("/student/journal", "family", false), false);
+  assert.equal(drawsOwnRosterFailure("/", "family", false), false);
+  assert.deepEqual([...ROSTER_FAILURE_PATHS], ["/student/assignments", "/student/dashboard"]);
+});
+
+check("C9: every page listed in ROSTER_FAILURE_PATHS draws FamilyNoChildShown, so the failure is never said nowhere", () => {
+  const pages = { "/student/assignments": "src/pages/StudentAssignments.tsx", "/student/dashboard": "src/pages/StudentDashboard.tsx" };
+  for (const path of ROSTER_FAILURE_PATHS) {
+    const file = pages[path];
+    assert.ok(file, `${path}: name its page file here`);
+    const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    assert.match(src, /<FamilyNoChildShown\b/, `${file} draws FamilyNoChildShown`);
+  }
+  const sw = readFileSync(new URL("../../src/components/ProfileSwitcher.tsx", import.meta.url), "utf8");
+  assert.match(sw, /!drawsOwnRosterFailure\(pathname, role, !!pageChild\)/, "the header asks the rule with the page's own child");
+  assert.match(sw, /useRememberedChildShown\(\)/, "the header reads the page's child by the page's own rule");
 });
 
 check("ids are compared trimmed and lower case", () => {

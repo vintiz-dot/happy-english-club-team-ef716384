@@ -491,3 +491,19 @@ export function ageInYears(dob: string | null | undefined, today: string): numbe
   if (tm < bm || (tm === bm && td < bd)) age -= 1;
   return age >= 0 && age <= 25 ? age : null;
 }
+
+/**
+ * Aurelia C9 (R12-FAMILY Minor 1): the pages whose no-child branch says the roster's failure itself, with its own Try
+ * again (FamilyNoChildShown): Homework and the pages under /student/dashboard (the Schedule, exam reports, the child's
+ * page), for a family login or one whose role could not be read (the family rule, asksLeftChildren). While such a page
+ * shows NO child, the header's failure steps aside, so one problem is said once with one button. With a child shown
+ * the page says nothing about the list, so the header keeps saying it (it is then the only way to learn why the other
+ * children are missing from the switcher).
+ */
+export const ROSTER_FAILURE_PATHS: readonly string[] = ["/student/assignments", "/student/dashboard"];
+
+export function drawsOwnRosterFailure(pathname: string, role: string | null | undefined, childShown: boolean): boolean {
+  if (childShown) return false;
+  const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return ROSTER_FAILURE_PATHS.includes(p) && asksLeftChildren(role, false);
+}

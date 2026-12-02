@@ -16,7 +16,8 @@ import {
 import { User, ChevronDown, Check, RotateCw } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
 import { familyCopy } from "@/lib/copy/family";
-import { CHILD_PARAM, addressesChild, drawsOwnChildControl, searchWithChild } from "@/components/family/childSelection";
+import { CHILD_PARAM, addressesChild, drawsOwnChildControl, drawsOwnRosterFailure, searchWithChild } from "@/components/family/childSelection";
+import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 import { ageLine } from "@/components/family/SiblingLinks";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,9 @@ export default function ProfileSwitcher() {
   const { user, role } = useAuth();
   // In the shell of every area (Layout): the system only where the route is listed.
   const ivory = useIvory();
+  // C9 (R12-FAMILY Minor 1): the child Homework and the Schedule draw, by the same rule they use (the shell's cached
+  // roster, nothing new fetched). While they draw none, they say a failed list themselves, with their own Try again.
+  const { studentId: pageChild } = useRememberedChildShown();
 
   useEffect(() => {
     async function loadStudents() {
@@ -94,7 +98,16 @@ export default function ProfileSwitcher() {
 
   // C3 FAM (R6 Minor 8): where the header is the page's only child control, a failed list is said, with Try again.
   // Not on the pages that draw their own (they say it themselves), and not for staff (no child is chosen there).
-  if (!loading && failed && role !== "admin" && role !== "teacher" && !drawsOwnChildControl(pathname, role)) {
+  // C9 (R12-FAMILY Minor 1): nor where the page itself says the list failed (Homework and the Schedule with no child
+  // shown): one saying, one Try again.
+  if (
+    !loading &&
+    failed &&
+    role !== "admin" &&
+    role !== "teacher" &&
+    !drawsOwnChildControl(pathname, role) &&
+    !drawsOwnRosterFailure(pathname, role, !!pageChild)
+  ) {
     const retryWord = familyCopy[retrying ? "home.retrying" : "home.retry"];
     return (
       <Button
