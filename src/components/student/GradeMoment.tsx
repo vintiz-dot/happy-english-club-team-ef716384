@@ -23,11 +23,26 @@
  * comment's box at the top of the words, its first line in sight); "Show less" takes the words back to their top. The
  * fold is measured again when the card's width changes (a phone turned). "See it"'s Vietnamese is balanced ("Xem bài
  * này" never leaves "này" alone at 200 % text), and the chevron turns at once when the motion setting is Off.
+ *
+ * C10 STU (R13-STUDENT A2, 2 Dec 2026): the fold and Pip's size are decided at the first render from what is known then
+ * (momentLayout.ts `gradeMomentStart`): the band (three lines or four), the comment's length against the text scale (at
+ * 200 % text half as many characters fold), and the screen's height: in the young and early bands Pip is small beside
+ * the medallion on any phone (900 px tall or less), whatever the comment, so the early band's short comment on an
+ * 812 px phone no longer waits for a measurement to step him down. The drawn fold is still measured (a long comment
+ * that fits loses its button), and again once the fonts have arrived, applied before that frame is painted.
  */
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { format } from "date-fns";
 import { ChevronDown } from "lucide-react";
-import { MomentHero, RewardMoment } from "@/components/student/RewardMoment";
+import {
+  MomentHero,
+  RewardMoment,
+  readTextScale,
+  remeasureAfterFirstPaint,
+  useScreenQuery,
+} from "@/components/student/RewardMoment";
+import { FOLD_LINES_YOUNG, PHONE_SCREEN, SHORT_SCREEN, gradeMomentStart, pipBand, pipSmallOn } from "@/components/student/momentLayout";
 import { Bi } from "@/components/student/band/Bi";
 import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
@@ -51,21 +66,10 @@ export interface GradeMomentProps {
   onSee?: () => void;
 }
 
-/**
- * Y1: a comment longer than this, or of more lines than the fold shows, starts folded. About five lines of the card's
- * width at the young scale (under that, the open comment is no taller than the fold and its button); the fold is
- * measured once drawn, and a comment that fits loses the button.
- */
-const COMMENT_FOLD_CHARS = 160;
-/** Z1: the lines a folded comment shows: three where the young scale and Pip share the card, four for the others. */
-const FOLD_LINES_YOUNG = 3;
-const FOLD_LINES = 4;
-
-/** Is this comment long enough to start folded? (by its words; the drawn card confirms it, see below) */
-function commentIsLong(text: string | null | undefined, lines: number): boolean {
-  if (!text) return false;
-  return text.length > COMMENT_FOLD_CHARS || text.split(/\r?\n/).length > lines;
-}
+// Y1: a comment longer than about five lines of the card at the young scale, or of more lines than the fold shows,
+// starts folded; Z1: three lines in the young and early bands, four for the others. The rule and its figures are
+// momentLayout.ts's (C10 STU, R13 A2: decided at the first render, with the text scale); the fold is measured once
+// drawn, and a comment that fits loses the button.
 
 /** "1 Dec", and "1/12" for the Vietnamese beneath: the sheet's own form of the date (HomeworkSubmission). */
 function markedDate(iso?: string | null): { en: string; vi: string } | null {
@@ -80,19 +84,25 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
   const level = useMotionLevel();
   const line = en("grade.line", { grade });
   const on = markedDate(gradedAt);
+  // A2 (C10): what the first frame is laid out from: the screen's height (followed if it changes: a phone turned) and
+  // the text scale (read once, as the moment is created)
+  const short = useScreenQuery(SHORT_SCREEN);
+  const phone = useScreenQuery(PHONE_SCREEN);
+  const [textScale] = useState(readTextScale);
+  const screen = { short, phone, textScale };
   // Y1: a long comment starts folded, with "Read all" to open it in place. Z1: three lines in the young and early
-  // bands (Pip shares their card), four for junior and teen
-  const foldLines = band === "early" || band === "young" ? FOLD_LINES_YOUNG : FOLD_LINES;
+  // bands (Pip shares their card), four for junior and teen. A2: by its length against the text scale
+  const { foldLines, folds: long } = gradeMomentStart(band, feedback, screen);
   const commentId = useId();
   const commentRef = useRef<HTMLParagraphElement>(null);
   /** Z1: the comment's box ("Your teacher says" and the words), brought to the top of the card's words on "Read all" */
   const commentBoxRef = useRef<HTMLDivElement>(null);
-  const long = commentIsLong(feedback, foldLines);
   const [open, setOpen] = useState(false);
   /** the folded comment turned out to fit in its lines once drawn: no button (unknown until measured) */
   const [fits, setFits] = useState(false);
   // Measured with the fold's own height (its lines times the line height), so the same sum holds folded or not; and
   // measured again when the comment's size changes (Z1 nit: a phone turned), not only on mount and on "Show less".
+  // A2 (C10): and once more a frame after it appears and when the fonts arrive, applied before that frame is painted.
   useLayoutEffect(() => {
     const el = commentRef.current;
     if (!long || open || !el) return undefined;
@@ -108,12 +118,27 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
       setFits(el.scrollHeight <= room + 1);
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const watch = new ResizeObserver(measure);
+    const stopLater = remeasureAfterFirstPaint(() => {
+      try {
+        flushSync(measure);
+      } catch {
+        measure();
+      }
+    });
+    if (typeof ResizeObserver === "undefined") return stopLater;
+    const watch = new ResizeObserver(() => measure());
     watch.observe(el);
-    return () => watch.disconnect();
+    return () => {
+      stopLater();
+      watch.disconnect();
+    };
   }, [long, open, feedback, foldLines]);
   const folds = long && !fits;
+  /**
+   * Z1, A2 (C10): Pip small beside the medallion while the comment is folded, and in the young and early bands on any
+   * phone (900 px or less) or short screen from the first frame, whatever the comment (momentLayout `pipSmallOn`)
+   */
+  const compact = folds || (pipBand(band) && pipSmallOn(screen));
 
   // Z1: "Read all" brings the opened comment into view inside the card (its box at the top of the words, the first
   // line in sight); "Show less" takes the words back to their top. Instant, except at full motion.
@@ -150,8 +175,8 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
       onClose={onClose}
       // Z8: "Xem bài này" balanced, so "này" is never alone on a line (200 % text)
       action={onSee ? { label: <Bi k="grade.see" viClassName="text-balance" />, onClick: onSee } : undefined}
-      // Z1: a folded comment: Pip small, beside the medallion
-      compact={folds}
+      // Z1: a folded comment: Pip small, beside the medallion; A2 (C10): and on any phone in the young and early bands
+      compact={compact}
       hero={medallion ?? undefined}
     >
       <p className="text-hec-small text-hec-ink-soft"><Bi k="grade.marked" /></p>
