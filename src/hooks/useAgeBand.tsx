@@ -50,7 +50,11 @@ export interface AgeBandState {
   /** Pip on the screen: early, young and junior by default, teen only when chosen. */
   showPip: boolean;
   setShowPip: (next: boolean) => void;
-  /** Vietnamese under the English: always for early and young; a per-device switch for junior and teen. */
+  /**
+   * Vietnamese under the English: always for early and young; a per-device switch for junior and teen. Always for a
+   * family login (C10 FAM, R13-FAMILY Minor 1): a parent reading the child's Homework or More pages reads them in both
+   * languages, as every other family page, whatever the child's age. A child's own login is unchanged.
+   */
   viBeneath: boolean;
   viSwitch: boolean;
   setViSwitch: (next: boolean) => void;
@@ -168,7 +172,7 @@ function useAgeBandValue(): AgeBandState {
   const band: AgeBand = look === "classic" ? NEXT_BAND[natural.band] : natural.band;
   const youngScale = band === "early" || band === "young";
   const showPip = pip ?? band !== "teen";
-  const viBeneath = band === "early" || band === "young" || viSwitch;
+  const viBeneath = band === "early" || band === "young" || viSwitch || role === "family";
 
   const value = useMemo<AgeBandState>(
     () => ({ band, natural, youngScale, banded, look, setLook, showPip, setShowPip, viBeneath, viSwitch, setViSwitch, studentId, schoolYear, dateOfBirth: dob }),
