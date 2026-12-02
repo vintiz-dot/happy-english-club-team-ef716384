@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import Layout from "@/components/Layout";
 import { EmptyState, Page, SkeletonRows } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
@@ -13,7 +12,6 @@ import { cameFromHome, fetchStudentHomework, groupHomework, nextActionExcept, st
 import { usePagedList } from "@/components/shared/PagedListControls";
 import { HomeworkView } from "@/components/student/homework/HomeworkView";
 import { pruneDrafts } from "@/lib/homeworkDraft";
-import { asksLeftChildren } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
@@ -30,12 +28,13 @@ const CHECKIN_AFTER_SHEET_MS = 320;
 // What this page loads, groups and pages is unchanged; HomeworkView draws it by the child's band
 // (docs/EXPERIENCE_DESIGN_BRIEF.md G2 to G5). It sits inside Layout so it can read the band.
 export default function StudentAssignments() {
-  const { isHydrated } = useStudentProfile();
   // C8 FAM (R11-FAMILY Major 1): the child the device remembers is drawn for a family login only once the shell's list
   // of children studying now holds him (useRememberedChildShown); a departed child's homework is never drawn under a
   // bare title. A child's own login and staff: the remembered child, as before.
-  const { studentId, shown } = useRememberedChildShown();
-  const { role, loading: authLoading } = useAuth();
+  // C10 FAM (R13-FAMILY Minor 5): what to draw is the hook's `view` (childPageView), the one tested decision the More
+  // pages and the Schedule take too, not a copy of its conditions here.
+  const { studentId, view } = useRememberedChildShown();
+  const { role } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // A sibling switch closes the open homework (C1 STU-HW): its id is the other child's, so it would only show "this
@@ -62,7 +61,7 @@ export default function StudentAssignments() {
 
   return (
     <Layout title="Homework">
-      {studentId && isHydrated ? (
+      {view === "child" && studentId ? (
         <ChildHomework
           key={studentId}
           studentId={studentId}
@@ -76,9 +75,9 @@ export default function StudentAssignments() {
               shown is addressed as the parent, English with Vietnamese, and told what is true: the list failed, every
               child has left (the way to their bills), nobody is linked, or choose at the top. The child's own words stay
               the child's. C8 FAM: also while it is not known yet whether the list holds the remembered child. */}
-          {!isHydrated || authLoading || shown === "wait" ? (
+          {view === "wait" ? (
             <SkeletonRows rows={3} figure={false} />
-          ) : asksLeftChildren(role, false) ? (
+          ) : view === "family" ? (
             <FamilyNoChildShown page="homework" />
           ) : (
             <EmptyState kind="none" as="h1" title={<Bi k="hw.title" />} body={<Bi k="hwl.pick" />} />
