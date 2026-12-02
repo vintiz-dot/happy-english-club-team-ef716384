@@ -368,27 +368,53 @@ export const FAMILY_BATCH_RUN = {
    * C9 (R12-FINANCE Minor 7): its balance, read again just before the send, is not the one Configure showed: a payment
    * may have been recorded for it elsewhere since (another tab, another browser). `was` and `now` arrive formatted.
    */
+  // C10 (R13-FINANCE Minor 4): a payment is one cause of several (a lesson excused or cancelled, a discount decided, the
+  // hourly bill refresh), so the words say "may" and name the others.
   balanceChangedRow: (was: string, now: string) =>
-    `Its balance changed after this list was read (${was} then, ${now} now), so this run sent nothing for it: a payment may have been recorded for it elsewhere. To send it, open Batch Payment again: it reads the balance as it is now.`,
+    `Its balance changed after this list was read (${was} then, ${now} now), so this run sent nothing for it. A payment recorded elsewhere may have changed it, or a lesson or discount change. To send it, open Batch Payment again: it reads the balance as it is now.`,
   /** The same when the family's total is unchanged but a child's balance (or a child) is not. */
-  balanceMovedRow: "Its children's balances changed after this list was read, so this run sent nothing for it: a payment may have been recorded for it elsewhere. To send it, open Batch Payment again: it reads the balances as they are now.",
+  balanceMovedRow: "Its children's balances changed after this list was read, so this run sent nothing for it. A payment recorded elsewhere may have changed them, or a lesson or discount change. To send it, open Batch Payment again: it reads the balances as they are now.",
   /** Its balance could not be read again just before the send: nothing could be confirmed. */
   balanceUnreadRow: "Its balance could not be read again just before sending, so whether it changed since this list was read is not known, and this run sent nothing for it. To send it, open Batch Payment again.",
   /**
    * Results after a rate limit (C9, R12-FINANCE Minor 1): the payments the server asked to wait for are waits, in
    * amber, not red failures, and can be sent again with the same references.
    */
-  waitingTile: "Not recorded yet",
+  // C10 (R13-FINANCE Minor 2): "Not recorded yet" beside the red "Not recorded" read as a softer refusal; a wait is a wait.
+  waitingTile: "Asked to wait",
+  /** C10 (R13-FINANCE Minor 2): families the run reached and did not send have a tile of their own (only when there is one). */
+  notSentTile: "Not sent by this run",
+  /** A waiting row's own lead under the block that explains it (C10, R13-FINANCE Minor 5: the block's sentences were repeated on every row). */
+  waitingRow: "Asked to wait.",
   waitingLead: (count: number) =>
     `${count === 1 ? "One payment was" : `${count} payments were`} not recorded yet: the server asked to wait.`,
-  waitingHow: (count: number) =>
-    `The server takes 10 payments a minute, and nothing was recorded for ${count === 1 ? "it" : "them"}. Sending ${count === 1 ? "it" : "them"} again sends the same ${count === 1 ? "payment" : "payments"} with the same ${count === 1 ? "reference" : "references"}, so none can be recorded twice, and each family's balance is read again first.`,
+  /**
+   * C10 (R13-FINANCE Minor 5): why, from the rows: the payment limit, a child's balance still being calculated (passed on
+   * from calculate-tuition), or both. It said "10 payments a minute" whatever the reason was.
+   */
+  waitingHow: (count: number, why: "limit" | "calculating" | "both" = "limit") =>
+    `${why === "limit" ? "The server takes 10 payments a minute" : why === "calculating" ? "A child's balance was still being calculated" : "The server takes 10 payments a minute, or a child's balance was still being calculated"}, and nothing was recorded for ${count === 1 ? "it" : "them"}. Sending ${count === 1 ? "it" : "them"} again sends the same ${count === 1 ? "payment" : "payments"} with the same ${count === 1 ? "reference" : "references"}, so none can be recorded twice, and each family's balance is read again first.`,
+  /**
+   * The block above the rows when payments got no answer (C10, R13-FINANCE Minor 8: it promised a send, "before sending
+   * them again", when no Retry was offered). The lead, then one of the three: Retry offered; no Retry; every one forgotten in
+   * another tab (nothing was sent again). `month` in words.
+   */
+  noAnswerLead: (count: number) =>
+    `${count === 1 ? "One payment" : `${count} payments`} got no answer and may have been recorded.`,
+  noAnswerRetry: (count: number, month: string) =>
+    `Check each family's payments for ${month} in Finance > Recorded before sending ${count === 1 ? "it" : "them"} again: if a payment is there, do not enter it again. This dialog will not send ${count === 1 ? "that family" : "those families"} for ${month} again until you have opened Recorded from ${count === 1 ? "its row" : "their rows"}, or a Retry below has settled ${count === 1 ? "it" : "them"}.`,
+  noAnswerCheck: (count: number, month: string) =>
+    `If a payment is in Recorded payments for ${month}, do not enter it again. This dialog will not send ${count === 1 ? "that family" : "those families"} for ${month} again until you have opened Recorded from ${count === 1 ? "its row" : "their rows"}.`,
+  noAnswerAllGone: (count: number, month: string) =>
+    `Another tab has checked and forgotten ${count === 1 ? "it" : "them"}, so ${count === 1 ? "it was not" : "none was"} sent again. Check Recorded payments for ${month} from ${count === 1 ? "its row" : "each row"}.`,
   waitingIn: (seconds: number, count: number) => `${count === 1 ? "It" : "They"} can be sent again in ${seconds} s.`,
   waitingNow: (count: number) => `${count === 1 ? "It" : "They"} can be sent again now.`,
   /** Said once to a screen reader when the server's wait starts, and when it ends. */
   waitingStarted: "The waiting payments can be sent again once the server's wait is over.",
   waitingEnded: "The waiting payments can be sent again now.",
   sendWaitingAgain: (count: number) => (count === 1 ? "Send the waiting payment again" : `Send the ${count} waiting payments again`),
+  /** The same on a phone (C10, R13-FINANCE Minor 7: the long label broke over two lines). */
+  sendWaitingAgainShort: (count: number) => (count === 1 ? "Send it again" : `Send ${count} again`),
   /** Sending the waiting again found one of them held or started elsewhere since (the same start check as Record). */
   waitingKeptFound: (names: string, count: number, month: string) =>
     `Not sent again: since this run, a payment for ${names} for ${month} was started elsewhere (another tab, or another admin at this browser) or is waiting to be checked. Nothing was sent. Check Recorded payments for ${month}.`,
@@ -440,18 +466,28 @@ export const FAMILY_BATCH_RUN_VI = {
   pausedMidRunRow: "Trang này bị tạm dừng khoảng 2 phút, nên đợt này dừng trước gia đình này; một thẻ khác có thể đã ghi cho gia đình này trong lúc đó. Đợt này không ghi gì cho gia đình này.",
   clearedMidRunRow: "Danh sách của đợt này đã bị xóa ở một thẻ khác trong lúc đợt chạy, nên đợt này dừng trước gia đình này; một thẻ khác có thể đã ghi cho gia đình này sau đó. Đợt này không ghi gì cho gia đình này.",
   balanceChangedRow: (was: string, now: string) =>
-    `Số dư của gia đình này đã thay đổi sau khi danh sách được đọc (lúc đó ${was}, bây giờ ${now}), nên đợt này không gửi gì cho gia đình này: có thể một khoản đã được ghi ở nơi khác. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.`,
-  balanceMovedRow: "Số dư của các con trong gia đình này đã thay đổi sau khi danh sách được đọc, nên đợt này không gửi gì cho gia đình này: có thể một khoản đã được ghi ở nơi khác. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.",
+    `Số dư của gia đình này đã thay đổi sau khi danh sách được đọc (lúc đó ${was}, bây giờ ${now}), nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.`,
+  balanceMovedRow: "Số dư của các con trong gia đình này đã thay đổi sau khi danh sách được đọc, nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.",
   balanceUnreadRow: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc đọc danh sách hay không, và đợt này không gửi gì cho gia đình này. Muốn gửi, hãy mở lại Thanh toán hàng loạt.",
-  waitingTile: "Chưa được ghi",
+  waitingTile: "Được yêu cầu chờ",
+  notSentTile: "Đợt này không gửi",
+  waitingRow: "Được yêu cầu chờ.",
   waitingLead: (count: number) => `${count} khoản chưa được ghi: máy chủ yêu cầu chờ.`,
-  waitingHow: (_count: number) =>
-    "Máy chủ nhận 10 khoản mỗi phút, và chưa có gì được ghi cho các khoản này. Gửi lại sẽ gửi đúng các khoản đó với đúng mã của chúng, nên không khoản nào bị ghi hai lần, và số dư của từng gia đình được đọc lại trước.",
+  waitingHow: (_count: number, why: "limit" | "calculating" | "both" = "limit") =>
+    `${why === "limit" ? "Máy chủ nhận 10 khoản mỗi phút" : why === "calculating" ? "Số dư của một học sinh vẫn đang được tính" : "Máy chủ nhận 10 khoản mỗi phút, hoặc số dư của một học sinh vẫn đang được tính"}, và chưa có gì được ghi cho các khoản này. Gửi lại sẽ gửi đúng các khoản đó với đúng mã của chúng, nên không khoản nào bị ghi hai lần, và số dư của từng gia đình được đọc lại trước.`,
+  noAnswerLead: (count: number) => `${count} khoản không có câu trả lời và có thể đã được ghi.`,
+  noAnswerRetry: (_count: number, month: string) =>
+    `Hãy kiểm tra các khoản của từng gia đình cho ${month} trong Tài chính > Khoản đã ghi trước khi gửi lại: nếu khoản đã có ở đó, đừng nhập lại. Hộp thoại này sẽ không gửi lại các gia đình đó cho ${month} cho đến khi bạn mở Khoản đã ghi từ dòng của gia đình đó, hoặc một lần Thử lại bên dưới đã giải quyết xong.`,
+  noAnswerCheck: (_count: number, month: string) =>
+    `Nếu khoản đã có trong Khoản đã ghi của ${month}, đừng nhập lại. Hộp thoại này sẽ không gửi lại các gia đình đó cho ${month} cho đến khi bạn mở Khoản đã ghi từ dòng của gia đình đó.`,
+  noAnswerAllGone: (_count: number, month: string) =>
+    `Một thẻ khác đã kiểm tra và bỏ qua các khoản này, nên không khoản nào được gửi lại. Hãy kiểm tra Khoản đã ghi của ${month} từ từng dòng.`,
   waitingIn: (seconds: number, _count: number) => `Có thể gửi lại sau ${seconds} giây.`,
   waitingNow: (_count: number) => "Có thể gửi lại ngay bây giờ.",
   waitingStarted: "Có thể gửi lại các khoản đang chờ khi hết thời gian chờ của máy chủ.",
   waitingEnded: "Có thể gửi lại các khoản đang chờ ngay bây giờ.",
   sendWaitingAgain: (count: number) => `Gửi lại ${count} khoản đang chờ`,
+  sendWaitingAgainShort: (count: number) => `Gửi lại ${count} khoản`,
   waitingKeptFound: (names: string, _count: number, month: string) =>
     `Chưa gửi lại: từ lúc chạy đợt này, một khoản cho ${names} cho ${month} đã được bắt đầu ở nơi khác (một thẻ khác, hoặc một quản trị viên khác trên trình duyệt này) hoặc đang chờ được kiểm tra. Chưa gửi gì. Hãy kiểm tra Khoản đã ghi của ${month}.`,
   resultsSaid: (c: { recorded: number; waiting: number; refused: number; noAnswer: number; already: number; leftOut: number }) =>
@@ -511,6 +547,47 @@ export const FAMILY_BALANCES_VI = {
     `Chờ ${seconds} giây rồi gửi ${family}: máy chủ nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
   paymentWaitStarted: (family: string) => `Đang chờ trước khi gửi ${family}: máy chủ nhận 10 khoản mỗi phút. Chưa có gì được ghi cho ${family}.`,
   paymentWaitEnded: "Hết thời gian chờ: đang gửi lại.",
+} as const;
+
+/**
+ * Record a family payment reads the family's balance again just before it sends (C10, R13-FINANCE Major 1: it sent
+ * against the balance read when the family was chosen, so a payment recorded and answered meanwhile in another tab or
+ * browser could be recorded twice). Anything but the same balance: nothing is sent, and these say so. `was` / `now`
+ * arrive formatted (never cut from ₫); `month` in words. The Recorded link sits under the box, so the sentences do not
+ * say "check Recorded" (R12 Minor 5); the toast, which has no link, says it once.
+ */
+export const FAMILY_PAYMENT_BALANCE = {
+  /** The Record button while the balance is read again (nothing is sent yet). */
+  checking: "Reading the balance again…",
+  changedTitle: "Nothing was sent: the balance changed",
+  changed: (was: string, now: string) =>
+    `The family's balance changed after it was chosen (${was} then, ${now} now). A payment recorded elsewhere may have changed it, or a lesson or discount change; the balances below are as they are now. If this payment is already in Recorded payments, do not record it again.`,
+  /** The family's total is the same, but a child's balance (or a child) is not. */
+  moved: "A child's balance changed after the family was chosen, though the family's total did not. A payment recorded elsewhere may have changed it, or a lesson or discount change; the balances below are as they are now. If this payment is already in Recorded payments, do not record it again.",
+  unreadTitle: "Nothing was sent: the balance could not be read again",
+  unread: "The balance could not be read again just before sending, so whether it changed since the family was chosen is not known. Read it again, then press Record again.",
+  toast: (family: string, month: string) =>
+    `Nothing was sent: ${family}'s balance changed after it was chosen. Check Recorded payments for ${month} before pressing Record again.`,
+  toastUnread: "Nothing was sent: the balance could not be read again just before sending. Read it again, then press Record again.",
+  readAgain: "Read the balances again",
+  /** The family, the month or the payment was changed while its balance was read: the press is dropped. */
+  changedWhileReading: "Nothing was sent: the family, the month or the payment was changed while the balance was read. Press Record again.",
+} as const;
+
+/** Vietnamese drafts of FAMILY_PAYMENT_BALANCE, for review. */
+export const FAMILY_PAYMENT_BALANCE_VI = {
+  checking: "Đang đọc lại số dư…",
+  changedTitle: "Chưa gửi gì: số dư đã thay đổi",
+  changed: (was: string, now: string) =>
+    `Số dư của gia đình đã thay đổi sau khi được chọn (lúc đó ${was}, bây giờ ${now}). Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá; số dư bên dưới là số dư hiện tại. Nếu khoản này đã có trong Khoản đã ghi, đừng ghi lại.`,
+  moved: "Số dư của một học sinh đã thay đổi sau khi gia đình được chọn, dù tổng của gia đình không đổi. Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá; số dư bên dưới là số dư hiện tại. Nếu khoản này đã có trong Khoản đã ghi, đừng ghi lại.",
+  unreadTitle: "Chưa gửi gì: không đọc lại được số dư",
+  unread: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc chọn gia đình hay không. Hãy đọc lại rồi bấm Ghi lại.",
+  toast: (family: string, month: string) =>
+    `Chưa gửi gì: số dư của ${family} đã thay đổi sau khi được chọn. Hãy kiểm tra Khoản đã ghi của ${month} trước khi bấm Ghi lại.`,
+  toastUnread: "Chưa gửi gì: không đọc lại được số dư ngay trước khi gửi. Hãy đọc lại rồi bấm Ghi lại.",
+  readAgain: "Đọc lại số dư",
+  changedWhileReading: "Chưa gửi gì: gia đình, tháng hoặc khoản thanh toán đã bị thay đổi trong lúc đọc số dư. Hãy bấm Ghi lại.",
 } as const;
 
 /** Join names for a sentence: "A", "A and B", "A, B and C". */
