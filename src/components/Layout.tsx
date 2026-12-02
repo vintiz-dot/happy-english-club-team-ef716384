@@ -219,8 +219,10 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     if (location.pathname.startsWith("/teacher/recorder")) return;
     // A recording's state stays in front of the name ("● RECORDING - ..."): the recorder writes it, we keep it.
     const prefix = /^(● RECORDING|◌ ARMED|⚠ NOT RECORDING|◌ WAITING FOR THE SERVER) - /.exec(document.title)?.[0] ?? "";
-    document.title = `${prefix}${shownTitle} · Happy English Club`;
-  }, [shownTitle, location.pathname]);
+    // C9 (R12-FAMILY, carried): a family's tab says the page in both languages, as its header and menu do.
+    const named = familyTitle ? `${familyTitle.en} · ${familyTitle.vi}` : shownTitle;
+    document.title = `${prefix}${named} · Happy English Club`;
+  }, [shownTitle, familyTitle?.en, familyTitle?.vi, location.pathname]);
 
   // Persist sidebar state
   useEffect(() => {
@@ -310,7 +312,9 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                     {familyTitle ? familyTitle.en : shownTitle}
                     {familyTitle ? <span lang="vi" className="block font-sans text-hec-caption font-normal text-hec-ink-soft">{familyTitle.vi}</span> : null}
                   </p>
-                  <p className="hidden text-hec-caption text-hec-ink-soft md:block">Happy English Club</p>
+                  {/* C9 (R12-FAMILY, carried): a family's header is two lines (the page, in both languages); the school's
+                      name is the logo beside it and the tab's title. */}
+                  {familyTitle ? null : <p className="hidden text-hec-caption text-hec-ink-soft md:block">Happy English Club</p>}
                 </div>
               </div>
               {/* On a phone the switcher takes its own full-width row under the bar,

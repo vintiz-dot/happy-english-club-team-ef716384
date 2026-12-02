@@ -88,10 +88,12 @@ export function PWAInstallButton({ className, variant = "outline", sidebarOpen =
   if (supportsInstallElement) {
     // In a bar (sidebarOpen false: the phone header) the browser's own install control keeps its natural size and is
     // centred on the bar's line; stretched to 100% of a box with no height it drew above the header (R5 reviews, shell).
+    // C9 (R12-FAMILY, carried): its natural height was 36 px. Chrome keeps the control content-box with 8 px padding and
+    // a 1 px border whatever the page says, so a 26 px content floor is a 44 px target (measured), not stretched.
     if (!sidebarOpen) {
       return (
         <div className={cn("inline-flex items-center justify-center", className)}>
-          <install style={{ display: "inline-block", ...INSTALL_THEME }} />
+          <install style={{ display: "inline-block", minHeight: "26px", ...INSTALL_THEME }} />
         </div>
       );
     }
