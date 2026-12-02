@@ -32,6 +32,10 @@
 //
 // Flags (any screen): &drive=opencamera (presses "Open camera"), &drive=file (presses the sheet's first teacher file),
 // &drive=ownfile (presses the child's own file), &file=fail | wait (a homework file's read fails, or never answers).
+//
+// C10 STU: c10stu.ts (R13-STUDENT's captures) is imported FIRST here, so its flags (&show=, which brings each state
+// into view and sets <html data-preview-ready>) are written before anything reads them; its ids are listed with these.
+import { C10_STU_SCREENS } from "./c10stu";
 import { STUDENT_ID } from "../fixtures";
 import { files } from "../fakeFiles";
 import { day, params } from "../helpers";
@@ -233,4 +237,5 @@ export const C9_STU_SCREENS: Record<string, ScreenDef> = {
   "c9stu-own-file-fail": page("/student/assignments", withFiles, { homework: "hw-c9-own" }),
   "c9stu-own-file-fail-young": page("/student/assignments", withFiles, { homework: "hw-c9-own" }),
   "c9stu-record-camera-fail-young": page("/student/record", from("c4stu-record")),
+  ...C10_STU_SCREENS,
 };
