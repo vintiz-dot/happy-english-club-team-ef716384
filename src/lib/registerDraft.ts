@@ -178,8 +178,10 @@ export type SaveOutcome =
   | { kind: "saved"; at: number; heldRefused: boolean }
   // `fromServer`: the message is the function's own sentence, as sent (R10 N4). Absent reads as the app's words.
   // `refused` (C10 TCH, R13 N2): the server answered with a decision (refusedByServer), so sending the same marks again
-  // cannot help. Absent reads as a fault (no answer, a 5xx): Try again is the thing to do.
-  | { kind: "failed"; at: number; message: string; fromServer?: boolean; refused?: boolean };
+  // cannot help. Absent reads as a fault (no answer, a 5xx): Try again is the thing to do. `sent`: the marks that save
+  // sent (ids and mark words, memory only), so the register can tell whether the marks on screen are still the refused
+  // ones, also when it is opened again in this tab.
+  | { kind: "failed"; at: number; message: string; fromServer?: boolean; refused?: boolean; sent?: Marks };
 
 const outcomes = new Map<string, SaveOutcome>();
 const listeners = new Set<() => void>();

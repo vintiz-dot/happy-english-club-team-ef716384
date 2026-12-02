@@ -408,7 +408,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     },
     onError: (error: any) => {
       const message: string = error?.message || "Failed to save attendance";
-      setOutcome(session.id, { kind: "failed", at: Date.now(), message, fromServer: error?.fromServer === true, refused: error?.refused === true });
+      setOutcome(session.id, { kind: "failed", at: Date.now(), message, fromServer: error?.fromServer === true, refused: error?.refused === true, sent: sentRef.current?.entries });
       // While the sheet is open its own footer says it: the "Not saved" badge, the sentence, the alert and Try again.
       // A toast there lay over that footer's Try again and said the failure a second time (R10 N1). Only a sheet
       // closed while the save was on its way gets one, as a save that went through does: nothing else is left to say it.
@@ -828,10 +828,11 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // administrator…", the proof lock, a lesson cancelled meanwhile). Its own words and next step lead the Save bar: the
   // alert sits above the button, the sentence no longer promises that Try again will send the marks, and while the marks
   // on screen are still the ones it refused, Try again is an outline (sending them again gets the same answer). A mark
-  // changed since makes it the filled primary again: that is a new try with other marks. Presentation only; the save, its
+  // changed since makes it the filled primary again: that is a new try with other marks. The refused marks go with the
+  // outcome (`sent`, memory only), so a register opened again in this tab tells the same. Presentation only; the save, its
   // call and what it sends are unchanged.
   const refusal = failure?.refused === true;
-  const sentMarks = sentRef.current?.entries ?? null;
+  const sentMarks = failure?.sent ?? null;
   const changedSinceRefusal = refusal && !!sentMarks && Object.keys(attendance).some((id) => attendance[id] !== sentMarks[id]);
   const refusedAsSent = refusal && !changedSinceRefusal;
   // R12 N4: a register that is held, with nothing changed and nothing failed, has nothing to send: its Save is drawn

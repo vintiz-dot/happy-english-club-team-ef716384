@@ -267,7 +267,7 @@ ok("the save's onError is found", saveBlock.length > 0 && onErrorBlock.length > 
 ok("while the sheet is open a failed save makes no toast: the one toast.error sits under `if (!mountedRef.current)`",
   (onErrorBlock.match(/toast\.(error|warning|success|message)\(/g) || []).length === 1
   && /if \(!mountedRef\.current\) \{\s*const lesson = toastLesson\(\);\s*toast\.error\(/.test(onErrorBlock));
-ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true, refused: error\?\.refused === true \}\);/.test(onErrorBlock));
+ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true, refused: error\?\.refused === true, sent: sentRef\.current\?\.entries \}\);/.test(onErrorBlock));
 ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureSentence\}/.test(drawer)
   && /const failureSentence = failure \? failureLine\(failure, schoolHm, \{ connectionSaid: rereadNote !== null && readNoAnswer \}\) : null;/.test(drawer)
   && (drawer.match(/role="alert"/g) || []).length === 1);
@@ -447,8 +447,9 @@ ok("N2: one alert element, placed above the button for a refusal and under it fo
   && /\{refusal && failureAlert\}/.test(sheetJsx) && /\{!refusal && failureAlert\}/.test(sheetJsx)
   && sheetJsx.indexOf("{refusal && failureAlert}") < sheetJsx.indexOf("askDiscard(unsavedCount)")
   && sheetJsx.indexOf("askDiscard(unsavedCount)") < sheetJsx.indexOf("ref={saveRef}") && sheetJsx.indexOf("ref={saveRef}") < sheetJsx.indexOf("{!refusal && failureAlert}"));
-ok("N2: Try again is an outline while the marks on screen are the refused ones; a mark changed since fills it again",
-  /const changedSinceRefusal = refusal && !!sentMarks && Object\.keys\(attendance\)\.some\(\(id\) => attendance\[id\] !== sentMarks\[id\]\);/.test(drawer)
+ok("N2: Try again is an outline while the marks on screen are the refused ones (kept with the outcome); a mark changed since fills it again",
+  /const sentMarks = failure\?\.sent \?\? null;/.test(drawer)
+  && /const changedSinceRefusal = refusal && !!sentMarks && Object\.keys\(attendance\)\.some\(\(id\) => attendance\[id\] !== sentMarks\[id\]\);/.test(drawer)
   && /const refusedAsSent = refusal && !changedSinceRefusal;/.test(drawer)
   && /data-register-send=\{nothingToSend \? "nothing" : refusedAsSent \? "refused" : "send"\}/.test(sheetJsx));
 // N3, the sheet's source.
@@ -786,6 +787,14 @@ ok("N3: the discard question is open exactly while confirmDiscard is; an effect 
   ok("(rendered) R13 N2: the marks and the kept copy stay; one save was sent",
     absent("Trần Gia Bảo")?.getAttribute("aria-checked") === "true" && D.draftCount(D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now())) === 1
     && globalThis.__c8net.saves.length === 1);
+  // Closed and opened again in this tab (the attendance page's "Open the register"): the same, from the outcome.
+  await s6.unmount();
+  const s6b = await mount();
+  await waitFor(() => rows().length === 3 && saveBar()?.textContent.trim() === "Try again", "the register opened again after the refusal");
+  await tick(60);
+  ok("(rendered) R13 N2: opened again: the refused mark is back, the alert above Try again, Try again an outline",
+    absent("Trần Gia Bảo")?.getAttribute("aria-checked") === "true" && saveBar()?.getAttribute("data-register-send") === "refused"
+    && before(q$('[role="alert"]')[0], saveBar()));
   await act(() => absent("Lê Minh Châu").click());
   ok("(rendered) R13 N2: a mark changed since the refusal: Try again is the filled primary again (a new try with other marks)",
     saveBar()?.getAttribute("data-register-send") === "send" && /bg-hec-action/.test(saveBar()?.className ?? ""));
@@ -798,7 +807,7 @@ ok("N3: the discard question is open exactly while confirmDiscard is; an effect 
   ok("(rendered) R13 N2: after a fault the bold 'Try again sends them again', the filled Try again, the alert under it",
     /Your marks are still here\. Try again sends them again\./.test(text()) && saveBar()?.getAttribute("data-register-send") === "send"
     && before(saveBar(), q$('[role="alert"]')[0]));
-  await s6.unmount();
+  await s6b.unmount();
   M.setOutcome("ses-c8", null);
   console.error = consoleError;
 }
