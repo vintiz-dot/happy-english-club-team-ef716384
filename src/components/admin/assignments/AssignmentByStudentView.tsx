@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { Search } from "lucide-react";
 import type { StudentStats, AssignmentRecord } from "@/hooks/useAssignmentAnalytics";
+import { dateText } from "@/lib/schoolDateTime";
 
 interface Props {
   byStudent: Map<string, StudentStats>;
@@ -48,7 +49,8 @@ export function AssignmentByStudentView({ byStudent, assignments, homeworkPoints
         status: sub?.status || "not_submitted",
         grade: sub?.grade || "—",
         points: pointsMap.get(a.id) ?? "—",
-        submittedAt: sub?.submitted_at ? new Date(sub.submitted_at).toLocaleDateString() : "—",
+        // C10 (R13-ADMIN Minor D2): Hanoi's day, written the portal's way ("2 Dec 2026"), not the device's.
+        submittedAt: dateText(sub?.submitted_at) || "—",
       };
     });
   }, [selectedStudent, assignments, homeworkPointsMap]);
