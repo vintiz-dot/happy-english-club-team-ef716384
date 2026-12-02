@@ -25,14 +25,15 @@ import { cn } from "@/lib/utils";
 import { mmss } from "@/lib/lessonMonitor";
 import {
   FAMILY_PARTS, REPLACE_WORDS, approvalReplaces, approvalSummary, approvedMeanwhileWords, approvedNote, backTargetOf, hanoiDateTime, lessonDay,
-  problemTarget, reportReadiness, sameMoment, serverDetail, workspaceRegionOf, type ClassListState, type ReportFixTarget,
+  meanwhileNotice, problemTarget, reportReadiness, sameMoment, serverDetail, uncheckedWords, workspaceRegionOf, type ClassListState,
+  type ReportFixTarget,
 } from "@/lib/lessonWorkspace";
 import {
   approvalProblems, buildApproval, isApprovalChanged, readDraft, type ApprovalSent, type Draft, type Met, type QuizKind,
   type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
 import {
-  useApprovedReport, useApproveReport, useApproverName, useBuildDraft, useLessonDraft, useLessonInfo, useLessonPhotos,
+  useApprovedReport, useApproveReport, useBuildDraft, useLessonDraft, useLessonInfo, useLessonPhotos,
   useLessonRecords, useLessonReportTeacherCan, useReadApprovalNow, useReadApproverName, useReadWorkspaceAgain, type ApprovedReport,
 } from "@/hooks/useLessonReport";
 import { useAuth } from "@/hooks/useAuth";
@@ -120,6 +121,16 @@ import { useAuth } from "@/hooks/useAuth";
  * - Minor 8: a refusal stands only over the approval it was refused against: a newer approval read since (in the
  *   background or by Approve's own check) ends it, so an unedited draft reads "approved" with nothing to approve.
  * - Minor 9: one name for the one download, "Download what families see".
+ *
+ * Aurelia C10 (R13-LI-AUTH):
+ * - Minor 2: the strip's notice of an approval made elsewhere leaves out a time the strip already says (its title or
+ *   sub-line): who approved it is what the notice adds. The dialog keeps the time, its first fact.
+ * - Minor 3: a check that failed with an approval on record says it could not check whether it was approved AGAIN since
+ *   that time (the strip, the bar and Approve and share's note), never a doubt about the approval the header shows.
+ * - Minor 4: the notice is set once, whole: only after the approver's name read has settled (at most about 4 s, then
+ *   the words for who could have approved), and, when the page's approval stopped for it, only once the dialog has gone,
+ *   with "Nothing was sent." in the same change. Its live region is atomic (ReportReadiness).
+ * Nothing here changes what is sent or when: the approval call, its guard and the reads before it are unchanged.
  */
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 
@@ -317,7 +328,12 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const [checking, setChecking] = useState(false);
   const [checkFailed, setCheckFailed] = useState(false);
   const checkFailedAt = useRef(0);
-  const [meanwhile, setMeanwhile] = useState<{ at: string; by: string | null } | null>(null);
+  // C10 (R13 Minor 4): `name` is the approver's name once its read has settled (null: this page's own account, none,
+  // or unreadable); undefined while it is being read, and the strip says nothing until then, so the sentence is set once.
+  const [meanwhile, setMeanwhile] = useState<{ at: string; by: string | null; name?: string | null } | null>(null);
+  // C10 (R13 Minor 4): the page's approval stopped for one made elsewhere and the dialog is still leaving: the notice
+  // waits, to appear once with "Nothing was sent." (Radix hides the page from screen readers while the dialog is open).
+  const [stopping, setStopping] = useState(false);
   // This page's own approval time (the guarded function answers it; without the guard it is read right after), and,
   // while an approval is under way, no new approval time is judged: it may be this page's own.
   const [ownAt, setOwnAt] = useState<string | null>(null);
@@ -325,6 +341,22 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const nextIsOwn = useRef(false); // our approval went through but its time could not be read: the next new one is ours
   const [approving, setApproving] = useState(false);
   const seenAt = useRef<string | null | undefined>(undefined);
+  /** The approver's name for the notice: none to read for this page's own account (said as "you") or an unknown approver. */
+  const nameOf = (by: string | null): Promise<string | null> => (by && by !== me ? readApproverName(by) : Promise.resolve(null));
+  /**
+   * Remember an approval made elsewhere (who and when, for the strip, the dialog and onApprove at once) and read who made
+   * it; the strip says it only once that read has settled (C10, R13 Minor 4: it said "another teacher of this class or an
+   * admin", then a few hundred ms later the name, and the live region spoke both). The same approval already known keeps
+   * its name. Returns the name read.
+   */
+  const learnMeanwhile = (next: { at: string; by: string | null }): Promise<string | null> => {
+    const same = (m: { at: string; by: string | null } | null) => !!m && sameMoment(m.at, next.at) && m.by === next.by;
+    const known = !next.by || next.by === me;
+    setMeanwhile((m) => (same(m) ? m : { ...next, name: known ? null : undefined }));
+    const named = nameOf(next.by);
+    if (!known) void named.then((name) => setMeanwhile((m) => (m && same(m) && m.name === undefined ? { ...m, name } : m)));
+    return named;
+  };
   // Counted from the first answer read while this page is open (a cached answer from an earlier visit is not one).
   const currentAt = approved.data === undefined || !approved.isFetchedAfterMount ? undefined : (approved.data?.approved_at ?? null);
   useEffect(() => {
@@ -334,7 +366,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     if (prev === undefined || currentAt === prev || currentAt === null) return;
     if (sameMoment(currentAt, ownAtRef.current)) return;
     if (nextIsOwn.current) { nextIsOwn.current = false; ownAtRef.current = currentAt; setOwnAt(currentAt); return; }
-    setMeanwhile({ at: currentAt, by: approved.data?.approved_by ?? null });
+    void learnMeanwhile({ at: currentAt, by: approved.data?.approved_by ?? null });
     // The header's lifecycle chip and Processing read the approval on their own: read them again too.
     readWorkspaceAgain();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -343,12 +375,6 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (checkFailed && approved.isSuccess && approved.dataUpdatedAt > checkFailedAt.current) setCheckFailed(false);
   }, [checkFailed, approved.isSuccess, approved.dataUpdatedAt]);
-  const approverName = useApproverName(sessionId, meanwhile?.by ?? null, !!meanwhile && meanwhile.by !== me);
-  const meanwhileWords = meanwhile
-    ? approvedMeanwhileWords({ at: meanwhile.at, by: meanwhile.by, me, name: approverName.data ?? null })
-    : null;
-  // The strip's notice: who approved meanwhile, and that the page's own approval was not sent (C9, R12 Minor 2).
-  const stripNotice = meanwhileWords && stoppedForApproval ? `${meanwhileWords} ${WORDS.nothingSent}` : meanwhileWords;
   /** Whether families see this page's version, for an approval time read now. */
   const hereFor = (at: string | null) => approvedHere && (ownAt === null || sameMoment(at, ownAt));
 
@@ -367,6 +393,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     // A refusal belonged to the draft it was about; so did an approval stopped for one made elsewhere.
     setApproveFailure(null);
     setStoppedForApproval(false);
+    setStopping(false);
     setReview((r) => ({ ...r, comments: {}, excluded: d.students.filter((s) => s.attendance === "Absent").map((s) => s.student_id) }));
     // Load a run's draft once; a refetch of the same run must not wipe the teacher's edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -431,6 +458,13 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // with no approval in hand): the header chip says so too, never "not yet" beside it (C9, R12 Minor 3).
   const approvalUnchecked = (canEdit && checkFailed) || (approvalRead === "failed" && !approvedAtNow);
   const readiness = reportReadiness({ ...readinessIn, approvedAt: approvedAtNow, approvedHere: approvedHereNow });
+  // The strip's notice: who approved meanwhile (C8), and that the page's own approval was not sent (C9, R12 Minor 2).
+  // C10 (R13 Minor 2): without the time when the strip's title or sub-line already says it; (Minor 4) set once, whole:
+  // only once the approver's name read has settled, and not while a stopped dialog is still leaving.
+  const meanwhileWords = meanwhile && meanwhile.name !== undefined && !stopping
+    ? meanwhileNotice({ at: meanwhile.at, by: meanwhile.by, me, name: meanwhile.name ?? null, said: [readiness.title, readiness.sub] })
+    : null;
+  const stripNotice = meanwhileWords && stoppedForApproval ? `${meanwhileWords} ${WORDS.nothingSent}` : meanwhileWords;
   // What approving again would do to the version families see (C7, R10 Major 2): "lost" when the page holds the AI's
   // draft, so the corrections made to the approved version are not in it.
   const replacing = approvalReplaces({ approvedAt: approvedAtNow, approvedHere: approvedHereNow });
@@ -524,11 +558,19 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    */
   const stopForApproval = (newer: { at: string; by: string | null } | null) => {
     nextIsOwn.current = false;
-    if (newer) setMeanwhile(newer);
+    // C10 (R13 Minor 4): the notice waits for the dialog to leave and for the approver's name, then appears once, whole,
+    // with "Nothing was sent." (it used to appear under the open dialog, hidden from screen readers, and then gain only
+    // "Nothing was sent.", which an assistive technology could speak alone).
+    setStopping(true);
+    let named: Promise<string | null> = Promise.resolve(null);
+    if (newer) named = learnMeanwhile(newer);
     else { checkFailedAt.current = Date.now(); setCheckFailed(true); }
     afterDialogClosed(() => {
-      setStoppedForApproval(true);
       showStrip();
+      void named.then(() => {
+        setStoppedForApproval(true);
+        setStopping(false);
+      });
     });
   };
 
@@ -597,6 +639,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     setApprovedHere(true);
     setMeanwhile(null);
     setStoppedForApproval(false);
+    setStopping(false);
     setApproveFailure(null);
     // As soon as it is approved, fetch every child's PDF in one zip.
     void download.run(sessionId);
@@ -1068,10 +1111,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               // included when the page holds the AI's draft (C7, R10 Major 2). C8 (R11 Minor 2): approved with nothing new,
               // it says that a change starts again from the AI's draft (the old advice, to edit the draft and approve it
               // again, led into the loss the dialog then warned about).
+              // C10 (R13 Minor 3): with an approval on record, the doubt is whether it was approved AGAIN since then.
               note={!approvalKnown
                 ? (approvalRead === "loading" && !checkFailed
                   ? "Checking whether this report was already approved."
-                  : "Approve waits until it can check whether this report was approved.")
+                  : <Dated text={uncheckedWords(approvedAtNow).note} />)
                 : !approved.data
                   ? "Nothing reaches a family until you approve."
                   : <Dated text={nothingNew ? approvedNote(approved.data.approved_at) : replacing === "lost" ? REPLACE_WORDS.lost : REPLACE_WORDS.kept} />}>
