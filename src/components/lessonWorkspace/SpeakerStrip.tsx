@@ -141,7 +141,8 @@ export function SpeakerStrip({ view, access, position, title = "Who spoke when",
           </ul>
         ) : null}
         {position === null ? (
-          <p className="text-hec-caption text-hec-ink-soft">No playhead: nothing is playing or cued. The playhead shows only the recording's real position.</p>
+          // One sentence for an absence (Aurelia C10, R11/R13: two sentences explained it, carried since R5).
+          <p className="text-hec-caption text-hec-ink-soft">No playhead until the recording plays or is cued.</p>
         ) : null}
       </div>
 
