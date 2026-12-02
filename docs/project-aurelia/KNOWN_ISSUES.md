@@ -61,6 +61,7 @@ Found by the investigations and reviews. "Fixed on the branch" means fixed in th
 | B5 | The old admin Voices header's sentence about voiceprints not leaving the laptop is no longer shown. | Awaiting the owner's wording. |
 | B6 | About 500 new strings have Vietnamese drafts that no native reader has checked. | A list for a reader is still to be compiled into `docs/VIETNAMESE_DRAFTS.md`. |
 | B7 | Not restyled, by decision: the display boards, the reception TV app, the recorder's capture screens, lesson decks and flipbooks, the two large Stars Sync files, the shared session-guard dialog. | Recorded in the ledger. |
+| B8 | The classroom-tools edge tab (44 x 56 px, staff only) may cover the last 12 px of a phone's content column; it slides off any control but not off text, so a line that runs to the column's edge can lose its last characters under it (R12-LI-AUTH process note: `voices-390`, `refused-approve-390`, `monitor-390`). A deliberate trade-off since C4 TCH (`ClassroomToolsLauncher.tsx` header comment): dodging text too would leave the tab peeking 24 px on most text pages. | Open: decide between dodging text (a smaller target more often) and a phone gutter of 44 px on staff pages (narrower content). |
 
 ## C. Not verified
 

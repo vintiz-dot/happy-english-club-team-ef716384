@@ -2223,6 +2223,12 @@ html[data-hec-motion="off"] *::after {
   transition-duration: 0.01ms !important;
 }
 
+/* C9 lead (R8-TEACHER N7): a toast arrives within the teacher's 200 ms (the `tab` token), not sonner 1.7's own
+   400 ms; transform, opacity, height, box-shadow in sonner's order. Off and reduced motion still zero it above. */
+[data-sonner-toast] {
+  transition-duration: var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), var(--hec-motion-hover, 140ms);
+}
+
 /* ---- Page entrance (used by the Aurelia `Page`): one fade and an 8 px rise,
    `page` duration, played once when the element mounts. Transform and
    opacity only; it never sets pointer-events, so the page is usable from the
