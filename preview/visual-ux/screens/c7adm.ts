@@ -21,6 +21,9 @@
 //                           day row (S12, S13), the hour labels (S11), the balanced teacher names (S14). Needs no lift
 //   c7adm-schedule-phone    the same week on a phone, the calendar brought to the top of the first screen
 //
+// C10 (R13 Process): a part that never settles, or a lifted part not on the first screen, sets <html
+// data-preview-error> with the reason (the capture tool draws it into the frame) instead of data-preview-ready.
+//
 // Do not add C6 LI's &lift= to these screens: both would move #root. &theme=dark works as on every screen; the phone
 // frame is /phone.html?w=390&h=844&q=screen%3Dc7adm-student-ended. docs/project-aurelia/status/C7-ADM.md lists the
 // URLs and sizes.
@@ -117,9 +120,28 @@ function liftTo(el: HTMLElement) {
   setLift(el.getBoundingClientRect().top - topClearance() - 16);
 }
 
-function finish() {
+/** Sets the screen's failure where the capture tool reads it (and draws it into the frame), and logs it. C10 (R13). */
+function fail(reason: string) {
+  console.error(`[preview:${SCREEN}] ${reason}`);
+  document.documentElement.removeAttribute("data-preview-ready");
+  document.documentElement.setAttribute("data-preview-error", reason);
+}
+
+/**
+ * C10 (R13 Process): the capture tool shoots at ready, so a lifted part is checked on the first screen first (its top
+ * under the shell's bar and above the window's bottom); `el` null (a wait without a lift) is not checked.
+ */
+function finish(el: HTMLElement | null = null) {
   // Anything that measures on scroll or resize measures again, then the capture may be taken.
   window.dispatchEvent(new Event("scroll"));
+  if (el) {
+    const top = el.getBoundingClientRect().top;
+    const bar = topClearance();
+    if (top < bar - 1 || top > window.innerHeight - 40) {
+      fail(`the part is not on the first screen: its top is at y ${Math.round(top)} (the bar ends at ${Math.round(bar)})`);
+      return;
+    }
+  }
   document.documentElement.setAttribute("data-preview-ready", "");
 }
 
@@ -131,7 +153,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && LIFTS[SC
   const timer = window.setInterval(() => {
     if (Date.now() - started > 20_000) {
       window.clearInterval(timer);
-      console.error(`[preview:${SCREEN}] the part to show never settled`);
+      fail("the part to show never settled in 20 s");
       return;
     }
     const el = plan.find();
@@ -149,9 +171,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && LIFTS[SC
     liftTo(el);
     // Once more a moment later: a late layout change (an image, a font) after the first lift.
     window.setTimeout(() => {
-      const again = plan.find();
-      if (again) liftTo(again);
-      finish();
+      const again = plan.find() ?? el;
+      liftTo(again);
+      finish(again);
     }, 300);
   }, 150);
 }
