@@ -94,7 +94,18 @@ const replacements = new Map(Object.entries({
   "./AssistantChat": "export const AssistantChat = () => <div data-assistant-chat='' />;",
   // R11 (C8 STU): the homework sheet on a phone, without its answer box, files, PDF or the server
   "@/hooks/use-mobile": "export const useIsMobile = () => true;",
-  "@/components/homework/HomeworkPdfDownload": "export const HomeworkPdfDownload = () => null;",
+  // (R13 A4: with globalThis.pdfStub it draws the words and the failure line the CHILD's caller gives it; the real
+  // button's own code is read in the source checks at the end)
+  "@/components/homework/HomeworkPdfDownload": `
+    export const HomeworkPdfDownload = ({ child, variant }) => {
+      if (!globalThis.pdfStub) return null;
+      return (
+        <>
+          <button type="button" data-pdf-stub={variant} data-child={child ? "yes" : "no"}>{child?.label ?? "Homework sheet (PDF)"}</button>
+          {child && globalThis.pdfFailed ? child.failure(() => { globalThis.pdfRetries = (globalThis.pdfRetries ?? 0) + 1; }) : null}
+        </>
+      );
+    };`,
   "@/components/homework/RichText": "export const RichText = ({ html }) => <div data-rich=''>{String(html ?? '')}</div>;",
   // R12 Z6: a homework file's read is counted, and answers by globalThis.fileRead ("fail", "wait", else a blob)
   "@/lib/files": `
@@ -753,7 +764,11 @@ try {
   ok("the badge says To do with Cần làm beneath, inside the pill", !!badge && /To do/.test(textOf(badge)) && /Cần làm/.test(textOf(badge)));
   ok("each of its lines is kept whole", !!badge && !!badge.querySelector(".whitespace-nowrap"));
   ok(`the due date has its Vietnamese beneath: Hạn nộp ${dueA.vi}`, /Due /.test(textOf(header)) && textOf(header).includes(`Hạn nộp ${dueA.vi}`));
-  ok("so does the day it was set: Giao ngày 26/11", textOf(header).includes("Set 26 Nov") && textOf(header).includes("Giao ngày 26/11"));
+  // R13 A6: the day it was set in the due date's own form ("Set Thu 26 Nov" beside "Due Thu 3 Dec"; the year only
+  // when it is not this year)
+  const setEn = new Date().getFullYear() === 2026 ? "Set Thu 26 Nov" : "Set 26 Nov 2026";
+  const setVi = new Date().getFullYear() === 2026 ? "Giao ngày 26/11" : "Giao ngày 26/11/2026";
+  ok(`so does the day it was set: ${setEn}, ${setVi} (R13 A6: one way to write a day)`, textOf(header).includes(setEn) && textOf(header).includes(setVi), textOf(header));
 
   console.log("R11 Y3: Listen to the task stops when the sheet moves on or closes");
   const listen = buttonIn(sheetEl(), /^Listen to the task/);
@@ -779,6 +794,38 @@ try {
   ok("and no Listen to the task (the young and early bands only)", !buttonIn(sheetEl(), /^Listen to the task/));
   await React.act(async () => root.render(sheetPage(null)));
   await settle();
+
+  // ---- R13 A4 (C10 STU): the sheet's PDF button in the child's words, its failure in place ---------------------------
+  console.log("R13 A4: the homework sheet's PDF button on a Grade 2 child's sheet");
+  globalThis.bandPortalFixture.studentId = YOUNG.id;
+  globalThis.pdfStub = true;
+  globalThis.pdfFailed = false;
+  globalThis.pdfRetries = 0;
+  try {
+    await React.act(async () => root.render(sheetPage(hwA)));
+    await settle();
+    const pdf = () => sheetEl()?.querySelector("[data-pdf-stub]") ?? null;
+    ok("the sheet gives the button the child's words: Homework sheet (PDF) / Phiếu bài tập (PDF)",
+      pdf()?.getAttribute("data-child") === "yes" && /^Homework sheet \(PDF\)/.test(textOf(pdf())) && /Phiếu bài tập \(PDF\)/.test(textOf(pdf())));
+    await React.act(async () => root.render(sheetPage(null)));
+    await settle();
+    globalThis.pdfFailed = true;
+    await React.act(async () => root.render(sheetPage(hwA)));
+    await settle();
+    const pdfAlert = Array.from(sheetEl()?.querySelectorAll('[role="alert"]') ?? []).find((n) => /homework sheet could not be made/.test(textOf(n))) ?? null;
+    ok("a sheet that could not be made is said under the button, in the sheet (an alert), with its Vietnamese",
+      !!pdfAlert && /Chưa tạo được phiếu bài tập\./.test(textOf(pdfAlert)) && !!pdf() && pdf().compareDocumentPosition(pdfAlert) === dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    ok("in the child's words: no 'Teacher Profile', no 'PDF Diagnostics', no 'Failed to generate'",
+      !/Teacher Profile|Diagnostics|Failed to generate/.test(textOf(sheetEl())));
+    const pdfAgain = buttonIn(pdfAlert, /^Try again/);
+    await React.act(async () => pdfAgain?.click());
+    ok("with Try again / Thử lại, which makes the sheet again", !!pdfAgain && /Thử lại/.test(textOf(pdfAgain)) && globalThis.pdfRetries === 1);
+  } finally {
+    globalThis.pdfStub = false;
+    globalThis.pdfFailed = false;
+    await React.act(async () => root.render(sheetPage(null)));
+    await settle();
+  }
 
   // ---- R12 Z2 (C9 STU): the header while a hand-in is read back --------------------------------------------------------
   console.log("R12 Z2: a Grade 2 child's sheet after a hand-in whose read-back is still waiting (or failed)");
@@ -847,6 +894,10 @@ try {
     ok("the row no longer says Opening…", !/Opening…/.test(textOf(fileRow())) && !fileRow()?.hasAttribute("aria-busy"));
     const again = buttonIn(alert, /^Try again/);
     ok("with Try again / Thử lại beside it", !!again && /Thử lại/.test(textOf(again)));
+    const sentenceOnly = textOf(alert).replace(textOf(again), "");
+    ok("R13 A5: the sentence says only what happened (no 'Try again.' beside the Try again button), and is pretty",
+      /^The file could not be opened\.\s*Chưa mở được tệp\.$/.test(sentenceOnly.trim()) && !!alert.querySelector(".text-pretty"), sentenceOnly);
+    ok("R13 nit: the button's Try again / Thử lại start on one edge (text-left)", !!again?.querySelector(".text-left"));
     globalThis.fileRead = null;
     // (the page's link to the file is Node's own blob URL here; the download itself is the anchor's click, counted)
     const anchorProto = dom.window.HTMLAnchorElement.prototype;
@@ -1078,6 +1129,38 @@ try {
     toastCalls(video) === 0 && !/from "sonner"/.test(video) && /toggleShare\.isError &&/.test(video) && /setShare\(state\.submission\.share_with_class\)/.test(video));
   ok("FileOpen reads the file and hands it over as a download: no window.open, no toast",
     /files\.download\("homework"/.test(opener) && /a\.download = /.test(opener) && !/window\.open\(/.test(opener) && !/from "sonner"/.test(opener));
+
+  // ---- R13 A4, A6 (C10 STU): the PDF button and the quiz on the child's path; one way to write a day ---------------
+  console.log("R13 A4: the PDF button and the lesson quiz raise no toast on a child's screen");
+  const pdfSrc = read("src/components/homework/HomeworkPdfDownload.tsx");
+  const quizSrc = read("src/components/homework/LessonQuizPlayer.tsx");
+  const sheetSrc = read("src/components/student/HomeworkDetailDialog.tsx");
+  const cardSrc = read("src/components/student/homework/HomeworkCard.tsx");
+  const toastLines = pdfSrc.split(/\r?\n/).filter((l) => /\btoast\.(error|success|warning|info|message)\(/.test(l));
+  ok("every toast of the PDF button is a staff one: the success and warning toasts are skipped on a child's screen (quiet)",
+    toastLines.length === 5 && toastLines.filter((l) => /if \(!quiet\) toast\.|&& !quiet\) toast\./.test(l)).length === 4, toastLines.map((l) => l.trim()).join(" | "));
+  ok("and the failure's staff sentence (PDF Diagnostics) only in the staff branch: a child's screen sets the failure line instead",
+    /if \(quiet\) setFailed\(true\);\s*\n\s*else toast\.error\("Failed to generate PDF — check Teacher Profile → PDF Diagnostics/.test(pdfSrc));
+  ok("quiet means the caller gave the child's words (child), and the failure line follows the button in both student variants",
+    /const quiet = !!child;/.test(pdfSrc) && (pdfSrc.match(/\{failure\}/g) ?? []).length === 2);
+  ok("the sheet passes the child's words and FileOpenFailed with hwd.pdfFail",
+    /variant="pill-compact"\s*\n\s*child=\{\{/.test(sheetSrc) && /<Bi k="hwd\.pdf" /.test(sheetSrc) && /<FileOpenFailed k="hwd\.pdfFail"/.test(sheetSrc));
+  ok("so does the homework card (its line on a row of its own), and the class name is balanced (R13 A5)",
+    /variant="chunky"\s*\n\s*child=\{\{ failure: \(retry\) => <FileOpenFailed k="hwd\.pdfFail"/.test(cardSrc) && /flex flex-wrap items-center gap-2/.test(cardSrc)
+      && /break-words text-balance text-hec-small text-hec-ink-soft">\{className\}/.test(cardSrc));
+  ok("the lesson quiz (only in the child's sheet) raises no toast: its send failure is a FailPanel under the buttons",
+    !/from "sonner"/.test(quizSrc) && !/toast\./.test(quizSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\/|^\s*\*.*$/gm, ""))
+      && /send\.isError && !send\.isPending && <FailPanel title="quiz\.sendFailTitle" body="quiz\.sendFailBody"/.test(quizSrc));
+
+  console.log("R13 A6: one way to write a day, from the home to the sheet");
+  const homeFiles = ["src/components/student/home/NextThing.tsx", "src/components/student/home/HomeSections.tsx",
+    "src/components/student/home/HomeGreeting.tsx", "src/components/student/homework/HomeworkView.tsx", "src/pages/StudentRecord.tsx"];
+  const dueWritten = homeFiles.map((f) => [f, read(f)]);
+  ok("no due line on the child's path is written with the home's old forms (viShortDate 'T2 30/11', shortDay, a format of its own)",
+    dueWritten.every(([, s]) => !/(next\.due|status\.dueOn)[^\n]*(viShortDate|shortDay\(|\.format\()/.test(s)), dueWritten.filter(([, s]) => /(next\.due|status\.dueOn)[^\n]*(viShortDate|shortDay\(|\.format\()/.test(s)).map(([f]) => f).join(", "));
+  ok("they use the sheet's own day line (dayLine) or its two forms (shortDate over shortDateVi)",
+    dueWritten.every(([, s]) => /dayLine\("next\.due"|shortDateVi\(/.test(s)));
+  ok("the sheet's Set line goes through the same day line (no date-fns form of its own)", /const setOn: LineSpec \| null = dayLine\("hwd\.set", homework\.created_at\)/.test(sheetSrc));
 } finally {
   await React.act(async () => root.unmount());
   client.clear();
