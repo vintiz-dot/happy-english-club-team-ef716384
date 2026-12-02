@@ -16,8 +16,8 @@ import { useMyPilotClasses, useReport, useVoiceGroups, voiceGroupsReadFailed } f
 import { toReportView } from "@/lib/lessonMonitor";
 import { groupHints, groupSpans, hasVoices, lineVoices, type GroupRow } from "@/lib/lessonMonitorVoices";
 import {
-  groupParamOf, monitorOnFor, monitorView, noMonitorReportWhy, parseSeekParam, processingAudio, recordingRowState, seekParamOf,
-  transcriptInHand, workspaceRegionOf, type GroupRowIn, type MonitorView,
+  groupParamOf, lifecycleChip, monitorOnFor, monitorView, noMonitorReportWhy, parseSeekParam, processingAudio, recordingRowState,
+  seekParamOf, transcriptInHand, workspaceRegionOf, type GroupRowIn, type MonitorView,
 } from "@/lib/lessonWorkspace";
 import { CompactPlayer, Note, RecordingPanel } from "./RecordingPanel";
 import { TranscriptPlayer } from "./TranscriptPlayer";
@@ -112,13 +112,19 @@ function CrossFade({ active, fadeOnMount = true, children }: { active: boolean; 
   );
 }
 
-/** The lifecycle's headline as a chip, for the page header. Same query as the workspace (react-query shares it). */
-export function LessonLifecycleChip({ sessionId }: { sessionId: string }) {
+/**
+ * The lifecycle's headline as a chip, for the page header. Same query as the workspace (react-query shares it).
+ * `approvalUnchecked` (Aurelia C9, R12 Minor 3): the lesson report page's own check of the approval failed after the
+ * workspace read it, so the chip says the approval could not be checked, as the strip does, never "not yet" beside it
+ * (lifecycleChip).
+ */
+export function LessonLifecycleChip({ sessionId, approvalUnchecked = false }: { sessionId: string; approvalUnchecked?: boolean }) {
   const ws = useLessonWorkspace(sessionId);
   const life = ws.data?.lifecycle;
+  if (!life || !ws.data?.lesson) return null;
   // Every step done: the Approved badge beside it already says so; one badge, not two saying the same.
-  if (!life || !ws.data?.lesson || !life.current) return null;
-  return <StatusBadge tone={life.tone}>{life.headline}</StatusBadge>;
+  const chip = lifecycleChip(life, approvalUnchecked);
+  return chip ? <StatusBadge tone={chip.tone}>{chip.headline}</StatusBadge> : null;
 }
 
 /** The lesson monitor's report could not be read: an error with Retry, never "not your report". */
