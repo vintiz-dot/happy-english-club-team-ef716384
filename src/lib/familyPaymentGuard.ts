@@ -51,6 +51,12 @@
  * changed on purpose), and the run checks again before EACH family it sends (keptMeanwhile), stopping when its own
  * page was paused past the point other tabs stop counting it as live (runHeartbeatLapsed). And no resend (the
  * panel's Send again, either dialog's Retry) goes once its key was forgotten in another tab (forgottenSinceSent).
+ *
+ * C9 (R12-FINANCE Minors 4, 5 and 6): a run heartbeat dated more than 2 minutes ahead of now is not trusted
+ * (runBeatAhead): the run is no longer live, so a person can clear it once they have checked, and every family it has
+ * not answered still holds until then ("unsure"); a run whose own record was cleared meanwhile stops (runRecordGone); a
+ * Retry's key lookup asked to wait is a wait (afterLookupAnswer); a payment forgotten in another tab says so once.
+ * Batch's per-family balance check (Minor 7) is familyBalanceSince in familyBalanceRead.ts.
  */
 
 /**
@@ -312,6 +318,33 @@ export const FAMILY_PAYMENT_WAIT = "Not recorded yet: the server asked to wait."
 /** Vietnamese draft of FAMILY_PAYMENT_WAIT, for review. */
 export const FAMILY_PAYMENT_WAIT_VI = "Chưa được ghi: máy chủ yêu cầu chờ.";
 
+/**
+ * Under FAMILY_PAYMENT_WAIT, in place of the limiter's own "Rate limit exceeded. Please try again later." (C9,
+ * R12-FINANCE Minor 1: the raw sentence was shown under each family). Front-desk words; true of every 429.
+ */
+export const FAMILY_PAYMENT_WAIT_WHY = "Too many payments in a minute: nothing was recorded for it.";
+/** Vietnamese draft of FAMILY_PAYMENT_WAIT_WHY, for review. */
+export const FAMILY_PAYMENT_WAIT_WHY_VI = "Quá nhiều khoản trong một phút: chưa có gì được ghi cho khoản này.";
+
+/**
+ * The sentence shown under a wait (C9, R12-FINANCE Minor 1): the function's limiter's own sentence (or none) becomes
+ * FAMILY_PAYMENT_WAIT_WHY; any other sentence (calculate-tuition's "still being calculated", passed on) is the
+ * function's own, its months in words. Display only: the outcome was read from the status (isWaitAnswer).
+ */
+export function waitSentence(message: string | null | undefined): string {
+  const m = String(message ?? "").trim();
+  return m === "" || /^Rate limit exceeded\b/i.test(m) ? FAMILY_PAYMENT_WAIT_WHY : monthsInWords(m);
+}
+
+/**
+ * The lead of a no-answer line whose next line already says what to do (C9, R12-FINANCE Minor 5): the outcome only,
+ * without FAMILY_PAYMENT_OUTCOME.unknown's "Check Recorded payments before sending again", which the Recorded link
+ * under it says.
+ */
+export const FAMILY_PAYMENT_UNKNOWN_LEAD = "No answer: it may have been recorded.";
+/** Vietnamese draft of FAMILY_PAYMENT_UNKNOWN_LEAD, for review. */
+export const FAMILY_PAYMENT_UNKNOWN_LEAD_VI = "Không có câu trả lời: có thể đã được ghi.";
+
 /** The sentences around a hold. `month` is in words ("November 2026"). */
 export const FAMILY_PAYMENT_HOLD = {
   /** On the held family, in either dialog. */
@@ -388,6 +421,17 @@ export function afterLookup(body: unknown, key: string): "send" | "deleted" | "n
 }
 
 /**
+ * afterLookup, with the HTTP status the lookup was answered with (C9, R12-FINANCE Minor 4). A lookup the function
+ * answered 429 (its own 10-a-minute limit, answered before anything is read) after every paced wait was used is
+ * "wait": nothing is sent, and the words say to wait (amber), never "could not be confirmed", which is the words of a
+ * function that does not key payments. A body that confirms the key decides as afterLookup does, whatever the status.
+ */
+export function afterLookupAnswer(body: unknown, key: string, status: number | null | undefined): "send" | "deleted" | "not-confirmed" | "wait" {
+  const step = afterLookup(body, key);
+  return step === "not-confirmed" && isWaitAnswer(status) ? "wait" : step;
+}
+
+/**
  * After the same payment was sent again with its key: "recorded" (the function
  * recorded it under this key now, or answered that it already was: the hold is
  * lifted), "deleted" (recorded under this key and deleted since: nothing outstanding,
@@ -436,6 +480,27 @@ export const FAMILY_PAYMENT_RETRY = {
   /** Sent again with its key and still not settled. */
   stillUnclear: (month: string) =>
     `The retry did not settle it: the first payment may still be recorded. Retry again in a minute, or check Recorded payments for ${month}.`,
+  /**
+   * The lookup before a Retry was asked to wait, and every paced wait was used (C9, R12-FINANCE Minor 4: it read "could
+   * not be confirmed"). Amber. `seconds` is the server's own time from its last answer.
+   */
+  lookupWait: (seconds: number) =>
+    `Not sent yet: the server asked to wait ${seconds} s (it answers 10 requests a minute). Nothing was sent again; Retry once the wait is over.`,
+  /** While a Retry's lookup waits for the server's time (C9, R12 Minor 4). Drawn aria-hidden: the start and the end are said once. */
+  lookupWaiting: (seconds: number) =>
+    `Waiting ${seconds} s before asking the server again: it answers 10 requests a minute. Nothing has been sent again yet.`,
+  lookupWaitStarted: "Waiting before asking the server again: it asked to wait. Nothing has been sent again yet.",
+  lookupWaitEnded: "The wait is over: asking the server again.",
+} as const;
+
+/** Vietnamese drafts of the Retry sentences added in C9 (R12-FINANCE Minor 4), for review. */
+export const FAMILY_PAYMENT_RETRY_VI = {
+  lookupWait: (seconds: number) =>
+    `Chưa gửi: máy chủ yêu cầu chờ ${seconds} giây (máy chủ trả lời 10 yêu cầu mỗi phút). Chưa gửi lại gì; hãy bấm Thử lại khi hết thời gian chờ.`,
+  lookupWaiting: (seconds: number) =>
+    `Chờ ${seconds} giây rồi hỏi lại máy chủ: máy chủ trả lời 10 yêu cầu mỗi phút. Chưa gửi lại gì.`,
+  lookupWaitStarted: "Đang chờ trước khi hỏi lại máy chủ: máy chủ yêu cầu chờ. Chưa gửi lại gì.",
+  lookupWaitEnded: "Hết thời gian chờ: đang hỏi lại máy chủ.",
 } as const;
 
 /// ------------------------------------------- a payment in flight (C4, R7-FINANCE Major 3; C5, R8-FINANCE Major 1)
@@ -940,12 +1005,33 @@ export interface KeptBatchRun {
 export const BATCH_RUN_ALIVE_MS = 2 * 60 * 1000;
 
 /**
+ * C9 (R12-FINANCE Minor 6): how far AHEAD of now a run's heartbeat may be dated and still be trusted. All tabs of a
+ * browser share one clock, and a running tab writes its heartbeat at least every 30 s, so a heartbeat dated more than
+ * 2 minutes ahead was written under a clock that has since been moved back (a wrong zone corrected, a dead clock
+ * battery), and the tab that wrote it has not written since: it is most likely gone. Before C9 such a run read as live
+ * until the clock caught up (an hour, for an hour's correction), holding its families with no way to clear them.
+ */
+export const RUN_BEAT_AHEAD_MS = 2 * 60 * 1000;
+
+/**
+ * C9 (R12-FINANCE Minor 6): a run not ended whose heartbeat is dated more than RUN_BEAT_AHEAD_MS ahead of `now`.
+ * Stale but safe: it is not live (so "I have checked: clear this list" and the Recorded link may forget it), and every
+ * family it has not answered still holds Record (familiesHeldByRuns), with words to check Recorded (runHoldOf "unsure").
+ * Nothing it holds is let go until a person has checked.
+ */
+export const runBeatAhead = (run: KeptBatchRun, now: number): boolean =>
+  run.endedAt === undefined && typeof run.aliveAt === "number" && run.aliveAt - now > RUN_BEAT_AHEAD_MS;
+
+/**
  * Whether a kept run is still going in some tab of this browser: not ended and heard from within
  * BATCH_RUN_ALIVE_MS. A live run is never forgotten by "clear" or by the Recorded link: its later
- * answers would have nowhere to go (C6 review).
+ * answers would have nowhere to go (C6 review). C9 (R12-FINANCE Minor 6): a heartbeat dated more than
+ * RUN_BEAT_AHEAD_MS ahead of now is not trusted (runBeatAhead): it no longer keeps a run live until the clock
+ * catches up.
  */
 export const isLiveBatchRun = (run: KeptBatchRun, now: number): boolean =>
-  run.endedAt === undefined && typeof run.aliveAt === "number" && now - run.aliveAt <= BATCH_RUN_ALIVE_MS;
+  run.endedAt === undefined && typeof run.aliveAt === "number" && now - run.aliveAt <= BATCH_RUN_ALIVE_MS
+  && run.aliveAt - now <= RUN_BEAT_AHEAD_MS;
 
 const RUN_STATES: readonly KeptRunFamilyState[] = ["queued", "sending", "recorded", "refused", "already", "unknown"];
 
@@ -1161,12 +1247,20 @@ export function runGoingNow(run: KeptBatchRun, now: number): boolean {
 }
 
 /**
+ * Whether a kept run's families not answered yet ("queued") hold Record at `now` (C9, R12-FINANCE Minor 6): while it
+ * is going (runGoingNow), and while its heartbeat is dated too far ahead to be trusted (runBeatAhead: whether it is
+ * still going cannot be told, so it is held until a person has checked).
+ */
+export const runQueuedHolds = (run: KeptBatchRun, now: number): boolean => runGoingNow(run, now) || runBeatAhead(run, now);
+
+/**
  * The families of `familyIds` that a kept run holds for `month` at `now`. C8 (R11-FINANCE Major 1): `now`
  * decides whether each run is live, and a live run holds every family it has not answered yet, queued too.
+ * C9 (R12-FINANCE Minor 6): so does a run whose heartbeat is dated too far ahead (runQueuedHolds).
  */
 export function familiesHeldByRuns(runs: readonly KeptBatchRun[], familyIds: readonly string[], month: string, now: number): string[] {
   const held = new Set(runs.filter((r) => r.month === month).flatMap((r) => {
-    const live = runGoingNow(r, now);
+    const live = runQueuedHolds(r, now);
     return r.families.filter((f) => runFamilyHolds(f.state, live)).map((f) => f.familyId);
   }));
   return familyIds.filter((id) => held.has(id));
@@ -1176,19 +1270,23 @@ export function familiesHeldByRuns(runs: readonly KeptBatchRun[], familyIds: rea
  * Why a kept run holds one family for `month` at `now` (C8), for the words beside Record:
  * - "going": a run still going has it in it and no answer for it yet (queued, or on its way now);
  * - "recorded": a run recorded it (its answer was "recorded") and its results were not seen;
+ * - "unsure" (C9, R12-FINANCE Minor 6): a run whose heartbeat is dated too far ahead (runBeatAhead) has it in it,
+ *   not sent as far as this browser knows, and whether that run is still going cannot be told: check Recorded;
  * - "sent": a run sent it and its answer was not "recorded" (on its way when cut, no answer, already recorded);
  * - null: no kept run holds it.
  * "going" is said first when several runs hold it: it is the one about to send.
  */
-export function runHoldOf(runs: readonly KeptBatchRun[], familyId: string, month: string, now: number): "going" | "recorded" | "sent" | null {
-  let found: "recorded" | "sent" | null = null;
+export function runHoldOf(runs: readonly KeptBatchRun[], familyId: string, month: string, now: number): "going" | "recorded" | "unsure" | "sent" | null {
+  let found: "recorded" | "unsure" | "sent" | null = null;
   for (const r of runs) {
     if (r.month !== month) continue;
     const live = runGoingNow(r, now);
+    const unsure = !live && runBeatAhead(r, now);
     for (const f of r.families) {
-      if (f.familyId !== familyId || !runFamilyHolds(f.state, live)) continue;
+      if (f.familyId !== familyId || !runFamilyHolds(f.state, live || unsure)) continue;
       if (live && (f.state === "queued" || f.state === "sending")) return "going";
       if (f.state === "recorded") found = "recorded";
+      else if (unsure && f.state === "queued") { if (found !== "recorded") found = "unsure"; }
       else if (found === null) found = "sent";
     }
   }
@@ -1227,6 +1325,16 @@ export function keptMeanwhile(
  */
 export const RUN_LAPSE_MS = BATCH_RUN_ALIVE_MS - 15 * 1000;
 export const runHeartbeatLapsed = (lastBeat: number, now: number): boolean => !(now - lastBeat <= RUN_LAPSE_MS);
+
+/**
+ * C9 (R12-FINANCE Minor 6): the running tab's own record is gone from the store since the run started: another tab
+ * cleared it ("I have checked", or the Recorded link, on a run it could no longer tell was going), or two tabs wrote the
+ * store at the same moment. Other tabs then hold nothing for the families this run has not reached, so it must not send
+ * another one. `keptAtStart`: the record was really written when the run started (storage allowed it); a run that was
+ * never kept cannot tell, and goes on as before. Storage that can no longer be read reads as gone (it stops: safe).
+ */
+export const runRecordGone = (storage: GuardStorage | null | undefined, runId: string, keptAtStart: boolean, now: number): boolean =>
+  keptAtStart === true && !readBatchRuns(storage, now).some((r) => r.runId === runId);
 
 // ------------------------------------------------- a payment forgotten in another tab (C8, R11-FINANCE Major 2)
 //
@@ -1335,10 +1443,22 @@ export const FAMILY_PAYMENT_PENDING = {
   holdsRecordRunGoing: (family: string, month: string) =>
     `Record is off for ${family}, ${month}: a Batch Payment run still going in this browser has this family in it and no answer for it yet. It is listed at the top of this dialog.`,
   /**
+   * The same, for a family of a run whose heartbeat is dated too far ahead to be trusted (C9, R12-FINANCE Minor 6):
+   * whether that run is still going cannot be told, so the family holds until a person has checked.
+   */
+  holdsRecordRunUnsure: (family: string, month: string) =>
+    `Record is off for ${family}, ${month}: a Batch Payment run in this browser has this family in it with no answer, and whether that run is still going cannot be told (this computer's clock was changed while it went). Check Recorded payments for ${month}; the run is listed at the top of this dialog.`,
+  /**
    * A resend refused because the payment's key is no longer kept (C8, R11-FINANCE Major 2): it was checked and
    * forgotten (or answered) in another tab, so the money may have been entered another way since.
+   * C9 (R12-FINANCE Minor 5, CHANGED ON PURPOSE): what happened only. Every place that says it has the Recorded link
+   * right under it, so it no longer says "look in Recorded payments" a second (or third) time, nor promises a send
+   * ("before sending it again") that the screen no longer offers.
    */
-  forgottenElsewhere: "This payment was checked and forgotten in another tab: look in Recorded payments before sending it again.",
+  forgottenElsewhere: "Another tab checked and forgot this payment, so it was not sent again.",
+  /** The same as a toast, which has no link under it: the one "check Recorded" (C9, R12-FINANCE Minor 5). `month` in words. */
+  forgottenElsewhereToast: (month: string) =>
+    `Another tab checked and forgot this payment, so it was not sent again. Check Recorded payments for ${month}.`,
   /** The prompt the browser shows on leaving while a payment is on its way (most browsers show their own words). */
   leaveWarning: "A payment is being sent. Leaving now may lose its answer.",
 } as const;
@@ -1395,7 +1515,11 @@ export const FAMILY_PAYMENT_PENDING_VI = {
     `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt đã ghi một khoản cho gia đình này, và chưa ai xem kết quả. Hãy kiểm tra Khoản đã ghi của ${month}; đợt đó được liệt kê ở đầu hộp thoại.`,
   holdsRecordRunGoing: (family: string, month: string) =>
     `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt vẫn đang chạy trong trình duyệt này có gia đình này và chưa có câu trả lời cho gia đình này. Đợt đó được liệt kê ở đầu hộp thoại.`,
-  forgottenElsewhere: "Khoản này đã được kiểm tra và bỏ qua ở một thẻ khác: hãy xem Khoản đã ghi trước khi gửi lại.",
+  holdsRecordRunUnsure: (family: string, month: string) =>
+    `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt trong trình duyệt này có gia đình này nhưng chưa có câu trả lời, và không biết được đợt đó còn đang chạy hay không (đồng hồ của máy tính này đã bị chỉnh trong lúc đợt chạy). Hãy kiểm tra Khoản đã ghi của ${month}; đợt đó được liệt kê ở đầu hộp thoại.`,
+  forgottenElsewhere: "Một thẻ khác đã kiểm tra và bỏ qua khoản này, nên khoản này không được gửi lại.",
+  forgottenElsewhereToast: (month: string) =>
+    `Một thẻ khác đã kiểm tra và bỏ qua khoản này, nên khoản này không được gửi lại. Hãy kiểm tra Khoản đã ghi của ${month}.`,
   leaveWarning: "Một khoản thanh toán đang được gửi. Rời trang lúc này có thể mất câu trả lời.",
 } as const;
 
@@ -1403,25 +1527,39 @@ export const FAMILY_PAYMENT_PENDING_VI = {
  * The words for a Batch Payment run whose results were not seen (C6). `month` in words, `at`
  * "14:52" or "14:52, 1 Dec 2026".
  */
-/** Where a kept run is, for its words (C7, R10-FINANCE Minor 4): ended, still going in this tab, or heard from in another tab within 2 minutes. */
-export type KeptRunLife = "ended" | "here" | "elsewhere";
+/**
+ * Where a kept run is, for its words (C7, R10-FINANCE Minor 4): ended, still going in this tab, or heard from in another
+ * tab within 2 minutes. C9 (R12-FINANCE Minor 6): "unsure", its heartbeat is dated too far ahead (runBeatAhead) to tell.
+ */
+export type KeptRunLife = "ended" | "here" | "elsewhere" | "unsure";
 
 export const FAMILY_PAYMENT_LEFT_RUN = {
   title: "A Batch Payment run whose results were not seen",
   /**
    * C7 (R10-FINANCE Minor 4): said by what is known of the run. An ended run (or one silent for 2 minutes) is
    * never told it "is still going in another tab"; one heard from elsewhere within 2 minutes says that tab may
-   * also have been closed in that time.
+   * also have been closed in that time. C9 (R12-FINANCE Minor 6): one whose heartbeat is dated too far ahead says
+   * that whether it is still going cannot be told, and that every family in it holds until Recorded is checked.
    */
   intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended") =>
     `Started at ${at}${byOther ? " by another admin" : ""} for ${month}. `
-    + (life === "elsewhere"
-      ? "It is still going in another tab of this browser, or that tab was closed in the last 2 minutes."
-      : "The dialog was closed or left before it showed what each payment came to.")
-    // C8 (R11-FINANCE Major 1): while it goes, the families it has not reached hold Record too (it will send them).
-    + (life === "ended"
-      ? ` Each family it sent holds Record until Recorded payments for ${month} is checked.`
-      : ` While it goes, every family in it holds Record; once it has ended, each family it sent holds Record until Recorded payments for ${month} is checked.`),
+    + (life === "unsure"
+      ? `This computer's clock was changed while it went, so whether it is still going cannot be told. Every family in it holds Record until Recorded payments for ${month} is checked.`
+      : (life === "elsewhere"
+        ? "It is still going in another tab of this browser, or that tab was closed in the last 2 minutes."
+        : "The dialog was closed or left before it showed what each payment came to.")
+      // C8 (R11-FINANCE Major 1): while it goes, the families it has not reached hold Record too (it will send them).
+      + (life === "ended"
+        ? ` Each family it sent holds Record until Recorded payments for ${month} is checked.`
+        : ` While it goes, every family in it holds Record; once it has ended, each family it sent holds Record until Recorded payments for ${month} is checked.`)),
+  /**
+   * A family of a run whose heartbeat is dated too far ahead (C9, R12-FINANCE Minor 6): not reached as far as this
+   * browser knows, or on its way when last heard of. Either way it holds Record until a person has checked.
+   */
+  unsureState: {
+    queued: "No answer for it, and whether the run will still send it cannot be told: it holds Record.",
+    sending: "Sent, and no answer for it was seen: it may have been recorded.",
+  },
   /** The run of this tab, still going (its dialog was closed or left). */
   liveHere: "It is still going in this tab: each family's answer is added here as it comes.",
   /** A run heard from in another tab within 2 minutes (C6 review): it cannot be cleared until it has ended. */
@@ -1457,12 +1595,18 @@ export const FAMILY_PAYMENT_LEFT_RUN_VI = {
   title: "Một đợt Thanh toán hàng loạt chưa được xem kết quả",
   intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended") =>
     `Bắt đầu lúc ${at}${byOther ? " bởi một quản trị viên khác" : ""} cho ${month}. `
-    + (life === "elsewhere"
-      ? "Đợt này vẫn đang chạy ở một thẻ khác của trình duyệt này, hoặc thẻ đó vừa bị đóng trong 2 phút qua."
-      : "Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản.")
-    + (life === "ended"
-      ? ` Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`
-      : ` Trong khi đợt này chạy, mọi gia đình trong đợt đều chưa thể ghi; khi đợt kết thúc, mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`),
+    + (life === "unsure"
+      ? `Đồng hồ của máy tính này đã bị chỉnh trong lúc đợt này chạy, nên không biết được đợt này còn đang chạy hay không. Mọi gia đình trong đợt đều chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`
+      : (life === "elsewhere"
+        ? "Đợt này vẫn đang chạy ở một thẻ khác của trình duyệt này, hoặc thẻ đó vừa bị đóng trong 2 phút qua."
+        : "Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản.")
+      + (life === "ended"
+        ? ` Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`
+        : ` Trong khi đợt này chạy, mọi gia đình trong đợt đều chưa thể ghi; khi đợt kết thúc, mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`)),
+  unsureState: {
+    queued: "Chưa có câu trả lời, và không biết được đợt này còn gửi khoản này hay không: gia đình này chưa thể ghi.",
+    sending: "Đã gửi, nhưng chưa thấy câu trả lời: có thể đã được ghi.",
+  },
   liveHere: "Đợt này vẫn đang chạy trong thẻ này: câu trả lời của từng gia đình được thêm vào đây khi có.",
   liveElsewhere: "Câu trả lời của từng gia đình được thêm vào đây khi có. Có thể xóa khi đợt này kết thúc, hoặc 2 phút sau lần cuối nghe thấy nó.",
   liveState: {

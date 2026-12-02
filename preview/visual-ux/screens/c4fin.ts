@@ -74,6 +74,21 @@
 //   &midrun=1                  R11 Major 1: while Batch's run goes, another tab starts a payment for Gia đình Trần
 //                              (written when the run's first payment is sent): the run leaves Trần out, and Results
 //                              say why. With &open=batch alone: goes to Results.
+//
+// C9 (R12-FINANCE Minors 1-7 and the capturable states). Each state again needs ONE parameter:
+//   &press=record              the amber "Not recorded yet" box is scrolled into view once it shows (R12: the capture had it
+//                              below the fold, third round).
+//   &balance=moved             Batch's run: once the first payment is sent, another tab records 500.000 ₫ for Gia đình Trần
+//                              (its first child's balance drops); the run reads Trần's balance again before sending it and
+//                              leaves it out: "Its balance changed after this list was read (1.300.000 ₫ then, 800.000 ₫
+//                              now)", with the Recorded link (Minor 7). With &open=batch alone: goes to Results.
+//   &lookuplimit=1             every key LOOKUP answers 429 (retryAfter 1): with &answer=none, Retry is pressed and its
+//                              lookup waits three times, then reads "Not sent yet: the server asked to wait 1 s" (amber,
+//                              Minor 4). &open=batch (Results) or &open=family&press=record.
+//   &leftrun=ahead             the kept run's heartbeat is dated an hour AHEAD (written before the clock was moved back):
+//                              whether it is still going cannot be told; Trần (queued) still holds Record, and "I have
+//                              checked: clear this list" is offered (Minor 6). With &family=tran: the held sentence.
+//   &theme=dark                any of these in the dark theme (fixtures.ts).
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
 // Gia đình Trần.
@@ -157,9 +172,14 @@ export function c4finWorld(): DbPart {
   // C8 (R11 Minor 8): &press=record alone is the amber wait: the first payment answers 429 unless said otherwise.
   const payLimitMode = param("paylimit") ?? (param("press") === "record" && !answerNone ? "1" : null);
   const payLimit = payLimitMode === "1" || payLimitMode === "hard";
-  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun") || answerNone || param("midrun"));
+  // C9: another tab records 500.000 ₫ for Gia đình Trần once the run's first payment is sent (Minor 7); every key lookup
+  // answers 429 (Minor 4).
+  const balanceMoves = param("balance") === "moved";
+  const lookupLimit = param("lookuplimit") === "1";
+  let balanceMoved = false;
+  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun") || answerNone || param("midrun") || balanceMoves || lookupLimit);
   const leftRun = param("leftrun");
-  const withRun = leftRun === "mine" || leftRun === "other" || leftRun === "going";
+  const withRun = leftRun === "mine" || leftRun === "other" || leftRun === "going" || leftRun === "ahead";
 
   // A payment on its way when the tab was lost: written as the dialogs write it, before the send, into
   // the SAME store the dialogs read (C5, R8-FINANCE Major 3: C4 wrote sessionStorage while the code read
@@ -193,6 +213,8 @@ export function c4finWorld(): DbPart {
       startedAt,
       // &leftrun=going (C7, R10 Minor 4): heard from a minute ago by another tab, so it is live there.
       ...(leftRun === "going" ? { aliveAt: Date.now() - 60 * 1000 } : {}),
+      // &leftrun=ahead (C9, R12 Minor 6): its last heartbeat dated an hour ahead (the clock was moved back since).
+      ...(leftRun === "ahead" ? { aliveAt: Date.now() + 60 * 60 * 1000 } : {}),
       families: [
         { familyId: "fam-1", amount: 1_000_000, state: "recorded" },
         // C7 (R10 Minor 2): the key of the payment it was sending, as the dialog now keeps it.
@@ -265,7 +287,8 @@ export function c4finWorld(): DbPart {
     }
     if (!(studentId in DEBT)) return base.functions?.["calculate-tuition"]?.(body) ?? { data: null, error: null };
     // &big=1 (C5, R8 Major 4): every debt ten times larger, so a Batch total is eight digits (33.000.000 ₫).
-    const debt = DEBT[studentId] * (param("big") === "1" ? 10 : 1);
+    // &balance=moved (C9, R12 Minor 7): another tab has recorded 500.000 ₫ for Gia đình Trần since the run's first send.
+    const debt = (DEBT[studentId] - (balanceMoved && studentId === "stu-c4-tran-a" ? 500_000 : 0)) * (param("big") === "1" ? 10 : 1);
     const charge = 1_800_000;
     return {
       data: {
@@ -288,6 +311,8 @@ export function c4finWorld(): DbPart {
     const key = typeof body?.idempotencyKey === "string" ? body.idempotencyKey.toLowerCase() : null;
     const keyed = (o: Record<string, unknown>) => (key ? { ...o, keyed: true, retryKey: key } : o);
     if (body?.lookup === true) {
+      // C9 (R12 Minor 4): the function's limiter answers every lookup "too many" (before anything is read).
+      if (lookupLimit) return { httpError: [429, { error: "Rate limit exceeded. Please try again later.", retryAfter: 1 }] };
       if (pendingMode === "old" && key === PENDING_KEY) {
         // A deploy from before the key: the lookup is refused as malformed (no family, amount or month).
         return { httpError: [400, { error: '[\n  {\n    "code": "invalid_type",\n    "expected": "string",\n    "received": "undefined",\n    "path": ["familyId"],\n    "message": "Required"\n  }\n]' }] };
@@ -299,6 +324,9 @@ export function c4finWorld(): DbPart {
       return { data: keyed({ recorded: !!key && recordedKeys.has(key) }), error: null };
     }
     paymentCalls += 1;
+    // C9 (R12 Minor 7): with the run's first payment, "another tab" records 500.000 ₫ for Gia đình Trần (answered there, so
+    // nothing of it is kept in this browser): only Trần's balance, read again before its send, shows it.
+    if (balanceMoves) balanceMoved = true;
     // C8 (R11 Major 1): while the run sends its first payment, "another tab" starts one for Gia đình Trần (kept in flight,
     // by another admin at this browser), as Record a family payment writes it before its own send.
     if (param("midrun") === "1" && !midRunWritten) {
@@ -422,9 +450,18 @@ function pressFromAddress() {
     if (pressRecord) {
       steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });
       steps.push({ what: "Record", ready: () => buttonWhere((t) => /^Record \d/.test(t), true), run: click });
+      // C9 (R12 Minor 8, third round): the amber "Not recorded yet" box scrolled into view once it shows (it sits under the
+      // Amount field, below the fold where the capture used to stop).
+      if (param("answer") !== "none" && (param("paylimit") ?? "1") !== "0") {
+        steps.push({ what: "the amber wait in view", ready: () => document.querySelector<HTMLElement>("[data-family-wait]"), run: (el) => el.scrollIntoView({ block: "center" }) });
+      }
       // C8 (R11 Major 2): no answer, Retry offered; another tab forgets the payment; Retry pressed here: nothing is sent.
       if (forgottenElsewhere && param("answer") === "none") {
         steps.push({ what: "Retry after another tab forgot it", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: forgetInAnotherTab });
+      }
+      // C9 (R12 Minor 4): no answer, Retry pressed; its key lookup is asked to wait every time: the amber wait in the held box.
+      if (param("lookuplimit") === "1" && param("answer") === "none" && !forgottenElsewhere) {
+        steps.push({ what: "Retry (its lookup is asked to wait)", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: click });
       }
     }
     // C8 (R11 Major 2): the panel's Send again pressed after another tab forgot the payment (with &pending=notrecorded).
@@ -435,8 +472,9 @@ function pressFromAddress() {
     steps.push({ what: "Batch Payment", ready: () => buttonWhere((t) => t === "Batch Payment"), run: click });
     steps.push(setMonth("#batch-family-month", m));
     // C8 (R11 Minor 8): the states that only exist on Results or Configure take their step with them.
+    // C9: &balance=moved also goes to Results.
     const step = param("step")
-      ?? (param("paylimit") === "hard" || param("answer") === "none" || param("midrun") === "1" ? "results" : param("echo") === "1" ? "configure" : null);
+      ?? (param("paylimit") === "hard" || param("answer") === "none" || param("midrun") === "1" || param("balance") === "moved" ? "results" : param("echo") === "1" ? "configure" : null);
     if (step === "configure" || step === "results") {
       steps.push({ what: "Select all", ready: () => buttonWhere((t) => t === "Select all", true), run: click });
       if (step === "results" || param("confirm") === "1") steps.push(...confirmMonth(m));
@@ -454,6 +492,10 @@ function pressFromAddress() {
         // C8 (R11 Major 2): every payment got no answer; another tab forgets them; Retry pressed here: nothing is sent.
         if (forgottenElsewhere && param("answer") === "none") {
           steps.push({ what: "Retry after another tab forgot them", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: forgetInAnotherTab });
+        }
+        // C9 (R12 Minor 4): Retry pressed; its key lookup is asked to wait every time: the amber wait note.
+        if (param("lookuplimit") === "1" && param("answer") === "none" && !forgottenElsewhere) {
+          steps.push({ what: "Retry (its lookup is asked to wait)", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: click });
         }
       }
     } else if (param("confirm") === "1") {

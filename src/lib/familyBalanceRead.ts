@@ -68,6 +68,57 @@ export function readBalanceAnswer(result: { data?: unknown; error?: unknown } | 
   };
 }
 
+/** One child and their balance read: as Configure read it, or as read again. `read` null = not read. */
+export interface ChildBalanceRead {
+  id: string;
+  read: BalanceRead | null;
+}
+
+/** What a family's balance read again just before Batch sends it came to (familyBalanceSince). */
+export interface FamilyBalanceSince {
+  /** same: the same children, each with the same debt and credit; changed: anything else; unread: it could not be read again. */
+  verdict: "same" | "changed" | "unread";
+  /** The family's debt as shown then and as read now, added up here (null when not every child was read). Display only. */
+  was: number | null;
+  now: number | null;
+}
+
+/** The family's debt from its children's reads, or null while any could not be read (never a smaller real-looking sum). */
+const familyDebtOf = (children: readonly ChildBalanceRead[]): number | null =>
+  children.length > 0 && children.every((c) => c.read?.ok === true)
+    ? children.reduce((sum, c) => sum + (c.read?.ok ? c.read.debt : 0), 0)
+    : null;
+
+/**
+ * C9 (R12-FINANCE Minor 7): a family's balance read again (its children, then each child's balance, exactly as the
+ * Configure step read them) against the balance Configure showed, just before Batch Payment sends that family.
+ *
+ * Why: a payment recorded and answered in another tab (or another browser) after Configure read the balances leaves no
+ * trace in this browser, so Batch would send the amount typed against a debt that is no longer true (two slips of the
+ * same 1.000.000 ₫ both recorded). The server refuses only an amount above what is now owed.
+ *
+ * - "same": the same children (by id), each with the same debt and the same credit: the family goes as configured.
+ * - "changed": a child more or fewer, or any child's debt or credit moved: the family is not sent (a payment may have
+ *   been recorded for it since; a person checks Recorded).
+ * - "unread": the children could not be read again (`fresh` null), or any child's balance could not (or Configure's
+ *   could not, which never reaches a send): nothing can be confirmed, so it is not sent either.
+ * Holds only grow: anything but "same" keeps the family from this send. Prices nothing; reads only the figures the
+ * function answered.
+ */
+export function familyBalanceSince(shown: readonly ChildBalanceRead[], fresh: readonly ChildBalanceRead[] | null): FamilyBalanceSince {
+  const was = familyDebtOf(shown);
+  if (!fresh || was === null || fresh.length === 0 || fresh.some((c) => c.read?.ok !== true)) return { verdict: "unread", was, now: null };
+  const now = familyDebtOf(fresh);
+  const then = new Map(shown.map((c) => [c.id, c.read]));
+  const same = fresh.length === shown.length && then.size === shown.length && fresh.every((c) => {
+    const a = then.get(c.id);
+    const b = c.read;
+    if (!a || !b) return false;
+    return a.ok && b.ok ? a.debt === b.debt && a.credit === b.credit : false;
+  });
+  return { verdict: same ? "same" : "changed", was, now };
+}
+
 /**
  * How long a "too many requests" answer asks to wait, in seconds (1-120), or null when the
  * answer is not one. Read from the body's `retryAfter` (rate-limit.ts sends it) or the
