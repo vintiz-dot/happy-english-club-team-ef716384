@@ -153,9 +153,11 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
           <li key={r.id} className="border-b border-hec-line py-2">
             {/* The row's own action says what it does, with a chevron (C6, R9 Minor 9): it was plain text beside a second
                 action that looked pressable. It takes the whole row, so "Read it here" sits at the same right edge on every
-                row (C8, R11 Minor 5: a linked row's sat 150 px further left than an unlinked one's). */}
+                row (C8, R11 Minor 5: a linked row's sat 150 px further left than an unlinked one's). C10 (R13 Minor 7): its
+                items sit at the top, so "Read it here" is on the title's line in every row (an unlinked row's two lines
+                centred it between them); py-2 keeps a one-line row as it was inside its 44 px. */}
             <button type="button" onClick={() => onOpen(r.id)}
-              className={cn("flex w-full min-w-0 min-h-hec-target items-center gap-3 rounded-hec-md px-2 py-1 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
+              className={cn("flex w-full min-w-0 min-h-hec-target items-start gap-3 rounded-hec-md px-2 py-2 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken", FOCUS)}>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut; the date
@@ -177,7 +179,8 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
               </span>
               {/* "Read it here": the monitor's report opens on this page. "Open lesson report" is the page titled
                   "Lesson report" (C7, R10 Minor 5: "Open report" opened the other one). */}
-              <span className="inline-flex shrink-0 items-center gap-0.5 text-hec-small font-medium text-hec-brass">
+              {/* pt-0.5: the small line centred on the title's body line. */}
+              <span className="inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-hec-small font-medium text-hec-brass">
                 Read it here<ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               </span>
             </button>
