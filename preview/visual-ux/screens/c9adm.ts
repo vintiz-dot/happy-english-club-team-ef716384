@@ -24,14 +24,16 @@ const SCREEN = params.get("screen") ?? "";
 /** Nothing inside `el` is still a loading skeleton. */
 const settled = (el: Element | null): boolean => !!el && !el.querySelector(".hec-skeleton");
 
-/** The home's Split: the decisions and Today, once both are drawn and nothing above them is still loading. */
-function homePair(): { grid: HTMLElement; aside: HTMLElement; today: HTMLElement } | null {
+/**
+ * The home's Split: the decisions and Today, once both are drawn and (with `above`) nothing above them is still
+ * loading: the greeting, its sentence, the lead decision.
+ */
+function homePair(above = true): { grid: HTMLElement; aside: HTMLElement; today: HTMLElement } | null {
   const today = document.getElementById("today");
   const aside = today?.closest<HTMLElement>("aside") ?? null;
   const grid = aside?.parentElement ?? null;
   if (!today || !aside || !grid || !settled(grid)) return null;
-  // Everything before the pair in its page (the greeting, its sentence, the lead decision) has finished loading.
-  for (let n = grid.previousElementSibling; n; n = n.previousElementSibling) if (!settled(n)) return null;
+  if (above) for (let n = grid.previousElementSibling; n; n = n.previousElementSibling) if (!settled(n)) return null;
   return { grid, aside, today };
 }
 
@@ -93,7 +95,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && SCREEN =
       console.error(`[preview:${SCREEN}] the home's decisions and Today never settled`);
       return;
     }
-    const pair = homePair();
+    // Nothing above the pair still loading; after six seconds, whatever is above (the hold below puts Today back if a
+    // late read there moves it).
+    const pair = homePair(Date.now() - started < 6_000);
     if (!pair) return;
     // Settled: drawn, and its place on the page unchanged for three ticks in a row.
     const top = Math.round(pair.grid.getBoundingClientRect().top + window.scrollY);
@@ -103,7 +107,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && SCREEN =
     window.clearInterval(timer);
     liftTo(liftTarget(pair));
     window.setTimeout(() => {
-      const again = homePair() ?? pair;
+      const again = homePair(false) ?? pair;
       liftTo(liftTarget(again));
       window.dispatchEvent(new Event("scroll"));
       document.documentElement.setAttribute("data-preview-ready", "");
@@ -114,7 +118,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && SCREEN =
           window.clearInterval(hold);
           return;
         }
-        const now = homePair() ?? again;
+        const now = homePair(false) ?? again;
         if (!todayInView(now.today)) liftTo(liftTarget(now));
       }, 200);
     }, 300);
