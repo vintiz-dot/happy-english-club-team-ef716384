@@ -267,7 +267,7 @@ ok("the save's onError is found", saveBlock.length > 0 && onErrorBlock.length > 
 ok("while the sheet is open a failed save makes no toast: the one toast.error sits under `if (!mountedRef.current)`",
   (onErrorBlock.match(/toast\.(error|warning|success|message)\(/g) || []).length === 1
   && /if \(!mountedRef\.current\) \{\s*const lesson = toastLesson\(\);\s*toast\.error\(/.test(onErrorBlock));
-ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true \}\);/.test(onErrorBlock));
+ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true, refused: error\?\.refused === true \}\);/.test(onErrorBlock));
 ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureSentence\}/.test(drawer)
   && /const failureSentence = failure \? failureLine\(failure, schoolHm, \{ connectionSaid: rereadNote !== null && readNoAnswer \}\) : null;/.test(drawer)
   && (drawer.match(/role="alert"/g) || []).length === 1);
@@ -365,7 +365,7 @@ ok("one note above the list, in an always-present polite live region, worded by 
   && (drawer.match(/rereadFailedNote\(/g) || []).length === 1);
 ok("the note names the Save bar's button by the label it shows (one value for both), and keeps it while Try again is sending",
   /const sendLabel = failure \? "Try again" : "Save the register";/.test(drawer) && /\{saving \? "Saving…" : sendLabel\}/.test(sheetJsx)
-  && /if \(!saving\) restingSendLabel\.current = sendLabel;/.test(drawer) && /button: restingSendLabel\.current,/.test(drawer));
+  && /if \(!saving\) restingSendLabel\.current = sendLabel;/.test(drawer) && /button: restingRefused\.current \? null : restingSendLabel\.current,/.test(drawer));
 ok("C7's full-sheet 'Not saved, and the register could not be read again' (and its 'then Save the register') is gone",
   !/saveFailedNow/.test(drawer) && !/then Save the register sends your marks again/.test(drawer) && !/could not be read again"/.test(drawer));
 ok("the footer does not say the kept marks a second time while the note is up",
@@ -418,11 +418,43 @@ ok("N6: 'Keep my changes' takes the first focus; after a discard the focus goes 
   && /onCloseAutoFocus=\{\(e\) => \{\s*if \(!discardedRef\.current\) return;\s*discardedRef\.current = false;\s*e\.preventDefault\(\);[\s\S]{0,400}?\(firstMark\(\) \?\? titleRef\.current\)\?\.focus\(\);/.test(sheetJsx));
 ok("N4: Save is an outline exactly when the lesson is held, nothing changed, nothing failed and it has started",
   /const nothingToSend = registerSaved && unsavedCount === 0 && !failure && !isFutureSession;/.test(drawer)
-  && /variant=\{nothingToSend \? "outline" : "default"\}/.test(sheetJsx) && /disabled=\{saving\}/.test(sheetJsx));
+  && /variant=\{nothingToSend \|\| refusedAsSent \? "outline" : "default"\}/.test(sheetJsx) && /disabled=\{saving\}/.test(sheetJsx));
 ok("N3: one separator at every width, and the date and the lesson's time in one unbreakable span",
   !/ • /.test(sheetJsx.slice(0, sheetJsx.indexOf("</SheetDescription>"))) && /<span className="whitespace-nowrap" data-register-when="">/.test(sheetJsx)
   && /\{session\.start_time \? ` · \$\{session\.start_time\.slice\(0, 5\)\}` : ""\}/.test(sheetJsx)
   && /\$\{session\.class_name \|\| session\.classes\?\.name \|\| "Session"\}\\u00A0·/.test(sheetJsx));
+
+// ---------------------------------------------------------------- 12. C10 TCH (R13 N2, N3)
+console.log("12. C10 TCH: a refusal's own next step leads; the discard question's open state follows it");
+// N2, the words: a refusal is the server's decision (a 4xx but 401 / 408 / 429), never no answer, a 5xx or a browser check.
+eq("N2: which answers are refusals", [400, 403, 404, 409, 422].map(W.refusedByServer), [true, true, true, true, true]);
+eq("N2: ...and which are not (sign-in ran out, timed out, too many, a fault, no answer, not a status)",
+  [401, 408, 429, 500, 503, 302, undefined, null, "403", 403.5].map(W.refusedByServer), [false, false, false, false, false, false, false, false, false, false]);
+eq("N2: the Save bar's sentence after a refusal promises no retry", [W.REFUSED_SENTENCE, /try again/i.test(W.REFUSED_SENTENCE)],
+  ["The server did not take these marks. They are still here; why is below.", false]);
+const refusedNote = note({ kind: "failed", at: NOW, message: "This lesson is more than a week old. Please ask an administrator to change it.", fromServer: true, refused: true }, 2);
+eq("N2: the attendance page's row after a refusal opens the register, and does not say 'try again'",
+  [refusedNote?.word, refusedNote?.action, refusedNote?.sentence],
+  ["Not saved", "Open the register", "The server did not take the save at 10:00: This lesson is more than a week old. Please ask an administrator to change it. Your marks are kept on this device."]);
+ok("N2: ...while a fault (no answer, a 5xx) still opens to try again", note({ kind: "failed", at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, 2)?.action === "Open and try again"
+  && note({ kind: "failed", at: NOW, message: "x", fromServer: true, refused: false }, 1)?.action === "Open and try again" && !/try again/i.test(W.REGISTER_ACTIONS.open));
+// N2, the sheet's source: the status is read from the function's answer; the refusal goes with the outcome.
+ok("N2: saveError reads the answer's status into `refused`; nothing about the call or the batch moved",
+  /refused: refusedByServer\(error\?\.context\?\.status\)/.test(drawer) && (drawer.match(/invoke\("mark-attendance"/g) || []).length === 1
+  && /body: \{ sessionId: session\.id, batch \},/.test(drawer));
+ok("N2: one alert element, placed above the button for a refusal and under it for a fault",
+  /const failureAlert = failure && failureSentence \? \(\s*<p role="alert" className="flex items-start gap-2 text-pretty /.test(drawer)
+  && /\{refusal && failureAlert\}/.test(sheetJsx) && /\{!refusal && failureAlert\}/.test(sheetJsx)
+  && sheetJsx.indexOf("{refusal && failureAlert}") < sheetJsx.indexOf("askDiscard(unsavedCount)")
+  && sheetJsx.indexOf("askDiscard(unsavedCount)") < sheetJsx.indexOf("ref={saveRef}") && sheetJsx.indexOf("ref={saveRef}") < sheetJsx.indexOf("{!refusal && failureAlert}"));
+ok("N2: Try again is an outline while the marks on screen are the refused ones; a mark changed since fills it again",
+  /const changedSinceRefusal = refusal && !!sentMarks && Object\.keys\(attendance\)\.some\(\(id\) => attendance\[id\] !== sentMarks\[id\]\);/.test(drawer)
+  && /const refusedAsSent = refusal && !changedSinceRefusal;/.test(drawer)
+  && /data-register-send=\{nothingToSend \? "nothing" : refusedAsSent \? "refused" : "send"\}/.test(sheetJsx));
+// N3, the sheet's source.
+ok("N3: the discard question is open exactly while confirmDiscard is; an effect clears it when nothing is left to discard",
+  /<Dialog\s+open=\{confirmDiscard\}\s+onOpenChange=/.test(sheetJsx) && !/open=\{confirmDiscard && unsavedCount > 0\}/.test(drawer)
+  && /if \(!confirmDiscard \|\| unsavedCount > 0\) return;\s*discardedRef\.current = true;\s*setConfirmDiscard\(false\);/.test(drawer));
 
 // (c) The sheet itself, rendered (jsdom), over a fake client whose connection the test drops: the save AND the reads
 // after it get no answer. Checked on the DOM, not the source: the rows, the marks, the search and the Save bar stay.
@@ -482,6 +514,9 @@ ok("N3: one separator at every width, and the date and the lesson's time in one 
           invoke: async (name, opts) => {
             const n = net(); n.saves.push({ name, body: opts && opts.body });
             if (n.saveDown) return { data: null, error: { name: "FunctionsFetchError", message: "Failed to send a request to the Edge Function", context: {} } };
+            // C10 (R13 N2): the function answers 403 with its own sentence (a refusal), as supabase-js hands it over.
+            if (n.saveRefused) return { data: null, error: { name: "FunctionsHttpError", message: "Edge Function returned a non-2xx status code",
+              context: new Response(JSON.stringify({ error: n.saveRefused }), { status: 403, headers: { "Content-Type": "application/json" } }) } };
             return { data: { success: true, saved: ((opts && opts.body && opts.body.batch) || []).length, refused: [] }, error: null };
           },
         },
@@ -724,6 +759,47 @@ ok("N3: one separator at every width, and the date and the lesson's time in one 
     !!when && /whitespace-nowrap/.test(when.className) && / · 09:00$/.test(when.textContent) && !/•/.test(when.parentElement?.textContent ?? "")
     && /^Sunflowers\u00A0· /.test(when.parentElement?.textContent ?? ""), when?.parentElement?.textContent);
   await act(() => root5.unmount());
+
+  // Case 6 (C10 TCH, R13 N2): the server REFUSES the save (403, its own sentence and next step). Its words lead the Save
+  // bar: above the link and the button; the sentence promises no retry; Try again is an outline while the marks are the
+  // refused ones, and the filled primary again once a mark is changed.
+  const REFUSAL = "This lesson is more than a week old. Please ask an administrator to change it.";
+  globalThis.__c8net = { readsDown: false, saveDown: false, saveRefused: REFUSAL, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  M.setOutcome("ses-c8", null);
+  const s6 = await mount();
+  await waitFor(() => rows().length === 3, "the three children for the refusal");
+  await act(() => absent("Trần Gia Bảo").click());
+  await act(() => saveBar().click());
+  await waitFor(() => saveBar()?.textContent.trim() === "Try again" && q$('[role="alert"]').length === 1, "the refusal's answer");
+  await tick(60);
+  const alert6 = q$('[role="alert"]')[0];
+  eq("(rendered) R13 N2: the alert is the server's own words, in full, allowed to balance its lines",
+    [alert6?.textContent.trim().replace(/^At \d{2}:\d{2} /, "At HH:MM "), /text-pretty/.test(alert6?.className ?? "")], [`At HH:MM the server said: ${REFUSAL}`, true]);
+  ok("(rendered) R13 N2: no sentence promises that Try again sends the marks; the refusal's own sentence is said instead",
+    !/Try again sends them again/.test(text()) && text().includes(W.REFUSED_SENTENCE));
+  const before = (a, b) => !!a && !!b && !!(a.compareDocumentPosition(b) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  ok("(rendered) R13 N2: the server's next step comes before Discard changes and before Try again",
+    before(alert6, buttonText(/^Discard changes$/)) && before(alert6, saveBar()));
+  ok("(rendered) R13 N2: Try again is kept, as an outline (not the filled primary) while the marks are the refused ones",
+    saveBar()?.getAttribute("data-register-send") === "refused" && !/bg-hec-action/.test(saveBar()?.className ?? "") && !saveBar().disabled);
+  ok("(rendered) R13 N2: the marks and the kept copy stay; one save was sent",
+    absent("Trần Gia Bảo")?.getAttribute("aria-checked") === "true" && D.draftCount(D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now())) === 1
+    && globalThis.__c8net.saves.length === 1);
+  await act(() => absent("Lê Minh Châu").click());
+  ok("(rendered) R13 N2: a mark changed since the refusal: Try again is the filled primary again (a new try with other marks)",
+    saveBar()?.getAttribute("data-register-send") === "send" && /bg-hec-action/.test(saveBar()?.className ?? ""));
+  // A fault (no answer at all) on the same sheet: Try again leads again, the alert goes back under the button.
+  globalThis.__c8net.saveRefused = null;
+  globalThis.__c8net.saveDown = true;
+  await act(() => saveBar().click());
+  await waitFor(() => globalThis.__c8net.saves.length === 2 && saveBar()?.textContent.trim() === "Try again", "the fault after the refusal");
+  await tick(60);
+  ok("(rendered) R13 N2: after a fault the bold 'Try again sends them again', the filled Try again, the alert under it",
+    /Your marks are still here\. Try again sends them again\./.test(text()) && saveBar()?.getAttribute("data-register-send") === "send"
+    && before(saveBar(), q$('[role="alert"]')[0]));
+  await s6.unmount();
+  M.setOutcome("ses-c8", null);
   console.error = consoleError;
 }
 
