@@ -1598,6 +1598,19 @@ export function approvedMeanwhileWords(i: { at: string | null; by: string | null
 }
 
 /**
+ * The strip's notice of an approval made elsewhere (Aurelia C10, R13 Minor 2): who approved it, and when only where the
+ * strip does not already say that time. Every stale state said the same instant twice inside one strip (its title or
+ * sub-line, then the notice) and a third time in the header, which buried WHO. `said` is what the strip already says
+ * (its title and sub-line); the time is left out when one of them holds it. The dialog keeps its time: there it is the
+ * first fact (approvedMeanwhileWords).
+ */
+export function meanwhileNotice(i: { at: string | null; by: string | null; me: string | null; name: string | null; said: string[] }): string {
+  const on = hanoiDateTime(i.at);
+  const timeSaid = !!on && i.said.some((s) => s.includes(on));
+  return approvedMeanwhileWords({ at: timeSaid ? null : i.at, by: i.by, me: i.me, name: i.name });
+}
+
+/**
  * The approval dialog's sentences (Aurelia C3, R6 Major 1): what reaches families when the teacher confirms, in the
  * counts the approval itself carries. Approving again says first that it replaces what families see, and, when the page
  * holds the AI's draft rather than the approved version, that the corrections made to that version go (C7, R10 Major 2).
@@ -1687,10 +1700,33 @@ export const REPLACE_WORDS = {
 } as const;
 
 /**
- * The phone bar's replace line on a short screen (C9, R12 Minor 6): one line, so Approve again stays on the first screen
- * of a 375 x 667 phone. The whole sentence is in the strip above it and in the dialog Approve opens.
+ * The phone bar's replace line (C9, R12 Minor 6; C10, R13 Minor 5): one line, at every height. On a tablet the bar's
+ * whole sentence repeated the strip's loss sentence on the same screen, and on a short phone it hid the strip; the
+ * strip says the whole loss where the state is read, and the dialog says it before anything is sent. The bar says what
+ * Approve again does, before the button (R10 Major 2), and is the same height in every viewport.
  */
 export const REPLACE_SHORT = "Approving again replaces what families see";
+
+/**
+ * Could not check whether the report was approved (Aurelia C8, R11 Minor 4: one verb, "check"). C10 (R13 Minor 3): with
+ * an approval on record what is in doubt is a NEWER one, so the words name the approval the page holds instead of
+ * doubting, in the danger tone, the approval the header shows ("Could not check whether this report was approved"
+ * beside "Approved 1 Dec 2026, 21:00"). `note` is Approve and share's line.
+ */
+export function uncheckedWords(approvedAt: string | null | undefined): { title: string; short: string; note: string } {
+  const on = hanoiDateTime(approvedAt);
+  return on
+    ? {
+      title: `Could not check whether it was approved again since ${on}`,
+      short: "Could not check for a newer approval",
+      note: `Approve waits until it can check whether it was approved again since ${on}.`,
+    }
+    : {
+      title: "Could not check whether this report was approved",
+      short: "Could not check the approval",
+      note: "Approve waits until it can check whether this report was approved.",
+    };
+}
 
 /**
  * Approve and share's note when the report is approved with nothing new on the page (Aurelia C8, R11 Minor 2: "edit the
@@ -1776,11 +1812,13 @@ export function reportReadiness(i: {
     : (i.canEdit ? "Approve is ready once that is checked." : "What families see is being checked.");
   // While approved, whatever else the state is: what families see is the approved report, not this page.
   const sub = approvalUnknown ? unknownWords : !i.approvedAt ? notYet : `${seen}. ${again}`;
+  // C10 (R13 Minor 3): with an approval on record, what could not be checked is whether it was approved AGAIN since.
+  const unchecked = uncheckedWords(i.approvedAt);
   const unknownState: ReportReadiness = failedRead
     ? {
       kind: "approval_failed", tone: "danger",
-      title: "Could not check whether this report was approved",
-      short: "Could not check the approval", sub: unknownWords, replaces: null,
+      title: unchecked.title,
+      short: unchecked.short, sub: unknownWords, replaces: null,
     }
     : {
       kind: "approval_loading", tone: "neutral",
