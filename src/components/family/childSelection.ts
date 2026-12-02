@@ -538,7 +538,15 @@ export function ageInYears(dob: string | null | undefined, today: string): numbe
  * the page says nothing about the list, so the header keeps saying it (it is then the only way to learn why the other
  * children are missing from the switcher).
  */
-export const ROSTER_FAILURE_PATHS: readonly string[] = ["/student/assignments", "/student/dashboard"];
+// C9 FAM (R12-FAMILY Minor 2): the More sheet's four pages draw FamilyNoChildShown too.
+export const ROSTER_FAILURE_PATHS: readonly string[] = [
+  "/student/assignments",
+  "/student/dashboard",
+  "/student/journal",
+  "/student/videos",
+  "/student/class-gallery",
+  "/student/resources",
+];
 
 export function drawsOwnRosterFailure(pathname: string, role: string | null | undefined, childShown: boolean): boolean {
   if (childShown) return false;

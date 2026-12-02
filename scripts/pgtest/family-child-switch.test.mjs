@@ -285,14 +285,25 @@ check("C9 (R12-FAMILY Minor 1): a failed list is said once: the header steps asi
   assert.equal(drawsOwnRosterFailure("/student/dashboard", "family", true), false);
   // a child's own login is told to choose, not that the list failed: the header keeps it
   assert.equal(drawsOwnRosterFailure("/student/assignments", "student", false), false);
-  // every other page keeps the header's (the More sheet's pages until they draw FamilyNoChildShown)
-  assert.equal(drawsOwnRosterFailure("/student/journal", "family", false), false);
+  // the More sheet's four pages (C9 FAM, Minor 2) say it themselves too
+  for (const p of ["/student/journal", "/student/videos", "/student/class-gallery", "/student/resources"]) {
+    assert.equal(drawsOwnRosterFailure(p, "family", false), true, p);
+    assert.equal(drawsOwnRosterFailure(p, "family", true), false, p);
+  }
+  // every other page keeps the header's
   assert.equal(drawsOwnRosterFailure("/", "family", false), false);
-  assert.deepEqual([...ROSTER_FAILURE_PATHS], ["/student/assignments", "/student/dashboard"]);
+  assert.equal(drawsOwnRosterFailure("/student/lesson-reports", "family", false), false);
 });
 
 check("C9: every page listed in ROSTER_FAILURE_PATHS draws FamilyNoChildShown, so the failure is never said nowhere", () => {
-  const pages = { "/student/assignments": "src/pages/StudentAssignments.tsx", "/student/dashboard": "src/pages/StudentDashboard.tsx" };
+  const pages = {
+    "/student/assignments": "src/pages/StudentAssignments.tsx",
+    "/student/dashboard": "src/pages/StudentDashboard.tsx",
+    "/student/journal": "src/pages/StudentJournal.tsx",
+    "/student/videos": "src/pages/StudentVideos.tsx",
+    "/student/class-gallery": "src/pages/StudentClassGallery.tsx",
+    "/student/resources": "src/pages/StudentResources.tsx",
+  };
   for (const path of ROSTER_FAILURE_PATHS) {
     const file = pages[path];
     assert.ok(file, `${path}: name its page file here`);
