@@ -52,6 +52,11 @@ export const REGISTER_ACTIONS = {
   /** A save from this device failed: the register opens with the same marks, and Save sends them again. */
   retry: "Open and try again",
   /**
+   * A save from this device was REFUSED by the server (C10 TCH, R13 N2): sending the same marks again gets the same
+   * answer, so the row opens the register, where the server's own next step is said; it does not promise a retry.
+   */
+  open: "Open the register",
+  /**
    * Marks kept on this device, not saved yet: the register opens with them. It opens the register, it does not
    * save, so it does not say "save" (C2 TCH, R5 Minor 3: was "Finish and save").
    */
@@ -97,6 +102,26 @@ export function saveFailureOf(
   if (!b && errorName === "FunctionsFetchError") return { message: NO_ANSWER_SENTENCE, fromServer: false };
   return { message: text, fromServer: false };
 }
+
+/**
+ * Whether a failed save was the server's DECISION, not a fault (C10 TCH, R13 N2): it answered with a 4xx status other
+ * than 401 (the sign-in ran out: signing in again and sending can work), 408 (timed out) and 429 (too many at once).
+ * mark-attendance answers 400 / 403 / 404 / 409 with its reason and, where there is one, the way forward ("Please ask an
+ * administrator…", the proof lock, a cancelled lesson, an old billed lesson's Past Attendance). Sending the same marks
+ * again gets the same answer, so the register does not offer Try again as the thing to do. `status` is the HTTP status
+ * of the function's answer (supabase-js keeps the Response on `error.context`); anything else (no answer at all, a 5xx,
+ * a check made in the browser) is not a refusal.
+ */
+export function refusedByServer(status: unknown): boolean {
+  if (typeof status !== "number" || !Number.isInteger(status)) return false;
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+}
+
+/**
+ * The Save bar's sentence after a refusal (R13 N2), in place of "Your marks are still here. Try again sends them again.":
+ * the server's own words come right under it, in the alert, before Try again.
+ */
+export const REFUSED_SENTENCE = "The server did not take these marks. They are still here; why is below.";
 
 /**
  * The register's failure line under Try again: "At 14:32 the server said: …" only for the server's own words,
@@ -233,12 +258,18 @@ export function registerNote(
       : { kind: "saving", word: REGISTER_WORDS.saving, sentence: "", tone: "neutral", action: null };
   }
   if (outcome?.kind === "failed" && draftCount > 0) {
+    // R13 N2: a save the server refused is not offered as something to try again; the row opens the register, where
+    // the server's next step is said.
+    const refused = outcome.refused === true;
+    const reason = outcome.message.replace(/[.\s]+$/, "");
     return {
       kind: "failed",
       word: REGISTER_WORDS.failed,
-      sentence: `The save at ${hm(outcome.at)} did not go through: ${outcome.message.replace(/[.\s]+$/, "")}. Your marks are kept on this device.`,
+      sentence: refused
+        ? `The server did not take the save at ${hm(outcome.at)}: ${reason}. Your marks are kept on this device.`
+        : `The save at ${hm(outcome.at)} did not go through: ${reason}. Your marks are kept on this device.`,
       tone: "danger",
-      action: REGISTER_ACTIONS.retry,
+      action: refused ? REGISTER_ACTIONS.open : REGISTER_ACTIONS.retry,
     };
   }
   if (draftCount > 0) {

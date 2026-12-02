@@ -226,28 +226,28 @@ export default function TeacherPayroll() {
   // The month controls and the CSV, the same in every state. The CSV is
   // offered once the function has answered (it used to be missing while
   // loading, and after a failure it wrote a file of zeros).
+  // R13 N9: one row at every width, the month arrows then Export CSV (pushed to the row's end on a phone). On a phone
+  // Export was a full-width row of its own above the statement, one of the things a teacher scrolled past to reach Earned.
   const headerActions = (
-    <>
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon" onClick={prevMonth} aria-label="Previous month" className="min-h-hec-target min-w-hec-target">
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={nextMonth}
-          aria-label="Next month"
-          className="min-h-hec-target min-w-hec-target"
-          disabled={dayjs(month).add(1, "month").format("YYYY-MM") > currentMonth}
-        >
-          <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </div>
-      <Button onClick={exportPayroll} variant="outline" size="sm" className="min-h-hec-target" disabled={isLoading || isError || (!payrollData?.view?.found && !payrollData?.view?.answered)}>
+    <div className="flex items-center gap-2">
+      <Button variant="outline" size="icon" onClick={prevMonth} aria-label="Previous month" className="min-h-hec-target min-w-hec-target">
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={nextMonth}
+        aria-label="Next month"
+        className="min-h-hec-target min-w-hec-target"
+        disabled={dayjs(month).add(1, "month").format("YYYY-MM") > currentMonth}
+      >
+        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      <Button onClick={exportPayroll} variant="outline" size="sm" className="ml-auto min-h-hec-target sm:ml-1" disabled={isLoading || isError || (!payrollData?.view?.found && !payrollData?.view?.answered)}>
         <Download className="h-4 w-4 mr-2" aria-hidden="true" />
         Export CSV
       </Button>
-    </>
+    </div>
   );
 
   const header = (
@@ -450,8 +450,10 @@ export default function TeacherPayroll() {
                       <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
                         <dt className="min-w-0 font-semibold">{STATEMENT_LABEL.earned}</dt>
                         {/* A figure the function did not send is a quiet line at body size, never an h1-sized string (R7 N7, R9). */}
+                        {/* R13 N9: kept on one line (`shrink-0 whitespace-nowrap`, the label gives way instead), as the
+                            projection's below, so the two unavailable figures are drawn one way at every width. */}
                         {earnedText === FIGURE_UNAVAILABLE ? (
-                          <dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                          <dd className="shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
                         ) : (
                           <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{earnedText}</dd>
                         )}
@@ -472,8 +474,9 @@ export default function TeacherPayroll() {
                         </dt>
                         {/* An unavailable figure is drawn as Earned's is: quiet, body size, soft ink (R11 N3). Before, the
                             same words were soft under Earned and full ink like a figure here. */}
+                        {/* R13 N9: one line at 768 too ("Figure" / "unavailable" broke beside the two-line caption). */}
                         {projectedText === FIGURE_UNAVAILABLE ? (
-                          <dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                          <dd className="shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
                         ) : (
                           <dd className="shrink-0 whitespace-nowrap tabular-nums">{projectedText}</dd>
                         )}

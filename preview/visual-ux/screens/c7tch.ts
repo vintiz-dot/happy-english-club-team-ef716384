@@ -42,7 +42,21 @@
 //   c9-hud-quiet            /teacher/classes/cls-c1-sun?tab=calendar  the class's second lesson 20 minutes in, chips shown:
 //                                                                     a point 2 min ago (hot), 7 min ago (warm), 18 min ago
 //                                                                     (quiet, filled amber dot) and the children with no
-//                                                                     point yet, quiet too (amber ring), not neutral (R12 N1)
+//                                                                     point yet, quiet too (amber ring), not neutral (R12 N1).
+//                                                                     Since C10 (R13 N6) the same lesson shows no amber: nine of
+//                                                                     twelve without a point is the class, not a few; the chips
+//                                                                     are in order of need, the counts in the sentence
+//
+// C10 TCH (R13-TEACHER) adds, here too:
+//   c10-attendance-refused  /teacher/attendance                         the server refuses the save (403), the sheet is closed
+//                                                                     keeping the marks: the page uncovered, the row "Not
+//                                                                     saved" with "Open the register" (R13 N2)
+//   c10-hud-few-quiet       /teacher/classes/cls-c1-sun?tab=calendar  most of the class took part lately; the quiet few amber
+//                                                                     and first, the key, the meter's own colour (R13 N6)
+//   c10-hud-register-not-taken  (same)                                the running lesson's register half taken: unmarked
+//                                                                     children neutral, counted in the sentence (R13 N1)
+//   c10-journal-outside-child  /teacher/journal?student=kid-c10-elsewhere  an invitation's child outside the teacher's
+//                                                                     classes: "Not in your classes" (R13 N7)
 //
 // Parameters:
 //   &fail=network|server|refusal  (register screens) how the save fails: no answer at all (default; "the save did not
@@ -64,6 +78,7 @@ import { hanoiHm, hanoiToday, param, params, uuid } from "../helpers";
 import { ME, buildDb } from "../fixtures";
 import { C1_TCH_DAY_SCREENS } from "./c1tchday";
 import { C1_FIN_PAY_REP_SCREENS } from "./c1finpayrep";
+import { C1_TCH_PAGES_SCREENS } from "./c1tchpages";
 import type { DbPart, ScreenDef } from "./types";
 
 const CLASS_SUN = "cls-c1-sun";
@@ -282,6 +297,44 @@ function withSunQuietLesson(part: DbPart): DbPart {
     },
   };
 }
+/**
+ * C10 TCH (R13 N6): the second lesson 20 minutes in, and most of the class has had a point in the last ten minutes. Two
+ * children here have none yet (Phạm Đức Duy, Trịnh Thu Trang) and Nguyễn Hoàng Phương Thảo Nguyên Khánh Linh's last was 18
+ * minutes ago: the class's quiet few, amber, first in the order of need.
+ */
+function withSunFewQuiet(part: DbPart): DbPart {
+  const p = withSunQuietLesson(part);
+  const t = p.tables ?? {};
+  const recent: Array<[string, number]> = [
+    ["kid-c1-06", 1], ["kid-c1-07", 3], ["kid-c1-09", 4], ["kid-c1-10", 5], ["kid-c1-11", 6],
+    ["kid-c1-12", 8], ["kid-c1-14", 2], ["kid-c1-15", 9], ["kid-c1-16", 4],
+  ];
+  return {
+    ...p,
+    tables: {
+      ...t,
+      point_transactions: [...(t.point_transactions ?? []), ...recent.map(([kid, ago], i) => sunPoint(20 + i, kid, 1 + (i % 3), ago, SECOND_LESSON))],
+    },
+  };
+}
+
+/**
+ * C10 TCH (R13 N1): the second lesson 20 minutes in with its register only half taken: six children have a mark for it
+ * (one Absent, one Excused), the rest none yet. The unmarked children are never amber; the sentence says how many.
+ */
+function withSunRegisterNotTaken(part: DbPart): DbPart {
+  const p = withSunQuietLesson(part);
+  const t = p.tables ?? {};
+  const marked = new Set(["kid-c1-01", "kid-c1-02", "kid-c1-03", "kid-c1-04", "kid-c1-05", "kid-c1-06"]);
+  return {
+    ...p,
+    tables: {
+      ...t,
+      attendance: (t.attendance ?? []).filter((a: any) => a.session_id !== SECOND_LESSON || marked.has(a.student_id)),
+    },
+  };
+}
+
 /** The open register's "Discard changes" (R12 N6: it asks first). */
 const discardLink = (): HTMLElement | null => {
   const s = sheet();
@@ -341,4 +394,26 @@ export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   "c9-hud-quiet": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunQuietLesson, () => {
     if (param("autosave") !== "0") autopilot("c9-hud-quiet", [showChildren]);
   }),
+
+  // ---- C10 TCH (R13-TEACHER) ----
+  // R13 N2: the server REFUSES the save (403, its own sentence), then the sheet is closed keeping the marks: the attendance
+  // page itself, uncovered, with that lesson's row saying "Not saved" and "Open the register" (not "Open and try again").
+  // The sheet in the same state, before the close: c7-register-failed&fail=server.
+  "c10-attendance-refused": derive(REGISTER, { draft: "1", fail: "server" }, {}, withFailingSave, () => {
+    mountAppToaster();
+    if (param("autosave") !== "0") autopilot("c10-attendance-refused", [saveButton, closeAfterFailure, closeWithoutSaving]);
+  }),
+  // R13 N6: most of the class took part lately; the quiet few (two with no point yet, one whose last was 18 minutes ago)
+  // are amber and first; the key under the chips; the meter in its own data colour.
+  "c10-hud-few-quiet": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunFewQuiet, () => {
+    if (param("autosave") !== "0") autopilot("c10-hud-few-quiet", [showChildren]);
+  }),
+  // R13 N1: the register of the lesson running now is only half taken: the unmarked children are neutral ("Not marked
+  // yet"), never amber, and the sentence counts them.
+  "c10-hud-register-not-taken": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunRegisterNotTaken, () => {
+    if (param("autosave") !== "0") autopilot("c10-hud-register-not-taken", [showChildren]);
+  }),
+  // R13 N7: a journal invitation about a child outside this teacher's classes (`?student=` names a child the page does not
+  // list): "Not in your classes", said why, in place of "Choose a student".
+  "c10-journal-outside-child": { ...C1_TCH_PAGES_SCREENS["c1-journal-link"], query: { student: "kid-c10-elsewhere" } },
 };

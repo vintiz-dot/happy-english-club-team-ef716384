@@ -30,7 +30,7 @@ import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
-import { discardQuestion, failureLine, firstReadFailedText, readGotNoAnswer, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
+import { REFUSED_SENTENCE, discardQuestion, failureLine, firstReadFailedText, readGotNoAnswer, refusedByServer, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
 import { SLOW_SAVE_MS, draftCount, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
 import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
@@ -78,7 +78,7 @@ function writeTapHintSeen(): void {
  * A save's failure as an Error that also says whether its words are the function's own (R10 N4): "the server said"
  * only then. The answer is read from a copy, as functionRefusalText reads it; nothing is sent or written.
  */
-async function saveError(error: any, text: string): Promise<Error & { fromServer: boolean }> {
+async function saveError(error: any, text: string): Promise<Error & { fromServer: boolean; refused: boolean }> {
   let body: unknown = null;
   try {
     const ctx = error?.context;
@@ -88,7 +88,9 @@ async function saveError(error: any, text: string): Promise<Error & { fromServer
     body = null;
   }
   const failure = saveFailureOf(text, body, typeof error?.name === "string" ? error.name : null);
-  return Object.assign(new Error(failure.message), { fromServer: failure.fromServer });
+  // C10 TCH (R13 N2): whether the answer was the server's decision (a 4xx but 401 / 408 / 429), read from the same
+  // Response's status. A refusal is not offered as something Try again will fix.
+  return Object.assign(new Error(failure.message), { fromServer: failure.fromServer, refused: refusedByServer(error?.context?.status) });
 }
 
 /** Every word of the search in the child's name, accents and đ not needed ("nguyen" finds "Nguyễn"; R5 Minor 4). */
@@ -406,7 +408,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     },
     onError: (error: any) => {
       const message: string = error?.message || "Failed to save attendance";
-      setOutcome(session.id, { kind: "failed", at: Date.now(), message, fromServer: error?.fromServer === true });
+      setOutcome(session.id, { kind: "failed", at: Date.now(), message, fromServer: error?.fromServer === true, refused: error?.refused === true, sent: sentRef.current?.entries });
       // While the sheet is open its own footer says it: the "Not saved" badge, the sentence, the alert and Try again.
       // A toast there lay over that footer's Try again and said the failure a second time (R10 N1). Only a sheet
       // closed while the save was on its way gets one, as a save that went through does: nothing else is left to say it.
@@ -778,6 +780,20 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   };
   // While open, the live count (a re-read can change it); while closing, the count that was asked about.
   const discardWords = discardQuestion(confirmDiscard && unsavedCount > 0 ? unsavedCount : discardCount);
+  // R13 N3: the question's open state is cleared whenever it closes, for any reason. It was open only while
+  // `confirmDiscard && unsavedCount > 0`, so a re-read that left nothing to discard (after a failed save the register is
+  // read again and the server's marks win, restoreDraft; the proof lock can put a kept mark back) hid it with
+  // `confirmDiscard` still true, and the next mark the teacher tapped opened "Discard your change?" unasked. Now the
+  // dialog follows `confirmDiscard` alone, and this is what closes it then: the flag goes, the focus goes to the first
+  // child's mark (the link that opened it is gone, as after a discard: discardedRef) and a screen reader hears why.
+  // Nothing is discarded or written here.
+  useEffect(() => {
+    if (!confirmDiscard || unsavedCount > 0) return;
+    discardedRef.current = true;
+    setConfirmDiscard(false);
+    announce("Nothing is left to discard: the marks are the ones the register holds.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmDiscard, unsavedCount]);
 
   // This tab's last save of this register (also set by a save made before the sheet was last closed).
   const outcome = useRegisterOutcome(session.id);
@@ -808,6 +824,17 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // The Save bar's button, by the label it shows: the note above the list names it by this same label (R11 N1: C7's
   // error named "Save the register" while the button read "Try again").
   const sendLabel = failure ? "Try again" : "Save the register";
+  // R13 N2: the server REFUSED the last save (its decision, not a fault: refusedByServer, e.g. "Please ask an
+  // administrator…", the proof lock, a lesson cancelled meanwhile). Its own words and next step lead the Save bar: the
+  // alert sits above the button, the sentence no longer promises that Try again will send the marks, and while the marks
+  // on screen are still the ones it refused, Try again is an outline (sending them again gets the same answer). A mark
+  // changed since makes it the filled primary again: that is a new try with other marks. The refused marks go with the
+  // outcome (`sent`, memory only), so a register opened again in this tab tells the same. Presentation only; the save, its
+  // call and what it sends are unchanged.
+  const refusal = failure?.refused === true;
+  const sentMarks = failure?.sent ?? null;
+  const changedSinceRefusal = refusal && !!sentMarks && Object.keys(attendance).some((id) => attendance[id] !== sentMarks[id]);
+  const refusedAsSent = refusal && !changedSinceRefusal;
   // R12 N4: a register that is held, with nothing changed and nothing failed, has nothing to send: its Save is drawn
   // as an outline (still 44 px, still the same save), so the filled primary means "something to send" only. The badge
   // ("Lesson held") and the sentence say it is done; the sheet's Close is the way out.
@@ -816,6 +843,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // will read again (presentation only; nothing is decided from it).
   const restingSendLabel = useRef(sendLabel);
   if (!saving) restingSendLabel.current = sendLabel;
+  // ...and after a refusal the note names no button (R13 N2: Try again is not what the server asked for), kept the same way.
+  const restingRefused = useRef(refusal);
+  if (!saving) restingRefused.current = refusal;
   // R11 N1: the register's read failed again while its rows are held (the save failed too, or a refresh did). The rows,
   // the marks and the Save bar stay; this is the one sentence above them that says so (no toast, no second copy below).
   const rereadNote = rereadFailed
@@ -823,13 +853,25 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
         noAnswer: readNoAnswer,
         changed: unsavedCount,
         toSend: unsavedCount > 0 || failure !== null || saving,
-        button: restingSendLabel.current,
+        button: restingRefused.current ? null : restingSendLabel.current,
       })
     : null;
   // R12 N5: the footer's alert, the save's own failure. While the note above says the connection is down, a save that got
   // no answer reads "At 08:45 the save did not go through." and leaves the cause to the note: said once, not in amber at
   // the top and again in red at the foot. Any other cause is still said here (failureLine).
   const failureSentence = failure ? failureLine(failure, schoolHm, { connectionSaid: rereadNote !== null && readNoAnswer }) : null;
+  // What failed, in words: the ONE place the failure is said while the sheet is open (no toast beside it, R10 N1); "the
+  // server said" only for the server's own sentence, else "the save did not go through" (R10 N4). The marks stay on
+  // screen (they are no longer put back to the stored ones after a failure). Also shown when the sheet opens again after
+  // a save from this device failed, while its marks are still kept here. Placed by the Save bar: under the button for a
+  // fault (Try again is the thing to do), above it for a refusal (R13 N2: the server's next step leads), and allowed to
+  // balance its lines (`text-pretty`: R13 saw "it." alone on the last line at 375).
+  const failureAlert = failure && failureSentence ? (
+    <p role="alert" className="flex items-start gap-2 text-pretty text-hec-small font-medium text-hec-danger">
+      <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span className="min-w-0">{failureSentence}</span>
+    </p>
+  ) : null;
   // A first read that failed with no rows to show: the full-sheet error. Marks this device kept for the register (a save
   // that did not go through, a close without saving) are said to be kept: they come back on the list once it is read.
   // A read of this device's storage only, for the person signed in, as the restore above reads it.
@@ -1386,7 +1428,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                   // Said in the sentence too, so a slow save is never a silent spinner; Save is the only thing waiting.
                   slow ? SLOW_SENTENCE : "Saving the register…"
                 ) : failure ? (
-                  <span className="font-medium text-hec-ink">Your marks are still here. Try again sends them again.</span>
+                  // R13 N2: after a refusal the server's own words (the alert right under this line) lead; this only says
+                  // the marks are kept. After any other failure Try again is the thing to do, said in bold.
+                  refusal ? REFUSED_SENTENCE : <span className="font-medium text-hec-ink">Your marks are still here. Try again sends them again.</span>
                 ) : isFutureSession ? (
                   // An admin before the lesson starts: the lesson cannot be held yet, so "saved" cannot be told.
                   unsavedCount > 0
@@ -1415,6 +1459,8 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 )}
               </p>
               )}
+              {/* R13 N2: a refusal's reason and next step, before the link and the button. */}
+              {refusal && failureAlert}
               {/* Marks on screen that are not the stored ones can be put back (nothing is written). Its own line after
                   the sentence has ended (R11 N5): inline, its 44 px box lifted the sentence's second line 33 px under the
                   first and stranded "2 marks" at a line's end. It keeps its 44 px target here. R12 N6: it asks first
@@ -1439,8 +1485,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 // Also while a save from an earlier opening of this register is still on its way: never two at once.
                 disabled={saving}
                 // R12 N4: filled only when there is something to send; a held, unchanged register's Save is an outline.
-                variant={nothingToSend ? "outline" : "default"}
-                data-register-send={nothingToSend ? "nothing" : "send"}
+                // R13 N2: so is Try again while the marks on screen are the ones the server refused.
+                variant={nothingToSend || refusedAsSent ? "outline" : "default"}
+                data-register-send={nothingToSend ? "nothing" : refusedAsSent ? "refused" : "send"}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
@@ -1449,17 +1496,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 {saving ? "Saving…" : sendLabel}
               </Button>
               </div>
-              {/* What failed, in words (the button above is Try again): the marks stay on screen (they are no longer
-                  put back to the stored ones after a failure). Also shown when the sheet opens again after a save
-                  from this device failed, while its marks are still kept here. The ONE place the failure is said while
-                  the sheet is open (no toast beside it, R10 N1); "the server said" only for the server's own sentence,
-                  else "the save did not go through" (R10 N4). */}
-              {failure && failureSentence && (
-                <p role="alert" className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
-                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  <span className="min-w-0">{failureSentence}</span>
-                </p>
-              )}
+              {/* What failed, in words (failureAlert), under the button for a fault: Try again is the thing to do then.
+                  A refusal's is above the button (R13 N2). */}
+              {!refusal && failureAlert}
             </div>
 
               {/* Who sees "Add participation points", written out on purpose. It was
@@ -1533,9 +1572,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       {/* R12 N6: "Discard changes" in the Save bar asks once, naming how many marks go. "Keep my changes" is focused and
           is what Escape and the dialog's X do (the focus then returns to the link); discarding puts the stored marks
           back and removes the copy kept on this device (discardChanges, unchanged), and the focus goes back to the first
-          child's mark. Nothing here saves or writes to the server. */}
+          child's mark. Nothing here saves or writes to the server. R13 N3: open exactly while `confirmDiscard` is true;
+          the effect beside discardWords closes it (and clears the flag) when nothing is left to discard. */}
       <Dialog
-        open={confirmDiscard && unsavedCount > 0}
+        open={confirmDiscard}
         onOpenChange={(open) => { if (!open) setConfirmDiscard(false); }}
       >
         <DialogContent

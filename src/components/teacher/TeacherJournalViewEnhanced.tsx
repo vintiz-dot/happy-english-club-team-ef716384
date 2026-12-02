@@ -95,6 +95,12 @@ export function TeacherJournalViewEnhanced() {
     setSelectedStudentId(linkStudentId);
     setActiveTab("student");
   }, [linkStudentId, students]);
+  // R13 N7: any active teacher can be invited to a child's journal, but this page lists only the children of the
+  // teacher's own classes. When the invitation's child is not one of them, nothing could be selected and the tab said a
+  // bare "Choose a student" with the id left in the address: it says why instead, once the pickers have loaded (a failed
+  // read is said by its own error, never as "not in your classes").
+  const linkStudentOutside =
+    !!linkStudentId && !pickersLoading && !pickersFailed && !selectedStudentId && !students.some((s) => s.id === linkStudentId);
   const pickStudent = (id: string) => {
     setSelectedStudentId(id);
     if (linkStudentId && id !== linkStudentId) {
@@ -240,10 +246,13 @@ export function TeacherJournalViewEnhanced() {
         label="Journal kinds"
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "student" | "class" | "private")}
+        // R13 N8: under the section strip on a phone the three full labels did not fit and "Private journals" was cut
+        // to "Private jou" with no cue. Below sm the strip says the kind alone (the section strip above already says
+        // Journal), so all three fit whole at 375; the full names from sm, as the class page shortens "Leaderboard".
         items={[
-          { value: "student", label: "Student journals" },
-          { value: "class", label: "Class journals" },
-          { value: "private", label: "Private journals" },
+          { value: "student", label: <><span className="sm:hidden">Students</span><span className="hidden sm:inline">Student journals</span></> },
+          { value: "class", label: <><span className="sm:hidden">Classes</span><span className="hidden sm:inline">Class journals</span></> },
+          { value: "private", label: <><span className="sm:hidden">Private</span><span className="hidden sm:inline">Private journals</span></> },
         ]}
       >
         <UnderlineTabsContent value="student" className="space-y-6 pt-6">
@@ -251,7 +260,7 @@ export function TeacherJournalViewEnhanced() {
             <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
               <Label htmlFor="journal-student-picker">Student</Label>
               <Select value={selectedStudentId} onValueChange={pickStudent}>
-                <SelectTrigger id="journal-student-picker">
+                <SelectTrigger id="journal-student-picker" aria-describedby={linkStudentOutside ? "journal-student-outside" : undefined}>
                   <SelectValue placeholder="Select a student" />
                 </SelectTrigger>
                 <SelectContent>
@@ -276,6 +285,15 @@ export function TeacherJournalViewEnhanced() {
               />
               <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
             </>
+          ) : linkStudentOutside ? (
+            // R13 N7: the invitation's child is outside this teacher's classes: said, in place of "Choose a student".
+            <EmptyState
+              id="journal-student-outside"
+              kind="forbidden"
+              title="Not in your classes"
+              body="This invitation is about a child who is not in your classes, so their journal is not listed here. Pick one of your students to read theirs."
+              compact
+            />
           ) : (
             <EmptyState
               kind="none"
@@ -291,8 +309,12 @@ export function TeacherJournalViewEnhanced() {
               "Choose another class" button a screen above it, doing what the picker does (R10 N10, R9 N7's second
               half). A link that cannot be used is still said here, in its tab (R9 N7), and picking a class clears it. */}
           {linkNote.kind !== "class" ? <PageContextNote note={linkNote} what="the journal" instead="no class is chosen yet" /> : null}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
+          {/* R13 N8: New entry lines up with the select, and the link's note sits under the picker on its own row. With
+              the note inside the picker's column, `items-end` lined the button up with the note, between the select and
+              its hint. From sm a two-column grid: the picker and New entry on the first row (bottoms aligned), the note
+              under the picker on the second. On a phone, one column: picker, its note, then New entry. */}
+          <div className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,24rem)_1fr] sm:items-end sm:gap-x-3 sm:gap-y-2">
+            <div className="min-w-0 space-y-2">
               <Label htmlFor="journal-class-picker">Class</Label>
               <Select value={selectedClassId} onValueChange={pickClass}>
                 <SelectTrigger id="journal-class-picker" aria-describedby={fromLink ? "journal-class-from-link" : undefined}>
@@ -306,16 +328,16 @@ export function TeacherJournalViewEnhanced() {
                   ))}
                 </SelectContent>
               </Select>
-              {/* Where the picker's class came from, said quietly under it while it is the link's. */}
-              {fromLink ? (
-                <p id="journal-class-from-link" className="text-pretty text-hec-caption text-hec-ink-soft">
-                  {linkNote.kind === "class" && linkNote.lesson
-                    ? `Chosen by the link to your lesson on ${linkNote.lesson}.`
-                    : "Chosen by the link that opened this page."}
-                </p>
-              ) : null}
             </div>
-            {newEntryButton}
+            {/* Where the picker's class came from, said quietly under it while it is the link's. */}
+            {fromLink ? (
+              <p id="journal-class-from-link" className="-mt-1 text-pretty text-hec-caption text-hec-ink-soft sm:col-start-1 sm:row-start-2 sm:mt-0">
+                {linkNote.kind === "class" && linkNote.lesson
+                  ? `Chosen by the link to your lesson on ${linkNote.lesson}.`
+                  : "Chosen by the link that opened this page."}
+              </p>
+            ) : null}
+            <div className="sm:col-start-2 sm:row-start-1 sm:justify-self-end">{newEntryButton}</div>
           </div>
 
           {selectedClassId ? (
