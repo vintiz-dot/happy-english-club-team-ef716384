@@ -319,7 +319,12 @@ export function isMissingFunction(e: unknown): boolean {
   return !!e && typeof e === "object" && (e as { code?: unknown }).code === "PGRST202";
 }
 
-/** The guard's refusal: the report was approved again since the page read it, and nothing was written. */
+/**
+ * The guard's refusal: the report was approved again since the page read it, and nothing was written. Read from its
+ * message, so both of its codes are one refusal: 40001 (20261202130000) and PT409, an HTTP 409, once
+ * 20261202160000_lesson_report_approval_closes_the_old_door.sql is pasted (Aurelia C9). A real serialization failure
+ * (40001 without the words) is not this.
+ */
 export function isApprovalChanged(e: unknown): boolean {
   if (!e || typeof e !== "object") return false;
   const { code, message } = e as { code?: unknown; message?: unknown };

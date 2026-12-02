@@ -222,6 +222,15 @@ console.log("=== sending the approval: guarded, the fallback, the refusals ===")
     ok("APPROVAL_CHANGED: thrown as it came, recognised as such", thrown === refusal && A.isApprovalChanged(thrown));
     eq("APPROVAL_CHANGED: one call only: never retried, never sent through the old function", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged"]);
   }
+  // 3b. Aurelia C9: the same refusal as PT409 (HTTP 409), once 20261202160000 is pasted: the same message, one refusal.
+  {
+    const refusal = pgError("PT409", "APPROVAL_CHANGED: this report was approved again at 2026-12-01 14:20:00+00");
+    const f = fakeRpc([{ data: null, error: refusal }]);
+    let thrown = null;
+    try { await A.sendApproval(f.rpc, args, AT); } catch (e) { thrown = e; }
+    ok("APPROVAL_CHANGED as PT409: thrown as it came, recognised as such", thrown === refusal && A.isApprovalChanged(thrown));
+    eq("APPROVAL_CHANGED as PT409: one call only: never retried, never sent through the old function", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged"]);
+  }
   // 4. Any other refusal: thrown, no fallback.
   {
     const refusal = pgError("42501", "Only a teacher of this class or an admin can approve its lesson report");
@@ -234,6 +243,8 @@ console.log("=== sending the approval: guarded, the fallback, the refusals ===")
     [A.isApprovalChanged({ code: "40001", message: "APPROVAL_CHANGED" }), A.isApprovalChanged({ message: "APPROVAL_CHANGED: x" }), A.isApprovalChanged({ code: "40001", message: "could not serialize access" }),
       A.isApprovalChanged(null), A.isMissingFunction({ code: "PGRST202" }), A.isMissingFunction({ code: "42883" }), A.isMissingFunction(undefined)],
     [true, true, false, false, true, false, false]);
+  // Aurelia C9: PT409 with the words is the refusal; PT409 without them (another function's conflict) is not.
+  eq("isApprovalChanged: PT409", [A.isApprovalChanged({ code: "PT409", message: "APPROVAL_CHANGED: x" }), A.isApprovalChanged({ code: "PT409", message: "conflict" })], [true, false]);
   const hook = readFileSync(resolve(repo, "src/hooks/useLessonReport.ts"), "utf8").replace(/\r\n/g, "\n");
   // The callback writes both names out (scripts/pgtest/money-write-paths.test.mjs pins every rpc by its literal name);
   // each name appears exactly once, inside the callback sendApproval receives, so nothing approves around the guard.
