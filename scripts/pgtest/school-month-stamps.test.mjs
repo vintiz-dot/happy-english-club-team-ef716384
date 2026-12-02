@@ -124,19 +124,14 @@ ok("  every allowed UTC day is still there and still has its reason (the allow-l
 // paid_at), or anywhere in a file that writes through the money guard (money.run).
 const MONEY_DATE = /\b(start_date|end_date|effective_from|effective_to|effective_date|occurred_at|occurredAt|due_date|paid_at)\b/;
 /**
- * Found by R11 in other portals' files, routed to their owner by the lead (R11 Minor 5: each to todayKey()). Listed so the
- * suite stops any NEW one today; each may disappear when its owner fixes it (no stale check here, so the fix and this
- * list can land in either order). Never add to this list: fix the line.
+ * UTC money dates found in other portals' files and routed to their owner by the lead, each listed by its exact line
+ * until it is fixed. Never add to this list: fix the line.
+ *
+ * C9-FIN (R12-FINANCE Minor 8): EMPTY. R11's three enrolment lines (EnrollmentManager x2, EnrollmentRequestsManager)
+ * were fixed by C8 ADM (34cb585b, now on main) and are no longer exempt: a revert or a bad merge that brings one back
+ * exactly fails the money-date check below. An entry whose line no file contains fails too (the list cannot go stale).
  */
-const ROUTED = {
-  "src/components/admin/EnrollmentManager.tsx": [
-    'start_date: startDate || new Date().toISOString().split("T")[0],',
-    'args: { student_id: row.student_id, class_id: row.class_id, end_date: new Date().toISOString().split("T")[0] },',
-  ],
-  "src/components/admin/EnrollmentRequestsManager.tsx": [
-    'args: { student_id: studentId, class_id: classId, start_date: new Date().toISOString().split("T")[0] },',
-  ],
-};
+const ROUTED = {};
 const moneyDateFound = [];
 let scannedAll = 0;
 const walkAll = (dir) => {
@@ -159,8 +154,14 @@ const moneyDateUnexplained = moneyDateFound.filter(({ rel, line }) =>
   !(DAY_ALLOWED[rel] ?? []).some((a) => a.line === line) && !(ROUTED[rel] ?? []).includes(line));
 ok("no file in src/ writes a money date (enrolment start or end, effective-from, receipt date) as the UTC day",
   scannedAll > financeFiles.length && moneyDateUnexplained.length === 0, moneyDateUnexplained.map(({ rel, line }) => `${rel}: ${line}`).join(" | "));
-const routedLeft = moneyDateFound.filter(({ rel, line }) => (ROUTED[rel] ?? []).includes(line));
-if (routedLeft.length) console.log(`  NOTE  ${routedLeft.length} known UTC money date(s) still in other portals' files, routed by the lead (R11 Minor 5): ${routedLeft.map(({ rel }) => rel.split("/").pop()).join(", ")}`);
+// C9-FIN (R12-FINANCE Minor 8): a ROUTED line no file contains any more is stale and fails, so a fixed line is taken
+// off the list in the same change and can never come back exempt.
+const routedStale = Object.entries(ROUTED).flatMap(([rel, lines]) =>
+  lines.filter((line) => !moneyDateFound.some((f) => f.rel === rel && f.line === line)).map((line) => `${rel}: ${line}`));
+ok("  every routed UTC money date is still in its file (a fixed one is taken off the list)", routedStale.length === 0, routedStale.join(" | "));
+ok("  R11's three enrolment lines are fixed and no longer exempt (R12 Minor 8)",
+  Object.keys(ROUTED).length === 0
+    && !moneyDateFound.some(({ rel }) => rel === "src/components/admin/EnrollmentManager.tsx" || rel === "src/components/admin/EnrollmentRequestsManager.tsx"));
 ok("  the money-date rule catches an enrolment start, an end through money.run and a receipt date",
   ['start_date: new Date().toISOString().split("T")[0],', "occurredAt: new Date().toISOString().slice(0, 10)"].every((t) => UTC_DAY.test(t) && MONEY_DATE.test(t))
     && !MONEY_DATE.test("const startDate = todayKey();"));
