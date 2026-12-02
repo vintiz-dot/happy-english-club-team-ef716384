@@ -438,6 +438,12 @@ eq("anon cannot call approval", (await one(`SELECT has_function_privilege('anon'
 // A page that read the report's approval when it opened must not overwrite a newer approval made since. The new
 // approve_lesson_report_if_unchanged takes the approval time the page saw (NULL = none) and refuses, writing nothing,
 // when the report holds another. approve_lesson_report itself is unchanged.
+// Aurelia C10 (R13-LI-AUTH Minor 1): a missing guard migration is a FAILURE, not a silent skip. Sections G and G2 hold the
+// one database check that stops a page approving over an approval it did not read; a renamed file turned their checks
+// into nothing. run.mjs passes both files (its "lesson reports" entry).
+ok("G/G2: the approval guard's two migrations are given (20261202130000 lesson_report_approval_guard, 20261202160000 lesson_report_approval_closes_the_old_door)",
+  !!GUARD_MIG && !!CLOSE_MIG,
+  GUARD_MIG && CLOSE_MIG ? "" : `not among the arguments: ${[GUARD_MIG ? null : "lesson_report_approval_guard", CLOSE_MIG ? null : "lesson_report_approval_closes_the_old_door"].filter(Boolean).join(", ")}`);
 if (GUARD_MIG) {
   await db.exec(readFileSync(GUARD_MIG, "utf8"));
   await db.exec(readFileSync(GUARD_MIG, "utf8")); // idempotent

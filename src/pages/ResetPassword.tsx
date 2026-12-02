@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { CheckCircle, KeyRound, LinkIcon, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowRight, CheckCircle, KeyRound, LinkIcon, TriangleAlert, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { authCopy } from "@/lib/copy/auth";
@@ -247,7 +247,8 @@ const ResetPassword = () => {
             <p><BiLine k="reset.expiredCard" viClassName="text-hec-caption" /></p>
             <Link to="/claim" className={cn(LINK_BUTTON, "-ml-1 underline")}>
               <BiLine k="reset.expiredCardLink" viClassName="text-hec-caption font-normal text-current" />
-              <span aria-hidden="true" className="ml-1 shrink-0">→</span>
+              {/* One arrow form app-wide (C10, R13 Minor 9): the icon the kit's TextLink draws, never a text glyph. */}
+              <ArrowRight aria-hidden="true" className="ml-1 h-4 w-4 shrink-0" />
             </Link>
           </div>
         </div>

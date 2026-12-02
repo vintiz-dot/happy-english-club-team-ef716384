@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ChevronRight, Mic, RotateCw } from "lucide-react";
+import { ChevronRight, Mic, PenLine, RotateCw, type LucideIcon } from "lucide-react";
 import Layout from "@/components/Layout";
 import {
   EmptyState, ErrorState, FOCUS, FilterBar, Page, PageHeader, Section, SkeletonRows, StatusBadge, surfaceClass, type Tone,
@@ -95,11 +95,13 @@ async function myLessons(userId: string, isAdmin: boolean): Promise<Row[]> {
   }));
 }
 
-// The same words as before; the tone is the system's, and the word is always beside it.
-const LABEL: Record<Row["state"], { text: string; tone: Tone }> = {
+// The same words as before; the tone is the system's, and the word is always beside it. `icon`: the tone's own icon unless
+// named here.
+const LABEL: Record<Row["state"], { text: string; tone: Tone; icon?: LucideIcon }> = {
   approved: { text: "Approved - families can see it", tone: "success" },
-  // Something for the teacher to do, not something wrong: brass, not a warning triangle.
-  ready: { text: "Draft ready to review", tone: "brass" },
+  // Something for the teacher to do, not something wrong: brass, not a warning triangle. C10 (R13 Minor 7): with a pen (a
+  // draft waiting for the teacher's hand), not brass's own rosette, which says a level or a reward.
+  ready: { text: "Draft ready to review", tone: "brass", icon: PenLine },
   building: { text: "Draft being written", tone: "neutral" },
   failed: { text: "Draft failed - rebuild", tone: "danger" },
   none: { text: "No report yet", tone: "neutral" },
@@ -171,7 +173,7 @@ export default function TeacherClassReports() {
           <div className="font-medium text-hec-ink break-words">{r.className || "Lesson"}</div>
           <div className="text-hec-small text-hec-ink-soft tabular-nums">{lessonDay(r.date)} · {r.start}-{r.end}</div>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
+            <StatusBadge tone={LABEL[r.state].tone} icon={LABEL[r.state].icon}>{LABEL[r.state].text}</StatusBadge>
             {recordingBadge(r)}
           </div>
           {recordingLine(r)}
@@ -197,7 +199,7 @@ export default function TeacherClassReports() {
             <span className="text-hec-small text-hec-ink-soft tabular-nums">{lessonDay(r.date)} · {r.start}-{r.end}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone={LABEL[r.state].tone}>{LABEL[r.state].text}</StatusBadge>
+            <StatusBadge tone={LABEL[r.state].tone} icon={LABEL[r.state].icon}>{LABEL[r.state].text}</StatusBadge>
             {recordingBadge(r)}
           </div>
           {recordingLine(r)}
@@ -234,8 +236,8 @@ export default function TeacherClassReports() {
               <span className="sm:hidden">{isAdmin ? `Lessons of the last ${DAYS} days, each with its report's state.` : `Your lessons of the last ${DAYS} days, each with its report's state.`}</span>
               <span className="hidden sm:inline">
                 {isAdmin
-                  ? `Lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`
-                  : `Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download every child's report as one zip.`}
+                  ? `Lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download what families see: every child's report in one zip.`
+                  : `Your lessons of the last ${DAYS} days. Open one to add photos, build the AI draft, edit it and approve it for families. Once a report is approved, download what families see: every child's report in one zip.`}
               </span>
             </>
           )}

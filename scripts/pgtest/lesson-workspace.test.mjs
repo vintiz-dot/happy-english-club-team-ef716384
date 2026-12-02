@@ -379,8 +379,10 @@ console.log("=== round 2: the components keep the rulings ===");
   ok("ChildSpeaking never scales to the top child", !/Math\.max\(1, \.\.\.s\.childrenS/.test(cs) && !/bg-hec-chart-3/.test(cs));
   ok("no bar-shaped progress marker", !/w-1\/3|w-1\/6/.test(pl));
   ok("the transcript does not say it can be deleted here", !/WORDING\.readOnly/.test(tp) && /cannot be edited here/.test(tp));
-  ok("list: titled Lesson reports, ready is brass, a group for what needs the teacher",
-    /title="Lesson reports"/.test(list) && /ready: \{ text: "Draft ready to review", tone: "brass" \}/.test(list) && /Ready for you to review \(/.test(list));
+  // C10 (R13 Minor 7), an intended change: "ready" wears a pen (a draft waiting for the teacher), not brass's rosette.
+  ok("list: titled Lesson reports, ready is brass with a pen, a group for what needs the teacher",
+    /title="Lesson reports"/.test(list) && /ready: \{ text: "Draft ready to review", tone: "brass", icon: PenLine \}/.test(list) && /Ready for you to review \(/.test(list)
+      && (list.match(/<StatusBadge tone=\{LABEL\[r\.state\]\.tone\} icon=\{LABEL\[r\.state\]\.icon\}>/g) ?? []).length === 2);
   ok("the compact player is phone only and sits above the bottom bar and safe area",
     /lg:hidden/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")) && /var\(--hec-bottom-bar,0px\)\+1rem\+env\(safe-area-inset-bottom\)/.test(read("src/components/lessonWorkspace/RecordingPanel.tsx")));
 }
@@ -1316,24 +1318,28 @@ console.log("=== C6/C7 LI: the strip's jump and the phone bar per state, rendere
     // intended change: the loss in its one sentence.
     const LOST = "Approving again replaces what families see now. This draft does not have any corrections made to the approved version.";
     const KEPT = "Approving again replaces what families see now with this version.";
-    // C9 (R12 Minor 6): under 740 px tall the bar's replace line is one short line; the whole sentence is hidden there.
-    const replaceParts = (k) => {
-      const spans = [...(bar(k)?.querySelectorAll("[data-replaces] span") ?? [])];
-      return { full: spans.find((s) => !s.hasAttribute("data-replaces-short")), short: spans.find((s) => s.hasAttribute("data-replaces-short")) };
-    };
-    const { full: rebFull, short: rebShort } = replaceParts("rebuilt");
-    ok("C9 Minor 6: the bar's replace line: the sentence, hidden under 740 px tall, and the short line shown only there",
-      rebFull?.textContent === LOST && /\[@media\(max-height:740px\)\]:hidden/.test(rebFull.className)
-        && rebShort?.textContent === W.REPLACE_SHORT && /(^| )hidden( |$)/.test(rebShort.className) && /\[@media\(max-height:740px\)\]:inline/.test(rebShort.className),
-      `${rebFull?.className} | ${rebShort?.className}`);
+    // C9 (R12 Minor 6) under 740 px tall; C10 (R13 Minor 5), an intended change: the bar's replace line is the one short
+    // line at EVERY height (on a tablet the whole sentence repeated the strip's loss sentence on the same screen). The
+    // strip says the loss where the state is read, the dialog before anything is sent.
+    const replaceSpans = (k) => [...(bar(k)?.querySelectorAll("[data-replaces] span") ?? [])];
+    const rebSpans = replaceSpans("rebuilt");
+    ok("C10 Minor 5: the bar's replace line is one short line, shown at every height (no height query, no second sentence)",
+      rebSpans.length === 1 && rebSpans[0].textContent === W.REPLACE_SHORT && rebSpans[0].hasAttribute("data-replaces-short")
+        && !/max-height|(^| )hidden( |$)/.test(rebSpans[0].className) && !/corrections/.test(bar("rebuilt")?.textContent ?? ""),
+      rebSpans.map((s) => `${s.textContent} [${s.className}]`).join(" | "));
+    ok("C10 Minor 5: the bar's source has no 740 px query left", !/max-height:740px/.test(read2("src/components/lessonReports/ReportReadiness.tsx")));
     ok("C9 Minor 6: the bar has no top margin of its own (its sticky box rises to the strip's top)", /(^| )!mt-0( |$)/.test(bar("ready").className), bar("ready").className);
-    ok("C7 Major 2: a rebuilt draft offers Approve again, and says first that it replaces what families see, without the corrections",
-      hasApprove("rebuilt") && text("rebuilt").includes(LOST)
+    ok("C7 Major 2: a rebuilt draft offers Approve again, and says first that it replaces what families see",
+      hasApprove("rebuilt") && text("rebuilt").includes(W.REPLACE_SHORT)
         && items("rebuilt").findIndex((c) => c.hasAttribute("data-replaces")) < items("rebuilt").findIndex((c) => c.hasAttribute("data-approve")), text("rebuilt"));
-    ok("C7 Major 2: the teacher's edits on a reopened report: Approve again, the same warning", hasApprove("editedReopened") && text("editedReopened").includes(LOST), text("editedReopened"));
-    ok("C7 Major 2: edits after approving on this page: Approve again, and only that it replaces (the corrections are in this draft)",
-      hasApprove("editedHere") && text("editedHere").includes(KEPT) && !/corrections/.test(text("editedHere")), text("editedHere"));
-    ok("C7 Major 2: a refused Approve again keeps the warning beside Try again", hasApprove("refusedAgain") && text("refusedAgain").includes(LOST), text("refusedAgain"));
+    ok("C7 Major 2: the teacher's edits on a reopened report: Approve again, the same warning", hasApprove("editedReopened") && text("editedReopened").includes(W.REPLACE_SHORT), text("editedReopened"));
+    ok("C7 Major 2: edits after approving on this page: Approve again, and that it replaces (nothing about corrections)",
+      hasApprove("editedHere") && text("editedHere").includes(W.REPLACE_SHORT) && !/corrections/.test(text("editedHere")), text("editedHere"));
+    ok("C7 Major 2: a refused Approve again keeps the warning beside Try again", hasApprove("refusedAgain") && text("refusedAgain").includes(W.REPLACE_SHORT), text("refusedAgain"));
+    // The whole loss is still said on the same page: the strip (rebuilt, edited, refused again) and Approve and share.
+    ok("C10 Minor 5: …the whole sentences stay where the state is read (the strip's sub-line, Approve and share's note)",
+      W.REPLACE_WORDS.lost === LOST && W.REPLACE_WORDS.kept === KEPT
+        && /replacing === "lost" \? REPLACE_WORDS\.lost : REPLACE_WORDS\.kept/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
     ok("C7 Major 2: a first approval says nothing about replacing", hasApprove("ready") && !/replaces/.test(text("ready")) && !/replaces/.test(text("refused")));
     // C8 (R11 Minor 4), an intended change: one verb ("check") and one name for the retry ("Check again") everywhere.
     ok("C7 Major 2: while it is not known whether the report was approved, no Approve: the state only, or Check again for that read",
@@ -1599,8 +1605,40 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
     W.approvalSummary({ children: 1, leftOut: 0, photos: 0, quiz: null, again: true, lostCorrections: true, approvedAt: AT, meanwhile: mw }).slice(0, 3),
     [mw, "Approving replaces that version.", W.LOSS_WORDS]);
   const cf = rr({ approvedAt: AT, edited: true, checkFailed: true });
+  // C10 (R13 Minor 3), an intended change: with an approval on record, what could not be checked is a NEWER approval;
+  // the strip no longer doubts, in red, the approval the header shows.
   eq("Major 1: a failed check before Approve is the failed state whatever was read before: no Approve, what is safe said",
-    [cf.kind, cf.tone, cf.title, cf.sub, cf.replaces], ["approval_failed", "danger", "Could not check whether this report was approved", "Approve waits until it can check; nothing was sent.", null]);
+    [cf.kind, cf.tone, cf.title, cf.short, cf.sub, cf.replaces],
+    ["approval_failed", "danger", "Could not check whether it was approved again since 29 Nov 2026, 17:42", "Could not check for a newer approval",
+      "Approve waits until it can check; nothing was sent.", null]);
+  // C10 (R13 Minor 3): approved and rebuilt, approved and edited, approved and refused: each names the approval on record.
+  const cfStates = [rr({ approvedAt: AT, draftAt: "2026-11-30T02:00:00Z", checkFailed: true }), cf, rr({ approvedAt: AT, edited: true, refused: true, checkFailed: true })];
+  ok("C10 Minor 3: an approval on record and a failed check: the title names its time, never 'whether this report was approved'",
+    cfStates.every((s) => s.kind === "approval_failed" && s.title.includes("29 Nov 2026, 17:42") && !/whether this report was approved/.test(`${s.title} ${s.short} ${s.sub}`)),
+    JSON.stringify(cfStates.map((s) => s.title)));
+  const noneCf = rr({ checkFailed: true });
+  eq("C10 Minor 3: …with nothing on record, the words are as before",
+    [noneCf.title, noneCf.short], ["Could not check whether this report was approved", "Could not check the approval"]);
+  eq("C10 Minor 3: Approve and share's note says the same thing (uncheckedWords)",
+    [W.uncheckedWords(AT).note, W.uncheckedWords(null).note],
+    ["Approve waits until it can check whether it was approved again since 29 Nov 2026, 17:42.", "Approve waits until it can check whether this report was approved."]);
+  ok("C10 Minor 3: …and the page uses it for that note", /<Dated text=\{uncheckedWords\(approvedAtNow\)\.note\} \/>/.test(read2("src/pages/TeacherLessonReportReview.tsx"))
+    && !/"Approve waits until it can check whether this report was approved\."/.test(read2("src/pages/TeacherLessonReportReview.tsx")));
+  // C10 (R13 Minor 2): the strip's notice leaves out a time the strip already says (its title or sub-line).
+  const approvedState = rr({ approvedAt: AT, draftAt: AT });
+  const changedState = rr({ approvedAt: AT, edited: true });
+  eq("C10 Minor 2: the notice drops the time when the strip's title or sub-line holds it; keeps it otherwise",
+    [W.meanwhileNotice({ at: AT, by: "u-2", me: "u-1", name: "Cô Lan", said: [approvedState.title, approvedState.sub] }),
+      W.meanwhileNotice({ at: AT, by: "u-2", me: "u-1", name: "Cô Lan", said: [changedState.title, changedState.sub] }),
+      W.meanwhileNotice({ at: AT, by: "u-1", me: "u-1", name: null, said: [approvedState.title, approvedState.sub] }),
+      W.meanwhileNotice({ at: AT, by: "u-2", me: "u-1", name: "Cô Lan", said: ["Ready to approve", "No family sees any of it until you approve."] })],
+    ["While this page was open, Cô Lan approved this report.",
+      "While this page was open, Cô Lan approved this report.",
+      "While this page was open, you approved this report on another page or device.",
+      "While this page was open, Cô Lan approved this report on 29 Nov 2026, 17:42."]);
+  eq("C10 Minor 2: …the failed check with an approval on record says the time too, so the notice leaves it out",
+    W.meanwhileNotice({ at: AT, by: "u-2", me: "u-1", name: null, said: [cf.title, cf.sub] }),
+    "While this page was open, another teacher of this class or an admin approved this report.");
   eq("Major 1: …a TA is never in it (only Approve checks); nothing new is still 'approved'",
     [rr({ approvedAt: AT, canEdit: false, checkFailed: true }).kind, rr({ approvedAt: AT, checkFailed: true }).kind], ["approved", "approved"]);
   // Minor 2
@@ -1689,10 +1727,20 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
     /if \(isApprovalChanged\(e\)\) \{[\s\S]*?again = await readApprovalNow\(\);[\s\S]*?stopForApproval\(reread && againAt && !sameMoment\(againAt, latestAt\) \? \{ at: againAt, by: again\?\.approved_by \?\? null \} : null\);\s*return;\s*\}/.test(confirmSrc)
       && (confirmSrc.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
   // A stop always says something: who approved meanwhile, or (nothing newer to be seen) that the page could not check.
+  // C10 (R13 Minor 4), an intended change: the notice is held while the dialog leaves (`stopping`) and appears once, whole,
+  // with the approver's name read and "Nothing was sent." in the same change; the strip still takes focus once it has gone.
+  const stopSrc = page.slice(page.indexOf("const stopForApproval = "), page.indexOf("const confirmApprove = async () => {"));
   ok("C9 Minor 2: the strip is shown, and 'Nothing was sent.' said, only once the dialog has left the page",
-    /const stopForApproval = \(newer: \{ at: string; by: string \| null \} \| null\) => \{\s*nextIsOwn\.current = false;\s*if \(newer\) setMeanwhile\(newer\);\s*else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}\s*afterDialogClosed\(\(\) => \{\s*setStoppedForApproval\(true\);\s*showStrip\(\);\s*\}\);\s*\};/.test(page)
+    /nextIsOwn\.current = false;\s*(\/\/[^\n]*\n\s*)*setStopping\(true\);/.test(stopSrc)
+      && /if \(newer\) named = learnMeanwhile\(newer\);\s*else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}/.test(stopSrc)
+      && /afterDialogClosed\(\(\) => \{\s*showStrip\(\);\s*void named\.then\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopping\(false\);\s*\}\);\s*\}\);/.test(stopSrc)
       && /if \(!document\.querySelector\('\[role="alertdialog"\]'\) \|\| frames\+\+ > 60\) fn\(\);/.test(page)
       && /const stripNotice = meanwhileWords && stoppedForApproval \? `\$\{meanwhileWords\} \$\{WORDS\.nothingSent\}` : meanwhileWords;/.test(page));
+  ok("C10 Minor 4: the notice is said only once the approver's name has settled, and not while a stopped dialog leaves",
+    /const meanwhileWords = meanwhile && meanwhile\.name !== undefined && !stopping\s*\? meanwhileNotice\(\{ at: meanwhile\.at, by: meanwhile\.by, me, name: meanwhile\.name \?\? null, said: \[readiness\.title, readiness\.sub\] \}\)/.test(page)
+      && /void learnMeanwhile\(\{ at: currentAt, by: approved\.data\?\.approved_by \?\? null \}\);/.test(page)
+      && !/useApproverName/.test(page));
+  ok("C10 Minor 4: the notice's live region is atomic", /<div role="status" aria-live="polite" aria-atomic="true" data-meanwhile-live="" className="!mt-0">/.test(read2("src/components/lessonReports/ReportReadiness.tsx")));
   ok("C9 Minor 8: a refusal keeps the approval it was sent against, and stands only over that one",
     /setApproveFailure\(\{ detail: serverDetail\(e\), approvedAt: latestAt \}\);/.test(confirmSrc)
       && /const refusedFor = \(at: string \| null\) => !!approveFailure && sameMoment\(approveFailure\.approvedAt, at\);/.test(page)
@@ -1715,8 +1763,10 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
     /<span className="block max-w-prose space-y-1">\s*\{approvalLines\.map\(\(line\) => <span key=\{line\} className="block text-pretty"><Dated text=\{line\} \/><\/span>\)\}/.test(page));
   // Minor 5
   const pilot = read2("src/pages/TeacherLessonReports.tsx");
+  // C10 (R13 Minor 7), an intended change: the row's items sit at its top, so "Read it here" is on the title's line in a
+  // one-line row and a two-line (unlinked) row alike.
   ok("Minor 5: the pilot row's button takes the row (Read it here at one right edge); Open lesson report on its own line with an icon arrow",
-    /className=\{cn\("flex w-full min-w-0 min-h-hec-target items-center gap-3/.test(pilot) && /<li key=\{r\.id\} className="border-b border-hec-line py-2">/.test(pilot)
+    /className=\{cn\("flex w-full min-w-0 min-h-hec-target items-start gap-3/.test(pilot) && /<li key=\{r\.id\} className="border-b border-hec-line py-2">/.test(pilot)
       && /className=\{cn\(LINK, "ml-2"\)\}/.test(pilot) && /<ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" \/>/.test(pilot) && !/>→</.test(pilot));
   // Minor 8
   const obs = read2("src/components/admin/voice/VoiceObservatory.tsx");
@@ -1756,7 +1806,11 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         if (window.__next !== undefined) { store.data = window.__next; emit(); }
         return store.data;
       };
-      export const useReadApproverName = () => async (id) => (window.__names ?? {})[id] ?? null;
+      // C10: the name read may take a while (window.__nameDelay ms), as a network read does: the notice must wait for it.
+      export const useReadApproverName = () => async (id) => {
+        await new Promise((r) => setTimeout(r, window.__nameDelay ?? 0));
+        return (window.__names ?? {})[id] ?? null;
+      };
       export const useApproverName = (_s, id, enabled) => ({ data: enabled ? (window.__names ?? {})[id] ?? null : null });
       export const useReadWorkspaceAgain = () => () => { window.__workspaceAgain = (window.__workspaceAgain ?? 0) + 1; };
       // The approval (sendApproval's answer): it records the approval time the page sent; window.__refuse makes the
@@ -1850,9 +1904,23 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       input.dispatchEvent(new w.Event("input", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 30));
     };
-    return { w, doc, buttons, press, type, text: () => doc.body.textContent.replace(/\s+/g, " "), dialog: () => doc.querySelector('[role="alertdialog"]') };
+    // C10 (R13 Minor 4): every text the notice's live region held, in order (an empty region is not recorded).
+    const live = () => doc.querySelector('[data-meanwhile-live][role="status"]');
+    const watchLive = () => {
+      const seen = [];
+      const record = () => {
+        const t = live()?.textContent.replace(/\s+/g, " ").trim() ?? "";
+        if (t && seen[seen.length - 1] !== t) seen.push(t);
+      };
+      if (live()) new w.MutationObserver(record).observe(live(), { childList: true, subtree: true, characterData: true });
+      return seen;
+    };
+    // The strip's own text (title, notice, sub-line), to count how often one time is said in it.
+    const strip = () => doc.querySelector('[aria-label="Where this report stands"]')?.textContent.replace(/\s+/g, " ") ?? "";
+    return { w, doc, buttons, press, type, live, watchLive, strip, text: () => doc.body.textContent.replace(/\s+/g, " "), dialog: () => doc.querySelector('[role="alertdialog"]') };
   }
   const ELSEWHERE = { id: "lr-1", approved_at: "2026-12-01T14:00:00Z", approved_by: "admin-9", review_homework_id: null, photo_ids: [] };
+  const times = (s, t) => s.split(t).length - 1;
   const logged = console.log, errored = console.error;
   console.log = () => {}; // the click sound's "no Web Audio" line
   // A page that throws while rendering is a failure, not a line of noise (jsdom passes the window's errors to this console).
@@ -1870,8 +1938,11 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       note("the page opens ready to approve (no approval read yet)", p.text().includes("Ready to approve") && p.buttons("Approve and share with families").length > 0);
       p.w.__next = ELSEWHERE;
       await p.press("Approve and share with families");
-      const said = await until(() => p.text().includes("While this page was open, Cô Lan approved this report on 1 Dec 2026, 21:00."));
+      // C10 (R13 Minor 2), an intended change: the strip's title already says when, so the notice says who, without it.
+      const said = await until(() => p.text().includes("While this page was open, Cô Lan approved this report."));
       note("A: Approve read the approval first (once), and opened NO dialog", p.w.__reads === 1 && !p.dialog(), `reads ${p.w.__reads}`);
+      note("C10 Minor 2: A: the strip says the approval's time once (its title), the notice who", !!said
+        && times(p.strip(), "1 Dec 2026, 21:00") === 1 && /^Approved for families on 1 Dec 2026, 21:00/.test(p.strip().trim()), p.strip());
       note("A: the strip now says approved, who approved it and when; nothing offers Approve", !!said
         && p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "approved"
         && p.buttons("Approve and share with families").length === 0 && p.buttons("Approve again").length === 0, p.text().slice(0, 400));
@@ -1903,7 +1974,8 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       p.w.__next = { ...ELSEWHERE, approved_at: "2026-12-01T14:20:00Z", approved_by: "teacher-2" };
       await p.press("Replace what families see", '[role="alertdialog"]');
       const closed = await until(() => !p.dialog());
-      const named = await until(() => p.text().includes("While this page was open, another teacher of this class or an admin approved this report on 1 Dec 2026, 21:20. Nothing was sent."));
+      // C10 (R13 Minor 2), an intended change: the strip's sub-line says when ("Families see the version approved on …").
+      const named = await until(() => p.text().includes("While this page was open, another teacher of this class or an admin approved this report. Nothing was sent."));
       note("B: approved again while the dialog was open: the button read again, sent nothing, and the dialog closed", !!closed && p.w.__reads === 2 && (p.w.__rpc ?? 0) === 0
         && !p.buttons("Replace what families see").length && !/It did not work\./.test(p.text()));
       await until(() => p.doc.activeElement?.id === "lr-readiness");
@@ -1941,7 +2013,8 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       const closed = await until(() => !p.dialog());
       note("E: the first approval goes with 'no approval seen' (null); refused, the dialog closes (no button left that could only fail again)",
         !!dlg && !!closed && p.w.__expected === null && !p.buttons("Approve and share").length);
-      const told = await until(() => p.text().includes("While this page was open, Cô Lan approved this report on 1 Dec 2026, 21:00. Nothing was sent."));
+      // C10 (R13 Minor 2), an intended change: the time is said by the strip's sub-line, not again in the notice.
+      const told = await until(() => p.text().includes("While this page was open, Cô Lan approved this report. Nothing was sent."));
       await new Promise((r) => setTimeout(r, 300));
       note("E: the page read it again (once) and says who approved it; the approval was never sent again", !!told && p.w.__reads === 3 && p.w.__rpc === 1,
         `reads ${p.w.__reads} rpc ${p.w.__rpc}`);
@@ -1995,8 +2068,9 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       const refused = await until(() => p.doc.querySelector('[data-readiness="refused"]'));
       note("F: refused: the page says so, with Try again and the error", !!refused && p.buttons("Try again").length > 0 && /The report was not approved/.test(p.text()));
       p.w.__readInBackground(ELSEWHERE);
+      // C10 (R13 Minor 2), an intended change: the strip's title says when; the notice says who.
       const moved = await until(() => p.doc.querySelector('[data-readiness="approved"]')
-        && p.text().includes("While this page was open, Cô Lan approved this report on 1 Dec 2026, 21:00."));
+        && p.text().includes("While this page was open, Cô Lan approved this report."));
       note("F: an approval made elsewhere after the refusal: approved, who and when; no Try again, no error, nothing to approve",
         !!moved
           && p.buttons("Try again").length === 0 && !/The report was not approved|the last try was refused/.test(p.text())
@@ -2035,12 +2109,50 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         && /Approve and share this report with families\?/.test(dlg.textContent) && !/While this page was open|replaces/i.test(dlg.textContent));
       p.w.close();
     }
+    // G. C10 (R13 Minor 4): an approval read in the background while the approver's name takes a moment to read. The
+    // notice is set ONCE, whole, with the name: never "another teacher of this class or an admin" first and the name later.
+    {
+      const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; w.__nameDelay = 150; });
+      const seen = p.watchLive();
+      note("C10 Minor 4: G: the notice's live region is atomic and polite", p.live()?.getAttribute("aria-atomic") === "true"
+        && p.live()?.getAttribute("aria-live") === "polite");
+      p.w.__readInBackground(ELSEWHERE);
+      await until(() => p.doc.querySelector('[data-readiness="approved"]'));
+      await new Promise((r) => setTimeout(r, 60));
+      const early = p.live()?.textContent ?? "";
+      await until(() => seen.length > 0);
+      await new Promise((r) => setTimeout(r, 250));
+      note("C10 Minor 4: G: the region said one sentence, once, with the name in it (nothing before the name was read)",
+        early === "" && seen.length === 1 && seen[0] === "While this page was open, Cô Lan approved this report.", JSON.stringify({ early, seen }));
+      p.w.close();
+    }
+    // H. C10 (R13 Minor 4): the dialog's own check stops for an approval made in between, and the name takes a moment: the
+    // region says who and "Nothing was sent." together, once, after the dialog has gone; the strip still gets focus.
+    {
+      const p = await open((w) => { w.__names = { "teacher-2": "Thầy Sơn" }; });
+      const seen = p.watchLive();
+      await p.type("Title", " (edited)");
+      await p.press("Approve and share with families");
+      await until(() => p.dialog());
+      p.w.__nameDelay = 150;
+      p.w.__next = { ...ELSEWHERE, approved_at: "2026-12-01T14:20:00Z", approved_by: "teacher-2" };
+      await p.press("Approve and share", '[role="alertdialog"]');
+      await until(() => !p.dialog());
+      await until(() => seen.length > 0);
+      await until(() => p.doc.activeElement?.id === "lr-readiness");
+      await new Promise((r) => setTimeout(r, 250));
+      note("C10 Minor 4: H: after a stop the region says who and that nothing was sent, in one change; the strip has focus; nothing sent",
+        seen.length === 1 && seen[0] === "While this page was open, Thầy Sơn approved this report. Nothing was sent."
+          && p.doc.activeElement?.id === "lr-readiness" && (p.w.__rpc ?? 0) === 0, JSON.stringify(seen));
+      p.w.close();
+    }
   } finally {
     console.log = logged;
     console.error = errored;
   }
   for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
-  ok("rendered: every case ran", results.length === 27, String(results.length));
+  // C10: 27 before, and A's time said once (1), G (2), H (1).
+  ok("rendered: every case ran", results.length === 31, String(results.length));
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 

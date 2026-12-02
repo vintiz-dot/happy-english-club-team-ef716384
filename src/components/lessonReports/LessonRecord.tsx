@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { ErrorState, FOCUS, NAME, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useAuth } from "@/hooks/useAuth";
 import { useSessionClassReport } from "@/hooks/useSessionClassReport";
-import { duration, mmss } from "@/lib/lessonMonitor";
+import { WORDING, duration, mmss } from "@/lib/lessonMonitor";
 import { RECORD_PART_SOURCES, RECORD_SOURCE_WORD, listWords, recordPartStates, type RecordPart, type RecordPartState } from "@/lib/lessonWorkspace";
 
 /**
@@ -171,8 +171,9 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
               note={d.talk.monitor ? "From the lesson monitor" : d.talk.share ? "Share of words, from the transcript" : d.talk.marks ? "From who's-speaking taps" : undefined}>
               {states.parts.talk !== "shown" && <PartEmpty state={states.parts.talk} sources={sourcesOf("talk")} />}
               {d.talk.monitor && (
-                <p className="text-hec-small text-hec-ink">
-                  Teacher about {d.talk.monitor.teacherPct[0]}-{d.talk.monitor.teacherPct[1]} %, others about {d.talk.monitor.othersPct[0]}-{d.talk.monitor.othersPct[1]} % of speaking time.
+                // The lesson monitor's range in its one sentence (Aurelia C10, R13: worded two ways on one page).
+                <p className="text-hec-small tabular-nums text-hec-ink">
+                  {WORDING.talkRange(d.talk.monitor.teacherPct, d.talk.monitor.othersPct)}.
                 </p>
               )}
               {d.talk.share && (
