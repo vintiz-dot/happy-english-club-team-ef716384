@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { dateTimeText } from "@/lib/schoolDateTime";
 import {
   EmptyState,
   ErrorState,
@@ -90,7 +91,9 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
               <Tbody>
                 {auditLogs.map((log) => (
                   <Tr key={log.id}>
-                    <Td className="tabular-nums">{new Date(log.occurred_at).toLocaleString()}</Td>
+                    {/* C10 (R13-ADMIN Minor D2): the same audit records as the Data log, written the same way, on
+                        Hanoi's clock ("2 Dec 2026, 07:27:34"), never the device's ("12/2/2026, 7:27:34 AM"). */}
+                    <Td className="whitespace-nowrap tabular-nums">{dateTimeText(log.occurred_at, { seconds: true })}</Td>
                     <Td>
                       <StatusBadge tone={toneOf(log.action)} icon={null}>
                         {log.action}
@@ -109,7 +112,7 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
             {auditLogs.map((log) => (
               <RowItem
                 key={log.id}
-                title={new Date(log.occurred_at).toLocaleString()}
+                title={dateTimeText(log.occurred_at, { seconds: true })}
                 trailing={
                   <StatusBadge tone={toneOf(log.action)} icon={null}>
                     {log.action}
