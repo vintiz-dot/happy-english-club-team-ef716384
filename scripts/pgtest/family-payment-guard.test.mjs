@@ -1195,7 +1195,8 @@ console.log("\n35. A payment cut mid-run is listed once, with the server's answe
     /const listedKeys = new Set\(pending\.items\.map\(\(it\) => it\.entry\.key\)\);/.test(left)
       && /const listedAbove = !!f\.key && listedKeys\.has\(f\.key\);/.test(left)
       // C8 (changed on purpose, R11 Major 1): a run still going says "not sent yet" / "on its way now", not the cut run's words.
-      && /const words = listedAbove\s*\? FAMILY_PAYMENT_LEFT_RUN\.listedAbove\s*: going && \(f\.state === "queued" \|\| f\.state === "sending"\)\s*\? FAMILY_PAYMENT_LEFT_RUN\.liveState\[f\.state\]\s*: FAMILY_PAYMENT_LEFT_RUN\.state\[f\.state\];/.test(left)
+      // C9 (changed on purpose, R12-FINANCE Minor 6): a run that cannot be told to be going or not says so for the families it holds.
+      && /const words = listedAbove\s*\? FAMILY_PAYMENT_LEFT_RUN\.listedAbove\s*: going && \(f\.state === "queued" \|\| f\.state === "sending"\)\s*\? FAMILY_PAYMENT_LEFT_RUN\.liveState\[f\.state\]\s*: unsureHere && \(f\.state === "queued" \|\| f\.state === "sending"\)\s*\? FAMILY_PAYMENT_LEFT_RUN\.unsureState\[f\.state\]\s*: FAMILY_PAYMENT_LEFT_RUN\.state\[f\.state\];/.test(left)
       && /\{words\}/.test(left));
   ok("  its words, with a Vietnamese draft, and 'refused' true of a forgotten 'not recorded' too",
     /listed with the payments above/.test(g.FAMILY_PAYMENT_LEFT_RUN.listedAbove) && typeof g.FAMILY_PAYMENT_LEFT_RUN_VI.listedAbove === "string"
@@ -1250,7 +1251,8 @@ console.log("\n38. The kept run says only what is known of it (R10 Minor 4)");
   ok("  liveElsewhere no longer repeats 'still going in another tab'", !/another tab/.test(L.liveElsewhere));
   ok("  every form has its Vietnamese draft", typeof g.FAMILY_PAYMENT_LEFT_RUN_VI.intro("Tháng 11 năm 2026", "14:52", false, "elsewhere") === "string"
     && g.FAMILY_PAYMENT_LEFT_RUN_VI.intro("x", "y", false, "elsewhere") !== g.FAMILY_PAYMENT_LEFT_RUN_VI.intro("x", "y", false));
-  ok("the panel passes the run's life", /const life: KeptRunLife = liveHere \? "here" : live \? "elsewhere" : "ended";/.test(pendSrc)
+  // C9 (changed on purpose, R12-FINANCE Minor 6): "unsure" when its heartbeat is dated too far ahead to tell.
+  ok("the panel passes the run's life", /const life: KeptRunLife = liveHere \? "here" : live \? "elsewhere" : unsure \? "unsure" : "ended";/.test(pendSrc)
     && /FAMILY_PAYMENT_LEFT_RUN\.intro\(month, at, byOther, life\)/.test(pendSrc));
 }
 
@@ -1348,7 +1350,8 @@ console.log("\n42. A run still going holds every family it has not answered yet 
     /familiesHeldByRuns\(runs, \[familyId\], month, now\)\.length > 0/.test(pendC8) && /const byRun = runHoldOf\(runs, familyId, month, now\);/.test(pendC8)
       && /byRun === "going" \? \{ kind: "batch-run-going", at: "" \}/.test(pendC8) && /case "batch-run-going": return FAMILY_PAYMENT_PENDING\.holdsRecordRunGoing\(family, month\);/.test(pendC8));
   ok("  the panel's clock moves on while a run is live (it holds until the run is silent, not until a reopen)",
-    /\|\| runs\.some\(\(r\) => isLiveBatchRun\(r, now\)\);/.test(pendC8) && /const isLive = useCallback\(\(r: KeptBatchRun\) => runGoingNow\(r, now\), \[now\]\);/.test(pendC8));
+    // C9 (changed on purpose, R12-FINANCE Minor 6): and while a run's heartbeat is dated ahead (it turns live as the clock catches up).
+    /\|\| runs\.some\(\(r\) => isLiveBatchRun\(r, now\) \|\| runBeatAhead\(r, now\)\);/.test(pendC8) && /const isLive = useCallback\(\(r: KeptBatchRun\) => runGoingNow\(r, now\), \[now\]\);/.test(pendC8));
   const L = g.FAMILY_PAYMENT_LEFT_RUN;
   ok("words by life: while it goes, 'not sent yet' and 'on its way now'; the cut-run words only once it has ended",
     L.liveState.queued === "Not sent yet: the run will send it unless it is stopped." && L.liveState.sending === "On its way now: its answer is added here."
@@ -1456,8 +1459,9 @@ console.log("\n44. A payment forgotten in another tab is never sent again from a
   eq("  touching a forgotten key does not bring it back", g.readAllInFlight(s).length, 0);
 
   const sendAgain = pendC8.slice(pendC8.indexOf("const sendAgain = useCallback"), pendC8.indexOf("const pendingFor = useCallback"));
+  // C9 (changed on purpose, R12-FINANCE Minor 5): the toast (no link under it) says to check Recorded once, for the month.
   ok("the panel's Send again: touch, then read the store; gone = nothing sent, the item 'gone', the sentence",
-    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*(?:\/\/[^\n]*\n\s*)*if \(forgottenSinceSent\(inFlightStorage\(\), entry\.key, true\)\) \{\s*busyKeys\.current\.delete\(key\);\s*patch\(key, \{ state: "gone", note: null \}\);\s*toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhere\);\s*return;\s*\}/.test(sendAgain)
+    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*(?:\/\/[^\n]*\n\s*)*if \(forgottenSinceSent\(inFlightStorage\(\), entry\.key, true\)\) \{\s*busyKeys\.current\.delete\(key\);\s*patch\(key, \{ state: "gone", note: null \}\);\s*(?:\/\/[^\n]*\n\s*)*toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhereToast\(label\)\);\s*return;\s*\}/.test(sendAgain)
       && sendAgain.indexOf("forgottenSinceSent(") < sendAgain.indexOf("latest.current.send("));
   ok("  a 'gone' payment offers no Send again and no forget, only Recorded payments; it still holds Record",
     /const canForget = !busy && !done && !gone && pending\.mayForget\(it\);/.test(pendC8) && /\(item\.state === "gone" \? false : mayForgetInFlight\(/.test(pendC8)

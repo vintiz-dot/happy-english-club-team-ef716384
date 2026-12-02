@@ -82,6 +82,7 @@ import {
   recordedHref,
   resendBody,
   retryKeyLookup,
+  runBeatAhead,
   runFamiliesAwaiting,
   runGoingNow,
   runHoldOf,
@@ -206,9 +207,11 @@ export interface PendingItem {
  * Why Record is off for a family and month because of something listed at the top (C6). `at` "14:52" when a payment says when.
  * C8 (R11-FINANCE Major 1 and Minor 7): a run's hold says which: "batch-run-going" (a run still going has it and no answer
  * for it yet), "batch-run-recorded" (a run recorded it; check Recorded), "batch-run" (a run sent it, no answer seen).
+ * C9 (R12-FINANCE Minor 6): "batch-run-unsure" (a run whose heartbeat is dated too far ahead has it with no answer, and
+ * whether that run is still going cannot be told: check Recorded).
  */
 export interface PendingHold {
-  kind: "sent-by-you" | "sent-by-other" | "sent-earlier" | "batch-run" | "batch-run-going" | "batch-run-recorded";
+  kind: "sent-by-you" | "sent-by-other" | "sent-earlier" | "batch-run" | "batch-run-going" | "batch-run-recorded" | "batch-run-unsure";
   at: string;
 }
 
@@ -248,6 +251,12 @@ export interface PendingFamilyPayments {
   byOtherAdmin: (run: KeptBatchRun) => boolean;
   /** Whether a kept run is still going in some tab (it cannot be cleared then; C6 review). */
   isLive: (run: KeptBatchRun) => boolean;
+  /**
+   * C9 (R12-FINANCE Minor 6): a kept run, not going, whose heartbeat is dated too far ahead to be trusted (runBeatAhead):
+   * whether it is still going cannot be told. It may be cleared once checked; until then every family it has not
+   * answered holds Record.
+   */
+  isUnsure: (run: KeptBatchRun) => boolean;
   /** Whether "forget" may be offered for this item now (mayForgetInFlight). */
   mayForget: (item: PendingItem) => boolean;
   /** The family's name for the panel ("A family" when it could not be read). */
@@ -464,8 +473,10 @@ export function usePendingFamilyPayments({
 
   // While an entry not settled is under 30 minutes old and the dialog is open, the clock moves on, so
   // it turns aged (no Send again) at 30 minutes and may be forgotten at 10, without a reopen.
+  // C9 (R12-FINANCE Minor 6): a run whose heartbeat is dated ahead becomes live again as the clock catches up: the clock
+  // moves on for it too, so its words and its "clear" follow.
   const anyChanging = items.some((it) => !settled(it.state) && now - lastSendOf(it.entry) <= IN_FLIGHT_SEND_AGAIN_MS + 60_000)
-    || runs.some((r) => isLiveBatchRun(r, now));
+    || runs.some((r) => isLiveBatchRun(r, now) || runBeatAhead(r, now));
   useEffect(() => {
     if (!open || !anyChanging) return;
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
@@ -476,6 +487,7 @@ export function usePendingFamilyPayments({
   const byOtherAdmin = useCallback((r: KeptBatchRun) => !!r.userId && r.userId !== userId, [userId]);
   // C8: this tab's own run counts as going too, whatever its heartbeat (runGoingNow); an ended run never does.
   const isLive = useCallback((r: KeptBatchRun) => runGoingNow(r, now), [now]);
+  const isUnsure = useCallback((r: KeptBatchRun) => !runGoingNow(r, now) && runBeatAhead(r, now), [now]);
   const young = useCallback((entry: InFlightPayment) => whoseInFlight(entry, userId) === "mine" && isYoungInFlight(entry, now), [userId, now]);
   // A payment forgotten in another tab ("gone", C8) is never forgotten from here: it is already gone from the store.
   const mayForget = useCallback(
@@ -592,7 +604,8 @@ export function usePendingFamilyPayments({
     if (forgottenSinceSent(inFlightStorage(), entry.key, true)) {
       busyKeys.current.delete(key);
       patch(key, { state: "gone", note: null });
-      toast.warning(FAMILY_PAYMENT_PENDING.forgottenElsewhere);
+      // C9 (R12-FINANCE Minor 5): the item says what happened once, above its Recorded link; the toast says to check once.
+      toast.warning(FAMILY_PAYMENT_PENDING.forgottenElsewhereToast(label));
       return;
     }
     patch(key, { state: "sending", note: null, entry: { ...entry, lastSentAt: resentAt } });
@@ -641,8 +654,10 @@ export function usePendingFamilyPayments({
     const byRun = runHoldOf(runs, familyId, month, now);
     return byRun === "going" ? { kind: "batch-run-going", at: "" }
       : byRun === "recorded" ? { kind: "batch-run-recorded", at: "" }
-        : byRun === "sent" ? { kind: "batch-run", at: "" }
-          : null;
+        // C9 (R12-FINANCE Minor 6): a run whose heartbeat is dated too far ahead: whether it is still going cannot be told.
+        : byRun === "unsure" ? { kind: "batch-run-unsure", at: "" }
+          : byRun === "sent" ? { kind: "batch-run", at: "" }
+            : null;
   }, [items, runs, userId, now]);
 
   const lookedAt = useCallback((month: string) => {
@@ -673,6 +688,7 @@ export function usePendingFamilyPayments({
     whose,
     byOtherAdmin,
     isLive,
+    isUnsure,
     mayForget,
     nameOf: shownName,
     reload,
@@ -708,6 +724,7 @@ export function pendingHoldSentence(hold: PendingHold, family: string, month: st
     case "batch-run": return FAMILY_PAYMENT_PENDING.holdsRecordRun(family, month);
     case "batch-run-going": return FAMILY_PAYMENT_PENDING.holdsRecordRunGoing(family, month);
     case "batch-run-recorded": return FAMILY_PAYMENT_PENDING.holdsRecordRunRecorded(family, month);
+    case "batch-run-unsure": return FAMILY_PAYMENT_PENDING.holdsRecordRunUnsure(family, month);
     default: return FAMILY_PAYMENT_PENDING.holdsRecord(family, month);
   }
 }
@@ -971,8 +988,11 @@ function LeftRunSection({
   // Still going: in this tab, or in another (heard from within 2 minutes; C6 review). Never cleared then.
   const liveHere = pending.liveRunId === run.runId;
   const live = liveHere || pending.isLive(run);
+  // C9 (R12-FINANCE Minor 6): its heartbeat is dated too far ahead (the clock was moved back): whether it is still going
+  // cannot be told. Not live (so it can be cleared once checked), and every family it has not answered still holds.
+  const unsure = !live && pending.isUnsure(run);
   // C7 (R10 Minor 4): the words say only what is known: ended, going here, or heard from elsewhere lately.
-  const life: KeptRunLife = liveHere ? "here" : live ? "elsewhere" : "ended";
+  const life: KeptRunLife = liveHere ? "here" : live ? "elsewhere" : unsure ? "unsure" : "ended";
   const byOther = pending.byOtherAdmin(run);
   const titleId = `family-payment-left-run-${run.runId}`;
   const quiet = run.families.every((f) => quietLink?.(f.familyId, run.month) ?? false) || !firstOfMonth;
@@ -1000,19 +1020,25 @@ function LeftRunSection({
           // This tab's own run told to stop (its dialog was closed or left) sends no family it has not reached: those
           // take the ended words at once (they still hold Record until the run has ended).
           const going = live && (f.state === "sending" || (f.state === "queued" && !(liveHere && pending.liveRunStopping)));
+          // C9 (R12-FINANCE Minor 6): a family of a run that cannot be told to be going or not, with no answer: it holds.
+          const unsureHere = unsure && (f.state === "queued" || f.state === "sending");
           const words = listedAbove
             ? FAMILY_PAYMENT_LEFT_RUN.listedAbove
             : going && (f.state === "queued" || f.state === "sending")
               ? FAMILY_PAYMENT_LEFT_RUN.liveState[f.state]
-              : FAMILY_PAYMENT_LEFT_RUN.state[f.state];
+              : unsureHere && (f.state === "queued" || f.state === "sending")
+                ? FAMILY_PAYMENT_LEFT_RUN.unsureState[f.state]
+                : FAMILY_PAYMENT_LEFT_RUN.state[f.state];
           return (
-            <li key={f.familyId} className="flex items-start gap-2 p-3" data-left-run-state={listedAbove ? "listed-above" : going ? `going-${f.state}` : f.state}>
+            <li key={f.familyId} className="flex items-start gap-2 p-3" data-left-run-state={listedAbove ? "listed-above" : going ? `going-${f.state}` : unsureHere ? `unsure-${f.state}` : f.state}>
               {listedAbove ? (
                 <ArrowUp className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
               ) : going && f.state === "queued" ? (
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
               ) : going ? (
                 <Send className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
+              ) : unsureHere ? (
+                <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
               ) : f.state === "recorded" ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
               ) : f.state === "refused" ? (
@@ -1028,7 +1054,7 @@ function LeftRunSection({
                   {": "}
                   <span className="whitespace-nowrap tabular-nums">{formatVND(f.amount)}</span>
                 </p>
-                <p className={listedAbove || (!going && f.state === "queued") || f.state === "refused" ? "text-hec-ink-soft" : "text-hec-ink"}>
+                <p className={listedAbove || (!going && !unsureHere && f.state === "queued") || f.state === "refused" ? "text-hec-ink-soft" : "text-hec-ink"}>
                   {words}
                 </p>
               </div>
