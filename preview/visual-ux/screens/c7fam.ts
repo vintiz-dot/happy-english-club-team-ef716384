@@ -150,6 +150,25 @@ const allLeft = (): DbPart => {
             }),
           }
         : {}),
+      // C10 FAM (R13 Minor 1): with a child studying now (&current=), the More pages drawn for him have something to say:
+      // Khôi's speaking journey (three checked videos, rising) and one piece in his class's gallery; nobody else has any.
+      ...(studyingIds.length > 0
+        ? {
+            get_video_progress: (args: any) => ({
+              videos: args?.p_student === FAMILY_CHILD_ID
+                ? [
+                    { video_submission_id: "c10-khoi-vp1", homework_title: "My family", date: monthBack(1) + "-06", score: 58, criteria: [{ key: "clarity", label: "Speaking clearly", score: 3, max: 5 }], gaps: [{ error_type: "grammar", error_text: "She have two brothers", corrected_text: "She has two brothers", cefr_topic: "present simple" }] },
+                    { video_submission_id: "c10-khoi-vp2", homework_title: "My weekend", date: monthBack(1) + "-20", score: 66, criteria: [{ key: "clarity", label: "Speaking clearly", score: 3, max: 5 }], gaps: [{ error_type: "grammar", error_text: "He go to school", corrected_text: "He goes to school", cefr_topic: "present simple" }] },
+                    { video_submission_id: "c10-khoi-vp3", homework_title: "My street", date: monthBack(0) + "-03", score: 74, criteria: [{ key: "clarity", label: "Speaking clearly", score: 4, max: 5 }], gaps: [] },
+                  ]
+                : [],
+            }),
+            class_work_gallery: (args: any) =>
+              args?.p_student_id === FAMILY_CHILD_ID
+                ? [{ share_id: "c10-khoi-share", class_id: "cls-khoi", class_name: "Starters Stars (Mon/Wed)", title: "Poster: my school", kind: "link", file_name: null, external_url: "https://example.com/poster-school", students: [{ id: "kid-mate-an", name: "An" }], work_at: monthBack(0) + "-02T10:00:00", is_teamwork: false }]
+                : [],
+          }
+        : {}),
     },
   };
 };
