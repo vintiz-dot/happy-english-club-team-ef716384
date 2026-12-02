@@ -1124,7 +1124,7 @@ check("the gallery's Vietnamese says 'của' once (R13 Minor 5)", () => {
 
 check("the portrait's homework box holds in dark: a card surface and a hairline, not the sunken well (R13 Minor 3)", () => {
   const portrait = read("src/components/family/portrait/ChildPortrait.tsx");
-  const box = portrait.match(/<div className="max-w-prose rounded-r-hec-md[^"]*">/)?.[0] ?? "";
+  const box = portrait.match(/<div data-portrait-practice="" className="max-w-prose rounded-r-hec-md[^"]*">/)?.[0] ?? "";
   assert.ok(box.includes("bg-hec-surface") && box.includes("border-hec-line") && box.includes("border-l-hec-brass"), box);
   assert.ok(!box.includes("bg-hec-sunken") && !box.includes("dark:"), box);
 });
@@ -1167,6 +1167,9 @@ check("the two preview fixtures show what they are named for, or say they do not
   assert.ok(screens.includes("window.setTimeout(openThePageAgain, 300);"));
   assert.ok(screens.includes('window.history.pushState({ usr: null, key: "c10fam-next-page", idx }, "", "/__preview-next-page");'));
   assert.ok(screens.includes('document.documentElement.setAttribute("data-preview-ready", "")') && screens.includes('"data-preview-error",'));
+  // the home scrolled to the portrait's "To do at home" box, for its dark frame (R13 Minor 3)
+  assert.ok(screens.includes('"c10fam-home": {') && screens.includes('if (param("at") === "practice") scrollToPractice();'));
+  assert.ok(screens.includes('document.querySelector<HTMLElement>("[data-portrait-practice]")'));
   // main.tsx's `*` route sends an unknown address straight back to the screen's own
   const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
   assert.ok(main.includes('<Route path="*" element={screen === "not-found" ? <NotFound /> : <Navigate to={path + window.location.search} replace />} />'));
