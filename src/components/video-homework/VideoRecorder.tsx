@@ -46,11 +46,22 @@
  *       "The camera is off." (the line under it says why and what to do).
  *   Y3  The easy layout's Listen stops reading when the recorder goes (the sheet closed, another homework opened).
  *   Y5  The box's line is balanced, so its last word ("Allow.") is never alone on a line.
+ *
+ * C9 STU (R12-STUDENT), presentation only; the camera, the recording, the frames, the file pick and the take are
+ * unchanged:
+ *   Z3  Before the camera is on, the box's words sit in its flow (not laid over a fixed 16:9 frame that clips them), so
+ *       the box grows to its words: its mark is never squeezed out (young, 375 px) and no line is cut (320 px). The
+ *       frame clips again (as the video needs) once the camera is on, for the countdown, the recording and the take.
+ *   Z4  Where nothing can record, the box's mark is the state (a video crossed out), not the upload arrow of the button
+ *       it is not, and its words point at that button: "... then press Choose a video."
+ *   Z5  After the device could not open the camera ("We couldn't open the camera on this device"), the primary is
+ *       "Choose a video", the way that works; the camera is a quiet "Try the camera again". A blocked camera keeps
+ *       "Record my video" (its line says to allow it and try again).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Camera, CameraOff, Circle, Eye, RefreshCw, RotateCw, Send, Square, Upload, SwitchCamera, Check, Video as VideoIcon, Volume2, type LucideIcon } from "lucide-react";
+import { AlertCircle, Camera, CameraOff, Circle, Eye, RefreshCw, RotateCw, Send, Square, Upload, SwitchCamera, Check, Video as VideoIcon, VideoOff, Volume2, type LucideIcon } from "lucide-react";
 import {
   MAX_UPLOAD_BYTES,
   MIN_SECONDS,
@@ -484,6 +495,11 @@ export function VideoRecorder({
    */
   const cameraDown =
     !!notice && !opening && [notice.k, ...(notice.more ?? [])].some((k) => CAMERA_DOWN.has(k));
+  /**
+   * Z5: the device could not open the camera at all (not blocked: nothing the child can allow). Choosing a video is
+   * then the primary, and the camera a quiet second try; a new request clears the line, and the camera is primary again.
+   */
+  const cameraBroke = !!notice && !opening && [notice.k, ...(notice.more ?? [])].includes("vrec.cameraFailed");
   /** the camera box's words before the camera is on (R9 W9); where nothing can record, why, and what to do (R10 X3) */
   const boxWords: StudentCopyKey = !canRecord
     ? "vrec.noRecorder"
@@ -494,7 +510,8 @@ export function VideoRecorder({
       : cameraDown
         ? "vrec.cameraOff"
         : "vrec.practise";
-  const BoxIcon = !canRecord ? Upload : cameraDown ? CameraOff : Camera;
+  // Z4: where nothing can record, the mark says so (a video crossed out); the upload arrow is the button's, not the box's
+  const BoxIcon = !canRecord ? VideoOff : cameraDown ? CameraOff : Camera;
 
   /**
    * The one primary of the recorder's state, for the sheet's foot (C5 STU, R8 V1 and V2). During the countdown it
@@ -502,10 +519,11 @@ export function VideoRecorder({
    */
   const primary: { icon: LucideIcon; k: StudentCopyKey; onClick?: () => void; disabled?: boolean } | null =
     phase === "idle"
-      ? canRecord
+      ? canRecord && !cameraBroke
         ? // R9 W9: while the browser asks, the button says what is happening (it is disabled, never dead and silent)
           { icon: Camera, k: opening ? "vrec.opening" : "vrec.record", onClick: startCamera, disabled: opening }
-        : { icon: Upload, k: "vrec.choose", onClick: chooseFile }
+        : // nothing can record here, or (Z5) the device could not open the camera: choosing a video is the way
+          { icon: Upload, k: "vrec.choose", onClick: chooseFile }
       : phase === "preview"
         ? { icon: Circle, k: "vrec.start", onClick: beginCountdown }
         : phase === "countdown"
@@ -531,11 +549,19 @@ export function VideoRecorder({
       {label(primary.k, undefined, "text-hec-caption font-normal text-hec-on-action/80")}
     </button>
   ) : null;
-  // the secondary beside it: another way to hand in, only while nothing is recorded and the camera is the primary
-  const pinnedSecondary = phase === "idle" && canRecord ? (
-    <button type="button" onClick={chooseFile} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small leading-tight")}>
-      <Upload className="h-4 w-4 shrink-0" aria-hidden />
-      {label("vrec.choose", undefined, "text-hec-caption font-normal text-hec-ink-soft", "end")}
+  // the secondary beside it: another way to hand in, only while nothing is recorded and the camera is the primary;
+  // Z5: once the device could not open the camera, the other way round (the camera is the quiet second try)
+  const secondary: { icon: LucideIcon; k: StudentCopyKey; onClick: () => void } | null =
+    phase === "idle" && canRecord
+      ? cameraBroke
+        ? { icon: Camera, k: "vrec.tryCamera", onClick: startCamera }
+        : { icon: Upload, k: "vrec.choose", onClick: chooseFile }
+      : null;
+  const SecondaryIcon = secondary?.icon;
+  const pinnedSecondary = secondary && SecondaryIcon ? (
+    <button type="button" onClick={secondary.onClick} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small leading-tight")}>
+      <SecondaryIcon className="h-4 w-4 shrink-0" aria-hidden />
+      {label(secondary.k, undefined, "text-hec-caption font-normal text-hec-ink-soft", "end")}
     </button>
   ) : null;
 
@@ -607,7 +633,17 @@ export function VideoRecorder({
         </div>
       )}
 
-      <div ref={boxRef} data-hec-camera-box="" className={ivory ? "relative aspect-video scroll-m-4 overflow-hidden rounded-hec-lg bg-hec-action" : "relative overflow-hidden rounded-2xl bg-black aspect-video"}>
+      {/* Z3: before the camera is on, the box is a row holding its words in flow and does not clip, so it grows to
+          them (the 16:9 is then its least height, not its only one); once the camera is on it clips, as the video needs */}
+      <div
+        ref={boxRef}
+        data-hec-camera-box=""
+        className={
+          ivory
+            ? cn("relative aspect-video scroll-m-4 rounded-hec-lg bg-hec-action", phase === "idle" ? "flex" : "overflow-hidden")
+            : cn("relative rounded-2xl bg-black aspect-video", phase === "idle" ? "flex" : "overflow-hidden")
+        }
+      >
         <video
           ref={liveRef}
           className={`h-full w-full object-cover ${facing === "user" ? "-scale-x-100" : ""} ${phase === "review" || phase === "idle" ? "hidden" : ""}`}
@@ -619,10 +655,12 @@ export function VideoRecorder({
           <video src={takeUrl} className="h-full w-full object-contain" controls playsInline />
         )}
         {phase === "idle" && (
-          <div className={ivory ? "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
-            {/* R10 X3: the upload mark where this browser cannot record (a camera there promised what it cannot do);
-                R11 Y2: the camera-off mark when the camera was blocked or could not be opened */}
-            <BoxIcon className="h-10 w-10 opacity-80" aria-hidden />
+          // Z3: in flow (it was laid over the frame and clipped by it); the full width and height of the box, centred
+          <div className={ivory ? "flex w-full min-w-0 flex-col items-center justify-center gap-3 p-4 text-center text-hec-on-action" : "flex w-full min-w-0 flex-col items-center justify-center gap-3 p-4 text-center text-white"}>
+            {/* R10 X3: where this browser cannot record, a mark that says so (Z4: a video crossed out, not the upload
+                arrow of the button it is not); R11 Y2: the camera-off mark when the camera was blocked or could not be
+                opened. Z3: never shrunk by the words below it */}
+            <BoxIcon className="h-10 w-10 shrink-0 opacity-80" aria-hidden />
             {/* R9 W9: while the camera opens the box says so, and once the request has run long enough that the browser
                 is asking, what to press (a status line: it is announced too); R10 X3: where it cannot record, why;
                 R11 Y5: balanced, so a last word ("Allow.") is never alone on a line */}
@@ -690,9 +728,9 @@ export function VideoRecorder({
       {pinned ? (
         <>
           {/* the sheet's foot holds the primary (and "Choose a video" beside it); here only what belongs to the take */}
-          {phase === "idle" && canRecord && secondarySlot === undefined && (
-            <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 w-full ${big}`} onClick={chooseFile}>
-              <Upload className="h-5 w-5 mr-2" /> {label("vrec.choose")}
+          {secondary && SecondaryIcon && secondarySlot === undefined && (
+            <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 w-full ${big}`} onClick={secondary.onClick}>
+              <SecondaryIcon className="h-5 w-5 mr-2" /> {label(secondary.k)}
             </Button>
           )}
           {phase === "review" && take && (
@@ -705,7 +743,7 @@ export function VideoRecorder({
         </>
       ) : (
         <div className="flex flex-col sm:flex-row gap-2">
-          {phase === "idle" && (
+          {phase === "idle" && !cameraBroke && (
             <>
               {canRecord && (
                 <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={() => void openCamera()} disabled={opening}>
@@ -714,6 +752,17 @@ export function VideoRecorder({
               )}
               <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={chooseFile}>
                 <Upload className="h-5 w-5 mr-2" /> {label("vrec.choose")}
+              </Button>
+            </>
+          )}
+          {/* Z5: the device could not open the camera: choosing a video first, the camera a second try */}
+          {phase === "idle" && cameraBroke && (
+            <>
+              <Button size="lg" className={`h-12 flex-1 text-base ${big}`} onClick={chooseFile}>
+                <Upload className="h-5 w-5 mr-2" /> {label("vrec.choose")}
+              </Button>
+              <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={() => void openCamera()}>
+                <Camera className="h-5 w-5 mr-2" /> {label("vrec.tryCamera")}
               </Button>
             </>
           )}

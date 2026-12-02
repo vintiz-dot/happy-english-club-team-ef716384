@@ -65,8 +65,15 @@
  * C7 STU (R10-STUDENT, 2 Dec 2026), presentation only; every write and read keeps its arguments:
  *   X4  `taskListen`: the sheet's "What to do" reads the task aloud for the young bands, so a video's recorder does not.
  *   X5  that read-back note is bare inside the leaf "Handed in" box (no warn box nested in it).
+ *
+ * C9 STU (R12-STUDENT Z7, 2 Dec 2026), presentation only; every write and read keeps its arguments: toasts now sit at
+ * the top of the screen, over the sheet's close button, so nothing here raises one while a sheet is up. The child's
+ * own file that does not open says so in a line under it, with Try again (FileOpen, as the teacher's files do), and
+ * shows "Opening…" while it is read; the early-bonus line, when the child is already changing the answer as the
+ * hand-in moment ends, is said in the form (the leaf box at its top) instead of a toast. A sheet that closes after
+ * the moment still says it as a toast, over the page and no longer over a sheet.
  */
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -91,6 +98,7 @@ import { isShrinkablePhoto, shrinkPhoto } from "@/lib/shrinkPhoto";
 import { hasAnswerText, useHomeworkDraft, useInitialDraft } from "@/lib/homeworkDraft";
 import { handedWhen } from "@/components/student/homework/handedWhen";
 import { FailPanel } from "@/components/student/homework/FailPanel";
+import { FileOpenFailed, FileOpening, useFileOpen } from "@/components/student/homework/FileOpen";
 import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
 import VideoHomeworkSubmission, { useVideoHomework, type VideoHandInPhase } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
@@ -238,8 +246,38 @@ export default function HomeworkSubmission(props: HomeworkSubmissionProps) {
   return <WrittenHomeworkSubmission {...props} />;
 }
 
+/**
+ * The child's own handed-in file as a button: its name, and "Opening…" under it while it is read (Z7). One recipe for
+ * the three places it shows (the saved result, the marked result, the form's "Sent before").
+ */
+function OwnFileButton({ onOpen, opening, children }: { onOpen: () => void; opening: boolean; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onOpen} aria-busy={opening || undefined} className={cn(SECONDARY, pressClass, FOCUS)}>
+      <FileText className="h-4 w-4 shrink-0" aria-hidden />
+      <span className="min-w-0 whitespace-normal break-words text-left">
+        {children}
+        {opening && <FileOpening className="block text-hec-caption font-normal text-hec-ink-soft" />}
+      </span>
+    </button>
+  );
+}
+
 /** The handed-in photo, read back from storage, with the file's own button beside it. */
-function SavedFile({ storageKey, fileName, onOpen }: { storageKey: string | null; fileName: string; onOpen: () => void }) {
+function SavedFile({
+  storageKey,
+  fileName,
+  onOpen,
+  opening = false,
+  failed = null,
+}: {
+  storageKey: string | null;
+  fileName: string;
+  onOpen: () => void;
+  /** Z7: the file is being read */
+  opening?: boolean;
+  /** Z7: the line saying it did not open (with Try again), under the button */
+  failed?: ReactNode;
+}) {
   const { en, vi, beneath } = useCopy();
   const isImage = IMAGE_FILE.test(fileName) || IMAGE_FILE.test(storageKey ?? "");
   const [broken, setBroken] = useState(false);
@@ -274,10 +312,10 @@ function SavedFile({ storageKey, fileName, onOpen }: { storageKey: string | null
           </p>
         )
       ) : null}
-      <button type="button" onClick={onOpen} className={cn(SECONDARY, pressClass, FOCUS)}>
-        <FileText className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="min-w-0 whitespace-normal break-words text-left">{fileName}</span>
-      </button>
+      <OwnFileButton onOpen={onOpen} opening={opening}>
+        {fileName}
+      </OwnFileButton>
+      {failed}
     </div>
   );
 }
@@ -576,18 +614,15 @@ function WrittenHomeworkSubmission({
     if (uploadMutation.isError) uploadMutation.reset();
   };
 
-  const downloadFile = async () => {
+  // Z7: the child's own file: read and handed over as before (the same bucket and path); "Opening…" while it is read,
+  // and a failure is said in a line under the file with Try again, never in a toast over the sheet's close button
+  const ownFile = useFileOpen();
+  const downloadFile = () => {
     if (!existingSubmission?.storage_key) return;
-    let data: Blob;
-    try { data = await files.download("homework", existingSubmission.storage_key); }
-    catch { toast.error(en("hwd.downloadFail"), sayLine("hwd.downloadFail")); return; }
-    const url = URL.createObjectURL(data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = existingSubmission.file_name;
-    a.click();
-    URL.revokeObjectURL(url);
+    void ownFile.open("own", existingSubmission.storage_key, existingSubmission.file_name || "file");
   };
+  const ownFileOpening = ownFile.opening === "own";
+  const ownFileFailed = ownFile.failed === "own" ? <FileOpenFailed onRetry={downloadFile} className="mt-2" /> : null;
 
   const canSend = hasAnswerText(submissionText) || !!file;
   const send = () => uploadMutation.mutate();
@@ -644,9 +679,10 @@ function WrittenHomeworkSubmission({
         // newest onComplete).
         const closes = !stayOnResult && !editing && !!onSuccess;
         if (closes) onSuccess?.();
-        // C4 STU (R7 S2): when the saved result will not be seen (the sheet closes after the moment, or the child is
-        // already changing the answer), the bonus line is said as a toast now, after the moment, never over it
-        if (bonus && (closes || editing)) {
+        // C4 STU (R7 S2): when the saved result will not be seen because the sheet closes after the moment, the bonus
+        // line is said as a toast now, after the moment, never over it. C9 STU (R12 Z7): a child already changing the
+        // answer sees it in the form instead (a toast now sits on the sheet's close button)
+        if (bonus && closes) {
           const k: StudentCopyKey = bonus.early ? "hwd.bonusEarly" : "hwd.bonusOnTime";
           toast.success(en(k, { n: bonus.points }), sayLine(k, { n: bonus.points }));
         }
@@ -748,10 +784,12 @@ function WrittenHomeworkSubmission({
                 <RichText html={existingSubmission.submission_text} size="sm" />
               )}
               {existingSubmission.file_name && (
-                <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS, "mt-3")}>
-                  <FileText className="h-4 w-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 whitespace-normal break-words text-left">{existingSubmission.file_name}</span>
-                </button>
+                <div className="mt-3">
+                  <OwnFileButton onOpen={downloadFile} opening={ownFileOpening}>
+                    {existingSubmission.file_name}
+                  </OwnFileButton>
+                  {ownFileFailed}
+                </div>
               )}
             </div>
           )}
@@ -818,7 +856,13 @@ function WrittenHomeworkSubmission({
               </p>
               {hasAnswerText(savedText) && <RichText html={savedText} size="sm" />}
               {existingSubmission?.file_name && (
-                <SavedFile storageKey={existingSubmission.storage_key ?? null} fileName={existingSubmission.file_name} onOpen={downloadFile} />
+                <SavedFile
+                  storageKey={existingSubmission.storage_key ?? null}
+                  fileName={existingSubmission.file_name}
+                  onOpen={downloadFile}
+                  opening={ownFileOpening}
+                  failed={ownFileFailed}
+                />
               )}
             </div>
           )}
@@ -854,7 +898,14 @@ function WrittenHomeworkSubmission({
             <p className="text-hec-body text-hec-ink">
               <Bi k="hwd.handedLine" />
             </p>
+            {/* Z7: the bonus this visit's hand-in wrote, when the child was already changing the answer as the moment
+                ended (said here, not in a toast over the sheet's close button) */}
+            {bonusLine && <div className="pt-1">{bonusLine}</div>}
           </div>
+        )}
+        {/* (the list has not caught up with the hand-in yet: the bonus line on its own, in the same leaf box) */}
+        {!isSent && bonusLine && (
+          <div className="rounded-hec-md border border-hec-leaf/30 bg-hec-leaf-tint px-4 py-3">{bonusLine}</div>
         )}
 
         {restored && hasAnswerText(restored.text) && submissionText === restored.text && (
@@ -931,13 +982,13 @@ function WrittenHomeworkSubmission({
             </p>
           )}
           {existingSubmission?.file_name && !file && (
-            <button type="button" onClick={downloadFile} className={cn(SECONDARY, pressClass, FOCUS)}>
-              <FileText className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="min-w-0 whitespace-normal break-words text-left">
+            <div>
+              <OwnFileButton onOpen={downloadFile} opening={ownFileOpening}>
                 {en("hwd.sentBefore")}: {existingSubmission.file_name}
                 {beneath && <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{vi("hwd.sentBefore")}</span>}
-              </span>
-            </button>
+              </OwnFileButton>
+              {ownFileFailed}
+            </div>
           )}
         </div>
 

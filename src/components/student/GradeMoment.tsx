@@ -15,14 +15,23 @@
  * four lines and "Read all / Đọc hết", which opens the rest in place (the card's words then scroll; Close stays in
  * view, RewardMoment); a comment that fits shows no button. "See it" still opens the whole homework in its sheet. The
  * title-and-class line is balanced, so a class name never leaves one word ("(Mon/Wed)") alone on a new line.
+ *
+ * C9 STU (R12-STUDENT Z1, Z8, 2 Dec 2026): in the young and early bands a long comment folds at THREE lines (four for
+ * junior and teen, whose card fits), and while it is folded the moment is compact: Pip is drawn at 88 px beside the
+ * grade's medallion, in one row (RewardMoment `compact`, `hero`), so the folded card fits a 375 x 812-844 phone with
+ * "Read all / Đọc hết" whole above the foot. "Read all" brings the opened comment into view inside the card (the
+ * comment's box at the top of the words, its first line in sight); "Show less" takes the words back to their top. The
+ * fold is measured again when the card's width changes (a phone turned). "See it"'s Vietnamese is balanced ("Xem bài
+ * này" never leaves "này" alone at 200 % text), and the chevron turns at once when the motion setting is Off.
  */
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { ChevronDown } from "lucide-react";
-import { RewardMoment } from "@/components/student/RewardMoment";
+import { MomentHero, RewardMoment } from "@/components/student/RewardMoment";
 import { Bi } from "@/components/student/band/Bi";
 import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
+import { useMotionLevel } from "@/components/fx/motion";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
@@ -43,16 +52,19 @@ export interface GradeMomentProps {
 }
 
 /**
- * Y1: a comment longer than this, or of more than four lines, starts folded to four lines. About four lines of the
- * card's width at the young scale; the fold is measured once drawn, and a comment that fits loses the button.
+ * Y1: a comment longer than this, or of more lines than the fold shows, starts folded. About five lines of the card's
+ * width at the young scale (under that, the open comment is no taller than the fold and its button); the fold is
+ * measured once drawn, and a comment that fits loses the button.
  */
 const COMMENT_FOLD_CHARS = 160;
-const COMMENT_FOLD_LINES = 4;
+/** Z1: the lines a folded comment shows: three where the young scale and Pip share the card, four for the others. */
+const FOLD_LINES_YOUNG = 3;
+const FOLD_LINES = 4;
 
 /** Is this comment long enough to start folded? (by its words; the drawn card confirms it, see below) */
-function commentIsLong(text: string | null | undefined): boolean {
+function commentIsLong(text: string | null | undefined, lines: number): boolean {
   if (!text) return false;
-  return text.length > COMMENT_FOLD_CHARS || text.split(/\r?\n/).length > COMMENT_FOLD_LINES;
+  return text.length > COMMENT_FOLD_CHARS || text.split(/\r?\n/).length > lines;
 }
 
 /** "1 Dec", and "1/12" for the Vietnamese beneath: the sheet's own form of the date (HomeworkSubmission). */
@@ -65,44 +77,92 @@ function markedDate(iso?: string | null): { en: string; vi: string } | null {
 export function GradeMoment({ grade, title, className, feedback, gradedAt, more, onClose, onSee }: GradeMomentProps) {
   const { en, vi, beneath } = useCopy();
   const { band } = useAgeBand();
+  const level = useMotionLevel();
   const line = en("grade.line", { grade });
   const on = markedDate(gradedAt);
-  // Y1: a long comment starts folded to four lines, with "Read all" to open it in place
+  // Y1: a long comment starts folded, with "Read all" to open it in place. Z1: three lines in the young and early
+  // bands (Pip shares their card), four for junior and teen
+  const foldLines = band === "early" || band === "young" ? FOLD_LINES_YOUNG : FOLD_LINES;
   const commentId = useId();
   const commentRef = useRef<HTMLParagraphElement>(null);
-  const long = commentIsLong(feedback);
+  /** Z1: the comment's box ("Your teacher says" and the words), brought to the top of the card's words on "Read all" */
+  const commentBoxRef = useRef<HTMLDivElement>(null);
+  const long = commentIsLong(feedback, foldLines);
   const [open, setOpen] = useState(false);
-  /** the folded comment turned out to fit in its four lines once drawn: no button (unknown until measured) */
+  /** the folded comment turned out to fit in its lines once drawn: no button (unknown until measured) */
   const [fits, setFits] = useState(false);
+  // Measured with the fold's own height (its lines times the line height), so the same sum holds folded or not; and
+  // measured again when the comment's size changes (Z1 nit: a phone turned), not only on mount and on "Show less".
   useLayoutEffect(() => {
     const el = commentRef.current;
-    if (!long || open || !el || el.clientHeight === 0) return;
-    setFits(el.scrollHeight <= el.clientHeight + 1);
-  }, [long, open, feedback]);
+    if (!long || open || !el) return undefined;
+    const measure = () => {
+      if (el.clientHeight === 0) return;
+      let lineHeight = Number.NaN;
+      try {
+        lineHeight = parseFloat(window.getComputedStyle(el).lineHeight);
+      } catch {
+        lineHeight = Number.NaN;
+      }
+      const room = Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight * foldLines : el.clientHeight;
+      setFits(el.scrollHeight <= room + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [long, open, feedback, foldLines]);
   const folds = long && !fits;
+
+  // Z1: "Read all" brings the opened comment into view inside the card (its box at the top of the words, the first
+  // line in sight); "Show less" takes the words back to their top. Instant, except at full motion.
+  const scrollAsk = useRef<"comment" | "top" | null>(null);
+  useLayoutEffect(() => {
+    const ask = scrollAsk.current;
+    scrollAsk.current = null;
+    const box = commentBoxRef.current;
+    const words = box?.closest<HTMLElement>("[data-moment-words]") ?? null;
+    if (!ask || !box || !words) return;
+    const top =
+      ask === "top" ? 0 : Math.max(0, words.scrollTop + box.getBoundingClientRect().top - words.getBoundingClientRect().top - 8);
+    if (typeof words.scrollTo === "function") words.scrollTo({ top, behavior: level === "full" ? "smooth" : "auto" });
+    else words.scrollTop = top;
+  }, [open, level]);
+
+  /** The grade's medallion (not the teen's: its Seal is the medallion). A small Pip stands beside it (RewardMoment). */
+  const medallion =
+    band === "teen" ? null : (
+      <span
+        className="relative flex h-24 w-24 flex-col items-center justify-center rounded-full border-[3px] border-hec-brass bg-hec-surface px-2 text-center shadow-hec-1"
+        role="img"
+        aria-label={line}
+      >
+        <span aria-hidden className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
+        <span aria-hidden className="relative min-w-0 break-words font-display text-hec-h1 font-medium leading-tight text-hec-ink">
+          {grade}
+        </span>
+      </span>
+    );
   return (
     <RewardMoment
       label={`${en("grade.marked")} ${line}`}
       onClose={onClose}
-      action={onSee ? { label: <Bi k="grade.see" />, onClick: onSee } : undefined}
+      // Z8: "Xem bài này" balanced, so "này" is never alone on a line (200 % text)
+      action={onSee ? { label: <Bi k="grade.see" viClassName="text-balance" />, onClick: onSee } : undefined}
+      // Z1: a folded comment: Pip small, beside the medallion
+      compact={folds}
+      hero={medallion ?? undefined}
     >
       <p className="text-hec-small text-hec-ink-soft"><Bi k="grade.marked" /></p>
 
       {band === "teen" ? (
         <p className="mt-2 break-words font-display text-hec-h1 font-medium text-hec-ink">{line}</p>
       ) : (
-        <div className="mt-3 flex justify-center">
-          <span
-            className="relative flex h-24 w-24 flex-col items-center justify-center rounded-full border-[3px] border-hec-brass bg-hec-surface px-2 text-center shadow-hec-1"
-            role="img"
-            aria-label={line}
-          >
-            <span aria-hidden className="absolute inset-1.5 rounded-full border border-hec-brass/40" />
-            <span aria-hidden className="relative min-w-0 break-words font-display text-hec-h1 font-medium leading-tight text-hec-ink">
-              {grade}
-            </span>
-          </span>
-        </div>
+        // drawn here while Pip is large (or there is none); beside a small Pip otherwise, never twice
+        <MomentHero>
+          <div className="mt-3 flex justify-center">{medallion}</div>
+        </MomentHero>
       )}
 
       {/* the separator stays with the title (a no-break space before it), so a wrapped line never starts with it; Y5:
@@ -122,14 +182,17 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
       ) : null}
 
       {feedback ? (
-        <div className="mt-4 rounded-hec-md border border-hec-line bg-hec-paper p-3 text-left">
+        <div ref={commentBoxRef} data-moment-comment="" className="mt-4 rounded-hec-md border border-hec-line bg-hec-paper p-3 text-left">
           <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
             <Bi k="hwd.teacherSays" viClassName={CAPTION_VI} />
           </p>
           <p
             ref={commentRef}
             id={commentId}
-            className={cn("mt-1 whitespace-pre-wrap break-words text-pretty text-hec-body text-hec-ink", folds && !open && "line-clamp-4")}
+            className={cn(
+              "mt-1 whitespace-pre-wrap break-words text-pretty text-hec-body text-hec-ink",
+              folds && !open && (foldLines === FOLD_LINES_YOUNG ? "line-clamp-3" : "line-clamp-4"),
+            )}
           >
             {feedback}
           </p>
@@ -140,12 +203,19 @@ export function GradeMoment({ grade, title, className, feedback, gradedAt, more,
               aria-controls={commentId}
               onClick={(e) => {
                 e.stopPropagation();
+                scrollAsk.current = open ? "top" : "comment";
                 setOpen((v) => !v);
               }}
               className={cn(BUTTON_QUIET, "-ml-3 mt-1 px-3 text-left text-hec-small")}
             >
               <Bi k={open ? "grade.readLess" : "grade.readAll"} viClassName="text-hec-caption" />
-              <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 transition-transform duration-hec-tab ease-hec", open && "rotate-180")} />
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "h-4 w-4 shrink-0 transition-transform duration-hec-tab ease-hec [[data-hec-motion=off]_&]:transition-none",
+                  open && "rotate-180",
+                )}
+              />
             </button>
           )}
         </div>

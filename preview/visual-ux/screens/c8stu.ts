@@ -23,6 +23,10 @@
 //   &drive=recorder     once a homework sheet holds the video recorder, scrolls the recorder (its step pills, the
 //                       words to use and the camera box) to the top of the sheet. c7stu-no-recorder[-young] now imply
 //                       it, so R10 X3's box and pills are in the picture (R11 section 7: both shots stopped above them)
+//
+// C9 STU: c9stu.ts (R12-STUDENT's states) is imported FIRST here, so its flags are written before anything reads them;
+// its ids are listed with these (C8_STU_SCREENS), so screens/index.ts needs no new line.
+import { C9_STU_SCREENS } from "./c9stu";
 import { STUDENT_ID } from "../fixtures";
 import { day, params } from "../helpers";
 import type { DbPart, ScreenDef } from "./types";
@@ -163,4 +167,5 @@ export const C8_STU_SCREENS: Record<string, ScreenDef> = {
   "c8stu-grade-long-teen": gradePage,
   "c8stu-grade-long-200": gradePage,
   "c8stu-grade-long-teen-200": gradePage,
+  ...C9_STU_SCREENS,
 };
