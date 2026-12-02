@@ -727,8 +727,16 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
         >
           {/* What the assistant set up, until the admin says it looks right or undoes it */}
           <AiActionBanner />
-          {/* The tab strip of a multi-page section (teacher menu): the same pages, one entry in the sidebar. */}
-          <SectionTabs groups={navGroups} />
+          {/* The tab strip of a multi-page section (teacher menu): the same pages, one entry in the sidebar.
+              C9 lead (R10-TEACHER N13): in the page's own column (Page "workspace": centred, max-w-6xl, the same
+              padding), so the strip, the eyebrow and the h1 share one left edge instead of starting 32 px apart. */}
+          {ivory ? (
+            <div className="mx-auto w-full min-w-0 max-w-6xl px-4 sm:px-6 lg:px-8">
+              <SectionTabs groups={navGroups} />
+            </div>
+          ) : (
+            <SectionTabs groups={navGroups} />
+          )}
           {children}
         </main>
       </div>
