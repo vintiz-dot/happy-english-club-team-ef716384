@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { isChunkLoadError, larkImportBusy, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { shellCopy } from "@/lib/copy/shell";
+import type { CopyEntry } from "@/lib/copy/student";
 import { FOCUS } from "@/components/student/nova/ivory";
 // router-free (React and `cn` only): the boundary can render outside the router
 import { SchoolName } from "@/components/auth/SchoolMark";
@@ -93,7 +94,42 @@ export class ErrorBoundary extends Component<Props, State> {
     // load), and the words say what a reload would do to it.
     const lark = !busy && larkImportBusy();
     const title = chunk ? shellCopy["error.chunkTitle"] : shellCopy["error.title"];
-    const body = chunk ? shellCopy["error.chunkBody"] : shellCopy["error.body"];
+    // Aurelia C10 (R13 Minor 8): ONE instruction, under the ONE filled button that carries it.
+    // - What happened first: after an update, its own sentence ("Reload to open it.") stays first, then what a reload does
+    //   to a lesson being recorded or to a Lark upload.
+    // - The filled button: Try again while a Lark import runs and Try again can help (a reload costs the upload its parts
+    //   in flight and may ask for the files again); otherwise Reload, named for what it does to a recording or an upload.
+    // - Back only when there is an in-app page to go back to, and no sentence tells anyone to press a Back that is not
+    //   drawn (it said "Press Back and reload once it has finished" under a filled Reload, sometimes with no Back).
+    const lines: CopyEntry[] = [];
+    if (chunk) lines.push(shellCopy["error.chunkBody"]);
+    if (busy) lines.push(shellCopy["error.recording"]);
+    else if (lark) lines.push(shellCopy[chunk ? "error.larkImportChunk" : "error.larkImport"]);
+    else if (!chunk) lines.push(shellCopy["error.body"]);
+    const reloadWords = shellCopy[busy ? "error.reloadRecording" : lark ? "error.reloadLark" : "error.reload"];
+    const retryFirst = lark && !chunk;
+    const back = this.props.resetKey !== undefined && canGoBack();
+    const reload = (
+      <button key="reload" type="button" className={retryFirst ? SECONDARY : PRIMARY} onClick={() => window.location.reload()}>
+        <span>
+          <span className="block">{reloadWords.en}</span>
+          <span lang="vi" className={retryFirst ? "block text-hec-caption font-normal text-hec-ink-soft" : "block text-hec-caption font-normal"}>
+            {reloadWords.vi}
+          </span>
+        </span>
+      </button>
+    );
+    // A stale chunk fails again on Try again (the old file is gone): not offered then.
+    const retry = chunk ? null : (
+      <button key="retry" type="button" className={retryFirst ? PRIMARY : SECONDARY} onClick={this.retry}>
+        <span>
+          <span className="block">{shellCopy["error.tryAgain"].en}</span>
+          <span lang="vi" className={retryFirst ? "block text-hec-caption font-normal" : "block text-hec-caption font-normal text-hec-ink-soft"}>
+            {shellCopy["error.tryAgain"].vi}
+          </span>
+        </span>
+      </button>
+    );
     return (
       <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
         <div className="w-full max-w-md space-y-6">
@@ -111,36 +147,17 @@ export class ErrorBoundary extends Component<Props, State> {
               <span className="block">{title.en}</span>
               <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">{title.vi}</span>
             </h1>
-            {busy || lark ? (
-              <p className="text-hec-body text-hec-ink-soft">
-                <span className="block">{shellCopy[busy ? "error.recording" : "error.larkImport"].en}</span>
-                <span lang="vi" className="mt-1 block text-hec-small">{shellCopy[busy ? "error.recording" : "error.larkImport"].vi}</span>
+            {lines.map((line) => (
+              <p key={line.en} className="text-hec-body text-hec-ink-soft">
+                <span className="block">{line.en}</span>
+                <span lang="vi" className="mt-1 block text-hec-small">{line.vi}</span>
               </p>
-            ) : (
-              <p className="text-hec-body text-hec-ink-soft">
-                <span className="block">{body.en}</span>
-                <span lang="vi" className="mt-1 block text-hec-small">{body.vi}</span>
-              </p>
-            )}
+            ))}
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <button type="button" className={PRIMARY} onClick={() => window.location.reload()}>
-              <span>
-                <span className="block">{shellCopy[busy ? "error.reloadRecording" : "error.reload"].en}</span>
-                <span lang="vi" className="block text-hec-caption font-normal">
-                  {shellCopy[busy ? "error.reloadRecording" : "error.reload"].vi}
-                </span>
-              </span>
-            </button>
-            {!chunk ? (
-              <button type="button" className={SECONDARY} onClick={this.retry}>
-                <span>
-                  <span className="block">{shellCopy["error.tryAgain"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.tryAgain"].vi}</span>
-                </span>
-              </button>
-            ) : null}
-            {this.props.resetKey !== undefined && canGoBack() ? (
+            {/* The filled button first, then the others (one filled primary per page). */}
+            {retryFirst ? [retry, reload] : [reload, retry]}
+            {back ? (
               <button type="button" className={SECONDARY} onClick={() => window.history.back()}>
                 <span>
                   <span className="block">{shellCopy["error.back"].en}</span>
