@@ -1534,8 +1534,9 @@ console.log("\n46. Every state R11 could not see has an address of its own (R11 
       && /if \(param\("confirm"\) === "1" \|\| pressRecord\) steps\.push\(\.\.\.confirmMonth\(m\)\);/.test(fixture)
       && /const payLimitMode = param\("paylimit"\) \?\? \(param\("press"\) === "record" && !answerNone \? "1" : null\);/.test(fixture));
   ok("  the family's name is in the field before anything else is pressed", /words\(el\) === familyWords \? el : null/.test(fixture));
+  // C9 (changed on purpose): &balance=moved goes to Results too.
   ok("&open=batch with &paylimit=hard, &answer=none or &midrun=1 goes to Results; &echo=1 to Configure, the echo in view",
-    /\?\? \(param\("paylimit"\) === "hard" \|\| param\("answer"\) === "none" \|\| param\("midrun"\) === "1" \? "results" : param\("echo"\) === "1" \? "configure" : null\);/.test(fixture)
+    /\?\? \(param\("paylimit"\) === "hard" \|\| param\("answer"\) === "none" \|\| param\("midrun"\) === "1" \|\| param\("balance"\) === "moved" \? "results" : param\("echo"\) === "1" \? "configure" : null\);/.test(fixture)
       && /scrollIntoView\(\{ block: "center" \}\)/.test(fixture));
   ok("&leftrun=going stays live (the other tab's heartbeat, heard as a storage event); &family=tran picks Gia đình Trần",
     /touchBatchRun\(store, LEFT_RUN_ID, Date\.now\(\)\);/.test(fixture) && /new StorageEvent\("storage", \{ key: FAMILY_PAYMENT_BATCH_RUN_STORE \}\)/.test(fixture)
