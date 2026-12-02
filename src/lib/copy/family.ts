@@ -89,6 +89,8 @@ export const familyCopy = {
   "links.title": { en: "Open for this child", vi: "Mở cho con", draft: true },
   "links.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
   "links.homeworkNote": { en: "What is due and what was handed in", vi: "Bài cần nộp và bài đã nộp", draft: true },
+  // C10 FAM (R13 section 5, the Homework row carries the child): the row names whose homework it opens
+  "links.homeworkNoteNamed": { en: "What {name} has due and has handed in", vi: "Bài {name} cần nộp và đã nộp", draft: true },
 
   "assistant.title": { en: "Ask the assistant", vi: "Hỏi trợ lý", draft: true },
   "assistant.label": { en: "Written by the assistant (AI), not by a teacher", vi: "Do trợ lý (AI) viết, không phải giáo viên", draft: true },

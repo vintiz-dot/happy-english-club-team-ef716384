@@ -640,6 +640,11 @@ export default function FamilyDashboard() {
         // only when there is something unread. Round 4: the tuition link is one of the portrait's "Elsewhere" rows.
         alert={<UnreadAlert />}
         headingLevel="h2"
+        // C10 FAM (R13 section 5): the Homework row opens THIS child's homework: the app's one selection (the setter the
+        // tabs and the header switcher call; no new storage key) is set to him as the row opens, when it is not already.
+        onOpenHomework={() => {
+          if (studentId !== kid.id) setStudentId(kid.id);
+        }}
       />
     );
   };
