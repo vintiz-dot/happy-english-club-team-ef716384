@@ -1856,7 +1856,7 @@ function recordReadsBalanceAgain(src) {
         && at("const since = familyBalanceSince(shown, fresh);") < at("const payload = {") && at("const payload = {") < at("rememberInFlight(")],
     ["  anything but 'same' sends nothing: it returns before the payload, and never touches the amount, the form or the payment",
       /^if \(since\.verdict !== "same"\) \{[^]*return;\s*\}\s*$/.test(branch.trim()) && !/setFormData|rememberInFlight|sendSmartFamilyPayment|payload/.test(branch)
-        && /setSiblings\(sortSiblings\(fresh\)\)/.test(branch) && /setBalanceCheck\(\{ familyId: selectedFamilyId, month: formData\.month, verdict: since\.verdict, was: since\.was, now: since\.now \}\);/.test(branch)],
+        && /setSiblings\(sortSiblings\(fresh\)\)/.test(branch) && /setBalanceCheck\(\{ familyId: selectedFamilyId, month: formData\.month, verdict: since\.verdict === "unread" \? "unread" : "changed", was: since\.was, now: since\.now \}\);/.test(branch)],
     ["  the read never reaches what is sent ('fresh' and 'since' are not in the payload)", payload.length > 0 && !/fresh|since/.test(payload)],
     ["  the read is the one the dialog already makes (its children, then calculate-tuition with the shared pause): no new call",
       /const \{ data, error \} = await supabase\s*\.from\("students"\)\s*\.select\("id, full_name"\)\s*\.eq\("family_id", familyId\)\s*\.eq\("is_active", true\)\s*\.order\("full_name"\);\s*if \(error \|\| !data\) return null;\s*const reads = await readChildBalances\(data\.map\(\(s\) => s\.id\), month, pauseRef\.current\);/.test(reader)

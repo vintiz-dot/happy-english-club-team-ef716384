@@ -592,7 +592,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       const since = familyBalanceSince(shown, fresh);
       if (since.verdict !== "same") {
         if (fresh && fresh.length > 0) setSiblings(sortSiblings(fresh));
-        setBalanceCheck({ familyId: selectedFamilyId, month: formData.month, verdict: since.verdict, was: since.was, now: since.now });
+        setBalanceCheck({ familyId: selectedFamilyId, month: formData.month, verdict: since.verdict === "unread" ? "unread" : "changed", was: since.was, now: since.now });
         toast.warning(since.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.toastUnread : FAMILY_PAYMENT_BALANCE.toast(selectedFamilyName, formMonthLabel));
         return;
       }
