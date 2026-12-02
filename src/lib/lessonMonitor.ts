@@ -61,8 +61,10 @@ export const WORDING = {
   notWritten: "not written",
   notWrittenMeaning: "\"Not written\" does not mean \"not said\".",
   others: "\"Others\" is everyone not on your microphone. The computer does not know who they are.",
+  // The lesson monitor's talk-time range, ONE sentence from one place (Aurelia C10, R11 Minor 4 / R13: the workspace's
+  // Who spoke, the pilot reader and What was recorded worded the same figure two ways). Callers add the full stop.
   talkRange: (t: [number, number], o: [number, number]) =>
-    `You about ${t[0]}-${t[1]} % / others about ${o[0]}-${o[1]} % of speaking time`,
+    `You: about ${t[0]}-${t[1]} % of speaking time; others: about ${o[0]}-${o[1]} %`,
   noTargets: "No target words for this lesson. You can type them before a lesson, below.",
   teacherMic: "T",
   readOnly: "The report is the computer's draft. You cannot edit it; you can delete it.",

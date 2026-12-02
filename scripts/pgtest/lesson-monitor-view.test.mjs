@@ -57,7 +57,11 @@ console.log("=== the mapping keeps every uncertainty ===");
   eq("target words: heard / not written", v.words.map((w) => [w.word, w.heard]), [["elephant", true], ["zebra", false]]);
   eq("a flag without text is dropped", v.flags.map((f) => f.kind), ["room_quiet"]);
   eq("talk-time is a range from the report", v.talk, { teacherPct: [65, 75], othersPct: [25, 35], timeline: "TTO-", stepS: 10 });
-  eq("the design's range wording", M.WORDING.talkRange(v.talk.teacherPct, v.talk.othersPct), "You about 65-75 % / others about 25-35 % of speaking time");
+  // Aurelia C10 (R11 Minor 4, carried to R13), an intended change: one sentence, said the same on every page.
+  eq("the design's range wording", M.WORDING.talkRange(v.talk.teacherPct, v.talk.othersPct), "You: about 65-75 % of speaking time; others: about 25-35 %");
+  const rec = readFileSync(resolve(repo, "src/components/lessonReports/LessonRecord.tsx"), "utf8");
+  ok("What was recorded says the monitor's range through the same function (no second wording)",
+    /\{WORDING\.talkRange\(d\.talk\.monitor\.teacherPct, d\.talk\.monitor\.othersPct\)\}\./.test(rec) && !/Teacher about \{d\.talk\.monitor/.test(rec));
   eq("transcript and bands interleave by time", M.transcriptItems(v).map((i) => i.kind === "line" ? i.line.t : `band ${i.band.t}`), [12.5, "band 20", 40, 60]);
 }
 
