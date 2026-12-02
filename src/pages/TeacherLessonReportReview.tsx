@@ -518,8 +518,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    * The approval moved while the dialog was open (C9, R12 Minor 2): nothing was sent. The dialog closes (its title and
    * button spoke of the approval it opened for, and pressing it again could only stop again), and once it has gone the
    * strip is brought into view with focus: who approved it and when, then "Nothing was sent." (said by its live region).
+   * `newer` is the approval read just now. It is never this page's (the page has sent nothing since the dialog opened),
+   * so it is said as made elsewhere whatever the page was waiting for. Without one the page could not see what changed:
+   * it says it could not check (nothing was sent), with Check again, so the dialog never closes on nothing said.
    */
-  const stopForApproval = () => {
+  const stopForApproval = (newer: { at: string; by: string | null } | null) => {
+    nextIsOwn.current = false;
+    if (newer) setMeanwhile(newer);
+    else { checkFailedAt.current = Date.now(); setCheckFailed(true); }
     afterDialogClosed(() => {
       setStoppedForApproval(true);
       showStrip();
@@ -541,7 +547,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       // Nothing is sent. Approved again elsewhere: the dialog closes and the strip names who (the read above put the new
       // approval in the page's cache). No approval at all any more: nothing to name, so the dialog says it and stays.
       if (!latestAt) throw new Error(WORDS.approvalGoneInDialog);
-      stopForApproval();
+      stopForApproval({ at: latestAt, by: latest?.approved_by ?? null });
       return;
     }
     const args = buildApproval(draft, review, {
@@ -559,15 +565,17 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       if (isApprovalChanged(e)) {
         // Approved elsewhere since the page read it (the guard's refusal, 40001 or PT409); nothing was written. Read the
         // approval anew so the strip says who approved it and when, and never send it again on its own: the teacher
-        // decides, from what the next Approve opens. The dialog closes either way (C9, R12 Minor 2); when the new approval
-        // cannot be read, the page says it could not check (nothing was sent), with Check again.
+        // decides, from what the next Approve opens. The dialog closes either way (C9, R12 Minor 2); when the newer approval
+        // cannot be read (a failed read, or one that still shows the approval the page sent against), the page says it
+        // could not check (nothing was sent), with Check again.
+        let again: ApprovedReport | null = null;
+        let reread = false;
         try {
-          await readApprovalNow();
-        } catch {
-          checkFailedAt.current = Date.now();
-          setCheckFailed(true);
-        }
-        stopForApproval();
+          again = await readApprovalNow();
+          reread = true;
+        } catch { /* said below: could not check */ }
+        const againAt = again?.approved_at ?? null;
+        stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null);
         return;
       }
       // The refusal is kept with the approval it was sent against (C9, R12 Minor 8).

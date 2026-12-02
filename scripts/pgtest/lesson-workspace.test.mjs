@@ -1682,14 +1682,15 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
   // its first-time title and a button that could only stop again; the strip then names who approved it.
   ok("Major 1: the dialog's button reads once more and stops, before anything is sent, if the approval changed",
     confirmSrc.indexOf("await readApprovalNow()") > 0 && confirmSrc.indexOf("await readApprovalNow()") < confirmSrc.indexOf("approve.mutateAsync(")
-      && /const latestAt = latest\?\.approved_at \?\? null;\s*if \(!sameMoment\(latestAt, dialogFor\.approvedAt\)\) \{[^}]*?if \(!latestAt\) throw new Error\(WORDS\.approvalGoneInDialog\);\s*stopForApproval\(\);\s*return;\s*\}/.test(confirmSrc)
-      && confirmSrc.indexOf("stopForApproval();") < confirmSrc.indexOf("approve.mutateAsync(")
+      && /const latestAt = latest\?\.approved_at \?\? null;\s*if \(!sameMoment\(latestAt, dialogFor\.approvedAt\)\) \{[^}]*?if \(!latestAt\) throw new Error\(WORDS\.approvalGoneInDialog\);\s*stopForApproval\(\{ at: latestAt, by: latest\?\.approved_by \?\? null \}\);\s*return;\s*\}/.test(confirmSrc)
+      && confirmSrc.indexOf("stopForApproval({ at: latestAt") < confirmSrc.indexOf("approve.mutateAsync(")
       && /sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(confirmSrc));
   ok("C9 Minor 2: the database's APPROVAL_CHANGED closes the dialog too, after reading the approval again; never sent again",
-    /if \(isApprovalChanged\(e\)\) \{[\s\S]*?await readApprovalNow\(\);[\s\S]*?stopForApproval\(\);\s*return;\s*\}/.test(confirmSrc)
+    /if \(isApprovalChanged\(e\)\) \{[\s\S]*?again = await readApprovalNow\(\);[\s\S]*?stopForApproval\(reread && againAt && !sameMoment\(againAt, latestAt\) \? \{ at: againAt, by: again\?\.approved_by \?\? null \} : null\);\s*return;\s*\}/.test(confirmSrc)
       && (confirmSrc.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
+  // A stop always says something: who approved meanwhile, or (nothing newer to be seen) that the page could not check.
   ok("C9 Minor 2: the strip is shown, and 'Nothing was sent.' said, only once the dialog has left the page",
-    /const stopForApproval = \(\) => \{\s*afterDialogClosed\(\(\) => \{\s*setStoppedForApproval\(true\);\s*showStrip\(\);\s*\}\);\s*\};/.test(page)
+    /const stopForApproval = \(newer: \{ at: string; by: string \| null \} \| null\) => \{\s*nextIsOwn\.current = false;\s*if \(newer\) setMeanwhile\(newer\);\s*else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}\s*afterDialogClosed\(\(\) => \{\s*setStoppedForApproval\(true\);\s*showStrip\(\);\s*\}\);\s*\};/.test(page)
       && /if \(!document\.querySelector\('\[role="alertdialog"\]'\) \|\| frames\+\+ > 60\) fn\(\);/.test(page)
       && /const stripNotice = meanwhileWords && stoppedForApproval \? `\$\{meanwhileWords\} \$\{WORDS\.nothingSent\}` : meanwhileWords;/.test(page));
   ok("C9 Minor 8: a refusal keeps the approval it was sent against, and stands only over that one",
@@ -1948,6 +1949,21 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "changed" && !/the last try was refused|The report was not approved/.test(p.text()));
       p.w.close();
     }
+    // E2. C9 (R12 Minor 2): the database refuses and the newer approval cannot be read: the dialog closes all the same, and
+    // the page says it could not check (nothing was sent), with Check again; never a close with nothing said.
+    {
+      const p = await open();
+      await p.type("Title", " (edited)");
+      await p.press("Approve and share with families");
+      await until(() => p.dialog());
+      p.w.__refuse = "fail";
+      await p.press("Approve and share", '[role="alertdialog"]');
+      const closed = await until(() => !p.dialog());
+      const said = await until(() => p.text().includes("Could not check whether this report was approved"));
+      note("E2: refused, the newer approval unreadable: the dialog closes; 'could not check', Check again, the chip told; sent once",
+        !!closed && !!said && p.buttons("Check again").length >= 1 && p.w.__rpc === 1 && !!p.doc.querySelector("[data-chip-unchecked]"), p.text().slice(0, 300));
+      p.w.close();
+    }
     // C. The check fails: no dialog, the page says so, and Check again is the one way on.
     {
       const p = await open();
@@ -2024,7 +2040,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     console.error = errored;
   }
   for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
-  ok("rendered: every case ran", results.length === 26, String(results.length));
+  ok("rendered: every case ran", results.length === 27, String(results.length));
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 
