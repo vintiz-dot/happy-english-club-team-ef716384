@@ -193,7 +193,9 @@ export function useCheckProblems(enabled: boolean): CheckProblems {
   if (attendance.isError) notes.push("The attendance check could not run; its card below says why.");
 
   const isLoading = [gapsNow, runNow, gapsPrev, runPrev, pending, attendance].some((q) => q.isLoading) || (closed.isLoading && closed.fetchStatus !== "idle");
-  const monthWord = (m: string) => dayjs(`${m}-01`).format("MMMM");
+  // C10 (R13-FINANCE, carried Minor 9): with the year ("December 2026 and November 2026"): in January the two months are
+  // in different years, and every other money screen names the year.
+  const monthWord = (m: string) => dayjs(`${m}-01`).format("MMMM YYYY");
   return {
     problems: report.problems,
     notes,
