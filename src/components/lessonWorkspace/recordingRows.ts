@@ -84,7 +84,16 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
       const reportRows = reports.data ?? [];
       const recIds = recRows.map((r: any) => r.id);
       const tracks = recIds.length
-        ? await soft<any[]>(db.from("class_recording_tracks").select("recording_id, track, import_state").in("recording_id", recIds))
+        ? await soft<any[]>(db.from("class_recording_tracks").select("recording_id, track, import_state, import_updated_at, expected_ms").in("recording_id", recIds))
+        : { ok: true, data: [] as any[], count: null };
+      // Confirmed parts of the mic tracks still importing (one read, only when there are any), so a dead import's row
+      // reads "Stopped" with its figures rather than "In progress" (lessonLifecycle's larkProgress).
+      const importingTracks = (tracks.data ?? []).filter((x: any) => x.import_state === "importing" && /^mic[1-4]$/.test(String(x.track)));
+      const readAt = Date.now();
+      const larkParts = importingTracks.length
+        ? await soft<any[]>(db.from("class_recording_chunks").select("recording_id, track")
+          .in("recording_id", [...new Set(importingTracks.map((x: any) => x.recording_id))])
+          .in("track", ["mic1", "mic2", "mic3", "mic4"]).not("confirmed_at", "is", null))
         : { ok: true, data: [] as any[], count: null };
 
       const bySession: Record<string, RecordingRowState> = {};
@@ -99,8 +108,20 @@ export function useRecordingRows(userId: string | null | undefined, sessionIds: 
           ? Math.round((Date.parse(rec.scheduled_end) - Date.parse(rec.scheduled_start)) / 1000) || null
           : null;
         const mic = (tracks.data ?? []).filter((x: any) => x.recording_id === rec.id && typeof x.track === "string" && /^mic[1-4]$/.test(x.track));
+        const importingMics = mic.filter((x: any) => x.import_state === "importing");
+        const stamps = importingMics.map((x: any) => Date.parse(x.import_updated_at ?? "")).filter((x: number) => Number.isFinite(x));
+        const need = importingMics.reduce((a: number, x: any) => a + (Number(x.expected_ms) > 0 ? Math.ceil(Number(x.expected_ms) / 240000) : NaN), 0);
         const lark = mic.length
-          ? { importing: mic.filter((x: any) => x.import_state === "importing").length, complete: mic.filter((x: any) => x.import_state === "complete").length }
+          ? {
+            importing: importingMics.length, complete: mic.filter((x: any) => x.import_state === "complete").length,
+            ...(importingMics.length ? {
+              readAt, audioGone: audioDeleted,
+              lastUpdateAt: stamps.length ? new Date(Math.max(...stamps)).toISOString() : null,
+              partsDone: larkParts.ok && larkParts.data
+                ? larkParts.data.filter((c: any) => c.recording_id === rec.id && importingMics.some((t: any) => t.track === c.track)).length : null,
+              partsTotal: Number.isFinite(need) ? need : null,
+            } : {}),
+          }
           : null;
         const state = recordedLessonState({
           status: rec.status, abandonReason: rec.abandon_reason ?? null, audioDeleted,

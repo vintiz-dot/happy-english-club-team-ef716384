@@ -38,6 +38,7 @@ import { VOICE_SCREENS } from "./voice";
 import { C6_STU_SCREENS } from "./c6stu";
 import { C7LI_SCREENS } from "./c7li";
 import { C8LI_SCREENS } from "./c8li";
+import { CLASS_HIGHLIGHT_SCREENS } from "./classHighlights";
 import type { ScreenDef } from "./types";
 
 export const SCREENS: Record<string, ScreenDef> = {
@@ -81,4 +82,5 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C7_STU_SCREENS, // C7 STU: one id per student state, every flag implied (R10 section 7)
   ...C7LI_SCREENS, // C7 LI: R10's states on the first screen from the URL alone (a fold or a tall window, never a scroll or a lift)
   ...C8LI_SCREENS, // C8 LI: R11's states, and the stale approval (approved elsewhere while the page was open)
+  ...CLASS_HIGHLIGHT_SCREENS, // class highlights (1 Dec 2026): clips upload in the background
 };

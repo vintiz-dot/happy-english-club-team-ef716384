@@ -1869,5 +1869,83 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 
+
+// ------------------------------------------------------------------ Lark import: running or stopped (2 Dec 2026)
+// Jupiter, 1 Dec: the Lark import died with its page at 23:30 Hanoi (a reload 25 s after a deploy) and the step said
+// "In progress" for 7 hours. An importing track whose last part is older than LARK_STALL_MS now reads "Stopped", with
+// since when, the parts on the server and the way to carry on; a reader that sends none of the new fields gets the old step.
+console.log("=== Lark import: running or stopped ===");
+{
+  const lk = (l) => l.steps.find((s) => s.id === "lark");
+  const at = Date.parse("2026-12-01T23:35:00Z");
+  const dead = { importing: 3, complete: 0, lastUpdateAt: "2026-12-01T16:30:39Z", readAt: at, partsDone: 36, partsTotal: 78 };
+
+  // no new fields: exactly the step as it was
+  const old = lk(life({ hasReport: true }, { lark: { importing: 1, complete: 1 } }));
+  eq("old input: the step as before", [old.state, old.stateWord, old.detail, old.next, old.percent],
+    ["current", "In progress", "1 of 2 mic tracks imported.", "The import finishes on the computer that started it.", null]);
+
+  // stopped, with a report already made
+  const stopped = life({ hasReport: true }, { lark: dead });
+  const s1 = lk(stopped);
+  eq("stopped: blocked, its word Stopped", [s1.state, s1.stateWord], ["blocked", "Stopped"]);
+  eq("stopped: since when (Hanoi) and the parts there", s1.detail, "0 of 3 mic tracks imported. No part has reached the server since 23:30 on 1 Dec; 36 of 78 parts are there.");
+  ok("stopped: names the page and buttons as the app labels them",
+    /Record & transcripts > Recorded in class/.test(s1.next) && /press "Add Lark mics" on this lesson and pick the same files again/.test(s1.next)
+      && /press "Transcribe again with the mics"/.test(s1.next), s1.next);
+  eq("stopped: it is the step needing attention, amber", [stopped.current?.id, stopped.headline, stopped.tone], ["lark", "Lark mics: stopped", "warn"]);
+  ok("stopped: never 'In progress', so no progress-figure line", s1.stateWord !== "In progress" && s1.state !== "current");
+  const row = W.recordingRowState(stopped);
+  eq("stopped: the list row says it too", [row.step, row.stateWord, row.tone], ["lark", "Stopped", "warn"]);
+  const priv = W.audioPrivacyOf("present", stopped, "unknown");
+  ok("stopped: the privacy line still shows (where the audio goes, the deletion after the report)", priv.where && priv.afterReport);
+
+  // stopped, no report yet: the button that releases the hold
+  const noReport = life({}, { lark: dead });
+  const s2 = lk(noReport);
+  ok("stopped, no report: Done, transcribe now", /press "Done, transcribe now"/.test(s2.next) && !/Transcribe again/.test(s2.next), s2.next);
+  ok("stopped, no report: the privacy line still shows", W.audioPrivacyOf("present", noReport, "unknown").where);
+
+  // audio gone: no way to carry on
+  eq("stopped, audio deleted: says it cannot be carried on", lk(life({ hasReport: true }, { lark: { ...dead, audioGone: true } })).next,
+    "It cannot be carried on: the lesson's audio has been deleted.");
+
+  // running: parts and a real percent, and the warning that the page must stay open
+  const live = lk(life({ hasReport: true }, { lark: { importing: 1, complete: 1, lastUpdateAt: "2026-12-01T16:28:00Z", readAt: Date.parse("2026-12-01T16:30:00Z"), partsDone: 13, partsTotal: 26 } }));
+  eq("running: In progress with its parts", [live.state, live.stateWord, live.detail, live.percent],
+    ["current", "In progress", "1 of 2 mic tracks imported; 13 of 26 parts are on the server.", 50]);
+  eq("running: keep the page open", live.next, W.LARK_KEEP_OPEN);
+  ok("running: names the button and says what stops it", /"Add Lark mics"/.test(W.LARK_KEEP_OPEN) && /leaving or reloading that page stops it/.test(W.LARK_KEEP_OPEN));
+
+  // the edge: exactly LARK_STALL_MS is still running; a moment more is stopped
+  const edge = (ms) => lk(life({ hasReport: true }, { lark: { importing: 1, complete: 0, lastUpdateAt: "2026-12-01T16:00:00Z", readAt: Date.parse("2026-12-01T16:00:00Z") + ms } })).state;
+  eq("edge: 10 min is running, 10 min + 1 s is stopped", [edge(W.LARK_STALL_MS), edge(W.LARK_STALL_MS + 1000)], ["current", "blocked"]);
+
+  // half the facts: no stall judged without both times; parts without times still show
+  const half = lk(life({ hasReport: true }, { lark: { importing: 2, complete: 1, lastUpdateAt: "2026-12-01T16:30:39Z", partsDone: 5, partsTotal: 52 } }));
+  eq("no read time: not judged stopped, the old next line, the parts shown", [half.state, half.next, half.detail, half.percent],
+    ["current", "The import finishes on the computer that started it.", "1 of 3 mic tracks imported; 5 of 52 parts are on the server.", 9]);
+  const badParts = lk(life({ hasReport: true }, { lark: { importing: 1, complete: 0, partsDone: 3, partsTotal: 0 } }));
+  eq("no total: no figure, no percent", [badParts.detail, badParts.percent], ["0 of 1 mic track imported.", null]);
+
+  // a finished import is unchanged by the new fields
+  eq("done: unchanged", lk(life({ hasReport: true }, { lark: { importing: 0, complete: 3, lastUpdateAt: "2026-12-01T16:30:39Z", readAt: at } })).detail, "3 mic tracks imported.");
+
+  // Hanoi words
+  eq("hanoiTimeOnDay: 23:30 on 1 Dec, past midnight, unreadable",
+    [W.hanoiTimeOnDay("2026-12-01T16:30:39Z"), W.hanoiTimeOnDay("2026-12-01T17:52:53Z"), W.hanoiTimeOnDay("x"), W.hanoiTimeOnDay(null)],
+    ["23:30 on 1 Dec", "00:52 on 2 Dec", "", ""]);
+
+  // the readers send the facts: when it last moved, the expected length, and one read of confirmed mic parts
+  const hook = readFileSync(resolve(repo, "src/hooks/useLessonWorkspace.ts"), "utf8");
+  const rows = readFileSync(resolve(repo, "src/components/lessonWorkspace/recordingRows.ts"), "utf8");
+  for (const [name, text] of [["workspace", hook], ["list rows", rows]]) {
+    ok(name + ": reads import_updated_at and expected_ms", /import_state, import_updated_at, expected_ms/.test(text));
+    ok(name + ": one read of confirmed mic parts, only for imports still running",
+      /from\("class_recording_chunks"\)\.select\("(recording_id, )?track"\)/.test(text) && /\.not\("confirmed_at", "is", null\)\)/.test(text)
+        && /Math\.ceil\(Number\((t|x)\.expected_ms\) \/ 240000\)/.test(text));
+    ok(name + ": sends lastUpdateAt, readAt, partsDone, partsTotal, audioGone", ["lastUpdateAt", "readAt", "partsDone", "partsTotal", "audioGone"].every((k) => text.includes(k)));
+  }
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
