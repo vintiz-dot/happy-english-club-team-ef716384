@@ -23,8 +23,17 @@
 // "Next homework" opens another, and when a recorder that spoke goes. Y4 the young sheet's header badge and dates carry
 // their Vietnamese. And the homework sheet is the SAME sheet when the list read fails after a hand-in (it was rebuilt,
 // and showed an empty form instead of "handed in": R11 section 7, readback-fail-390).
+//
+// R12-STUDENT (C9 STU): Z1 in the young and early bands a long comment folds at three lines (four for the teen), and
+// while folded Pip is 88 px beside the medallion (drawn once); words that scroll keep Pip small; "Read all" scrolls the
+// comment's box to the top of the words and "Show less" back to the top; while more words lie below, a fade over their
+// foot and the strong hairline, the fade gone at the end; the words a named region. Z8 "See it" joins the words on a
+// short screen or with a tall foot, Close alone in the foot; its Vietnamese balanced. Z2 the sheet's header says
+// "Handed in" while the hand-in is read back. Z3 the camera box grows to its words. Z4 the no-recorder box's mark and
+// words. Z5 a camera that failed on the device is not the primary (sheet foot and the recorder's own buttons). Z6 a
+// teacher's file says "Opening…" and its failure in place, with Try again, and opens no pop-up. Z7 no toast over the sheet.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,9 +96,25 @@ const replacements = new Map(Object.entries({
   "@/hooks/use-mobile": "export const useIsMobile = () => true;",
   "@/components/homework/HomeworkPdfDownload": "export const HomeworkPdfDownload = () => null;",
   "@/components/homework/RichText": "export const RichText = ({ html }) => <div data-rich=''>{String(html ?? '')}</div>;",
-  "@/lib/files": "export const files = { signedUrl: async () => null };",
+  // R12 Z6: a homework file's read is counted, and answers by globalThis.fileRead ("fail", "wait", else a blob)
+  "@/lib/files": `
+    export const files = {
+      signedUrl: async () => null,
+      download: async (bucket, path) => {
+        globalThis.fileReads = [...(globalThis.fileReads ?? []), bucket + ":" + path];
+        if (globalThis.fileRead === "wait") return new Promise(() => {});
+        if (globalThis.fileRead === "fail") throw new Error("fixture: the file could not be read");
+        return new Blob(["fixture"]);
+      },
+    };`,
   "@/lib/video/livePronunciation": "export const startLivePronunciation = async () => null;",
-  "./HomeworkSubmission": "export default function HomeworkSubmission() { return <p data-answer-box=''>The answer box</p>; }",
+  // (R12 Z2: it tells the sheet the phase globalThis.answerPhase names, as the real one does once the server answered)
+  "./HomeworkSubmission": `
+    import { useEffect } from "react";
+    export default function HomeworkSubmission({ onPhaseChange }) {
+      useEffect(() => { if (globalThis.answerPhase) onPhaseChange?.(globalThis.answerPhase); }, []);
+      return <p data-answer-box=''>The answer box</p>;
+    }`,
   // the homework page's view (HomeworkView) with a sheet that counts how often it was built (the real sheet is
   // exported separately, by its relative path, for the cases above)
   "@/components/student/HomeworkDetailDialog": `
@@ -324,54 +349,174 @@ try {
   ok("See it is in the foot too", !!see && !m.words.contains(see));
   ok("Close has the focus, as before", document.activeElement === close);
   const readAll = buttonIn(m.words, /^Read all/);
-  ok("the long comment starts folded to four lines", !!m.comment && classes(m.comment).includes("line-clamp-4"));
+  // R12 Z1: three lines in the young band (Pip shares the card), not four
+  ok("R12 Z1: the long comment starts folded to THREE lines in the young band (not four)",
+    !!m.comment && classes(m.comment).includes("line-clamp-3") && !classes(m.comment).includes("line-clamp-4"));
   ok("with Read all / Đọc hết under it, which says what it opens",
     !!readAll && /Đọc hết/.test(textOf(readAll)) && readAll.getAttribute("aria-expanded") === "false" && readAll.getAttribute("aria-controls") === m.comment?.id);
   ok("and a target the young scale sizes (min-h-hec-target)", !!readAll && classes(readAll).includes("min-h-hec-target"));
-  await React.act(async () => readAll?.click());
+  const pipRow = m.words?.querySelector("[data-moment-pip-row]") ?? null;
+  const medallions = () => Array.from(momentLayer()?.querySelectorAll('[role="img"]') ?? []).filter((n) => n.getAttribute("aria-label") === "Grade: A");
+  ok("R12 Z1: while it is folded Pip is 88 px on a TALL screen, in one row beside the grade's medallion",
+    !!pipRow && pipRow.querySelector("[data-pip]")?.getAttribute("data-size") === "88" && medallions().length === 1 && pipRow.contains(medallions()[0]));
+  ok("R12 Z1: the medallion is drawn once (beside Pip, not again in its own place)", medallions().length === 1);
+  ok("R12 Z1: the row comes first, then the marked line", !!pipRow && m.words?.firstElementChild?.firstElementChild === pipRow);
+  ok("R12 Z8 nit: See it's Vietnamese is balanced (Xem bài này never leaves one word alone)",
+    !!see && !!see.querySelector('[lang="vi"]') && classes(see.querySelector('[lang="vi"]')).includes("text-balance"));
+  ok("R12 nit: the chevron turns at once when the motion setting is Off",
+    !!readAll && (readAll.querySelector("svg")?.getAttribute("class") ?? "").split(/\s+/).includes("[[data-hec-motion=off]_&]:transition-none"));
+  // R12 Z1: Read all brings the opened comment into view inside the card: its box at the top of the words
+  const box = m.card?.querySelector("[data-moment-comment]") ?? null;
+  const scrollCalls = [];
+  const protoEl = dom.window.Element.prototype;
+  const realScrollTo = protoEl.scrollTo;
+  protoEl.scrollTo = function (arg) { scrollCalls.push({ el: this, arg }); };
+  if (box) box.getBoundingClientRect = () => ({ top: 470, bottom: 700, left: 0, right: 300, width: 300, height: 230, x: 0, y: 470 });
+  if (m.words) m.words.getBoundingClientRect = () => ({ top: 16, bottom: 666, left: 0, right: 343, width: 343, height: 650, x: 0, y: 16 });
+  try {
+    await React.act(async () => readAll?.click());
+    m = parts();
+    ok("Read all opens the whole comment in place", !!m.comment && !classes(m.comment).includes("line-clamp-3") && !classes(m.comment).includes("line-clamp-4"));
+    ok("and then says Show less / Thu gọn (expanded)", /Show less/.test(textOf(readAll)) && /Thu gọn/.test(textOf(readAll)) && readAll.getAttribute("aria-expanded") === "true");
+    const toComment = scrollCalls.find((c) => c.el === m.words);
+    // (jsdom's motion level is Full: a smooth scroll; Calm and Off scroll at once, "auto")
+    ok("R12 Z1: Read all scrolls the words so the comment's box is at their top (its first line in view)",
+      !!toComment && toComment.arg?.top === 470 - 16 - 8 && toComment.arg?.behavior === "smooth",
+      JSON.stringify(toComment?.arg ?? null));
+    ok("the moment is still up after the tap on its card", !!momentLayer() && body.getAttribute("data-hec-moment") === "open");
+    ok("in jsdom nothing overflows: no hairline, no fade, the words not in the focus ring",
+      classes(m.foot).includes("border-transparent") && !m.words.hasAttribute("tabindex") && !m.card.querySelector("[data-moment-fade]"));
+    scrollCalls.length = 0;
+    await React.act(async () => readAll?.click());
+    const toTop = scrollCalls.find((c) => c.el === parts().words);
+    ok("R12 Z1: Show less takes the words back to their top", !!toTop && toTop.arg?.top === 0 && /Read all/.test(textOf(readAll)));
+  } finally {
+    protoEl.scrollTo = realScrollTo;
+  }
+
+  console.log("R12 Z1: the teen's fold stays at four lines, with no Pip");
+  globalThis.bandPortalFixture.studentId = TEEN.id;
+  await React.act(async () => root.render(shell(null)));
+  await React.act(async () => root.render(shell(longGrade())));
   m = parts();
-  ok("Read all opens the whole comment in place", !!m.comment && !classes(m.comment).includes("line-clamp-4"));
-  ok("and then says Show less / Thu gọn (expanded)", /Show less/.test(textOf(readAll)) && /Thu gọn/.test(textOf(readAll)) && readAll.getAttribute("aria-expanded") === "true");
-  ok("the moment is still up after the tap on its card", !!momentLayer() && body.getAttribute("data-hec-moment") === "open");
-  ok("in jsdom nothing overflows: no hairline, the words not in the focus ring",
-    classes(m.foot).includes("border-transparent") && !m.words.hasAttribute("tabindex"));
+  ok("the teen's long comment is folded to four lines", !!m.comment && classes(m.comment).includes("line-clamp-4"));
+  ok("and no Pip (the Seal), no medallion row", !momentLayer()?.querySelector("[data-pip]") && !momentLayer()?.querySelector("[data-moment-pip-row]"));
+  globalThis.bandPortalFixture.studentId = YOUNG.id;
 
   console.log("R11 Y1: a short comment is not folded");
   await React.act(async () => root.render(shell(null)));
   await React.act(async () => root.render(shell(grade)));
   m = parts();
-  ok("no Read all and no fold for a one-line comment", !buttonIn(m.card, /^Read all/) && !!m.card && !m.card.querySelector(".line-clamp-4"));
+  ok("no Read all and no fold for a one-line comment",
+    !buttonIn(m.card, /^Read all/) && !!m.card && !m.card.querySelector(".line-clamp-4") && !m.card.querySelector(".line-clamp-3"));
+  ok("R12 Z1: and, with nothing crowded, Pip stays large above the words (no row), the medallion in its place",
+    !momentLayer()?.querySelector("[data-moment-pip-row]") && momentLayer()?.querySelector("[data-pip]")?.getAttribute("data-size") === "112"
+      && momentLayer()?.querySelectorAll('[role="img"][aria-label="Grade: A"]').length === 1);
 
   console.log("R11 Y1: when the words are taller than the card allows");
   const proto = dom.window.HTMLElement.prototype;
+  /** the words' scroll position, per element (jsdom keeps none) */
+  const scrolledTo = new WeakMap();
   Object.defineProperty(proto, "scrollHeight", { configurable: true, get() { return this.hasAttribute("data-moment-words") ? 900 : 0; } });
   Object.defineProperty(proto, "clientHeight", { configurable: true, get() { return this.hasAttribute("data-moment-words") ? 400 : 0; } });
+  Object.defineProperty(proto, "scrollTop", { configurable: true, get() { return scrolledTo.get(this) ?? 0; }, set(v) { scrolledTo.set(this, v); } });
   try {
     await React.act(async () => root.render(shell(null)));
     await React.act(async () => root.render(shell(longGrade())));
     m = parts();
-    ok("the foot shows its hairline", classes(m.foot).includes("border-hec-line"));
+    ok("R12 Z1: the foot's hairline is the strong line (3:1), not the 1.3:1 one",
+      classes(m.foot).includes("border-hec-line-strong") && !classes(m.foot).includes("border-hec-line"));
+    const fade = () => parts().card?.querySelector("[data-moment-fade]") ?? null;
+    ok("R12 Z1: a fade in the card's own colour lies over the words' foot while more of them are below",
+      !!fade() && classes(fade()).includes("bg-gradient-to-t") && classes(fade()).includes("from-hec-raised")
+        && classes(fade()).includes("pointer-events-none") && fade().getAttribute("aria-hidden") === "true" && !m.words.contains(fade()) && !m.foot.contains(fade()));
     ok("the scrolling words take a place in the focus ring (a keyboard can read to the end)", m.words?.getAttribute("tabindex") === "0");
+    ok("R12 nit: and are a named region while they do", m.words?.getAttribute("role") === "region" && /Your teacher marked your homework/.test(m.words?.getAttribute("aria-label") ?? ""));
     const before = document.activeElement;
     await React.act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })));
     ok("Tab from Close goes round to the words, and stays inside the card",
       /^Close/.test(textOf(before)) && document.activeElement === m.words);
+    m.words.scrollTop = 500;
+    await React.act(async () => m.words.dispatchEvent(new Event("scroll")));
+    ok("R12 Z1: scrolled to the end, the fade goes (nothing more below)", !fade());
+    m.words.scrollTop = 120;
+    await React.act(async () => m.words.dispatchEvent(new Event("scroll")));
+    ok("and comes back above the end", !!fade());
+    ok("R12 Z8: on a tall screen with a foot of normal height, See it stays in the foot", !!buttonIn(m.foot, /^See it/) && !buttonIn(m.words, /^See it/));
+
+    console.log("R12 Z1: a SHORT comment whose words scroll anyway (the early band's large Pip on an 812 px phone)");
+    globalThis.bandPortalFixture.studentId = EARLY.id;
+    await React.act(async () => root.render(shell(null)));
+    await React.act(async () => root.render(shell(grade)));
+    m = parts();
+    ok("the words were seen to scroll: Pip is drawn at 88 px, beside the medallion (not 168 px above it)",
+      m.words?.querySelector("[data-moment-pip-row] [data-pip]")?.getAttribute("data-size") === "88"
+        && momentLayer()?.querySelectorAll('[role="img"][aria-label="Grade: A"]').length === 1);
+    globalThis.bandPortalFixture.studentId = YOUNG.id;
+
+    console.log("R12 Z8: the foot past 30 % of the card (200 % text) while the words scroll");
+    const realOffset = Object.getOwnPropertyDescriptor(proto, "offsetHeight");
+    Object.defineProperty(proto, "offsetHeight", {
+      configurable: true,
+      get() { return this.hasAttribute("data-moment-foot") ? 362 : this.hasAttribute("data-hec-moment-card") ? 585 : 0; },
+    });
+    try {
+      await React.act(async () => root.render(shell(null)));
+      await React.act(async () => root.render(shell(longGrade())));
+      m = parts();
+      const seeNow = buttonIn(m.card, /^See it/);
+      ok("See it moves to the end of the words, where it scrolls with them",
+        !!seeNow && m.words.contains(seeNow) && !m.foot.contains(seeNow) && m.words.querySelector("[data-moment-comment]")?.compareDocumentPosition(seeNow) === dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+      ok("and Close is alone in the foot (still the focus)", m.foot.querySelectorAll("button").length === 1 && /^Close/.test(textOf(m.foot.querySelector("button"))) && document.activeElement === m.foot.querySelector("button"));
+    } finally {
+      if (realOffset) Object.defineProperty(proto, "offsetHeight", realOffset);
+      else delete proto.offsetHeight;
+    }
+
+    console.log("R12 Z8: a short screen (740 px or less) while the words scroll");
+    const hadMM = Object.prototype.hasOwnProperty.call(dom.window, "matchMedia");
+    const realMM = dom.window.matchMedia;
+    dom.window.matchMedia = (query) => ({
+      matches: query === "(max-height: 740px)", media: query, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; },
+    });
+    try {
+      await React.act(async () => root.render(shell(null)));
+      await React.act(async () => root.render(shell(longGrade())));
+      m = parts();
+      ok("See it is at the end of the words there too, Close alone in the foot",
+        !!buttonIn(m.words, /^See it/) && m.foot.querySelectorAll("button").length === 1);
+    } finally {
+      if (hadMM) dom.window.matchMedia = realMM;
+      else delete dom.window.matchMedia;
+    }
   } finally {
     delete proto.scrollHeight;
     delete proto.clientHeight;
+    delete proto.scrollTop;
   }
 
   console.log("R11 Y1: Pip's size by band and screen height");
   const hadMatchMedia = Object.prototype.hasOwnProperty.call(dom.window, "matchMedia");
   const realMatchMedia = dom.window.matchMedia;
   const pipSize = () => momentLayer()?.querySelector("[data-pip]")?.getAttribute("data-size") ?? null;
+  // (a short comment: nothing folds and nothing scrolls in jsdom, so Pip keeps the band's size; R12 Z1: a folded one
+  // makes him 88 px, below)
+  await React.act(async () => root.render(shell(null)));
+  await React.act(async () => root.render(shell(grade)));
+  ok("a Grade 2 child on a tall screen: Pip at 112 px", pipSize() === "112");
   await React.act(async () => root.render(shell(null)));
   await React.act(async () => root.render(shell(longGrade())));
-  ok("a Grade 2 child on a tall screen: Pip at 112 px", pipSize() === "112");
+  ok("R12 Z1: the same child with a folded comment, on the same screen: 88 px, beside the medallion",
+    pipSize() === "88" && !!momentLayer()?.querySelector("[data-moment-pip-row] [data-pip]"));
   globalThis.bandPortalFixture.studentId = EARLY.id;
   await React.act(async () => root.render(shell(null)));
-  await React.act(async () => root.render(shell(longGrade())));
+  await React.act(async () => root.render(shell(grade)));
   ok("a Grade 1 child (early band) on a tall screen: Pip at 168 px", pipSize() === "168");
+  await React.act(async () => root.render(shell(null)));
+  await React.act(async () => root.render(shell(longGrade())));
+  ok("R12 Z1: the early band's folded comment: three lines, and Pip 88 px beside the medallion",
+    pipSize() === "88" && !!momentLayer()?.querySelector("[data-moment-pip-row] [data-pip]") && !!momentLayer()?.querySelector(".line-clamp-3"));
   dom.window.matchMedia = (query) => ({
     matches: query === "(max-height: 740px)", media: query, onchange: null,
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; },
@@ -450,6 +595,96 @@ try {
   await React.act(async () => root.render(sheetPage(null)));
   await settle();
 
+  // ---- R12 Z2 (C9 STU): the header while a hand-in is read back --------------------------------------------------------
+  console.log("R12 Z2: a Grade 2 child's sheet after a hand-in whose read-back is still waiting (or failed)");
+  globalThis.bandPortalFixture.studentId = YOUNG.id;
+  const hwTomorrow = { ...hwA, id: "hw-z2", title: "Spelling list 12", due_date: ymd(1).iso };
+  const headerBadge = () => {
+    const h = sheetEl()?.querySelector("header") ?? null;
+    return Array.from(h?.querySelectorAll("span") ?? []).find((s) => /rounded-full/.test(s.className)) ?? null;
+  };
+  globalThis.answerPhase = null;
+  await React.act(async () => root.render(sheetPage(hwTomorrow)));
+  await settle();
+  await settle();
+  ok("before the hand-in: the badge says Due tomorrow / Hạn ngày mai", /Due tomorrow/.test(textOf(headerBadge())) && /Hạn ngày mai/.test(textOf(headerBadge())));
+  await React.act(async () => root.render(sheetPage(null)));
+  await settle();
+  globalThis.answerPhase = "waiting";
+  await React.act(async () => root.render(sheetPage(hwTomorrow)));
+  await settle();
+  await settle();
+  ok("the server confirmed it, the list has not caught up: the badge says Handed in / Đã nộp",
+    /Handed in/.test(textOf(headerBadge())) && /Đã nộp/.test(textOf(headerBadge())) && !/Due tomorrow/.test(textOf(sheetEl()?.querySelector("header"))));
+  ok("in the success tone (leaf), not the warn tone, and without the clock",
+    /leaf/.test(headerBadge()?.className ?? "") && !/warn/.test(headerBadge()?.className ?? "") && !headerBadge()?.querySelector("svg.lucide-clock"));
+  ok("the date line stays the due date", /Due /.test(textOf(sheetEl()?.querySelector("header"))) && /Hạn nộp/.test(textOf(sheetEl()?.querySelector("header"))));
+  globalThis.answerPhase = null;
+  await React.act(async () => root.render(sheetPage(null)));
+  await settle();
+
+  // ---- R12 Z6 (C9 STU): a teacher's attached file -------------------------------------------------------------------
+  console.log("R12 Z6: a teacher's attached file, pressed on a Grade 2 child's sheet");
+  const hwFile = {
+    ...hwA, id: "hw-z6", title: "Unit 6: my family",
+    homework_files: [{ id: "hwf-1", file_name: "Unit 6 picture worksheet.pdf", storage_key: "homeworks/hw-z6/unit-6.pdf", size_bytes: 482_000 }],
+  };
+  const opened = [];
+  const realOpen = dom.window.open;
+  dom.window.open = (...args) => { opened.push(args); return null; };
+  const fileRow = () => buttonIn(sheetEl(), /Unit 6 picture worksheet/);
+  const fileAlert = () => Array.from(sheetEl()?.querySelectorAll('[role="alert"]') ?? []).find((n) => /could not be opened/.test(textOf(n))) ?? null;
+  try {
+    globalThis.fileRead = "wait";
+    globalThis.fileReads = [];
+    await React.act(async () => root.render(sheetPage(hwFile)));
+    await settle();
+    ok("the sheet lists the file", !!fileRow() && /PDF/.test(textOf(fileRow())));
+    await React.act(async () => fileRow()?.click());
+    ok("while it is read the row says Opening… / Đang mở… (and is busy)",
+      /Opening…/.test(textOf(fileRow())) && /Đang mở…/.test(textOf(fileRow())) && fileRow()?.getAttribute("aria-busy") === "true");
+    ok("which is heard as well (a status line outside the button)",
+      Array.from(sheetEl()?.querySelectorAll('[role="status"]') ?? []).some((n) => textOf(n) === "Opening…" && !fileRow()?.contains(n)));
+    ok("it reads the file from the homework bucket, and opens no pop-up", globalThis.fileReads.length === 1 && /^homework:homeworks\/hw-z6/.test(globalThis.fileReads[0]) && opened.length === 0);
+    await React.act(async () => root.render(sheetPage(null)));
+    await settle();
+
+    globalThis.fileRead = "fail";
+    globalThis.fileReads = [];
+    await React.act(async () => root.render(sheetPage(hwFile)));
+    await settle();
+    await React.act(async () => fileRow()?.click());
+    await settle();
+    const alert = fileAlert();
+    ok("its read fails: a line under the row says so (an alert), with its Vietnamese",
+      !!alert && /The file could not be opened/.test(textOf(alert)) && /Chưa mở được tệp/.test(textOf(alert)) && !fileRow()?.contains(alert)
+        && !!fileRow() && fileRow().compareDocumentPosition(alert) === dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    ok("the row no longer says Opening…", !/Opening…/.test(textOf(fileRow())) && !fileRow()?.hasAttribute("aria-busy"));
+    const again = buttonIn(alert, /^Try again/);
+    ok("with Try again / Thử lại beside it", !!again && /Thử lại/.test(textOf(again)));
+    globalThis.fileRead = null;
+    // (the page's link to the file is Node's own blob URL here; the download itself is the anchor's click, counted)
+    const anchorProto = dom.window.HTMLAnchorElement.prototype;
+    const realClick = anchorProto.click;
+    const saved = [];
+    anchorProto.click = function () { saved.push({ href: this.href, download: this.download }); };
+    try {
+      await React.act(async () => again?.click());
+      await settle();
+      ok("Try again reads it again; this time it is handed to the browser as a download (no pop-up), and the line goes",
+        globalThis.fileReads.length === 2 && saved.length === 1 && saved[0].download === "Unit 6 picture worksheet.pdf"
+          && /^blob:/.test(saved[0].href) && opened.length === 0 && !fileAlert(),
+        JSON.stringify({ reads: globalThis.fileReads.length, saved, alert: !!fileAlert() }));
+    } finally {
+      anchorProto.click = realClick;
+    }
+  } finally {
+    dom.window.open = realOpen;
+    globalThis.fileRead = null;
+    await React.act(async () => root.render(sheetPage(null)));
+    await settle();
+  }
+
   // ---- R11 section 7 (C8 STU): the sheet survives a failed read after a hand-in ---------------------------------------
   console.log("R11 readback-fail: the homework page's sheet is not rebuilt when the list read fails");
   globalThis.bandPortalFixture.studentId = YOUNG.id;
@@ -509,6 +744,17 @@ try {
     ok("it says the camera is off, with its Vietnamese", /^The camera is off\./.test(textOf(status())) && /Máy quay đang tắt\./.test(textOf(status())));
     ok("under the camera-off mark", /lucide-camera-off/.test(boxIcon()));
 
+    console.log("R12 Z3: the camera box grows to its words before the camera is on");
+    const boxClasses = () => (box()?.getAttribute("class") ?? "").split(/\s+/);
+    const message = () => box()?.querySelector("div") ?? null;
+    ok("before the camera is on the box does not clip (no overflow-hidden) and is a row that holds its words",
+      boxClasses().includes("flex") && !boxClasses().includes("overflow-hidden") && boxClasses().includes("aspect-video"));
+    ok("its words are in its flow (not laid over the frame), filling its width",
+      !!message() && !(message().getAttribute("class") ?? "").split(/\s+/).includes("absolute") && (message().getAttribute("class") ?? "").includes("w-full"));
+    ok("its mark is never squeezed out by the words (shrink-0)", (box()?.querySelector("svg")?.getAttribute("class") ?? "").split(/\s+/).includes("shrink-0"));
+    ok("R12 Z5: a BLOCKED camera keeps the camera as the way (its line says to allow it and try again)",
+      !!buttonIn(document, /^Open camera/) && !buttonIn(document, /^Try the camera again/));
+
     console.log("R11 Y3: the recorder's own Listen stops when the recorder goes, and only when it spoke");
     const cue = "Say hello: your name, your age and one thing you like.";
     await React.act(async () => root.render(el("p", null, "nothing")));
@@ -524,10 +770,91 @@ try {
     cancels = voice.cancels;
     await React.act(async () => root.render(el("p", null, "nothing")));
     ok("and when it goes (the sheet closed, the take sent), the voice stops", voice.cancels > cancels);
+
+    console.log("R12 Z5: the device could not open the camera (not blocked)");
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: async () => { throw new DOMException("fixture: no camera", "NotFoundError"); } },
+    });
+    await React.act(async () => root.render(el("p", null, "nothing")));
+    await React.act(async () => root.render(recorder()));
+    await React.act(async () => { buttonIn(document, /^Open camera/)?.click(); });
+    await settle();
+    const failAlert = document.querySelector('[role="alert"]');
+    ok("the line under the box says the device could not open it", !!failAlert && /couldn't open the camera on this device/.test(textOf(failAlert)));
+    const idleButtons = Array.from(document.querySelectorAll("button")).map(textOf);
+    ok("on the Record page the first (filled) button is now Choose a video / Chọn video, not Open camera",
+      /^Choose a video/.test(idleButtons[0] ?? "") && /Chọn video/.test(idleButtons[0] ?? "") && !idleButtons.some((t) => /^Open camera/.test(t)));
+    ok("and the camera is a second try: Try the camera again / Thử lại máy quay",
+      idleButtons.some((t) => /^Try the camera again/.test(t) && /Thử lại máy quay/.test(t)));
+    // in a homework sheet: the foot's primary and the secondary beside it
+    const primarySlot = document.createElement("div");
+    const secondarySlot = document.createElement("div");
+    body.append(primarySlot, secondarySlot);
+    try {
+      await React.act(async () => root.render(el("p", null, "nothing")));
+      await React.act(async () => root.render(recorder({ primarySlot, secondarySlot })));
+      ok("in a sheet, before: the foot's primary is Record my video, Choose a video beside it",
+        /^Record my video/.test(textOf(primarySlot.querySelector("button"))) && /^Choose a video/.test(textOf(secondarySlot.querySelector("button"))));
+      await React.act(async () => { primarySlot.querySelector("button")?.click(); });
+      await settle();
+      ok("after the failure: the foot's primary is Choose a video (the way that works), not the camera that just failed",
+        /^Choose a video/.test(textOf(primarySlot.querySelector("button"))) && !/Record my video/.test(textOf(primarySlot)));
+      ok("and the quiet secondary beside it is Try the camera again", /^Try the camera again/.test(textOf(secondarySlot.querySelector("button"))));
+      ok("which tries the camera again (the line goes while it asks)", await (async () => {
+        await React.act(async () => { secondarySlot.querySelector("button")?.click(); });
+        await settle();
+        // (it fails again here, so the line comes back and the foot is as after the first failure)
+        return !!document.querySelector('[role="alert"]') && /^Choose a video/.test(textOf(primarySlot.querySelector("button")));
+      })());
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: async () => { throw new DOMException("fixture: permission denied", "NotAllowedError"); } },
+      });
+      await React.act(async () => root.render(el("p", null, "nothing")));
+      await React.act(async () => root.render(recorder({ primarySlot, secondarySlot })));
+      await React.act(async () => { primarySlot.querySelector("button")?.click(); });
+      await settle();
+      ok("a BLOCKED camera in a sheet keeps Record my video as the primary (allow it, then try again)",
+        /^Record my video/.test(textOf(primarySlot.querySelector("button"))) && /^Choose a video/.test(textOf(secondarySlot.querySelector("button"))));
+    } finally {
+      await React.act(async () => root.render(el("p", null, "nothing")));
+      primarySlot.remove();
+      secondarySlot.remove();
+    }
+
+    console.log("R12 Z4: a browser that cannot record");
+    delete globalThis.MediaRecorder;
+    await React.act(async () => root.render(recorder()));
+    const noRec = box()?.querySelector('[role="status"]') ?? null;
+    ok("the box's mark is the state (a video crossed out), not the upload arrow of a button it is not",
+      /lucide-video-off/.test(boxIcon()) && !/lucide-upload/.test(boxIcon()));
+    ok("its words point at the button: then press Choose a video / rồi bấm Chọn video",
+      /then press Choose a video\./.test(textOf(noRec)) && /rồi bấm Chọn video\./.test(textOf(noRec)) && !/choose it here/.test(textOf(noRec)));
+    ok("and the box is not a button", box()?.tagName === "DIV" && !box()?.closest("button") && !box()?.hasAttribute("role"));
+    globalThis.MediaRecorder = class { static isTypeSupported() { return true; } };
   } finally {
     if (!hadRecorder) delete globalThis.MediaRecorder;
     delete navigator.mediaDevices;
   }
+
+  // ---- R12 Z7 (C9 STU): no toast over the sheet (toasts sit at the top now, on its close button) ------------------------
+  // The answer box and the video hand-in need the server to render, so this part reads their source.
+  console.log("R12 Z7: nothing in the homework sheet raises a toast while it is up");
+  const read = (path) => readFileSync(join(repo, path), "utf8");
+  const written = read("src/components/student/HomeworkSubmission.tsx");
+  const video = read("src/components/video-homework/VideoHomeworkSubmission.tsx");
+  const opener = read("src/components/student/homework/FileOpen.tsx");
+  const toastCalls = (src) => [...src.matchAll(/toast\.(error|success|warning|info|message)\(/g)].length;
+  ok("the child's own file says its failure in place (FileOpen), never toast.error(hwd.downloadFail)",
+    !/toast\.error\(en\("hwd\.downloadFail"\)/.test(written) && /useFileOpen\(\)/.test(written) && /<FileOpenFailed/.test(written));
+  ok("the answer box's one toast left is the bonus line, and only when the sheet closes after the moment",
+    toastCalls(written) === 1 && /if \(bonus && closes\) \{\s*const k: StudentCopyKey[^\n]*\n\s*toast\.success\(/.test(written));
+  ok("while the child is already changing the answer, the bonus line is in the form", /\{bonusLine && <div className="pt-1">\{bonusLine\}<\/div>\}\s*<\/div>\s*\)\}\s*\{\/\* \(the list has not caught up/.test(written));
+  ok("the video hand-in raises no toast at all (its share failure is a line under the switch, and the switch goes back)",
+    toastCalls(video) === 0 && !/from "sonner"/.test(video) && /toggleShare\.isError &&/.test(video) && /setShare\(state\.submission\.share_with_class\)/.test(video));
+  ok("FileOpen reads the file and hands it over as a download: no window.open, no toast",
+    /files\.download\("homework"/.test(opener) && /a\.download = /.test(opener) && !/window\.open\(/.test(opener) && !/from "sonner"/.test(opener));
 } finally {
   await React.act(async () => root.unmount());
   client.clear();
