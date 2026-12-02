@@ -268,7 +268,8 @@ ok("while the sheet is open a failed save makes no toast: the one toast.error si
   (onErrorBlock.match(/toast\.(error|warning|success|message)\(/g) || []).length === 1
   && /if \(!mountedRef\.current\) \{\s*const lesson = toastLesson\(\);\s*toast\.error\(/.test(onErrorBlock));
 ok("the failure is still recorded for the rows and the footer before anything else", /onError: \(error: any\) => \{\s*const message: string = [^\n]*\n\s*setOutcome\(session\.id, \{ kind: "failed", at: Date\.now\(\), message, fromServer: error\?\.fromServer === true \}\);/.test(onErrorBlock));
-ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureLine\(failure, schoolHm\)\}/.test(drawer)
+ok("the footer's alert is the one sentence, worded by failureLine", /<p role="alert"[^>]*>[\s\S]{0,200}\{failureSentence\}/.test(drawer)
+  && /const failureSentence = failure \? failureLine\(failure, schoolHm, \{ connectionSaid: rereadNote !== null && readNoAnswer \}\) : null;/.test(drawer)
   && (drawer.match(/role="alert"/g) || []).length === 1);
 // C7's "when the read after a failed save fails too, the list and the Save bar go" was R11's Major N1: section 10 holds
 // the opposite now (the rows, the marks, the search and the Save bar stay, with one note above them).
@@ -369,9 +370,9 @@ ok("C7's full-sheet 'Not saved, and the register could not be read again' (and i
   !/saveFailedNow/.test(drawer) && !/then Save the register sends your marks again/.test(drawer) && !/could not be read again"/.test(drawer));
 ok("the footer does not say the kept marks a second time while the note is up",
   /\{!\(failure && rereadFailed\) && \(\s*<p/.test(sheetJsx) && /restoredCount > 0 && !rereadFailed && \(/.test(sheetJsx));
-ok("R11 N5: 'Discard changes' is its own line after the sentence, never inside it",
-  /\{unsavedCount > 0 && !saving && \(\s*<div className="flex">\s*<TextLink onClick=\{discardChanges\}>Discard changes<\/TextLink>\s*<\/div>/.test(sheetJsx)
-  && !/<p[^>]*>(?:(?!<\/p>)[\s\S])*<TextLink onClick=\{discardChanges\}>/.test(sheetJsx));
+ok("R11 N5: 'Discard changes' is its own line after the sentence, never inside it (R12 N6: it asks first)",
+  /\{unsavedCount > 0 && !saving && \(\s*<div className="flex pb-2 sm:pb-0">\s*<TextLink\s+onClick=\{\(\) => askDiscard\(unsavedCount\)\}/.test(sheetJsx)
+  && !/<p[^>]*>(?:(?!<\/p>)[\s\S])*<TextLink[^>]*askDiscard/.test(sheetJsx));
 ok("R11 N4: the three header cards start at their top from sm (titles on one line), the icon on the title's line",
   (sheetJsx.match(/sm:w-full sm:flex-1 sm:items-start sm:gap-2 sm:px-3 sm:justify-start/g) || []).length === 3
   && (sheetJsx.match(/className="h-5 w-5 shrink-0 sm:mt-0\.5" aria-hidden/g) || []).length === 3);
@@ -383,6 +384,44 @@ ok("the capture's &fail=network drops the connection: the save AND the reads aft
 ok("nothing about the save moved: still one mark-attendance call, the proof lock in the restore, Save disabled while saving",
   (drawer.match(/invoke\("mark-attendance"/g) || []).length === 1 && /disabled=\{saving\}/.test(drawer)
   && /restoreDraft\(draft, server, \(id, mark\) => !\(proof\.locked\(id\) && statusIsLockedOut\(mark\)\)\)/.test(drawer));
+
+// ---------------------------------------------------------------- 11. C9 TCH (R12 N3, N4, N5, N6)
+console.log("11. C9 TCH: Discard asks first; a saved, unchanged register's Save is an outline; the connection said once; the header");
+// N5, the words: with the note saying the connection, a save that got no answer keeps only the time and the fact.
+eq("N5: no answer, the note says the connection: the time and the fact only",
+  W.failureLine({ at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, hm, { connectionSaid: true }), "At 10:00 the save did not go through.");
+eq("N5: ...the same failure without the note (a blip): the cause is said here, as before",
+  W.failureLine({ at: NOW, message: W.NO_ANSWER_SENTENCE, fromServer: false }, hm, { connectionSaid: false }),
+  "At 10:00 the save did not go through: No answer came back from the server. Check the connection.");
+eq("N5: the server's own words are never dropped, whatever the note says",
+  W.failureLine({ at: NOW, message: "Lesson is in a closed payroll month.", fromServer: true }, hm, { connectionSaid: true }), "At 10:00 the server said: Lesson is in a closed payroll month.");
+eq("N5: nor a refusal the app words (it is not the connection)",
+  W.failureLine({ at: NOW, message: "Minh Anh has points from this lesson", fromServer: false }, hm, { connectionSaid: true }), "At 10:00 the save did not go through: Minh Anh has points from this lesson.");
+// N6, the words: the question names the count, the action names it again, Keep is said as what it keeps.
+eq("N6: two changes", W.discardQuestion(2), {
+  title: "Discard your 2 changes?",
+  body: "The 2 marks you changed go back to the ones the register holds, and the copy kept on this device is removed. This cannot be undone.",
+  discard: "Discard 2 changes",
+  keep: "Keep my changes",
+});
+eq("N6: one change, in the singular", [W.discardQuestion(1).title, W.discardQuestion(1).discard, /The mark you changed goes back to the one/.test(W.discardQuestion(1).body)], ["Discard your change?", "Discard 1 change", true]);
+// The sheet's source.
+ok("N6: the Save bar's link only asks; discardChanges runs only from the question's Discard button",
+  /onClick=\{\(\) => askDiscard\(unsavedCount\)\}/.test(sheetJsx) && !/onClick=\{discardChanges\}/.test(drawer)
+  && /const confirmDiscardNow = \(\) => \{\s*discardedRef\.current = true;\s*discardChanges\(\);/.test(drawer)
+  && /<Button type="button" variant="destructive-quiet" onClick=\{confirmDiscardNow\}>/.test(sheetJsx));
+ok("N6: the link is quieter than a link that leads somewhere (soft ink, underlined), and 16 px clear of the button on a phone",
+  /className="text-hec-ink-soft underline decoration-hec-line-strong hover:text-hec-ink"/.test(sheetJsx) && /<div className="flex pb-2 sm:pb-0">/.test(sheetJsx)
+  && /<div className="flex flex-col gap-2 sm:flex-row/.test(sheetJsx));
+ok("N6: 'Keep my changes' takes the first focus; after a discard the focus goes to the Save bar's button",
+  /keepChangesRef\.current\?\.focus\(\);/.test(sheetJsx) && /onCloseAutoFocus=\{\(e\) => \{\s*if \(!discardedRef\.current\) return;\s*discardedRef\.current = false;\s*e\.preventDefault\(\);\s*saveRef\.current\?\.focus\(\);/.test(sheetJsx));
+ok("N4: Save is an outline exactly when the lesson is held, nothing changed, nothing failed and it has started",
+  /const nothingToSend = registerSaved && unsavedCount === 0 && !failure && !isFutureSession;/.test(drawer)
+  && /variant=\{nothingToSend \? "outline" : "default"\}/.test(sheetJsx) && /disabled=\{saving\}/.test(sheetJsx));
+ok("N3: one separator at every width, and the date and the lesson's time in one unbreakable span",
+  !/ • /.test(sheetJsx.slice(0, sheetJsx.indexOf("</SheetDescription>"))) && /<span className="whitespace-nowrap" data-register-when="">/.test(sheetJsx)
+  && /\{session\.start_time \? ` · \$\{session\.start_time\.slice\(0, 5\)\}` : ""\}/.test(sheetJsx)
+  && /\$\{session\.class_name \|\| session\.classes\?\.name \|\| "Session"\}\\u00A0·/.test(sheetJsx));
 
 // (c) The sheet itself, rendered (jsdom), over a fake client whose connection the test drops: the save AND the reads
 // after it get no answer. Checked on the DOM, not the source: the rows, the marks, the search and the Save bar stay.
@@ -532,7 +571,12 @@ ok("nothing about the save moved: still one mark-attendance call, the proof lock
     && !!(note.compareDocumentPosition(rows()[0]) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
   ok("(rendered) said once: no full-sheet error, no second 'still here' in the footer, no 'Save the register' named",
     !/could not be loaded/.test(text()) && !/Your marks are still here/.test(text()) && !/Save the register/.test(text()));
-  ok("(rendered) the footer's alert is the save's own failure", (q$('[role="alert"]').map((a) => a.textContent).join(" ")).includes("the save did not go through: No answer came back from the server. Check the connection."));
+  // R12 N5: the note above already says the connection: the alert keeps the time and the fact, and names no cause.
+  ok("(rendered) the footer's alert is the save's own failure, the time and the fact only (the note says the connection)",
+    q$('[role="alert"]').length === 1 && /^At \d{2}:\d{2} the save did not go through\.$/.test(q$('[role="alert"]')[0].textContent.trim()),
+    q$('[role="alert"]').map((a) => a.textContent).join(" | "));
+  eq("(rendered) the connection is said by one element on the sheet: the note",
+    q$("p").filter((el) => !el.querySelector("p") && /connection/i.test(el.textContent || "")).length, 1);
   ok("(rendered) Discard changes stays reachable", !!buttonText(/^Discard changes$/));
   ok("(rendered) the two marks are kept on this device", D.draftCount(D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now())) === 2);
   // Try again while the connection is still down: the same note, the same marks.
@@ -563,6 +607,8 @@ ok("nothing about the save moved: still one mark-attendance call, the proof lock
   ok("(rendered) a blip: no note, the footer says the marks are still here, Try again, and the alert",
     !document.querySelector("[data-register-reread-failed]") && /Your marks are still here\. Try again sends them again\./.test(text())
     && q$('[role="alert"]').length === 1 && rows().length === 3);
+  ok("(rendered) R12 N5: with no note above, the alert says the cause itself (said once, here)",
+    /the save did not go through: No answer came back from the server\. Check the connection\.$/.test(q$('[role="alert"]')[0]?.textContent.trim() ?? ""));
   await s2.unmount();
 
   // Case 3: the register is opened while the connection is down and nothing was ever read: the full-sheet error says
@@ -586,6 +632,58 @@ ok("nothing about the save moved: still one mark-attendance call, the proof lock
     rows().filter((r) => /Changed/.test(r.textContent)).length === 2 && saveBar()?.textContent.trim() === "Try again");
   await s3.unmount();
   M.setOutcome("ses-c8", null);
+
+  // Case 4 (C9 TCH, R12 N6): "Discard changes" asks first, naming the count; Keep keeps everything; Discard puts the
+  // stored marks back and removes the kept copy, and nothing is sent.
+  globalThis.__c8net = { readsDown: false, saveDown: false, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  const s4 = await mount();
+  await waitFor(() => rows().length === 3, "the three children for the discard");
+  await act(() => absent("Trần Gia Bảo").click());
+  await act(() => absent("Lê Minh Châu").click());
+  eq("(rendered) N6: two marks changed and kept on this device", [rows().filter((r) => /Changed/.test(r.textContent)).length, D.draftCount(D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now()))], [2, 2]);
+  await act(() => buttonText(/^Discard changes$/).click());
+  await tick(40);
+  const question = () => document.querySelector("[data-register-discard-question]");
+  ok("(rendered) N6: one tap does not discard: the question names the count", !!question()
+    && /Discard your 2 changes\?/.test(question().textContent) && /This cannot be undone\./.test(question().textContent)
+    && rows().filter((r) => /Changed/.test(r.textContent)).length === 2);
+  eq("(rendered) N6: 'Keep my changes' has the focus", document.activeElement?.textContent.trim(), "Keep my changes");
+  await act(() => document.activeElement.click());
+  await tick(40);
+  ok("(rendered) N6: Keep: the question goes, the marks and the kept copy stay",
+    !question() && rows().filter((r) => /Changed/.test(r.textContent)).length === 2
+    && D.draftCount(D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now())) === 2);
+  await act(() => buttonText(/^Discard changes$/).click());
+  await tick(40);
+  await act(() => buttonText(/^Discard 2 changes$/).click());
+  await tick(60);
+  ok("(rendered) N6: Discard 2 changes: the stored marks are back, the kept copy is gone, nothing was sent",
+    !question() && rows().filter((r) => /Changed/.test(r.textContent)).length === 0
+    && D.readDraft(window.sessionStorage, "user-c8", "ses-c8", Date.now()) === null && globalThis.__c8net.saves.length === 0);
+  ok("(rendered) N6: after the discard the focus is on the Save bar's button", document.activeElement === saveBar(), document.activeElement?.outerHTML?.slice(0, 80));
+  await s4.unmount();
+
+  // Case 5 (C9 TCH, R12 N3, N4): a held lesson reopened with nothing changed: Save is an outline; one change makes it
+  // the filled primary again. The header keeps the date and the time together, with one separator.
+  globalThis.__c8net = { readsDown: false, saveDown: false, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  const heldLesson = { ...lesson, status: "Held" };
+  const host5 = document.createElement("div");
+  document.body.appendChild(host5);
+  const root5 = createRoot(host5);
+  await act(() => root5.render(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }) },
+    h(MemoryRouter, null, h(M.AttendanceDrawer, { session: heldLesson, onClose: () => {} })))));
+  await waitFor(() => rows().length === 3, "the held lesson's children");
+  ok("(rendered) N4: held and unchanged: 'Lesson held', and Save is drawn as an outline (nothing to send)",
+    /Lesson held/.test(text()) && saveBar()?.getAttribute("data-register-send") === "nothing" && /border-hec-line-strong/.test(saveBar()?.className ?? "") && !/bg-hec-action/.test(saveBar()?.className ?? ""));
+  await act(() => absent("Trần Gia Bảo").click());
+  ok("(rendered) N4: one change: Save is the filled primary again", saveBar()?.getAttribute("data-register-send") === "send" && /bg-hec-action/.test(saveBar()?.className ?? ""));
+  const when = document.querySelector("[data-register-when]");
+  ok("(rendered) N3: the date and the lesson's time sit in one unbreakable span, with '·' and no '•'",
+    !!when && /whitespace-nowrap/.test(when.className) && / · 09:00$/.test(when.textContent) && !/•/.test(when.parentElement?.textContent ?? "")
+    && /^Sunflowers\u00A0· /.test(when.parentElement?.textContent ?? ""), when?.parentElement?.textContent);
+  await act(() => root5.unmount());
   console.error = consoleError;
 }
 
