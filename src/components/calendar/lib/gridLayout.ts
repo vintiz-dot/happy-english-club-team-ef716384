@@ -14,6 +14,10 @@
  *   belowWindowCue    whether the "↓ Today 17:30" cue shows: a box sized to the window runs past the window's bottom
  *                     edge with the lesson the grid opened for below it (C9, R12-ADMIN Minor S17: the first screen at
  *                     1024 x 768 ended on two empty late-morning hours, and nothing said today's lessons were below)
+ *   belowCueChoice /  which lessons that cue names and how (C10, R13-ADMIN Minor S20: a cancelled lesson was named as
+ *   belowCueLabel     today's first lesson, and two lessons as one)
+ *   daysInView /      the day columns a phone shows, and the key's entries for them (C10, R13-ADMIN Major S19: on a
+ *   phoneKeyEntries   phone the key was one sideways-scrolling line that showed its first entry only)
  *   BOX_PADDING       a box's side padding at each step, as classes and pixels (boxTextWidth: what is left for text)
  *   rowFits           whether a short box's row (marker, start time, glyphs) ends inside the box's content edge
  *   classNumbers     the number each class shows when its box is too small for its name: one order for the period,
@@ -22,7 +26,7 @@
  *                     24 px lane, and what did not fit was clipped)
  *
  * Pure: imports nothing, so the suites load it with Node's type stripping (scripts/pgtest/schedule-grid-c5adm.test.mjs,
- * schedule-grid-c6adm.test.mjs, schedule-grid-c7adm.test.mjs and schedule-grid-c8adm.test.mjs).
+ * schedule-grid-c6adm.test.mjs, schedule-grid-c7adm.test.mjs, schedule-grid-c8adm.test.mjs, -c9adm and -c10adm).
  */
 
 /** Space kept above the first lesson when the grid opens (px): the box's border and a breath under the day row. */
@@ -230,6 +234,88 @@ export interface BelowCueInput {
 export function belowWindowCue({ mode, room, header, top, lessonY }: BelowCueInput): boolean {
   if (mode !== "window") return false;
   return header + (lessonY - top) > room - CUE_PEEK;
+}
+
+/** A lesson the "↓" cue may name: its class's name, and whether it is cancelled. */
+export interface CueLesson {
+  name: string;
+  cancelled: boolean;
+}
+
+/**
+ * The lessons the "↓ Today 17:30" cue names (C10, R13-ADMIN Minor S20): of the lessons at the opening's minute on its
+ * day, the ones that run; the cancelled ones only when none runs. The grid's opening keeps its own rule (it counts a
+ * cancelled lesson); only the cue's choice and its name change, so a cancelled class is never heard as today's first
+ * lesson while another runs at that time.
+ */
+export function belowCueChoice<T extends { cancelled: boolean }>(lessons: ReadonlyArray<T>): T[] {
+  const running = lessons.filter((lesson) => !lesson.cancelled);
+  return running.length > 0 ? running : [...lessons];
+}
+
+/**
+ * The "↓" cue's accessible name (C10, R13-ADMIN Minor S20): "Show today's first lesson, below the window: 17:30,
+ * Starters Stars (Mon/Wed)"; "lessons" for two or more, joined with "and"; "(cancelled)" after each cancelled one (named
+ * only when no lesson at that time runs, belowCueChoice). `day` is null for today, else the day's own words ("Thursday
+ * 4 December").
+ */
+export function belowCueLabel({ day, time, lessons }: { day: string | null; time: string; lessons: ReadonlyArray<CueLesson> }): string {
+  const names = lessons.map((lesson) => `${lesson.name}${lesson.cancelled ? " (cancelled)" : ""}`);
+  const list = names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const noun = lessons.length > 1 ? "first lessons" : "first lesson";
+  const which = day === null ? `today's ${noun}` : `the ${noun} on ${day}`;
+  return `Show ${which}, below the window: ${time}${list ? `, ${list}` : ""}`;
+}
+
+/**
+ * The day columns a phone's grid shows now, by index (C10, R13-ADMIN Major S19): the columns that reach into the view
+ * between the sticky hour gutter and the box's right edge, a part of a column counted. `contentWidth` is the grid's
+ * full width (the box's scrollWidth), `gutter` the hour gutter's width; the days share the rest equally. Every column
+ * while nothing is measured, so a key filtered by it never lists less than the view shows.
+ */
+export function daysInView({
+  scrollLeft,
+  viewWidth,
+  contentWidth,
+  gutter,
+  count,
+}: {
+  scrollLeft: number;
+  viewWidth: number;
+  contentWidth: number;
+  gutter: number;
+  count: number;
+}): number[] {
+  const all = Array.from({ length: Math.max(0, count) }, (_, i) => i);
+  const column = (contentWidth - gutter) / Math.max(1, count);
+  if (count <= 0 || !(viewWidth > gutter) || !(column > 0)) return all;
+  const from = scrollLeft + gutter;
+  const to = scrollLeft + viewWidth;
+  return all.filter((i) => {
+    const start = gutter + i * column;
+    return start + column > from + 0.5 && start < to - 0.5;
+  });
+}
+
+/**
+ * The most entries the phone's key lists for the whole period (C10, R13-ADMIN Major S19). Up to this many, every entry,
+ * wrapped onto lines; more, and the key lists only the classes numbered in the day columns in view (daysInView), so it
+ * stays a few lines and every number on screen is still named on screen.
+ */
+export const KEY_PHONE_ALL = 3;
+
+/**
+ * The key's entries a phone shows (C10, R13-ADMIN Major S19): every entry while there are KEY_PHONE_ALL or fewer, or
+ * while nothing is measured (`inView` null); else the entries whose class has a numbered box on a day in view. `days`
+ * is each entry's days with a numbered box. It replaces the one sideways-scrolling line that hid every entry after the
+ * first with nothing to say there was more.
+ */
+export function phoneKeyEntries<T extends { days: ReadonlyArray<string> }>(
+  entries: ReadonlyArray<T>,
+  inView: ReadonlySet<string> | null,
+): { entries: T[]; filtered: boolean } {
+  if (entries.length <= KEY_PHONE_ALL || inView === null) return { entries: [...entries], filtered: false };
+  return { entries: entries.filter((entry) => entry.days.some((day) => inView.has(day))), filtered: true };
 }
 
 /** The hours of the axis a box shows under its day row (and its cue line, when drawn), for the suites and the notes. */
