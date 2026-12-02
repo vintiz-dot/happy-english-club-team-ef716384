@@ -45,11 +45,23 @@
 //   &roster=failnow  (c7fam-homework with &current=one; Minor 3) Khôi is chosen and his homework drawn, then the list of
 //                    children fails mid-visit (as after its 30 s freshness on a flaky phone): the title still names him
 //                    ("Khôi's homework"), from this login's last complete answer, beside the header's failure.
+//                    C10 FAM (R13 Minor 5): the header keeps the answer it read on mount, so in the app it says the failure
+//                    on the NEXT page the parent opens (each page renders its own Layout). The fixture now draws that
+//                    page: after the flip it opens the page again (an unknown address, which main.tsx's `*` route sends
+//                    straight back), so the header mounts afresh and reads the failed list. It checks the frame: the
+//                    header's "Children could not be loaded" and Khôi's name both on screen (data-preview-ready), else
+//                    <html data-preview-error> (drawn as a red band by the capture).
 // &picker=1 (main.tsx, any family screen) mounts the shell's "Who is this for?" picker as the app does.
+// C10 FAM (R13 Minor 5): the homework answer is now PER CHILD (get_student_homeworks by p_student_id): the departed child
+// (Lê Gia Huy) always has "Review quiz: last class", Khôi has "Spelling list 12" only with &roster=failnow, anyone else
+// none. So &current=two&remember=kid-left&picker=1 proves "never his homework": a page that drew Huy's list would show
+// his quiz behind the dialog (before, nothing was planted there and the frame was the same file as the one without him);
+// and with &remember= the fixture sets data-preview-error if the departed child's homework is ever asked for.
 import { hanoiMonth, param } from "../helpers";
 import { ME, buildDb } from "../fixtures";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
 import { confirmedRosterKey } from "@/components/family/useFamilyRoster";
+import { familyCopy } from "@/lib/copy/family";
 import { FAMILY_CHILD_ID, FAMILY_ID, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -121,27 +133,13 @@ const allLeft = (): DbPart => {
     keep: ["families", "students"],
     ...(fail.length ? { fail } : {}),
     ...(pause.length ? { pause } : {}),
-    // With a remembered child (&remember=) and nobody studying now: one homework a page that drew the departed child's
-    // list would show (the fake answers for any child, so not when a child studying now may be drawn: his title names him).
-    homeworkRpc: param("remember") && studyingIds.length === 0
-      ? {
-          homeworks: [
-            { id: "c8-left-hw", title: "Review quiz: last class", due_date: monthBack(0) + "-28", body: "Ten questions.", class_id: "cls-left", classes: { name: "Movers Comets (Tue/Thu)" }, homework_files: [] },
-          ],
-          submissions: [],
-        }
-      : failNow
+    // C10 FAM (R13 Minor 5): the homework answer PER CHILD (see the top). The departed child always has his quiz, so a
+    // page that drew his list would show it, also with children studying now (each child's title names him); Khôi has
+    // his list with &roster=failnow, so the frame shows a list under his name after the list of children fails.
+    rpcs: {
+      get_student_homeworks: (args: any) => homeworkFor(args?.p_student_id ?? null, failNow),
+      ...(leftRemembered
         ? {
-            // the chosen child's homework, so the frame shows a list under his name after the list of children fails
-            homeworks: [
-              { id: "c9-khoi-hw", title: "Spelling list 12", due_date: monthBack(0) + "-27", body: "Learn the ten words.", class_id: "cls-khoi", classes: { name: "Starters Stars (Mon/Wed)" }, homework_files: [] },
-            ],
-            submissions: [],
-          }
-        : { homeworks: [], submissions: [] },
-    ...(leftRemembered
-      ? {
-          rpcs: {
             class_work_gallery: () => [
               { share_id: "c9-left-share", class_id: "cls-left", class_name: "Movers Comets (Tue/Thu)", title: "Poster: my street", kind: "link", file_name: null, external_url: "https://example.com/poster", students: [{ id: LEFT_CHILD_ID, name: "Lê Gia Huy" }], work_at: monthBack(2) + "-14T10:00:00", is_teamwork: false },
             ],
@@ -150,11 +148,39 @@ const allLeft = (): DbPart => {
                 { video_submission_id: "c9-left-vp", homework_title: "My weekend", date: monthBack(2) + "-10", score: 64, criteria: [{ key: "clarity", label: "Speaking clearly", score: 3, max: 5 }], gaps: [] },
               ],
             }),
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
   };
 };
+
+/**
+ * C10 FAM (R13 Minor 5): one child's homework, as get_student_homeworks answers it. With &remember= the departed child's
+ * list must never be asked for (the device remembers him, the rule must not draw him): if it is, the frame says so
+ * (<html data-preview-error>, drawn by the capture as a red band), instead of looking like a pass.
+ */
+function homeworkFor(studentId: string | null, failNow: boolean): { homeworks: any[]; submissions: any[] } {
+  if (studentId === LEFT_CHILD_ID) {
+    if (param("remember") === LEFT_CHILD_ID && typeof document !== "undefined") {
+      document.documentElement.setAttribute("data-preview-error", "the departed child's homework (Lê Gia Huy) was asked for");
+    }
+    return {
+      homeworks: [
+        { id: "c8-left-hw", title: "Review quiz: last class", due_date: monthBack(0) + "-28", body: "Ten questions.", class_id: "cls-left", classes: { name: "Movers Comets (Tue/Thu)" }, homework_files: [] },
+      ],
+      submissions: [],
+    };
+  }
+  if (failNow && studentId === FAMILY_CHILD_ID) {
+    return {
+      homeworks: [
+        { id: "c9-khoi-hw", title: "Spelling list 12", due_date: monthBack(0) + "-27", body: "Learn the ten words.", class_id: "cls-khoi", classes: { name: "Starters Stars (Mon/Wed)" }, homework_files: [] },
+      ],
+      submissions: [],
+    };
+  }
+  return { homeworks: [], submissions: [] };
+}
 
 /**
  * &roster=failnow (C9 FAM, R12 Minor 3): once this login's last complete answer is held (a child chosen and his page
@@ -177,8 +203,40 @@ function scheduleRosterFailsMidVisit() {
       if (Array.isArray(db.fail) && !db.fail.includes("families")) db.fail.push("families");
       // Not invalidated: the shell's other readers would delete the entry (c4fam.ts).
       qc?.setQueryData(shellStudentsKey(ME.userId), { students: [], complete: false });
+      // C10 FAM (R13 Minor 5): then the next page, where the app's header says the failure (see the top)
+      window.setTimeout(openThePageAgain, 300);
     }, 400);
   }, 150);
+}
+
+/**
+ * C10 FAM (R13 Minor 5): what the app draws on the next page after the list failed mid-visit. The header
+ * (ProfileSwitcher) reads the list when it mounts and follows only complete answers later, so on THIS page it keeps the
+ * answer it read; every page renders its own Layout, so the next one says the failure. The fixture opens the same page
+ * again: an address no route has, which main.tsx's `*` route sends straight back to the screen's own address, so the
+ * page and its header mount afresh. Then it checks the frame shows what it is named for.
+ */
+function openThePageAgain() {
+  const state = window.history.state as { idx?: unknown } | null;
+  const idx = typeof state?.idx === "number" ? state.idx + 1 : 1;
+  window.history.pushState({ usr: null, key: "c10fam-next-page", idx }, "", "/__preview-next-page");
+  window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  const failedWords = familyCopy["switcher.failed"].en;
+  const started = Date.now();
+  const check = window.setInterval(() => {
+    const text = document.body?.textContent ?? "";
+    // the header's failure AND the child still named (his title), not the page's own failure in place of his homework
+    if (text.includes(failedWords) && text.includes("Khôi's homework")) {
+      window.clearInterval(check);
+      document.documentElement.setAttribute("data-preview-ready", "");
+    } else if (Date.now() - started > 5000) {
+      window.clearInterval(check);
+      document.documentElement.setAttribute(
+        "data-preview-error",
+        `&roster=failnow: after the page was opened again the frame does not show both "${failedWords}" and "Khôi's homework"`,
+      );
+    }
+  }, 200);
 }
 
 export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
