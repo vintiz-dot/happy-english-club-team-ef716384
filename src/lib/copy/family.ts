@@ -322,6 +322,12 @@ export const familyCopy = {
   "page.what.homework": { en: "homework", vi: "bài tập", draft: true },
   "page.what.schedule": { en: "the timetable", vi: "lịch học", draft: true },
   "page.what.examReports": { en: "exam reports", vi: "kết quả kiểm tra", draft: true },
+  // C9 FAM (R12 Minor 2): the More sheet's four pages, said as the bar's pages are ("This page shows {what} only for ...",
+  // "This page then shows {what} for that child.")
+  "page.what.journal": { en: "the journal", vi: "nhật ký", draft: true },
+  "page.what.videos": { en: "videos", vi: "video", draft: true },
+  "page.what.gallery": { en: "class work", vi: "bài làm của lớp", draft: true },
+  "page.what.resources": { en: "resources", vi: "tài liệu", draft: true },
   // the heading of /student/dashboard without a tab, for a family login with no child shown
   "page.child": { en: "Your child's page", vi: "Trang của con", draft: true },
   // R10 Minor 1: Homework and Schedule for a family login with no child shown. The list of children failed. C8 FAM (R11
