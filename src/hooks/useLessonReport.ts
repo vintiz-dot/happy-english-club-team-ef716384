@@ -307,7 +307,10 @@ export function useApproveReport(sessionId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { args: ApprovalArgs; expectedApprovedAt: string | null }) =>
-      sendApproval((fn, a) => db.rpc(fn, a), v.args, v.expectedApprovedAt),
+      // The two names written out, so scripts/pgtest/money-write-paths.test.mjs sees both calls (no other name is sent).
+      sendApproval((fn, a) => fn === "approve_lesson_report_if_unchanged"
+        ? db.rpc("approve_lesson_report_if_unchanged", a)
+        : db.rpc("approve_lesson_report", a), v.args, v.expectedApprovedAt),
     onSettled: () => qc.invalidateQueries({ queryKey: key(sessionId) }),
   });
 }

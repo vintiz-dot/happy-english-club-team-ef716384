@@ -339,10 +339,11 @@ export type ApprovalRpc = (fn: string, args: Record<string, unknown>) => Promise
  * approval sent as it always was: approve_lesson_report, the same arguments, nothing added.
  */
 export async function sendApproval(rpc: ApprovalRpc, args: ApprovalArgs, expectedApprovedAt: string | null): Promise<ApprovalSent> {
-  const guarded = await rpc(GUARDED_APPROVE_RPC, { ...args, p_expected_approved_at: expectedApprovedAt });
+  // The names are written out (not the constants above) so scripts/pgtest/money-write-paths.test.mjs sees both calls.
+  const guarded = await rpc("approve_lesson_report_if_unchanged", { ...args, p_expected_approved_at: expectedApprovedAt });
   if (!guarded.error) return { ...(guarded.data as Omit<ApprovalSent, "guarded">), guarded: true };
   if (!isMissingFunction(guarded.error)) throw guarded.error;
-  const plain = await rpc(APPROVE_RPC, args as unknown as Record<string, unknown>);
+  const plain = await rpc("approve_lesson_report", args as unknown as Record<string, unknown>);
   if (plain.error) throw plain.error;
   return { ...(plain.data as Omit<ApprovalSent, "guarded">), guarded: false };
 }

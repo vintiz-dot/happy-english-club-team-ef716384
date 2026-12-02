@@ -64,6 +64,7 @@ const before = (await db.query(`SELECT id, metadata FROM public.notifications OR
 await db.exec(readFileSync(MIG, "utf8"));
 eq("running it again changes nothing", (await db.query(`SELECT id, metadata FROM public.notifications ORDER BY id`)).rows, before);
 
-await db.close();
 console.log(`journal-invitation: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// No process.exit: on Windows an immediate exit with PGlite's handles still closing aborts the process after the
+// result line (a libuv assertion), which the runner read as the result. Let the process end on its own.
+process.exitCode = fail ? 1 : 0;

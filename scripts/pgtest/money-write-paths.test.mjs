@@ -253,6 +253,8 @@ console.log('\n2. every RPC called is pinned');
     lesson_voice_reading_today: 'read',
     // Lesson highlights (20261201180000): staff of the lesson approve or remove highlight cards for the reception TV; no money.
     lesson_highlights_decide: 'no (staff of the lesson approve or remove lesson highlight cards; 20261201180000)',
+    // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
+    approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

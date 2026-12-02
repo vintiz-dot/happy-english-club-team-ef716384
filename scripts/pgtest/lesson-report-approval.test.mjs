@@ -235,8 +235,12 @@ console.log("=== sending the approval: guarded, the fallback, the refusals ===")
       A.isApprovalChanged(null), A.isMissingFunction({ code: "PGRST202" }), A.isMissingFunction({ code: "42883" }), A.isMissingFunction(undefined)],
     [true, true, false, false, true, false, false]);
   const hook = readFileSync(resolve(repo, "src/hooks/useLessonReport.ts"), "utf8").replace(/\r\n/g, "\n");
-  ok("the page's approval goes through sendApproval, as the caller", /mutationFn: \(v: \{ args: ApprovalArgs; expectedApprovedAt: string \| null \}\) =>\s*sendApproval\(\(fn, a\) => db\.rpc\(fn, a\), v\.args, v\.expectedApprovedAt\),/.test(hook)
-    && !/db\.rpc\("approve_lesson_report"/.test(hook));
+  // The callback writes both names out (scripts/pgtest/money-write-paths.test.mjs pins every rpc by its literal name);
+  // each name appears exactly once, inside the callback sendApproval receives, so nothing approves around the guard.
+  ok("the page's approval goes through sendApproval, as the caller",
+    /mutationFn: \(v: \{ args: ApprovalArgs; expectedApprovedAt: string \| null \}\) =>[\s\S]{0,200}?sendApproval\(\(fn, a\) => fn === "approve_lesson_report_if_unchanged"\s*\? db\.rpc\("approve_lesson_report_if_unchanged", a\)\s*: db\.rpc\("approve_lesson_report", a\), v\.args, v\.expectedApprovedAt\),/.test(hook)
+    && (hook.match(/db\.rpc\("approve_lesson_report"/g) ?? []).length === 1
+    && (hook.match(/db\.rpc\("approve_lesson_report_if_unchanged"/g) ?? []).length === 1);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
