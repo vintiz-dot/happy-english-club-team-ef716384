@@ -778,6 +778,20 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   };
   // While open, the live count (a re-read can change it); while closing, the count that was asked about.
   const discardWords = discardQuestion(confirmDiscard && unsavedCount > 0 ? unsavedCount : discardCount);
+  // R13 N3: the question's open state is cleared whenever it closes, for any reason. It was open only while
+  // `confirmDiscard && unsavedCount > 0`, so a re-read that left nothing to discard (after a failed save the register is
+  // read again and the server's marks win, restoreDraft; the proof lock can put a kept mark back) hid it with
+  // `confirmDiscard` still true, and the next mark the teacher tapped opened "Discard your change?" unasked. Now the
+  // dialog follows `confirmDiscard` alone, and this is what closes it then: the flag goes, the focus goes to the first
+  // child's mark (the link that opened it is gone, as after a discard: discardedRef) and a screen reader hears why.
+  // Nothing is discarded or written here.
+  useEffect(() => {
+    if (!confirmDiscard || unsavedCount > 0) return;
+    discardedRef.current = true;
+    setConfirmDiscard(false);
+    announce("Nothing is left to discard: the marks are the ones the register holds.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmDiscard, unsavedCount]);
 
   // This tab's last save of this register (also set by a save made before the sheet was last closed).
   const outcome = useRegisterOutcome(session.id);
@@ -1533,9 +1547,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
       {/* R12 N6: "Discard changes" in the Save bar asks once, naming how many marks go. "Keep my changes" is focused and
           is what Escape and the dialog's X do (the focus then returns to the link); discarding puts the stored marks
           back and removes the copy kept on this device (discardChanges, unchanged), and the focus goes back to the first
-          child's mark. Nothing here saves or writes to the server. */}
+          child's mark. Nothing here saves or writes to the server. R13 N3: open exactly while `confirmDiscard` is true;
+          the effect beside discardWords closes it (and clears the flag) when nothing is left to discard. */}
       <Dialog
-        open={confirmDiscard && unsavedCount > 0}
+        open={confirmDiscard}
         onOpenChange={(open) => { if (!open) setConfirmDiscard(false); }}
       >
         <DialogContent

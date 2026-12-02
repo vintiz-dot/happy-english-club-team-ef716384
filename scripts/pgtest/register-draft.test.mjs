@@ -467,7 +467,11 @@ ok("N3: one separator at every width, and the date and the lesson's time in one 
         for (const m of ["insert", "update", "upsert", "delete"]) q[m] = () => { throw new Error("unexpected write to " + table); };
         q.then = (ok, bad) => {
           const n = net(); n.reads += 1;
-          return Promise.resolve(n.readsDown ? noAnswer() : { data: JSON.parse(JSON.stringify(rows[table] || [])), error: null }).then(ok, bad);
+          // C10 (R13 N3): the marks the server holds can change between reads (n.held: { studentId: mark }).
+          const data = table === "attendance" && n.held
+            ? rows.attendance.map((a) => ({ ...a, status: n.held[a.student_id] ?? a.status }))
+            : JSON.parse(JSON.stringify(rows[table] || []));
+          return Promise.resolve(n.readsDown ? noAnswer() : { data, error: null }).then(ok, bad);
         };
         return q;
       }
@@ -540,7 +544,7 @@ ok("N3: one separator at every width, and the date and the lesson's time in one 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
     const closed = { n: 0 };
     await act(() => root.render(h(QueryClientProvider, { client }, h(MemoryRouter, null, h(M.AttendanceDrawer, { session: lesson, onClose: () => { closed.n += 1; } })))));
-    return { root, closed, unmount: () => act(() => root.unmount()) };
+    return { root, client, closed, unmount: () => act(() => root.unmount()) };
   };
 
   // Case 1: the connection drops after the marks are made; Save; the save and the re-read get no answer.
@@ -666,6 +670,39 @@ ok("N3: one separator at every width, and the date and the lesson's time in one 
     document.activeElement?.hasAttribute("data-register-chip") && rows()[0]?.contains(document.activeElement) && document.activeElement !== saveBar(),
     document.activeElement?.outerHTML?.slice(0, 80));
   await s4.unmount();
+
+  // Case 4b (C10 TCH, R13 N3): the question is open, then the register is read again and the server already holds the
+  // marks on screen (a save that went through with its answer lost, or someone saved meanwhile): nothing is left to
+  // discard, so the question closes, and its open state goes with it. The next mark tapped must not bring it back.
+  globalThis.__c8net = { readsDown: false, saveDown: false, reads: 0, saves: [] };
+  window.sessionStorage.clear();
+  const s4b = await mount();
+  await waitFor(() => rows().length === 3, "the three children for the re-read under the question");
+  await act(() => absent("Trần Gia Bảo").click());
+  await act(() => absent("Lê Minh Châu").click());
+  await act(() => buttonText(/^Discard changes$/).click());
+  await tick(40);
+  ok("(rendered) R13 N3: the question is up, naming the 2 changes", !!question() && /Discard your 2 changes\?/.test(question().textContent));
+  globalThis.__c8net.held = { "kid-2": "Absent", "kid-3": "Absent" };
+  await act(() => s4b.client.invalidateQueries({ queryKey: ["session-students", "ses-c8"] }));
+  await waitFor(() => rows().filter((r) => /Changed/.test(r.textContent)).length === 0, "the re-read to show the server holding the screen's marks");
+  await tick(60);
+  ok("(rendered) R13 N3: nothing left to discard: the question has closed by itself, nothing was discarded or sent",
+    !question() && absent("Trần Gia Bảo")?.getAttribute("aria-checked") === "true" && globalThis.__c8net.saves.length === 0);
+  ok("(rendered) R13 N3: the focus is on the first child's mark (the link that opened the question is gone)",
+    document.activeElement?.hasAttribute("data-register-chip") && rows()[0]?.contains(document.activeElement),
+    document.activeElement?.outerHTML?.slice(0, 80));
+  await act(() => absent("Nguyễn Hoàng Phương Thảo").click());
+  await tick(60);
+  ok("(rendered) R13 N3: the next mark tapped is just a mark: one change, and no question opens unasked",
+    !question() && rows().filter((r) => /Changed/.test(r.textContent)).length === 1 && !!buttonText(/^Discard changes$/));
+  await act(() => buttonText(/^Discard changes$/).click());
+  await tick(40);
+  ok("(rendered) R13 N3: asked again on purpose, it opens, naming the one change", !!question() && /Discard your change\?/.test(question().textContent));
+  await act(() => buttonText(/^Keep my changes$/).click());
+  await tick(40);
+  delete globalThis.__c8net.held;
+  await s4b.unmount();
 
   // Case 5 (C9 TCH, R12 N3, N4): a held lesson reopened with nothing changed: Save is an outline; one change makes it
   // the filled primary again. The header keeps the date and the time together, with one separator.
