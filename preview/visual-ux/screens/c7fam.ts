@@ -62,7 +62,7 @@ import { ME, buildDb } from "../fixtures";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
 import { confirmedRosterKey } from "@/components/family/useFamilyRoster";
 import { familyCopy } from "@/lib/copy/family";
-import { FAMILY_CHILD_ID, FAMILY_ID, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
+import { FAMILY_CHILD_ID, FAMILY_ID, FAMILY_SCREENS, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
 import type { DbPart, ScreenDef } from "./types";
 
 /** The same made-up children who have left as c4fam.ts / c6fam.ts (ids and names). */
@@ -267,4 +267,39 @@ export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
   "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-gallery": { role: "family", path: "/student/class-gallery", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: allLeft },
+  // C10 FAM (R13 Minor 3): the family home (family-portrait, same flags) scrolled to the portrait's "To do at home" box
+  // (&at=practice), so a dark frame shows the whole card, not the top 12 px behind the bar. Without &at=: from the top.
+  "c10fam-home": {
+    ...FAMILY_SCREENS["family-portrait"],
+    build: () => {
+      const part = FAMILY_SCREENS["family-portrait"].build();
+      if (param("at") === "practice") scrollToPractice();
+      return part;
+    },
+  },
 };
+
+/** Polls (100 ms, up to 8 s) for the portrait's practice box and scrolls it under the sticky header, twice (layout). */
+let practiceScheduled = false;
+function scrollToPractice() {
+  if (practiceScheduled || typeof window === "undefined") return;
+  practiceScheduled = true;
+  let tries = 0;
+  const go = () => {
+    const el = document.querySelector<HTMLElement>("[data-portrait-practice]");
+    if (!el) return false;
+    el.style.scrollMarginTop = "160px"; // the lesson's heading and the sticky header stay in view above it
+    el.scrollIntoView({ block: "start", behavior: "auto" });
+    return true;
+  };
+  const timer = window.setInterval(() => {
+    tries += 1;
+    if (go()) {
+      window.clearInterval(timer);
+      window.setTimeout(go, 500);
+    } else if (tries > 80) {
+      window.clearInterval(timer);
+      document.documentElement.setAttribute("data-preview-error", "&at=practice: the portrait drew no 'To do at home' box");
+    }
+  }, 100);
+}

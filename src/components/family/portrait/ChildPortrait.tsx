@@ -454,7 +454,7 @@ export function ChildPortrait({
             // sunken well, and `--hec-sunken` is darker than the paper in dark (about 1.05:1), so the box vanished and
             // left loose text beside a bar. The card's surface and its hairline hold in both themes (light: a white card
             // on the linen page; dark: one step above the paper, edged).
-            <div className="max-w-prose rounded-r-hec-md border border-l-2 border-hec-line border-l-hec-brass bg-hec-surface px-4 py-4 sm:px-6">
+            <div data-portrait-practice="" className="max-w-prose rounded-r-hec-md border border-l-2 border-hec-line border-l-hec-brass bg-hec-surface px-4 py-4 sm:px-6">
               <p className="flex items-center gap-2 text-hec-caption font-medium text-hec-ink-soft">
                 <NotebookPen className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
                 <span className="uppercase tracking-wider">{familyCopy["sec.practice"].en}</span>
