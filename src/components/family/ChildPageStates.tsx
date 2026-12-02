@@ -105,12 +105,7 @@ export function RetryNote({ children, onRetry, retrying }: { children: ReactNode
       {/* C5 FAM (R8): the live region is the words only; a button inside role="status" is read as part of the message */}
       <div role="status" className="min-w-0 flex-1 text-pretty text-hec-small text-hec-ink">{children}</div>
       <Button type="button" variant="outline" className="min-h-hec-target shrink-0 self-start" onClick={onRetry} disabled={retrying}>
-        {/* C9 FAM (R12 Minor 5): still under the app's own Motion Off (data-hec-motion="off", useMotionLevel) as well as
-            the device's reduced-motion request; the words say it is trying again */}
-        <RotateCw
-          aria-hidden="true"
-          className={cn("h-4 w-4", retrying && "motion-safe:animate-spin [[data-hec-motion=off]_&]:animate-none")}
-        />
+        <RotateCw aria-hidden="true" className={cn("h-4 w-4", retrying && "motion-safe:animate-spin")} />
         {retrying ? biText("home.retrying") : biText("home.retry")}
       </Button>
     </div>
