@@ -32,8 +32,10 @@ export interface PageHeaderProps extends Omit<React.HTMLAttributes<HTMLElement>,
    * row under the meta, aligned left with it, so a long record name (a child, a teacher, a class) has the full
    * measure instead of being squeezed into a narrow column beside the buttons (C2, R5 Major P1). Phone and tablet
    * are the same in both: the actions wrap under the title.
+   * "title" (C9 lead, R12-LI-AUTH Voices): on the title's own line, at the right of the page, at every width (they wrap
+   * under it only when the line is too narrow). For one small action about the page as a whole, such as Refresh.
    */
-  actionsPlacement?: "beside" | "below";
+  actionsPlacement?: "beside" | "below" | "title";
   /** A trail of parent pages, shown above everything else. */
   breadcrumb?: BreadcrumbStep[];
   /** "display" (default, 28-40 px) or "hero" (36-56 px; one per landing page at most). */
@@ -107,7 +109,8 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
     },
     ref,
   ) => {
-    const below = actionsPlacement === "below";
+    const titleRow = actionsPlacement === "title" && !!actions;
+    const below = actionsPlacement === "below" || titleRow;
     return (
       <header ref={ref} className={cn("min-w-0 space-y-4", className)} {...rest}>
         {breadcrumb && breadcrumb.length > 0 ? <Crumbs steps={breadcrumb} /> : null}
@@ -117,18 +120,35 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
             below ? "gap-5" : "gap-6 lg:flex-row lg:items-end lg:justify-between",
           )}
         >
-          <div className="min-w-0 max-w-3xl space-y-2">
+          <div className={cn("min-w-0 space-y-2", !titleRow && "max-w-3xl")}>
             {eyebrow ? <p className={EYEBROW}>{eyebrow}</p> : null}
-            {React.createElement(
-              as,
-              {
-                className: cn(
-                  NAME,
-                  "font-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold",
-                  size === "hero" ? "text-hec-hero" : "text-hec-display",
-                ),
-              },
-              title,
+            {titleRow ? (
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                {React.createElement(
+                  as,
+                  {
+                    className: cn(
+                      NAME,
+                      "min-w-0 font-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold",
+                      size === "hero" ? "text-hec-hero" : "text-hec-display",
+                    ),
+                  },
+                  title,
+                )}
+                <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+              </div>
+            ) : (
+              React.createElement(
+                as,
+                {
+                  className: cn(
+                    NAME,
+                    "font-display font-medium text-hec-ink [[data-hec-scale=young]_&]:font-bold",
+                    size === "hero" ? "text-hec-hero" : "text-hec-display",
+                  ),
+                },
+                title,
+              )
             )}
             {description ? (
               <div className="max-w-prose pt-1 text-hec-body text-hec-ink-soft">{description}</div>
@@ -139,7 +159,7 @@ export const PageHeader = React.forwardRef<HTMLElement, PageHeaderProps>(
               </div>
             ) : null}
           </div>
-          {actions ? (
+          {actions && !titleRow ? (
             <div
               className={cn(
                 "flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto",

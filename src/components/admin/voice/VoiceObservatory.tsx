@@ -91,6 +91,8 @@ export function VoiceObservatory({ overview, isLoading, isError, error, isFetchi
         title="Voices"
         description="How reliably the lesson monitor tells children apart by voice, what teachers have confirmed, who has consented, and whether lessons are being processed. Only administrators can open this page."
         meta={ready ? <Freshness o={o} /> : undefined}
+        // C9 lead (R12-LI-AUTH Voices craft): Refresh on the title's line, not under the description.
+        actionsPlacement="title"
         actions={failed ? undefined : (
           // A compact outline button on a phone too (C5, R8 Voices raise 2): the header makes each direct child full width,
           // so it sits in a row of its own and keeps its width; the verdict comes sooner on the first screen. While the
