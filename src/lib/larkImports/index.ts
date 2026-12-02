@@ -1,0 +1,90 @@
+/**
+ * Lark mic imports: the ONE queue of this tab, wired to the app (queue.ts is the logic; the test runs it with
+ * stand-ins). Imported by the "Add Lark mics" panel (LarkImport.tsx), which adds imports and shows them, and by
+ * LarkImportsBoot, which keeps the queue running on every page.
+ *
+ * The server calls are the ones the panel made before (2 Dec 2026), unchanged: recorder_lark_begin / _chunk /
+ * _confirm / _finish, the one file store, and the encode Workers (larkWorker.ts).
+ */
+import { useSyncExternalStore } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { files as fileStore } from "@/lib/files";
+import { setLarkImportBusy } from "@/lib/chunkReload";
+import { sha256Hex } from "@/lib/recorder/hash";
+import { chunkPlan, rememberDevice, sourceForServer, type DeviceMemory } from "@/lib/recorder/larkImport";
+import { encodePlan, type EncodePlan } from "@/lib/recorder/larkEncode";
+import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recorder/larkPipeline";
+import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
+import { makeLarkQueue } from "./queue";
+import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore } from "./store";
+
+export const LARK_BUCKET = "class-recorder-audio";
+
+// Which device identity was which sticker number, in this browser (identities and numbers only, never a name).
+export const LARK_MEMORY_KEY = "hec.lark.deviceTransmitters";
+export const loadLarkMemory = (): DeviceMemory => { try { return JSON.parse(localStorage.getItem(LARK_MEMORY_KEY) || "{}") || {}; } catch { return {}; } };
+const saveMemory = (m: DeviceMemory) => { try { localStorage.setItem(LARK_MEMORY_KEY, JSON.stringify(m)); } catch { /* private mode */ } };
+
+async function rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await (supabase as any).rpc(fn, args);
+  if (error) throw new Error(String(error.message ?? error));
+  return data as T;
+}
+
+/** One queue per person per browser: a second tab shows the imports but does not run them. */
+async function tryLock(userId: string): Promise<boolean> {
+  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  if (!locks?.request) return true;
+  return new Promise<boolean>((resolve) => {
+    void locks.request(`hec-lark-imports:${userId}`, { ifAvailable: true }, (lock) => {
+      resolve(!!lock);
+      return lock ? new Promise<void>(() => { /* held until this tab closes */ }) : undefined;
+    }).catch(() => resolve(true));
+  });
+}
+
+const idb = typeof indexedDB !== "undefined";
+
+export const larkImports = makeLarkQueue({
+  store: idb ? indexedDbLarkStore() : memoryLarkStore(),
+  keeper: idb ? indexedDbLarkKeeper() : memoryLarkKeeper(),
+  runPipeline: runLarkPipeline,
+  concurrency: (n) => larkConcurrency(typeof navigator !== "undefined" ? (navigator as any) : undefined, n),
+  plan: (l) => ({ spans: chunkPlan(l.outFrames), plan: encodePlan(l) }),
+  io: (job) => ({
+    begin: (tx) => {
+      const l = job.layouts.find((x) => x.transmitter === tx)!;
+      return rpc("recorder_lark_begin", { p_recording: job.recordingId, p_transmitter: tx, p_duration_ms: l.durationMs, p_source: sourceForServer(l) });
+    },
+    register: (tx, span, made) => rpc("recorder_lark_chunk", {
+      p_recording: job.recordingId, p_transmitter: tx, p_seq: span.seq, p_byte_size: made.bytes.length, p_sha256: made.sha256,
+      p_t_start_ms: made.tStartMs, p_t_end_ms: made.tEndMs,
+    }),
+    upload: (path, bytes) => fileStore.upload(LARK_BUCKET, path, new Blob([bytes as BlobPart], { type: "audio/flac" }), "audio/flac"),
+    readBack: async (path) => new Uint8Array(await (await fileStore.download(LARK_BUCKET, path)).arrayBuffer()),
+    confirm: (chunkId, sha) => rpc("recorder_lark_confirm", { p_chunk: chunkId, p_readback_sha256: sha }),
+    finish: (tx) => rpc("recorder_lark_finish", { p_recording: job.recordingId, p_transmitter: tx }),
+    sha256: (bytes) => sha256Hex(bytes),
+    online: () => navigator.onLine,
+  }),
+  encoders: (size) => {
+    const pool = new LarkWorkerPool(size, () => new Worker(new URL("../recorder/larkWorker.ts", import.meta.url), { type: "module" }));
+    return {
+      encode: (_tx, plan, span, files) => pool.encode({ plan: plan as EncodePlan, span, files }),
+      terminate: () => pool.terminate(),
+    };
+  },
+  pausedByTeacher: PAUSED_BY_TEACHER,
+  onTransmitterDone: (job, tx) => {
+    let mem = loadLarkMemory();
+    for (const f of job.files) if (f.transmitter === tx) mem = rememberDevice(mem, f.device, tx);
+    saveMemory(mem);
+  },
+  setBusy: setLarkImportBusy,
+  tryLock,
+});
+
+/** The signed-in person's Lark imports (a re-render on every change). */
+export function useLarkImports() {
+  return useSyncExternalStore(larkImports.subscribe, larkImports.snapshot, larkImports.snapshot);
+}

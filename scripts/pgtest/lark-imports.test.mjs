@@ -1,0 +1,321 @@
+// Lark mic imports outlive their page (src/lib/larkImports; owner, 2 Dec 2026).
+//
+// Why: Jupiter, 1 Dec 2026. The import ran inside the "Add Lark mics" panel and stopped when the page reloaded 25 s
+// after a deploy (23:30); half of each mic was on the server and nothing said so. This runs the REAL queue (queue.ts)
+// with the REAL scheduler (larkPipeline.ts) against a stand-in server, device store and file keeper, and holds it to:
+//   - an import added from the panel runs with nobody looking at it, all the way to "you can wipe";
+//   - a reload (the page's queue gone, a new one on the same device store) carries on by itself: only the parts the
+//     server does not hold yet are made and uploaded again;
+//   - where the browser wants the teacher's tap to read the kept files again, it waits for "Allow", then carries on;
+//   - where the device kept nothing, it names the files to choose again and carries on when they are chosen (matched
+//     by name and size, even from another folder);
+//   - one tab per person runs it (the Web Lock): a second tab shows it and does not run it, nor add another;
+//   - Pause and Continue; a stop after the pipeline's tries is tried again when the connection is back;
+//   - chunkReload does not reload the page after a deploy while an import runs, and does once it is done;
+//   - the words: true about what pauses it, and never "in the background" alone;
+//   - the wiring: the Boot is mounted beside the highlight clips' one, and the panel no longer runs the pipeline.
+import { build } from "esbuild";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const tmp = mkdtempSync(join(tmpdir(), "lark-imports-"));
+async function bundle(name, contents, resolveDir) {
+  const out = await build({ stdin: { contents, resolveDir, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const file = join(tmp, `${name}.mjs`);
+  writeFileSync(file, out.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+}
+const Q = await bundle("queue", `export * from "./larkImports/queue"; export * from "./larkImports/store"; export * from "./larkImports/words";
+  export { runLarkPipeline, PAUSED_BY_TEACHER } from "./recorder/larkPipeline"; export { chunkPlan, LARK_CHUNK_FRAMES } from "./recorder/larkImport";`, resolve(repo, "src/lib"));
+const R = await bundle("reload", `export * from "./chunkReload";`, resolve(repo, "src/lib"));
+
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
+const eq = (n, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); ok(n, a === b, a === b ? "" : `got ${a}, want ${b}`); };
+const tick = () => new Promise((r) => setTimeout(r, 1));
+async function until(fn, ms = 4000) { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await tick(); } return false; }
+/** The page that went away may still land the parts it had in flight: wait until the server has been quiet a while. */
+async function settled(srv) { for (let last = -1; last !== srv.confirms; ) { last = srv.confirms; await new Promise((r) => setTimeout(r, 150)); } }
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+
+const ME = "11111111-1111-1111-1111-111111111111";
+const REC = "rrrrrrrr-0000-0000-0000-000000000001";
+const PARTS = 5;
+
+// ---- a stand-in server holding the same rules the SQL does: register, upload, read back, confirm, finish ----------
+function server({ uploadMs = 2 } = {}) {
+  const s = { chunks: new Map(), objects: new Map(), encodes: [], uploads: [], finished: [], confirms: 0, failUploads: 0, onConfirm: null };
+  s.io = (job) => ({
+    async begin(tx) { await tick(); return { chunks: [...s.chunks.values()].filter((c) => c.job === job.recordingId && c.tx === tx).map((c) => ({ seq: c.seq, sha256: c.sha, confirmed: c.confirmed })) }; },
+    async register(tx, span, made) {
+      await tick();
+      const k = `${job.recordingId}/${tx}/${span.seq}`;
+      const had = s.chunks.get(k);
+      if (had && had.sha !== made.sha256) throw new Error("already registered with different audio");
+      if (!had) s.chunks.set(k, { job: job.recordingId, tx, seq: span.seq, sha: made.sha256, confirmed: false, path: k });
+      const row = s.chunks.get(k);
+      return { chunk_id: k, storage_path: row.path, confirmed: row.confirmed };
+    },
+    async upload(path, bytes) {
+      await new Promise((r) => setTimeout(r, uploadMs));
+      if (s.failUploads > 0) { s.failUploads--; throw new Error("Failed to fetch"); }
+      if (s.objects.has(path)) throw new Error("A file with that name is already there");
+      s.objects.set(path, Buffer.from(bytes)); s.uploads.push(path);
+    },
+    async readBack(path) { await tick(); return new Uint8Array(s.objects.get(path)); },
+    async confirm(id, back) {
+      await tick();
+      const c = s.chunks.get(id);
+      if (back !== c.sha) throw new Error("does not match");
+      c.confirmed = true; s.confirms++;
+      s.onConfirm?.(s);
+      return true;
+    },
+    async finish(tx) {
+      await tick();
+      const mine = [...s.chunks.values()].filter((c) => c.job === job.recordingId && c.tx === tx);
+      if (mine.length !== PARTS || mine.some((c) => !c.confirmed)) throw new Error(`${mine.filter((c) => !c.confirmed).length} chunk(s) are not confirmed in storage`);
+      s.finished.push(tx);
+      return { chunks: PARTS, audio_ms: PARTS * 240000 };
+    },
+    async sha256(b) { return sha(Buffer.from(b)); },
+    async sleep() { await tick(); },
+    online: () => true,
+  });
+  return s;
+}
+
+/** A file keeper as each kind of browser gives: "blob" keeps copies, "handle" needs Allow after a reload, "none" keeps nothing. */
+function keeper(kind) {
+  const k = { kept: new Map(), granted: true, allowCalls: 0, forgets: [] };
+  k.api = {
+    async keep(jobId, key, file) { if (kind === "none") return "none"; k.kept.set(`${jobId}|${key}`, file); return kind; },
+    async open(jobId, key) {
+      const f = k.kept.get(`${jobId}|${key}`);
+      if (!f) return null;
+      if (kind === "handle" && !k.granted) return "permission";
+      return f;
+    },
+    async allow() { k.allowCalls++; k.granted = true; return true; },
+    async forget(jobId) { k.forgets.push(jobId); for (const x of [...k.kept.keys()]) if (x.startsWith(`${jobId}|`)) k.kept.delete(x); },
+  };
+  return k;
+}
+
+/** One tab's queue. `lockFree`: what the Web Lock answers this tab. */
+function tab({ store, keep, srv, lockFree = true, busy }) {
+  return Q.makeLarkQueue({
+    store, keeper: keep.api, runPipeline: Q.runLarkPipeline,
+    concurrency: () => ({ encoders: 2, uploads: 2, lanes: 3 }),
+    plan: (l) => ({ spans: Q.chunkPlan(l.outFrames), plan: { tx: l.transmitter } }),
+    io: (job) => srv.io(job),
+    encoders: () => ({
+      async encode(tx, plan, span, files) {
+        await tick();
+        srv.encodes.push(`${tx}/${span.seq}`);
+        const names = Object.keys(files).sort().join(",");
+        const bytes = new Uint8Array(Buffer.from(`mic${tx} part ${span.seq} of ${names.length} `.repeat(50)));
+        return { bytes, sha256: sha(Buffer.from(bytes)), tStartMs: span.tStartMs, tEndMs: span.tEndMs };
+      },
+      terminate() {},
+    }),
+    pausedByTeacher: Q.PAUSED_BY_TEACHER,
+    setBusy: busy ?? R.setLarkImportBusy,
+    tryLock: async () => lockFree,
+  });
+}
+
+const layout = (tx) => ({ transmitter: tx, files: [], sampleRate: 48000, timelineFrames: 0, outFrames: PARTS * Q.LARK_CHUNK_FRAMES, durationMs: PARTS * 240000, placedBy: "single", problems: [], notes: [] });
+const blob = (n) => ({ size: n, slice() { return this; } });
+const picked = (tx, name = `TX${tx}/REC_0001.WAV`, bytes = 1000 + tx) => ({
+  key: `${name}|${bytes}|42`, file: blob(bytes), name: name.split("/").pop(), relativePath: name, bytes, lastModified: 42, transmitter: tx, device: `lark-${tx}`,
+});
+const addInput = (txs = [1, 2]) => ({ recordingId: REC, label: "Jupiter, 1 Dec", layouts: txs.map(layout), files: txs.map((t) => picked(t)) });
+const jobOf = (q) => q.snapshot().find((j) => j.recordingId === REC);
+
+// ---- 1. it runs with nobody looking -----------------------------------------------------------------------------
+console.log("=== an import runs to the end with no page watching ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  const q = tab({ store, keep, srv });
+  await q.start(ME);
+  let sawBusy = false;
+  q.subscribe(() => { if (R.larkImportBusy()) sawBusy = true; });
+  await q.add(addInput());
+  ok("added: saved on the device at once", store.records.has(REC));
+  ok("it reaches done", await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  eq("both transmitters checked by the server", [...srv.finished].sort(), [1, 2]);
+  eq("every part uploaded once", srv.uploads.length, 2 * PARTS);
+  ok("chunkReload was told it was running", sawBusy);
+  ok("and that it is not any more", !R.larkImportBusy());
+  ok("the files are forgotten once done", keep.forgets.includes(REC) && keep.kept.size === 0);
+  ok("the job stays on the device to show it is done", store.records.get(REC)?.states?.[1]?.kind === "done");
+  ok("the line says it may be wiped", /uploaded and checked, you can wipe them/.test(Q.jobLine(jobOf(q))), Q.jobLine(jobOf(q)));
+  q.stop();
+}
+
+// ---- 2. a reload carries on --------------------------------------------------------------------------------------
+console.log("=== a reload (or the deploy's reload) carries on by itself ===");
+for (const kind of ["blob", "handle"]) {
+  const store = Q.memoryLarkStore(), keep = keeper(kind), srv = server({ uploadMs: 3 });
+  const a = tab({ store, keep, srv });
+  await a.start(ME);
+  srv.onConfirm = (s) => { if (s.confirms === 4) a.stop(); }; // the page goes away after 4 parts
+  await a.add(addInput());
+  await until(() => srv.confirms >= 4);
+  await settled(srv); // the parts in flight land (or not)
+  srv.onConfirm = null;
+  const before = srv.confirms;
+  ok(`${kind}: stopped part way`, srv.finished.length === 0 && before < 2 * PARTS, `confirmed ${before}`);
+  ok(`${kind}: the job is still on the device, wanting to run`, store.records.get(REC)?.wanted === "run");
+  if (kind === "handle") keep.granted = false; // a reload: Chrome may want the teacher's tap again
+  const encodesBefore = srv.encodes.length;
+  const b = tab({ store, keep, srv });
+  await b.start(ME);
+  if (kind === "handle") {
+    ok("handle: it waits for Allow", await until(() => jobOf(b)?.phase === "needs_permission"), jobOf(b)?.phase);
+    ok("handle: the line asks for Allow", /Press Allow/.test(Q.jobLine(jobOf(b))));
+    eq("handle: the toast stays and offers Allow", (({ sticky, action }) => ({ sticky, action }))(Q.toastFor(jobOf(b), false)), { sticky: true, action: "allow" });
+    await b.allow(REC);
+  }
+  ok(`${kind}: the new page finishes it`, await until(() => jobOf(b)?.phase === "done"), jobOf(b)?.phase);
+  eq(`${kind}: both transmitters checked`, [...srv.finished].sort(), [1, 2]);
+  const remade = srv.encodes.length - encodesBefore;
+  ok(`${kind}: only the parts the server lacked were made again`, remade === 2 * PARTS - before, `remade ${remade}, server had ${before}`);
+  eq(`${kind}: no part uploaded twice`, new Set(srv.uploads).size, srv.uploads.length);
+  b.stop();
+}
+
+// ---- 3. a browser that kept nothing: choose the files again --------------------------------------------------------
+console.log("=== where the device kept nothing, it names the files and carries on when they are chosen ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("none"), srv = server({ uploadMs: 3 });
+  const a = tab({ store, keep, srv });
+  await a.start(ME);
+  srv.onConfirm = (s) => { if (s.confirms === 3) a.stop(); };
+  await a.add(addInput());
+  await until(() => srv.confirms >= 3);
+  await settled(srv);
+  srv.onConfirm = null;
+  const b = tab({ store, keep, srv });
+  await b.start(ME);
+  ok("it asks for the files", await until(() => jobOf(b)?.phase === "needs_files"), jobOf(b)?.phase);
+  eq("by their paths", jobOf(b).missing, ["TX1/REC_0001.WAV", "TX2/REC_0001.WAV"]);
+  ok("the line names them", /choose 2 files again/.test(Q.jobLine(jobOf(b))) && /TX2\/REC_0001\.WAV/.test(Q.jobLine(jobOf(b))));
+  const left = b.provide(REC, [{ file: blob(1001), name: "REC_0001.WAV", bytes: 1001 }, { file: blob(999), name: "REC_0001.WAV", bytes: 999 }]);
+  eq("a file of another size is not taken: one still missing", left, ["TX2/REC_0001.WAV"]);
+  ok("and it keeps waiting", jobOf(b).phase === "needs_files");
+  b.provide(REC, [{ file: blob(1002), name: "REC_0001.WAV", bytes: 1002 }]);
+  ok("chosen again (from another folder): it finishes", await until(() => jobOf(b)?.phase === "done"), jobOf(b)?.phase);
+  eq("both checked", [...srv.finished].sort(), [1, 2]);
+  b.stop();
+}
+
+// ---- 4. one tab runs it --------------------------------------------------------------------------------------------
+console.log("=== one tab per person runs the imports (Web Lock hec-lark-imports:<user>) ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server({ uploadMs: 5 });
+  const a = tab({ store, keep, srv });
+  await a.start(ME);
+  await a.add(addInput([1]));
+  const flag = { on: false };
+  const b = tab({ store, keep, srv, lockFree: false, busy: (on) => { flag.on = on; } });
+  await b.start(ME);
+  ok("the second tab sees it as running elsewhere", jobOf(b)?.phase === "elsewhere", jobOf(b)?.phase);
+  let refused = null;
+  try { await b.add(addInput([2])); } catch (e) { refused = e.message; }
+  ok("and may not add another", /another tab/i.test(refused ?? ""), refused);
+  ok("the first finishes it", await until(() => jobOf(a)?.phase === "done"));
+  ok("the second never ran a part", !flag.on && srv.finished.length === 1);
+  const src = readFileSync(resolve(repo, "src/lib/larkImports/index.ts"), "utf8");
+  ok("the lock is named per person", /`hec-lark-imports:\$\{userId\}`/.test(src) && /ifAvailable: true/.test(src));
+  a.stop(); b.stop();
+}
+
+// ---- 5. Pause, Continue, and a stop after the tries -----------------------------------------------------------------
+console.log("=== Pause and Continue; a stopped import goes again when the connection is back ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server({ uploadMs: 3 });
+  const q = tab({ store, keep, srv });
+  await q.start(ME);
+  srv.onConfirm = (s) => { if (s.confirms === 2) q.pause(REC); };
+  await q.add(addInput([1]));
+  ok("paused", await until(() => jobOf(q)?.phase === "paused"), jobOf(q)?.phase);
+  ok("by the teacher: no error, nothing toasted", jobOf(q).error === null && Q.toastFor(jobOf(q), false) === null);
+  ok("saved as paused (a reload keeps it paused)", store.records.get(REC)?.wanted === "pause");
+  srv.onConfirm = null;
+  q.resume(REC);
+  ok("Continue finishes it", await until(() => jobOf(q)?.phase === "done"));
+  q.stop();
+
+  const store2 = Q.memoryLarkStore(), srv2 = server({ uploadMs: 1 });
+  const q2 = tab({ store: store2, keep: keeper("blob"), srv: srv2 });
+  await q2.start(ME);
+  srv2.failUploads = 1000; // the Wi-Fi is gone
+  await q2.add(addInput([1]));
+  ok("after its tries it stops, saying why", await until(() => jobOf(q2)?.phase === "paused" && !!jobOf(q2)?.error, 8000), jobOf(q2)?.phase);
+  const t = Q.toastFor(jobOf(q2), false);
+  ok("the stopped toast stays until opened", t?.tone === "problem" && t.sticky && t.action === "open");
+  srv2.failUploads = 0;
+  q2.retryAll(); // the 'online' event
+  ok("the connection is back: it finishes", await until(() => jobOf(q2)?.phase === "done", 8000), jobOf(q2)?.phase);
+  q2.stop();
+}
+
+// ---- 6. chunkReload waits ------------------------------------------------------------------------------------------
+console.log("=== chunkReload does not reload while an import runs ===");
+{
+  let reloads = 0;
+  const session = new Map();
+  const store = { getItem: (k) => session.get(k) ?? null, setItem: (k, v) => session.set(k, v) };
+  globalThis.window = { location: { pathname: "/teacher/schedule", search: "", hash: "", reload: () => { reloads++; } } };
+  const srv = server({ uploadMs: 4 });
+  const q = tab({ store: Q.memoryLarkStore(), keep: keeper("blob"), srv });
+  await q.start(ME);
+  await q.add(addInput([1]));
+  await until(() => jobOf(q)?.phase === "running");
+  ok("running: reloadBlocked", R.reloadBlocked() && R.larkImportBusy());
+  ok("a stale chunk does not reload the page", R.reloadForNewVersion(store, 1_000_000) === false && reloads === 0);
+  ok("and does not spend the one reload of this URL", session.size === 0);
+  await until(() => jobOf(q)?.phase === "done");
+  ok("done: the next stale chunk reloads once", R.reloadForNewVersion(store, 1_000_100) === true && reloads === 1);
+  q.stop();
+  delete globalThis.window;
+  const eb = readFileSync(resolve(repo, "src/components/ErrorBoundary.tsx"), "utf8");
+  ok("the error page says an import is running and offers no home link then", /larkImportBusy\(\)/.test(eb) && /"error\.larkImport"/.test(eb) && /!busy && !lark/.test(eb));
+}
+
+// ---- 7. words ------------------------------------------------------------------------------------------------------
+console.log("=== the words are true ===");
+{
+  const base = { id: REC, userId: ME, recordingId: REC, label: "Jupiter, 1 Dec", layouts: [layout(1), layout(2)], files: [], wanted: "run", addedAt: 0, updatedAt: 0, pausing: false, missing: ["A.WAV"], lanes: null, error: null,
+    states: { 1: { kind: "working", done: 3, total: 5, note: "" }, 2: { kind: "done", chunks: 5, minutes: 20 } } };
+  const lines = ["running", "queued", "checking_files", "needs_permission", "needs_files", "paused", "done", "elsewhere"].map((phase) => Q.jobLine({ ...base, phase }));
+  ok("never 'in the background'", lines.every((l) => !/background/i.test(l)) && !/background/i.test(Q.LARK_KEEP_APP_OPEN));
+  ok("says what pauses it", /sleeps/.test(Q.LARK_KEEP_APP_OPEN) && /browser is closed/.test(Q.LARK_KEEP_APP_OPEN));
+  ok("counts parts on the server", /8 of 10 parts on the server/.test(lines[0]), lines[0]);
+  ok("no toast while on the page for a running import; one when it is left", Q.toastFor({ ...base, phase: "running" }, true) === null && Q.toastFor({ ...base, phase: "running" }, false)?.action === "open");
+  ok("a toast key does not change as parts land", Q.toastKey({ ...base, phase: "running" }) === Q.toastKey({ ...base, phase: "running", states: { 1: { kind: "working", done: 4, total: 5, note: "" } } }));
+  const ws = readFileSync(resolve(repo, "src/lib/lessonWorkspace.ts"), "utf8");
+  ok("the lesson step no longer says leaving the page stops it", !/leaving or reloading that page stops it/.test(ws));
+}
+
+// ---- 8. wiring -----------------------------------------------------------------------------------------------------
+console.log("=== the wiring ===");
+{
+  const app = readFileSync(resolve(repo, "src/App.tsx"), "utf8");
+  const after = app.slice(app.indexOf("<AfterSignIn>"), app.indexOf("</AfterSignIn>"));
+  ok("LarkImportsBoot is mounted once, inside AfterSignIn beside HighlightUploadsBoot", /<LarkImportsBoot \/>/.test(after) && app.split("<LarkImportsBoot />").length === 2);
+  const panel = readFileSync(resolve(repo, "src/components/recorder/LarkImport.tsx"), "utf8");
+  ok("the panel is a view: it does not run the pipeline itself", !/runLarkPipeline|LarkWorkerPool|new Worker/.test(panel) && /larkImports\.add/.test(panel));
+  ok("the panel no longer blocks leaving it", !/beforeunload/.test(panel));
+  const boot = readFileSync(resolve(repo, "src/components/recorder/LarkImportsBoot.tsx"), "utf8");
+  ok("the Boot retries on online and visibilitychange and warns before closing a running import", /"online"/.test(boot) && /visibilitychange/.test(boot) && /beforeunload/.test(boot));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

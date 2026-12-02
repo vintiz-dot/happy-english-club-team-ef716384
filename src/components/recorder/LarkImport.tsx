@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, FolderOpen, Loader2, Mic, RotateCcw, Upload, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { files as fileStore } from "@/lib/files";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { sha256Hex } from "@/lib/recorder/hash";
 import {
-  WAV_HEAD_BYTES, LarkFileError, checkLength, chunkPlan, deviceIdentity, deviceWarning, guessTransmitter, layoutTransmitter,
-  parseTrailingChunks, parseWavHeader, rememberDevice, rememberedTransmitter, sourceForServer, type DeviceMemory, type LarkFile,
+  WAV_HEAD_BYTES, LarkFileError, checkLength, deviceIdentity, deviceWarning, guessTransmitter, layoutTransmitter,
+  parseTrailingChunks, parseWavHeader, rememberedTransmitter, type DeviceMemory, type LarkFile,
   type TransmitterLayout,
 } from "@/lib/recorder/larkImport";
-import { encodePlan, type EncodePlan } from "@/lib/recorder/larkEncode";
-import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline, type LarkPipelineIO, type TxState } from "@/lib/recorder/larkPipeline";
-import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
+import { PAUSED_BY_TEACHER, type TxState } from "@/lib/recorder/larkPipeline";
+import { larkImports, loadLarkMemory, useLarkImports } from "@/lib/larkImports";
+import { txEnded, type LarkJobItem } from "@/lib/larkImports/queue";
+import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
 
 /**
  * "Add the Lark microphones" (owner, 28 Nov 2026): after class the lesson's teacher adds the four transmitters'
@@ -21,28 +20,17 @@ import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
  * in a Worker (src/lib/recorder/larkWorker.ts, File.slice: nothing is held whole), registered, uploaded through the
  * one file store, read back and confirmed by the server; the server then checks every piece's byte count before the
  * page says a transmitter may be wiped. Picking the same files again after a dropped connection carries on.
- * Every transmitter goes at the same time (owner, 30 Nov 2026): src/lib/recorder/larkPipeline.ts schedules the
- * pieces, one encode Worker per transmitter (as many as the device has cores for) and a shared pool of uploads.
+ * Every transmitter goes at the same time (owner, 30 Nov 2026): src/lib/recorder/larkPipeline.ts schedules the pieces.
+ *
+ * Since 2 Dec 2026 this panel only picks the files and SHOWS the import: the import itself is a job of the app's
+ * queue (src/lib/larkImports), so closing the panel, another page, a reload or a deploy no longer stops it.
  */
 
-const BUCKET = "class-recorder-audio";
-
-interface Picked { key: string; file: File; relativePath: string; info?: LarkFile["info"]; error?: string; tx: number | null; device: string | null }
-
-// Which device identity was which sticker number, in this browser (identities and numbers only, never a name).
-const MEMORY_KEY = "hec.lark.deviceTransmitters";
-const loadMemory = (): DeviceMemory => { try { return JSON.parse(localStorage.getItem(MEMORY_KEY) || "{}") || {}; } catch { return {}; } };
-const saveMemory = (m: DeviceMemory) => { try { localStorage.setItem(MEMORY_KEY, JSON.stringify(m)); } catch { /* private mode */ } };
+interface Picked { key: string; file: File; relativePath: string; info?: LarkFile["info"]; error?: string; tx: number | null; device: string | null; handle?: unknown }
 
 interface ServerTrack { track: string; import_state: string | null; import_completed_at: string | null; total_ms: number | null }
 
 const errText = (e: unknown) => String((e as any)?.message ?? e ?? "error");
-
-async function rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await (supabase as any).rpc(fn, args);
-  if (error) throw new Error(String(error.message ?? error));
-  return data as T;
-}
 
 async function readHeader(file: File): Promise<LarkFile["info"]> {
   const head = new Uint8Array(await file.slice(0, Math.min(file.size, WAV_HEAD_BYTES)).arrayBuffer());
@@ -54,19 +42,103 @@ async function readHeader(file: File): Promise<LarkFile["info"]> {
   return info;
 }
 
-export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose }: {
+/** A file as the browser gave it, with a handle where the picker gives one (Chrome, Edge): kept for a reload. */
+interface Chosen { file: File; relativePath: string; handle?: unknown }
+
+const pickerWindow = () => (typeof window !== "undefined" ? (window as any) : null);
+/** Chrome's and Edge's file pickers give handles a reload can read again; elsewhere the plain inputs are used. */
+const hasHandlePicker = () => !!pickerWindow()?.showOpenFilePicker && !!pickerWindow()?.showDirectoryPicker;
+
+async function walk(dir: any, prefix: string, out: Chosen[]) {
+  for await (const entry of dir.values()) {
+    const path = `${prefix}/${entry.name}`;
+    if (entry.kind === "directory") await walk(entry, path, out);
+    else out.push({ file: await entry.getFile(), relativePath: path, handle: entry });
+  }
+}
+
+async function pickWithHandles(folder: boolean): Promise<Chosen[]> {
+  const w = pickerWindow();
+  try {
+    if (folder) {
+      const dir = await w.showDirectoryPicker({ id: "hec-lark", mode: "read" });
+      const out: Chosen[] = [];
+      await walk(dir, dir.name, out);
+      return out;
+    }
+    const hs = await w.showOpenFilePicker({ id: "hec-lark", multiple: true, types: [{ description: "WAV", accept: { "audio/wav": [".wav", ".WAV", ".bwf"] } }] });
+    return Promise.all(hs.map(async (h: any) => { const f = await h.getFile(); return { file: f, relativePath: f.name, handle: h }; }));
+  } catch (e) {
+    if ((e as any)?.name === "AbortError") return []; // the teacher closed the picker
+    throw e;
+  }
+}
+
+const fromInput = (list: FileList | null): Chosen[] =>
+  Array.from(list ?? []).map((file) => ({ file, relativePath: (file as any).webkitRelativePath || file.name }));
+
+function PickButtons({ disabled, onPick }: { disabled?: boolean; onPick: (c: Chosen[]) => void }) {
+  if (hasHandlePicker()) {
+    const go = (folder: boolean) => { void pickWithHandles(folder).then(onPick, (e) => console.warn("lark pick", e)); };
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" className="min-h-9" disabled={disabled} onClick={() => go(false)}><Upload className="h-4 w-4 mr-1" aria-hidden /> Pick files</Button>
+        <Button type="button" size="sm" variant="outline" className="min-h-9" disabled={disabled} onClick={() => go(true)}><FolderOpen className="h-4 w-4 mr-1" aria-hidden /> Pick a folder</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      <label className="inline-flex">
+        <input type="file" multiple accept=".wav,.WAV,audio/wav,audio/x-wav" className="sr-only" disabled={disabled}
+          onChange={(e) => { onPick(fromInput(e.target.files)); e.target.value = ""; }} />
+        <span className="inline-flex items-center gap-1.5 rounded-md border px-3 min-h-9 cursor-pointer"><Upload className="h-4 w-4" aria-hidden /> Pick files</span>
+      </label>
+      <label className="inline-flex">
+        <input type="file" multiple className="sr-only" disabled={disabled} {...({ webkitdirectory: "", directory: "" } as any)}
+          onChange={(e) => { onPick(fromInput(e.target.files)); e.target.value = ""; }} />
+        <span className="inline-flex items-center gap-1.5 rounded-md border px-3 min-h-9 cursor-pointer"><FolderOpen className="h-4 w-4" aria-hidden /> Pick a folder</span>
+      </label>
+    </div>
+  );
+}
+
+/** One transmitter's progress as the queue reports it. */
+function TxRow({ l, s, already }: { l: TransmitterLayout; s: TxState; already: boolean }) {
+  return (
+    <li className="rounded border p-2" data-transmitter={l.transmitter}>
+      <div className="font-medium">Transmitter {l.transmitter}: {l.files.length} file{l.files.length === 1 ? "" : "s"}, {Math.round(l.durationMs / 60000)} min</div>
+      {l.notes.map((n) => <div key={n} className="text-xs text-muted-foreground">{n}</div>)}
+      {already && s.kind !== "done" && <div className="text-emerald-700">Already added to this lesson.</div>}
+      {(s.kind === "working" || s.kind === "paused") && (
+        <div className="mt-1 space-y-1">
+          <Progress value={s.total ? (100 * s.done) / s.total : 0} />
+          <div className="text-xs text-muted-foreground">{s.done} of {s.total} parts on the server{s.kind === "working" && s.note ? ` · ${s.note}` : ""}</div>
+          {s.kind === "paused" && <div className="text-amber-700">Paused{s.error === PAUSED_BY_TEACHER ? "" : `: ${s.error}`}. Press Continue; nothing is lost.</div>}
+        </div>
+      )}
+      {s.kind === "refused" && <div className="text-rose-700 flex items-center gap-1"><XCircle className="h-4 w-4" aria-hidden /> {s.error}</div>}
+      {s.kind === "done" && (
+        <div className="text-emerald-700 flex items-center gap-1 font-medium" data-wipe-ok={l.transmitter}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden /> Uploaded and checked: you can now wipe transmitter {l.transmitter}.
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose, label }: {
   recordingId: string; scheduledStart: string; scheduledEnd: string; onClose?: () => void;
+  /** "Jupiter, 1 Dec": how the toast on other pages names this lesson. */
+  label?: string;
 }) {
   const lessonMs = Date.parse(scheduledEnd) - Date.parse(scheduledStart);
+  const jobs = useLarkImports();
+  const job: LarkJobItem | undefined = jobs.find((j) => j.recordingId === recordingId);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [server, setServer] = useState<ServerTrack[]>([]);
-  const [state, setState] = useState<Record<number, TxState>>({});
-  const [busy, setBusy] = useState(false);
-  const [pausing, setPausing] = useState(false);
-  const [lanes, setLanes] = useState<{ encoders: number; uploads: number } | null>(null);
-  const stop = useRef(false);
-  const pool = useRef<LarkWorkerPool | null>(null);
-  const [memory] = useState<DeviceMemory>(loadMemory);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [memory, setMemory] = useState<DeviceMemory>(loadLarkMemory);
 
   const loadServer = useCallback(async () => {
     const { data } = await (supabase as any).from("class_recording_tracks")
@@ -74,34 +146,40 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
     setServer((data ?? []).filter((t: ServerTrack) => /^mic[1-4]$/.test(t.track)));
   }, [recordingId]);
   useEffect(() => { void loadServer(); }, [loadServer]);
-  useEffect(() => () => { stop.current = true; pool.current?.terminate(); }, []);
-  useEffect(() => {
-    if (!busy) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
+  // A transmitter finished, or the import ended: the server's line is read again.
+  const finishedCount = job ? job.layouts.filter((l) => txEnded(job.states[l.transmitter])).length : 0;
+  useEffect(() => { void loadServer(); setMemory(loadLarkMemory()); }, [finishedCount, job?.phase, loadServer]);
 
-  const onPick = async (list: FileList | null) => {
-    if (!list?.length) return;
+  const toPicked = async (chosen: Chosen[]): Promise<Picked[]> => {
     const fresh: Picked[] = [];
-    for (const file of Array.from(list)) {
-      const relativePath = (file as any).webkitRelativePath || file.name;
+    for (const { file, relativePath, handle } of chosen) {
       if (/^\./.test(file.name)) continue;                       // macOS ._ files on the card
-      const p: Picked = { key: `${relativePath}|${file.size}|${file.lastModified}`, file, relativePath, tx: guessTransmitter(file.name, relativePath), device: null };
+      const p: Picked = { key: `${relativePath}|${file.size}|${file.lastModified}`, file, relativePath, tx: guessTransmitter(file.name, relativePath), device: null, handle };
       try {
         if (!/\.(wav|wave|bwf)$/i.test(file.name)) throw new LarkFileError("not_wav", "Not a WAV file");
         p.info = await readHeader(file);
         p.device = deviceIdentity(p.info, file.name);
         // The device remembered from an earlier upload wins over a guess from the name.
-        p.tx = rememberedTransmitter(loadMemory(), p.device) ?? p.tx;
+        p.tx = rememberedTransmitter(loadLarkMemory(), p.device) ?? p.tx;
       } catch (e) { p.error = errText(e); p.tx = null; }
       fresh.push(p);
     }
+    return fresh;
+  };
+
+  const onPick = async (chosen: Chosen[]) => {
+    if (!chosen.length) return;
+    const fresh = await toPicked(chosen);
     setPicked((old) => {
       const seen = new Set(old.map((x) => x.key));
       return [...old, ...fresh.filter((x) => !seen.has(x.key))];
     });
+  };
+
+  /** Files chosen again for an import whose files this browser could not keep. */
+  const onPickAgain = (chosen: Chosen[]) => {
+    if (!job) return;
+    larkImports.provide(job.id, chosen.map((c) => ({ file: c.file, name: c.file.name, bytes: c.file.size })));
   };
 
   const layouts: TransmitterLayout[] = [1, 2, 3, 4].map((tx) => {
@@ -117,169 +195,140 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose 
   const doneOnServer = (tx: number) => server.find((t) => t.track === `mic${tx}`)?.import_state === "complete";
 
   const warnings = picked.map((p) => deviceWarning(memory, p.device, p.tx)).filter((w): w is string => !!w);
+  const ready = layouts.filter((l) => !doneOnServer(l.transmitter) && !problemsOf(l).length);
+  const live = job && job.phase !== "done";
+  const working = job?.phase === "running" || job?.phase === "checking_files";
+
   const run = async () => {
     if (warnings.length && !window.confirm(`${warnings.join("\n")}\n\nUpload with these numbers anyway?`)) return;
-    const todo = layouts.filter((l) => !doneOnServer(l.transmitter) && !problemsOf(l).length && state[l.transmitter]?.kind !== "done");
-    if (!todo.length) return;
-    stop.current = false;
-    setPausing(false);
-    setBusy(true);
-    // Every transmitter at once: one encode Worker each (fewer on a small device), a shared pool of uploads.
-    const c = larkConcurrency(typeof navigator !== "undefined" ? (navigator as any) : undefined, todo.length);
-    setLanes({ encoders: c.encoders, uploads: c.uploads });
-    const workers = new LarkWorkerPool(c.encoders, () => new Worker(new URL("../../lib/recorder/larkWorker.ts", import.meta.url), { type: "module" }));
-    pool.current = workers;
-    const byTx = new Map<number, { layout: TransmitterLayout; plan: EncodePlan; files: Record<string, Blob> }>();
-    for (const l of todo) {
-      const files: Record<string, Blob> = {};
-      for (const p of picked) if (p.tx === l.transmitter) files[p.key] = p.file;
-      byTx.set(l.transmitter, { layout: l, plan: encodePlan(l), files });
-    }
-    const io: LarkPipelineIO = {
-      begin: (tx) => {
-        const l = byTx.get(tx)!.layout;
-        return rpc("recorder_lark_begin", { p_recording: recordingId, p_transmitter: tx, p_duration_ms: l.durationMs, p_source: sourceForServer(l) });
-      },
-      encode: (tx, span) => workers.encode({ plan: byTx.get(tx)!.plan, span, files: byTx.get(tx)!.files }),
-      register: (tx, span, made) => rpc("recorder_lark_chunk", {
-        p_recording: recordingId, p_transmitter: tx, p_seq: span.seq, p_byte_size: made.bytes.length, p_sha256: made.sha256,
-        p_t_start_ms: made.tStartMs, p_t_end_ms: made.tEndMs,
-      }),
-      upload: (path, bytes) => fileStore.upload(BUCKET, path, new Blob([bytes as BlobPart], { type: "audio/flac" }), "audio/flac"),
-      readBack: async (path) => new Uint8Array(await (await fileStore.download(BUCKET, path)).arrayBuffer()),
-      confirm: (chunkId, sha) => rpc("recorder_lark_confirm", { p_chunk: chunkId, p_readback_sha256: sha }),
-      finish: (tx) => rpc("recorder_lark_finish", { p_recording: recordingId, p_transmitter: tx }),
-      sha256: (bytes) => sha256Hex(bytes),
-      online: () => navigator.onLine,
-    };
+    if (!ready.length) return;
+    const txs = new Set(ready.map((l) => l.transmitter));
+    setProblem(null);
     try {
-      await runLarkPipeline(todo.map((l) => ({ transmitter: l.transmitter, spans: chunkPlan(l.outFrames) })), io, {
-        encoders: c.encoders, uploads: c.uploads, lanes: c.lanes,
-        shouldStop: () => stop.current,
-        onState: (tx, s) => setState((o) => ({ ...o, [tx]: s })),
-        onDone: (tx) => {
-          let mem = loadMemory();
-          for (const p of picked) if (p.tx === tx) mem = rememberDevice(mem, p.device, tx);
-          saveMemory(mem);
-        },
+      await larkImports.add({
+        recordingId,
+        label: label ?? "this lesson",
+        layouts: ready,
+        files: picked.filter((p) => p.tx != null && txs.has(p.tx) && p.info).map((p) => ({
+          key: p.key, file: p.file, name: p.file.name, relativePath: p.relativePath, bytes: p.file.size, lastModified: p.file.lastModified,
+          transmitter: p.tx!, device: p.device, handle: p.handle,
+        })),
       });
-    } catch (e) {
-      // runLarkPipeline settles every transmitter itself; this only guards against a bug in it.
-      setState((o) => {
-        const n = { ...o };
-        for (const l of todo) {
-          const s = o[l.transmitter];
-          if (s?.kind === "working") n[l.transmitter] = { kind: "paused", done: s.done, total: s.total, error: errText(e) };
-        }
-        return n;
-      });
-    } finally {
-      workers.terminate();
-      if (pool.current === workers) pool.current = null;
-      setBusy(false);
-      setPausing(false);
-      void loadServer();
-    }
+      setPicked([]);
+    } catch (e) { setProblem(errText(e)); }
   };
 
-  const ready = layouts.filter((l) => !doneOnServer(l.transmitter) && !problemsOf(l).length && state[l.transmitter]?.kind !== "done");
+  const startOver = async () => { if (job) await larkImports.dismiss(job.id); setPicked([]); };
 
   return (
     <div className="rounded-md border p-3 space-y-3 text-sm" data-lark-import="">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium flex items-center gap-1.5"><Mic className="h-4 w-4" aria-hidden /> Add the Lark microphones</span>
-        {onClose && <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>Close</Button>}
+        {onClose && <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>}
       </div>
-      <p className="text-muted-foreground">
-        Plug in each transmitter and pick its recordings (a folder or the files). The number is the sticker on the transmitter:
-        check it below. Keep this page open until every transmitter says it may be wiped.
-      </p>
       {server.length > 0 && (
         <p className="text-xs">On the server: {server.map((t) => `mic ${t.track.slice(3)} ${t.import_state === "complete" ? "added" : "unfinished"}`).join(", ")}</p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <label className="inline-flex">
-          <input type="file" multiple accept=".wav,.WAV,audio/wav,audio/x-wav" className="sr-only" disabled={busy}
-            onChange={(e) => { void onPick(e.target.files); e.target.value = ""; }} />
-          <span className="inline-flex items-center gap-1.5 rounded-md border px-3 min-h-9 cursor-pointer"><Upload className="h-4 w-4" aria-hidden /> Pick files</span>
-        </label>
-        <label className="inline-flex">
-          <input type="file" multiple className="sr-only" disabled={busy} {...({ webkitdirectory: "", directory: "" } as any)}
-            onChange={(e) => { void onPick(e.target.files); e.target.value = ""; }} />
-          <span className="inline-flex items-center gap-1.5 rounded-md border px-3 min-h-9 cursor-pointer"><FolderOpen className="h-4 w-4" aria-hidden /> Pick a folder</span>
-        </label>
-      </div>
 
-      {picked.length > 0 && (
-        <ul className="divide-y">
-          {picked.map((p) => (
-            <li key={p.key} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 break-all">
-                {p.relativePath}
-                {p.info && <span className="text-muted-foreground"> · {Math.round(p.info.durationMs / 60000)} min, {p.info.sampleRate / 1000} kHz {p.info.bitDepth}-bit{p.info.isFloat ? " float" : ""}</span>}
-                {p.error && <span className="block text-rose-700">Refused: {p.error}</span>}
-                {deviceWarning(memory, p.device, p.tx) && <span className="block text-amber-700">{deviceWarning(memory, p.device, p.tx)}</span>}
-              </span>
-              {p.info && (
-                <select aria-label={`Transmitter for ${p.file.name}`} className="border rounded px-2 min-h-9" disabled={busy}
-                  value={p.tx ?? ""} onChange={(e) => {
-                    const tx = e.target.value ? Number(e.target.value) : null;
-                    setPicked((o) => o.map((x) => (x.key === p.key ? { ...x, tx } : x)));
-                  }}>
-                  <option value="">Not used</option>
-                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>Transmitter {n}</option>)}
-                </select>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {layouts.length > 0 && (
-        <ul className="space-y-2">
-          {layouts.map((l) => {
-            const s = state[l.transmitter] ?? { kind: "idle" };
-            const probs = problemsOf(l);
-            return (
-              <li key={l.transmitter} className="rounded border p-2" data-transmitter={l.transmitter}>
-                <div className="font-medium">Transmitter {l.transmitter}: {l.files.length} file{l.files.length === 1 ? "" : "s"}, {Math.round(l.durationMs / 60000)} min</div>
-                {l.notes.map((n) => <div key={n} className="text-xs text-muted-foreground">{n}</div>)}
-                {doneOnServer(l.transmitter) && s.kind !== "done" && <div className="text-emerald-700">Already added to this lesson.</div>}
-                {probs.map((n) => <div key={n} className="text-rose-700">Refused: {n}</div>)}
-                {(s.kind === "working" || s.kind === "paused") && (
-                  <div className="mt-1 space-y-1">
-                    <Progress value={s.total ? (100 * s.done) / s.total : 0} />
-                    <div className="text-xs text-muted-foreground">{s.done} of {s.total} parts on the server{s.kind === "working" && s.note ? ` · ${s.note}` : ""}</div>
-                    {s.kind === "paused" && <div className="text-amber-700">Paused{s.error === PAUSED_BY_TEACHER ? "" : `: ${s.error}`}. Press Continue; nothing is lost.</div>}
-                  </div>
-                )}
-                {s.kind === "refused" && <div className="text-rose-700 flex items-center gap-1"><XCircle className="h-4 w-4" aria-hidden /> {s.error}</div>}
-                {s.kind === "done" && (
-                  <div className="text-emerald-700 flex items-center gap-1 font-medium" data-wipe-ok={l.transmitter}>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden /> Uploaded and checked: you can now wipe transmitter {l.transmitter}.
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {busy && lanes && (
-        <p className="text-xs text-muted-foreground" data-lark-lanes="">
-          {pausing
-            ? "Pausing: the parts already on their way finish first."
-            : `All transmitters at the same time: up to ${lanes.encoders} part${lanes.encoders === 1 ? "" : "s"} made and ${lanes.uploads} uploaded together.`}
-        </p>
-      )}
-      {(ready.length > 0 || busy) && (
-        <div className="flex gap-2">
-          <Button size="sm" className="min-h-9" onClick={() => void run()} disabled={busy}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin mr-1" aria-hidden /> : Object.values(state).some((s) => s.kind === "paused") ? <RotateCcw className="h-4 w-4 mr-1" aria-hidden /> : <Upload className="h-4 w-4 mr-1" aria-hidden />}
-            {busy ? "Uploading…" : Object.values(state).some((s) => s.kind === "paused") ? "Continue" : `Upload ${ready.length} transmitter${ready.length === 1 ? "" : "s"}`}
-          </Button>
-          {busy && <Button size="sm" variant="outline" className="min-h-9" disabled={pausing} onClick={() => { stop.current = true; setPausing(true); }}>Pause</Button>}
+      {job ? (
+        <div className="space-y-2" data-lark-job={job.phase}>
+          <p role="status">{jobLine(job)}</p>
+          {working && <p className="text-xs text-muted-foreground" data-lark-keep-open="">{LARK_KEEP_APP_OPEN}</p>}
+          <ul className="space-y-2">
+            {job.layouts.map((l) => (
+              <TxRow key={l.transmitter} l={l} s={job.states[l.transmitter] ?? { kind: "idle" }} already={doneOnServer(l.transmitter)} />
+            ))}
+          </ul>
+          {job.phase === "running" && job.lanes && (
+            <p className="text-xs text-muted-foreground" data-lark-lanes="">
+              {job.pausing
+                ? "Pausing: the parts already on their way finish first."
+                : `All transmitters at the same time: up to ${job.lanes.encoders} part${job.lanes.encoders === 1 ? "" : "s"} made and ${job.lanes.uploads} uploaded together.`}
+            </p>
+          )}
+          {job.phase === "needs_files" && (
+            <div className="space-y-2" data-lark-missing="">
+              <p className="text-amber-700">Choose these files again (the same files: matched by name and size):</p>
+              <ul className="list-disc pl-5 text-xs break-all">{job.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+              <PickButtons onPick={onPickAgain} />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {job.phase === "running" && (
+              <Button size="sm" variant="outline" className="min-h-9" disabled={job.pausing} onClick={() => larkImports.pause(job.id)}>
+                {job.pausing ? <Loader2 className="h-4 w-4 animate-spin mr-1" aria-hidden /> : null} Pause
+              </Button>
+            )}
+            {job.phase === "needs_permission" && (
+              <Button size="sm" className="min-h-9" onClick={() => void larkImports.allow(job.id)}>Allow reading the files</Button>
+            )}
+            {job.phase === "paused" && (
+              <Button size="sm" className="min-h-9" onClick={() => larkImports.resume(job.id)}><RotateCcw className="h-4 w-4 mr-1" aria-hidden /> Continue</Button>
+            )}
+            {(job.phase === "done" || (live && !working && job.phase !== "elsewhere")) && (
+              <Button size="sm" variant="ghost" className="min-h-9" onClick={() => void startOver()}>
+                {job.phase === "done" ? "Clear" : "Start over with other files"}
+              </Button>
+            )}
+          </div>
         </div>
+      ) : null}
+
+      {(!job || job.phase === "done") && (
+        <>
+          <p className="text-muted-foreground">
+            Plug in each transmitter and pick its recordings (a folder or the files). The number is the sticker on the transmitter:
+            check it below. Once you press Upload you can close this panel or move to other pages: the upload carries on while the
+            app stays open on this computer, until every transmitter says it may be wiped.
+          </p>
+          <PickButtons onPick={(c) => void onPick(c)} />
+
+          {picked.length > 0 && (
+            <ul className="divide-y">
+              {picked.map((p) => (
+                <li key={p.key} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 break-all">
+                    {p.relativePath}
+                    {p.info && <span className="text-muted-foreground"> · {Math.round(p.info.durationMs / 60000)} min, {p.info.sampleRate / 1000} kHz {p.info.bitDepth}-bit{p.info.isFloat ? " float" : ""}</span>}
+                    {p.error && <span className="block text-rose-700">Refused: {p.error}</span>}
+                    {deviceWarning(memory, p.device, p.tx) && <span className="block text-amber-700">{deviceWarning(memory, p.device, p.tx)}</span>}
+                  </span>
+                  {p.info && (
+                    <select aria-label={`Transmitter for ${p.file.name}`} className="border rounded px-2 min-h-9"
+                      value={p.tx ?? ""} onChange={(e) => {
+                        const tx = e.target.value ? Number(e.target.value) : null;
+                        setPicked((o) => o.map((x) => (x.key === p.key ? { ...x, tx } : x)));
+                      }}>
+                      <option value="">Not used</option>
+                      {[1, 2, 3, 4].map((n) => <option key={n} value={n}>Transmitter {n}</option>)}
+                    </select>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {layouts.length > 0 && (
+            <ul className="space-y-2">
+              {layouts.map((l) => (
+                <li key={l.transmitter} className="rounded border p-2" data-transmitter={l.transmitter}>
+                  <div className="font-medium">Transmitter {l.transmitter}: {l.files.length} file{l.files.length === 1 ? "" : "s"}, {Math.round(l.durationMs / 60000)} min</div>
+                  {l.notes.map((n) => <div key={n} className="text-xs text-muted-foreground">{n}</div>)}
+                  {doneOnServer(l.transmitter) && <div className="text-emerald-700">Already added to this lesson.</div>}
+                  {problemsOf(l).map((n) => <div key={n} className="text-rose-700">Refused: {n}</div>)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {problem && <p className="text-rose-700" role="alert">{problem}</p>}
+          {ready.length > 0 && (
+            <div className="flex gap-2">
+              <Button size="sm" className="min-h-9" onClick={() => void run()}>
+                <Upload className="h-4 w-4 mr-1" aria-hidden /> Upload {ready.length} transmitter{ready.length === 1 ? "" : "s"}
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

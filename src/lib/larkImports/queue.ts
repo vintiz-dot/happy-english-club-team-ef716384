@@ -1,0 +1,491 @@
+/**
+ * Lark mic imports that outlive their page (owner, 2 Dec 2026).
+ *
+ * Why: Jupiter, 1 Dec 2026. The import of the four transmitters ran inside the "Add Lark mics" panel
+ * (LarkImport.tsx) and nowhere else, so it stopped the moment the panel unmounted: another page, a reload, or the
+ * reload 25 s after a Cloudflare deploy (src/lib/chunkReload.ts) at 23:30. About half of each mic was on the server,
+ * the lesson monitor made the report without them, and nothing on screen said the upload had stopped.
+ *
+ * Now the import is a job of this queue, which belongs to the app, not to a page:
+ *   - moving to another page does not touch it (the panel is only a view of it, and HighlightUploadsBoot's twin,
+ *     LarkImportsBoot, starts the queue at sign-in);
+ *   - a reload or a closed tab does not lose it: the job (which transmitters, which files, how far it got) is saved on
+ *     the device (store.ts), with the files themselves where the browser allows it (a file handle in Chrome and Edge,
+ *     a copy of small files elsewhere). The next load picks it up again; where the browser wants the teacher's say
+ *     to read the files again, it waits for ONE tap ("Allow"), and where it kept nothing, it names the files to choose
+ *     again (matched by name and size, as the server's own resume is);
+ *   - while a job runs, chunkReload does not reload the page after a deploy (setBusy below).
+ * What each part does on the server is unchanged: larkPipeline.ts registers, uploads, reads back and confirms each
+ * part, recorder_lark_begin says which parts the server already holds (so a resumed job only does the rest), and
+ * recorder_lark_finish checks them all before a transmitter may be wiped.
+ *
+ * One job per recording, run one at a time; one tab per person runs them (Web Lock `hec-lark-imports:<user>`, the
+ * highlight queue's pattern). Pure on purpose: the pipeline, the encoders, the server, the device store and the clock
+ * are passed in (scripts/pgtest/lark-imports.test.mjs runs it with the real pipeline and stand-ins), and nothing here
+ * imports the app.
+ *
+ * True words (never "in the background" alone): JavaScript stops when Safari goes to the background, the phone
+ * locks or the laptop sleeps. The import then pauses and carries on when the app is back in front (retryAll on
+ * `online` and `visibilitychange`), or on the next load.
+ */
+import type { TransmitterLayout, ChunkSpan } from "../recorder/larkImport";
+import type { EncodedChunk, LarkPipelineIO, LarkPipelineJob, LarkPipelineOptions, TxState } from "../recorder/larkPipeline";
+
+/** How a picked file is kept on the device for a reload: a handle (Chrome, Edge), a copy, or not at all. */
+export type KeptAs = "handle" | "blob" | "none";
+
+export interface LarkJobFile {
+  /** The page's key for the file (relativePath|bytes|lastModified): the layouts and the encode plan name files by it. */
+  key: string;
+  name: string;
+  relativePath: string;
+  bytes: number;
+  lastModified: number;
+  transmitter: number;
+  /** The transmitter's own identity read from the file (remembered once its upload is done). */
+  device: string | null;
+  kept: KeptAs;
+}
+
+/** What is saved on the device for one import. */
+export interface LarkJobRecord {
+  /** One job per recording: the recording's id. */
+  id: string;
+  userId: string;
+  recordingId: string;
+  /** "Jupiter, 1 Dec" - for the toast on other pages. */
+  label: string;
+  /** The transmitters to upload, laid out when the teacher pressed Upload. */
+  layouts: TransmitterLayout[];
+  files: LarkJobFile[];
+  /** Each transmitter's last state, so a reload shows where it was. */
+  states: Record<number, TxState>;
+  /** "pause": the teacher pressed Pause; nothing starts until Continue. */
+  wanted: "run" | "pause";
+  addedAt: number;
+  updatedAt: number;
+}
+
+export type LarkJobPhase =
+  | "running"            // parts are being made and uploaded now
+  | "queued"             // another lesson's import goes first
+  | "checking_files"     // reading the kept files again after a load
+  | "needs_permission"   // the browser wants the teacher's tap to read the kept files again
+  | "needs_files"        // the device kept nothing of these files: choose them again (`missing`)
+  | "paused"             // the teacher paused it, or it stopped after its tries (`error`); Continue carries on
+  | "done"               // every transmitter is done (or refused): nothing more to do
+  | "elsewhere";         // another tab of this person runs the imports
+
+export interface LarkJobItem extends LarkJobRecord {
+  phase: LarkJobPhase;
+  /** Pause was pressed: the parts on their way finish first. */
+  pausing: boolean;
+  /** The relative paths of the files to choose again (phase needs_files). */
+  missing: string[];
+  /** Encoders and uploads at once, while running. */
+  lanes: { encoders: number; uploads: number } | null;
+  /** Why it stopped, when it was not the teacher's Pause. */
+  error: string | null;
+}
+
+export interface LarkJobStore {
+  list(userId: string): Promise<LarkJobRecord[]>;
+  put(record: LarkJobRecord): Promise<void>;
+  delete(id: string): Promise<void>;
+}
+
+/** Where the files are kept for a reload (store.ts in the browser; a stand-in in the test). */
+export interface LarkFileKeeper {
+  /** Keep a picked file for this job, as well as this browser allows. `totalBytes`: the whole job's, to decide on copies. */
+  keep(jobId: string, key: string, file: Blob, handle: unknown, totalBytes: number): Promise<KeptAs>;
+  /** The kept file, "permission" when the browser wants the teacher's tap first, null when nothing was kept. */
+  open(jobId: string, key: string): Promise<Blob | "permission" | null>;
+  /** Inside the teacher's tap: may this page read the kept files again? */
+  allow(jobId: string): Promise<boolean>;
+  forget(jobId: string): Promise<void>;
+}
+
+export interface LarkEncoders {
+  encode(transmitter: number, plan: unknown, span: ChunkSpan, files: Record<string, Blob>): Promise<EncodedChunk>;
+  terminate(): void;
+}
+
+export interface LarkQueueDeps {
+  store: LarkJobStore;
+  keeper: LarkFileKeeper;
+  /** runLarkPipeline (larkPipeline.ts). */
+  runPipeline(jobs: LarkPipelineJob[], io: LarkPipelineIO, opts: LarkPipelineOptions): Promise<Record<number, TxState>>;
+  /** larkConcurrency for this device. */
+  concurrency(transmitters: number): { encoders: number; uploads: number; lanes: number };
+  /** chunkPlan + encodePlan of one transmitter. */
+  plan(layout: TransmitterLayout): { spans: ChunkSpan[]; plan: unknown };
+  /** The server side of one job (everything but encode). */
+  io(job: LarkJobRecord): Omit<LarkPipelineIO, "encode">;
+  /** A pool of encode Workers. */
+  encoders(size: number): LarkEncoders;
+  /** The pipeline's word for the teacher's Pause (PAUSED_BY_TEACHER). */
+  pausedByTeacher: string;
+  /** A transmitter's upload was checked by the server: remember which device was which number. */
+  onTransmitterDone?(job: LarkJobRecord, transmitter: number): void;
+  /** chunkReload's flag: true while a job is running. */
+  setBusy?(on: boolean): void;
+  tryLock?(userId: string): Promise<boolean>;
+  now?(): number;
+}
+
+/** A file the teacher picked, with what the browser gave for it. */
+export interface PickedFile {
+  key: string;
+  file: Blob;
+  name: string;
+  relativePath: string;
+  bytes: number;
+  lastModified: number;
+  transmitter: number;
+  device: string | null;
+  /** A FileSystemFileHandle, where the file was chosen with the browser's file picker that gives one. */
+  handle?: unknown;
+}
+
+export interface AddInput {
+  recordingId: string;
+  label: string;
+  layouts: TransmitterLayout[];
+  files: PickedFile[];
+}
+
+/** How long a finished import stays on the panel. */
+export const DONE_KEPT_MS = 7 * 24 * 3600 * 1000;
+
+/** A transmitter that needs no more work. */
+export const txEnded = (s: TxState | undefined) => s?.kind === "done" || s?.kind === "refused";
+
+/** Name and size: how a file chosen again is matched to the one first chosen (the folder may be picked differently). */
+export const sameFile = (a: { name: string; bytes: number }, b: { name: string; bytes: number }) => a.name === b.name && a.bytes === b.bytes;
+
+const errText = (e: unknown) => String((e as { message?: unknown })?.message ?? e ?? "error");
+
+export function makeLarkQueue(deps: LarkQueueDeps) {
+  const nowFn = deps.now ?? (() => Date.now());
+  let userId: string | null = null;
+  let active = false;
+  let holder = false;
+  let gen = 0;
+  let items: LarkJobItem[] = [];
+  /** The files in hand, per job (key -> Blob): what this load picked or read back from the device. */
+  const inHand = new Map<string, Map<string, Blob>>();
+  const stopFlags = new Map<string, boolean>();
+  let running: string | null = null;
+  const listeners = new Set<() => void>();
+  let chain: Promise<unknown> = Promise.resolve();
+
+  const emit = () => {
+    deps.setBusy?.(running != null);
+    for (const l of [...listeners]) l();
+  };
+  const get = (id: string) => items.find((i) => i.id === id);
+  const patch = (id: string, p: Partial<LarkJobItem>): LarkJobItem | null => {
+    const cur = get(id);
+    if (!cur) return null;
+    const next = { ...cur, ...p };
+    items = items.map((i) => (i.id === id ? next : i));
+    emit();
+    return next;
+  };
+  const toRecord = (i: LarkJobRecord): LarkJobRecord => ({
+    id: i.id, userId: i.userId, recordingId: i.recordingId, label: i.label, layouts: i.layouts,
+    files: i.files.map((f) => ({ ...f })), states: { ...i.states }, wanted: i.wanted, addedAt: i.addedAt, updatedAt: nowFn(),
+  });
+  const persist = (i: LarkJobRecord) => {
+    const rec = toRecord(i);
+    chain = chain.then(() => deps.store.put(rec)).catch((e) => console.warn("lark import: could not save the import on this device", e));
+    return chain;
+  };
+  const allEnded = (i: LarkJobRecord) => i.layouts.every((l) => txEnded(i.states[l.transmitter]));
+  const fresh = (r: LarkJobRecord): LarkJobItem => ({
+    ...r, phase: allEnded(r) ? "done" : r.wanted === "pause" ? "paused" : "queued", pausing: false, missing: [], lanes: null, error: null,
+  });
+
+  /** The files a job still needs (those of transmitters not ended), from memory or the device. */
+  async function gather(job: LarkJobItem): Promise<{ blobs: Map<string, Blob> } | { permission: true } | { missing: string[] }> {
+    const want = new Set(job.layouts.filter((l) => !txEnded(job.states[l.transmitter])).map((l) => l.transmitter));
+    const hand = inHand.get(job.id) ?? new Map<string, Blob>();
+    inHand.set(job.id, hand);
+    const missing: string[] = [];
+    let permission = false;
+    for (const f of job.files) {
+      if (!want.has(f.transmitter) || hand.has(f.key)) continue;
+      const got = f.kept === "none" ? null : await deps.keeper.open(job.id, f.key).catch(() => null);
+      if (got === "permission") permission = true;
+      else if (got) hand.set(f.key, got);
+      else missing.push(f.relativePath);
+    }
+    if (missing.length) return { missing };
+    if (permission) return { permission: true };
+    return { blobs: hand };
+  }
+
+  /** Run the next job that wants to run, if none is running. */
+  function pump() {
+    if (!active || !holder || running) return;
+    const next = items.find((i) => i.phase === "queued");
+    if (next) void runJob(next.id);
+  }
+
+  async function runJob(id: string) {
+    const g = gen;
+    let job = get(id);
+    if (!job || running) return;
+    running = id;
+    patch(id, { phase: "checking_files", error: null, missing: [] });
+    try {
+      const files = await gather(job);
+      if (g !== gen) return;
+      job = get(id);
+      if (!job) return;
+      if ("missing" in files) { patch(id, { phase: "needs_files", missing: files.missing }); return; }
+      if ("permission" in files) { patch(id, { phase: "needs_permission" }); return; }
+      if (job.wanted === "pause") { patch(id, { phase: "paused" }); return; }
+
+      const todo = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
+      if (!todo.length) { await finished(id); return; }
+      const c = deps.concurrency(todo.length);
+      const pool = deps.encoders(c.encoders);
+      const byTx = new Map<number, { plan: unknown; files: Record<string, Blob> }>();
+      const jobs: LarkPipelineJob[] = [];
+      for (const l of todo) {
+        const p = deps.plan(l);
+        const fs: Record<string, Blob> = {};
+        for (const f of job.files) if (f.transmitter === l.transmitter) { const b = files.blobs.get(f.key); if (b) fs[f.key] = b; }
+        byTx.set(l.transmitter, { plan: p.plan, files: fs });
+        jobs.push({ transmitter: l.transmitter, spans: p.spans });
+      }
+      stopFlags.set(id, false);
+      patch(id, { phase: "running", pausing: false, lanes: { encoders: c.encoders, uploads: c.uploads } });
+      const io: LarkPipelineIO = {
+        ...deps.io(job),
+        encode: (tx, span) => pool.encode(tx, byTx.get(tx)!.plan, span, byTx.get(tx)!.files),
+      };
+      let lastSaved = "";
+      try {
+        await deps.runPipeline(jobs, io, {
+          encoders: c.encoders, uploads: c.uploads, lanes: c.lanes,
+          shouldStop: () => g !== gen || stopFlags.get(id) === true,
+          onState: (tx, s) => {
+            if (g !== gen) return;
+            const cur = get(id);
+            if (!cur) return;
+            const next = patch(id, { states: { ...cur.states, [tx]: s } });
+            // Saved when a part lands or a transmitter changes state, not on every note.
+            const mark = JSON.stringify(Object.values(next!.states).map((v) => [v.kind, (v as { done?: number }).done ?? null]));
+            if (mark !== lastSaved) { lastSaved = mark; void persist(next!); }
+          },
+          onDone: (tx) => {
+            const cur = get(id);
+            if (cur) { try { deps.onTransmitterDone?.(cur, tx); } catch { /* a convenience */ } }
+          },
+        });
+      } catch (e) {
+        // runLarkPipeline settles every transmitter itself; this only guards against a bug in it.
+        const cur = get(id);
+        if (cur) {
+          const states = { ...cur.states };
+          for (const l of todo) {
+            const s = states[l.transmitter];
+            if (s?.kind === "working") states[l.transmitter] = { kind: "paused", done: s.done, total: s.total, error: errText(e) };
+          }
+          patch(id, { states });
+        }
+      } finally {
+        pool.terminate();
+      }
+      if (g !== gen) return;
+      const cur = get(id);
+      if (!cur) return;
+      await persist(cur);
+      if (allEnded(cur)) { await finished(id); return; }
+      const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
+      patch(id, { phase: "paused", pausing: false, lanes: null, error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null });
+    } finally {
+      if (running === id) running = null;
+      stopFlags.delete(id);
+      if (g === gen) { emit(); pump(); }
+    }
+  }
+
+  /** Every transmitter is done or refused: the files are not needed any more. The job stays for the panel to show. */
+  async function finished(id: string) {
+    const cur = get(id);
+    if (!cur) return;
+    inHand.delete(id);
+    await deps.keeper.forget(id).catch(() => {});
+    const next = patch(id, { phase: "done", pausing: false, lanes: null, error: null, files: cur.files.map((f) => ({ ...f, kept: "none" as KeptAs })) });
+    if (next) await persist(next);
+  }
+
+  function stopInternal() {
+    gen++;
+    for (const k of stopFlags.keys()) stopFlags.set(k, true);
+    active = false;
+    holder = false;
+    userId = null;
+    items = [];
+    inHand.clear();
+    running = null;
+    emit();
+  }
+
+  /** Begin for a signed-in person: their saved imports are picked up again (by the one tab that holds the queue). */
+  async function start(uid: string): Promise<void> {
+    if (active && userId === uid) return;
+    stopInternal();
+    userId = uid;
+    active = true;
+    const g = ++gen;
+    const got = deps.tryLock ? await deps.tryLock(uid).catch(() => true) : true;
+    if (g !== gen) return;
+    holder = got;
+    let rows: LarkJobRecord[] = [];
+    try { rows = await deps.store.list(uid); } catch (e) { console.warn("lark import: could not read the saved imports", e); }
+    if (g !== gen) return;
+    // A finished import is shown for a week, then forgotten.
+    const old = rows.filter((r) => allEnded(r) && nowFn() - r.updatedAt > DONE_KEPT_MS);
+    if (holder) for (const r of old) chain = chain.then(() => deps.store.delete(r.id)).catch(() => {});
+    rows = rows.filter((r) => !old.includes(r));
+    const known = new Set(items.map((i) => i.id));
+    const loaded = rows.filter((r) => !known.has(r.id)).map((r) => {
+      const it = fresh(r);
+      // A part that was "working" when the page went is not working now.
+      for (const [tx, s] of Object.entries(it.states)) {
+        if (s.kind === "working") it.states[Number(tx)] = { kind: "paused", done: s.done, total: s.total, error: "the page was closed or reloaded" };
+      }
+      return holder ? it : { ...it, phase: it.phase === "done" ? "done" : "elsewhere" } as LarkJobItem;
+    });
+    if (loaded.length) { items = [...items, ...loaded].sort((a, b) => a.addedAt - b.addedAt); emit(); }
+    pump();
+  }
+
+  function stop() { stopInternal(); }
+
+  /**
+   * Upload these transmitters for this recording. Returns once the job is saved; the work then goes on outside any
+   * page. A job already there for the recording (paused, waiting for files) is replaced; one running is not.
+   */
+  async function add(input: AddInput): Promise<void> {
+    if (!active || !userId) throw new Error("Please sign in again.");
+    if (!holder) throw new Error("Another tab of this browser is adding Lark mics: carry on there.");
+    const id = input.recordingId;
+    const old = get(id);
+    if (old && (old.phase === "running" || old.phase === "checking_files")) throw new Error("These mics are already on their way.");
+    if (old) { inHand.delete(id); await deps.keeper.forget(id).catch(() => {}); }
+    const total = input.files.reduce((n, f) => n + f.bytes, 0);
+    const hand = new Map<string, Blob>();
+    const files: LarkJobFile[] = [];
+    for (const f of input.files) {
+      hand.set(f.key, f.file);
+      const kept = await deps.keeper.keep(id, f.key, f.file, f.handle, total).catch(() => "none" as KeptAs);
+      files.push({ key: f.key, name: f.name, relativePath: f.relativePath, bytes: f.bytes, lastModified: f.lastModified, transmitter: f.transmitter, device: f.device, kept });
+    }
+    inHand.set(id, hand);
+    const states: Record<number, TxState> = {};
+    if (old) for (const l of input.layouts) if (old.states[l.transmitter]?.kind === "done") states[l.transmitter] = old.states[l.transmitter];
+    const rec: LarkJobRecord = {
+      id, userId, recordingId: input.recordingId, label: input.label, layouts: input.layouts, files, states,
+      wanted: "run", addedAt: old?.addedAt ?? nowFn(), updatedAt: nowFn(),
+    };
+    const item = fresh(rec);
+    items = old ? items.map((i) => (i.id === id ? item : i)) : [...items, item];
+    emit();
+    await persist(rec);
+    pump();
+  }
+
+  /**
+   * Files chosen again for a job that waits for them: matched by name and size. Returns the paths still missing.
+   * When nothing is missing the job carries on.
+   */
+  function provide(id: string, picked: { file: Blob; name: string; bytes: number }[]): string[] {
+    const cur = get(id);
+    if (!cur) return [];
+    const hand = inHand.get(id) ?? new Map<string, Blob>();
+    inHand.set(id, hand);
+    for (const f of cur.files) {
+      if (hand.has(f.key)) continue;
+      const m = picked.find((p) => sameFile(p, f));
+      if (m) hand.set(f.key, m.file);
+    }
+    const want = new Set(cur.layouts.filter((l) => !txEnded(cur.states[l.transmitter])).map((l) => l.transmitter));
+    const missing = cur.files.filter((f) => want.has(f.transmitter) && !hand.has(f.key)).map((f) => f.relativePath);
+    if (cur.phase === "needs_files") {
+      if (missing.length) patch(id, { missing });
+      else { patch(id, { phase: "queued", missing: [], wanted: "run" }); pump(); }
+    }
+    return missing;
+  }
+
+  /** "Allow" (inside the teacher's tap): read the kept files again, then carry on. */
+  async function allow(id: string): Promise<boolean> {
+    const cur = get(id);
+    if (!cur) return false;
+    const ok = await deps.keeper.allow(id).catch(() => false);
+    if (ok && get(id)?.phase === "needs_permission") { patch(id, { phase: "queued" }); pump(); }
+    return ok;
+  }
+
+  /** "Pause": the parts on their way finish first; nothing new starts. */
+  function pause(id: string) {
+    const cur = get(id);
+    if (!cur || cur.phase === "done") return;
+    const next = patch(id, { wanted: "pause", ...(cur.phase === "running" ? { pausing: true } : { phase: "paused" as LarkJobPhase }) });
+    if (cur.phase === "running") stopFlags.set(id, true);
+    if (next) void persist(next);
+  }
+
+  /** "Continue". */
+  function resume(id: string) {
+    const cur = get(id);
+    if (!cur || cur.phase === "running" || cur.phase === "checking_files" || cur.phase === "done" || cur.phase === "elsewhere") return;
+    const next = patch(id, { wanted: "run", phase: "queued", error: null });
+    if (next) void persist(next);
+    pump();
+  }
+
+  /** The connection is back, or the app is in front again: an import that stopped after its tries goes again. */
+  function retryAll() {
+    let any = false;
+    for (const i of items) {
+      if (i.phase === "paused" && i.wanted === "run" && i.error) { patch(i.id, { phase: "queued", error: null }); any = true; }
+    }
+    if (any) pump();
+  }
+
+  /** Take a job off this device (done, or the teacher starts over). Not while it runs. */
+  async function dismiss(id: string): Promise<void> {
+    const cur = get(id);
+    if (!cur || cur.phase === "running" || cur.phase === "checking_files") return;
+    items = items.filter((i) => i.id !== id);
+    inHand.delete(id);
+    emit();
+    await deps.keeper.forget(id).catch(() => {});
+    chain = chain.then(() => deps.store.delete(id)).catch(() => {});
+    await chain;
+  }
+
+  return {
+    start,
+    stop,
+    add,
+    provide,
+    allow,
+    pause,
+    resume,
+    retryAll,
+    dismiss,
+    /** True while a job's parts are being made and uploaded in this tab. */
+    busy: () => running != null && get(running)?.phase === "running",
+    snapshot: (): readonly LarkJobItem[] => items,
+    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+  };
+}
+
+export type LarkQueue = ReturnType<typeof makeLarkQueue>;

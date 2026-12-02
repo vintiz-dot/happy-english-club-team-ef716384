@@ -210,7 +210,7 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
                   <div className="basis-full space-y-3">
                     {/* Owner, 30 Nov 2026: the seating chart beside the mics - as set in class, or set here if it was not. */}
                     {r.session_id && <MicMapBoard sessionId={r.session_id} classId={r.class_id} afterClass />}
-                    <LarkImport recordingId={r.id} scheduledStart={r.scheduled_start} scheduledEnd={r.scheduled_end} onClose={() => { setLarkFor(null); void q.refetch(); }} />
+                    <LarkImport recordingId={r.id} label={`${r.className}, ${r.session_date}`} scheduledStart={r.scheduled_start} scheduledEnd={r.scheduled_end} onClose={() => { setLarkFor(null); void q.refetch(); }} />
                   </div>
                 )}
               </li>

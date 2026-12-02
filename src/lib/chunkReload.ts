@@ -45,11 +45,28 @@ export function setRecorderBusy(on: boolean) {
 }
 
 /**
+ * Is a Lark mic import running in this tab? Set by the import queue (src/lib/larkImports, 2 Dec 2026: Jupiter's
+ * import of 1 Dec stopped at 23:30 when the page reloaded 25 s after a deploy). A reload no longer loses it (the
+ * queue picks it up again), but it costs the parts in flight and, where the browser cannot keep the files, asks
+ * the teacher to choose them again: so an import counts here as a lesson being recorded does.
+ */
+export function larkImportBusy(): boolean {
+  try { return !!(globalThis as { __hecLarkImportBusy?: boolean }).__hecLarkImportBusy; } catch { return false; }
+}
+export function setLarkImportBusy(on: boolean) {
+  try { (globalThis as { __hecLarkImportBusy?: boolean }).__hecLarkImportBusy = on; } catch { /* */ }
+}
+/** Must the page not reload by itself now? A lesson being recorded, or a Lark import running. */
+export function reloadBlocked(): boolean {
+  return recorderBusy() || larkImportBusy();
+}
+
+/**
  * Reload the current URL once for a stale chunk. False when it must not
- * (already tried for this URL a moment ago, or a lesson is being recorded).
+ * (already tried for this URL a moment ago, a lesson is being recorded, or a Lark import is running).
  */
 export function reloadForNewVersion(store: StoreLike | null = safeSession(), nowMs = Date.now()): boolean {
-  if (typeof window === "undefined" || recorderBusy()) return false;
+  if (typeof window === "undefined" || reloadBlocked()) return false;
   const url = window.location.pathname + window.location.search + window.location.hash;
   if (!mayReload(store?.getItem(RELOAD_KEY) ?? null, url, nowMs)) return false;
   try { store?.setItem(RELOAD_KEY, JSON.stringify({ url, at: nowMs })); } catch { /* private window: reload anyway */ }
