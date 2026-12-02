@@ -55,12 +55,13 @@ const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
 
 /**
  * A section heading in the page's words, with its count after it. C10 FAM (R13-FAMILY Minor 1): `label` replaces the
- * child's words for a family login ("Still to do", not "Waiting for you").
+ * child's words for a family login ("Still to do", not "Waiting for you"); `viClassName` sets the Vietnamese under the
+ * serif heading in the sans for the parent, as under every family title.
  */
-function Heading({ k, label, count }: { k: StudentCopyKey; label?: ReactNode; count?: number }) {
+function Heading({ k, label, count, viClassName }: { k: StudentCopyKey; label?: ReactNode; count?: number; viClassName?: string }) {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-3">
-      {label ?? <Bi k={k} />}
+      {label ?? <Bi k={k} viClassName={viClassName} />}
       {count !== undefined && <span className="font-sans text-hec-body font-normal tabular-nums text-hec-ink-soft">{count}</span>}
     </span>
   );
@@ -130,6 +131,8 @@ export function HomeworkView(p: HomeworkViewProps) {
   // C10 FAM (R13-FAMILY Minor 1): a family login with its child shown reads this page as the parent: about the child, in
   // both languages (useAgeBand), never "your teacher", "Waiting for you" or "Start". A child's own login is unchanged.
   const forParent = audience.family;
+  // ...and the Vietnamese under a serif heading in the sans, as under every family title (the child's: as before)
+  const headingVi = forParent ? "font-sans" : undefined;
   const open = (a: any) => p.onSelectHomework(a);
   // the grade moment is up: the page's own Pip steps out (one Pip per screen)
   const [momentUp, setMomentUp] = useState(false);
@@ -214,7 +217,7 @@ export function HomeworkView(p: HomeworkViewProps) {
       <EmptyState
         kind="none"
         as="h2"
-        title={<Bi k="hwl.empty.title" />}
+        title={<Bi k="hwl.empty.title" viClassName={headingVi} />}
         body={forParent ? <FamilyBi k="childPage.hw.emptyBody" viClassName="text-hec-caption" /> : <Bi k="hwl.empty.body" />}
       />
     ) : (
@@ -245,7 +248,7 @@ export function HomeworkView(p: HomeworkViewProps) {
             </Section>
           )}
           {groups.next.length > 0 && (
-            <Section divided={groups.late.length > 0} size="md" title={<Heading k="hw.section.next" count={groups.next.length} />}>
+            <Section divided={groups.late.length > 0} size="md" title={<Heading k="hw.section.next" count={groups.next.length} viClassName={headingVi} />}>
               <PagedCards paged={p.nextPaged} onOpen={open} lead={groups.late.length === 0} forParent={forParent} />
             </Section>
           )}
@@ -281,11 +284,11 @@ export function HomeworkView(p: HomeworkViewProps) {
             <EmptyState
               kind="none"
               as="h2"
-              title={<Bi k="hwl.done.title" />}
+              title={<Bi k="hwl.done.title" viClassName={headingVi} />}
               body={forParent ? <FamilyBi k="childPage.hw.doneBody" viClassName="text-hec-caption" /> : <Bi k="hwl.done.body" />}
             />
           ) : (
-            <Section divided={false} size="md" title={<Heading k="hwl.section.done" count={groups.done.length} />}>
+            <Section divided={false} size="md" title={<Heading k="hwl.section.done" count={groups.done.length} viClassName={headingVi} />}>
               <PagedCards paged={p.donePaged} onOpen={open} forParent={forParent} />
             </Section>
           )}
