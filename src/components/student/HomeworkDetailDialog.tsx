@@ -53,12 +53,19 @@
  *       over the list, or over the new one).
  *   Y4  for the bands that read Vietnamese, the header's badge and date lines carry their Vietnamese beneath ("Graded /
  *       Đã chấm", "Due Sun 29 Nov / Hạn nộp 29/11", "Set 26 Nov / Giao ngày 26/11"), like every other line of the sheet.
+ *
+ * C9 STU (R12-STUDENT, 2 Dec 2026):
+ *   Z2  once the server has confirmed a hand-in and the answer box is waiting to read it back (the list read may even
+ *       have failed), the header's badge says "Handed in" (success; "Đã nộp" beneath for the young), not "Due
+ *       tomorrow" over the body's "Handed in". Only the badge: the answer box still gets the list's own submission.
+ *   Z6  a teacher's attached file opens through FileOpen (read, then handed over as a download: no pop-up for iPhone
+ *       Safari to block); its row says "Opening…" while it is read, and a failure is a line under the row with Try
+ *       again, where it used to reach only the console.
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { files as fileStore } from "@/lib/files";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { CalendarDays, CheckCircle2, ChevronDown, ChevronRight, Clock, Download, FileText, Volume2, X } from "lucide-react";
@@ -79,6 +86,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine, type LineSpec } from "./homework/homeworkLook";
 import { BadgeWords, DateWords } from "./homework/StateWords";
+import { FileOpenFailed, FileOpening, useFileOpen } from "./homework/FileOpen";
 import type { SubmissionPhase } from "./HomeworkSubmission";
 
 const HomeworkSubmission = lazy(() => import("./HomeworkSubmission"));
@@ -235,7 +243,11 @@ export default function HomeworkDetailDialog({
   // The submission arrives with the homework (get_student_homeworks).
   const submission = homework.submission || null;
   const status = getHomeworkStatus({ ...homework, submission });
-  const state = calmState({ ...homework, submission });
+  // Z2: the header's badge. While the answer box waits to read back a hand-in the server has confirmed (the list's
+  // item has not caught up, or its read failed), the homework IS handed in: the badge says so. The answer box below
+  // still gets the list's own `submission`.
+  const shownSubmission = submission ?? (phase === "waiting" ? { status: "submitted" } : null);
+  const state = calmState({ ...homework, submission: shownSubmission });
   // the header's line is always the due date; what was handed in or graded is said in the body
   const due = dateLine(homework, null);
   // when it was set: "Set 26 Nov", and "Giao ngày 26/11" beneath for the bands that read Vietnamese (R11 Y4)
@@ -246,15 +258,8 @@ export default function HomeworkDetailDialog({
   })();
   const className = homework.classes?.name || en("hwl.classFallback");
   const files: any[] = homework.homework_files || [];
-
-  const downloadFile = async (storageKey: string) => {
-    try {
-      const signedUrl = await fileStore.signedUrl("homework", storageKey, 3600);
-      if (signedUrl) window.open(signedUrl, "_blank");
-    } catch (error: any) {
-      console.error("Error downloading file:", error);
-    }
-  };
+  // Z6: a teacher's file is read and handed over as a download; "Opening…" on its row, a failure said under it
+  const fileOpen = useFileOpen();
 
   let step = 0;
   const resultFirst = status === "graded" && !isReadOnly;
@@ -395,31 +400,49 @@ export default function HomeworkDetailDialog({
             {files.map((file: any) => {
               const ext = file.file_name?.split(".").pop()?.toUpperCase() || "FILE";
               const size = fileSize(file.size_bytes);
+              const openFile = () => void fileOpen.open(String(file.id), file.storage_key, file.file_name || "file");
+              // Z6: while it is read the row says so; a failure is said under the row, with Try again
+              const busy = fileOpen.opening === String(file.id);
               return (
-                <button
-                  key={file.id}
-                  type="button"
-                  onClick={() => downloadFile(file.storage_key)}
-                  className={cn(
-                    "flex min-h-hec-target w-full items-center gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised p-3 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
-                    pressClass,
-                    FOCUS,
-                  )}
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
-                    <FileText className="h-5 w-5" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block whitespace-normal break-words text-hec-body font-medium text-hec-ink">{file.file_name}</span>
-                    <span className="block text-hec-caption text-hec-ink-soft">
-                      {ext}
-                      {size ? ` · ${size}` : ""}
+                <div key={file.id} className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={openFile}
+                    aria-busy={busy || undefined}
+                    className={cn(
+                      "flex min-h-hec-target w-full items-center gap-3 rounded-hec-md border border-hec-line-strong bg-hec-raised p-3 text-left transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+                      pressClass,
+                      FOCUS,
+                    )}
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-hec-md bg-hec-sunken text-hec-ink-soft">
+                      <FileText className="h-5 w-5" aria-hidden />
                     </span>
-                  </span>
-                  <Download className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
-                </button>
+                    <span className="min-w-0 flex-1">
+                      <span className="block whitespace-normal break-words text-hec-body font-medium text-hec-ink">{file.file_name}</span>
+                      <span className="block text-hec-caption text-hec-ink-soft">
+                        {busy ? (
+                          <FileOpening />
+                        ) : (
+                          <>
+                            {ext}
+                            {size ? ` · ${size}` : ""}
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <Download className="h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
+                  </button>
+                  {fileOpen.failed === String(file.id) && <FileOpenFailed onRetry={openFile} />}
+                </div>
               );
             })}
+            {/* Z6: "Opening…" heard as well as seen (a status line outside the button, which keeps its name) */}
+            {files.length > 0 && (
+              <span role="status" aria-live="polite" className="sr-only">
+                {fileOpen.opening ? en("hwd.opening") : ""}
+              </span>
+            )}
             {homework.body && (
               <div className="pt-1">
                 {/* a quiet outline button: the dialog's one primary is the hand-in at its foot (C1 STU-HW) */}
