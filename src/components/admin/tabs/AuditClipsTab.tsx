@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { cancel, clearFinished, enqueue, getJobs, retry, subscribe, type UploadRequest } from "@/lib/auditUploads";
+import { dateText } from "@/lib/schoolDateTime";
 import {
   ACCEPTED_TYPES,
   STAGE_LABEL,
@@ -485,7 +486,7 @@ export default function AuditClipsTab() {
                   </CardTitle>
                   <CardDescription>
                     Class: {student.classes.length ? student.classes.join(", ") : "none right now"}
-                    {" · "}Consent: {subject.consent_note} ({new Date(subject.consent_confirmed_at).toLocaleDateString("en-GB")})
+                    {" · "}Consent: {subject.consent_note} ({dateText(subject.consent_confirmed_at)})
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
