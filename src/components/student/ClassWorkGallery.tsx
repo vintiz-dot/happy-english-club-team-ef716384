@@ -26,6 +26,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy } from "@/lib/copy/studentWalls";
 import { studentPagesCopy } from "@/lib/copy/studentPages";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
+import { FamilyBi } from "@/components/family/FamilyBi";
 import { dayjs } from "@/lib/date";
 import { isImagePath, studentNames, type ClassWorkItem } from "@/lib/workGallery";
 
@@ -101,7 +102,11 @@ function SharedPicture({ item, onOpenBig }: { item: ClassWorkItem; onOpenBig: (u
   );
 }
 
-export function ClassWorkGallery({ studentId }: { studentId?: string }) {
+/**
+ * `forParent` (C10 FAM, R13-FAMILY Minor 1): a family login reads the empty gallery in the parent's words ("a teacher
+ * says yes", both languages), never "your teacher". Everything else: as before.
+ */
+export function ClassWorkGallery({ studentId, forParent = false }: { studentId?: string; forParent?: boolean }) {
   const { en } = useCopy();
   const { isHydrated } = useStudentProfile();
   const [big, setBig] = useState<{ url: string; alt: string; caption: string } | null>(null);
@@ -138,7 +143,7 @@ export function ClassWorkGallery({ studentId }: { studentId?: string }) {
       <EmptyState
         kind="none"
         title={<LkText k="lk.emptyTitle" />}
-        body={<LkText k="lk.gallery.emptyBody" />}
+        body={forParent ? <FamilyBi k="childPage.gallery.emptyBody" viClassName="text-hec-caption" /> : <LkText k="lk.gallery.emptyBody" />}
       />
     );
   }

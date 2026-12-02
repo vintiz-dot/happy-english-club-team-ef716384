@@ -9,6 +9,8 @@ import { wallsCopy } from "@/lib/copy/studentWalls";
 import { useCopy } from "@/lib/copy/useCopy";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import { useChildAudience } from "@/components/student/familyAudience";
 
 /**
  * The class gallery: work classmates chose to share and a teacher approved. On the shared workspace frame
@@ -21,7 +23,10 @@ export default function StudentClassGallery() {
   const { studentId, view } = useRememberedChildShown();
   const { kid } = useWallBand();
   const { en } = useCopy();
-  const title = kid ? wallsCopy["classWall.title.kid"] : wallsCopy["classWall.title"];
+  // C10 FAM (R13-FAMILY Minor 1): a family login reads the class's "Class gallery" (never the young child's "Our class
+  // wall"), "Work from your child's class ...", both languages. A child's own login: as before.
+  const { family } = useChildAudience();
+  const title = kid && !family ? wallsCopy["classWall.title.kid"] : wallsCopy["classWall.title"];
   const sub = kid ? wallsCopy["classWall.sub.kid"] : wallsCopy["classWall.sub"];
   if (view === "family") {
     return (
@@ -35,8 +40,11 @@ export default function StudentClassGallery() {
   return (
     <Layout title={title.en}>
       <Page variant="workspace" className={LOOK_FIT}>
-        <PageHeader title={<BiText entry={title} />} description={<BiText entry={sub} />} />
-        {view === "wait" ? <MediaGridSkeleton label={en("lk.loading")} /> : <ClassWorkGallery studentId={studentId} />}
+        <PageHeader
+          title={<BiText entry={title} always={family} viClassName={family ? "font-sans" : undefined} />}
+          description={family ? <FamilyBi k="childPage.gallery.sub" /> : <BiText entry={sub} />}
+        />
+        {view === "wait" ? <MediaGridSkeleton label={en("lk.loading")} /> : <ClassWorkGallery studentId={studentId} forParent={family} />}
       </Page>
     </Layout>
   );
