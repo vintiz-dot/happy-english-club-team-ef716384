@@ -9,6 +9,9 @@
 //                      and is then HELD: for six seconds after <html data-preview-ready> is set, whenever Today's
 //                      heading is not on the first screen (something above it changed height after the lift), the lift
 //                      is worked out again. The capture tool shoots at the end of its time budget, not at ready.
+//                      C10 (R13 Process P-2): the lead's capture tool now shoots at ready, so ready is set only once
+//                      Today's heading and its first row are on the first screen; a lift that cannot put them there
+//                      sets <html data-preview-error> with the reason (drawn into the frame), as does a 20 s timeout.
 //
 // As c7adm / c8adm: the window never scrolls; the page is LIFTED (a negative top margin on #root). &theme=dark works as
 // on every screen; the phone frame is /phone.html?w=390&h=844&q=screen%3Dc9adm-home-today.
@@ -85,6 +88,43 @@ function todayInView(today: HTMLElement): boolean {
   return top >= topClearance() - 1 && top <= window.innerHeight - 80;
 }
 
+/**
+ * Why Today is not on the first screen (its heading or its first lesson row under the bar or past the window's
+ * bottom), or null when it is. C10 (R13 Process P-2).
+ */
+function notOnFirstScreen(today: HTMLElement): string | null {
+  const bar = topClearance();
+  const heading = today.querySelector("h2") ?? today;
+  const h = heading.getBoundingClientRect();
+  if (h.top < bar - 1 || h.bottom > window.innerHeight) return `its heading is at y ${Math.round(h.top)} (the bar ends at ${Math.round(bar)})`;
+  const row = today.querySelector("li, [role='alert'], [role='status']");
+  if (row) {
+    const r = row.getBoundingClientRect();
+    if (r.top < bar - 1 || r.bottom > window.innerHeight) return `its first row is at y ${Math.round(r.top)}-${Math.round(r.bottom)} of ${window.innerHeight}`;
+  }
+  return null;
+}
+
+/** Sets the screen's failure where the capture tool reads it (and draws it into the frame), and logs it. */
+function fail(reason: string) {
+  console.error(`[preview:${SCREEN}] ${reason}`);
+  document.documentElement.removeAttribute("data-preview-ready");
+  document.documentElement.setAttribute("data-preview-error", reason);
+}
+
+/** Held for six seconds after ready: a late change above the pair moves it after the lift; put it back. */
+function hold(pair: { grid: HTMLElement; aside: HTMLElement; today: HTMLElement }) {
+  const held = Date.now();
+  const timer = window.setInterval(() => {
+    if (Date.now() - held > 6_000) {
+      window.clearInterval(timer);
+      return;
+    }
+    const now = homePair(false) ?? pair;
+    if (!todayInView(now.today)) liftTo(liftTarget(now));
+  }, 200);
+}
+
 if (typeof window !== "undefined" && typeof document !== "undefined" && SCREEN === "c9adm-home-today") {
   const started = Date.now();
   let lastTop: number | null = null;
@@ -92,7 +132,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && SCREEN =
   const timer = window.setInterval(() => {
     if (Date.now() - started > 20_000) {
       window.clearInterval(timer);
-      console.error(`[preview:${SCREEN}] the home's decisions and Today never settled`);
+      fail("the home's decisions and Today never settled in 20 s");
       return;
     }
     // Nothing above the pair still loading; after six seconds, whatever is above (the hold below puts Today back if a
@@ -110,16 +150,25 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && SCREEN =
       const again = homePair(false) ?? pair;
       liftTo(liftTarget(again));
       window.dispatchEvent(new Event("scroll"));
-      document.documentElement.setAttribute("data-preview-ready", "");
-      // Held: a late change above the pair moves it after the lift; put it back.
-      const held = Date.now();
-      const hold = window.setInterval(() => {
-        if (Date.now() - held > 6_000) {
-          window.clearInterval(hold);
+      // C10 (R13 Process P-2): ready only once Today's heading and its first row ARE on the first screen (the capture
+      // tool shoots at ready); a lift that cannot put them there is an error drawn into the frame, never a frame that
+      // looks like a result. Tried for two seconds, the lift worked out again each time.
+      const confirmStart = Date.now();
+      const confirm = window.setInterval(() => {
+        const now = homePair(false) ?? again;
+        const why = notOnFirstScreen(now.today);
+        if (why === null) {
+          window.clearInterval(confirm);
+          document.documentElement.setAttribute("data-preview-ready", "");
+          hold(now);
           return;
         }
-        const now = homePair(false) ?? again;
-        if (!todayInView(now.today)) liftTo(liftTarget(now));
+        if (Date.now() - confirmStart > 2_000) {
+          window.clearInterval(confirm);
+          fail(`Today is not on the first screen: ${why} (lift ${rootEl()?.dataset.previewLift ?? "0"} px)`);
+          return;
+        }
+        liftTo(liftTarget(now));
       }, 200);
     }, 300);
   }, 150);
