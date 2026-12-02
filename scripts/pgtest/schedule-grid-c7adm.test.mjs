@@ -156,7 +156,10 @@ console.log("3. TimeGridView: the cue line, the labels, balanced names, one font
   const teacher = classesOf(/<div className="([^"]*text-hec-ink-soft)">\s*\{event\.teacher_name\}/);
   ok("S14: the class name and the teacher's name are balanced", name.includes("text-balance") && teacher.includes("text-balance"), `${name} | ${teacher}`);
   ok("one font listener for the grid, passed to every box", (grid.match(/addEventListener\?\.\("loadingdone"/g) || []).length === 1 && /fontTick=\{fontTick\}/.test(grid));
-  ok("the day row sticks to the grid's own scroll box (top-0), not under the window's bar", /className="sticky top-0 z-40 grid/.test(grid));
+  // C9 (R12-ADMIN S18): the day row is in the box's sticky header with the key of numbered boxes; the header sticks to
+  // the grid's own box as the day row did.
+  ok("the day row sticks to the grid's own scroll box (top-0), not under the window's bar",
+    /className="sticky top-0 z-40 grid/.test(grid) || /<div ref=\{dayRowRef\} data-grid-header="" className="sticky top-0 z-40 bg-hec-surface">/.test(grid));
 }
 
 // ---------------------------------------------------------------- 4. sticky headings under the shell's bar (N8)

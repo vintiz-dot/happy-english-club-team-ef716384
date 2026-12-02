@@ -42,6 +42,13 @@ interface ClassLeaderboardSharedProps {
    * child's attendance streak or lesson count.
    */
   wall?: boolean;
+  /**
+   * The level of the board's "Leaderboard" heading. Default "h2" (the teacher pages, where the board is a section of
+   * its own). C9 (R12-ADMIN Minor P10): the student profile passes "h4", because there the board sits inside a
+   * class's block (an h3) under "Points and rankings" (an h2); its h2 broke the page's outline once per class. A
+   * heading below h2 is drawn a size smaller too (the h3 size), under the class's name.
+   */
+  headingAs?: "h2" | "h3" | "h4";
 }
 
 interface SelectedStudent {
@@ -58,8 +65,10 @@ export function ClassLeaderboardShared({
   // controls by omission. Every caller that should have them now says so.
   canManagePoints = false,
   wall = false,
+  headingAs = "h2",
 }: ClassLeaderboardSharedProps) {
   const ivory = useIvory();
+  const Heading = headingAs;
   const [period, setPeriod] = useState<PeriodChoice>(THIS_MONTH);
   const [tab, setTab] = useState<BoardCategory["key"] | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<{ id: string; name: string } | null>(
@@ -276,7 +285,15 @@ export function ClassLeaderboardShared({
             className={ivory ? "h-5 w-5 shrink-0 text-hec-brass" : "h-5 w-5 shrink-0 text-[hsl(var(--studio-butter-ink))]"}
             aria-hidden
           />
-          <h2 className={ivory ? "min-w-0 font-display text-hec-h2 font-medium text-hec-ink" : "studio-title truncate text-xl"}>Leaderboard</h2>
+          <Heading
+            className={
+              ivory
+                ? cn("min-w-0 font-display font-medium text-hec-ink", headingAs === "h2" ? "text-hec-h2" : "text-hec-h3")
+                : "studio-title truncate text-xl"
+            }
+          >
+            Leaderboard
+          </Heading>
         </div>
         <div className={ivory ? "flex min-w-0 flex-wrap items-center gap-2" : "flex shrink-0 items-center gap-2"}>
           {/* Only offered when there is actually a swap to make: the class

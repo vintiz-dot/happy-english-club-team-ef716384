@@ -21,11 +21,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChartFrame, EmptyState, ErrorState, Stat, StatRow, TextLink, chartTheme } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
-import { monthKey } from "@/lib/date";
+import { monthKey, todayKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import {
+  chartLastDay,
+  chartPoints,
+  dayTicks,
   entriesText,
   kindLabel,
+  monthDayLabel,
   monthLabel,
   pickerMonths,
   pointsByKind,
@@ -33,6 +37,7 @@ import {
   pointsTotal,
   runningTotalByDay,
   runningTotalSummary,
+  statColumns,
   type PointRow,
 } from "@/lib/pointsBreakdown";
 
@@ -129,6 +134,10 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
   );
   const kinds = useMemo(() => pointsByKind(rows), [rows]);
   const series = useMemo(() => runningTotalByDay(rows), [rows]);
+  // C9 (R12-ADMIN Minor P9): drawn on the month's days, not as equally spaced categories, and run on to today (this
+  // month) or the month's end, so the fill ends at the total.
+  const lastDay = chartLastDay(selectedMonth, todayKey(), series);
+  const drawn = useMemo(() => chartPoints(series, lastDay), [series, lastDay]);
   const month = monthLabel(selectedMonth);
   const t = chartTheme();
 
@@ -136,13 +145,17 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
   if (isLoading) {
     body = <PointsSkeleton cells={3} />;
   } else if (isError) {
-    // A failed read is said, never shown as "0 points".
+    // A failed read is said, never shown as "0 points". C9 (P9): its Try again reads the months list again too, so one
+    // failure has one retry (the months line is not shown beside it).
     body = (
       <ErrorState
         as="h4"
         title="The points could not be loaded"
         body={`No total is shown for ${month} until they load.`}
-        onRetry={() => void refetch()}
+        onRetry={() => {
+          void refetch();
+          if (monthsFailed) void refetchMonths();
+        }}
         retrying={isFetching}
       />
     );
@@ -157,7 +170,8 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
       />
     );
   } else {
-    const columns = Math.min(4, Math.max(2, kinds.length + 1)) as 2 | 3 | 4;
+    // C9 (P9): never a figure alone on a last row (five figures are three and two, not four and one).
+    const columns = statColumns(kinds.length + 1);
     body = (
       <div className="min-w-0 space-y-8">
         <StatRow columns={columns}>
@@ -173,6 +187,8 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
           ))}
         </StatRow>
         <DataReveal id={`points-running-total:${studentId}:${classId ?? "all"}`}>
+          {/* C9 (R12-ADMIN Minor P9): "Running total" is a step below the class's name over this block (an h3 in
+              the h2 size on the profile), so the three are not one size: the frame's title in the h3 size. */}
           <ChartFrame
             as="h4"
             title="Running total"
@@ -180,16 +196,27 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
             period={month}
             summary={runningTotalSummary(series, month)}
             height={220}
+            className="[&_h4]:text-hec-h3"
           >
-            <AreaChart data={series} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
+            <AreaChart data={drawn} margin={{ top: 8, right: 12, bottom: 0, left: -16 }}>
               <CartesianGrid {...t.gridProps} />
-              <XAxis dataKey="label" {...t.axisProps} />
+              <XAxis
+                type="number"
+                dataKey="d"
+                domain={[1, Math.max(2, lastDay)]}
+                ticks={dayTicks(lastDay)}
+                allowDecimals={false}
+                tickFormatter={(d: number) => monthDayLabel(selectedMonth, d)}
+                {...t.axisProps}
+              />
               <YAxis allowDecimals={false} {...t.axisProps} />
               <Tooltip
                 {...t.tooltipProps}
+                labelFormatter={(d) => monthDayLabel(selectedMonth, Number(d))}
                 formatter={(value) => [`${pointsText(Number(value))} points`, "Running total"]}
               />
-              {/* No recharts animation: the reveal above is the chart's one entrance (fx rules). */}
+              {/* No recharts animation: the reveal above is the chart's one entrance (fx rules). A dot marks a day
+                  with points; the 1st and the last day drawn carry the total as it stood, with no dot. */}
               <Area
                 type="stepAfter"
                 dataKey="total"
@@ -197,7 +224,13 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
                 strokeWidth={2}
                 fill={t.series[0]}
                 fillOpacity={0.12}
-                dot={{ r: 3, fill: t.series[0], strokeWidth: 0 }}
+                dot={(props: { cx?: number; cy?: number; index?: number; payload?: { entry?: boolean } }) =>
+                  props.payload?.entry && props.cx != null && props.cy != null ? (
+                    <circle key={`dot-${props.index}`} cx={props.cx} cy={props.cy} r={3} fill={t.series[0]} />
+                  ) : (
+                    <g key={`dot-${props.index}`} />
+                  )
+                }
                 isAnimationActive={false}
               />
             </AreaChart>
@@ -226,7 +259,7 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
             ))}
           </SelectContent>
         </Select>
-        {monthsFailed ? (
+        {monthsFailed && !isError ? (
           <p role="status" className="flex flex-wrap items-center gap-x-2 text-hec-small text-hec-ink-soft">
             Other months could not be listed.
             <TextLink onClick={() => void refetchMonths()}>Try again</TextLink>

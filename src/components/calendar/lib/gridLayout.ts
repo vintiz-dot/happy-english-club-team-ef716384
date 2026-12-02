@@ -11,6 +11,9 @@
  *   gridBoxHeight     how tall the grid's own scroll box is: the room left on the first screen when that holds the day
  *                     row and four hours, else the window under the shell's bar (C8, R11-ADMIN Major S15: on a 768 px
  *                     laptop and on a phone the first screen's room was a 240 px box showing two hours, for good)
+ *   belowWindowCue    whether the "↓ Today 17:30" cue shows: a box sized to the window runs past the window's bottom
+ *                     edge with the lesson the grid opened for below it (C9, R12-ADMIN Minor S17: the first screen at
+ *                     1024 x 768 ended on two empty late-morning hours, and nothing said today's lessons were below)
  *   BOX_PADDING       a box's side padding at each step, as classes and pixels (boxTextWidth: what is left for text)
  *   rowFits           whether a short box's row (marker, start time, glyphs) ends inside the box's content edge
  *   classNumbers     the number each class shows when its box is too small for its name: one order for the period,
@@ -110,7 +113,11 @@ export interface BoxFitInput {
   docTop: number;
   /** The height of the shell's bar that stays on screen when the page scrolls (Layout's --hec-sticky-top). */
   stickyTop: number;
-  /** The day row's height WITHOUT the "↑ earlier" cue line (the line comes and goes with the box; it must not decide). */
+  /**
+   * The box's sticky header WITHOUT the "↑ earlier" cue line (the line comes and goes with the box; it must not
+   * decide): the day row and, since C9 (R12-ADMIN Major S18), the key of numbered boxes above it, so the four-hour
+   * floor and the opening count the key, and the key is in view whenever the day row is.
+   */
   dayRow: number;
   /** The grid's scale (px per minute). */
   pxPerMin: number;
@@ -191,6 +198,38 @@ export function windowBoxHeight({
     if (openingPlan(lessons, first, axis, view, firstDay).extendMin === 0) return h;
   }
   return start;
+}
+
+/**
+ * How much of a lesson must be above the window's bottom edge before the "↓" cue goes (px): its first half hour, so
+ * its start and its class are readable (C9).
+ */
+export const CUE_PEEK = 32;
+
+export interface BelowCueInput {
+  /** How the box was sized: the cue is only for a box sized to the window (a first-screen box ends on the screen). */
+  mode: BoxMode | null;
+  /** The part of the box above the window's bottom edge (px): the window's height less the box's top on screen. */
+  room: number;
+  /** The box's sticky header: the key of numbered boxes, the day row and its cue line (px). */
+  header: number;
+  /** How far the grid's hours are scrolled inside the box (px; the box's scrollTop). */
+  top: number;
+  /** The lesson's top on the axis (px from the axis's start). */
+  lessonY: number;
+}
+
+/**
+ * True when the "↓ Today 17:30" cue shows in the lesson's day's cue line (C9, R12-ADMIN Minor S17). A box sized to the
+ * window (C8, S15) shows the day row and the top of its hours on the first screen, and the opening lesson (today's
+ * first, else the next day's) lower in the box; at 1024 x 768 and 1280 x 720 the first screen ended on two empty
+ * late-morning hours and nothing said where the lessons were. The cue says it, and its press scrolls the page so the
+ * box sits under the shell's bar. Shown while less than CUE_PEEK of the lesson is above the window's bottom edge;
+ * never for a box fitted to the first screen. The page is never scrolled on its own.
+ */
+export function belowWindowCue({ mode, room, header, top, lessonY }: BelowCueInput): boolean {
+  if (mode !== "window") return false;
+  return header + (lessonY - top) > room - CUE_PEEK;
 }
 
 /** The hours of the axis a box shows under its day row (and its cue line, when drawn), for the suites and the notes. */

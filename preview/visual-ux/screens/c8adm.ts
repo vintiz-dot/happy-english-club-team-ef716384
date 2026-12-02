@@ -5,13 +5,17 @@
 // on #root; the window and <main> stay at 0), and <html data-preview-ready> is set once it is in place. What these
 // screens add: a part's OWN scroll box may be scrolled (a table's box, to show its head pinned over its rows), and one
 // screen presses the button a person would press first (the raw log's Load).
+// C9 (R12-ADMIN P-1): the two Schedule "-scrolled" screens lift by the distance a real window scroll goes and make
+// window.scrollY answer it, so the grid (which measures its box from the document's top) sizes the box as after a real
+// scroll; they set <html data-preview-error> instead of data-preview-ready if the box was re-fitted anyway.
 //
 //   c8adm-schedule-week            the Schedule's week (c5adm's week 2) on the first screen, no lift: at 1024 x 768,
 //                                  1280 x 720 and 1280 x 800 the grid's box is now the window's height under the bar
 //                                  (S15); the first screen shows the day row and the box's first hours
 //   c8adm-schedule-week-scrolled   the same week as one page scroll leaves it: the grid's box lifted to just under the
 //                                  shell's bar, so the whole box is on screen (nine hours and more at 1024 x 768;
-//                                  1280 x 720; 1366 x 650)
+//                                  1280 x 720; 1366 x 650). C9 (R12-ADMIN P-1): a real scroll as the grid measures it
+//                                  (realScroll below), so the box keeps production's height after the lift
 //   c8adm-schedule-phone-scrolled  the same on a phone (390 x 844 frame): the box under the phone's header
 //   c8adm-points                   the long-named child's "Points and rankings", lifted: the month's figures, one per
 //                                  kind, and the running total (P8)
@@ -31,7 +35,7 @@
 //
 // Registration (screens/index.ts): import { C8ADM_SCREENS } from "./c8adm"; ...C8ADM_SCREENS
 import { CLASSES } from "../adminFixtures";
-import { hanoiMonth, params } from "../helpers";
+import { hanoiMonth, hanoiToday, params } from "../helpers";
 import { C1_PROFILE_SCREENS } from "./c1profiles";
 import { C4ADM_SCREENS } from "./c4adm";
 import { C5ADM_SCREENS } from "./c5adm";
@@ -108,12 +112,22 @@ interface Plan {
   lift: number | null;
   /** Scroll the part's own box by this much once it is in place (a table head pinned over its rows). */
   boxScroll?: number;
+  /**
+   * C9 (R12-ADMIN Process P-1): the page as a real scroll of the window leaves it, for the Schedule's window-sized box.
+   * The lift alone moved the box's getBoundingClientRect().top while window.scrollY stayed 0, so the grid's next fit
+   * (it measures the box's top from the document's top, rect.top + scrollY) saw a box 84 px from the top with room for
+   * four hours and took the first-screen branch: the capture showed a 547 px box where production keeps 691. Here the
+   * lift is the distance a real scroll would go (the box's top under the shell's bar, never past the page's end), and
+   * window.scrollY / pageYOffset answer that distance while it holds, so every fit measures exactly what it measures
+   * after a real scroll. Before <html data-preview-ready> the box's mode and height are checked unchanged by the lift.
+   */
+  realScroll?: boolean;
 }
 
 const PLANS: Record<string, Plan> = {
   "c8adm-schedule-week": { find: gridBox, lift: null },
-  "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0 },
-  "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0 },
+  "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true },
+  "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true },
   "c8adm-points": { find: pointsDrawn, lift: 16 },
   "c8adm-points-loading": { find: pointsLoading, lift: 16 },
   "c8adm-points-failed": { find: pointsDrawn, lift: 16 },
@@ -159,6 +173,55 @@ function liftTo(el: HTMLElement, gap: number) {
   setLift(el.getBoundingClientRect().top - topClearance() - gap);
 }
 
+// ---- a real window scroll, as the grid measures it (C9, R12-ADMIN Process P-1) -----------------------------------
+
+/** What window.scrollY and window.pageYOffset answer while a realScroll plan's lift holds (px). */
+let emulatedScroll = 0;
+let scrollEmulated = false;
+
+function emulateWindowScroll() {
+  if (scrollEmulated) return;
+  scrollEmulated = true;
+  for (const key of ["scrollY", "pageYOffset"] as const) {
+    Object.defineProperty(window, key, { configurable: true, get: () => emulatedScroll });
+  }
+}
+
+/** The shell's sticky bar as the grid reads it (Layout's --hec-sticky-top), else the bar found at the top. */
+function stickyTop(): number {
+  const set = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hec-sticky-top"));
+  return Number.isFinite(set) ? set : topClearance();
+}
+
+/**
+ * Lifts the page by the distance a real scroll of the window goes to put `el`'s top under the shell's bar (never past
+ * the page's end, where the browser would stop), with window.scrollY answering that distance. Returns it.
+ */
+function scrollLikeTo(el: HTMLElement): number {
+  emulateWindowScroll();
+  setLift(0);
+  emulatedScroll = 0;
+  window.scrollTo(0, 0);
+  const main = document.querySelector<HTMLElement>("main");
+  if (main) main.scrollTop = 0;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const distance = Math.max(0, Math.min(Math.round(el.getBoundingClientRect().top - stickyTop()), maxScroll));
+  emulatedScroll = distance;
+  setLift(distance);
+  return distance;
+}
+
+/** Why the capture would not be what a real scroll shows (the box re-fitted, or not under the bar), or null. */
+function unfaithful(el: HTMLElement, before: { mode: string; height: string }, distance: number): string | null {
+  if ((el.dataset.boxMode ?? "") !== before.mode) return `the box's mode went from ${before.mode} to ${el.dataset.boxMode}`;
+  if (el.style.maxHeight !== before.height) return `the box's height went from ${before.height} to ${el.style.maxHeight}`;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight + distance - window.innerHeight);
+  if (distance < maxScroll && Math.abs(el.getBoundingClientRect().top - stickyTop()) > 1) {
+    return `the box's top is at ${Math.round(el.getBoundingClientRect().top)}, not under the bar (${stickyTop()})`;
+  }
+  return null;
+}
+
 function finish(plan: Plan, el: HTMLElement | null) {
   if (el && plan.boxScroll) el.scrollTop = plan.boxScroll;
   // Anything that measures on scroll or resize measures again, then the capture may be taken.
@@ -189,6 +252,25 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SC
       finish(plan, el);
       return;
     }
+    if (plan.realScroll) {
+      // The box as production sized it on the first screen; a real scroll changes neither its mode nor its height.
+      const before = { mode: el.dataset.boxMode ?? "", height: el.style.maxHeight };
+      scrollLikeTo(el);
+      window.dispatchEvent(new Event("scroll"));
+      window.setTimeout(() => {
+        const again = plan.find() ?? el;
+        const distance = scrollLikeTo(again);
+        window.dispatchEvent(new Event("scroll"));
+        const wrong = unfaithful(again, before, distance);
+        if (wrong) {
+          console.error(`[preview:${SCREEN}] not what a real scroll shows: ${wrong}`);
+          document.documentElement.setAttribute("data-preview-error", wrong);
+          return;
+        }
+        finish(plan, again);
+      }, 300);
+      return;
+    }
     const gap = plan.lift;
     liftTo(el, gap);
     // Once more a moment later: a late layout change (an image, a font) after the first lift.
@@ -211,7 +293,13 @@ const PROFILE = C4ADM_SCREENS["c4adm-student-free-place"];
  */
 function longChildPoints(): any[] {
   const month = hanoiMonth();
-  const at = (dayOfMonth: number) => `${month}-${String(dayOfMonth).padStart(2, "0")}`;
+  // C9 (R12-ADMIN P-4): never a day still to come. The rows were dated up to the 15th whatever today was, so early in
+  // a month the chart drew days that had not happened; before the 15th the days are spread over the month so far.
+  const today = Number(hanoiToday().slice(8, 10));
+  const at = (dayOfMonth: number) => {
+    const d = today >= 15 ? dayOfMonth : Math.max(1, Math.min(today, Math.round((dayOfMonth * today) / 15)));
+    return `${month}-${String(d).padStart(2, "0")}`;
+  };
   const rows: Array<[number, string, number, string | null]> = [
     [1, "homework", 10, null],
     [4, "participation", 5, "Answered in full sentences"],

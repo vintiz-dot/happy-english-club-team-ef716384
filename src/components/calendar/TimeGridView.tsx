@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowUp, Timer } from "lucide-react";
+import { ArrowDown, ArrowUp, Timer } from "lucide-react";
+import { useMotionLevel } from "@/components/fx/motion";
 import { cn } from "@/lib/utils";
 import { dayjs, nowBangkok } from "@/lib/date";
 import { statusTreatment, type ClassColor } from "@/lib/classColors";
@@ -25,6 +26,7 @@ import {
   CUE_LINE,
   MIN_BOX,
   USEFUL_HOURS,
+  belowWindowCue,
   classNumbers,
   cueLineNeeded,
   endsAbove,
@@ -473,6 +475,69 @@ function EventBlock({
   );
 }
 
+/* ------------------------------------------------------------------ cues */
+
+/**
+ * A cue's button in the day row's cue line (C8, R11-ADMIN Minor S16): from the line's bottom up, 44 px (the young
+ * scale's 56), over nothing but the bottom of its own day's button; the pill centred in the line, its focus ring drawn
+ * round the pill. The "↑ earlier" cue and the "↓ Today 17:30" cue (C9) are the same button.
+ */
+const CUE_BUTTON =
+  "group absolute inset-x-0 bottom-0 flex min-h-hec-target min-w-0 items-end justify-center rounded-hec-sm pb-1 focus-visible:outline-none";
+const CUE_PILL =
+  "inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec group-hover:bg-hec-sunken group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-hec-ring";
+
+/**
+ * "↓ Today 17:30" (C9, R12-ADMIN Minor S17): in the column of the day the grid opened for (in its cue line, or just
+ * under the header when no line is drawn), while the box is sized to the window and that day's first lesson is below
+ * the window's bottom edge (gridLayout.belowWindowCue). The day's word ("Today", "Thu") is dropped, leaving
+ * "↓ 17:30", when the pill would not fit its column (a week at 1024 px): the column is that day's, its date is above,
+ * and the full sentence is the button's name. Measured before the paint, and again when the column's width changes.
+ */
+function BelowCue({ word, time, label, onPress }: { word: string; time: string; label: string; onPress: () => void }) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const pillRef = useRef<HTMLSpanElement | null>(null);
+  // The pill's width with the day's word, measured while it is shown, for the text it was measured with.
+  const full = useRef<{ text: string; width: number } | null>(null);
+  const [withWord, setWithWord] = useState(true);
+  const [widthTick, setWidthTick] = useState(0);
+  const text = `${word} ${time}`;
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    const pill = pillRef.current;
+    if (!button || !pill) return;
+    if (withWord) full.current = { text, width: pill.offsetWidth };
+    else if (full.current?.text !== text) {
+      // Other words to fit: measure them shown.
+      setWithWord(true);
+      return;
+    }
+    const fits = (full.current?.width ?? 0) <= button.clientWidth - 4;
+    if (fits !== withWord) setWithWord(fits);
+  }, [withWord, widthTick, text]);
+  useEffect(() => {
+    const button = buttonRef.current;
+    if (!button || typeof ResizeObserver === "undefined") return;
+    let last = button.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (button.clientWidth !== last) {
+        last = button.clientWidth;
+        setWidthTick((t) => t + 1);
+      }
+    });
+    ro.observe(button);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <button ref={buttonRef} type="button" onClick={onPress} aria-label={label} data-below-cue="" className={CUE_BUTTON}>
+      <span ref={pillRef} className={CUE_PILL}>
+        <ArrowDown aria-hidden className="h-3 w-3 shrink-0" />
+        {withWord ? `${word} ${time}` : time}
+      </span>
+    </button>
+  );
+}
+
 /* ------------------------------------------------------------- drop slots */
 
 function DropSlot({ dateStr, minutes }: { dateStr: string; minutes: number }) {
@@ -643,6 +708,26 @@ export default function TimeGridView({
     const needed = cueLineNeeded(planLessons, startMin, PX_PER_MIN, el.scrollHeight - line - el.clientHeight);
     setCueRoom((was) => (was === needed ? was : needed));
   };
+  // C9 (R12-ADMIN Minor S17): whether the "↓ Today 17:30" cue shows now (gridLayout.belowWindowCue): the page's scroll
+  // and the grid's own move the opening lesson on and off screen. A state set only when it changes, so a scroll
+  // re-renders the grid only then. The cue takes no room of its own (it sits in the cue line when that is drawn, else
+  // just under the header), so showing or hiding it never moves the grid.
+  const [belowNow, setBelowNow] = useState(false);
+  const readBelow = () => {
+    const el = scrollRef.current;
+    const anchor = openingAnchor();
+    let show = false;
+    if (el && anchor && typeof window !== "undefined") {
+      show = belowWindowCue({
+        mode: boxMode.current,
+        room: window.innerHeight - el.getBoundingClientRect().top,
+        header: dayRowRef.current?.offsetHeight ?? 0,
+        top: el.scrollTop,
+        lessonY: (anchor.first - startMin) * PX_PER_MIN,
+      });
+    }
+    setBelowNow((was) => (was === show ? was : show));
+  };
   // The lesson the grid opens at: its start (openingMinutes) and the day it took it from (today, else the next day
   // with a lesson, else the first shown); null when there is nothing to open at yet.
   const openingAnchor = (): { first: number; firstDay: string } | null => {
@@ -699,10 +784,12 @@ export default function TimeGridView({
   const reopenRef = useRef(reopenGrid);
   const openRef = useRef(openGrid);
   const windowFitRef = useRef(windowFit);
+  const readBelowRef = useRef(readBelow);
   useLayoutEffect(() => {
     reopenRef.current = reopenGrid;
     openRef.current = openGrid;
     windowFitRef.current = windowFit;
+    readBelowRef.current = readBelow;
   });
 
   // The box's height (gridBoxHeight). C3 (R6 Major S1): as tall as the room left on the first screen below its
@@ -719,6 +806,8 @@ export default function TimeGridView({
   // calendar's Filters, a chip that appears: a ResizeObserver on the calendar, `data-calendar-root`; the key of
   // numbered boxes, in the same commit, below), and when the window's width, or its height by more than a phone's
   // address bar, changes. A style on the element: no re-render, and nothing animates.
+  // C9 (R12-ADMIN Major S18): the key of numbered boxes is in the box's sticky header with the day row, so `dayRow`
+  // (the header less its cue line) counts it: the four-hour floor and the opening hold with the key in view.
   const lastFit = useRef<{ w: number; h: number } | null>(null);
   const boxMode = useRef<BoxMode | null>(null);
   const fitRef = useRef<(force: boolean) => void>(() => {});
@@ -745,6 +834,10 @@ export default function TimeGridView({
       boxMode.current = box.mode;
       // For the capture tool and a reader of the page: which rule sized the box.
       if (el.dataset.boxMode !== box.mode) el.dataset.boxMode = box.mode;
+      // C9 (S18): the width of the box's view, for the key in its header on a phone (it stays put while the days
+      // scroll sideways under it).
+      const boxWidth = `${el.clientWidth}px`;
+      if (el.style.getPropertyValue("--grid-box-w") !== boxWidth) el.style.setProperty("--grid-box-w", boxWidth);
       const height = box.mode === "window" ? windowFitRef.current(box.height, dayRow) : box.height;
       const next = `${height}px`;
       if (el.style.maxHeight !== next) el.style.maxHeight = next;
@@ -777,7 +870,8 @@ export default function TimeGridView({
   }, []);
 
   // The key of numbered boxes appears (or grows, or goes) in the commit after the boxes are measured, before the
-  // paint: the grid's top moves with it, so the box is fitted again in that same commit (R8-ADMIN: it was fitted a
+  // paint: the box's header grows with it (C9: the key is in the header, it used to move the grid's top), so the box
+  // is fitted again in that same commit and the opening worked out for the shorter view (R8-ADMIN: it was fitted a
   // frame later, a one-frame jump of the grid's height when the key appeared).
   const keySig = keyEntries.map((entry) => entry.key).join(",");
   useLayoutEffect(() => {
@@ -836,6 +930,24 @@ export default function TimeGridView({
     reopenRef.current();
   }, [cueRoom]);
 
+  // C9 (R12-ADMIN Minor S17): the "↓" cue follows the page's scroll (and a resize). It only reads where the box is; it
+  // never fits the box or opens the grid, so nothing in the grid moves as the page scrolls.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let frame = 0;
+    const onMove = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => readBelowRef.current());
+    };
+    window.addEventListener("scroll", onMove, { passive: true });
+    window.addEventListener("resize", onMove);
+    return () => {
+      window.removeEventListener("scroll", onMove);
+      window.removeEventListener("resize", onMove);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
   // The person's own move of the grid (a wheel, a touch, a press, a key) ends the re-opening for this period.
   useEffect(() => {
     const el = scrollRef.current;
@@ -879,6 +991,8 @@ export default function TimeGridView({
         )
         .join("|");
       setAboveSig(sig);
+      // C9: the grid's own scroll moves the opening lesson too ("↓ Today 17:30").
+      readBelowRef.current();
     };
     readRef.current = read;
     const onScroll = () => {
@@ -916,33 +1030,40 @@ export default function TimeGridView({
     box?.focus({ preventScroll: true });
   };
 
+  // C9 (R12-ADMIN Minor S17): the "↓ Today 17:30" cue's lesson (the opening's: today's first, else the next day's)
+  // and its press. The press scrolls the PAGE so the box sits under the shell's bar (smooth only at motion "full"
+  // without the OS's reduced-motion request, at once otherwise, as the home's "3 lessons today"); if the person has
+  // moved the grid since it opened, the lesson is brought back into the box's view first, by the opening's own rule.
+  // It then takes focus, as the "↑" cue's lesson does. The page is never scrolled on arrival.
+  const motion = useMotionLevel();
+  const belowAnchor = useMemo(() => {
+    // openingAnchor reads only the lessons and today's key.
+    const anchor = openingAnchor();
+    if (anchor === null) return null;
+    const lessons = events.filter((e) => e.date === anchor.firstDay && toMinutes(e.start_time) === anchor.first);
+    return { first: anchor.first, day: anchor.firstDay, lessons };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, todayKey]);
+  const showBelow = () => {
+    const el = scrollRef.current;
+    if (!el || !belowAnchor || typeof window === "undefined") return;
+    const view = viewHeight(el);
+    const y = (belowAnchor.first - startMin) * PX_PER_MIN;
+    if (y < el.scrollTop || y + 30 * PX_PER_MIN > el.scrollTop + view) {
+      el.scrollTop = openingPlan(planLessons, belowAnchor.first, { startMin, endMin, pxPerMin: PX_PER_MIN }, view, belowAnchor.day).top;
+    }
+    const reduce =
+      motion !== "full" ||
+      (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - stickyTopPx()));
+    window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+    const ids = new Set(belowAnchor.lessons.map((e) => e.id));
+    const box = Array.from(el.querySelectorAll<HTMLElement>("[data-event-id]")).find((node) => ids.has(node.dataset.eventId ?? ""));
+    box?.focus({ preventScroll: true });
+  };
+
   return (
     <div className="min-w-0">
-      {/* The key of the numbered boxes: each number and its class's full name, wrapping between words, never cut.
-          Above the grid's own scroll box, so it stays in view while the hours scroll; the grid box is sized to the
-          room left under it (the fit above re-measures when it appears). C5 (R8-ADMIN Major S3): one line where it
-          fits, its title beside the names (it took a line of its own, and the names a second and a third at 1024). */}
-      {keyEntries.length > 0 ? (
-        <div className="mb-2 flex items-start gap-x-3 border-b border-hec-line px-1 pb-2">
-          <p aria-hidden className="shrink-0 text-hec-caption text-hec-ink-soft">
-            Numbered boxes:
-          </p>
-          <ul aria-label="Class names for the numbered boxes" className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
-            {keyEntries.map((entry) => (
-              <li key={entry.key} className="flex min-w-0 max-w-full items-start gap-1.5">
-                <span className="mt-0.5 flex shrink-0 items-center gap-1">
-                  <ClassMarker n={entry.n} />
-                  <span aria-hidden className={cn("h-3.5 w-[3px] rounded-full", entry.rail)} />
-                </span>
-                <span className="min-w-0 whitespace-normal break-words [hyphens:none] text-hec-caption font-medium text-hec-ink">
-                  <span className="sr-only">{entry.n}: </span>
-                  {entry.name}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     <div
       ref={scrollRef}
       // The grid scrolls inside its own box (both ways on a phone); the box is never taller than the window under
@@ -952,12 +1073,58 @@ export default function TimeGridView({
       className="max-h-[max(26rem,70vh)] overflow-auto"
     >
       <div style={{ minWidth: isMobile ? days.length * colMinWidth + 56 : undefined }}>
-        {/* Day headers: they stay on top while the hours scroll under them. `top-0` of the GRID's own scroll box (this
-            row's nearest scrolling ancestor), not of the window, so it never meets the shell's top bar and takes no
-            --hec-sticky-top (C7, R10-ADMIN Minor N8: that offset is for what sticks to the window). */}
+        {/* The box's header: the key of numbered boxes and the day row, one sticky block, so they stay on top
+            together while the hours scroll under them. `top-0` of the GRID's own scroll box (its nearest scrolling
+            ancestor), not of the window, so it never meets the shell's top bar and takes no --hec-sticky-top (C7,
+            R10-ADMIN Minor N8: that offset is for what sticks to the window). Its height, less the cue line, is the
+            fit's `dayRow` (dayRowRef). */}
+        <div ref={dayRowRef} data-grid-header="" className="sticky top-0 z-40 bg-hec-surface">
+          {/* The key of the numbered boxes: each number and its class's full name, never cut. C5 (R8-ADMIN Major S3):
+              one line where it fits, its title beside the names. C9 (R12-ADMIN Major S18): in the box's header, with
+              the day row. It sat above the box, so once a page scroll brought the window-sized box under the bar
+              (the scroll S15 asks for) the key was always off screen and half the week read "1" and "2"; here the
+              numbers are explained wherever the days are. Wrapping between words on a wide screen; on a phone one
+              line that scrolls sideways under its title, held at the box's left edge while the days scroll. */}
+          {keyEntries.length > 0 ? (
+            <div
+              data-grid-key=""
+              className={cn("flex items-start gap-x-3 border-b border-hec-line px-1 py-1.5", isMobile && "sticky left-0")}
+              style={isMobile ? { width: "var(--grid-box-w, 100%)" } : undefined}
+            >
+              <p aria-hidden className="shrink-0 text-hec-caption text-hec-ink-soft">
+                Numbered boxes:
+              </p>
+              <ul
+                aria-label="Class names for the numbered boxes"
+                // On a phone the list is a sideways scroll: reachable by keyboard too, with the focus ring.
+                tabIndex={isMobile ? 0 : undefined}
+                className={cn(
+                  "flex min-w-0 flex-1 gap-x-4 gap-y-1",
+                  isMobile ? cn("flex-nowrap overflow-x-auto rounded-hec-sm", FOCUS) : "flex-wrap",
+                )}
+              >
+                {keyEntries.map((entry) => (
+                  <li key={entry.key} className={cn("flex min-w-0 items-start gap-1.5", isMobile ? "shrink-0" : "max-w-full")}>
+                    <span className="mt-0.5 flex shrink-0 items-center gap-1">
+                      <ClassMarker n={entry.n} />
+                      <span aria-hidden className={cn("h-3.5 w-[3px] rounded-full", entry.rail)} />
+                    </span>
+                    <span
+                      className={cn(
+                        "min-w-0 [hyphens:none] text-hec-caption font-medium text-hec-ink",
+                        isMobile ? "whitespace-nowrap" : "whitespace-normal break-words",
+                      )}
+                    >
+                      <span className="sr-only">{entry.n}: </span>
+                      {entry.name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         <div
-          ref={dayRowRef}
-          className="sticky top-0 z-40 grid border-b border-hec-line bg-hec-surface"
+          className="grid border-b border-hec-line"
           style={{ gridTemplateColumns: `${GUTTER} repeat(${days.length}, minmax(0, 1fr))` }}
         >
           {/* Round 3 (review finding 5): the corner stays with the sticky hour gutter on a phone. */}
@@ -980,10 +1147,21 @@ export default function TimeGridView({
                 : [];
             // The nearest of them (the latest to start) is the one the cue brings into view.
             const nearest = above.length > 0 ? above[above.length - 1] : null;
+            // C9 (R12-ADMIN Minor S17): "↓ Today 17:30" in the opening day's column while its first lesson is below the
+            // window. A day never has both cues: its first lesson is either above the view or below the window.
+            const belowCue =
+              !nearest && belowNow && belowAnchor && belowAnchor.day === dayKey && belowAnchor.lessons.length > 0 ? (
+                <BelowCue
+                  word={isToday ? "Today" : day.format("ddd")}
+                  time={formatTime(belowAnchor.lessons[0].start_time)}
+                  label={`Show ${isToday ? "today's first lesson" : `the first lesson on ${day.format("dddd D MMMM")}`}, below the window: ${formatTime(belowAnchor.lessons[0].start_time)}, ${belowAnchor.lessons.map((e) => e.class_name).join(" and ")}`}
+                  onPress={showBelow}
+                />
+              ) : null;
             return (
               // A column: the day's button over the cue line, which every column keeps at the same height while the
               // line is drawn (the row's columns stretch to its tallest, the button takes what the line leaves).
-              <div key={dayKey} className="flex min-w-0 flex-col">
+              <div key={dayKey} className="relative flex min-w-0 flex-col">
                 <button
                   type="button"
                   onClick={() => onOpenDay?.(dayKey)}
@@ -1030,7 +1208,18 @@ export default function TimeGridView({
                     the grid instead. Here the whole line under the day is its press area, over nothing.
                     C8 (R11-ADMIN Minor S16): the line stays 28 px, and the press area is 44 px: it reaches up into the
                     bottom of its own day's button (CUE_TARGET_OVERLAP), never down over a lesson; the day's count stays
-                    above it. The focus ring is drawn round the pill. */}
+                    above it. The focus ring is drawn round the pill.
+                    C9 (R12-ADMIN Minor S17): the same line holds "↓ Today 17:30" (belowCue) when it is drawn. When it is
+                    not, the cue sits in a line of the same height just under the header that takes no room (absolute):
+                    the line is never drawn for it, so it never adds an empty band under every day (it would stay after
+                    the page scroll, the phone's "no cue band" R12 kept) and never moves the grid as it comes and goes.
+                    It covers nothing there: while it shows, that day's first lesson is below the window, so the top of
+                    its column in view holds none of that day's lessons. */}
+                {!cueRoom && belowCue ? (
+                  <div data-below-line="" className="absolute inset-x-0 top-full min-w-0" style={{ height: CUE_LINE }}>
+                    {belowCue}
+                  </div>
+                ) : null}
                 {cueRoom ? (
                   <div data-cue-line className="relative min-w-0" style={{ height: CUE_LINE }}>
                     {nearest ? (
@@ -1042,23 +1231,22 @@ export default function TimeGridView({
                             ? `Show the earlier lesson on ${day.format("dddd D MMMM")}: ${formatTime(nearest.start_time)}, ${nearest.class_name}`
                             : `${above.length} earlier lessons on ${day.format("dddd D MMMM")}. Show the latest, ${formatTime(nearest.start_time)}, ${nearest.class_name}`
                         }
-                        className={cn(
-                          // From the line's bottom up: 44 px (the young scale's 56), the pill centred in the line.
-                          "group absolute inset-x-0 bottom-0 flex min-h-hec-target min-w-0 items-end justify-center rounded-hec-sm pb-1",
-                          "focus-visible:outline-none",
-                        )}
+                        className={CUE_BUTTON}
                       >
-                        <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-hec-line-strong bg-hec-raised px-1.5 text-hec-caption font-medium tabular-nums text-hec-ink shadow-hec-1 transition-colors duration-hec-hover ease-hec group-hover:bg-hec-sunken group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-hec-ring">
+                        <span className={CUE_PILL}>
                           <ArrowUp aria-hidden className="h-3 w-3 shrink-0" />
                           {above.length === 1 ? formatTime(nearest.start_time) : `${above.length} earlier`}
                         </span>
                       </button>
-                    ) : null}
+                    ) : (
+                      belowCue
+                    )}
                   </div>
                 ) : null}
               </div>
             );
           })}
+        </div>
         </div>
 
         {/* Time body */}
