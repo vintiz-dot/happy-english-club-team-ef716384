@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { readingLine, useReadingCopy } from "@/lib/copy/studentReading";
 import { useStudentResources, useResourceSearch, usePagination } from "@/hooks/useResources";
-import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -15,26 +14,34 @@ import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { ResourceRow } from "@/components/student/looking/ResourceRow";
 import { useCopy } from "@/lib/copy/useCopy";
+import { asksLeftChildren } from "@/components/family/childSelection";
+import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
+import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
 /**
  * Resources: what the teachers shared with the child's classes. Project Aurelia (STU-LOOKING): the workspace frame
  * (Page + PageHeader), a FilterBar (search with a live result line, class chips), resources as rows with a type icon
  * and the type in words, and the four states: a skeleton of rows, an EmptyState ("none" or "filtered"), an ErrorState
  * with Retry when the read fails (it used to show the empty sentence), the list. The queries are the hooks' own.
+ * C9 FAM (R12-FAMILY Minor 2): the child comes through the remembered-child rule, as on Homework and the Schedule. A
+ * family login with no child shown reads what is true (FamilyNoChildShown), and the `linked_user_id` lookup below never
+ * runs for it: that lookup has no "studying now" test, so it opened a departed child's resources for a family reached
+ * through that link even after the shell had forgotten him. The rule decides for a family; a child's own login keeps
+ * the lookup, once the sign-in has said whose login it is.
  */
 export default function StudentResources() {
-  const { user } = useAuth();
-  const { studentId } = useStudentProfile();
+  const { user, role, loading: authLoading } = useAuth();
+  const { studentId, view } = useRememberedChildShown();
   const t = useReadingCopy();
   const { en } = useCopy();
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
-  // Resolve studentId from the linked user if not set
+  // Resolve studentId from the linked user if not set (a child's own login only: never for a family login, C9 FAM)
   const { data: resolvedStudentId } = useQuery({
     queryKey: ["resolve-student-id", user?.id, studentId],
-    enabled: !!user && !studentId,
+    enabled: !!user && !studentId && !authLoading && !asksLeftChildren(role, false),
     queryFn: async () => {
       const { data } = await supabase
         .from("students")
@@ -87,6 +94,17 @@ export default function StudentResources() {
 
   const filtered = query.trim() !== "" || classFilter !== null;
   const reset = () => { setQuery(""); setClassFilter(null); setPage(1); };
+
+  // C9 FAM: a family login with no child shown: what is true, in the parent's words (nothing of a child is read).
+  if (view === "family") {
+    return (
+      <Layout title="Resources">
+        <Page variant="reading" className={LOOK_FIT}>
+          <FamilyNoChildShown page="resources" />
+        </Page>
+      </Layout>
+    );
+  }
 
   const chip = (selected: boolean) =>
     cn(
@@ -144,7 +162,7 @@ export default function StudentResources() {
           )}
         </FilterBar>
 
-        {isLoading ? (
+        {isLoading || (view === "wait" && !activeStudentId) ? (
           <SkeletonRows rows={5} figure label={en("lk.loading")} />
         ) : isError ? (
           <ErrorState
