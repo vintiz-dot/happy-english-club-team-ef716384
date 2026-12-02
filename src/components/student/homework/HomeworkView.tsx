@@ -35,6 +35,7 @@ import { EarlyHomework } from "@/components/student/homework/EarlyHomework";
 import { Bi } from "@/components/student/band/Bi";
 import { BiText } from "@/components/student/walls/BiText";
 import { useChildAudience } from "@/components/student/familyAudience";
+import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 import { FinishState } from "@/components/student/home/FinishState";
 import { dueKind, shortDay } from "@/components/student/home/dueWords";
@@ -52,18 +53,24 @@ type Paged = ReturnType<typeof usePagedList<any>>;
 /** The shell's <main> already carries the gutters and the top padding (as the home's Pages do). */
 const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
 
-/** A section heading in the page's words, with its count after it. */
-function Heading({ k, count }: { k: StudentCopyKey; count?: number }) {
+/**
+ * A section heading in the page's words, with its count after it. C10 FAM (R13-FAMILY Minor 1): `label` replaces the
+ * child's words for a family login ("Still to do", not "Waiting for you").
+ */
+function Heading({ k, label, count }: { k: StudentCopyKey; label?: ReactNode; count?: number }) {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-3">
-      <Bi k={k} />
+      {label ?? <Bi k={k} />}
       {count !== undefined && <span className="font-sans text-hec-body font-normal tabular-nums text-hec-ink-soft">{count}</span>}
     </span>
   );
 }
 
-/** `lead`: this list holds the first homework on the screen, which gets the one brass button (DS s.15). */
-function PagedCards({ paged, onOpen, lead = false }: { paged: Paged; onOpen: (a: any) => void; lead?: boolean }) {
+/**
+ * `lead`: this list holds the first homework on the screen, which gets the one brass button (DS s.15).
+ * `forParent` (C10 FAM): a family login opens a homework to read it ("Open"), never "Start".
+ */
+function PagedCards({ paged, onOpen, lead = false, forParent = false }: { paged: Paged; onOpen: (a: any) => void; lead?: boolean; forParent?: boolean }) {
   return (
     <>
       {/* STU-PAGES-R3 (R2 craft, Homework): a list of ONE is not half a row with an empty half beside it; the card
@@ -71,7 +78,7 @@ function PagedCards({ paged, onOpen, lead = false }: { paged: Paged; onOpen: (a:
       <ul className={cn("grid gap-3 sm:gap-4", paged.slice.length === 1 ? "max-w-3xl" : "md:grid-cols-2")}>
         {paged.slice.map((a: any, i: number) => (
           <li key={a.id} className="long-list-item min-w-0">
-            <HomeworkCard homework={a} index={lead && paged.page === 1 ? i : i + 1} onOpen={() => onOpen(a)} />
+            <HomeworkCard homework={a} index={lead && paged.page === 1 ? i : i + 1} onOpen={() => onOpen(a)} forParent={forParent} />
           </li>
         ))}
       </ul>
@@ -120,6 +127,9 @@ export function HomeworkView(p: HomeworkViewProps) {
   const oldId = useId();
   const { assignments, groups, todoCount, isLoading, isError } = p;
   const audience = useChildAudience();
+  // C10 FAM (R13-FAMILY Minor 1): a family login with its child shown reads this page as the parent: about the child, in
+  // both languages (useAgeBand), never "your teacher", "Waiting for you" or "Start". A child's own login is unchanged.
+  const forParent = audience.family;
   const open = (a: any) => p.onSelectHomework(a);
   // the grade moment is up: the page's own Pip steps out (one Pip per screen)
   const [momentUp, setMomentUp] = useState(false);
@@ -160,7 +170,17 @@ export function HomeworkView(p: HomeworkViewProps) {
     </>
   );
 
-  const errorBlock = (
+  const errorBlock = forParent ? (
+    <ErrorState
+      as="h2"
+      title={<FamilyBi k="childPage.hw.errorTitle" viClassName="font-sans text-hec-small" />}
+      body={<FamilyBi k="childPage.hw.errorBody" viClassName="text-hec-caption" />}
+      onRetry={p.refetch}
+      retrying={p.isFetching}
+      retryLabel={biText("home.retry")}
+      retryingLabel={biText("home.retrying")}
+    />
+  ) : (
     <ErrorState
       as="h2"
       title={<Bi k="next.error" />}
@@ -176,10 +196,12 @@ export function HomeworkView(p: HomeworkViewProps) {
   const cachedDue = band === "junior" ? queryClient.getQueryData<any[]>(["srs-due-cards", p.studentId]) : undefined;
   const dueCards = Array.isArray(cachedDue) ? cachedDue.length : 0;
 
+  // C10 FAM: a family login gets the plain line ("Nothing left today."), never the child's "You're up to date." or the
+  // offer of vocabulary cards.
   const finish = (
     <div className="space-y-3">
-      <FinishState band={band} />
-      {band === "junior" && dueCards > 0 && (
+      <FinishState band={forParent ? "junior" : band} />
+      {!forParent && band === "junior" && dueCards > 0 && (
         <p className="text-center text-hec-body text-hec-ink-soft">
           <Bi k="hw.moreCards" vars={{ n: dueCards }} />
         </p>
@@ -189,10 +211,15 @@ export function HomeworkView(p: HomeworkViewProps) {
 
   const tabs =
     assignments.length === 0 ? (
-      <EmptyState kind="none" as="h2" title={<Bi k="hwl.empty.title" />} body={<Bi k="hwl.empty.body" />} />
+      <EmptyState
+        kind="none"
+        as="h2"
+        title={<Bi k="hwl.empty.title" />}
+        body={forParent ? <FamilyBi k="childPage.hw.emptyBody" viClassName="text-hec-caption" /> : <Bi k="hwl.empty.body" />}
+      />
     ) : (
       <UnderlineTabs
-        label={en("hw.title")}
+        label={forParent ? biText("childPage.hw.label") : en("hw.title")}
         defaultValue={todoCount > 0 ? "todo" : "done"}
         items={[
           { value: "todo", label: <Bi k="hw.tab.todo" />, count: todoCount },
@@ -203,13 +230,23 @@ export function HomeworkView(p: HomeworkViewProps) {
         <UnderlineTabsContent value="todo" className="space-y-8">
           {todoCount === 0 && finish}
           {groups.late.length > 0 && (
-            <Section divided={false} size="md" title={<Heading k="hwl.section.waiting" count={groups.late.length} />}>
-              <PagedCards paged={p.latePaged} onOpen={open} lead />
+            <Section
+              divided={false}
+              size="md"
+              title={
+                <Heading
+                  k="hwl.section.waiting"
+                  label={forParent ? <FamilyBi k="childPage.hw.waiting" viClassName="font-sans" /> : undefined}
+                  count={groups.late.length}
+                />
+              }
+            >
+              <PagedCards paged={p.latePaged} onOpen={open} lead forParent={forParent} />
             </Section>
           )}
           {groups.next.length > 0 && (
             <Section divided={groups.late.length > 0} size="md" title={<Heading k="hw.section.next" count={groups.next.length} />}>
-              <PagedCards paged={p.nextPaged} onOpen={open} lead={groups.late.length === 0} />
+              <PagedCards paged={p.nextPaged} onOpen={open} lead={groups.late.length === 0} forParent={forParent} />
             </Section>
           )}
           {groups.oldMisses.length > 0 && (
@@ -232,7 +269,7 @@ export function HomeworkView(p: HomeworkViewProps) {
               </button>
               <Disclosure id={oldId} open={p.showOldMisses}>
                 <div className="pt-1">
-                  <PagedCards paged={p.oldPaged} onOpen={open} />
+                  <PagedCards paged={p.oldPaged} onOpen={open} forParent={forParent} />
                 </div>
               </Disclosure>
             </section>
@@ -241,10 +278,15 @@ export function HomeworkView(p: HomeworkViewProps) {
 
         <UnderlineTabsContent value="done" className="space-y-4">
           {groups.done.length === 0 ? (
-            <EmptyState kind="none" as="h2" title={<Bi k="hwl.done.title" />} body={<Bi k="hwl.done.body" />} />
+            <EmptyState
+              kind="none"
+              as="h2"
+              title={<Bi k="hwl.done.title" />}
+              body={forParent ? <FamilyBi k="childPage.hw.doneBody" viClassName="text-hec-caption" /> : <Bi k="hwl.done.body" />}
+            />
           ) : (
             <Section divided={false} size="md" title={<Heading k="hwl.section.done" count={groups.done.length} />}>
-              <PagedCards paged={p.donePaged} onOpen={open} />
+              <PagedCards paged={p.donePaged} onOpen={open} forParent={forParent} />
             </Section>
           )}
         </UnderlineTabsContent>
@@ -286,7 +328,9 @@ export function HomeworkView(p: HomeworkViewProps) {
     />
   ) : null;
 
-  if (band === "early") {
+  // C10 FAM (R13-FAMILY Minor 1): a family login gets the grown-up page below for every band (the early page is Pip and
+  // one big card for a Grade 1 child to tap, with the parent's list behind "Grown-ups").
+  if (band === "early" && !forParent) {
     // the one card is the home's hero: the earliest actionable homework (nextAction, C1 STU-HW)
     const card = nextAction(groups);
     return (
@@ -321,6 +365,8 @@ export function HomeworkView(p: HomeworkViewProps) {
   }
 
   // STU-PAGES-R3 (m15): a family sign-in reads "Châu's homework" (English and Vietnamese, as every family page does).
+  // C10 FAM (R13-FAMILY Minor 1): its Vietnamese in the sans, as under every family title; and no sentence under it
+  // while the list is empty (the empty state below says it, so the parent does not read the same fact twice).
   const header = (
     <PageHeader
       title={
@@ -329,22 +375,24 @@ export function HomeworkView(p: HomeworkViewProps) {
             entry={audience.childName ? P["hw.titleFamily"] : P["hw.titleFamilyNoName"]}
             vars={audience.childName ? { name: audience.childName } : undefined}
             always
+            viClassName="font-sans"
           />
         ) : (
           <Bi k="hw.title" />
         )
       }
-      description={isLoading || isError ? undefined : sentence}
+      description={isLoading || isError || (forParent && assignments.length === 0) ? undefined : sentence}
     />
   );
 
+  const loadingLabel = forParent ? biText("childPage.hw.loading") : en("next.loading");
   if (isLoading) {
     return (
       <Page variant="workspace" className={FIT}>
         {header}
         <div className="grid gap-3 sm:gap-4 md:grid-cols-2" aria-busy="true">
-          <SkeletonCard lines={2} label={en("next.loading")} />
-          <SkeletonCard lines={2} label={en("next.loading")} />
+          <SkeletonCard lines={2} label={loadingLabel} />
+          <SkeletonCard lines={2} label={loadingLabel} />
         </div>
       </Page>
     );
