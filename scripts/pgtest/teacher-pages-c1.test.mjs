@@ -417,9 +417,13 @@ ok("lost income is a plain ink-soft row under a hairline, not a warn-tinted card
 ok("no 'Figure unavailable from N scheduled lessons': the fallback is never put where an amount goes",
   !/projectedEarnings === null \? FIGURE_UNAVAILABLE/.test(payroll) && /`\$\{scheduledLessons\} still scheduled; their amount is unavailable`/.test(payroll)
   && /"No lessons still scheduled"/.test(payroll));
-ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size)",
-  (payroll.match(/<dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
+ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size), each on one line (R13 N9)",
+  (payroll.match(/<dd className="shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
+  && !/<dd className="min-w-0 text-right[^"]*">\{FIGURE_UNAVAILABLE\}/.test(payroll)
   && /projectedText === FIGURE_UNAVAILABLE \?/.test(payroll) && /earnedText === FIGURE_UNAVAILABLE \?/.test(payroll));
+ok("R13 N9: the month arrows and Export CSV share one row at every width (Export at the row's end on a phone)",
+  /const headerActions = \(\s*<div className="flex items-center gap-2">\s*<Button variant="outline" size="icon" onClick=\{prevMonth\}/.test(payroll)
+  && /<Button onClick=\{exportPayroll\} variant="outline" size="sm" className="ml-auto min-h-hec-target sm:ml-1"/.test(payroll));
 ok("why the figures are unavailable is said once, under the statement's title (one sentence, from payrollMissingSentence)",
   (payroll.match(/payrollMissingSentence\(/g) || []).length === 1 && !/Payroll did not send (this month's amounts|your)/.test(payrollShown)
   && /missingSentence \? ` \$\{missingSentence\}` : ""/.test(payroll)
