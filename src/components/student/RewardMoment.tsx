@@ -346,9 +346,11 @@ export function RewardMoment({
             <div ref={wordsRef}>
               <PipBesideContext.Provider value={beside}>
                 {/* Z1: when small, Pip stands beside the grade in one row (his own row above the words cost 100 px);
-                    one place for him either way, so he is not drawn anew (and does not pop in again) when it changes */}
+                    one place for him either way, so he is not drawn anew (and does not pop in again) when it changes.
+                    The row wraps when the two do not fit side by side (200 % text: the medallion is 192 px), so the
+                    words never scroll sideways */}
                 {pip ? (
-                  <div data-moment-pip-row={beside ? "" : undefined} className={cn("mb-3 flex items-center justify-center", beside && "gap-4")}>
+                  <div data-moment-pip-row={beside ? "" : undefined} className={cn("mb-3 flex flex-wrap items-center justify-center", beside && "gap-4")}>
                     <PipImage pose={pip} size={pipSize} cheer className="block shrink-0" />
                     {beside && <div className="shrink-0">{hero}</div>}
                   </div>
