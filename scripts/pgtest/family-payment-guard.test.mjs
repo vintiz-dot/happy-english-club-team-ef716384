@@ -1547,5 +1547,261 @@ console.log("\n46. Every state R11 could not see has an address of its own (R11 
   ok("Batch's dialog says its step (data-step), for a capture that waits for Results", /data-step=\{step\}/.test(batchC8));
 }
 
+// ---------------------------------------------------------------------------------------------
+// C9 (R12-FINANCE): no Majors; the Minors, money first.
+const pendC9 = read("src/components/admin/PendingFamilyPayments.tsx");
+const singleC9 = read("src/components/admin/SmartFamilyPaymentModal.tsx");
+const batchC9 = read("src/components/admin/BatchFamilyPaymentModal.tsx");
+const copyC9 = read("src/lib/copy/finance.ts");
+const brC9Src = read("src/lib/familyBalanceRead.ts");
+const tmpBrC9 = resolve(tmpdir(), `familyBalanceRead.c9.${process.pid}.mjs`);
+writeFileSync(tmpBrC9, (await transform(brC9Src, { loader: "ts", format: "esm" })).code);
+const br = await import(pathToFileURL(tmpBrC9).href);
+const tmpCopyC9 = resolve(tmpdir(), `copyFinance.c9.${process.pid}.mjs`);
+writeFileSync(tmpCopyC9, (await transform(copyC9, { loader: "ts", format: "esm" })).code);
+const fc = await import(pathToFileURL(tmpCopyC9).href);
+
+console.log("\n47. Batch reads each family's balance again just before sending it, and holds one whose balance moved (R12 Minor 7)");
+{
+  const ok1 = (debt, credit = 0) => ({ ok: true, debt, credit, baseAmount: null, totalDiscount: null, totalAmount: null, discounts: [] });
+  const fail1 = { ok: false, reason: "error", detail: null };
+  const A = "stu-a", B = "stu-b", C = "stu-c";
+  const shown = [{ id: A, read: ok1(1_600_000) }, { id: B, read: ok1(1_000_000) }];
+  const since = br.familyBalanceSince;
+  ok("familyBalanceSince lives in the pure balance reader (imports nothing)", !/^\s*import\s/m.test(brC9Src) && typeof since === "function");
+  eq("the same children, each with the same debt and credit (any order): same, the family goes as configured",
+    since(shown, [{ id: B, read: ok1(1_000_000) }, { id: A, read: ok1(1_600_000) }]), { verdict: "same", was: 2_600_000, now: 2_600_000 });
+  eq("another tab recorded 1.000.000 ₫ for it after Configure read it: changed (2.600.000 then, 1.600.000 now)",
+    since(shown, [{ id: A, read: ok1(600_000) }, { id: B, read: ok1(1_000_000) }]), { verdict: "changed", was: 2_600_000, now: 1_600_000 });
+  eq("  the family's total the same but a child's balance moved: changed", since(shown, [{ id: A, read: ok1(1_000_000) }, { id: B, read: ok1(1_600_000) }]).verdict, "changed");
+  eq("  only a credit moved: changed", since(shown, [{ id: A, read: ok1(1_600_000, 200_000) }, { id: B, read: ok1(1_000_000) }]).verdict, "changed");
+  eq("  a child more, or a child fewer: changed", [since(shown, [...shown, { id: C, read: ok1(0) }]).verdict, since(shown, [shown[0]]).verdict], ["changed", "changed"]);
+  eq("  the children not read again, a balance failed or missing, nothing read: unread (nothing can be confirmed)",
+    [since(shown, null), since(shown, [{ id: A, read: fail1 }, { id: B, read: ok1(1_000_000) }]).verdict, since(shown, [{ id: A, read: null }, { id: B, read: ok1(1_000_000) }]).verdict, since(shown, []).verdict],
+    [{ verdict: "unread", was: 2_600_000, now: null }, "unread", "unread", "unread"]);
+  eq("  Configure's own read not complete (such a family is never sent): unread", since([{ id: A, read: fail1 }], [{ id: A, read: ok1(1) }]).verdict, "unread");
+  eq("  a child listed twice is never 'same'", since([...shown, shown[0]], [...shown, shown[0]]).verdict, "changed");
+
+  // The run as the dialog runs it: tab B records 1.000.000 ₫ for Trần by hand AND sees "recorded" (no trace is left in this
+  // browser) while tab A's run is on Phạm. Only Trần's balance, read again before its send, shows it.
+  const balance = { pham: 1_000_000, tran: 2_600_000 };
+  const shownOf = { pham: [{ id: "p", read: ok1(1_000_000) }], tran: [{ id: "t", read: ok1(2_600_000) }] };
+  const sentRun = [], heldRun = [];
+  await g.runInOrder(["pham", "tran"], async (fam) => {
+    const fresh = [{ id: fam[0], read: ok1(balance[fam]) }];
+    if (since(shownOf[fam], fresh).verdict !== "same") { heldRun.push(fam); return; }
+    sentRun.push(fam);
+    if (fam === "pham") balance.tran -= 1_000_000;
+  }, () => false);
+  eq("tab B's payment for Trần, recorded and answered while the run was on Phạm: the run sends Phạm and holds Trần (no stale 1.000.000 ₫ twice)",
+    [sentRun, heldRun], [["pham"], ["tran"]]);
+
+  const run = batchC9.slice(batchC9.indexOf("const runPayments = async"), batchC9.indexOf("const retryUnclear"));
+  const step = run.slice(run.indexOf("await runInOrder(toProcess"), run.indexOf("}, () => stop.stopped || runLapsed() || cleared);"));
+  const at = (s) => step.indexOf(s);
+  ok("before EACH send: the balance read again, then the stop, the lapse and the run's own record, then the holds, then the balance, then the payment is kept and sent",
+    at("const fresh = await readFamilyAgain(family.familyId, runMonth);") > 0
+      && at("readFamilyAgain(") < at("if (stop.stopped || runLapsed())")
+      && at("if (stop.stopped || runLapsed())") < at("runRecordGone(")
+      && at("runRecordGone(") < at("keptMeanwhile(")
+      && at("keptMeanwhile(") < at("familyBalanceSince(")
+      && at("familyBalanceSince(") < at("rememberInFlight(")
+      && at("rememberInFlight(") < at("sendSmartFamilyPayment(body)"));
+  const between = step.slice(at("const fresh = await readFamilyAgain("), at('markBatchRunFamily(runStore, runId, family.familyId, "sending"'));
+  ok("  nothing awaits between the read and the 'sending' mark but the read itself (C8's rule: no page frozen after the checks can send a family freed meanwhile)",
+    between.length > 0 && (between.match(/\bawait\b/g) || []).length === 1);
+  ok("  a family whose balance moved, or could not be read again, is left out with why: nothing sent, the amount never changed",
+    /const since = familyBalanceSince\(family\.siblings, fresh\);\s*if \(since\.verdict !== "same"\) \{\s*leaveOut\(balanceChangeWords\(since\)\);\s*return;\s*\}/.test(step)
+      && !/since\.now/.test(step) && !/fresh/.test(batchC9.slice(batchC9.indexOf("const newBody = "), batchC9.indexOf("// Process all payments"))));
+  ok("  the read is the one Configure makes (its children, then calculate-tuition with the shared pause): no new call",
+    /const children = await readChildren\(familyId\);\s*if \(!children\) return null;\s*const reads = await readChildBalances\(children\.map\(\(c\) => c\.id\), month, pauseRef\.current\);/.test(batchC9)
+      && (batchC9.match(/functions\.invoke\(/g) || []).length === 1);
+  ok("  its wait is shown and said while the run goes", /\{waitSeconds > 0 && \(\s*<p aria-hidden="true" className="max-w-prose text-center text-hec-small font-medium text-hec-warn">\{FAMILY_BALANCES\.waiting\(waitSeconds\)\}<\/p>/.test(batchC9)
+    && /step === "configure" \|\| step === "processing" \? waitSaid : ""/.test(batchC9));
+  const NB = String.fromCharCode(160);
+  ok("its words: the figures then and now, never cut from ₫ (no-break space)",
+    fc.FAMILY_BATCH_RUN.balanceChangedRow(`2.600.000${NB}₫`, `1.600.000${NB}₫`).startsWith(`Its balance changed after this list was read (2.600.000${NB}₫ then, 1.600.000${NB}₫ now), so this run sent nothing for it`));
+  ok("  and what to do (open Batch again: it reads the balance as it is now); the moved and unread cases; Vietnamese drafts",
+    /open Batch Payment again/.test(fc.FAMILY_BATCH_RUN.balanceChangedRow("a", "b")) && /open Batch Payment again/.test(fc.FAMILY_BATCH_RUN.balanceMovedRow)
+      && /could not be read again/.test(fc.FAMILY_BATCH_RUN.balanceUnreadRow)
+      && typeof fc.FAMILY_BATCH_RUN_VI.balanceChangedRow("a", "b") === "string" && typeof fc.FAMILY_BATCH_RUN_VI.balanceMovedRow === "string" && typeof fc.FAMILY_BATCH_RUN_VI.balanceUnreadRow === "string"
+      && batchC9.includes('const nbspVND = (n: number) => formatVND(n).replace(" ", "\\u00A0");'));
+  ok("  the running words say it", /Each family's balance is read again just before it is sent/.test(fc.FAMILY_BATCH_RUN.processing) && /được đọc lại ngay trước khi gửi/.test(fc.FAMILY_BATCH_RUN_VI.processing));
+}
+
+console.log("\n48. A run heartbeat dated too far ahead is not trusted, and still holds until someone checks (R12 Minor 6)");
+{
+  const RUN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const OTHER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const FAM_C = "33333333-3333-4333-8333-333333333333";
+  const HOUR = 60 * MIN;
+  const s = fakeStorage();
+  // Written under a clock an hour ahead; the clock has since been put right, and the run's tab is gone.
+  const r0 = { runId: RUN, userId: ADMIN_A, month: "2026-11", startedAt: T0 + HOUR - 5 * MIN, aliveAt: T0 + HOUR,
+    families: [{ familyId: FAM_A, amount: 1, state: "recorded" }, { familyId: FAM_B, amount: 1, state: "sending", key: K1 }, { familyId: FAM_C, amount: 1, state: "queued" }] };
+  g.keepBatchRun(s, r0, T0);
+  const runs = () => g.readBatchRuns(s, T0);
+  ok("the run is kept as written (a start dated ahead is not dropped)", runs().length === 1);
+  eq("an hour ahead: not live, not going, 'ahead' (whether it is still going cannot be told)", [g.isLiveBatchRun(runs()[0], T0), g.runGoingNow(runs()[0], T0), g.runBeatAhead(runs()[0], T0)], [false, false, true]);
+  eq("  every family it has not answered still holds Record, queued included (no hold is let go by the change)",
+    g.familiesHeldByRuns(runs(), [FAM_A, FAM_B, FAM_C], "2026-11", T0), [FAM_A, FAM_B, FAM_C]);
+  eq("  and says why: C 'unsure', B 'sent', A 'recorded'", [FAM_C, FAM_B, FAM_A].map((id) => g.runHoldOf(runs(), id, "2026-11", T0)), ["unsure", "sent", "recorded"]);
+  eq("  another run's per-family check holds C too", g.keptMeanwhile([], runs(), OTHER, FAM_C, "2026-11", T0), true);
+  eq("up to 2 minutes ahead (a clock nudged by seconds): live as before; past it: not",
+    [g.isLiveBatchRun({ ...r0, aliveAt: T0 + 2 * MIN }, T0), g.runBeatAhead({ ...r0, aliveAt: T0 + 2 * MIN }, T0), g.isLiveBatchRun({ ...r0, aliveAt: T0 + 2 * MIN + 1 }, T0), g.runBeatAhead({ ...r0, aliveAt: T0 + 2 * MIN + 1 }, T0)],
+    [true, false, false, true]);
+  eq("  an ended run is never 'ahead': its queued family holds nothing", [g.runBeatAhead({ ...r0, endedAt: T0 }, T0), g.familiesHeldByRuns([{ ...r0, endedAt: T0 }], [FAM_C], "2026-11", T0)], [false, []]);
+  eq("  as the clock catches up it reads live, then silent: C holds throughout until then", [T0 + 57 * MIN, T0 + 59 * MIN, T0 + 61 * MIN, T0 + 63 * MIN].map((t) => g.familiesHeldByRuns(runs(), [FAM_C], "2026-11", t).length), [1, 1, 1, 0]);
+  // C9 (changed on purpose): before, a heartbeat an hour ahead read as live for the hour, so nothing could clear it.
+  eq("'I have checked: clear this list' forgets it now (it is not live)", [g.forgetBatchRun(s, RUN, T0), g.readBatchRuns(s, T0).length], [true, 0]);
+  g.keepBatchRun(s, r0, T0);
+  g.forgetBatchRunsOfMonth(s, "2026-11", T0);
+  eq("  so does the Recorded link for its month", g.readBatchRuns(s, T0).length, 0);
+  // If it was in fact still going in a frozen tab: its record cleared elsewhere stops it before its next family.
+  const s2 = fakeStorage();
+  g.keepBatchRun(s2, g.newBatchRunRecord(RUN, ADMIN_A, "2026-11", [{ familyId: FAM_C, amount: 1 }], T0), T0);
+  eq("runRecordGone: kept at the start and still there: no", g.runRecordGone(s2, RUN, true, T0), false);
+  g.forgetBatchRun(s2, RUN, T0, true);
+  eq("  cleared since: yes (it sends nothing more); never kept (storage refused at the start): no, as before; storage gone: yes",
+    [g.runRecordGone(s2, RUN, true, T0), g.runRecordGone(s2, RUN, false, T0), g.runRecordGone(null, RUN, true, T0)], [true, false, true]);
+
+  const L = g.FAMILY_PAYMENT_LEFT_RUN;
+  const intro = L.intro("November 2026", "14:52", false, "unsure");
+  ok("its words: whether it is going cannot be told; every family in it holds until Recorded is checked; Vietnamese drafts",
+    /cannot be told/.test(intro) && /Every family in it holds Record until Recorded payments for November 2026 is checked\./.test(intro)
+      && !/still going in another tab/.test(intro) && /holds Record/.test(L.unsureState.queued)
+      && typeof g.FAMILY_PAYMENT_LEFT_RUN_VI.unsureState.queued === "string" && /ồng hồ của máy tính này/.test(g.FAMILY_PAYMENT_LEFT_RUN_VI.intro("x", "y", false, "unsure"))
+      && /cannot be told/.test(g.FAMILY_PAYMENT_PENDING.holdsRecordRunUnsure("Gia đình Trần", "November 2026")) && typeof g.FAMILY_PAYMENT_PENDING_VI.holdsRecordRunUnsure === "function");
+  ok("  the other lives' words are as they were", L.intro("November 2026", "14:52", false, "ended") === "Started at 14:52 for November 2026. The dialog was closed or left before it showed what each payment came to. Each family it sent holds Record until Recorded payments for November 2026 is checked.");
+  ok("the panel: the 'unsure' life and its families' words, its clear offered (not live), the held sentence by kind, its clock moving on",
+    /const unsure = !live && pending\.isUnsure\(run\);/.test(pendC9) && /\{!live && \(/.test(pendC9)
+      && /const isUnsure = useCallback\(\(r: KeptBatchRun\) => !runGoingNow\(r, now\) && runBeatAhead\(r, now\), \[now\]\);/.test(pendC9)
+      && /byRun === "unsure" \? \{ kind: "batch-run-unsure", at: "" \}/.test(pendC9) && /case "batch-run-unsure": return FAMILY_PAYMENT_PENDING\.holdsRecordRunUnsure\(family, month\);/.test(pendC9));
+  ok("Batch: the run stops before its next family once its own record was cleared, read right before each send",
+    /const runKeptAtStart = readBatchRuns\(runStore, startedAt\)\.some\(\(r\) => r\.runId === runId\);/.test(batchC9)
+      && /if \(runRecordGone\(runStore, runId, runKeptAtStart, Date\.now\(\)\)\) \{ cleared = true; halted = true; return; \}/.test(batchC9)
+      && /const why = cleared \? FAMILY_BATCH_RUN\.clearedMidRunRow/.test(batchC9) && typeof fc.FAMILY_BATCH_RUN_VI.clearedMidRunRow === "string");
+}
+
+console.log("\n49. A Retry's key lookup asked to wait is paced and reads as a wait, never 'could not be confirmed' (R12 Minor 4)");
+{
+  const keyed = (o = {}) => ({ keyed: true, retryKey: K1, ...o });
+  const la = g.afterLookupAnswer;
+  eq("afterLookupAnswer: a 429 (no key in its body) after every wait -> wait", la({ error: "Rate limit exceeded. Please try again later.", retryAfter: 20 }, K1, 429), "wait");
+  eq("  no status, a 503, an older deploy's 400 -> not-confirmed, as before", [la(null, K1, null), la(null, K1, 503), la({ error: "[{\"code\":1}]" }, K1, 400)], ["not-confirmed", "not-confirmed", "not-confirmed"]);
+  eq("  a body that confirms the key decides, whatever the status", [la(keyed({ recorded: false }), K1, 429), la(keyed({ deleted: true }), K1, 429), la(keyed(), K1, null)], ["send", "deleted", "send"]);
+  const R = g.FAMILY_PAYMENT_RETRY;
+  ok("its words: a wait with the server's time, nothing sent again; never 'could not be confirmed'; Vietnamese drafts",
+    /asked to wait 20 s/.test(R.lookupWait(20)) && /Nothing was sent again/.test(R.lookupWait(20)) && !/could not be confirmed|not recorded|fail/i.test(R.lookupWait(20))
+      && /Waiting 12 s before asking the server again/.test(R.lookupWaiting(12)) && typeof R.lookupWaitStarted === "string" && typeof R.lookupWaitEnded === "string"
+      && typeof g.FAMILY_PAYMENT_RETRY_VI.lookupWait(20) === "string" && typeof g.FAMILY_PAYMENT_RETRY_VI.lookupWaiting(3) === "string");
+  const bRetry = batchC9.slice(batchC9.indexOf("const retryUnclear = async"), batchC9.indexOf("const handleClose = "));
+  ok("Batch's Retry: its stop flag set before the lookup (a closed dialog ends the wait, sending nothing), the wait amber with the server's time",
+    bRetry.indexOf("runStop.current = stop;") > 0 && bRetry.indexOf("runStop.current = stop;") < bRetry.indexOf("retryKeyLookup(firstKey)")
+      && /setRetryNote\(FAMILY_PAYMENT_RETRY\.lookupWait\(retryAfterSeconds\(429, lookup\) \?\? 30\)\);/.test(bRetry)
+      && /payWait\.asking \? FAMILY_PAYMENT_RETRY\.lookupWaiting\(payWaitSeconds\)/.test(batchC9)
+      && /payWaitAsking\.current \? FAMILY_PAYMENT_RETRY\.lookupWaitStarted/.test(batchC9));
+  const sRetry = singleC9.slice(singleC9.indexOf("const handleRetry = async"), singleC9.indexOf("const resetForm = "));
+  ok("Record a family payment's Retry: the same; the wait shown in the held box and said once",
+    /const words = FAMILY_PAYMENT_RETRY\.lookupWait\(retryAfterSeconds\(429, lookup\) \?\? 30\);\s*setSubmitError\(\{ message: words, month: attempt\.month, outcome: "unknown" \}\);\s*toast\.warning\(words\);\s*return;/.test(sRetry)
+      && /FAMILY_PAYMENT_RETRY\.lookupWaiting\(lookupWaitSeconds\)/.test(singleC9) && /<p role="status" className="sr-only">\{lookupWaitSaid\}<\/p>/.test(singleC9));
+  ok("  a wait keeps the hold, the key and Retry (no releaseHold, no forget, no setUnclear(null) on that path)",
+    !/releaseHold|forgetInFlight|setUnclear\(null\)/.test(sRetry.slice(sRetry.indexOf('if (step === "wait")'), sRetry.indexOf('if (step === "not-confirmed")'))));
+}
+
+console.log("\n50. After a rate limit, Results say 'not recorded yet' in amber and can send the waiting again with the same keys (R12 Minor 1)");
+{
+  eq("waitSentence: the limiter's raw sentence becomes front-desk words", g.waitSentence("Rate limit exceeded. Please try again later."), "Too many payments in a minute: nothing was recorded for it.");
+  eq("  no sentence: the same", g.waitSentence(""), g.FAMILY_PAYMENT_WAIT_WHY);
+  eq("  calculate-tuition's own wait, passed on: the function's words, its month in words",
+    g.waitSentence("The balance of 1 of the family's 2 children for 2026-11 is still being calculated. Nothing was recorded; try again in a minute."),
+    "The balance of 1 of the family's 2 children for November 2026 is still being calculated. Nothing was recorded; try again in a minute.");
+  ok("  a Vietnamese draft", typeof g.FAMILY_PAYMENT_WAIT_WHY_VI === "string");
+  ok("Results count a wait as a wait (its own amber tile), never in the red 'Not recorded'",
+    /const waitCount = results\.filter\(r => r\.outcome === "refused" && r\.wait === true\)\.length;/.test(batchC9) && /const refusedCount = results\.filter\(r => r\.outcome === "refused" && !r\.wait\)\.length;/.test(batchC9));
+  ok("  the waiting block: what happened, why none can be recorded twice, when they can go (the countdown not said each second)",
+    /\{FAMILY_BATCH_RUN\.waitingLead\(waitCount\)\}/.test(batchC9) && /\{FAMILY_BATCH_RUN\.waitingHow\(waitCount\)\}/.test(batchC9)
+      && /<span aria-hidden="true">\s*\{waitResendSeconds > 0 \? FAMILY_BATCH_RUN\.waitingIn\(waitResendSeconds, resendableCount\)/.test(batchC9)
+      && /step === "results" && resendableCount > 0 \? waitResendSaid : ""/.test(batchC9));
+  ok("  each waiting row: amber, a clock, front-desk words", /r\.outcome === "refused" && r\.wait \? \(\s*(?:\/\/[^\n]*\n\s*)*<Clock/.test(batchC9) && /r\.wait \? waitSentence\(r\.error\) : monthsInWords\(r\.error\)/.test(batchC9));
+  ok("the footer offers to send the waiting again (the primary; Done the second choice), once the server's own time is over",
+    /variant=\{resendableCount > 0 \? "outline" : "default"\}/.test(batchC9)
+      && /onClick=\{\(\) => void sendWaitingAgain\(\)\}\s*disabled=\{processing \|\| retrying \|\| waitResendSeconds > 0\}/.test(batchC9)
+      && /\{FAMILY_BATCH_RUN\.sendWaitingAgain\(resendableCount\)\}/.test(batchC9));
+  const againSrc = batchC9.slice(batchC9.indexOf("const sendWaitingAgain = async"), batchC9.indexOf("const runPayments = async"));
+  ok("  it sends exactly the bodies that went (same keys, same amounts), as a new kept run through the same start, per-family and balance checks",
+    /\.filter\(\(r\) => r\.wait && waitSent\.has\(r\.familyId\)\)/.test(againSrc) && /return info && body \? \[\{ info, amount: body\.amount, body \}\] : \[\];/.test(againSrc)
+      && /await runPayments\(plan, resultsMonth, true\);/.test(againSrc) && /const body: BatchBody = p\.body \?\? newBody\(family, amount\);/.test(batchC9));
+  ok("  a payment is kept for it only when it was sent and the server asked to wait (nothing written), with the server's time",
+    /if \(wait && sent\) \{\s*newWaits\.set\(family\.familyId, sent\);\s*waitsUntil = Math\.max\(waitsUntil, Date\.now\(\) \+ \(retryAfterSeconds\(429, e\?\.body \?\? null\) \?\? 30\) \* 1000\);\s*\}/.test(batchC9));
+  ok("  sent again, the answers take the waiting lines' place; every other line, Retry's payments and the first run's skips stay",
+    /const allResults: ProcessingResult\[\] = again\s*\? results\.flatMap/.test(batchC9) && /setUnclearSent\(\(prev\) => new Map\(\[\.\.\.prev, \.\.\.newUnclear\]\)\);/.test(batchC9)
+      && /if \(!again\) setSkippedAtRun\(/.test(batchC9) && /toast\.warning\(FAMILY_BATCH_RUN\.waitingKeptFound\(/.test(batchC9));
+  // The keys, with the guard's own store: the 429 settled its entry (a refusal: nothing written), and the resend keeps it again
+  // under the SAME key, so the server records it at most once.
+  const s = fakeStorage();
+  const first = bodyOf({ idempotencyKey: K2 });
+  g.rememberInFlight(s, first, "batch-default", T0, ADMIN_A);
+  eq("a 429 is a refusal that settles the entry (nothing was written)", [g.readFamilyPaymentError({ status: 429, message: "Rate limit exceeded. Please try again later." }), g.settlesInFlight("refused")], ["refused", true]);
+  g.forgetInFlight(s, K2, T0);
+  g.rememberInFlight(s, first, "batch-default", T0 + MIN, ADMIN_A);
+  eq("  sent again: kept again under the same key", g.readAllInFlight(s).map((e) => e.key), [K2]);
+  eq("its words, with Vietnamese drafts", [fc.FAMILY_BATCH_RUN.sendWaitingAgain(1), fc.FAMILY_BATCH_RUN.sendWaitingAgain(3), fc.FAMILY_BATCH_RUN.waitingTile, typeof fc.FAMILY_BATCH_RUN_VI.sendWaitingAgain(3), typeof fc.FAMILY_BATCH_RUN_VI.waitingLead(3)],
+    ["Send the waiting payment again", "Send the 3 waiting payments again", "Not recorded yet", "string", "string"]);
+  ok("  'not recorded yet', never a failure", /not recorded yet: the server asked to wait\./.test(fc.FAMILY_BATCH_RUN.waitingLead(3)) && /none can be recorded twice/.test(fc.FAMILY_BATCH_RUN.waitingHow(3)));
+}
+
+console.log("\n51. A family left out mid-run is listed with the results that need checking, with the Recorded link (R12 Minors 2 and 3)");
+{
+  const rows = batchC9.slice(batchC9.indexOf("{/* Per-family results */}"), batchC9.indexOf("{skippedAtRun.length > 0 && skippedList(skippedAtRun"));
+  ok("its own row in the results list, before the configured skips: amber, 'Not sent by this run', why, the Recorded link",
+    /\{leftOut\.map\(\(s\) => \(/.test(rows) && /\{FAMILY_BATCH_RUN\.notSentByRun\}/.test(rows) && /\{s\.reason\}/.test(rows)
+      && /<TextLink to=\{recordedHref\(resultsMonth\)\} onClick=\{\(\) => checkRecorded\(resultsMonth\)\} arrow>\s*\{FAMILY_PAYMENT_HOLD\.link\(resultsMonthLabel\)\}\s*<span className="sr-only"> \(\{s\.familyName\}\)<\/span>/.test(rows));
+  ok("  the configured skips' box takes no mid-run left-out any more (its intro, 'left out of Record', is true again)",
+    !/skippedMid/.test(batchC9) && !/setSkippedAtRun\(\(prev\) => \[\.\.\.prev, \.\.\.leftMid\]\)/.test(batchC9));
+  ok("  its words: the lead and each reason, with Vietnamese drafts",
+    fc.FAMILY_BATCH_RUN.notSentByRun === "Not sent by this run." && typeof fc.FAMILY_BATCH_RUN_VI.notSentByRun === "string"
+      && ["keptMidRunRow", "pausedMidRunRow", "clearedMidRunRow"].every((k) => typeof fc.FAMILY_BATCH_RUN[k] === "string" && typeof fc.FAMILY_BATCH_RUN_VI[k] === "string")
+      && !("keptMidRun" in fc.FAMILY_BATCH_RUN) && !("pausedMidRun" in fc.FAMILY_BATCH_RUN));
+  eq("Results: one sentence says what the run came to", fc.FAMILY_BATCH_RUN.resultsSaid({ recorded: 2, waiting: 0, refused: 0, noAnswer: 0, already: 0, leftOut: 1 }), "Results: 2 recorded, 1 not sent by this run.");
+  ok("  said when Results are shown, and focus goes to the dialog's title (Record, which had it, is gone)",
+    /if \(step === "results"\) warningFocus\.titleRef\.current\?\.focus\(\{ preventScroll: true \}\);/.test(batchC9)
+      && /FAMILY_BATCH_RUN\.resultsSaid\(\{ recorded: successCount, waiting: waitCount, refused: refusedCount, noAnswer: noAnswerCount, already: alreadyCount, leftOut: leftOut\.length \}\)/.test(batchC9));
+}
+
+console.log("\n52. A payment forgotten in another tab says so once (R12 Minor 5)");
+{
+  const P = g.FAMILY_PAYMENT_PENDING;
+  const recordedMentions = (t) => (t.match(/Recorded/g) || []).length;
+  ok("the sentence says what happened: no 'check Recorded' (the link under it says that), no promise of a send",
+    recordedMentions(P.forgottenElsewhere) === 0 && !/sending it again|before sending/.test(P.forgottenElsewhere));
+  eq("  the toast (no link under it) says to check Recorded once", recordedMentions(P.forgottenElsewhereToast("November 2026")), 1);
+  ok("  the short lead above a link says no 'check Recorded'",
+    g.FAMILY_PAYMENT_UNKNOWN_LEAD === "No answer: it may have been recorded." && recordedMentions(g.FAMILY_PAYMENT_UNKNOWN_LEAD) === 0 && typeof g.FAMILY_PAYMENT_UNKNOWN_LEAD_VI === "string"
+      && typeof P.forgottenElsewhere === "string" && typeof g.FAMILY_PAYMENT_PENDING_VI.forgottenElsewhereToast("x") === "string");
+  ok("Batch's row once gone: the short lead, the sentence, the link (one 'check Recorded', not three)",
+    /r\.outcome === "already" \? FAMILY_PAYMENT_OUTCOME\.already : r\.gone \? FAMILY_PAYMENT_UNKNOWN_LEAD : FAMILY_PAYMENT_OUTCOME\.unknown/.test(batchC9)
+      && /\{r\.gone \? \(\s*<p className="text-hec-caption text-hec-ink-soft" data-batch-gone="">\{FAMILY_PAYMENT_PENDING\.forgottenElsewhere\}<\/p>/.test(batchC9));
+  ok("Record a family payment's held box once gone: the outcome, the sentence, the link (no 'cannot be sent again ... until you have checked Recorded')",
+    /const goneHere = submitError\?\.gone === true && submitError\.month === formData\.month;/.test(singleC9) && /\{goneHere \? null : \(/.test(singleC9));
+  ok("the panel's gone item: the sentence, then its Recorded link; every toast of it says check Recorded once",
+    /gone\s*\? \[FAMILY_PAYMENT_PENDING\.forgottenElsewhere\]/.test(pendC9) && /toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhereToast\(label\)\);/.test(pendC9)
+      && !/toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhere\)/.test(pendC9 + singleC9 + batchC9));
+}
+
+console.log("\n53. Every state C9 changed has an address of its own");
+{
+  const fixture = read("preview/visual-ux/screens/c4fin.ts");
+  ok("&press=record: the amber wait box is scrolled into view once it shows (R12: three rounds without it)",
+    /document\.querySelector<HTMLElement>\("\[data-family-wait\]"\)/.test(fixture) && /data-family-wait=""/.test(singleC9));
+  ok("&balance=moved: another tab records 500.000 ₫ for Trần with the run's first payment; Batch goes to Results",
+    /if \(balanceMoves\) balanceMoved = true;/.test(fixture) && /balanceMoved && studentId === "stu-c4-tran-a" \? 500_000 : 0/.test(fixture));
+  ok("&lookuplimit=1: every key lookup answers 429; with &answer=none Retry is pressed (both dialogs)",
+    /if \(lookupLimit\) return \{ httpError: \[429,/.test(fixture) && (fixture.match(/what: "Retry \(its lookup is asked to wait\)"/g) || []).length === 2);
+  ok("&leftrun=ahead: the kept run's heartbeat an hour ahead", /leftRun === "ahead" \? \{ aliveAt: Date\.now\(\) \+ 60 \* 60 \* 1000 \}/.test(fixture) && /leftRun === "ahead";/.test(fixture));
+  ok("the screens carry the hooks the captures wait for", /data-batch-waiting=""/.test(batchC9) && /data-batch-left-out=""/.test(batchC9) && /data-batch-send-waiting=""/.test(batchC9)
+    && /unsureHere \? `unsure-\$\{f\.state\}`/.test(pendC9));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

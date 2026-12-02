@@ -172,7 +172,7 @@ interface LeftOutFamily {
 }
 
 /** An amount inside a sentence, never broken between its digits and ₫ (money is never cut). */
-const nbspVND = (n: number) => formatVND(n).replace(" ", " ");
+const nbspVND = (n: number) => formatVND(n).replace(" ", "\u00A0");
 
 /** Why a family's balance read again just before the send stopped it (C9, R12-FINANCE Minor 7), in words. */
 const balanceChangeWords = (since: FamilyBalanceSince): string =>
