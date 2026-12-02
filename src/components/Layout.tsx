@@ -132,6 +132,14 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
       const navBox = nav.getBoundingClientRect();
       const box = item.getBoundingClientRect();
       if (box.top >= navBox.top && box.bottom <= navBox.bottom) return;
+      // C9 lead (R12-LI-AUTH Voices craft): centred, the entry could leave its group's heading cut in half at the menu's
+      // top ("CLASSES & LESSONS" under the brand block). When the heading and the entry fit together, the heading
+      // goes to the top (4 px of room); otherwise the entry is centred as before.
+      const group = item.closest<HTMLElement>("[data-nav-group]")?.getBoundingClientRect();
+      if (group && box.bottom - group.top + 8 <= navBox.height) {
+        nav.scrollTop += group.top - navBox.top - 4;
+        return;
+      }
       nav.scrollTop += box.top - navBox.top - (navBox.height - box.height) / 2;
     };
     reveal();
@@ -436,7 +444,7 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
               const foldable = !!group.label && sidebarOpen;
               const groupOpen = !foldable || group.id === activeGroupId || !closedGroups.includes(group.id);
               return (
-              <div key={group.id} className={cn(!sidebarOpen && group.label && "border-t border-hec-line pt-1 first:border-t-0 first:pt-0")}>
+              <div key={group.id} data-nav-group="" className={cn(!sidebarOpen && group.label && "border-t border-hec-line pt-1 first:border-t-0 first:pt-0")}>
                 {foldable && (
                   <button
                     type="button"
