@@ -278,6 +278,15 @@ ok("bell: no /journal (no such route)", !/navigate\("\/journal"\)/.test(bell));
     && teacherOpens(bellRun.went["n-c9-journal"]), bellRun.went);
   ok("bell (clicked): submitted homework opens grading on its class with that work open",
     bellRun.went["n-c9-homework"] === "/teacher/assignments?tab=grade&class=cls-c9-sun&submission=sub-c9-1" && teacherOpens(bellRun.went["n-c9-homework"]), bellRun.went);
+  // C9 lead (from C9-TCH): a child's journal carries no class; its invitation is the teacher's own and must show.
+  const { BELL_NOTES } = await import("./bell-routes-render.mjs");
+  const studentJournalNote = { id: "n-c9-student-journal", type: "journal_collaboration", title: "Journal Collaboration Invitation",
+    message: "You have been invited to collaborate on journal: Bảo's progress", journal_id: "jr-c9-2", is_read: false,
+    metadata: { role: "viewer", invited_by: "user-c9-owner", class_id: null, student_id: "kid-c9-1", journal_type: "student" } };
+  const run2 = await clickBellRoutes(repo, [...BELL_NOTES, studentJournalNote]);
+  ok("bell (clicked): a child's journal invitation (no class) is shown", run2.shown.length === 3 && /3 unread/.test(run2.unread ?? ""), run2);
+  ok("bell (clicked): ...and opens that child's journal", run2.went["n-c9-student-journal"] === "/teacher/journal?student=kid-c9-1"
+    && teacherOpens(run2.went["n-c9-student-journal"]), run2.went);
 }
 ok("admin alert: enrolment requests open their page", /\/admin\/enrollment-requests/.test(src("src/components/admin/AdminAlerts.tsx")) && !/\?tab=students/.test(src("src/components/admin/AdminAlerts.tsx")));
 // Since C1 ADM-CLASSES the Schedule reads ?date= and ?view=; a link may name a day only through those.

@@ -75,7 +75,11 @@ export default function NotificationBell() {
           const metadata = n.metadata || {};
           // A "report ready" notice is addressed to this teacher (RLS: own rows), also as the class's default teacher.
           // "Highlights ready" (lesson highlights, 20261201180000) is addressed to the lesson's teachers the same way.
-          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || classIds.includes(metadata.class_id);
+          // C9 (from C9-TCH): a journal invitation is addressed to the person invited, whatever its class: a child's
+          // journal carries no class, and one sent before 20261202130100 carries none either, so the class test hid them.
+          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready"
+            || (n.type === "journal_collaboration" && n.user_id === user!.id)
+            || classIds.includes(metadata.class_id);
         }) || [];
 
         return filtered;
