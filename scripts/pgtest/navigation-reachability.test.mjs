@@ -267,6 +267,18 @@ ok("StudentNavBar draws the shared definition", /studentRail\(/.test(src("src/co
 const bell = src("src/components/NotificationBell.tsx");
 ok("bell: no /classes/:id (no such route)", !/navigate\(`\/classes\//.test(bell));
 ok("bell: no /journal (no such route)", !/navigate\("\/journal"\)/.test(bell));
+// C9 TCH (R12-TEACHER N7): the bell's routes, CLICKED. NotificationBell is rendered (jsdom, a fake client) for a teacher
+// of one class; each notification is clicked and the address read from react-router (scripts/pgtest/bell-routes-render.mjs).
+{
+  const { clickBellRoutes } = await import("./bell-routes-render.mjs");
+  const bellRun = await clickBellRoutes(repo);
+  const teacherOpens = (href) => { const r = routeFor(href); return !!r && (r.allowed === null || r.allowed.includes("teacher")); };
+  ok("bell (clicked): a teacher's bell shows both notifications, unread", bellRun.shown.length === 2 && /2 unread/.test(bellRun.unread ?? ""), bellRun);
+  ok("bell (clicked): a class journal's invitation opens the Journal on its class", bellRun.went["n-c9-journal"] === "/teacher/journal?class=cls-c9-sun"
+    && teacherOpens(bellRun.went["n-c9-journal"]), bellRun.went);
+  ok("bell (clicked): submitted homework opens grading on its class with that work open",
+    bellRun.went["n-c9-homework"] === "/teacher/assignments?tab=grade&class=cls-c9-sun&submission=sub-c9-1" && teacherOpens(bellRun.went["n-c9-homework"]), bellRun.went);
+}
 ok("admin alert: enrolment requests open their page", /\/admin\/enrollment-requests/.test(src("src/components/admin/AdminAlerts.tsx")) && !/\?tab=students/.test(src("src/components/admin/AdminAlerts.tsx")));
 // Since C1 ADM-CLASSES the Schedule reads ?date= and ?view=; a link may name a day only through those.
 ok("payroll calendar: a /schedule link names its day only as ?date=", !/schedule\?(day|d|on)=/.test(src("src/components/teacher/TeacherPayrollCalendar.tsx")));
