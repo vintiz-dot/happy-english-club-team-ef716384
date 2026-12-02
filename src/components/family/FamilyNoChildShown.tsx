@@ -16,13 +16,16 @@
  *  - several, none chosen yet: choose at the top of the page (the header's list), and what the page then shows.
  * It reads nothing of its own: the roster is the shell's cached question (useFamilyRoster) and the read of children who
  * have left is Tuition's (useEmptyRoster). The page draws its own frame (Page) around it.
+ * C9 FAM (R12-FAMILY Minor 2): the More sheet's four pages (Journal, Videos, Class gallery, Resources) draw it too, so a
+ * family with no child to choose is never told to choose one there either. C9 FAM (R12 Minor 4): "choose at the top"
+ * is the shared EmptyState with its `icon`, as the has-left states are.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { User } from "lucide-react";
-import { ErrorState, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, ErrorState, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
-import { NobodyStudying, StateFrame, type FamilyPage } from "@/components/family/AllLeftStates";
+import { NobodyStudying, type FamilyPage } from "@/components/family/AllLeftStates";
 import { normalizeChildId } from "@/components/family/childSelection";
 import { useEmptyRoster } from "@/components/family/useEmptyRoster";
 import { useFamilyRoster } from "@/components/family/useFamilyRoster";
@@ -37,6 +40,10 @@ const TITLE: Record<NoChildPage, { en: string; vi: string }> = {
   schedule: navCopy["family.schedule"],
   examReports: navCopy["family.examReports"],
   child: familyCopy["page.child"],
+  journal: navCopy["family.journal"],
+  videos: navCopy["family.videos"],
+  gallery: navCopy["family.classGallery"],
+  resources: navCopy["family.resources"],
 };
 
 /** What the page shows for one child, in a sentence; none for a page of the child's own (no tab named). */
@@ -44,6 +51,10 @@ const WHAT: Partial<Record<NoChildPage, FamilyCopyKey>> = {
   homework: "page.what.homework",
   schedule: "page.what.schedule",
   examReports: "page.what.examReports",
+  journal: "page.what.journal",
+  videos: "page.what.videos",
+  gallery: "page.what.gallery",
+  resources: "page.what.resources",
 };
 
 export function FamilyNoChildShown({ page }: { page: NoChildPage }) {
@@ -91,8 +102,10 @@ export function FamilyNoChildShown({ page }: { page: NoChildPage }) {
     );
   } else {
     // Several children, none chosen yet: their names are in the list at the top of the page (the header's control).
+    // (a page with no "what", the child's own page: no body, not the kind's default sentence)
     body = (
-      <StateFrame
+      <EmptyState
+        as="h2"
         icon={User}
         title={<FamilyBi k="noChild.chooseTop" viClassName="font-sans text-hec-small" />}
         body={
@@ -105,7 +118,9 @@ export function FamilyNoChildShown({ page }: { page: NoChildPage }) {
                 viClassName="text-hec-caption"
               />
             </p>
-          ) : undefined
+          ) : (
+            false
+          )
         }
       />
     );
