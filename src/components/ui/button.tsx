@@ -47,7 +47,7 @@ const FOCUS =
 
 // The Ivory recipe (docs/DESIGN_SYSTEM.md s.15). Every button is at least 44 px.
 const ivoryButtonVariants = cva(
-  `inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 whitespace-nowrap rounded-hec-md font-medium transition-colors duration-hec-1 ease-hec motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 ${FOCUS}`,
+  `inline-flex min-h-hec-target min-w-hec-target items-center justify-center gap-2 whitespace-nowrap rounded-hec-md font-medium transition-colors duration-hec-1 ease-hec motion-safe:active:scale-[0.98] [[data-hec-motion=off]_&]:active:scale-100 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 ${FOCUS}`,
   {
     variants: {
       variant: {

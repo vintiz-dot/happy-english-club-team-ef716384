@@ -2212,6 +2212,16 @@ html[data-hec-motion="off"] [data-hec-theme="ivory"] {
 html[data-hec-motion="off"] [class*="animate-spin"] {
   animation: none !important;
 }
+/* ...and what the device's request turns off globally (the reduced-motion block above): the shell's colour
+   transition on every element, CSS keyframe entrances (a dialog's, a toast's) at once. R12-LI-AUTH: both were keyed
+   to the device only. JS-driven motion reads useMotionLevel() itself. */
+html[data-hec-motion="off"] *,
+html[data-hec-motion="off"] *::before,
+html[data-hec-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
 
 /* ---- Page entrance (used by the Aurelia `Page`): one fade and an 8 px rise,
    `page` duration, played once when the element mounts. Transform and
