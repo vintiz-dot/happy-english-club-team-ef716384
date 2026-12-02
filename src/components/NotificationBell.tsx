@@ -140,7 +140,11 @@ export default function NotificationBell() {
       if (typeof metadata.submission_id === "string") p.set("submission", metadata.submission_id);
       navigate(`/teacher/assignments?${p.toString()}`);
     } else if (notification.type === 'journal_collaboration') {
-      navigate("/teacher/journal");
+      // A42: since 20261202130100 the invitation carries its journal's class; open that class's journals. An
+      // invitation sent before (or a database without that migration) still opens the Journal page itself.
+      navigate(typeof metadata.class_id === "string" && metadata.class_id
+        ? `/teacher/journal?class=${encodeURIComponent(metadata.class_id)}`
+        : "/teacher/journal");
     } else if (notification.journal_id) {
       // Navigate to appropriate journal page based on type
       if (metadata.journal_type === "student") {

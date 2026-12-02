@@ -78,6 +78,20 @@ export default function ProfileSwitcher() {
     loadStudents();
   }, [user, attempt]);
 
+  // C8 (from C8-FAM's report): the page's own Try again re-reads the same shared list; when that answer comes back
+  // complete, this control follows it, so the header no longer says "the list failed" beside a page that has it.
+  useEffect(() => {
+    if (!user) return;
+    const key = JSON.stringify(shellStudentsQuery(user.id).queryKey);
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event?.type !== "updated" || JSON.stringify(event.query.queryKey) !== key) return;
+      const data = event.query.state.data as { students: any[] | null; complete: boolean } | undefined;
+      if (!data?.complete) return;
+      setStudents(data.students ?? []);
+      setFailed(false);
+    });
+  }, [user, queryClient]);
+
   // C3 FAM (R6 Minor 8): where the header is the page's only child control, a failed list is said, with Try again.
   // Not on the pages that draw their own (they say it themselves), and not for staff (no child is chosen there).
   if (!loading && failed && role !== "admin" && role !== "teacher" && !drawsOwnChildControl(pathname, role)) {
