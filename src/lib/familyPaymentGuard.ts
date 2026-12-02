@@ -45,6 +45,12 @@
  * cut mid-run is listed once, with the server's answer, and that answer reaches the run's line too
  * (answerRunFamilyByKey); every resend after a 429 wait records itself (touchInFlight), so the 10 minutes run
  * from the last send that really went; a function's sentence is shown with its months in words (monthsInWords).
+ *
+ * C8 (R11-FINANCE, two ways one family's payment could be recorded twice across two tabs): while a Batch run is
+ * still going (runGoingNow), every family it has not answered yet holds Record, "queued" included (runFamilyHolds
+ * changed on purpose), and the run checks again before EACH family it sends (keptMeanwhile), stopping when its own
+ * page was paused past the point other tabs stop counting it as live (runHeartbeatLapsed). And no resend (the
+ * panel's Send again, either dialog's Retry) goes once its key was forgotten in another tab (forgottenSinceSent).
  */
 
 /**
@@ -886,7 +892,8 @@ export async function waitUnlessStopped(ms: number, shouldStop: () => boolean, t
 // only when the dialog showed the results, when Recorded payments for the month is opened from a
 // dialog's link, or when someone says "I have checked: clear this list". Until then it is listed at the
 // top of both family dialogs, and every family it sent (recorded, already, no answer, or on its way)
-// holds Record for that family and month. A family it never sent holds nothing.
+// holds Record for that family and month. C8 (R11-FINANCE Major 1): while the run is still going, a family it
+// has not reached yet holds too (it is about to be sent); once the run has ended, a family it never sent holds nothing.
 
 /** The storage key for Batch Payment runs whose results were not seen. A storage key is a contract: never rename it. */
 export const FAMILY_PAYMENT_BATCH_RUN_STORE = "hec.family-payment.batch-runs";
@@ -1131,17 +1138,118 @@ export function forgetBatchRunsOfMonth(storage: GuardStorage | null | undefined,
 
 /**
  * Whether a family's state in a kept run holds Record for it: the run SENT it (recorded, already
- * recorded, no answer, or on its way when the run was cut). Not sent ("queued") or refused (nothing
- * written) holds nothing.
+ * recorded, no answer, or on its way), or the run is still going and has not answered for it yet.
+ * Refused (nothing written) holds nothing.
+ *
+ * C8 (R11-FINANCE Major 1, CHANGED ON PURPOSE): "queued" holds while the run is LIVE (`live === true`:
+ * still going in some tab of this browser). Before C8 a queued family held nothing, so a family a run in
+ * another tab had not reached yet could be recorded by hand and then sent by the run as well. Once the
+ * run has ended (or its tab fell silent for BATCH_RUN_ALIVE_MS), a family it never sent holds nothing,
+ * which is then true. `live` is compared with `true`, so a stray second argument (an array index from
+ * `map`) never makes a queued family hold or not hold by accident.
  */
-export const runFamilyHolds = (state: KeptRunFamilyState): boolean =>
-  state === "sending" || state === "recorded" || state === "already" || state === "unknown";
+export const runFamilyHolds = (state: KeptRunFamilyState, live?: boolean): boolean =>
+  state === "sending" || state === "recorded" || state === "already" || state === "unknown" || (state === "queued" && live === true);
 
-/** The families of `familyIds` that a kept run holds for `month`. */
-export function familiesHeldByRuns(runs: readonly KeptBatchRun[], familyIds: readonly string[], month: string): string[] {
-  const held = new Set(runs.filter((r) => r.month === month).flatMap((r) => r.families.filter((f) => runFamilyHolds(f.state)).map((f) => f.familyId)));
+/**
+ * Whether a kept run is going now (C8): heard from within BATCH_RUN_ALIVE_MS (isLiveBatchRun), or it is
+ * THIS tab's own run still going (startBatchRun's runId), whatever its heartbeat says. An ended run never is.
+ */
+export function runGoingNow(run: KeptBatchRun, now: number): boolean {
+  if (run.endedAt !== undefined) return false;
+  return isLiveBatchRun(run, now) || (!!batchRun && batchRun.runId === run.runId);
+}
+
+/**
+ * The families of `familyIds` that a kept run holds for `month` at `now`. C8 (R11-FINANCE Major 1): `now`
+ * decides whether each run is live, and a live run holds every family it has not answered yet, queued too.
+ */
+export function familiesHeldByRuns(runs: readonly KeptBatchRun[], familyIds: readonly string[], month: string, now: number): string[] {
+  const held = new Set(runs.filter((r) => r.month === month).flatMap((r) => {
+    const live = runGoingNow(r, now);
+    return r.families.filter((f) => runFamilyHolds(f.state, live)).map((f) => f.familyId);
+  }));
   return familyIds.filter((id) => held.has(id));
 }
+
+/**
+ * Why a kept run holds one family for `month` at `now` (C8), for the words beside Record:
+ * - "going": a run still going has it in it and no answer for it yet (queued, or on its way now);
+ * - "recorded": a run recorded it (its answer was "recorded") and its results were not seen;
+ * - "sent": a run sent it and its answer was not "recorded" (on its way when cut, no answer, already recorded);
+ * - null: no kept run holds it.
+ * "going" is said first when several runs hold it: it is the one about to send.
+ */
+export function runHoldOf(runs: readonly KeptBatchRun[], familyId: string, month: string, now: number): "going" | "recorded" | "sent" | null {
+  let found: "recorded" | "sent" | null = null;
+  for (const r of runs) {
+    if (r.month !== month) continue;
+    const live = runGoingNow(r, now);
+    for (const f of r.families) {
+      if (f.familyId !== familyId || !runFamilyHolds(f.state, live)) continue;
+      if (live && (f.state === "queued" || f.state === "sending")) return "going";
+      if (f.state === "recorded") found = "recorded";
+      else if (found === null) found = "sent";
+    }
+  }
+  return found;
+}
+
+/**
+ * C8 (R11-FINANCE Major 1): what a running Batch run finds for ONE family just before it sends it. The run
+ * checked every family before its first send; this is asked again before each one, because a run paced by the
+ * function's limit takes minutes and another tab (or another admin at this desk) may have started a payment for
+ * a family it has not reached. True = something holds the family now, so the run sends nothing for it:
+ * - a payment kept in flight for that family and month, by anyone (not expired);
+ * - another kept run that holds it (the asking run's own record, `runId`, never holds against itself);
+ * - this tab's own hold (`tabHolds`: an earlier press with no clear answer).
+ */
+export function keptMeanwhile(
+  inFlight: readonly InFlightPayment[],
+  runs: readonly KeptBatchRun[],
+  runId: string,
+  familyId: string,
+  month: string,
+  now: number,
+  tabHolds?: FamilyPaymentHolds | null,
+): boolean {
+  if (inFlight.some((e) => e.familyId === familyId && e.month === month && !isExpiredInFlight(e, now))) return true;
+  if (familiesHeldByRuns(runs.filter((r) => r.runId !== runId), [familyId], month, now).length > 0) return true;
+  return !!tabHolds && isHeld(tabHolds, familyId, month);
+}
+
+/**
+ * C8: a run's own heartbeat lapsed. Another tab stops counting a run as live once it has been silent for
+ * BATCH_RUN_ALIVE_MS, and from then on that run's queued families hold nothing there, so one of them may be
+ * recorded by hand. A run whose page was paused that long (a frozen tab, a sleeping laptop) must therefore NOT
+ * go on to its next family when it wakes. 15 s short of the limit, so the run stops before any tab can have
+ * seen it silent. `lastBeat`: when the run last wrote its `aliveAt`.
+ */
+export const RUN_LAPSE_MS = BATCH_RUN_ALIVE_MS - 15 * 1000;
+export const runHeartbeatLapsed = (lastBeat: number, now: number): boolean => !(now - lastBeat <= RUN_LAPSE_MS);
+
+// ------------------------------------------------- a payment forgotten in another tab (C8, R11-FINANCE Major 2)
+//
+// "forget" removes a payment from the store in every tab, and lifts its hold; after a fresh "not recorded", or
+// "I have checked", the family can be recorded with a new amount. A dialog left open in another tab still held
+// that payment in memory (the panel's list, Record a family payment's Retry, Batch Payment's Retry) and could
+// send it again: the server never recorded that key, so it would be recorded as a new payment. Every resend
+// now reads the store first and sends nothing when the key is no longer kept.
+
+/** Whether the payment with this key is still kept in this browser (any owner, any age still on file). */
+export function isKeptInFlight(storage: GuardStorage | null | undefined, key: string): boolean {
+  const k = String(key ?? "").toLowerCase();
+  return k !== "" && readAllInFlight(storage).some((e) => e.key === k);
+}
+
+/**
+ * Whether a resend must be refused because the payment was forgotten (or answered) in another tab since this
+ * dialog last saw it (C8, R11-FINANCE Major 2): it was kept when it was sent (`keptAtSend`: rememberInFlight
+ * returned an entry, or it was read from the store) and its key is no longer kept. A payment that was never
+ * kept (storage refused at the send) keeps today's behaviour: the store cannot tell anything about it.
+ */
+export const forgottenSinceSent = (storage: GuardStorage | null | undefined, key: string, keptAtSend: boolean): boolean =>
+  keptAtSend === true && !isKeptInFlight(storage, key);
 
 // ------------------------------------------------------------------------------------- words
 
@@ -1220,6 +1328,17 @@ export const FAMILY_PAYMENT_PENDING = {
   /** The same, for a family a Batch Payment run sent and whose results were not seen (C6). */
   holdsRecordRun: (family: string, month: string) =>
     `Record is off for ${family}, ${month}: a Batch Payment run whose results were not seen sent a payment for it. It is listed at the top of this dialog.`,
+  /** The same, for a family a run recorded (C8, R11-FINANCE Minor 7): what to do is to check Recorded. */
+  holdsRecordRunRecorded: (family: string, month: string) =>
+    `Record is off for ${family}, ${month}: a Batch Payment run recorded a payment for it, and its results were not seen. Check Recorded payments for ${month}; the run is listed at the top of this dialog.`,
+  /** The same, for a family of a run still going that has no answer for it yet (C8, R11-FINANCE Major 1). */
+  holdsRecordRunGoing: (family: string, month: string) =>
+    `Record is off for ${family}, ${month}: a Batch Payment run still going in this browser has this family in it and no answer for it yet. It is listed at the top of this dialog.`,
+  /**
+   * A resend refused because the payment's key is no longer kept (C8, R11-FINANCE Major 2): it was checked and
+   * forgotten (or answered) in another tab, so the money may have been entered another way since.
+   */
+  forgottenElsewhere: "This payment was checked and forgotten in another tab: look in Recorded payments before sending it again.",
   /** The prompt the browser shows on leaving while a payment is on its way (most browsers show their own words). */
   leaveWarning: "A payment is being sent. Leaving now may lose its answer.",
 } as const;
@@ -1272,6 +1391,11 @@ export const FAMILY_PAYMENT_PENDING_VI = {
     `Chưa thể ghi cho ${family}, ${month}: một khoản gửi từ trình duyệt này lúc ${at} chưa có xác nhận. Khoản đó được liệt kê ở đầu hộp thoại.`,
   holdsRecordRun: (family: string, month: string) =>
     `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt chưa được xem kết quả đã gửi một khoản cho gia đình này. Khoản đó được liệt kê ở đầu hộp thoại.`,
+  holdsRecordRunRecorded: (family: string, month: string) =>
+    `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt đã ghi một khoản cho gia đình này, và chưa ai xem kết quả. Hãy kiểm tra Khoản đã ghi của ${month}; đợt đó được liệt kê ở đầu hộp thoại.`,
+  holdsRecordRunGoing: (family: string, month: string) =>
+    `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt vẫn đang chạy trong trình duyệt này có gia đình này và chưa có câu trả lời cho gia đình này. Đợt đó được liệt kê ở đầu hộp thoại.`,
+  forgottenElsewhere: "Khoản này đã được kiểm tra và bỏ qua ở một thẻ khác: hãy xem Khoản đã ghi trước khi gửi lại.",
   leaveWarning: "Một khoản thanh toán đang được gửi. Rời trang lúc này có thể mất câu trả lời.",
 } as const;
 
@@ -1294,16 +1418,30 @@ export const FAMILY_PAYMENT_LEFT_RUN = {
     + (life === "elsewhere"
       ? "It is still going in another tab of this browser, or that tab was closed in the last 2 minutes."
       : "The dialog was closed or left before it showed what each payment came to.")
-    + ` Each family it sent holds Record until Recorded payments for ${month} is checked.`,
+    // C8 (R11-FINANCE Major 1): while it goes, the families it has not reached hold Record too (it will send them).
+    + (life === "ended"
+      ? ` Each family it sent holds Record until Recorded payments for ${month} is checked.`
+      : ` While it goes, every family in it holds Record; once it has ended, each family it sent holds Record until Recorded payments for ${month} is checked.`),
   /** The run of this tab, still going (its dialog was closed or left). */
   liveHere: "It is still going in this tab: each family's answer is added here as it comes.",
   /** A run heard from in another tab within 2 minutes (C6 review): it cannot be cleared until it has ended. */
   liveElsewhere: "Each family's answer is added here as it comes. It can be cleared once it has ended, or 2 minutes after it was last heard from.",
+  /**
+   * A family of a run still going (C8, R11-FINANCE Major 1): not reached yet, or on its way now. The words of
+   * `state` for "queued" and "sending" describe a run that has ended, and are said only then.
+   */
+  liveState: {
+    queued: "Not sent yet: the run will send it unless it is stopped.",
+    sending: "On its way now: its answer is added here.",
+  },
   state: {
-    queued: "Not sent: the run stopped before this family. Nothing was recorded for it.",
+    // C8 (R11-FINANCE Major 1): said only once the run has ended (or this tab's run was told to stop). "The run
+    // recorded nothing for it", not "nothing was recorded": something else may have recorded it since.
+    queued: "Not sent: the run stopped before this family. The run recorded nothing for it.",
     sending: "Sent, and the run was cut before its answer was seen: it may have been recorded.",
     recorded: "Recorded.",
-    // C7: also said once a "not recorded" for the same payment was forgotten (answerRunFamilyByKey).
+    // C7: also said once a "not recorded" for the same payment was forgotten (answerRunFamilyByKey). C8: and for a
+    // family the run left out mid-run because a payment for it was started elsewhere (it sent nothing for it).
     refused: "Not recorded: nothing was written for it.",
     already: "Already recorded: nothing more was recorded.",
     unknown: "No answer: it may have been recorded.",
@@ -1322,11 +1460,17 @@ export const FAMILY_PAYMENT_LEFT_RUN_VI = {
     + (life === "elsewhere"
       ? "Đợt này vẫn đang chạy ở một thẻ khác của trình duyệt này, hoặc thẻ đó vừa bị đóng trong 2 phút qua."
       : "Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản.")
-    + ` Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`,
+    + (life === "ended"
+      ? ` Mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`
+      : ` Trong khi đợt này chạy, mọi gia đình trong đợt đều chưa thể ghi; khi đợt kết thúc, mỗi gia đình đã được gửi sẽ chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`),
   liveHere: "Đợt này vẫn đang chạy trong thẻ này: câu trả lời của từng gia đình được thêm vào đây khi có.",
   liveElsewhere: "Câu trả lời của từng gia đình được thêm vào đây khi có. Có thể xóa khi đợt này kết thúc, hoặc 2 phút sau lần cuối nghe thấy nó.",
+  liveState: {
+    queued: "Chưa gửi: đợt này sẽ gửi khoản này trừ khi bị dừng.",
+    sending: "Đang gửi: câu trả lời sẽ được thêm vào đây.",
+  },
   state: {
-    queued: "Chưa gửi: đợt này đã dừng trước gia đình này. Không có gì được ghi cho gia đình này.",
+    queued: "Chưa gửi: đợt này đã dừng trước gia đình này. Đợt này không ghi gì cho gia đình này.",
     sending: "Đã gửi, nhưng đợt này bị ngắt trước khi thấy câu trả lời: có thể đã được ghi.",
     recorded: "Đã ghi.",
     refused: "Chưa ghi: không có gì được ghi cho khoản này.",

@@ -479,7 +479,8 @@ export default function TeacherPayroll() {
                           {STATEMENT_LABEL.lost}
                           <span className="block text-hec-small tabular-nums">
                             {lostIncome
-                              ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled (${lostIncome.quantityLabel || "0 h"}), not part of your pay`
+                              // C8 (R11 Minor 6): no made-up "0 h" when payroll sent no hours for them: the bracket is left out.
+                              ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled${lostIncome.quantityLabel ? ` (${lostIncome.quantityLabel})` : ""}, not part of your pay`
                               : FIGURE_UNAVAILABLE}
                           </span>
                         </dt>
@@ -548,7 +549,7 @@ export default function TeacherPayroll() {
                               {session.startTime.slice(0, 5)} - {session.endTime.slice(0, 5)}
                             </Td>
                             <Td>
-                              <Badge variant={session.status === "Held" ? "default" : "secondary"}>
+                              <Badge variant={session.status === "Held" ? "outline" : "secondary"}>
                                 {session.status}
                               </Badge>
                             </Td>
@@ -570,7 +571,7 @@ export default function TeacherPayroll() {
                           {
                             label: "Status",
                             value: (
-                              <Badge variant={session.status === "Held" ? "default" : "secondary"}>
+                              <Badge variant={session.status === "Held" ? "outline" : "secondary"}>
                                 {session.status}
                               </Badge>
                             ),

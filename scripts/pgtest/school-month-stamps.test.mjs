@@ -116,6 +116,55 @@ ok("no payment or finance file stamps a UTC day as today", unexplained.length ==
 const stale = Object.entries(DAY_ALLOWED).flatMap(([f, list]) => list.filter((a) => !(dayFound[f] ?? []).includes(a.line)).map((a) => `${f}: ${a.line}`));
 ok("  every allowed UTC day is still there and still has its reason (the allow-list cannot go stale)", stale.length === 0
   && Object.values(DAY_ALLOWED).flat().every((a) => a.why.length > 20), stale.join(" | "));
+// C8 (R11-FINANCE Minor 5): the scan above picks files by NAME and folder, so it missed enrolment dates written in UTC
+// through the money guard (EnrollmentManager, EnrollmentRequestsManager): an enrolment started or ended "today" between
+// 00:00 and 07:00 Hanoi is dated yesterday, which bills yesterday's lesson (a lesson with no mark is billed) and, on the
+// 1st, puts the child in last month's roster (monthRoster.ts). So EVERY file in src/ is read too, for a UTC day on a line
+// that writes a date that decides money (start_date, end_date, effective_*, occurred_at / occurredAt, due_date,
+// paid_at), or anywhere in a file that writes through the money guard (money.run).
+const MONEY_DATE = /\b(start_date|end_date|effective_from|effective_to|effective_date|occurred_at|occurredAt|due_date|paid_at)\b/;
+/**
+ * Found by R11 in other portals' files, routed to their owner by the lead (R11 Minor 5: each to todayKey()). Listed so the
+ * suite stops any NEW one today; each may disappear when its owner fixes it (no stale check here, so the fix and this
+ * list can land in either order). Never add to this list: fix the line.
+ */
+const ROUTED = {
+  "src/components/admin/EnrollmentManager.tsx": [
+    'start_date: startDate || new Date().toISOString().split("T")[0],',
+    'args: { student_id: row.student_id, class_id: row.class_id, end_date: new Date().toISOString().split("T")[0] },',
+  ],
+  "src/components/admin/EnrollmentRequestsManager.tsx": [
+    'args: { student_id: studentId, class_id: classId, start_date: new Date().toISOString().split("T")[0] },',
+  ],
+};
+const moneyDateFound = [];
+let scannedAll = 0;
+const walkAll = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) { walkAll(p); continue; }
+    if (!/\.(ts|tsx)$/.test(name)) continue;
+    scannedAll += 1;
+    const rel = relative(ROOT, p).split("\\").join("/");
+    const text = readFileSync(p, "utf8");
+    const viaMoneyGuard = /\bmoney\.run\b/.test(text);
+    for (const raw of text.split(/\r?\n/)) {
+      const l = raw.trim();
+      if (UTC_DAY.test(l) && (viaMoneyGuard || MONEY_DATE.test(l))) moneyDateFound.push({ rel, line: l });
+    }
+  }
+};
+walkAll(join(ROOT, "src"));
+const moneyDateUnexplained = moneyDateFound.filter(({ rel, line }) =>
+  !(DAY_ALLOWED[rel] ?? []).some((a) => a.line === line) && !(ROUTED[rel] ?? []).includes(line));
+ok("no file in src/ writes a money date (enrolment start or end, effective-from, receipt date) as the UTC day",
+  scannedAll > financeFiles.length && moneyDateUnexplained.length === 0, moneyDateUnexplained.map(({ rel, line }) => `${rel}: ${line}`).join(" | "));
+const routedLeft = moneyDateFound.filter(({ rel, line }) => (ROUTED[rel] ?? []).includes(line));
+if (routedLeft.length) console.log(`  NOTE  ${routedLeft.length} known UTC money date(s) still in other portals' files, routed by the lead (R11 Minor 5): ${routedLeft.map(({ rel }) => rel.split("/").pop()).join(", ")}`);
+ok("  the money-date rule catches an enrolment start, an end through money.run and a receipt date",
+  ['start_date: new Date().toISOString().split("T")[0],', "occurredAt: new Date().toISOString().slice(0, 10)"].every((t) => UTC_DAY.test(t) && MONEY_DATE.test(t))
+    && !MONEY_DATE.test("const startDate = todayKey();"));
+
 // The rule finds what it is meant to find (a check that could never fail proves nothing).
 ok("  the pattern catches each UTC day form", ["new Date().toISOString().slice(0, 10)", "d.toISOString().slice(0,10)", "x.toISOString().split('T')[0]", 'x.toISOString().split("T")[0]', "x.toISOString().substring(0, 10)"].every((t) => UTC_DAY.test(t))
   && !UTC_DAY.test("todayKey()") && !UTC_DAY.test("new Date().toISOString().slice(0, 7)"));

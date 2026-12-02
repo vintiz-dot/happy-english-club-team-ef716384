@@ -32,13 +32,18 @@
  * at the top, else the title, never a field further down) and moves focus to a warning that appears
  * later, scrolling it into view, unless the person is already using a field.
  *
+ * C8 (R11-FINANCE Majors 1 and 2): a kept run still going holds every family it has not answered yet,
+ * queued included, and its family lines say "not sent yet" / "on its way now" until it has ended; and a
+ * payment listed here whose key another tab has since forgotten is "gone" (marked when that tab writes,
+ * and again at Send again's press): nothing is sent again from here.
+ *
  * The dialog passes its own `send` (its one call to smart-family-payment), so a dialog
  * still has exactly one invoke of the function. Nothing here decides an amount.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import type { QueryClient } from "@tanstack/react-query";
-import { ArrowUp, CheckCircle2, CircleHelp, Loader2, RotateCw, Send, XCircle } from "lucide-react";
+import { ArrowUp, CheckCircle2, CircleHelp, Clock, Loader2, RotateCw, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FOCUS } from "@/components/aurelia";
@@ -50,6 +55,7 @@ import { dayjs } from "@/lib/date";
 import {
   FAMILY_PAYMENT_BATCH_RUN_STORE,
   FAMILY_PAYMENT_HOLD,
+  FAMILY_PAYMENT_IN_FLIGHT_STORE,
   FAMILY_PAYMENT_LEFT_RUN,
   FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
@@ -63,6 +69,7 @@ import {
   forgetBatchRun,
   forgetBatchRunsOfMonth,
   forgetInFlight,
+  forgottenSinceSent,
   isLiveBatchRun,
   isYoungInFlight,
   lastSendOf,
@@ -76,6 +83,8 @@ import {
   resendBody,
   retryKeyLookup,
   runFamiliesAwaiting,
+  runGoingNow,
+  runHoldOf,
   inFlightStorage,
   subscribeBatchRun,
   touchInFlight,
@@ -176,7 +185,13 @@ export const REVEAL_HEADING_CLASS = `rounded-hec-sm outline-none ${FOCUS}`;
 
 // ------------------------------------------------------------------------------------- the hook
 
-type ItemState = PendingLookup | "asking" | "sending";
+/**
+ * "gone" (C8, R11-FINANCE Major 2): the payment's key is no longer kept in this browser: it was checked and
+ * forgotten (or answered) in another tab since this panel read it. Nothing is offered but Recorded payments: no
+ * Send again, no forget. It still holds Record here (it is not settled) until Recorded is checked or the
+ * dialog is opened again, which reads the store afresh.
+ */
+type ItemState = PendingLookup | "asking" | "sending" | "gone";
 
 export interface PendingItem {
   entry: InFlightPayment;
@@ -187,9 +202,13 @@ export interface PendingItem {
   recordedOnce: boolean;
 }
 
-/** Why Record is off for a family and month because of something listed at the top (C6). `at` "14:52" when a payment says when. */
+/**
+ * Why Record is off for a family and month because of something listed at the top (C6). `at` "14:52" when a payment says when.
+ * C8 (R11-FINANCE Major 1 and Minor 7): a run's hold says which: "batch-run-going" (a run still going has it and no answer
+ * for it yet), "batch-run-recorded" (a run recorded it; check Recorded), "batch-run" (a run sent it, no answer seen).
+ */
 export interface PendingHold {
-  kind: "sent-by-you" | "sent-by-other" | "sent-earlier" | "batch-run";
+  kind: "sent-by-you" | "sent-by-other" | "sent-earlier" | "batch-run" | "batch-run-going" | "batch-run-recorded";
   at: string;
 }
 
@@ -202,6 +221,8 @@ export interface PendingFamilyPayments {
   runs: KeptBatchRun[];
   /** The run going in this tab now, if any (its record is listed, without "clear"). */
   liveRunId: string | null;
+  /** That run was told to stop (its dialog was closed or left): the families it has not reached will not be sent (C8). */
+  liveRunStopping: boolean;
   /** Something is listed: the panel is drawn. */
   shown: boolean;
   /** A payment for this family and month is listed and not settled, or a kept run sent one: Record stays off for it. */
@@ -243,6 +264,8 @@ export interface PendingFamilyPayments {
 const PENDING_MAX_WAITS = 3;
 
 const liveRunIdNow = () => currentBatchRun()?.runId ?? null;
+/** This tab's run was told to stop (its dialog was closed or left): it sends no family it has not reached (C8). */
+const liveRunStoppingNow = () => currentBatchRun()?.stopping === true;
 
 /**
  * Every payment kept in flight in this browser, asked about once each time `open` becomes true
@@ -277,6 +300,7 @@ export function usePendingFamilyPayments({
   // Moved on by `reload`: the store is read again while the dialog stays open.
   const [reloadTick, setReloadTick] = useState(0);
   const liveRunId = useSyncExternalStore(subscribeBatchRun, liveRunIdNow, liveRunIdNow);
+  const liveRunStopping = useSyncExternalStore(subscribeBatchRun, liveRunStoppingNow, liveRunStoppingNow);
   // The latest callbacks, so the lookups started on open use the dialog's current ones.
   const latest = useRef({ send, nameOf, onSettled });
   latest.current = { send, nameOf, onSettled };
@@ -352,10 +376,29 @@ export function usePendingFamilyPayments({
       body = e?.body ?? null;
     }
     if (token !== run.current) return;
-    const state = readPendingLookup(body, entry.key);
+    const answer = readPendingLookup(body, entry.key);
+    // C8 (R11-FINANCE Major 2): the server's "recorded" / "deleted" settles it whatever the store says; any other
+    // answer about a key no longer kept here (forgotten or answered in another tab meanwhile) is "gone".
+    const state: ItemState = !settled(answer) && forgottenSinceSent(inFlightStorage(), entry.key, true) ? "gone" : answer;
     patch(entry.key, { state, note: null });
     if (settled(state)) settle(entry, state);
   }, [patch, settle, paced]);
+
+  /**
+   * C8 (R11-FINANCE Major 2): another tab changed the payments kept in this browser. A payment listed here whose
+   * key is no longer kept was checked and forgotten (or answered) there: it is marked "gone" on its own, so this
+   * tab no longer offers Send again for it. One being asked about or sent here is left to that call, which reads
+   * the store itself. It still holds Record here.
+   */
+  const markGone = useCallback(() => {
+    const storage = inFlightStorage();
+    setItems((prev) => prev.map((it) => (
+      (it.state === "not-recorded" || it.state === "unknown" || it.state === "not-confirmed")
+        && !busyKeys.current.has(it.entry.key) && forgottenSinceSent(storage, it.entry.key, true)
+        ? { ...it, state: "gone" as const, note: null }
+        : it
+    )));
+  }, []);
 
   // On open: read every entry kept in this browser and ask about each, one after another (each
   // lookup spends one of the function's 10 calls a minute; a 429 waits, never "not confirmed").
@@ -401,19 +444,21 @@ export function usePendingFamilyPayments({
   }, [open, userId, ask, reloadTick]);
 
   // While open, a kept run is read again when this tab's run moves on or another tab writes one
-  // (each family's answer is added as it comes).
+  // (each family's answer is added as it comes). C8 (R11-FINANCE Major 2): a change to the payments kept
+  // in flight, made in another tab, marks a listed payment whose key went "gone" (markGone).
   useEffect(() => {
     if (!open) return;
     const unsubscribe = subscribeBatchRun(readRuns);
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === FAMILY_PAYMENT_BATCH_RUN_STORE) readRuns();
+      if (event.key === null || event.key === FAMILY_PAYMENT_IN_FLIGHT_STORE) markGone();
     };
     if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
     return () => {
       unsubscribe();
       if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
     };
-  }, [open, readRuns]);
+  }, [open, readRuns, markGone]);
 
   const reload = useCallback(() => setReloadTick((t) => t + 1), []);
 
@@ -429,9 +474,14 @@ export function usePendingFamilyPayments({
 
   const whose = useCallback((entry: InFlightPayment) => whoseInFlight(entry, userId), [userId]);
   const byOtherAdmin = useCallback((r: KeptBatchRun) => !!r.userId && r.userId !== userId, [userId]);
-  const isLive = useCallback((r: KeptBatchRun) => isLiveBatchRun(r, now), [now]);
+  // C8: this tab's own run counts as going too, whatever its heartbeat (runGoingNow); an ended run never does.
+  const isLive = useCallback((r: KeptBatchRun) => runGoingNow(r, now), [now]);
   const young = useCallback((entry: InFlightPayment) => whoseInFlight(entry, userId) === "mine" && isYoungInFlight(entry, now), [userId, now]);
-  const mayForget = useCallback((item: PendingItem) => mayForgetInFlight(item.entry, item.state, userId, now), [userId, now]);
+  // A payment forgotten in another tab ("gone", C8) is never forgotten from here: it is already gone from the store.
+  const mayForget = useCallback(
+    (item: PendingItem) => (item.state === "gone" ? false : mayForgetInFlight(item.entry, item.state, userId, now)),
+    [userId, now],
+  );
 
   const askAgain = useCallback(async (key: string) => {
     const item = items.find((it) => it.entry.key === key);
@@ -452,7 +502,8 @@ export function usePendingFamilyPayments({
    */
   const forget = useCallback(async (key: string) => {
     const item = items.find((it) => it.entry.key === key);
-    if (!item || item.state === "asking" || item.state === "sending" || busyKeys.current.has(key)) return;
+    // "gone" (C8): already forgotten in another tab; nothing to forget here.
+    if (!item || item.state === "asking" || item.state === "sending" || item.state === "gone" || busyKeys.current.has(key)) return;
     // The entry as the store has it now: a Send again or Retry in another tab since restarts the 10 minutes (C6 review).
     const stored = () => readAllInFlight(inFlightStorage()).find((e) => e.key === item.entry.key) ?? item.entry;
     // Never while it may still be on its way (10 minutes from its last send), and the sender's own young
@@ -506,7 +557,7 @@ export function usePendingFamilyPayments({
     readRuns();
     // Said truly: another payment or a kept run may still hold the family (C6 review); the runs as kept now.
     const stillHeld = items.some((it) => it.entry.key !== key && it.entry.familyId === item.entry.familyId && it.entry.month === item.entry.month && !settled(it.state))
-      || familiesHeldByRuns(userId ? readBatchRuns(inFlightStorage(), Date.now()) : runs, [item.entry.familyId], item.entry.month).length > 0;
+      || familiesHeldByRuns(userId ? readBatchRuns(inFlightStorage(), Date.now()) : runs, [item.entry.familyId], item.entry.month, Date.now()).length > 0;
     toast(stillHeld ? FAMILY_PAYMENT_PENDING.forgottenStillHeld : FAMILY_PAYMENT_PENDING.forgotten);
   }, [items, runs, userId, patch, paced, settle, readRuns]);
 
@@ -534,6 +585,16 @@ export function usePendingFamilyPayments({
     // Every tab now knows it was sent again (no "forget" for 10 minutes from now; C6 review), this panel too.
     const resentAt = Date.now();
     touchInFlight(inFlightStorage(), entry.key, resentAt);
+    // C8 (R11-FINANCE Major 2): the store read again just before sending (after the touch, so a forget in another
+    // tab from now on is refused as "still on its way"). Its key is no longer kept: it was checked and forgotten in
+    // another tab, and the family may have been recorded with a new amount since. Nothing is sent; the payment stays
+    // listed as "gone", holding Record here, with Recorded payments as the way on.
+    if (forgottenSinceSent(inFlightStorage(), entry.key, true)) {
+      busyKeys.current.delete(key);
+      patch(key, { state: "gone", note: null });
+      toast.warning(FAMILY_PAYMENT_PENDING.forgottenElsewhere);
+      return;
+    }
     patch(key, { state: "sending", note: null, entry: { ...entry, lastSentAt: resentAt } });
     try {
       // `true`: a send again after a 429 wait is a send too, and records itself first (C7, R10 Minor 5).
@@ -561,11 +622,13 @@ export function usePendingFamilyPayments({
     }
   }, [items, patch, settle, paced, knownName, userId]);
 
+  // C8 (R11-FINANCE Major 1): a run still going holds every family it has not answered yet, queued included;
+  // `now` (moved on every 15 s while a run is live) decides whether a run is still going.
   const pendingFor = useCallback(
     (familyId: string, month: string) =>
       items.some((it) => it.entry.familyId === familyId && it.entry.month === month && !settled(it.state))
-        || familiesHeldByRuns(runs, [familyId], month).length > 0,
-    [items, runs],
+        || familiesHeldByRuns(runs, [familyId], month, now).length > 0,
+    [items, runs, now],
   );
 
   const holdOf = useCallback((familyId: string, month: string): PendingHold | null => {
@@ -574,8 +637,13 @@ export function usePendingFamilyPayments({
       const w = whoseInFlight(it.entry, userId);
       return { kind: w === "mine" ? "sent-by-you" : w === "other" ? "sent-by-other" : "sent-earlier", at: sentTime(it.entry.sentAt) ?? "" };
     }
-    return familiesHeldByRuns(runs, [familyId], month).length > 0 ? { kind: "batch-run", at: "" } : null;
-  }, [items, runs, userId]);
+    // By which run hold (C8): about to be sent by a run still going, recorded by a run, or sent with no answer seen.
+    const byRun = runHoldOf(runs, familyId, month, now);
+    return byRun === "going" ? { kind: "batch-run-going", at: "" }
+      : byRun === "recorded" ? { kind: "batch-run-recorded", at: "" }
+        : byRun === "sent" ? { kind: "batch-run", at: "" }
+          : null;
+  }, [items, runs, userId, now]);
 
   const lookedAt = useCallback((month: string) => {
     // A run still going keeps its record (C6 review): read back what is left.
@@ -593,6 +661,7 @@ export function usePendingFamilyPayments({
     items,
     runs,
     liveRunId,
+    liveRunStopping,
     shown: items.length > 0 || runs.length > 0,
     pendingFor,
     holdOf,
@@ -637,6 +706,8 @@ export function pendingHoldSentence(hold: PendingHold, family: string, month: st
     case "sent-by-other": return FAMILY_PAYMENT_PENDING.holdsRecordOther(family, month, hold.at);
     case "sent-earlier": return FAMILY_PAYMENT_PENDING.holdsRecordEarlier(family, month, hold.at);
     case "batch-run": return FAMILY_PAYMENT_PENDING.holdsRecordRun(family, month);
+    case "batch-run-going": return FAMILY_PAYMENT_PENDING.holdsRecordRunGoing(family, month);
+    case "batch-run-recorded": return FAMILY_PAYMENT_PENDING.holdsRecordRunRecorded(family, month);
     default: return FAMILY_PAYMENT_PENDING.holdsRecord(family, month);
   }
 }
@@ -672,6 +743,14 @@ export function PendingFamilyPaymentsPanel({
   if (!pending.shown) return null;
   const anyOpen = pending.items.some((it) => !settled(it.state));
   const hasItems = pending.items.length > 0;
+  // One filled "Check Recorded payments for <Month>" per month in the panel (C8, R11-FINANCE Minor 4: two identical
+  // filled buttons, the payments' and the run's, read as two different actions): the first one drawn for a month is
+  // filled (unless the dialog's own primary is live, `quietLink`), every later one for that month is an outline.
+  const firstLinkOf = new Map<string, string>();
+  for (const it of pending.items) {
+    if (!settled(it.state) && it.state !== "sending" && !firstLinkOf.has(it.entry.month)) firstLinkOf.set(it.entry.month, it.entry.key);
+  }
+  for (const r of pending.runs) if (!firstLinkOf.has(r.month)) firstLinkOf.set(r.month, r.runId);
   return (
     <div className="flex flex-col gap-3">
       {hasItems && (
@@ -695,7 +774,14 @@ export function PendingFamilyPaymentsPanel({
           {anyOpen && <p className="order-last text-hec-ink-soft sm:order-none">{FAMILY_PAYMENT_PENDING.intro}</p>}
           <ul className="space-y-3">
             {pending.items.map((it) => (
-              <PendingItemRow key={it.entry.key} it={it} pending={pending} onCheckRecorded={onCheckRecorded} quietLink={quietLink} />
+              <PendingItemRow
+                key={it.entry.key}
+                it={it}
+                pending={pending}
+                onCheckRecorded={onCheckRecorded}
+                quietLink={quietLink}
+                firstOfMonth={firstLinkOf.get(it.entry.month) === it.entry.key}
+              />
             ))}
           </ul>
         </section>
@@ -708,6 +794,7 @@ export function PendingFamilyPaymentsPanel({
           onCheckRecorded={onCheckRecorded}
           headingRef={!hasItems && i === 0 ? revealRef : undefined}
           quietLink={quietLink}
+          firstOfMonth={firstLinkOf.get(run.month) === run.runId}
         />
       ))}
     </div>
@@ -719,11 +806,14 @@ function PendingItemRow({
   pending,
   onCheckRecorded,
   quietLink,
+  firstOfMonth = true,
 }: {
   it: PendingItem;
   pending: PendingFamilyPayments;
   onCheckRecorded: (month: string) => void;
   quietLink?: (familyId: string, month: string) => boolean;
+  /** The first Recorded link drawn for this month in the panel (C8, R11 Minor 4): only it may be filled. */
+  firstOfMonth?: boolean;
 }) {
   const { entry } = it;
   const family = pending.nameOf(entry.familyId);
@@ -731,11 +821,13 @@ function PendingItemRow({
   const amount = formatVND(entry.amount);
   const busy = it.state === "asking" || it.state === "sending";
   const done = settled(it.state);
+  // Forgotten (or answered) in another tab since this panel read it (C8, R11 Major 2): Recorded payments only.
+  const gone = it.state === "gone";
   const whose = pending.whose(entry);
   const young = pending.young(entry);
   // Not settled and past the window, another admin's, or written before owners: the aged form.
-  const aged = !done && !young && it.state !== "sending";
-  const canForget = !busy && !done && pending.mayForget(it);
+  const aged = !done && !gone && !young && it.state !== "sending";
+  const canForget = !busy && !done && !gone && pending.mayForget(it);
   const at = sentTime(entry.sentAt);
   // "forget this one" only when the button is there; else from when (C6 review).
   const forgetWords = canForget
@@ -755,6 +847,8 @@ function PendingItemRow({
         ? [`${FAMILY_PAYMENT_PENDING.recorded}${it.recordedOnce ? ` ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""}`]
         : it.state === "deleted"
           ? [FAMILY_PAYMENT_PENDING.deleted]
+          : gone
+            ? [FAMILY_PAYMENT_PENDING.forgottenElsewhere]
           : aged && whose === "other"
             ? [answer, FAMILY_PAYMENT_PENDING.sentByOther(at ?? sentTimeAndDate(entry.sentAt)), FAMILY_PAYMENT_PENDING.otherHow, forgetWords]
             : aged && whose === "ownerless"
@@ -768,7 +862,7 @@ function PendingItemRow({
                     ? [FAMILY_PAYMENT_PENDING.unknown, FAMILY_PAYMENT_PENDING.sendAgainTruth(month)]
                     : [FAMILY_PAYMENT_PENDING.notConfirmed(month)];
   const canSendAgain = young && (it.state === "not-recorded" || it.state === "unknown" || it.state === "sending");
-  const quiet = quietLink?.(entry.familyId, entry.month) ?? false;
+  const quiet = (quietLink?.(entry.familyId, entry.month) ?? false) || !firstOfMonth;
   return (
     <li className="space-y-2 rounded-hec-sm border border-hec-line bg-hec-surface p-3" data-pending-state={aged ? (whose === "mine" ? "aged" : whose) : it.state}>
       {/* FAMILY_PAYMENT_PENDING.line, with the amount kept on one line. An aged entry says its time and date below. */}
@@ -862,12 +956,15 @@ function LeftRunSection({
   onCheckRecorded,
   headingRef,
   quietLink,
+  firstOfMonth = true,
 }: {
   run: KeptBatchRun;
   pending: PendingFamilyPayments;
   onCheckRecorded: (month: string) => void;
   headingRef?: (el: HTMLElement | null) => void;
   quietLink?: (familyId: string, month: string) => boolean;
+  /** The first Recorded link drawn for this month in the panel (C8, R11 Minor 4): only it may be filled. */
+  firstOfMonth?: boolean;
 }) {
   const month = dayjs(`${run.month}-01`).format("MMMM YYYY");
   const at = sentTime(run.startedAt) ?? sentTimeAndDate(run.startedAt);
@@ -878,7 +975,7 @@ function LeftRunSection({
   const life: KeptRunLife = liveHere ? "here" : live ? "elsewhere" : "ended";
   const byOther = pending.byOtherAdmin(run);
   const titleId = `family-payment-left-run-${run.runId}`;
-  const quiet = run.families.every((f) => quietLink?.(f.familyId, run.month) ?? false);
+  const quiet = run.families.every((f) => quietLink?.(f.familyId, run.month) ?? false) || !firstOfMonth;
   // C7 (R10 Minor 2): a payment the run sent that is also kept in flight is listed once, above, with the
   // server's answer; the run's line points there instead of giving a second, older answer.
   const listedKeys = new Set(pending.items.map((it) => it.entry.key));
@@ -898,10 +995,24 @@ function LeftRunSection({
       <ul className="divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-surface">
         {run.families.map((f) => {
           const listedAbove = !!f.key && listedKeys.has(f.key);
+          // C8 (R11-FINANCE Major 1): while the run goes, a family not reached yet or on its way now is said as such
+          // (and holds Record); the words of a cut run ("the run stopped before this family") only once it has ended.
+          // This tab's own run told to stop (its dialog was closed or left) sends no family it has not reached: those
+          // take the ended words at once (they still hold Record until the run has ended).
+          const going = live && (f.state === "sending" || (f.state === "queued" && !(liveHere && pending.liveRunStopping)));
+          const words = listedAbove
+            ? FAMILY_PAYMENT_LEFT_RUN.listedAbove
+            : going && (f.state === "queued" || f.state === "sending")
+              ? FAMILY_PAYMENT_LEFT_RUN.liveState[f.state]
+              : FAMILY_PAYMENT_LEFT_RUN.state[f.state];
           return (
-            <li key={f.familyId} className="flex items-start gap-2 p-3" data-left-run-state={listedAbove ? "listed-above" : f.state}>
+            <li key={f.familyId} className="flex items-start gap-2 p-3" data-left-run-state={listedAbove ? "listed-above" : going ? `going-${f.state}` : f.state}>
               {listedAbove ? (
                 <ArrowUp className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+              ) : going && f.state === "queued" ? (
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
+              ) : going ? (
+                <Send className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden="true" />
               ) : f.state === "recorded" ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-hec-leaf" aria-hidden="true" />
               ) : f.state === "refused" ? (
@@ -917,8 +1028,8 @@ function LeftRunSection({
                   {": "}
                   <span className="whitespace-nowrap tabular-nums">{formatVND(f.amount)}</span>
                 </p>
-                <p className={listedAbove || f.state === "queued" || f.state === "refused" ? "text-hec-ink-soft" : "text-hec-ink"}>
-                  {listedAbove ? FAMILY_PAYMENT_LEFT_RUN.listedAbove : FAMILY_PAYMENT_LEFT_RUN.state[f.state]}
+                <p className={listedAbove || (!going && f.state === "queued") || f.state === "refused" ? "text-hec-ink-soft" : "text-hec-ink"}>
+                  {words}
                 </p>
               </div>
             </li>

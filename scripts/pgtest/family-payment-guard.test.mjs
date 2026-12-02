@@ -318,7 +318,9 @@ console.log("\n10b. The dialogs retry only with the key, and lift a hold only wh
     (single.match(/releaseFamily\(/g) || []).length === 1 && (retry.match(/settle\(\);/g) || []).length === 2
       && /afterResend\(\{ data \}, key\) === "recorded"\) \{\s*settle\(\);/.test(retry)
       && /afterResend\(\{ errorBody: e\?\.body \}, key\) === "deleted"\) \{[\s\S]{0,200}settle\(\);/.test(retry));
-  ok("  a press is kept for Retry only after no clear answer", /if \(outcome === "unknown" && sent\) setUnclear\(\{ familyId: selectedFamilyId, month: sentFor, body: sent \}\)/.test(single));
+  // C8 (changed on purpose, R11-FINANCE Major 2): with whether this browser kept it before the send, so a Retry can tell it was forgotten elsewhere.
+  ok("  a press is kept for Retry only after no clear answer", /if \(outcome === "unknown" && sent\) setUnclear\(\{ familyId: selectedFamilyId, month: sentFor, body: sent, kept: keptAtSend \}\)/.test(single)
+    && /keptAtSend = rememberInFlight\(inFlightStorage\(\), payload, formData\.memo\.trim\(\) \? "typed" : "none", Date\.now\(\), userId\) !== null;/.test(single));
   ok("  Retry shows only for the held press still in memory (same family and month)",
     /const canRetry = heldNow && !!unclear && unclear\.familyId === selectedFamilyId && unclear\.month === formData\.month;/.test(single)
       && /\{canRetry && unclear && \(/.test(single));
@@ -334,7 +336,8 @@ console.log("\n10b. The dialogs retry only with the key, and lift a hold only wh
   // C5 (changed on purpose): the resend stops waiting when the dialog is closed or left.
   // C6 (changed on purpose, code review): the entry records the resend first (no "forget" for 10 minutes).
   // C7 (changed on purpose, R10 Minor 5): the key goes with it, so a resend after a 429 wait records itself too.
-  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*(?:\/\/[^\n]*\n\s*)*touchInFlight\(inFlightStorage\(\), sent\.idempotencyKey, Date\.now\(\)\);\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await sendWithPace\(\(\) => sendSmartFamilyPayment\(sent\), r\.familyName, \(\) => stop\.stopped, sent\.idempotencyKey\);/.test(bRetry));
+  // C8 (changed on purpose, R11-FINANCE Major 2): after the touch the store is read again; a payment forgotten in another tab is not sent.
+  ok("  each family's payment goes as it was sent, with its own key", /const sent = unclearSent\.get\(r\.familyId\)!;\s*(?:\/\/[^\n]*\n\s*)*touchInFlight\(inFlightStorage\(\), sent\.idempotencyKey, Date\.now\(\)\);\s*(?:\/\/[^\n]*\n\s*)*if \(forgotten\(r\.familyId\)\) \{\s*goneIds\.push\(r\.familyId\);\s*continue;\s*\}\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await sendWithPace\(\(\) => sendSmartFamilyPayment\(sent\), r\.familyName, \(\) => stop\.stopped, sent\.idempotencyKey\);/.test(bRetry));
   ok("  Retry stops before the next family once the dialog is closed or left (C5)", /for \(const r of pendingResults\) \{\s*if \(stop\.stopped\) break;/.test(bRetry));
   ok("  a family's hold is lifted only after a recorded or deleted answer",
     (bRetry.match(/settled\.push\(r\.familyId\)/g) || []).length === 2
@@ -667,12 +670,14 @@ console.log("\n21. An entry is forgotten only by its own key, or by the person s
   ok("'I have checked: forget this' forgets that entry by its own key and lifts its family's hold, sending no payment",
     /forgetInFlight\(inFlightStorage\(\), item\.entry\.key\);\s*(?:\/\/[^\n]*\n\s*)*if \(fresh === "not-recorded"\) answerRunFamilyByKey\(inFlightStorage\(\), item\.entry\.key, "refused", Date\.now\(\)\);\s*latest\.current\.onSettled\(item\.entry\);/.test(forget)
       && !/resendBody|sendSmartFamilyPayment/.test(forget) && (forget.match(/send\(/g) || []).length === 1 && /send\(retryKeyLookup\(item\.entry\.key\)\)/.test(forget));
-  ok("  not while it is being asked about or sent", /if \(!item \|\| item\.state === "asking" \|\| item\.state === "sending" \|\| busyKeys\.current\.has\(key\)\) return;/.test(forget));
+  // C8 (changed on purpose, R11-FINANCE Major 2): nor for one already forgotten in another tab ("gone").
+  ok("  not while it is being asked about or sent", /if \(!item \|\| item\.state === "asking" \|\| item\.state === "sending" \|\| item\.state === "gone" \|\| busyKeys\.current\.has\(key\)\) return;/.test(forget));
   // C5 review: a young entry may still be on its way in another tab; forgetting it would let a second payment through.
   // C6 (changed on purpose, R9 Minor 1): one rule, mayForgetInFlight, for the button and the hook (section 29).
   ok("  offered only where mayForgetInFlight allows, and the hook refuses it otherwise, before anything is forgotten",
     /\{!busy && canForget && \(\s*<Button[\s\S]{0,200}onClick=\{\(\) => void pending\.forget\(entry\.key\)\}/.test(pend)
-      && /const canForget = !busy && !done && pending\.mayForget\(it\);/.test(pend)
+      // C8 (changed on purpose): never for a payment forgotten in another tab ("gone").
+      && /const canForget = !busy && !done && !gone && pending\.mayForget\(it\);/.test(pend)
       && /if \(!mayForgetInFlight\(stored\(\), item\.state, userId, Date\.now\(\)\)\) \{/.test(forget)
       && /const stored = \(\) => readAllInFlight\(inFlightStorage\(\)\)\.find\(\(e\) => e\.key === item\.entry\.key\) \?\? item\.entry;/.test(forget)
       && forget.indexOf("mayForgetInFlight(") < forget.indexOf("forgetInFlight("));
@@ -749,16 +754,19 @@ console.log("\n23. Batch Payment: the run stops when its dialog goes, and one ru
   // The dialog's wiring.
   const run = batch.slice(batch.indexOf("const processAllPayments"), batch.indexOf("const retryUnclear"));
   // C6 (changed on purpose): every entry kept in this browser (another admin's too) and the kept runs hold a family.
+  // C8 (changed on purpose, R11 Major 1): at the time of the press, so a run still going holds the families it has not reached.
   ok("the dialog reads the store again before a run and starts none while a family in it has a kept payment or a kept run sent it",
-    /const kept = \[\.\.\.new Set\(\[\s*\.\.\.familiesWithKeptPayments\(readShownInFlight\(inFlightStorage\(\), userId, Date\.now\(\)\), ids, runMonth\),\s*\.\.\.familiesHeldByRuns\(readBatchRuns\(inFlightStorage\(\), Date\.now\(\)\), ids, runMonth\),\s*\]\)\];\s*if \(kept\.length > 0\) \{[\s\S]{0,300}return;\s*\}/.test(run)
+    /const kept = \[\.\.\.new Set\(\[\s*\.\.\.familiesWithKeptPayments\(readShownInFlight\(inFlightStorage\(\), userId, Date\.now\(\)\), ids, runMonth\),\s*\.\.\.familiesHeldByRuns\(readBatchRuns\(inFlightStorage\(\), Date\.now\(\)\), ids, runMonth, Date\.now\(\)\),\s*\]\)\];\s*if \(kept\.length > 0\) \{[\s\S]{0,300}return;\s*\}/.test(run)
       && run.indexOf("familiesWithKeptPayments(") < run.indexOf("sendSmartFamilyPayment(body)"));
   ok("  starts none while another run of this tab is going", /if \(!startBatchRun\(runMonth, toProcess\.map\(\(f\) => f\.familyId\), runId\)\) \{[\s\S]{0,120}return;\s*\}/.test(run)
     && run.indexOf("startBatchRun(") < run.indexOf("setProcessing(true)"));
-  ok("  sends through runInOrder, asking the run's own stop flag before each family", /await runInOrder\(toProcess, async \(family\) => \{/.test(run) && /\}, \(\) => stop\.stopped\);/.test(run));
+  // C8 (changed on purpose, R11 Major 1): and whether its own page was paused past the point other tabs stop counting it as live.
+  ok("  sends through runInOrder, asking the run's own stop flag before each family", /await runInOrder\(toProcess, async \(family\) => \{/.test(run) && /\}, \(\) => stop\.stopped \|\| runLapsed\(\)\);/.test(run));
   // C6 (changed on purpose): the kept record of a run whose results are shown here goes first, in the same finally.
+  // C8 (changed on purpose, R11 Major 1): a run stopped because its page was paused keeps its record too.
   ok("  ends the run whatever happens (finally)",
-    /\} finally \{\s*(?:\/\/[^\n]*\n\s*)*window\.clearInterval\(heartbeat\);\s*if \(ranToEnd && !stop\.stopped\) forgetBatchRun\(runStore, runId, Date\.now\(\), true\);\s*else endKeptBatchRun\(runStore, runId, Date\.now\(\)\);\s*endBatchRun\(\);/.test(run));
-  ok("  a family not reached is listed as not sent, with the reason", /if \(run\.stopped\) \{[\s\S]{0,400}FAMILY_BATCH_RUN\.notReached/.test(run));
+    /\} finally \{\s*(?:\/\/[^\n]*\n\s*)*window\.clearInterval\(heartbeat\);\s*if \(ranToEnd && !stop\.stopped && !lapsed\) forgetBatchRun\(runStore, runId, Date\.now\(\), true\);\s*else endKeptBatchRun\(runStore, runId, Date\.now\(\)\);\s*endBatchRun\(\);/.test(run));
+  ok("  a family not reached is listed as not sent, with the reason", /if \(run\.stopped\) \{[\s\S]{0,900}FAMILY_BATCH_RUN\.notReached/.test(run)); // C8: longer branch (mid-run skips, the paused reason)
   ok("closing the dialog or unmounting it (Back, a route change) stops the run before the next family",
     /useEffect\(\(\) => \{\s*if \(!open\) stopOwnRun\(\);\s*\}, \[open\]\);/.test(batch) && /useEffect\(\(\) => \(\) => stopOwnRun\(\), \[\]\);/.test(batch)
       && /runStop\.current\.stopped = true;/.test(batch));
@@ -773,7 +781,8 @@ console.log("\n23. Batch Payment: the run stops when its dialog goes, and one ru
   ok("  singular and plural from the count, never from ' and ' in a name (C5 review)",
     !/names\.includes\(" and "\)/.test(read("src/lib/copy/finance.ts")));
   ok("a run stopped early shows no Seal (it is global, and families were left unsent; C5 review)",
-    /if \(!stoppedEarly && newResults\.length > 0 && newResults\.every\(r => r\.success\)\) showSeal\("Recorded"\);/.test(batch));
+    // C8 (changed on purpose, R11 Major 1): nor when a family was left out mid-run because something held it.
+    /if \(!stoppedEarly && skippedMid\.length === 0 && newResults\.length > 0 && newResults\.every\(r => r\.success\)\) showSeal\("Recorded"\);/.test(batch));
 }
 
 console.log("\n24. Batch's totals and footer: money never cut, no figure before the read");
@@ -809,8 +818,9 @@ console.log("\n26. The preview seeds the store the dialogs read (R8 Major 3: C4 
   ok("  owned by the preview's admin (the hook reads only the signed-in admin's)", /userId: pendingMode === "other" \? "user-preview-other-admin" : ME\.userId/.test(seed));
   // C6 (changed on purpose): &ago=<minutes> sets any age (section 34).
   // C7 (changed on purpose, R10 Minor 6): the default is 5 minutes, the young case (under 10: no forget yet).
+  // C8 (changed on purpose, R11 Minor 8): with a kept run (started 20 minutes ago) it defaults to 19 minutes ago.
   ok("  inside the window (5 minutes ago), except &pending=aged (3 hours), unless &ago says otherwise",
-    /const minutesAgo = Number\.isFinite\(ago\) && ago >= 0 && ago <= 3 \* 24 \* 60 \? ago : pendingMode === "aged" \? 3 \* 60 : 5;/.test(seed)
+    /const minutesAgo = Number\.isFinite\(ago\) && ago >= 0 && ago <= 3 \* 24 \* 60 \? ago : pendingMode === "aged" \? 3 \* 60 : withRun \? 19 : 5;/.test(seed)
       && /const ago = agoParam \? Number\(agoParam\) : Number\.NaN;/.test(seed));
   ok("  and the store is emptied without &pending (unless &keep=1), so one capture does not leak into the next",
     /else if \(param\("keep"\) !== "1"\) \{[\s\S]{0,200}removeItem\(FAMILY_PAYMENT_IN_FLIGHT_STORE\)/.test(seed));
@@ -894,8 +904,9 @@ console.log("\n29. A 'not recorded' need not hold Record for 30 minutes: forget 
     eq("  another key: nothing written", g.readAllInFlight(s).map((x) => x.key), [K1]);
   }
   ok("every resend records itself first: Send again, Record a family payment's Retry, Batch's Retry",
-    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*patch\(key, \{ state: "sending", note: null, entry: \{ \.\.\.entry, lastSentAt: resentAt \} \}\);\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await paced\(\(\) => latest\.current\.send\(resendBody/.test(pendSrc)
-      && /touchInFlight\(inFlightStorage\(\), key, Date\.now\(\)\);\s*try \{\s*const data = await sendSmartFamilyPayment\(attempt\.body\);/.test(single)
+    // C8 (changed on purpose, R11 Major 2): between the touch and the send, the store is read again (forgottenSinceSent).
+    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*(?:\/\/[^\n]*\n\s*)*if \(forgottenSinceSent\(inFlightStorage\(\), entry\.key, true\)\) \{[\s\S]{0,300}?return;\s*\}\s*patch\(key, \{ state: "sending", note: null, entry: \{ \.\.\.entry, lastSentAt: resentAt \} \}\);\s*try \{\s*(?:\/\/[^\n]*\n\s*)*const data = await paced\(\(\) => latest\.current\.send\(resendBody/.test(pendSrc)
+      && /touchInFlight\(inFlightStorage\(\), key, Date\.now\(\)\);\s*(?:\/\/[^\n]*\n\s*)*if \(forgottenSinceSent\(inFlightStorage\(\), key, attempt\.kept\)\) \{ refuseForgotten\(\); return; \}\s*try \{\s*const data = await sendSmartFamilyPayment\(attempt\.body\);/.test(single)
       && /touchInFlight\(inFlightStorage\(\), sent\.idempotencyKey, Date\.now\(\)\);/.test(batch));
   // C7 (changed on purpose): one fresh lookup at the press, for the sender's young entry and for one a kept run awaits (R10 Minor 2).
   ok("the sender's young 'not recorded' is asked about again before it is forgotten (a stale answer is never enough)",
@@ -934,9 +945,16 @@ console.log("\n30. A Batch run whose results were not seen is kept, listed and h
   // The tab closes here: FAM_B is on its way, FAM_C never sent.
   const [kept] = g.readBatchRuns(s, T0 + MIN);
   eq("each family's answer is written as it comes; a cut run keeps what it got", kept.families.map((f) => [f.familyId, f.state]), [[FAM_A, "recorded"], [FAM_B, "sending"], [FAM_C, "queued"]]);
-  eq("it holds the families it SENT (recorded, on its way), not one it never sent", g.familiesHeldByRuns([kept], [FAM_A, FAM_B, FAM_C], "2026-11"), [FAM_A, FAM_B]);
-  eq("  only for its month", g.familiesHeldByRuns([kept], [FAM_A], "2026-10"), []);
-  eq("  refused (nothing written) holds nothing; already and no answer hold", ["queued", "sending", "recorded", "refused", "already", "unknown"].map(g.runFamilyHolds), [false, true, true, false, true, true]);
+  // C8 (CHANGED ON PURPOSE, R11-FINANCE Major 1): a family the run has not reached yet holds while the run is still going
+  // (heard from within 2 minutes); once it is silent (the tab closed) or ended, a family it never sent holds nothing.
+  eq("it holds the families it SENT (recorded, on its way), not one it never sent, once its tab is silent (3 minutes)", g.familiesHeldByRuns([kept], [FAM_A, FAM_B, FAM_C], "2026-11", T0 + 3 * MIN), [FAM_A, FAM_B]);
+  eq("  while it is still going (heard from a minute ago), the family it has not reached holds too", g.familiesHeldByRuns([kept], [FAM_A, FAM_B, FAM_C], "2026-11", T0 + MIN), [FAM_A, FAM_B, FAM_C]);
+  eq("  only for its month", g.familiesHeldByRuns([kept], [FAM_A], "2026-10", T0 + MIN), []);
+  // C8 (CHANGED ON PURPOSE, R11-FINANCE Major 1; was `.map(g.runFamilyHolds)` with queued false): queued holds only while live.
+  eq("  refused (nothing written) holds nothing; already and no answer hold; queued holds only while its run is live",
+    [["queued", "sending", "recorded", "refused", "already", "unknown"].map((st) => g.runFamilyHolds(st, false)), ["queued", "sending", "recorded", "refused", "already", "unknown"].map((st) => g.runFamilyHolds(st, true))],
+    [[false, true, true, false, true, true], [true, true, true, false, true, true]]);
+  eq("  a second argument that is not exactly true (an array index) never makes queued hold", [g.runFamilyHolds("queued", 1), g.runFamilyHolds("queued"), g.runFamilyHolds("queued", "yes")], [false, false, false]);
   g.markBatchRunFamily(s, "ffffffff-ffff-4fff-8fff-ffffffffffff", FAM_C, "recorded", T0);
   eq("marking a run that is not kept (cleared meanwhile) writes nothing", g.readBatchRuns(s, T0).length, 1);
   g.keepBatchRun(s, g.newBatchRunRecord(RUN2, ADMIN_B, "2026-10", [{ familyId: FAM_C, amount: 1 }], T0), T0);
@@ -983,15 +1001,17 @@ console.log("\n30. A Batch run whose results were not seen is kept, listed and h
     && run.indexOf("keepBatchRun(") < run.indexOf("await runInOrder(") && run.indexOf("startBatchRun(") < run.indexOf("keepBatchRun("));
   ok("  marks each family on its way before its send, and its answer after",
     run.indexOf('markBatchRunFamily(runStore, runId, family.familyId, "sending"') < run.indexOf("sendSmartFamilyPayment(body)")
-      && /forgetInFlight\(inFlightStorage\(\), body\.idempotencyKey\);\s*markBatchRunFamily\(runStore, runId, family\.familyId, "recorded", Date\.now\(\)\);/.test(run)
-      && /if \(sent\) markBatchRunFamily\(runStore, runId, family\.familyId, outcome, Date\.now\(\)\);/.test(run));
+      // C8 (changed on purpose, R11 Major 1): each mark is also the run's beat (a paused page is found out there).
+      && /forgetInFlight\(inFlightStorage\(\), body\.idempotencyKey\);\s*beat\(\);\s*markBatchRunFamily\(runStore, runId, family\.familyId, "recorded", Date\.now\(\)\);/.test(run)
+      && /if \(sent\) \{\s*beat\(\);\s*markBatchRunFamily\(runStore, runId, family\.familyId, outcome, Date\.now\(\)\);\s*\}/.test(run));
   ok("  forgets it only when the results are shown in this dialog (never closed or left); else marks it ended, kept",
-    /if \(ranToEnd && !stop\.stopped\) forgetBatchRun\(runStore, runId, Date\.now\(\), true\);\s*else endKeptBatchRun\(runStore, runId, Date\.now\(\)\);/.test(run)
+    /if \(ranToEnd && !stop\.stopped && !lapsed\) forgetBatchRun\(runStore, runId, Date\.now\(\), true\);\s*else endKeptBatchRun\(runStore, runId, Date\.now\(\)\);/.test(run)
       && /ranToEnd = true;\s*\} finally \{/.test(run));
   ok("  says it is still going every 30 s while it runs, and stops saying so in the finally",
-    /const heartbeat = window\.setInterval\(\(\) => touchBatchRun\(runStore, runId, Date\.now\(\)\), 30_000\);/.test(run) && /window\.clearInterval\(heartbeat\);/.test(run));
+    // C8 (changed on purpose, R11 Major 1): and stops saying so once it lapsed (it sends nothing more).
+    /const heartbeat = window\.setInterval\(\(\) => \{\s*beat\(\);\s*if \(!lapsed\) touchBatchRun\(runStore, runId, lastBeat\);\s*\}, 30_000\);/.test(run) && /window\.clearInterval\(heartbeat\);/.test(run));
   ok("the shared panel lists the kept runs, and both dialogs hold their families (pendingFor) and keep them out of a new run",
-    /familiesHeldByRuns\(runs, \[familyId\], month\)\.length > 0/.test(pendSrc) && /<LeftRunSection/.test(pendSrc)
+    /familiesHeldByRuns\(runs, \[familyId\], month, now\)\.length > 0/.test(pendSrc) && /<LeftRunSection/.test(pendSrc) // C8 (changed on purpose): at the panel's clock
       && /readBatchRuns\(inFlightStorage\(\), at\)/.test(pendSrc) && /subscribeBatchRun\(readRuns\)/.test(pendSrc) && /FAMILY_PAYMENT_BATCH_RUN_STORE\) readRuns\(\)/.test(pendSrc));
   ok("  the Recorded link counts as looked at for that month's runs (both dialogs), and 'I have checked: clear this list' clears one",
     /pending\.lookedAt\(month\);/.test(single) && /pending\.lookedAt\(month\);/.test(batch) && /forgetBatchRunsOfMonth\(inFlightStorage\(\), month, Date\.now\(\)\)/.test(pendSrc)
@@ -1030,7 +1050,8 @@ console.log("\n31. The panel is seen when the dialog opens (R9 Major 1)");
       && single.indexOf('id="smart-family-held-reason"') < single.indexOf("{tuitionMonth.field}") && single.indexOf('id="smart-family-held-reason"') < single.indexOf("{/* Each child's balance */}")
       && single.indexOf('id="smart-family-held-reason"') < single.indexOf("<DialogFooter"));
   ok("Batch Configure: a run still finishing is said beside the disabled Record too, and Record points to it",
-    /\{earlierRunGoing \? <p>\{FAMILY_BATCH_RUN\.recordOffRunGoing\}<\/p> : null\}/.test(batch) && /aria-describedby=\{recordOffSaid \? "batch-family-record-off" : undefined\}/.test(batch));
+    // C8 (changed on purpose, R11 Minor 4): a line under one "Record is off:" lead.
+    /\{earlierRunGoing \? <li>\{FAMILY_BATCH_RUN\.recordOffRunGoing\}<\/li> : null\}/.test(batch) && /aria-describedby=\{recordOffSaid \? "batch-family-record-off" : undefined\}/.test(batch));
 }
 
 console.log("\n32. The server's answer is never replaced by 'not confirmed', and a settled panel is not amber (R9 Minors 2 and 3)");
@@ -1100,7 +1121,7 @@ console.log("\n35. A payment cut mid-run is listed once, with the server's answe
     runId: RUN, userId: ADMIN_A, month: "2026-11", startedAt: T0, families: [{ familyId: FAM_A, amount: 1, state: "sending", key: "x" }],
   }]) }), T0)[0]?.families[0]?.key === undefined && g.familiesHeldByRuns(g.readBatchRuns(fakeStorage({ [g.FAMILY_PAYMENT_BATCH_RUN_STORE]: JSON.stringify([{
     runId: RUN, userId: ADMIN_A, month: "2026-11", startedAt: T0, families: [{ familyId: FAM_A, amount: 1, state: "sending", key: "x" }],
-  }]) }), T0), [FAM_A], "2026-11").length === 1);
+  }]) }), T0), [FAM_A], "2026-11", T0).length === 1);
   ok("  a run kept before C7 (no key) still reads", g.readBatchRuns(fakeStorage({ [g.FAMILY_PAYMENT_BATCH_RUN_STORE]: JSON.stringify([{
     runId: RUN, userId: ADMIN_A, month: "2026-11", startedAt: T0, families: [{ familyId: FAM_A, amount: 1, state: "sending" }],
   }]) }), T0).length === 1);
@@ -1110,10 +1131,10 @@ console.log("\n35. A payment cut mid-run is listed once, with the server's answe
   g.endKeptBatchRun(s, RUN, T0 + 2 * MIN);
   eq("a dialog's 'recorded' for K1 reaches the run's family", [g.answerRunFamilyByKey(s, K1, "recorded", T0 + 3 * MIN), fams().find((f) => f.familyId === FAM_A).state], [true, "recorded"]);
   ok("  without touching the run's heartbeat or its end (it is not the running tab)", g.readBatchRuns(s, T0)[0].aliveAt === aliveBefore && g.readBatchRuns(s, T0)[0].endedAt === T0 + 2 * MIN);
-  eq("  it still holds Record (as every family a run recorded does) until Recorded is checked", g.familiesHeldByRuns(g.readBatchRuns(s, T0), [FAM_A], "2026-11"), [FAM_A]);
+  eq("  it still holds Record (as every family a run recorded does) until Recorded is checked", g.familiesHeldByRuns(g.readBatchRuns(s, T0), [FAM_A], "2026-11", T0 + 3 * MIN), [FAM_A]);
   eq("  a later answer never overwrites one already there (recorded stays recorded)", [g.answerRunFamilyByKey(s, K1, "refused", T0 + 4 * MIN), fams().find((f) => f.familyId === FAM_A).state], [false, "recorded"]);
   eq("a forgotten 'not recorded' for K2 (no answer seen): the run's family says not recorded and holds nothing",
-    [g.answerRunFamilyByKey(s, K2, "refused", T0 + 15 * MIN), fams().find((f) => f.familyId === FAM_B).state, g.familiesHeldByRuns(g.readBatchRuns(s, T0), [FAM_A, FAM_B, FAM_C], "2026-11")],
+    [g.answerRunFamilyByKey(s, K2, "refused", T0 + 15 * MIN), fams().find((f) => f.familyId === FAM_B).state, g.familiesHeldByRuns(g.readBatchRuns(s, T0), [FAM_A, FAM_B, FAM_C], "2026-11", T0 + 15 * MIN)],
     [true, "refused", [FAM_A, FAM_C]]);
   eq("  another key, no run, refused storage: nothing, never a throw",
     [g.answerRunFamilyByKey(s, K3, "recorded", T0), g.answerRunFamilyByKey(fakeStorage(), K1, "recorded", T0), g.answerRunFamilyByKey(fakeStorage({}, true), K1, "recorded", T0), g.answerRunFamilyByKey(null, K1, "recorded", T0)],
@@ -1139,7 +1160,9 @@ console.log("\n35. A payment cut mid-run is listed once, with the server's answe
   ok("the run's line for a payment listed above points there instead of a second answer",
     /const listedKeys = new Set\(pending\.items\.map\(\(it\) => it\.entry\.key\)\);/.test(left)
       && /const listedAbove = !!f\.key && listedKeys\.has\(f\.key\);/.test(left)
-      && /\{listedAbove \? FAMILY_PAYMENT_LEFT_RUN\.listedAbove : FAMILY_PAYMENT_LEFT_RUN\.state\[f\.state\]\}/.test(left));
+      // C8 (changed on purpose, R11 Major 1): a run still going says "not sent yet" / "on its way now", not the cut run's words.
+      && /const words = listedAbove\s*\? FAMILY_PAYMENT_LEFT_RUN\.listedAbove\s*: going && \(f\.state === "queued" \|\| f\.state === "sending"\)\s*\? FAMILY_PAYMENT_LEFT_RUN\.liveState\[f\.state\]\s*: FAMILY_PAYMENT_LEFT_RUN\.state\[f\.state\];/.test(left)
+      && /\{words\}/.test(left));
   ok("  its words, with a Vietnamese draft, and 'refused' true of a forgotten 'not recorded' too",
     /listed with the payments above/.test(g.FAMILY_PAYMENT_LEFT_RUN.listedAbove) && typeof g.FAMILY_PAYMENT_LEFT_RUN_VI.listedAbove === "string"
       && g.FAMILY_PAYMENT_LEFT_RUN.state.refused === "Not recorded: nothing was written for it." && !/server refused/.test(g.FAMILY_PAYMENT_LEFT_RUN.state.refused));
@@ -1229,7 +1252,8 @@ console.log("\n40. Batch's amounts are echoed grouped (R10 Minor 8)");
 console.log("\n41. Every state R10 named has an address (R10 Minor 6)");
 {
   const fixture = read("preview/visual-ux/screens/c4fin.ts");
-  ok("&pending defaults to 5 minutes ago: the young case (Send again, no forget yet)", /pendingMode === "aged" \? 3 \* 60 : 5;/.test(fixture));
+  // C8 (changed on purpose, R11 Minor 8): 19 minutes with a kept run, so the payment is sent after the run began.
+  ok("&pending defaults to 5 minutes ago: the young case (Send again, no forget yet)", /pendingMode === "aged" \? 3 \* 60 : withRun \? 19 : 5;/.test(fixture));
   ok("&leftrun with &pending: the kept payment is Phạm's, under the key the run kept for Phạm",
     /familyId: withRun \? "fam-c4-pham" : "fam-1"/.test(fixture) && /\{ familyId: "fam-c4-pham", amount: 1_000_000, state: "sending", key: PENDING_KEY \}/.test(fixture));
   ok("  &leftrun=going: a run heard from in another tab a minute ago", /leftRun === "going" \? \{ aliveAt: Date\.now\(\) - 60 \* 1000 \} : \{\}/.test(fixture));
@@ -1237,6 +1261,224 @@ console.log("\n41. Every state R10 named has an address (R10 Minor 6)");
     /param\("press"\) === "record"/.test(fixture) && /payLimitMode === "hard"/.test(fixture));
   const pay = read("preview/visual-ux/screens/c1finpayrep.ts");
   ok("c1-teacher-payroll &earned=none sends this month's row without Amount Earned", /if \(param\("earned"\) === "none"\) delete own\.totalAmountActual;/.test(pay));
+}
+
+// ---------------------------------------------------------------------------------------------
+// C8 (R11-FINANCE): two ways one family's payment could be recorded twice across two tabs of one browser.
+const pendC8 = read("src/components/admin/PendingFamilyPayments.tsx");
+const singleC8 = read("src/components/admin/SmartFamilyPaymentModal.tsx");
+const batchC8 = read("src/components/admin/BatchFamilyPaymentModal.tsx");
+const copyC8 = read("src/lib/copy/finance.ts");
+
+console.log("\n42. A run still going holds every family it has not answered yet (R11 Major 1)");
+{
+  const RUN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const FAM_C = "33333333-3333-4333-8333-333333333333";
+  const s = fakeStorage();
+  // Tab A: a run for A, B and C; A recorded, B on its way, C not reached yet.
+  g.keepBatchRun(s, g.newBatchRunRecord(RUN, ADMIN_A, "2026-11", [{ familyId: FAM_A, amount: 1 }, { familyId: FAM_B, amount: 1 }, { familyId: FAM_C, amount: 1_300_000 }], T0), T0);
+  g.markBatchRunFamily(s, RUN, FAM_A, "recorded", T0 + 20_000);
+  g.markBatchRunFamily(s, RUN, FAM_B, "sending", T0 + 30_000, K1);
+  const runs = () => g.readBatchRuns(s, T0);
+  // Tab B reads the store (the press-time re-read of Record a family payment, and Batch's start check).
+  eq("tab B, a minute later: C (not reached yet) holds Record, with A and B", g.familiesHeldByRuns(runs(), [FAM_A, FAM_B, FAM_C], "2026-11", T0 + 90_000), [FAM_A, FAM_B, FAM_C]);
+  eq("  why, family by family: C and B 'going', A 'recorded'", [FAM_C, FAM_B, FAM_A].map((id) => g.runHoldOf(runs(), id, "2026-11", T0 + 90_000)), ["going", "going", "recorded"]);
+  g.touchBatchRun(s, RUN, T0 + 4 * MIN);
+  ok("  the run's heartbeat keeps C held for as long as it goes", g.familiesHeldByRuns(runs(), [FAM_C], "2026-11", T0 + 5 * MIN).length === 1);
+  eq("  its tab closed (silent for over 2 minutes): C holds nothing, which is then true; B and A still do",
+    g.familiesHeldByRuns(runs(), [FAM_A, FAM_B, FAM_C], "2026-11", T0 + 7 * MIN), [FAM_A, FAM_B]);
+  eq("  and the words say so: C none, B 'sent' (no answer seen), A 'recorded'", [FAM_C, FAM_B, FAM_A].map((id) => g.runHoldOf(runs(), id, "2026-11", T0 + 7 * MIN)), [null, "sent", "recorded"]);
+  g.keepBatchRun(s, g.newBatchRunRecord(RUN, ADMIN_A, "2026-11", [{ familyId: FAM_C, amount: 1 }], T0), T0);
+  g.endKeptBatchRun(s, RUN, T0 + 10_000);
+  eq("  a run that ended (dialog closed or left): its queued family holds nothing, even within 2 minutes", g.familiesHeldByRuns(runs(), [FAM_C], "2026-11", T0 + 20_000), []);
+  ok("  runGoingNow: an ended run never goes, a fresh one does", !g.runGoingNow(runs()[0], T0 + 20_000)
+    && g.runGoingNow({ ...runs()[0], endedAt: undefined, aliveAt: T0 }, T0 + MIN));
+  // This tab's own run counts as going whatever its heartbeat says (a throttled timer in a hidden tab).
+  g.keepBatchRun(s, g.newBatchRunRecord(RUN, ADMIN_A, "2026-11", [{ familyId: FAM_C, amount: 1 }], T0), T0);
+  ok("this tab's own run (startBatchRun's runId) holds its queued families even when its heartbeat is old", g.startBatchRun("2026-11", [FAM_C], RUN)
+    && g.familiesHeldByRuns(runs(), [FAM_C], "2026-11", T0 + 60 * MIN).length === 1);
+  g.endBatchRun();
+  eq("  once it has ended here, it is judged by its heartbeat again", g.familiesHeldByRuns(runs(), [FAM_C], "2026-11", T0 + 60 * MIN), []);
+
+  // The two dialogs, at the press and on screen.
+  ok("Record a family payment's press reads every kept run at the press, with the time (a live run's queued family holds)",
+    /familiesHeldByRuns\(readBatchRuns\(inFlightStorage\(\), Date\.now\(\)\), \[selectedFamilyId\], formData\.month, Date\.now\(\)\)\.length > 0;/.test(singleC8));
+  ok("  Batch's start check too", /familiesHeldByRuns\(readBatchRuns\(inFlightStorage\(\), Date\.now\(\)\), ids, runMonth, Date\.now\(\)\)/.test(batchC8));
+  ok("  the panel's holds (Record off on screen) and its words use the same rule at its clock",
+    /familiesHeldByRuns\(runs, \[familyId\], month, now\)\.length > 0/.test(pendC8) && /const byRun = runHoldOf\(runs, familyId, month, now\);/.test(pendC8)
+      && /byRun === "going" \? \{ kind: "batch-run-going", at: "" \}/.test(pendC8) && /case "batch-run-going": return FAMILY_PAYMENT_PENDING\.holdsRecordRunGoing\(family, month\);/.test(pendC8));
+  ok("  the panel's clock moves on while a run is live (it holds until the run is silent, not until a reopen)",
+    /\|\| runs\.some\(\(r\) => isLiveBatchRun\(r, now\)\);/.test(pendC8) && /const isLive = useCallback\(\(r: KeptBatchRun\) => runGoingNow\(r, now\), \[now\]\);/.test(pendC8));
+  const L = g.FAMILY_PAYMENT_LEFT_RUN;
+  ok("words by life: while it goes, 'not sent yet' and 'on its way now'; the cut-run words only once it has ended",
+    L.liveState.queued === "Not sent yet: the run will send it unless it is stopped." && L.liveState.sending === "On its way now: its answer is added here."
+      && /const going = live && \(f\.state === "sending" \|\| \(f\.state === "queued" && !\(liveHere && pending\.liveRunStopping\)\)\);/.test(pendC8));
+  ok("  this tab's own run told to stop (its dialog closed) sends no family it has not reached: those take the ended words at once",
+    /const liveRunStoppingNow = \(\) => currentBatchRun\(\)\?\.stopping === true;/.test(pendC8) && /liveRunStopping,/.test(pendC8));
+  ok("  an ended run's queued family says the RUN recorded nothing for it (something else may have since), never 'nothing was recorded'",
+    L.state.queued === "Not sent: the run stopped before this family. The run recorded nothing for it." && !/Nothing was recorded for it/.test(L.state.queued));
+  ok("  the intro says every family holds while the run goes, only the sent ones once it has ended",
+    /While it goes, every family in it holds Record/.test(L.intro("November 2026", "14:52", false, "elsewhere")) && /While it goes/.test(L.intro("November 2026", "14:52", false, "here"))
+      && !/While it goes/.test(L.intro("November 2026", "14:52", false, "ended")) && /Each family it sent holds Record/.test(L.intro("November 2026", "14:52", false)));
+  eq("  every new sentence has its Vietnamese draft", [Object.keys(g.FAMILY_PAYMENT_LEFT_RUN_VI.liveState).sort().join(","), typeof g.FAMILY_PAYMENT_PENDING_VI.holdsRecordRunGoing, typeof g.FAMILY_PAYMENT_PENDING_VI.holdsRecordRunRecorded],
+    ["queued,sending", "function", "function"]);
+  ok("  the held family's sentence names the live run truly", /still going in this browser has this family in it and no answer for it yet/.test(g.FAMILY_PAYMENT_PENDING.holdsRecordRunGoing("Gia đình Trần", "November 2026")));
+}
+
+console.log("\n43. Batch checks the holds before EACH family it sends, and stops when its page was paused (R11 Major 1)");
+{
+  const RUN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const OTHER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const FAM_C = "33333333-3333-4333-8333-333333333333";
+  const km = g.keptMeanwhile;
+  const entry = (familyId, sentAt = T0) => ({ ...g.inFlightEntry(bodyOf({ familyId }), "none", sentAt, ADMIN_B) });
+  eq("keptMeanwhile: a payment kept in flight for the family and month (any admin) holds it; another family's does not",
+    [km([entry(FAM_C)], [], RUN, FAM_C, "2026-11", T0 + MIN), km([entry(FAM_B)], [], RUN, FAM_C, "2026-11", T0 + MIN), km([entry(FAM_C)], [], RUN, FAM_C, "2026-10", T0 + MIN)], [true, false, false]);
+  eq("  an expired entry (over 3 days) does not", km([entry(FAM_C, T0)], [], RUN, FAM_C, "2026-11", T0 + 3 * DAY + 1000), false);
+  const own = { runId: RUN, userId: ADMIN_A, month: "2026-11", startedAt: T0, aliveAt: T0, families: [{ familyId: FAM_C, amount: 1, state: "queued" }] };
+  const other = { ...own, runId: OTHER };
+  eq("  another run still going that has the family holds it; the asking run's own record never does",
+    [km([], [own, other], RUN, FAM_C, "2026-11", T0 + MIN), km([], [own], RUN, FAM_C, "2026-11", T0 + MIN)], [true, false]);
+  eq("  an ended run's queued family does not; this tab's own hold does",
+    [km([], [{ ...other, endedAt: T0 }], RUN, FAM_C, "2026-11", T0 + MIN), km([], [], RUN, FAM_C, "2026-11", T0 + MIN, g.holdFamily(new Set(), FAM_C, "2026-11"))], [false, true]);
+
+  // The run, as the dialog runs it: tab B starts a payment for C while tab A's run is on B.
+  const s = fakeStorage();
+  const sent = [];
+  const left = [];
+  const out = await g.runInOrder([FAM_A, FAM_B, FAM_C], async (fam) => {
+    if (km(g.readAllInFlight(s), g.readBatchRuns(s, T0), RUN, fam, "2026-11", T0 + MIN)) { left.push(fam); return; }
+    g.rememberInFlight(s, bodyOf({ familyId: fam, idempotencyKey: fam === FAM_A ? K1 : K2 }), "batch-default", T0, ADMIN_A);
+    sent.push(fam);
+    if (fam === FAM_B) g.rememberInFlight(s, bodyOf({ familyId: FAM_C, idempotencyKey: K3 }), "none", T0 + 30_000, ADMIN_B); // tab B presses Record for C
+    g.forgetInFlight(s, fam === FAM_A ? K1 : K2, T0); // tab A's own answers
+  }, () => false);
+  eq("tab B recorded C by hand while the run was on B: the run sends A and B, and leaves C out", [sent, left, out.done], [[FAM_A, FAM_B], [FAM_C], 3]);
+  {
+    // The left-out family's line in the run's record: "refused" (this run provably wrote nothing), so no other tab reads
+    // it as about to be sent; what holds it is the other payment, listed in its own right.
+    const s2 = fakeStorage();
+    g.keepBatchRun(s2, g.newBatchRunRecord(RUN, ADMIN_A, "2026-11", [{ familyId: FAM_C, amount: 1 }], T0), T0);
+    g.markBatchRunFamily(s2, RUN, FAM_C, "refused", T0 + MIN);
+    eq("  its line says refused and holds nothing by itself, even while the run goes", [g.readBatchRuns(s2, T0)[0].families[0].state, g.familiesHeldByRuns(g.readBatchRuns(s2, T0), [FAM_C], "2026-11", T0 + MIN), g.runHoldOf(g.readBatchRuns(s2, T0), FAM_C, "2026-11", T0 + MIN)], ["refused", [], null]);
+  }
+
+  const run = batchC8.slice(batchC8.indexOf("const processAllPayments"), batchC8.indexOf("const retryUnclear"));
+  const step = run.slice(run.indexOf("await runInOrder(toProcess"), run.indexOf("}, () => stop.stopped || runLapsed());"));
+  ok("the dialog asks keptMeanwhile at the start of EACH family, before the payment is kept or sent",
+    /if \(keptMeanwhile\(readAllInFlight\(inFlightStorage\(\)\), readBatchRuns\(runStore, checkedAt\), runId, family\.familyId, runMonth, checkedAt, readGuard\(sessionGuardStorage\(\)\)\)\) \{/.test(step)
+      && step.indexOf("keptMeanwhile(") < step.indexOf("rememberInFlight(") && step.indexOf("keptMeanwhile(") < step.indexOf("sendSmartFamilyPayment(body)"));
+  ok("  a family left out sends nothing and is listed with why (never in silence), and no Seal then",
+    /beat\(\);\s*markBatchRunFamily\(runStore, runId, family\.familyId, "refused", Date\.now\(\)\);\s*skippedMid\.push\(\{ familyId: family\.familyId, familyName: family\.familyName, reason: FAMILY_BATCH_RUN\.keptMidRun \}\);[\s\S]{0,200}return;/.test(step)
+      && /if \(skippedMid\.length > 0\) setSkippedAtRun\(\(prev\) => \[\.\.\.prev, \.\.\.skippedMid\]\);/.test(run)
+      && /const reached = new Set\(\[\.\.\.newResults\.map\(\(r\) => r\.familyId\), \.\.\.skippedMid\.map\(\(s\) => s\.familyId\)\]\);/.test(run)
+      && /!stoppedEarly && skippedMid\.length === 0 && /.test(batchC8));
+  ok("  its words", /^not sent: a payment for it was started elsewhere while this run went/.test(copyC8.match(/keptMidRun: "([^"]*)"/)?.[1] ?? "")
+    && /keptMidRun: "chưa gửi:/.test(copyC8));
+
+  // A paused page.
+  ok("runHeartbeatLapsed: 15 s short of the 2 minutes other tabs wait (never after them); a bad clock counts as lapsed",
+    g.RUN_LAPSE_MS === g.BATCH_RUN_ALIVE_MS - 15_000 && !g.runHeartbeatLapsed(T0, T0 + g.RUN_LAPSE_MS) && g.runHeartbeatLapsed(T0, T0 + g.RUN_LAPSE_MS + 1)
+      && g.runHeartbeatLapsed(Number.NaN, T0));
+  ok("the run stops before its next family once lapsed, and stops saying it goes",
+    /\}, \(\) => stop\.stopped \|\| runLapsed\(\)\);/.test(run) && /beat\(\);\s*if \(!lapsed\) touchBatchRun\(runStore, runId, lastBeat\);/.test(run)
+      && (step.match(/beat\(\);/g) || []).length === 4);
+  ok("  keeps its record (ended) instead of forgetting it, and says why for the families not sent",
+    /if \(ranToEnd && !stop\.stopped && !lapsed\) forgetBatchRun/.test(run) && /reason: lapsed && !stop\.stopped \? FAMILY_BATCH_RUN\.pausedMidRun : FAMILY_BATCH_RUN\.notReached,/.test(run)
+      && /pausedMidRun: "chưa gửi:/.test(copyC8));
+}
+
+console.log("\n44. A payment forgotten in another tab is never sent again from a stale one (R11 Major 2)");
+{
+  const s = fakeStorage();
+  // Tab A sends; no answer; its dialog stays open with Retry.
+  const keptA = g.rememberInFlight(s, bodyOf(), "none", T0, ADMIN_A) !== null;
+  eq("still kept: the resend may go (any case of the key)", [g.isKeptInFlight(s, K1), g.isKeptInFlight(s, K1.toUpperCase()), g.forgottenSinceSent(s, K1, keptA)], [true, true, false]);
+  // Tab B (another admin) checks Recorded 15 minutes later and forgets it; then records the family with a new amount.
+  ok("  tab B may forget it once no send can be on its way", g.mayForgetInFlight(g.readAllInFlight(s)[0], "not-confirmed", ADMIN_B, T0 + 15 * MIN));
+  g.forgetInFlight(s, K1, T0 + 15 * MIN);
+  eq("tab A's Retry, after: refused (the key is no longer kept)", g.forgottenSinceSent(s, K1, keptA), true);
+  eq("  a payment never kept (storage refused at the send) keeps today's behaviour: not refused here", g.forgottenSinceSent(s, K1, false), false);
+  eq("  an empty key, refused storage, no storage: kept=false never refuses; kept=true refuses (nothing can be confirmed)",
+    [g.isKeptInFlight(s, ""), g.isKeptInFlight(fakeStorage({}, true), K1), g.isKeptInFlight(null, K1), g.forgottenSinceSent(null, K1, false), g.forgottenSinceSent(null, K1, true)], [false, false, false, false, true]);
+  // touchInFlight on a forgotten key writes nothing back.
+  g.touchInFlight(s, K1, T0 + 16 * MIN);
+  eq("  touching a forgotten key does not bring it back", g.readAllInFlight(s).length, 0);
+
+  const sendAgain = pendC8.slice(pendC8.indexOf("const sendAgain = useCallback"), pendC8.indexOf("const pendingFor = useCallback"));
+  ok("the panel's Send again: touch, then read the store; gone = nothing sent, the item 'gone', the sentence",
+    /touchInFlight\(inFlightStorage\(\), entry\.key, resentAt\);\s*(?:\/\/[^\n]*\n\s*)*if \(forgottenSinceSent\(inFlightStorage\(\), entry\.key, true\)\) \{\s*busyKeys\.current\.delete\(key\);\s*patch\(key, \{ state: "gone", note: null \}\);\s*toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhere\);\s*return;\s*\}/.test(sendAgain)
+      && sendAgain.indexOf("forgottenSinceSent(") < sendAgain.indexOf("latest.current.send("));
+  ok("  a 'gone' payment offers no Send again and no forget, only Recorded payments; it still holds Record",
+    /const canForget = !busy && !done && !gone && pending\.mayForget\(it\);/.test(pendC8) && /\(item\.state === "gone" \? false : mayForgetInFlight\(/.test(pendC8)
+      && /gone\s*\? \[FAMILY_PAYMENT_PENDING\.forgottenElsewhere\]/.test(pendC8)
+      && /const settled = \(s: ItemState\) => s === "recorded" \|\| s === "deleted";/.test(pendC8));
+  ok("  a forget in another tab marks it 'gone' on its own (a storage listener for the in-flight store), and a lookup about a key no longer kept too",
+    /if \(event\.key === null \|\| event\.key === FAMILY_PAYMENT_IN_FLIGHT_STORE\) markGone\(\);/.test(pendC8)
+      && /const state: ItemState = !settled\(answer\) && forgottenSinceSent\(inFlightStorage\(\), entry\.key, true\) \? "gone" : answer;/.test(pendC8));
+
+  const retry = singleC8.slice(singleC8.indexOf("const handleRetry = async"), singleC8.indexOf("const resetForm = "));
+  ok("Record a family payment's Retry: refused before the lookup and again just before the send, when the payment was kept and is no longer",
+    (retry.match(/if \(forgottenSinceSent\(inFlightStorage\(\), key, attempt\.kept\)\) \{ refuseForgotten\(\); return; \}/g) || []).length === 2
+      && retry.indexOf("forgottenSinceSent(") < retry.indexOf("retryKeyLookup(key)")
+      && retry.lastIndexOf("forgottenSinceSent(") < retry.indexOf("sendSmartFamilyPayment(attempt.body)"));
+  ok("  the refusal: Retry goes, this tab's hold stays (no releaseHold, no forget), the sentence is said",
+    /const refuseForgotten = \(\) => \{\s*setUnclear\(null\);\s*setSubmitError\(\{ message: FAMILY_PAYMENT_PENDING\.forgottenElsewhere, month: attempt\.month, outcome: "unknown" \}\);\s*toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhere\);\s*\};/.test(retry));
+  const bRetry = batchC8.slice(batchC8.indexOf("const retryUnclear = async"), batchC8.indexOf("const handleClose = "));
+  ok("Batch's Retry: the forgotten ones are found before the lookup, and each again just before its own send",
+    /const pendingResults = waiting\.filter\(\(r\) => \{\s*if \(!forgotten\(r\.familyId\)\) return true;/.test(bRetry)
+      && /if \(forgotten\(r\.familyId\)\) \{\s*goneIds\.push\(r\.familyId\);\s*continue;\s*\}/.test(bRetry)
+      && bRetry.indexOf("const pendingResults = waiting.filter") < bRetry.indexOf("retryKeyLookup(firstKey)"));
+  ok("  kept-at-send is the run's own (rememberInFlight answered), apart from the body that is sent",
+    /const keptAtSend = rememberInFlight\(inFlightStorage\(\), body, [^;]*\) !== null;\s*if \(keptAtSend\) keptSent\.add\(family\.familyId\);/.test(batchC8)
+      && /unclearKept\.has\(familyId\)/.test(bRetry) && !/kept:/.test(batchC8.slice(batchC8.indexOf("const body = {"), batchC8.indexOf("idempotencyKey: newRetryKey(),"))));
+  ok("  a refused family's Retry goes and its hold stays (no releaseHolds for it), its line says why",
+    /setResults\(\(prev\) => prev\.map\(\(r\) => \(ids\.includes\(r\.familyId\) \? \{ \.\.\.r, error: FAMILY_PAYMENT_PENDING\.forgottenElsewhere \} : r\)\)\);/.test(bRetry)
+      && !/releaseHolds\(goneIds/.test(bRetry) && /dropGone\(goneIds\);/.test(bRetry));
+  ok("the sentence, and its Vietnamese draft",
+    g.FAMILY_PAYMENT_PENDING.forgottenElsewhere === "This payment was checked and forgotten in another tab: look in Recorded payments before sending it again."
+      && typeof g.FAMILY_PAYMENT_PENDING_VI.forgottenElsewhere === "string");
+  ok("what is sent is unchanged: the same seven fields and the key, never 'kept'",
+    !/kept:/.test(singleC8.slice(singleC8.indexOf("const payload = {"), singleC8.indexOf("idempotencyKey: newRetryKey(),"))));
+}
+
+console.log("\n45. One filled Recorded link per month; Batch's reasons by cause (R11 Minors 4 and 7)");
+{
+  ok("the panel: the first Recorded link drawn for a month is filled, every later one for it an outline",
+    /const firstLinkOf = new Map<string, string>\(\);/.test(pendC8) && /firstOfMonth=\{firstLinkOf\.get\(it\.entry\.month\) === it\.entry\.key\}/.test(pendC8)
+      && /firstOfMonth=\{firstLinkOf\.get\(run\.month\) === run\.runId\}/.test(pendC8)
+      && (pendC8.match(/\|\| !firstOfMonth;/g) || []).length === 2);
+  ok("Batch: one 'Record is off:' lead and one line per cause (the button says 'Record is off', the lines do not)",
+    /<p className="font-medium text-hec-warn">\{FAMILY_BATCH_RUN\.recordOffLead\}<\/p>/.test(batchC8)
+      && !/"Record is off: /.test(copyC8.slice(copyC8.indexOf("recordOffHeld:"), copyC8.indexOf("recordReading:"))));
+  ok("  a family a run recorded is named apart: check Recorded (R11 Minor 7); one a live run has, apart too",
+    /FAMILY_BATCH_RUN\.recordOffRecordedByRun\(recordedByRunNames, recordedByRunList\.length, monthLabel\)/.test(batchC8)
+      && /FAMILY_BATCH_RUN\.recordOffRunElsewhere\(goingRunNames, goingRunList\.length, monthLabel\)/.test(batchC8)
+      && /"was" : "were"\} recorded by the run listed at the top of this dialog: check Recorded payments for \$\{month\}/.test(copyC8));
+  ok("  and the dialogs' held sentence for it", /recorded a payment for it, and its results were not seen\. Check Recorded payments for November 2026/.test(g.FAMILY_PAYMENT_PENDING.holdsRecordRunRecorded("X", "November 2026")));
+  const close = read("src/components/admin/CloseMonthDialog.tsx");
+  ok("the Close dialog: no bold 'to be saved' figure while closing is unavailable (R11 Minor 3)",
+    /closeBlocked \? \(/.test(close) && /CLOSE_DIALOG_WORDS\.toBeSavedBlocked/.test(close));
+}
+
+console.log("\n46. Every state R11 could not see has an address of its own (R11 Minor 8)");
+{
+  const fixture = read("preview/visual-ux/screens/c4fin.ts");
+  ok("&press=record alone: the Nguyễn family, the month confirmed and the first payment's 429 are implied",
+    /const familyKey = param\("family"\) \?\? \(pressRecord \|\| param\("read"\) \? "nguyen" : null\);/.test(fixture)
+      && /if \(param\("confirm"\) === "1" \|\| pressRecord\) steps\.push\(\.\.\.confirmMonth\(m\)\);/.test(fixture)
+      && /const payLimitMode = param\("paylimit"\) \?\? \(param\("press"\) === "record" && !answerNone \? "1" : null\);/.test(fixture));
+  ok("  the family's name is in the field before anything else is pressed", /words\(el\) === familyWords \? el : null/.test(fixture));
+  ok("&open=batch with &paylimit=hard, &answer=none or &midrun=1 goes to Results; &echo=1 to Configure, the echo in view",
+    /\?\? \(param\("paylimit"\) === "hard" \|\| param\("answer"\) === "none" \|\| param\("midrun"\) === "1" \? "results" : param\("echo"\) === "1" \? "configure" : null\);/.test(fixture)
+      && /scrollIntoView\(\{ block: "center" \}\)/.test(fixture));
+  ok("&leftrun=going stays live (the other tab's heartbeat, heard as a storage event); &family=tran picks Gia đình Trần",
+    /touchBatchRun\(store, LEFT_RUN_ID, Date\.now\(\)\);/.test(fixture) && /new StorageEvent\("storage", \{ key: FAMILY_PAYMENT_BATCH_RUN_STORE \}\)/.test(fixture)
+      && /tran: "Gia đình Trần"/.test(fixture));
+  ok("&forgotten=1: another tab forgets the payment (written without telling this tab) just before Send again or Retry is pressed",
+    /const forgetInAnotherTab = \(el: HTMLElement\) => \{\s*writeInFlight\(inFlightStorage\(\), \[\]\);\s*el\.click\(\);\s*\};/.test(fixture));
+  ok("&midrun=1: another tab's payment for Trần is kept while the run sends its first family", /familyId: "fam-c4-tran", month: MONTH_B, amount: 1_300_000/.test(fixture));
+  ok("Batch's dialog says its step (data-step), for a capture that waits for Results", /data-step=\{step\}/.test(batchC8));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

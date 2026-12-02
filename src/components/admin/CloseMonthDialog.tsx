@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CLOSING_NOT_KNOWN } from "@/lib/copy/finance";
+import { CLOSE_DIALOG_WORDS, CLOSING_NOT_KNOWN } from "@/lib/copy/finance";
 import { TextLink } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -379,8 +379,18 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               <Row label="Billed students" value={totalTargets} />
               {/* Front-desk words (C7, R10 Minor 7): what the admin does, not a setting being "enabled". */}
               <Row label="Already closed" value={alreadyClosedCount} hint="Left as they are unless you tick Re-close" />
-              {/* Front-desk words (C6, R9 Minor 7): the closing copy, not "snapshot". */}
-              <Row label="To be saved in the closing copy" value={willActuallyWrite} bold />
+              {/* Front-desk words (C6, R9 Minor 7): the closing copy, not "snapshot". C8 (R11-FINANCE Minor 3): while
+                  closing is unavailable, no bold figure the dialog will not save (it counted the very child that
+                  cannot be priced); it says quietly why nothing is saved. The count is unchanged once Close is offered. */}
+              {closeBlocked ? (
+                <Row
+                  label={CLOSE_DIALOG_WORDS.toBeSaved}
+                  value={CLOSE_DIALOG_WORDS.toBeSavedBlocked(summaryRead && notKnownCount > 0 ? "unpriced" : "unread")}
+                  quiet
+                />
+              ) : (
+                <Row label={CLOSE_DIALOG_WORDS.toBeSaved} value={willActuallyWrite} bold />
+              )}
             </div>
           )}
           {!counting && !countsUnknown && !closeBlocked && (
@@ -567,14 +577,22 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
   );
 }
 
-function Row({ label, value, hint, bold }: { label: string; value: number; hint?: string; bold?: boolean }) {
+/**
+ * One count of the Close dialog. `bold`: the total under a rule. `quiet` (C8, R11 Minor 3): the same place, but words
+ * instead of a figure, soft and allowed to wrap (closing is unavailable, so nothing is to be saved yet).
+ */
+function Row({ label, value, hint, bold, quiet }: { label: string; value: number | string; hint?: string; bold?: boolean; quiet?: boolean }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 ${bold ? "border-t-2 border-hec-ink pt-3" : ""}`}>
+    <div className={`flex items-baseline justify-between gap-4 ${bold ? "border-t-2 border-hec-ink pt-3" : quiet ? "border-t border-hec-line pt-3" : ""}`}>
       <div className="min-w-0">
         <div className={bold ? "font-semibold text-hec-ink" : "text-hec-ink-soft"}>{label}</div>
         {hint && <div className="text-hec-caption text-hec-ink-soft">{hint}</div>}
       </div>
-      <div className={`shrink-0 whitespace-nowrap font-sans tabular-nums text-hec-ink ${bold ? "text-hec-h3 font-semibold" : ""}`}>{value}</div>
+      {quiet ? (
+        <div className="min-w-0 text-right text-hec-ink-soft">{value}</div>
+      ) : (
+        <div className={`shrink-0 whitespace-nowrap font-sans tabular-nums text-hec-ink ${bold ? "text-hec-h3 font-semibold" : ""}`}>{value}</div>
+      )}
     </div>
   );
 }

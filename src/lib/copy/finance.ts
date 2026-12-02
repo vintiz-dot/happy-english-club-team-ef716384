@@ -169,6 +169,24 @@ export const CLOSING_NOT_KNOWN = {
 } as const;
 
 /**
+ * The Close dialog's last count (C8, R11-FINANCE Minor 3): while closing is unavailable it was still a bold
+ * "To be saved in the closing copy: 1", counting the very child that cannot be priced. Then it says, quietly, that
+ * nothing is saved until the cause is gone. The count itself is unchanged when closing is available.
+ */
+export const CLOSE_DIALOG_WORDS = {
+  toBeSaved: "To be saved in the closing copy",
+  toBeSavedBlocked: (why: "unpriced" | "unread") =>
+    why === "unpriced" ? "None until every billed child is priced" : "None until the Summary has read this month",
+} as const;
+
+/** Vietnamese drafts of CLOSE_DIALOG_WORDS, for review. */
+export const CLOSE_DIALOG_WORDS_VI = {
+  toBeSaved: "Sẽ lưu vào bản chốt",
+  toBeSavedBlocked: (why: "unpriced" | "unread") =>
+    why === "unpriced" ? "Chưa lưu gì cho đến khi mọi học sinh có hóa đơn đều được tính giá" : "Chưa lưu gì cho đến khi Tổng quan đọc xong tháng này",
+} as const;
+
+/**
  * Finance > Recorded's tiles (and Reports > Executive's "Cash in against billed"), worded from
  * monthTotals in src/lib/finance/paymentChecks.ts: over the month's SAVED bills, bill by bill.
  */
@@ -308,17 +326,38 @@ export const FAMILY_BATCH_RUN = {
     + "A new run can start when it has ended. Its families and their answers are listed under \"A Batch Payment run whose results were not seen\" until Recorded payments is checked.",
   processing:
     "Keep this page open until every family has an answer. Each payment is kept in this browser before it is sent, so one cut off is asked about the next time a family payment dialog opens. Closing or leaving this dialog stops the run before the next family.",
+  /**
+   * The one lead of the reasons Record is off, said once above one line per cause (C8, R11-FINANCE Minor 4:
+   * "Record is off" was said three times, twice in the reasons and once on the button).
+   */
+  recordOffLead: "Record is off:",
   /** Why Record is off: families this tab holds (their rows link to Recorded). */
   recordOffHeld: (names: string, count: number, month: string) =>
-    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+    `${names} ${count === 1 ? "has" : "have"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
   /**
    * Why Record is off: families with a payment listed at the top (kept in flight, or sent by a run
    * whose results were not seen). C6 (R9 Minor 1): no promise that checking Recorded lifts it.
    */
   recordOffPending: (names: string, count: number, month: string) =>
-    `Record is off: ${names} ${count === 1 ? "has" : "have"} a payment for ${month} listed at the top of this dialog. What can be done about ${count === 1 ? "it" : "each"} is said there; or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+    `${names} ${count === 1 ? "has" : "have"} a payment for ${month} listed at the top of this dialog. What can be done about ${count === 1 ? "it" : "each"} is said there; or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+  /** Why Record is off: families a run listed at the top RECORDED (C8, R11-FINANCE Minor 7): check Recorded. */
+  recordOffRecordedByRun: (names: string, count: number, month: string) =>
+    `${names} ${count === 1 ? "was" : "were"} recorded by the run listed at the top of this dialog: check Recorded payments for ${month}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+  /** Why Record is off: families a run still going in this browser has not answered yet (C8, R11-FINANCE Major 1). */
+  recordOffRunElsewhere: (names: string, count: number, month: string) =>
+    `${names} ${count === 1 ? "is" : "are"} in a Batch Payment run for ${month} still going in this browser, with no answer for ${count === 1 ? "it" : "them"} yet. Leave ${count === 1 ? "it" : "them"} to that run, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
   /** Why Record is off: a run of this tab is still finishing (C6, R9 Major 1: said beside Record, not only at the top). */
-  recordOffRunGoing: "Record is off: a Batch Payment run is still finishing in this tab (see the top of this dialog). A new run can start when it has ended.",
+  recordOffRunGoing: "A Batch Payment run is still finishing in this tab (see the top of this dialog). A new run can start when it has ended.",
+  /**
+   * Results: a family the run left out when it reached it, because by then a payment for it had been started
+   * elsewhere (Record a family payment in another tab, another admin at this desk, another run) (C8, R11 Major 1).
+   */
+  keptMidRun: "not sent: a payment for it was started elsewhere while this run went (another tab, or another admin at this browser). This run recorded nothing for it: see the top of a family payment dialog, or Recorded payments.",
+  /**
+   * Results: the run stopped because this page was paused for about 2 minutes (a frozen tab, a sleeping laptop): other
+   * tabs stop counting a silent run as going, so a family it had not reached may have been recorded by hand (C8).
+   */
+  pausedMidRun: "not sent: this page was paused for about 2 minutes, so the run stopped before this family (other tabs may have recorded it meanwhile). This run recorded nothing for it.",
   /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
   recordReading: "Record",
   /** The footer's Record while a hold or a run keeps it off: no figure on a button that cannot be pressed (C7, R10 Minor 3). */
@@ -342,11 +381,18 @@ export const FAMILY_BATCH_RUN_VI = {
     + "Có thể bắt đầu đợt mới khi đợt này kết thúc. Các gia đình của đợt này và câu trả lời được liệt kê trong \"Một đợt Thanh toán hàng loạt chưa được xem kết quả\" cho đến khi kiểm tra Khoản đã ghi.",
   processing:
     "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
+  recordOffLead: "Chưa thể ghi:",
   recordOffHeld: (names: string, _count: number, month: string) =>
-    `Chưa thể ghi: ${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
+    `${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
   recordOffPending: (names: string, _count: number, month: string) =>
-    `Chưa thể ghi: ${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại. Những gì có thể làm được nói ở đó; hoặc đặt số tiền về 0.`,
-  recordOffRunGoing: "Chưa thể ghi: một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này (xem đầu hộp thoại). Có thể bắt đầu đợt mới khi đợt đó kết thúc.",
+    `${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại. Những gì có thể làm được nói ở đó; hoặc đặt số tiền về 0.`,
+  recordOffRecordedByRun: (names: string, _count: number, month: string) =>
+    `${names} đã được ghi bởi đợt được liệt kê ở đầu hộp thoại: hãy kiểm tra Khoản đã ghi của ${month}, hoặc đặt số tiền về 0.`,
+  recordOffRunElsewhere: (names: string, _count: number, month: string) =>
+    `${names} nằm trong một đợt Thanh toán hàng loạt cho ${month} vẫn đang chạy trong trình duyệt này, và chưa có câu trả lời. Hãy để đợt đó xử lý, hoặc đặt số tiền về 0.`,
+  recordOffRunGoing: "Một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này (xem đầu hộp thoại). Có thể bắt đầu đợt mới khi đợt đó kết thúc.",
+  keptMidRun: "chưa gửi: trong khi đợt này chạy, một khoản cho gia đình này đã được bắt đầu ở nơi khác (một thẻ khác, hoặc một quản trị viên khác trên trình duyệt này). Đợt này không ghi gì cho gia đình này: hãy xem đầu hộp thoại thanh toán gia đình, hoặc Khoản đã ghi.",
+  pausedMidRun: "chưa gửi: trang này bị tạm dừng khoảng 2 phút, nên đợt này dừng trước gia đình này (các thẻ khác có thể đã ghi cho gia đình này trong lúc đó). Đợt này không ghi gì cho gia đình này.",
   recordReading: "Ghi",
   recordOff: "Chưa thể ghi",
   recordFamilies: (n: number) => `Ghi ${n} gia đình`,
