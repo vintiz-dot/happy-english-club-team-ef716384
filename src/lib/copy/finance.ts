@@ -324,8 +324,9 @@ export const FAMILY_BATCH_RUN = {
     `${done} of ${total} ${total === 1 ? "family has" : "families have"} an answer. `
     + (stopping ? "It was stopped and ends once the family on its way now has its answer. " : "")
     + "A new run can start when it has ended. Its families and their answers are listed under \"A Batch Payment run whose results were not seen\" until Recorded payments is checked.",
+  // C9 (R12-FINANCE Minor 7): each family's balance is read again just before it is sent.
   processing:
-    "Keep this page open until every family has an answer. Each payment is kept in this browser before it is sent, so one cut off is asked about the next time a family payment dialog opens. Closing or leaving this dialog stops the run before the next family.",
+    "Keep this page open until every family has an answer. Each family's balance is read again just before it is sent, and a family whose balance changed is not sent. Each payment is kept in this browser before it is sent, so one cut off is asked about the next time a family payment dialog opens. Closing or leaving this dialog stops the run before the next family.",
   /**
    * The one lead of the reasons Record is off, said once above one line per cause (C8, R11-FINANCE Minor 4:
    * "Record is off" was said three times, twice in the reasons and once on the button).
@@ -349,15 +350,58 @@ export const FAMILY_BATCH_RUN = {
   /** Why Record is off: a run of this tab is still finishing (C6, R9 Major 1: said beside Record, not only at the top). */
   recordOffRunGoing: "A Batch Payment run is still finishing in this tab (see the top of this dialog). A new run can start when it has ended.",
   /**
-   * Results: a family the run left out when it reached it, because by then a payment for it had been started
-   * elsewhere (Record a family payment in another tab, another admin at this desk, another run) (C8, R11 Major 1).
+   * Results: a family the run left out when it reached it (C8, R11 Major 1; C9, R12-FINANCE Minor 2: listed with the
+   * results that need checking, each with the Recorded link under it, no longer at the bottom beside the configured
+   * skips). The lead, then one of the reasons below. Each reason says what happened; the link says what to do.
    */
-  keptMidRun: "not sent: a payment for it was started elsewhere while this run went (another tab, or another admin at this browser). This run recorded nothing for it: see the top of a family payment dialog, or Recorded payments.",
+  notSentByRun: "Not sent by this run.",
+  /** A payment for it had been started elsewhere (Record a family payment in another tab, another admin at this desk, another run). */
+  keptMidRunRow: "A payment for it was started elsewhere while this run went (another tab, or another admin at this browser), so this run recorded nothing for it.",
   /**
-   * Results: the run stopped because this page was paused for about 2 minutes (a frozen tab, a sleeping laptop): other
-   * tabs stop counting a silent run as going, so a family it had not reached may have been recorded by hand (C8).
+   * The run stopped because this page was paused for about 2 minutes (a frozen tab, a sleeping laptop): other tabs stop
+   * counting a silent run as going, so a family it had not reached may have been recorded by hand (C8).
    */
-  pausedMidRun: "not sent: this page was paused for about 2 minutes, so the run stopped before this family (other tabs may have recorded it meanwhile). This run recorded nothing for it.",
+  pausedMidRunRow: "This page was paused for about 2 minutes, so the run stopped before this family; another tab may have recorded it meanwhile. This run recorded nothing for it.",
+  /** The run's own list was cleared in another tab while it went (C9, R12-FINANCE Minor 6): other tabs no longer held its families. */
+  clearedMidRunRow: "This run's list was cleared in another tab while it went, so the run stopped before this family; another tab may have recorded it since. This run recorded nothing for it.",
+  /**
+   * C9 (R12-FINANCE Minor 7): its balance, read again just before the send, is not the one Configure showed: a payment
+   * may have been recorded for it elsewhere since (another tab, another browser). `was` and `now` arrive formatted.
+   */
+  balanceChangedRow: (was: string, now: string) =>
+    `Its balance changed after this list was read (${was} then, ${now} now), so this run sent nothing for it: a payment may have been recorded for it elsewhere. To send it, open Batch Payment again: it reads the balance as it is now.`,
+  /** The same when the family's total is unchanged but a child's balance (or a child) is not. */
+  balanceMovedRow: "Its children's balances changed after this list was read, so this run sent nothing for it: a payment may have been recorded for it elsewhere. To send it, open Batch Payment again: it reads the balances as they are now.",
+  /** Its balance could not be read again just before the send: nothing could be confirmed. */
+  balanceUnreadRow: "Its balance could not be read again just before sending, so whether it changed since this list was read is not known, and this run sent nothing for it. To send it, open Batch Payment again.",
+  /**
+   * Results after a rate limit (C9, R12-FINANCE Minor 1): the payments the server asked to wait for are waits, in
+   * amber, not red failures, and can be sent again with the same references.
+   */
+  waitingTile: "Not recorded yet",
+  waitingLead: (count: number) =>
+    `${count === 1 ? "One payment was" : `${count} payments were`} not recorded yet: the server asked to wait.`,
+  waitingHow: (count: number) =>
+    `The server takes 10 payments a minute, and nothing was recorded for ${count === 1 ? "it" : "them"}. Sending ${count === 1 ? "it" : "them"} again sends the same ${count === 1 ? "payment" : "payments"} with the same ${count === 1 ? "reference" : "references"}, so none can be recorded twice, and each family's balance is read again first.`,
+  waitingIn: (seconds: number, count: number) => `${count === 1 ? "It" : "They"} can be sent again in ${seconds} s.`,
+  waitingNow: (count: number) => `${count === 1 ? "It" : "They"} can be sent again now.`,
+  /** Said once to a screen reader when the server's wait starts, and when it ends. */
+  waitingStarted: "The waiting payments can be sent again once the server's wait is over.",
+  waitingEnded: "The waiting payments can be sent again now.",
+  sendWaitingAgain: (count: number) => (count === 1 ? "Send the waiting payment again" : `Send the ${count} waiting payments again`),
+  /** Sending the waiting again found one of them held or started elsewhere since (the same start check as Record). */
+  waitingKeptFound: (names: string, count: number, month: string) =>
+    `Not sent again: since this run, a payment for ${names} for ${month} was started elsewhere (another tab, or another admin at this browser) or is waiting to be checked. Nothing was sent. Check Recorded payments for ${month}.`,
+  /** One sentence a screen reader hears when Results are shown (C9: the tiles and rows are not announced). */
+  resultsSaid: (c: { recorded: number; waiting: number; refused: number; noAnswer: number; already: number; leftOut: number }) =>
+    `Results: ${[
+      `${c.recorded} recorded`,
+      c.waiting ? `${c.waiting} not recorded yet (the server asked to wait)` : "",
+      c.refused ? `${c.refused} not recorded` : "",
+      c.noAnswer ? `${c.noAnswer} with no answer` : "",
+      c.already ? `${c.already} already recorded` : "",
+      c.leftOut ? `${c.leftOut} not sent by this run` : "",
+    ].filter(Boolean).join(", ")}.`,
   /** The footer's Record while balances are read: no figure yet (C5, R8 Minor 3). */
   recordReading: "Record",
   /** The footer's Record while a hold or a run keeps it off: no figure on a button that cannot be pressed (C7, R10 Minor 3). */
@@ -380,7 +424,7 @@ export const FAMILY_BATCH_RUN_VI = {
     + (stopping ? "Đợt này đã được dừng và sẽ kết thúc khi gia đình đang gửi có câu trả lời. " : "")
     + "Có thể bắt đầu đợt mới khi đợt này kết thúc. Các gia đình của đợt này và câu trả lời được liệt kê trong \"Một đợt Thanh toán hàng loạt chưa được xem kết quả\" cho đến khi kiểm tra Khoản đã ghi.",
   processing:
-    "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
+    "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Số dư của mỗi gia đình được đọc lại ngay trước khi gửi, và gia đình nào có số dư đã thay đổi sẽ không được gửi. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
   recordOffLead: "Chưa thể ghi:",
   recordOffHeld: (names: string, _count: number, month: string) =>
     `${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
@@ -391,8 +435,34 @@ export const FAMILY_BATCH_RUN_VI = {
   recordOffRunElsewhere: (names: string, _count: number, month: string) =>
     `${names} nằm trong một đợt Thanh toán hàng loạt cho ${month} vẫn đang chạy trong trình duyệt này, và chưa có câu trả lời. Hãy để đợt đó xử lý, hoặc đặt số tiền về 0.`,
   recordOffRunGoing: "Một đợt Thanh toán hàng loạt vẫn đang chạy nốt trong thẻ này (xem đầu hộp thoại). Có thể bắt đầu đợt mới khi đợt đó kết thúc.",
-  keptMidRun: "chưa gửi: trong khi đợt này chạy, một khoản cho gia đình này đã được bắt đầu ở nơi khác (một thẻ khác, hoặc một quản trị viên khác trên trình duyệt này). Đợt này không ghi gì cho gia đình này: hãy xem đầu hộp thoại thanh toán gia đình, hoặc Khoản đã ghi.",
-  pausedMidRun: "chưa gửi: trang này bị tạm dừng khoảng 2 phút, nên đợt này dừng trước gia đình này (các thẻ khác có thể đã ghi cho gia đình này trong lúc đó). Đợt này không ghi gì cho gia đình này.",
+  notSentByRun: "Đợt này không gửi khoản này.",
+  keptMidRunRow: "Trong khi đợt này chạy, một khoản cho gia đình này đã được bắt đầu ở nơi khác (một thẻ khác, hoặc một quản trị viên khác trên trình duyệt này), nên đợt này không ghi gì cho gia đình này.",
+  pausedMidRunRow: "Trang này bị tạm dừng khoảng 2 phút, nên đợt này dừng trước gia đình này; một thẻ khác có thể đã ghi cho gia đình này trong lúc đó. Đợt này không ghi gì cho gia đình này.",
+  clearedMidRunRow: "Danh sách của đợt này đã bị xóa ở một thẻ khác trong lúc đợt chạy, nên đợt này dừng trước gia đình này; một thẻ khác có thể đã ghi cho gia đình này sau đó. Đợt này không ghi gì cho gia đình này.",
+  balanceChangedRow: (was: string, now: string) =>
+    `Số dư của gia đình này đã thay đổi sau khi danh sách được đọc (lúc đó ${was}, bây giờ ${now}), nên đợt này không gửi gì cho gia đình này: có thể một khoản đã được ghi ở nơi khác. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.`,
+  balanceMovedRow: "Số dư của các con trong gia đình này đã thay đổi sau khi danh sách được đọc, nên đợt này không gửi gì cho gia đình này: có thể một khoản đã được ghi ở nơi khác. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.",
+  balanceUnreadRow: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc đọc danh sách hay không, và đợt này không gửi gì cho gia đình này. Muốn gửi, hãy mở lại Thanh toán hàng loạt.",
+  waitingTile: "Chưa được ghi",
+  waitingLead: (count: number) => `${count} khoản chưa được ghi: máy chủ yêu cầu chờ.`,
+  waitingHow: (_count: number) =>
+    "Máy chủ nhận 10 khoản mỗi phút, và chưa có gì được ghi cho các khoản này. Gửi lại sẽ gửi đúng các khoản đó với đúng mã của chúng, nên không khoản nào bị ghi hai lần, và số dư của từng gia đình được đọc lại trước.",
+  waitingIn: (seconds: number, _count: number) => `Có thể gửi lại sau ${seconds} giây.`,
+  waitingNow: (_count: number) => "Có thể gửi lại ngay bây giờ.",
+  waitingStarted: "Có thể gửi lại các khoản đang chờ khi hết thời gian chờ của máy chủ.",
+  waitingEnded: "Có thể gửi lại các khoản đang chờ ngay bây giờ.",
+  sendWaitingAgain: (count: number) => `Gửi lại ${count} khoản đang chờ`,
+  waitingKeptFound: (names: string, _count: number, month: string) =>
+    `Chưa gửi lại: từ lúc chạy đợt này, một khoản cho ${names} cho ${month} đã được bắt đầu ở nơi khác (một thẻ khác, hoặc một quản trị viên khác trên trình duyệt này) hoặc đang chờ được kiểm tra. Chưa gửi gì. Hãy kiểm tra Khoản đã ghi của ${month}.`,
+  resultsSaid: (c: { recorded: number; waiting: number; refused: number; noAnswer: number; already: number; leftOut: number }) =>
+    `Kết quả: ${[
+      `${c.recorded} đã ghi`,
+      c.waiting ? `${c.waiting} chưa được ghi (máy chủ yêu cầu chờ)` : "",
+      c.refused ? `${c.refused} không được ghi` : "",
+      c.noAnswer ? `${c.noAnswer} không có câu trả lời` : "",
+      c.already ? `${c.already} đã được ghi trước đó` : "",
+      c.leftOut ? `${c.leftOut} không được gửi trong đợt này` : "",
+    ].filter(Boolean).join(", ")}.`,
   recordReading: "Ghi",
   recordOff: "Chưa thể ghi",
   recordFamilies: (n: number) => `Ghi ${n} gia đình`,
