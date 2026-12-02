@@ -18,8 +18,8 @@ import { dayjs, monthKey, todayKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
 import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
-import { FAMILY_BALANCES, joinNames } from "@/lib/copy/finance";
-import { newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyBalanceRead";
+import { FAMILY_BALANCES, FAMILY_PAYMENT_BALANCE, joinNames } from "@/lib/copy/finance";
+import { familyBalanceSince, newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyBalanceRead";
 import { readChildBalance, readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -37,6 +37,7 @@ import {
   FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
   FAMILY_PAYMENT_WAIT,
+  FAMILY_PAYMENT_WAIT_WHEN,
   afterLookupAnswer,
   afterResend,
   familiesHeldByRuns,
@@ -72,6 +73,21 @@ import {
 
 /** How many times Retry's key lookup waits for the function's limit (10 a minute) before it says to wait (C9, R12-FINANCE Minor 4). */
 const LOOKUP_MAX_WAITS = 3;
+
+/** An amount inside a sentence, never broken between its digits and ₫ (money is never cut). */
+const nbspVND = (n: number) => formatVND(n).replace(" ", "\u00A0");
+
+/**
+ * What the balance read again at Record came to, when it was not the balance shown (C10, R13-FINANCE Major 1): nothing was
+ * sent. `was` / `now` are the family's debt as shown then and as read now (display only). Kept for its family and month.
+ */
+interface BalanceCheck {
+  familyId: string;
+  month: string;
+  verdict: "changed" | "unread";
+  was: number | null;
+  now: number | null;
+}
 
 interface SmartFamilyPaymentModalProps {
   open: boolean;
@@ -135,7 +151,22 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // dialogs make of the function's answer (src/lib/familyPaymentGuard.ts, C3).
   // `wait`: a refusal that only asked to wait (429, C6 R9 Minor 8): said in amber, never as a fault.
   // `gone` (C9, R12-FINANCE Minor 5): Retry found the payment checked and forgotten in another tab: said once, with the link.
-  const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded">; wait?: boolean; gone?: boolean } | null>(null);
+  // `until` (C10, R13-FINANCE Minor 5): when a wait (Record's 429, or Retry's key lookup asked to wait) is over, from the
+  // server's own time; Record or Retry waits for it and the box counts down to it.
+  const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded">; wait?: boolean; gone?: boolean; until?: number } | null>(null);
+  const waitAgainSeconds = useSecondsUntil(submitError?.until ?? 0);
+  // Said once when such a wait starts and once when it ends (the countdown itself is drawn aria-hidden).
+  const waitAgainSaid = useWaitAnnouncement(
+    waitAgainSeconds > 0,
+    submitError?.wait ? FAMILY_PAYMENT_WAIT_WHEN.started : FAMILY_PAYMENT_RETRY.retryWaitStarted,
+    submitError?.wait ? FAMILY_PAYMENT_WAIT_WHEN.ended : FAMILY_PAYMENT_RETRY.retryNow,
+  );
+  // C10 (R13-FINANCE Major 1): the balance read again at Record was not the one shown (or could not be read): nothing was sent.
+  const [balanceCheck, setBalanceCheck] = useState<BalanceCheck | null>(null);
+  // While Record reads the balance again (nothing is sent yet): the button says so.
+  const [checkingBalance, setCheckingBalance] = useState(false);
+  // One press at a time: set synchronously at the press, so a second press (Enter in a field) during the read sends nothing.
+  const pressing = useRef(false);
   // Families and months whose last press (here or in Batch Payment) got no clear answer
   // (C3, R6 Major 2): a new press could record the family's money twice. Record stays
   // off for such a family and month until Recorded payments was opened for it from a
@@ -274,6 +305,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
   // Load sibling balances when family selected
   useEffect(() => {
+    // C10 (R13-FINANCE Major 1): what the last press found about another family's or month's balance goes with it.
+    setBalanceCheck(null);
     if (selectedFamilyId) {
       loadSiblingBalances();
     } else {
@@ -380,6 +413,27 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     setSiblings((prev) => sortSiblings(prev.map((s) => (s.id === id ? { ...s, read } : s))));
   };
 
+  /**
+   * C10 (R13-FINANCE Major 1): the family's children and each child's balance, read again exactly as they were read when
+   * the family was chosen (the students read, then calculate-tuition through readChildBalances with the shared pause: the
+   * same read, no new call), just before Record sends. Null when the children could not be read. Never throws.
+   */
+  const readFamilyAgain = async (familyId: string, month: string): Promise<SiblingBalance[] | null> => {
+    try {
+      const { data, error } = await supabase
+        .from("students")
+        .select("id, full_name")
+        .eq("family_id", familyId)
+        .eq("is_active", true)
+        .order("full_name");
+      if (error || !data) return null;
+      const reads = await readChildBalances(data.map((s) => s.id), month, pauseRef.current);
+      return data.map((s, i) => ({ id: s.id, name: s.full_name, read: reads[i] ?? null }));
+    } catch {
+      return null;
+    }
+  };
+
   // Every child's balance read (C4): only then is there a family total, a preview or a Record.
   const unreadSiblings = siblings.filter((s) => !s.read?.ok);
   const failedSiblings = siblings.filter((s) => s.read !== null && !s.read.ok);
@@ -448,8 +502,18 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // Leaving the page while a payment is on its way asks first (C4, R7 Major 3).
   useLeaveGuard(loading || retrying || pending.sending);
 
+  // The form as it is drawn now (C10): a press compares it with the form it was pressed with, after its balance read.
+  const formNow = useRef(formData);
+  formNow.current = formData;
+  // C10 (R13-FINANCE Minor 5): the server asked Record to wait and its time is not over (Record is off until then); the same
+  // for Retry after its key lookup was asked to wait (Retry is off until then).
+  const recordWaiting = submitError?.wait === true && waitAgainSeconds > 0;
+  const retryWaiting = submitError?.outcome === "unknown" && submitError.until !== undefined && waitAgainSeconds > 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // C10 (R13-FINANCE Major 1): one press at a time; the balance is read again before the send (below).
+    if (pressing.current) return;
     if (!tuitionMonth.confirmed) { toast.error("Confirm the tuition month before recording a payment"); return; }
     // Held: nothing is sent, also when Enter is pressed in a field (the button is off too).
     if (heldNow) { toast.warning(FAMILY_PAYMENT_HOLD.recordOff(selectedFamilyName, formMonthLabel)); return; }
@@ -466,11 +530,14 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       toast.error("Please enter a valid amount");
       return;
     }
+    // C10 (R13-FINANCE Minor 5): the server's wait is not over yet: nothing is sent (Record is off too, Enter included).
+    if (recordWaiting) { toast.warning(FAMILY_PAYMENT_WAIT_WHEN.recordIn(waitAgainSeconds)); return; }
 
     // Read the store again just before sending (C5, R8 Major 1): a payment for this family and
     // month kept since the dialog opened (another tab, or another admin at this desk, C6) holds it
     // too, as does a Batch run of this browser that sent it (C6). Shown above.
     // C8 (R11-FINANCE Major 1): a Batch run still going in another tab holds every family it has not answered yet.
+    // C10: read here (before the balance read: nothing is read for a family already held) and again after it, below.
     const keptNow = familiesWithKeptPayments(readShownInFlight(inFlightStorage(), userId, Date.now()), [selectedFamilyId], formData.month).length > 0
       || familiesHeldByRuns(readBatchRuns(inFlightStorage(), Date.now()), [selectedFamilyId], formData.month, Date.now()).length > 0;
     if (keptNow) {
@@ -479,14 +546,57 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       return;
     }
 
+    pressing.current = true;
     setLoading(true);
+    setCheckingBalance(true);
     setSubmitError(null);
     setUnclear(null);
+    setBalanceCheck(null);
+    // What this press is for, as pressed: the family and month (balanceRun counts each change of either), the form, and
+    // the balances shown when the family was chosen.
+    const pressedRun = balanceRun.current;
+    const pressedForm = formData;
+    const shown = siblings;
     // What was sent, kept for Retry when the answer is unclear.
     let sent: (Record<string, unknown> & { idempotencyKey: string; amount: number }) | null = null;
     // Whether this browser kept it before the send (C8): a Retry then checks it is still kept.
     let keptAtSend = false;
     try {
+      // C10 (R13-FINANCE Major 1): the family's balance read again, as it was read when the family was chosen. A payment
+      // recorded and answered meanwhile in another tab (or another browser) leaves no trace in this browser; its balance is
+      // the trace. Read FIRST: it is the one wait before the send (C8's order, as Batch does it).
+      const fresh = await readFamilyAgain(selectedFamilyId, formData.month);
+      setCheckingBalance(false);
+
+      // From here nothing waits until the payment is kept and sent: the stop, then the holds, then the balance, all at once.
+      // Stop: the dialog went (nothing more is said), or the family, the month or the payment was changed during the read.
+      if (!openNow.current) return;
+      if (pressedRun !== balanceRun.current || formNow.current !== pressedForm) {
+        toast.warning(FAMILY_PAYMENT_BALANCE.changedWhileReading);
+        return;
+      }
+      // The holds read again (the read above took time): this tab's holds (Batch Payment may have held it), a payment kept
+      // in flight since (another tab, another admin at this desk), a Batch run that has it.
+      const heldMeanwhile = isHeld(readGuard(sessionGuardStorage()), selectedFamilyId, formData.month);
+      const keptMeanwhile = familiesWithKeptPayments(readShownInFlight(inFlightStorage(), userId, Date.now()), [selectedFamilyId], formData.month).length > 0
+        || familiesHeldByRuns(readBatchRuns(inFlightStorage(), Date.now()), [selectedFamilyId], formData.month, Date.now()).length > 0;
+      if (heldMeanwhile || keptMeanwhile) {
+        toast.warning(heldMeanwhile ? FAMILY_PAYMENT_HOLD.recordOff(selectedFamilyName, formMonthLabel) : FAMILY_PAYMENT_HOLD.recordOffListed);
+        setHoldsState(readGuard(sessionGuardStorage()));
+        pending.reload();
+        return;
+      }
+      // The balance read again against the one shown (familyBalanceSince, Batch's rule): anything but the same children,
+      // each with the same debt and credit, sends nothing. The amount typed and the payload are never changed here; the
+      // balances shown become the ones just read, and the box below says what moved.
+      const since = familyBalanceSince(shown, fresh);
+      if (since.verdict !== "same") {
+        if (fresh && fresh.length > 0) setSiblings(sortSiblings(fresh));
+        setBalanceCheck({ familyId: selectedFamilyId, month: formData.month, verdict: since.verdict === "unread" ? "unread" : "changed", was: since.was, now: since.now });
+        toast.warning(since.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.toastUnread : FAMILY_PAYMENT_BALANCE.toast(selectedFamilyName, formMonthLabel));
+        return;
+      }
+
       const payload = {
         familyId: selectedFamilyId,
         amount: paymentAmount,
@@ -519,7 +629,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       const status: number | null = typeof error?.status === "number" ? error.status : null;
       const outcome = readFamilyPaymentError({ status, message });
       const wait = outcome === "refused" && isWaitAnswer(status);
-      setSubmitError({ message, month: sentFor, outcome, wait });
+      // C10 (R13-FINANCE Minor 5): a wait keeps the server's own time (retryAfter), so the box says when it ends.
+      setSubmitError({ message, month: sentFor, outcome, wait, ...(wait ? { until: Date.now() + (retryAfterSeconds(429, error?.body ?? null) ?? 30) * 1000 } : {}) });
       if (wait) {
         // Only asked to wait (429): nothing was recorded, and the same payment can go in a minute (C6).
         // The function's sentence names the month as 2026-11: shown in words (C7, R10 Minor 7). Read as sent.
@@ -538,6 +649,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       if (outcome === "unknown" && sent) setUnclear({ familyId: selectedFamilyId, month: sentFor, body: sent, kept: keptAtSend });
     } finally {
       setLoading(false);
+      setCheckingBalance(false);
+      pressing.current = false;
     }
   };
 
@@ -566,7 +679,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
    * deleted since. Anything else keeps the hold and the key.
    */
   const handleRetry = async () => {
-    if (!unclear || retrying || loading) return;
+    if (!unclear || retrying || loading || retryWaiting) return;
     const attempt = unclear;
     const key = attempt.body.idempotencyKey;
     const label = dayjs(`${attempt.month}-01`).format("MMMM YYYY");
@@ -604,9 +717,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       if (step === "wait") {
         // C9 (R12-FINANCE Minor 4): still asked to wait after every paced wait: a wait (amber), with the server's time,
         // never "could not be confirmed". Nothing was sent; the hold, the key and Retry stay.
-        const words = FAMILY_PAYMENT_RETRY.lookupWait(retryAfterSeconds(429, lookup) ?? 30);
-        setSubmitError({ message: words, month: attempt.month, outcome: "unknown" });
-        toast.warning(words);
+        // C10 (R13-FINANCE Minor 5): until when, so the held box counts down to "You can retry now" (Retry waits for it).
+        const seconds = retryAfterSeconds(429, lookup) ?? 30;
+        const words = FAMILY_PAYMENT_RETRY.lookupWait(seconds);
+        setSubmitError({ message: words, month: attempt.month, outcome: "unknown", until: Date.now() + seconds * 1000 });
+        toast.warning(`${words} ${FAMILY_PAYMENT_RETRY.retryIn(seconds)}`);
         return;
       }
       if (step === "not-confirmed") {
@@ -664,6 +779,7 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   const handleClose = () => {
     resetForm();
     setSubmitError(null);
+    setBalanceCheck(null);
     // The kept payment and its key go with the dialog; a hold stays (Recorded is then the way to lift it).
     setUnclear(null);
     onClose();
@@ -757,13 +873,22 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                     {goneHere ? null : (
                       <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
                     )}
+                    {/* C10 (R13-FINANCE Minor 5): a lookup asked to wait (`until`) is said in amber, not as a grey caption. */}
                     {submitError && submitError.outcome !== "refused" ? (
-                      <p className="text-hec-caption text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
+                      <p className={submitError.until !== undefined ? "font-medium text-hec-warn" : "text-hec-caption text-hec-ink-soft"}>{monthsInWords(submitError.message)}</p>
                     ) : null}
                     {/* C9 (R12-FINANCE Minor 4): Retry's key lookup waiting for the server's time (the start and end are
                         said once, below; the countdown is not announced each second). */}
                     {retrying && lookupWaitSeconds > 0 ? (
                       <p aria-hidden="true" className="font-medium text-hec-warn tabular-nums">{FAMILY_PAYMENT_RETRY.lookupWaiting(lookupWaitSeconds)}</p>
+                    ) : null}
+                    {/* C10 (R13-FINANCE Minor 5): after the lookup was asked to wait, when Retry can go: counting down, then
+                        "now" (Retry is off until then; the start and the end are said once, below). */}
+                    {!retrying && submitError && submitError.outcome === "unknown" && submitError.until !== undefined ? (
+                      <p id="smart-family-retry-when" className="font-medium text-hec-ink tabular-nums" data-family-retry-when="">
+                        <span aria-hidden="true">{waitAgainSeconds > 0 ? FAMILY_PAYMENT_RETRY.retryIn(waitAgainSeconds) : FAMILY_PAYMENT_RETRY.retryNow}</span>
+                        <span className="sr-only">{waitAgainSeconds > 0 ? FAMILY_PAYMENT_RETRY.retryWaitStarted : FAMILY_PAYMENT_RETRY.retryNow}</span>
+                      </p>
                     ) : null}
                     <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
                       {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
@@ -777,6 +902,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
 
           {/* C9 (R12-FINANCE Minor 4): Retry's lookup wait, said once at its start and once at its end. */}
           <p role="status" className="sr-only">{lookupWaitSaid}</p>
+          {/* C10 (R13-FINANCE Minor 5): the server's wait before Record (or Retry) can go again, said once at its start and end. */}
+          <p role="status" className="sr-only">{waitAgainSaid}</p>
 
           {/* Month Selection */}
           <div className="space-y-2">
@@ -1083,12 +1210,49 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             </p>
           )}
 
+          {/* C10 (R13-FINANCE Major 1): the balance read again at Record was not the one shown, or could not be read: nothing
+              was sent. What moved (then / now, never cut from ₫), what may have moved it, the Recorded link, and Read again.
+              The amount typed stays; the balances above are the ones just read. */}
+          {balanceCheck && !loading && balanceCheck.familyId === selectedFamilyId && balanceCheck.month === formData.month && (
+            <div role="alert" className="space-y-2 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small" data-family-balance-moved="">
+              <p className="font-medium text-hec-warn">
+                {balanceCheck.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.unreadTitle : FAMILY_PAYMENT_BALANCE.changedTitle}
+              </p>
+              <p className="text-hec-ink">
+                {balanceCheck.verdict === "unread"
+                  ? FAMILY_PAYMENT_BALANCE.unread
+                  : balanceCheck.was !== null && balanceCheck.now !== null && balanceCheck.was !== balanceCheck.now
+                    ? FAMILY_PAYMENT_BALANCE.changed(nbspVND(balanceCheck.was), nbspVND(balanceCheck.now))
+                    : FAMILY_PAYMENT_BALANCE.moved}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
+                  {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
+                  <span className="sr-only"> ({selectedFamilyName})</span>
+                </TextLink>
+                <Button type="button" variant="outline" size="sm" className="min-h-hec-target gap-2" onClick={() => void loadSiblingBalances()} disabled={loadingBalances}>
+                  <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  {FAMILY_PAYMENT_BALANCE.readAgain}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. C9 (R12-FINANCE Minor 1): the
               limiter's raw "Rate limit exceeded. Please try again later." in front-desk words (waitSentence). */}
           {submitError && !loading && submitError.outcome === "refused" && submitError.wait && (
             <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small" data-family-wait="">
               <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_WAIT}</p>
               <p className="mt-1 text-hec-ink-soft">{waitSentence(submitError.message)}</p>
+              {/* C10 (R13-FINANCE Minor 5): when Record can go again, from the server's own time: counting down, then "now"
+                  (Record is off until then). Drawn aria-hidden: the start and the end are said once, above. */}
+              {submitError.until !== undefined ? (
+                <p id="smart-family-wait-when" className="mt-1 font-medium text-hec-ink tabular-nums" data-family-wait-when="">
+                  <span aria-hidden="true">{waitAgainSeconds > 0 ? FAMILY_PAYMENT_WAIT_WHEN.recordIn(waitAgainSeconds) : FAMILY_PAYMENT_WAIT_WHEN.recordNow}</span>
+                  {/* What Record's description reads (the countdown above is not read each second). */}
+                  <span className="sr-only">{waitAgainSeconds > 0 ? FAMILY_PAYMENT_WAIT_WHEN.started : FAMILY_PAYMENT_WAIT_WHEN.recordNow}</span>
+                </p>
+              ) : null}
             </div>
           )}
           {/* A refusal that provably wrote nothing is red (C3); the press may be corrected and sent again. */}
@@ -1116,8 +1280,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
               <Button
                 type="button"
                 onClick={handleRetry}
-                disabled={retrying}
-                aria-describedby="smart-family-held-reason"
+                disabled={retrying || retryWaiting}
+                aria-describedby={retryWaiting ? "smart-family-held-reason smart-family-retry-when" : "smart-family-held-reason"}
                 className="min-h-hec-target whitespace-normal text-center"
               >
                 {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
@@ -1127,13 +1291,14 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             {!canRetry && (
               <Button
                 type="submit"
-                disabled={loading || siblings.length === 0 || !allRead || paymentAmount <= 0 || heldNow}
-                aria-describedby={heldNow ? "smart-family-held-reason" : failedSiblings.length > 0 ? "smart-family-unread-reason" : undefined}
+                disabled={loading || siblings.length === 0 || !allRead || paymentAmount <= 0 || heldNow || recordWaiting}
+                aria-describedby={heldNow ? "smart-family-held-reason" : failedSiblings.length > 0 ? "smart-family-unread-reason" : recordWaiting ? "smart-family-wait-when" : undefined}
                 className="min-h-hec-target whitespace-normal text-center"
               >
                 {loading && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
                 {loading
-                  ? "Recording..."
+                  // C10 (R13-FINANCE Major 1): first the balance is read again (nothing is sent yet), then the payment goes.
+                  ? (checkingBalance ? FAMILY_PAYMENT_BALANCE.checking : "Recording...")
                   : heldNow
                     // By cause (C6, R9 Minor 1): Recorded lifts this tab's hold; a payment listed above is settled there.
                     ? (pendingHere ? FAMILY_PAYMENT_HOLD.recordOffListed : FAMILY_PAYMENT_HOLD.recordOffButton)

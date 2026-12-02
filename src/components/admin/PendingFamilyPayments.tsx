@@ -53,6 +53,7 @@ import { retryAfterSeconds } from "@/lib/familyBalanceRead";
 import { formatVND } from "@/lib/money";
 import { dayjs } from "@/lib/date";
 import {
+  BATCH_RUN_ALIVE_MS,
   FAMILY_PAYMENT_BATCH_RUN_STORE,
   FAMILY_PAYMENT_HOLD,
   FAMILY_PAYMENT_IN_FLIGHT_STORE,
@@ -993,6 +994,9 @@ function LeftRunSection({
   const unsure = !live && pending.isUnsure(run);
   // C7 (R10 Minor 4): the words say only what is known: ended, going here, or heard from elsewhere lately.
   const life: KeptRunLife = liveHere ? "here" : live ? "elsewhere" : unsure ? "unsure" : "ended";
+  // C10 (R13-FINANCE Minor 6): when the families it has not sent are let go by themselves (its heartbeat + 2 minutes, C8's
+  // rule for a silent run), so the words do not promise "until Recorded is checked" alone.
+  const over = unsure && typeof run.aliveAt === "number" ? sentTime(run.aliveAt + BATCH_RUN_ALIVE_MS) ?? undefined : undefined;
   const byOther = pending.byOtherAdmin(run);
   const titleId = `family-payment-left-run-${run.runId}`;
   const quiet = run.families.every((f) => quietLink?.(f.familyId, run.month) ?? false) || !firstOfMonth;
@@ -1009,7 +1013,7 @@ function LeftRunSection({
         {FAMILY_PAYMENT_LEFT_RUN.title}
       </h3>
       <p className="order-last text-hec-ink-soft sm:order-none">
-        {FAMILY_PAYMENT_LEFT_RUN.intro(month, at, byOther, life)}
+        {FAMILY_PAYMENT_LEFT_RUN.intro(month, at, byOther, life, over)}
         {life === "here" ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveHere}` : life === "elsewhere" ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveElsewhere}` : ""}
       </p>
       <ul className="divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-surface">

@@ -337,6 +337,32 @@ export function waitSentence(message: string | null | undefined): string {
 }
 
 /**
+ * C10 (R13-FINANCE Minor 5): whether a wait's sentence is the payment limit's own (or none), as against another reason
+ * passed on (calculate-tuition's "still being calculated"). Batch's waiting block words its reason from this, and a
+ * waiting row says the function's sentence only when it says something the block does not. Display only.
+ */
+export const isLimitWait = (message: string | null | undefined): boolean => waitSentence(message) === FAMILY_PAYMENT_WAIT_WHY;
+
+/**
+ * When a wait ends, said beside Record a family payment's amber "Not recorded yet" (C10, R13-FINANCE Minor 5: it gave no
+ * time, and Record was live at once, so a second press got the same answer). The server's own time (retryAfter) counts
+ * down; Record waits for it. The countdown is drawn aria-hidden; `started` and `ended` are said once.
+ */
+export const FAMILY_PAYMENT_WAIT_WHEN = {
+  recordIn: (seconds: number) => `You can record it again in ${seconds} s.`,
+  recordNow: "You can record it again now.",
+  started: "Record waits until the server's wait is over.",
+  ended: "The wait is over: you can record it again now.",
+} as const;
+/** Vietnamese drafts of FAMILY_PAYMENT_WAIT_WHEN, for review. */
+export const FAMILY_PAYMENT_WAIT_WHEN_VI = {
+  recordIn: (seconds: number) => `Có thể ghi lại sau ${seconds} giây.`,
+  recordNow: "Có thể ghi lại ngay bây giờ.",
+  started: "Nút Ghi chờ đến khi hết thời gian chờ của máy chủ.",
+  ended: "Hết thời gian chờ: có thể ghi lại ngay bây giờ.",
+} as const;
+
+/**
  * The lead of a no-answer line whose next line already says what to do (C9, R12-FINANCE Minor 5): the outcome only,
  * without FAMILY_PAYMENT_OUTCOME.unknown's "Check Recorded payments before sending again", which the Recorded link
  * under it says.
@@ -470,6 +496,8 @@ export const FAMILY_PAYMENT_RETRY = {
   button: (amount: string) => `Retry the ${amount} payment`,
   /** Batch Payment's button. */
   batchButton: (count: number) => `Retry ${count === 1 ? "the payment" : `the ${count} payments`} with no answer`,
+  /** The same on a phone (C10, R13-FINANCE Minor 7: the long label broke over two lines). */
+  batchButtonShort: (count: number) => (count === 1 ? "Retry it" : `Retry ${count} with no answer`),
   /** While it runs. */
   busy: "Retrying...",
   /** A repeat answered as recorded: added to the success line. */
@@ -484,8 +512,14 @@ export const FAMILY_PAYMENT_RETRY = {
    * The lookup before a Retry was asked to wait, and every paced wait was used (C9, R12-FINANCE Minor 4: it read "could
    * not be confirmed"). Amber. `seconds` is the server's own time from its last answer.
    */
+  // C10 (R13-FINANCE Minor 5): "Retry once the wait is over" never turned into "now"; when is said under it (retryIn / retryNow).
   lookupWait: (seconds: number) =>
-    `Not sent yet: the server asked to wait ${seconds} s (it answers 10 requests a minute). Nothing was sent again; Retry once the wait is over.`,
+    `Not sent yet: the server asked to wait ${seconds} s (it answers 10 requests a minute). Nothing was sent again.`,
+  /** Under lookupWait, counting down the server's time (drawn aria-hidden; lookupWaitEnded is said once at its end). */
+  retryIn: (seconds: number) => `You can retry in ${seconds} s.`,
+  retryNow: "You can retry now.",
+  /** Said once when that countdown starts (retryNow is said once at its end). */
+  retryWaitStarted: "Retry waits until the server's wait is over.",
   /** While a Retry's lookup waits for the server's time (C9, R12 Minor 4). Drawn aria-hidden: the start and the end are said once. */
   lookupWaiting: (seconds: number) =>
     `Waiting ${seconds} s before asking the server again: it answers 10 requests a minute. Nothing has been sent again yet.`,
@@ -496,7 +530,11 @@ export const FAMILY_PAYMENT_RETRY = {
 /** Vietnamese drafts of the Retry sentences added in C9 (R12-FINANCE Minor 4), for review. */
 export const FAMILY_PAYMENT_RETRY_VI = {
   lookupWait: (seconds: number) =>
-    `Chưa gửi: máy chủ yêu cầu chờ ${seconds} giây (máy chủ trả lời 10 yêu cầu mỗi phút). Chưa gửi lại gì; hãy bấm Thử lại khi hết thời gian chờ.`,
+    `Chưa gửi: máy chủ yêu cầu chờ ${seconds} giây (máy chủ trả lời 10 yêu cầu mỗi phút). Chưa gửi lại gì.`,
+  retryIn: (seconds: number) => `Có thể thử lại sau ${seconds} giây.`,
+  retryNow: "Có thể thử lại ngay bây giờ.",
+  retryWaitStarted: "Nút Thử lại chờ đến khi hết thời gian chờ của máy chủ.",
+  batchButtonShort: (count: number) => `Thử lại ${count} khoản`,
   lookupWaiting: (seconds: number) =>
     `Chờ ${seconds} giây rồi hỏi lại máy chủ: máy chủ trả lời 10 yêu cầu mỗi phút. Chưa gửi lại gì.`,
   lookupWaitStarted: "Đang chờ trước khi hỏi lại máy chủ: máy chủ yêu cầu chờ. Chưa gửi lại gì.",
@@ -1017,7 +1055,9 @@ export const RUN_BEAT_AHEAD_MS = 2 * 60 * 1000;
  * C9 (R12-FINANCE Minor 6): a run not ended whose heartbeat is dated more than RUN_BEAT_AHEAD_MS ahead of `now`.
  * Stale but safe: it is not live (so "I have checked: clear this list" and the Recorded link may forget it), and every
  * family it has not answered still holds Record (familiesHeldByRuns), with words to check Recorded (runHoldOf "unsure").
- * Nothing it holds is let go until a person has checked.
+ * C10 (R13-FINANCE Minor 6, corrected): those families hold until a person has checked OR until the clock passes the
+ * heartbeat + BATCH_RUN_ALIVE_MS (the run then reads as live for its last 2 minutes and then as silent, C8's rule for any
+ * run: its tab has lapsed by then). The families it SENT hold until Recorded is checked, as for every ended run.
  */
 export const runBeatAhead = (run: KeptBatchRun, now: number): boolean =>
   run.endedAt === undefined && typeof run.aliveAt === "number" && run.aliveAt - now > RUN_BEAT_AHEAD_MS;
@@ -1446,8 +1486,9 @@ export const FAMILY_PAYMENT_PENDING = {
    * The same, for a family of a run whose heartbeat is dated too far ahead to be trusted (C9, R12-FINANCE Minor 6):
    * whether that run is still going cannot be told, so the family holds until a person has checked.
    */
+  // C10 (R13-FINANCE Minor 6): the clock is explained once, in the run's own intro at the top; here only what holds Record.
   holdsRecordRunUnsure: (family: string, month: string) =>
-    `Record is off for ${family}, ${month}: a Batch Payment run in this browser has this family in it with no answer, and whether that run is still going cannot be told (this computer's clock was changed while it went). Check Recorded payments for ${month}; the run is listed at the top of this dialog.`,
+    `Record is off for ${family}, ${month}: the Batch Payment run listed at the top of this dialog has it in it with no answer, and may still send it. Check Recorded payments for ${month}.`,
   /**
    * A resend refused because the payment's key is no longer kept (C8, R11-FINANCE Major 2): it was checked and
    * forgotten (or answered) in another tab, so the money may have been entered another way since.
@@ -1516,7 +1557,7 @@ export const FAMILY_PAYMENT_PENDING_VI = {
   holdsRecordRunGoing: (family: string, month: string) =>
     `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt vẫn đang chạy trong trình duyệt này có gia đình này và chưa có câu trả lời cho gia đình này. Đợt đó được liệt kê ở đầu hộp thoại.`,
   holdsRecordRunUnsure: (family: string, month: string) =>
-    `Chưa thể ghi cho ${family}, ${month}: một đợt Thanh toán hàng loạt trong trình duyệt này có gia đình này nhưng chưa có câu trả lời, và không biết được đợt đó còn đang chạy hay không (đồng hồ của máy tính này đã bị chỉnh trong lúc đợt chạy). Hãy kiểm tra Khoản đã ghi của ${month}; đợt đó được liệt kê ở đầu hộp thoại.`,
+    `Chưa thể ghi cho ${family}, ${month}: đợt Thanh toán hàng loạt được liệt kê ở đầu hộp thoại có gia đình này nhưng chưa có câu trả lời, và có thể vẫn gửi khoản này. Hãy kiểm tra Khoản đã ghi của ${month}.`,
   forgottenElsewhere: "Một thẻ khác đã kiểm tra và bỏ qua khoản này, nên khoản này không được gửi lại.",
   forgottenElsewhereToast: (month: string) =>
     `Một thẻ khác đã kiểm tra và bỏ qua khoản này, nên khoản này không được gửi lại. Hãy kiểm tra Khoản đã ghi của ${month}.`,
@@ -1539,12 +1580,14 @@ export const FAMILY_PAYMENT_LEFT_RUN = {
    * C7 (R10-FINANCE Minor 4): said by what is known of the run. An ended run (or one silent for 2 minutes) is
    * never told it "is still going in another tab"; one heard from elsewhere within 2 minutes says that tab may
    * also have been closed in that time. C9 (R12-FINANCE Minor 6): one whose heartbeat is dated too far ahead says
-   * that whether it is still going cannot be told, and that every family in it holds until Recorded is checked.
+   * that whether it is still going cannot be told. C10 (R13-FINANCE Minor 6): and what is true of its holds: they last
+   * until Recorded is checked, except that the families it has not sent are let go by themselves at `over` (its
+   * heartbeat + 2 minutes, "15:54" or "15:54, 2 Dec 2026"), when it is clearly over.
    */
-  intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended") =>
+  intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended", over?: string) =>
     `Started at ${at}${byOther ? " by another admin" : ""} for ${month}. `
     + (life === "unsure"
-      ? `This computer's clock was changed while it went, so whether it is still going cannot be told. Every family in it holds Record until Recorded payments for ${month} is checked.`
+      ? `This computer's clock was changed while it went, so whether it is still going cannot be told. Its families hold Record until Recorded payments for ${month} is checked; the ones it has not sent are let go ${over ? `at ${over}` : "2 minutes after the time it last wrote"}, when it is clearly over.`
       : (life === "elsewhere"
         ? "It is still going in another tab of this browser, or that tab was closed in the last 2 minutes."
         : "The dialog was closed or left before it showed what each payment came to.")
@@ -1593,10 +1636,10 @@ export const FAMILY_PAYMENT_LEFT_RUN = {
 /** Vietnamese drafts of FAMILY_PAYMENT_LEFT_RUN, for review. */
 export const FAMILY_PAYMENT_LEFT_RUN_VI = {
   title: "Một đợt Thanh toán hàng loạt chưa được xem kết quả",
-  intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended") =>
+  intro: (month: string, at: string, byOther: boolean, life: KeptRunLife = "ended", over?: string) =>
     `Bắt đầu lúc ${at}${byOther ? " bởi một quản trị viên khác" : ""} cho ${month}. `
     + (life === "unsure"
-      ? `Đồng hồ của máy tính này đã bị chỉnh trong lúc đợt này chạy, nên không biết được đợt này còn đang chạy hay không. Mọi gia đình trong đợt đều chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}.`
+      ? `Đồng hồ của máy tính này đã bị chỉnh trong lúc đợt này chạy, nên không biết được đợt này còn đang chạy hay không. Các gia đình trong đợt chưa thể ghi cho đến khi kiểm tra Khoản đã ghi của ${month}; các gia đình đợt này chưa gửi sẽ được mở lại ${over ? `lúc ${over}` : "2 phút sau lần cuối đợt này ghi lại"}, khi đợt này chắc chắn đã kết thúc.`
       : (life === "elsewhere"
         ? "Đợt này vẫn đang chạy ở một thẻ khác của trình duyệt này, hoặc thẻ đó vừa bị đóng trong 2 phút qua."
         : "Hộp thoại bị đóng hoặc rời đi trước khi hiện kết quả từng khoản.")

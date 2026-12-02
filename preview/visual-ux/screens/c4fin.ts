@@ -89,6 +89,12 @@
 //                              whether it is still going cannot be told; Trần (queued) still holds Record, and "I have
 //                              checked: clear this list" is offered (Minor 6). With &family=tran: the held sentence.
 //   &theme=dark                any of these in the dark theme (fixtures.ts).
+//
+// C10 (R13-FINANCE Major 1):
+//   &balance=moved             with &open=family: Gia đình Trần chosen (1.300.000 ₫ read), the month confirmed, Settle All;
+//                              "another tab" records 500.000 ₫ for Trần and Record is pressed here: the balance read again is
+//                              800.000 ₫, so nothing is sent and the amber "Nothing was sent: the balance changed" box shows
+//                              "(1.300.000 ₫ then, 800.000 ₫ now)", the Recorded link and Read the balances again (in view).
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
 // Gia đình Trần.
@@ -163,6 +169,11 @@ let otherTabBeating = false;
 let midRunWritten = false;
 /** The key of the payment "another tab" starts for Gia đình Trần under &midrun=1 (C8). */
 const MIDRUN_KEY = "c8c8c8c8-0000-4000-8000-000000000001";
+/**
+ * C10 (R13-FINANCE Major 1): &open=family&balance=moved: "another tab" records 500.000 ₫ for Gia đình Trần just before Record
+ * is pressed here (after the dialog read Trần's balance when the family was chosen). Set by the press step below.
+ */
+let movedBeforeRecord = false;
 
 export function c4finWorld(): DbPart {
   const base = withToday(PINNED_NOW, () => c1finWorld());
@@ -288,7 +299,8 @@ export function c4finWorld(): DbPart {
     if (!(studentId in DEBT)) return base.functions?.["calculate-tuition"]?.(body) ?? { data: null, error: null };
     // &big=1 (C5, R8 Major 4): every debt ten times larger, so a Batch total is eight digits (33.000.000 ₫).
     // &balance=moved (C9, R12 Minor 7): another tab has recorded 500.000 ₫ for Gia đình Trần since the run's first send.
-    const debt = (DEBT[studentId] - (balanceMoved && studentId === "stu-c4-tran-a" ? 500_000 : 0)) * (param("big") === "1" ? 10 : 1);
+    // C10 (R13-FINANCE Major 1): with &open=family, the same 500.000 ₫ recorded elsewhere just before Record is pressed here.
+    const debt = (DEBT[studentId] - ((balanceMoved || movedBeforeRecord) && studentId === "stu-c4-tran-a" ? 500_000 : 0)) * (param("big") === "1" ? 10 : 1);
     const charge = 1_800_000;
     return {
       data: {
@@ -438,14 +450,27 @@ function pressFromAddress() {
     steps.push(setMonth("#smart-family-month", m));
     // C8 (R11 Minor 8): &press=record alone picks the Nguyễn family and confirms the month (the capture lacked both).
     const pressRecord = param("press") === "record";
-    const familyKey = param("family") ?? (pressRecord || param("read") ? "nguyen" : null);
+    // C10 (R13-FINANCE Major 1): &balance=moved alone picks Gia đình Trần, confirms the month, presses Settle All, then has
+    // "another tab" record 500.000 ₫ for Trần and presses Record: the balance read again is 800.000 ₫, not the 1.300.000 ₫
+    // shown, so nothing is sent and the amber box says so (scrolled into view).
+    const balanceMovesHere = param("balance") === "moved" && !pressRecord;
+    const familyKey = param("family") ?? (pressRecord || param("read") ? "nguyen" : balanceMovesHere ? "tran" : null);
     const familyWords = familyKey ? FAMILY_WORDS[familyKey] : undefined;
     if (familyWords) {
       steps.push(...choose(() => document.querySelector<HTMLElement>("#smart-family-family"), (t) => t === familyWords, `the family ${familyWords}`));
       // The family's name in the field before anything else is pressed (R11 Minor 8).
       steps.push({ what: `${familyWords} chosen`, ready: () => { const el = document.querySelector<HTMLElement>("#smart-family-family"); return el && words(el) === familyWords ? el : null; }, run: () => {} });
     }
-    if (param("confirm") === "1" || pressRecord) steps.push(...confirmMonth(m));
+    if (param("confirm") === "1" || pressRecord || balanceMovesHere) steps.push(...confirmMonth(m));
+    if (balanceMovesHere) {
+      steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });
+      steps.push({
+        what: "another tab records 500.000 ₫ for Trần, then Record is pressed here",
+        ready: () => buttonWhere((t) => /^Record \d/.test(t), true),
+        run: (el) => { movedBeforeRecord = true; el.click(); },
+      });
+      steps.push({ what: "the balance box in view", ready: () => document.querySelector<HTMLElement>("[data-family-balance-moved]"), run: (el) => el.scrollIntoView({ block: "center" }) });
+    }
     // C7 (R10 Minor 6): the amount filled from the family's debt, then Record pressed (with &confirm=1).
     if (pressRecord) {
       steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });

@@ -13,6 +13,10 @@
 //                              seven back   (C3, &month=<seven back>) OPEN, the same three staff and figures as
 //                                           this month, but outside the six months Payroll books and closes:
 //                                           read-only, Add to Expenditures off, no Close, the sentence why
+//   c1-payroll-closed        (C10) last month alone: CLOSED, paid at the close beside worked out today, the differences
+//   c1-payroll-refused       (C10) two back alone: calculate-payroll's made-up refusal
+//   c1-payroll-readonly      (C10) seven back alone: read-only, nothing offered, the sentence why
+//                            &open=close (an open month) presses "Close <month>…"; &open=reopen (closed) presses Reopen
 //   c1-payroll-period-unknown this month, the payroll_periods read fails: the month's state is not known
 //   c1-payroll-lines-failed  last month (closed), the payroll_lines read fails: no drift, no Carry
 //   c1-payroll-failed        this month, calculate-payroll does not answer at all
@@ -152,12 +156,40 @@ function payrollTables(): Record<string, any[]> {
   };
 }
 
+/**
+ * C10 (R13-FINANCE Minor 9: admin payroll had no image in ten rounds): what a person would press, so the month lock's two
+ * confirmations have an address too. &open=close (an open month) presses "Close <month>…": the close confirmation;
+ * &open=reopen (a closed month) presses Reopen: the reason box. Nothing is written (the fake client).
+ */
+let payrollPressed = false;
+function pressPayrollFromAddress() {
+  if (payrollPressed || typeof window === "undefined") return;
+  payrollPressed = true;
+  const open = param("open");
+  const match = open === "close" ? (t: string) => /^Close [A-Z][a-z]+ \d{4}…$/.test(t) : open === "reopen" ? (t: string) => t === "Reopen" : null;
+  if (!match) return;
+  const started = Date.now();
+  const timer = window.setInterval(() => {
+    const el = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((b) => !b.disabled && match((b.textContent ?? "").replace(/\s+/g, " ").trim()));
+    if (el) {
+      window.clearInterval(timer);
+      el.click();
+    } else if (Date.now() - started > 30_000) {
+      window.clearInterval(timer);
+      console.error(`[preview:c1finpayrep] could not press "${open}"`);
+    }
+  }, 250);
+}
+
 const PAYROLL_SCREEN = (month: string, extra: DbPart = {}): ScreenDef => ({
   role: "admin",
   path: "/admin",
   query: { tab: "payroll", month },
   name: ADMIN,
-  build: () => adminPart({ ...extra, tables: { ...payrollTables(), ...(extra.tables ?? {}) }, functions: { "calculate-payroll": adminPayroll, ...(extra.functions ?? {}) } }),
+  build: () => {
+    pressPayrollFromAddress();
+    return adminPart({ ...extra, tables: { ...payrollTables(), ...(extra.tables ?? {}) }, functions: { "calculate-payroll": adminPayroll, ...(extra.functions ?? {}) } });
+  },
 });
 
 // ---- the teacher's own payroll ------------------------------------------------------------------------------
@@ -293,6 +325,10 @@ export const C1_FIN_PAY_REP_SCREENS: Record<string, ScreenDef> = {
   "c1-payroll-period-unknown": PAYROLL_SCREEN(localMonth(0), { fail: ["payroll_periods"] }),
   "c1-payroll-lines-failed": PAYROLL_SCREEN(localMonth(1), { fail: ["payroll_lines"] }),
   "c1-payroll-failed": PAYROLL_SCREEN(localMonth(0), { fail: ["fn:calculate-payroll"] }),
+  // C10 (R13-FINANCE Minor 9): the other months of c1-payroll-months, each from its address alone (whatever today is).
+  "c1-payroll-closed": PAYROLL_SCREEN(localMonth(1)),
+  "c1-payroll-refused": PAYROLL_SCREEN(localMonth(2)),
+  "c1-payroll-readonly": PAYROLL_SCREEN(localMonth(7)),
   "c1-teacher-payroll": {
     role: "teacher",
     path: "/teacher/payroll",
