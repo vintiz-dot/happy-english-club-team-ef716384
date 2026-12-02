@@ -20,6 +20,7 @@ const PIPE_MIG = find("20260717090000"), TA_MIG = find("20261111110000"), REC_MI
 const LM_MIG = find("lesson_monitor_pilot"), COVER_MIG = find("lesson_monitor_cover_earlier");
 const LR_MIG = find("20261121130000_lesson_reports");
 const GUARD_MIG = find("lesson_report_approval_guard"); // 20261202130000: section G, applied last
+const CLOSE_MIG = find("lesson_report_approval_closes_the_old_door"); // 20261202160000: section G2, after G
 const EXTRA = MIGS.filter((f) => /2026112113\d{4}_lesson_report/.test(f) && f !== LR_MIG).sort(); // stage migrations after the contract
 if (!PIPE_MIG || !TA_MIG || !REC_MIG || !LM_MIG || !COVER_MIG || !LR_MIG) {
   console.log("usage: lesson-reports.test.mjs <the lesson monitor's 5 migrations> <20261121130000_lesson_reports.sql> [stage migrations]");
@@ -479,6 +480,28 @@ if (GUARD_MIG) {
   eq("G: a signed-in caller can (the function checks the role itself)", (await one(`SELECT has_function_privilege('authenticated','public.approve_lesson_report_if_unchanged(uuid, jsonb, jsonb, jsonb, uuid[], jsonb, timestamptz)','EXECUTE') p`)).p, true);
   eq("G: approve_lesson_report keeps its one signature (no overload)", (await one(`SELECT count(*)::int n FROM pg_proc WHERE proname = 'approve_lesson_report'`)).n, 1);
   eq("G: the old call still works", await approve(VICTOR, parts), null);
+}
+
+// ---------------------------------------------------------------- G2: a conflict answers 409, the old door closed (20261202160000)
+if (GUARD_MIG && CLOSE_MIG) {
+  await db.exec(readFileSync(CLOSE_MIG, "utf8"));
+  await db.exec(readFileSync(CLOSE_MIG, "utf8")); // idempotent
+  const heldAt = async (s) => (await one(`SELECT approved_at::text a FROM public.lesson_reports WHERE session_id = $1`, [s]))?.a ?? null;
+  const codeOf = async (fn) => { try { await fn(); return null; } catch (e) { return { code: e.code, message: e.message }; } };
+  const guardedCall = (uid, expected) => as(uid, () => db.query(
+    `SELECT public.approve_lesson_report_if_unchanged($1, '{"summary":"G2"}'::jsonb, '{}'::jsonb, $2::jsonb, $3::uuid[], NULL, $4::timestamptz) r`,
+    [LESSON, JSON.stringify(parts), [], expected]));
+  const now = await heldAt(LESSON);
+  const stale = await codeOf(() => guardedCall(VICTOR, "2000-01-01T00:00:00Z"));
+  eq("G2: a stale approval is refused with PT409 (PostgREST answers 409, not 500)", stale && stale.code, "PT409");
+  ok("G2: ...still named APPROVAL_CHANGED (the page reads the message)", !!stale && /^APPROVAL_CHANGED/.test(stale.message), stale && stale.message);
+  eq("G2: ...and wrote nothing", await heldAt(LESSON), now);
+  ok("G2: the guarded approval still works with the current time", (await guardedCall(VICTOR, now)).rows.length === 1);
+  refused("G2: the old unguarded approval is closed to a signed-in teacher", await approve(VICTOR, parts), /permission denied/);
+  eq("G2: authenticated has no EXECUTE on approve_lesson_report", (await one(`SELECT has_function_privilege('authenticated','public.approve_lesson_report(uuid, jsonb, jsonb, jsonb, uuid[], jsonb)','EXECUTE') p`)).p, false);
+  eq("G2: service_role keeps it", (await one(`SELECT has_function_privilege('service_role','public.approve_lesson_report(uuid, jsonb, jsonb, jsonb, uuid[], jsonb)','EXECUTE') p`)).p, true);
+  eq("G2: authenticated keeps the guarded one", (await one(`SELECT has_function_privilege('authenticated','public.approve_lesson_report_if_unchanged(uuid, jsonb, jsonb, jsonb, uuid[], jsonb, timestamptz)','EXECUTE') p`)).p, true);
+  refused("G2: a TA is still refused by the guarded one", await tryAs(TAU, () => guardedCall(TAU, now)), /Only a teacher of this class or an admin/);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
