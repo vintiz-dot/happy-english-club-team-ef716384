@@ -29,8 +29,21 @@
  * foot that does not scroll. The foot's hairline shows only while the words above it scroll; the scrolling part is
  * then reachable by keyboard too. On a short screen (740 px or less) Pip is drawn at 88 px. A card shorter than the
  * screen is centred and looks as before.
+ *
+ * C9 STU (R12-STUDENT Z1, Z8, 2 Dec 2026): on the tallest common phone (375 x 844) the young and early words still
+ * needed that inner scroll, with "Read all / Đọc hết" half under the foot and a 1.3:1 hairline as the only sign that
+ * more words followed. Now:
+ *   - Pip is drawn at 88 px whenever the words are crowded: the caller says so (`compact`: a folded comment), or the
+ *     words were seen to scroll (measured, then kept for this showing, so the size never flips back and forth), or the
+ *     screen is short. A small Pip stands in ONE row beside the caller's `hero` (the grade's medallion), which saves
+ *     the 100 px his own row took; the hero is then not drawn again in its place (`MomentHero`).
+ *   - While the words scroll and more of them lie below, a fade in the card's own surface colour sits over their foot
+ *     (it goes once the end is reached), and the foot's hairline is the strong line (3:1), not the 1.3:1 one.
+ *   - Z8: when the words scroll on a short screen, or the foot has grown past 30 % of the card (200 % text), "See it"
+ *     moves to the end of the words, where it scrolls with them, and Close stays alone in the foot (decided once per
+ *     showing, for the same reason). The scrolling words are a named region while they are in the focus ring.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Seal } from "@/components/fx/Seal";
@@ -56,6 +69,21 @@ const PIECES = Array.from({ length: 24 }, (_, i) => ({
 const SHORT_SCREEN = "(max-height: 740px)";
 /** Pip's size on a short screen (else 168 px for the early band, 112 px for the young). */
 const PIP_SHORT = 88;
+
+/** Z8: a foot taller than this share of the card (200 % text) sends "See it" into the words when they scroll. */
+const FOOT_SHARE = 0.3;
+
+/** Z1: Pip stands beside the hero (so the hero's own place in the words draws nothing). */
+const PipBesideContext = createContext(false);
+
+/**
+ * Z1: the moment's hero (the grade's medallion) in its own place among the words. When RewardMoment draws Pip small
+ * it puts the hero in Pip's row instead, and this draws nothing, so the hero is never shown twice.
+ */
+export function MomentHero({ children }: { children: ReactNode }) {
+  const beside = useContext(PipBesideContext);
+  return beside ? null : <>{children}</>;
+}
 
 /** Is the screen short? Follows the window as it changes (a phone turned, browser bars in and out). */
 function useShortScreen(): boolean {
@@ -97,6 +125,8 @@ export function RewardMoment({
   onClose,
   children,
   action,
+  compact = false,
+  hero,
 }: {
   /** spoken for a screen reader, and the Seal's words for the teen band */
   label: string;
@@ -104,6 +134,13 @@ export function RewardMoment({
   children: ReactNode;
   /** the moment's continuation, a quiet button above Close (it closes the moment itself) */
   action?: { label: ReactNode; onClick: () => void };
+  /** Z1: the words are crowded (a folded comment): Pip is drawn small (88 px) whatever the screen's height */
+  compact?: boolean;
+  /**
+   * Z1: what a small Pip stands beside, in one row at the top of the words (the grade's medallion). The caller also
+   * puts it in its own place, wrapped in `MomentHero`, which draws it only while Pip is large (or there is no Pip).
+   */
+  hero?: ReactNode;
 }) {
   const { band } = useAgeBand();
   const level = useMotionLevel();
@@ -112,8 +149,17 @@ export function RewardMoment({
   /** Y1: the card's words, which scroll inside it when they are taller than the screen allows */
   const bodyRef = useRef<HTMLDivElement>(null);
   const wordsRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
+  /** Z1: more words lie below what is in view (the fade over their foot says so) */
+  const [more, setMore] = useState(false);
+  /** Z1: the words were seen to scroll during this showing: Pip stays small from then on (no flipping back) */
+  const [crowded, setCrowded] = useState(false);
+  /** Z8: "See it" sits at the end of the words, and Close alone in the foot (decided once per showing) */
+  const [seeInWords, setSeeInWords] = useState(false);
   const short = useShortScreen();
+  const shortRef = useRef(short);
+  shortRef.current = short;
   const full = level === "full";
   const still = level === "off";
   // the latest close handler, so the focus and key effect below runs once per showing (not on every parent render)
@@ -153,12 +199,28 @@ export function RewardMoment({
   // on unmount. A layout effect, so the mark is there on the frame the moment is first painted.
   useLayoutEffect(() => markMomentOnBody(), []);
 
+  /** the measure below, kept so a change it caused (a smaller Pip, "See it" moved) is measured on the same frame */
+  const recheck = useRef<() => void>(() => undefined);
+
   // Y1: do the words scroll? (then the foot shows its hairline and the words take a place in the focus ring). Measured
   // on the frame it first paints and again whenever the card or the words change size ("Read all", a turned phone).
+  // Z1: and is more of them below what is in view (the fade); the first time they scroll, Pip is drawn small for the
+  // rest of this showing. Z8: and, on a short screen or with a foot past 30 % of the card, "See it" joins the words.
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return undefined;
-    const check = () => setScrolls(body.scrollHeight > body.clientHeight + 1);
+    const check = () => {
+      const over = body.scrollHeight > body.clientHeight + 1;
+      setScrolls(over);
+      setMore(over && body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+      if (!over) return;
+      setCrowded(true);
+      const foot = footRef.current;
+      const card = cardRef.current;
+      const footTall = !!foot && !!card && card.offsetHeight > 0 && foot.offsetHeight > card.offsetHeight * FOOT_SHARE;
+      if (shortRef.current || footTall) setSeeInWords(true);
+    };
+    recheck.current = check;
     check();
     if (typeof ResizeObserver === "undefined") return undefined;
     const watch = new ResizeObserver(check);
@@ -166,6 +228,13 @@ export function RewardMoment({
     if (wordsRef.current) watch.observe(wordsRef.current);
     return () => watch.disconnect();
   }, []);
+
+  /** Z1: the fade over the words' foot goes once the child has scrolled to their end, and comes back above it */
+  const onWordsScroll = () => {
+    const body = bodyRef.current;
+    if (!body) return;
+    setMore(body.scrollHeight > body.clientHeight + 1 && body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+  };
 
   // this moment draws its own Pip in the early and young bands: the page's Pip steps out while it is up
   useEffect(() => {
@@ -184,6 +253,15 @@ export function RewardMoment({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Z1: small whenever the words are crowded (the caller's fold, seen to scroll, or a short screen)
+  const small = short || compact || crowded;
+
+  // Z1: a smaller Pip or "See it" moved changes what scrolls: measured again before that frame is painted (the
+  // observer's own call would come a frame later, after a paint with the old hairline and fade)
+  useLayoutEffect(() => {
+    recheck.current();
+  }, [small, seeInWords]);
+
   // one entrance per band; calm is a fade, off is none
   const cardMotion = still
     ? { initial: false as const, animate: { opacity: 1, y: 0, scale: 1 }, transition: { duration: 0 } }
@@ -194,7 +272,22 @@ export function RewardMoment({
         : { initial: { opacity: 0, y: 16, scale: 0.94 }, animate: { opacity: 1, y: 0, scale: 1 }, transition: reward };
 
   const pip: PipPose | null = band === "early" ? "celebrating" : band === "young" ? "excited" : null;
-  const pipSize = short ? PIP_SHORT : band === "early" ? 168 : 112;
+  const pipSize = small ? PIP_SHORT : band === "early" ? 168 : 112;
+  /** Z1: a small Pip stands beside the hero, in one row (the hero's own place then draws nothing) */
+  const beside = !!pip && small && hero !== undefined && hero !== null;
+  /** "See it" (the moment's continuation): in the foot above Close, or (Z8) at the end of the words */
+  const seeButton = action ? (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        action.onClick();
+      }}
+      className={cn(BUTTON_SECONDARY, "w-full", seeInWords && "mt-4")}
+    >
+      {action.label}
+    </button>
+  ) : null;
 
   // X1: drawn on <body> (not inside the page, whose floating controls come later in it), above every overlay
   if (typeof document === "undefined") return null;
@@ -238,44 +331,58 @@ export function RewardMoment({
           </div>
         )}
 
-        {/* Y1: the words. They scroll inside the card when the screen is too short for them (the foot stays put) */}
-        <div
-          ref={bodyRef}
-          data-moment-words=""
-          tabIndex={scrolls ? 0 : undefined}
-          className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-2 pt-6 sm:px-8 sm:pt-8", scrolls && FOCUS)}
-        >
-          <div ref={wordsRef}>
-            {pip && (
-              <PipImage pose={pip} size={pipSize} cheer className="mx-auto mb-3 block" />
-            )}
-            {band === "teen" && <Seal show label={label} className="mx-auto mb-3" size={44} />}
+        {/* Y1: the words. They scroll inside the card when the screen is too short for them (the foot stays put). Z1: a
+            frame around them holds the fade that says more words follow */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={bodyRef}
+            data-moment-words=""
+            tabIndex={scrolls ? 0 : undefined}
+            role={scrolls ? "region" : undefined}
+            aria-label={scrolls ? label : undefined}
+            onScroll={onWordsScroll}
+            className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-2 pt-6 sm:px-8 sm:pt-8", scrolls && FOCUS)}
+          >
+            <div ref={wordsRef}>
+              <PipBesideContext.Provider value={beside}>
+                {/* Z1: when small, Pip stands beside the grade in one row (his own row above the words cost 100 px);
+                    one place for him either way, so he is not drawn anew (and does not pop in again) when it changes */}
+                {pip ? (
+                  <div data-moment-pip-row={beside ? "" : undefined} className={cn("mb-3 flex items-center justify-center", beside && "gap-4")}>
+                    <PipImage pose={pip} size={pipSize} cheer className="block shrink-0" />
+                    {beside && <div className="shrink-0">{hero}</div>}
+                  </div>
+                ) : null}
+                {band === "teen" && <Seal show label={label} className="mx-auto mb-3" size={44} />}
 
-            {children}
+                {children}
+              </PipBesideContext.Provider>
+              {/* Z8: on a short screen (or at 200 % text) "See it" scrolls with the words, at their end */}
+              {seeInWords && seeButton}
+            </div>
           </div>
+          {/* Z1: more words below: a fade in the card's own colour over the words' foot (never over the buttons) */}
+          {more && (
+            <div
+              aria-hidden
+              data-moment-fade=""
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-hec-raised"
+            />
+          )}
         </div>
 
         {/* Y1: the foot never scrolls, so Close (and "See it") are always on the screen; its hairline shows while the
-            words above it scroll (the border is always 1 px, only its colour changes, so nothing moves) */}
+            words above it scroll (the border is always 1 px, only its colour changes, so nothing moves). Z1: the strong
+            line (3:1), so it reads as an edge */}
         <div
+          ref={footRef}
           data-moment-foot=""
           className={cn(
             "shrink-0 border-t px-6 pb-6 pt-3 sm:px-8 sm:pb-8",
-            scrolls ? "border-hec-line" : "border-transparent",
+            scrolls ? "border-hec-line-strong" : "border-transparent",
           )}
         >
-          {action && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                action.onClick();
-              }}
-              className={cn(BUTTON_SECONDARY, "w-full")}
-            >
-              {action.label}
-            </button>
-          )}
+          {!seeInWords && seeButton}
 
           <button
             ref={closeRef}
@@ -284,7 +391,7 @@ export function RewardMoment({
               e.stopPropagation();
               onClose();
             }}
-            className={cn(BUTTON, action && "mt-3", "w-full bg-hec-action text-hec-on-action hover:bg-hec-action/90", FOCUS)}
+            className={cn(BUTTON, action && !seeInWords && "mt-3", "w-full bg-hec-action text-hec-on-action hover:bg-hec-action/90", FOCUS)}
           >
             <Bi k="grade.close" viClassName="text-hec-on-action/80" />
           </button>
