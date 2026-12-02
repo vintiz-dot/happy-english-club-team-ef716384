@@ -345,6 +345,8 @@ const SUITES = [
   { name: "class highlights", file: "class-highlights.test.mjs", migrations: ["20261129090000_class_highlights.sql"] },
   // Class highlights, the teacher's page: clips upload in the background (src/lib/highlightUploads): the queue, the words, the copy file.
   { name: "highlight uploads", file: "highlight-uploads.test.mjs", migrations: [] },
+  // Lark mic imports outlive their page (src/lib/larkImports, 2 Dec 2026): the queue with the real pipeline, resume after a reload, the lock, chunkReload waits.
+  { name: "lark imports", file: "lark-imports.test.mjs", migrations: [] },
   {
     name: "reception display",
     file: "reception-display.test.mjs",

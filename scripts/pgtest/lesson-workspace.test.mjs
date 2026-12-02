@@ -1915,7 +1915,8 @@ console.log("=== Lark import: running or stopped ===");
   eq("running: In progress with its parts", [live.state, live.stateWord, live.detail, live.percent],
     ["current", "In progress", "1 of 2 mic tracks imported; 13 of 26 parts are on the server.", 50]);
   eq("running: keep the page open", live.next, W.LARK_KEEP_OPEN);
-  ok("running: names the button and says what stops it", /"Add Lark mics"/.test(W.LARK_KEEP_OPEN) && /leaving or reloading that page stops it/.test(W.LARK_KEEP_OPEN));
+  // 2 Dec 2026: the import belongs to the app now (src/lib/larkImports): another page or a reload no longer stops it.
+  ok("running: says what pauses it, truly", /any page/.test(W.LARK_KEEP_OPEN) && /sleeps/.test(W.LARK_KEEP_OPEN) && !/leaving or reloading/.test(W.LARK_KEEP_OPEN) && !/background/i.test(W.LARK_KEEP_OPEN));
 
   // the edge: exactly LARK_STALL_MS is still running; a moment more is stopped
   const edge = (ms) => lk(life({ hasReport: true }, { lark: { importing: 1, complete: 0, lastUpdateAt: "2026-12-01T16:00:00Z", readAt: Date.parse("2026-12-01T16:00:00Z") + ms } })).state;

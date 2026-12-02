@@ -52,6 +52,12 @@ export const shellCopy = {
     vi: "Tải lại (việc ghi âm sẽ tiếp tục)",
     draft: true,
   },
+  // While Lark mics are being added to a lesson (src/lib/larkImports, 2 Dec 2026).
+  "error.larkImport": {
+    en: "Lark mics are being added to a lesson and the upload carries on. Press Back and reload once it has finished; a reload now stops it for a moment and it carries on after.",
+    vi: "Micro Lark đang được thêm vào một buổi học và việc tải lên vẫn tiếp tục. Hãy bấm Quay lại và tải lại trang khi đã xong; tải lại bây giờ sẽ dừng một lúc rồi tiếp tục.",
+    draft: true,
+  },
 
   "picker.title": { en: "Who is this for?", vi: "Dành cho con nào?", draft: true },
   "picker.body": { en: "Choose a child to see their pages. You can change this at any time from the top of the page.", vi: "Chọn một con để xem các trang của con. Bạn có thể đổi bất cứ lúc nào ở đầu trang.", draft: true },

@@ -1978,8 +1978,11 @@ export interface LarkProgress {
 export const LARK_STALL_MS = 10 * 60_000;
 /** The step's word for it: an import no page is running, never "In progress". */
 export const LARK_STOPPED_WORD = "Stopped";
-/** Said under a running import: the upload lives only in that open page. */
-export const LARK_KEEP_OPEN = "Keep \"Add Lark mics\" open on the computer doing the upload: leaving or reloading that page stops it.";
+/**
+ * Said under a running import. Since 2 Dec 2026 the import belongs to the app (src/lib/larkImports), not to the
+ * "Add Lark mics" page: other pages and a reload carry on; a sleeping computer or a closed browser pauses it.
+ */
+export const LARK_KEEP_OPEN = "Keep the app open on the computer doing the upload (any page will do): it pauses if that computer sleeps or the browser is closed, and carries on when it is back.";
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

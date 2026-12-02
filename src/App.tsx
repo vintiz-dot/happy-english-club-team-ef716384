@@ -22,6 +22,8 @@ const AnnouncementRenderer = lazyRetry(() => import("./components/announcements/
 const RecorderBoot = lazyRetry(() => import("./components/recorder/RecorderBoot").then((m) => ({ default: m.RecorderBoot })));
 // 1 Dec 2026: Class highlights clips upload in the background from any page (src/lib/highlightUploads); this keeps the queue running.
 const HighlightUploadsBoot = lazyRetry(() => import("./components/classHighlights/HighlightUploadsBoot").then((m) => ({ default: m.HighlightUploadsBoot })));
+// Lark mic imports outlive their page (2 Dec 2026): src/lib/larkImports, started at sign-in like the highlight clips.
+const LarkImportsBoot = lazyRetry(() => import("./components/recorder/LarkImportsBoot").then((m) => ({ default: m.LarkImportsBoot })));
 // Checkpoint 7 review (mobile sign-in performance): the profile picker (and the family copy it reads) is its own chunk,
 // and it, the announcements and the recorder's boot mount from the first sign-in on: a signed-out first visit (the
 // sign-in page) downloads none of them. They stay mounted after a sign-out, so each still sees the user go.
@@ -168,6 +170,7 @@ function AppContent() {
               <Suspense fallback={null}><AnnouncementRenderer /></Suspense>
               <Suspense fallback={null}><RecorderBoot /></Suspense>
               <Suspense fallback={null}><HighlightUploadsBoot /></Suspense>
+              <Suspense fallback={null}><LarkImportsBoot /></Suspense>
             </AfterSignIn>
             {/* The selected child's age band, readable by every page (src/hooks/useAgeBand.tsx). Draws nothing. */}
             <AgeBandRoot>

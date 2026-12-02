@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
-import { isChunkLoadError, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
+import { isChunkLoadError, larkImportBusy, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { shellCopy } from "@/lib/copy/shell";
 import { FOCUS } from "@/components/student/nova/ivory";
 // router-free (React and `cn` only): the boundary can render outside the router
@@ -89,6 +89,9 @@ export class ErrorBoundary extends Component<Props, State> {
     }
     const chunk = isChunkLoadError(error);
     const busy = recorderBusy();
+    // A Lark mic import running in this tab (src/lib/larkImports): no automatic reload and no home link (a full page
+    // load), and the words say what a reload would do to it.
+    const lark = !busy && larkImportBusy();
     const title = chunk ? shellCopy["error.chunkTitle"] : shellCopy["error.title"];
     const body = chunk ? shellCopy["error.chunkBody"] : shellCopy["error.body"];
     return (
@@ -108,10 +111,10 @@ export class ErrorBoundary extends Component<Props, State> {
               <span className="block">{title.en}</span>
               <span lang="vi" className="mt-1 block font-sans text-hec-small font-normal text-hec-ink-soft">{title.vi}</span>
             </h1>
-            {busy ? (
+            {busy || lark ? (
               <p className="text-hec-body text-hec-ink-soft">
-                <span className="block">{shellCopy["error.recording"].en}</span>
-                <span lang="vi" className="mt-1 block text-hec-small">{shellCopy["error.recording"].vi}</span>
+                <span className="block">{shellCopy[busy ? "error.recording" : "error.larkImport"].en}</span>
+                <span lang="vi" className="mt-1 block text-hec-small">{shellCopy[busy ? "error.recording" : "error.larkImport"].vi}</span>
               </p>
             ) : (
               <p className="text-hec-body text-hec-ink-soft">
@@ -145,7 +148,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 </span>
               </button>
             ) : null}
-            {!busy ? (
+            {!busy && !lark ? (
               <a href="/dashboard" className={SECONDARY}>
                 <span>
                   <span className="block">{shellCopy["error.home"].en}</span>
