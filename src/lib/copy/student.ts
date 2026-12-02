@@ -593,14 +593,19 @@ export const studentCopy = {
   "hwd.failSaveOnlyBody": { en: "Your photo is uploaded. Try again to hand it in.", vi: "Ảnh của con đã tải lên. Hãy thử lại để nộp bài.", draft: true },
   "hwd.failSaveFileOnlyBody": { en: "Your file is uploaded. Try again to hand it in.", vi: "Tệp của con đã tải lên. Hãy thử lại để nộp bài.", draft: true },
   // ---- C7 STU (R10-STUDENT X3): a browser that cannot record says so in the camera box, and the easy layout's middle
-  // step is choosing a video, not recording one
-  "vrec.noRecorder": { en: "This browser cannot record. Make your video with the camera app, then choose it here.", vi: "Trình duyệt này không quay video được. Con hãy quay bằng ứng dụng máy ảnh, rồi chọn video ở đây.", draft: true },
+  // step is choosing a video, not recording one. C9 STU (R12-STUDENT Z4): the box is not a button, so its words point
+  // at the one that is ("press Choose a video", not "choose it here")
+  "vrec.noRecorder": { en: "This browser cannot record. Make your video with the camera app, then press Choose a video.", vi: "Trình duyệt này không quay video được. Con hãy quay bằng ứng dụng máy ảnh, rồi bấm Chọn video.", draft: true },
   "vrec.step.choose": { en: "Choose", vi: "Chọn", draft: true },
   // ---- C8 STU (R11-STUDENT Y1): a long teacher comment in the grade moment opens in place; Y2: the camera box when
   // the camera could not be opened (the line under it says why and what to do)
   "grade.readAll": { en: "Read all", vi: "Đọc hết", draft: true },
   "grade.readLess": { en: "Show less", vi: "Thu gọn", draft: true },
   "vrec.cameraOff": { en: "The camera is off.", vi: "Máy quay đang tắt.", draft: true },
+  // ---- C9 STU (R12-STUDENT Z5): after the device could not open the camera, choosing a video is the primary and the
+  // camera is a quiet second try; Z6: a teacher's file while it opens (the failure says hwd.downloadFail)
+  "vrec.tryCamera": { en: "Try the camera again", vi: "Thử lại máy quay", draft: true },
+  "hwd.opening": { en: "Opening…", vi: "Đang mở…", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */
