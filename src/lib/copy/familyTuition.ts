@@ -17,7 +17,9 @@ export const familyTuitionCopy = {
   "tuition.lead": { en: "Tuition statement", vi: "Bảng kê học phí", draft: true },
   // C5 FAM (R8 Minor 2): a left child's month with no bill (calculate-tuition made none: no lessons that month).
   // C6 FAM (R9 Minor 4): without the name; the page's heading already names the child.
-  "tuition.noBill.title": { en: "No lessons in {month}, so there is no bill", vi: "Không có buổi học nào trong tháng {month}, nên không có hóa đơn", draft: true },
+  // C10 FAM (R13 Minor 4): "tháng" and the month are one unit (a no-break space), as Tuition.tsx keeps "December 2026"
+  // whole in the English; at 390 the title broke "trong tháng / 12/2026". The same for the other titles with a month.
+  "tuition.noBill.title": { en: "No lessons in {month}, so there is no bill", vi: "Không có buổi học nào trong tháng {month}, nên không có hóa đơn", draft: true },
   // C5 FAM (R8 Minor 6): the invoice download's words (Tuition passes `bilingual`; staff screens keep their English)
   "invoice.download": { en: "Download invoice", vi: "Tải hóa đơn", draft: true },
   "invoice.downloaded": { en: "Invoice downloaded", vi: "Đã tải hóa đơn", draft: true },
@@ -30,13 +32,13 @@ export const familyTuitionCopy = {
   // C6 FAM (R9 Minor 8): the period picker's words moved to family.ts (`period.*`): they are the portrait's, not Tuition's.
   // C3 FAM (R6 Minor 7): "choose a child" is familyCopy child.chooseAbove, the same line as the class reports.
   "tuition.loading": { en: "Loading the bill for {month}", vi: "Đang tải hóa đơn tháng {month}", draft: true },
-  "tuition.failed.title": { en: "The bill for {month} could not be loaded", vi: "Chưa tải được hóa đơn tháng {month}", draft: true },
+  "tuition.failed.title": { en: "The bill for {month} could not be loaded", vi: "Chưa tải được hóa đơn tháng {month}", draft: true },
   "tuition.failed.body": {
     en: "This does not mean nothing is owed. Try again, or ask the school office.",
     vi: "Điều này không có nghĩa là không có khoản cần thanh toán. Vui lòng thử lại hoặc hỏi văn phòng trung tâm.",
     draft: true,
   },
-  "tuition.none.title": { en: "No tuition charged for {month}", vi: "Không có học phí tháng {month}", draft: true },
+  "tuition.none.title": { en: "No tuition charged for {month}", vi: "Không có học phí tháng {month}", draft: true },
   "tuition.none.body": { en: "There is no charge on the bill for this month.", vi: "Hóa đơn tháng này không có khoản phí nào.", draft: true },
   "tuition.none.openEarlier": { en: "{amount} is still open from earlier months.", vi: "Còn {amount} chưa thanh toán từ các tháng trước.", draft: true },
   "tuition.unresolved.title": {
@@ -69,7 +71,7 @@ export const familyTuitionCopy = {
   "tuition.col.date": { en: "Date", vi: "Ngày", draft: true },
   "tuition.col.price": { en: "Price", vi: "Học phí", draft: true },
   "tuition.col.status": { en: "Status", vi: "Trạng thái", draft: true },
-  "tuition.documents": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
+  "tuition.documents": { en: "Bill for {month}", vi: "Hóa đơn tháng {month}", draft: true },
 
   // ---- Aurelia FIN-TP round 2
   "tuition.monthTotal": { en: "This month's tuition", vi: "Học phí tháng này", draft: true },

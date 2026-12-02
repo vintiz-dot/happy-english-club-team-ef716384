@@ -11,6 +11,7 @@ export function TuitionBi({
   vars,
   viVars,
   className,
+  viClassName,
   inline = false,
 }: {
   k: FamilyTuitionCopyKey;
@@ -18,6 +19,12 @@ export function TuitionBi({
   /** Values for the Vietnamese line when they differ (a month as "11/2026", not "November 2026"). */
   viVars?: Record<string, string | number>;
   className?: string;
+  /**
+   * C10 FAM (R13-FAMILY Minor 4): classes for the Vietnamese line beneath. Under a serif heading pass
+   * `font-sans text-hec-small`, so the Vietnamese is set in the sans as under every other family title (else it inherits
+   * the heading's serif).
+   */
+  viClassName?: string;
   /**
    * C6 FAM (R9 Minor 7): the Vietnamese on the SAME line after a dot, in caption size (a short label such as the line
    * above the child's name, which must not cost the figure a line at 200 % zoom).
@@ -39,7 +46,7 @@ export function TuitionBi({
   return (
     <span className={cn("inline-block", className)}>
       <span>{fill(entry.en, vars)}</span>
-      <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
+      <span lang="vi" className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>
         {fill(entry.vi, viVars ? { ...(vars ?? {}), ...viVars } : vars)}
       </span>
     </span>

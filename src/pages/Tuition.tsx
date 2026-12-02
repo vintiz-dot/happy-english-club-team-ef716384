@@ -345,6 +345,11 @@ function ChildTuition() {
   // The Vietnamese lines carry the month as numbers ("tháng 11/2026"), never an English month name.
   const viMonthLabel = dayjs(month).format("MM/YYYY");
   const viMonth = { month: viMonthLabel };
+  // C10 FAM (R13-FAMILY Minor 4): in a TITLE the month and its year are one unit ("December 2026", a no-break space),
+  // so a balanced heading at 390 never reads "December / 2026"; the Vietnamese keeps "tháng 12/2026" whole in its copy.
+  const monthTitle = monthLabel.replace(/ /g, " ");
+  // ...and the Vietnamese under a serif title is set in the sans, as under every other family title
+  const TITLE_VI = "font-sans text-hec-small";
   // The live region below speaks only after a real switch of child (not on opening the page or changing the month).
   const switched = useChildSwitched(childName ? studentId : null);
 
@@ -518,7 +523,7 @@ function ChildTuition() {
     return frame(
       <ErrorState
         as="h2"
-        title={<TuitionBi k="tuition.failed.title" vars={{ month: monthLabel }} viVars={viMonth} />}
+        title={<TuitionBi k="tuition.failed.title" vars={{ month: monthTitle }} viVars={viMonth} viClassName={TITLE_VI} />}
         body={<TuitionBi k="tuition.failed.body" />}
         onRetry={() => { void refetch(); }}
         retrying={isFetching}
@@ -578,7 +583,7 @@ function ChildTuition() {
   // offers no bill either (the PDF would print one): it says when the bill comes instead.
   const unresolved = tuitionData.siblingState?.status === "unresolved";
   const documents = (
-    <Section title={<TuitionBi k="tuition.documents" vars={{ month: monthLabel }} viVars={viMonth} />} size="md">
+    <Section title={<TuitionBi k="tuition.documents" vars={{ month: monthTitle }} viVars={viMonth} viClassName={TITLE_VI} />} size="md">
       {unresolved ? (
         <p className="text-hec-body text-hec-ink-soft">
           <TuitionBi k="tuition.documents.later" />
@@ -613,9 +618,9 @@ function ChildTuition() {
           title={
             noBill ? (
               // R9 Minor 4: the heading above names the child; this says only what is true of the month
-              <TuitionBi k="tuition.noBill.title" vars={{ month: monthLabel }} viVars={viMonth} />
+              <TuitionBi k="tuition.noBill.title" vars={{ month: monthTitle }} viVars={viMonth} viClassName={TITLE_VI} />
             ) : (
-              <TuitionBi k="tuition.none.title" vars={{ month: monthLabel }} viVars={viMonth} />
+              <TuitionBi k="tuition.none.title" vars={{ month: monthTitle }} viVars={viMonth} viClassName={TITLE_VI} />
             )
           }
           body={
