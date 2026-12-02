@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageContextNote, useLessonContext } from "@/components/teacher/PageContext";
-import { contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
+import { cleanId, contextNote, effectiveClassId, readPageContext, withClass } from "@/lib/teacherPageContext";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getStaffClassIdsForUser } from "@/hooks/useStaffProfile";
@@ -82,6 +82,28 @@ export function TeacherJournalViewEnhanced() {
   const pickClass = (id: string) => {
     setSelectedClassId(id);
     if (linkCtx.classId || linkCtx.sessionId) clearLink();
+  };
+
+  // C9 (R12-TEACHER N7): a child's journal invitation opens `?student=<id>`: that child on Student journals, when the
+  // child is one of the students listed here (else the page as it is). Picking another child drops the link.
+  const linkStudentId = cleanId(searchParams.get("student"));
+  const studentLinkApplied = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkStudentId || studentLinkApplied.current === linkStudentId) return;
+    if (!students.some((s) => s.id === linkStudentId)) return;
+    studentLinkApplied.current = linkStudentId;
+    setSelectedStudentId(linkStudentId);
+    setActiveTab("student");
+  }, [linkStudentId, students]);
+  const pickStudent = (id: string) => {
+    setSelectedStudentId(id);
+    if (linkStudentId && id !== linkStudentId) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("student");
+        return next;
+      }, { replace: true });
+    }
   };
 
   useEffect(() => {
@@ -228,7 +250,7 @@ export function TeacherJournalViewEnhanced() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 flex-1 space-y-2 sm:max-w-sm">
               <Label htmlFor="journal-student-picker">Student</Label>
-              <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
+              <Select value={selectedStudentId} onValueChange={pickStudent}>
                 <SelectTrigger id="journal-student-picker">
                   <SelectValue placeholder="Select a student" />
                 </SelectTrigger>

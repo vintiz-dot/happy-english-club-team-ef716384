@@ -64,6 +64,26 @@ const before = (await db.query(`SELECT id, metadata FROM public.notifications OR
 await db.exec(readFileSync(MIG, "utf8"));
 eq("running it again changes nothing", (await db.query(`SELECT id, metadata FROM public.notifications ORDER BY id`)).rows, before);
 
+// The bell's route (C9 lead, R12-TEACHER N7): src/lib/journalInvitationRoute.ts, bundled with esbuild.
+{
+  const { build } = await import("esbuild");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname, resolve } = await import("node:path");
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  const out = await build({ absWorkingDir: repo, entryPoints: ["src/lib/journalInvitationRoute.ts"], bundle: true, format: "esm", platform: "neutral", write: false, logLevel: "silent" });
+  const { journalInvitationPath: route } = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
+  eq("route: the invitation this trigger writes for a child's journal opens that child", route(fresh.metadata), `/teacher/journal?student=${KID}`);
+  eq("route: a class journal opens its class", route({ role: "viewer", class_id: CLASS, journal_type: "class" }), `/teacher/journal?class=${CLASS}`);
+  eq("route: a child's journal with no child named opens the Journal page, not its class", route({ class_id: CLASS, journal_type: "student" }), "/teacher/journal");
+  eq("route: an invitation from before 20261202130100 (role only) opens the Journal page", route({ role: "viewer" }), "/teacher/journal");
+  eq("route: no metadata at all", route(null), "/teacher/journal");
+  eq("route: an id that is not an id is never put in the address", route({ journal_type: "student", student_id: "../admin?x=1" }), "/teacher/journal");
+  const bell = readFileSync(new URL("../../src/components/NotificationBell.tsx", import.meta.url), "utf8");
+  ok("the bell opens an invitation through journalInvitationPath", /'journal_collaboration'\) \{[\s\S]{0,400}navigate\(journalInvitationPath\(metadata\)\)/.test(bell));
+  const page = readFileSync(new URL("../../src/components/teacher/TeacherJournalViewEnhanced.tsx", import.meta.url), "utf8");
+  ok("the journal page selects the child named by ?student= on Student journals", /searchParams\.get\("student"\)/.test(page) && /setActiveTab\("student"\)/.test(page));
+}
+
 console.log(`journal-invitation: ${pass} passed, ${fail} failed`);
 // No process.exit: on Windows an immediate exit with PGlite's handles still closing aborts the process after the
 // result line (a libuv assertion), which the runner read as the result. Let the process end on its own.

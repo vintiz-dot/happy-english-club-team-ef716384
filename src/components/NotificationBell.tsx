@@ -1,3 +1,4 @@
+import { journalInvitationPath } from "@/lib/journalInvitationRoute";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -140,11 +141,10 @@ export default function NotificationBell() {
       if (typeof metadata.submission_id === "string") p.set("submission", metadata.submission_id);
       navigate(`/teacher/assignments?${p.toString()}`);
     } else if (notification.type === 'journal_collaboration') {
-      // A42: since 20261202130100 the invitation carries its journal's class; open that class's journals. An
-      // invitation sent before (or a database without that migration) still opens the Journal page itself.
-      navigate(typeof metadata.class_id === "string" && metadata.class_id
-        ? `/teacher/journal?class=${encodeURIComponent(metadata.class_id)}`
-        : "/teacher/journal");
+      // A42: since 20261202130100 the invitation names its journal. C9 (R12-TEACHER N7): a child's journal opens on
+      // that child, a class journal on its class; one sent before (or a database without that migration) still opens
+      // the Journal page itself (journalInvitationPath, tested in journal-invitation.test.mjs).
+      navigate(journalInvitationPath(metadata));
     } else if (notification.journal_id) {
       // Navigate to appropriate journal page based on type
       if (metadata.journal_type === "student") {
