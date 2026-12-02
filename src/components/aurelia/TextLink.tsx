@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS, type ActionTarget } from "./shared";
 
@@ -24,11 +25,9 @@ export function TextLink({ to, href, onClick, children, arrow, className, extern
   const content = (
     <>
       <span className="min-w-0 whitespace-normal break-words">{children}</span>
-      {arrow ? (
-        <span aria-hidden="true" className="shrink-0">
-          →
-        </span>
-      ) : null}
+      {/* C9 lead (R12-LI-AUTH Minor 10): one arrow form app-wide, the icon the rows use (lucide ArrowRight), not a
+          text glyph beside it. */}
+      {arrow ? <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /> : null}
     </>
   );
   const classes = cn(BASE, FOCUS, className);
