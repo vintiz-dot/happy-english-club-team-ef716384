@@ -313,10 +313,22 @@ console.log("\n10. The retry key (A35)");
 console.log("\n10b. The dialogs retry only with the key, and lift a hold only when the answer settles it");
 {
   const retry = single.slice(single.indexOf("const handleRetry = async"), single.indexOf("const resetForm = "));
+  // C9 (changed on purpose, R12-FINANCE Minor 4): the lookup is paced (lookupWithPace: a 429 waits the server's time and asks
+  // again), and a 429 that outlasts the waits is a wait (afterLookupAnswer), never "could not be confirmed". Neither sends.
+  const lookupPace = single.slice(single.indexOf("const lookupWithPace = async"), single.indexOf("// The dialog's first focus"));
   ok("Record a family payment: Retry asks first (the lookup), and sends nothing when the function does not confirm the key",
-    retry.indexOf("sendSmartFamilyPayment(retryKeyLookup(key))") > 0
+    retry.indexOf("lookup = await lookupWithPace(key);") > 0
+      && /return await sendSmartFamilyPayment\(retryKeyLookup\(key\)\);/.test(lookupPace)
+      && /const step = afterLookupAnswer\(lookup, key, lookupStatus\);/.test(retry)
+      && /if \(step === "wait"\) \{[\s\S]*?return;\s*\}/.test(retry)
       && /if \(step === "not-confirmed"\) \{[\s\S]*?return;\s*\}/.test(retry)
+      && retry.indexOf('step === "wait"') < retry.indexOf("sendSmartFamilyPayment(attempt.body)")
       && retry.indexOf('step === "not-confirmed"') < retry.indexOf("sendSmartFamilyPayment(attempt.body)"));
+  ok("  the lookup's pace: only a 429 waits, at most LOOKUP_MAX_WAITS times, the server's own time, and stops when the dialog goes",
+    /if \(e\?\.status !== 429 \|\| waits >= LOOKUP_MAX_WAITS \|\| !openNow\.current\) throw e;/.test(lookupPace)
+      && /const seconds = retryAfterSeconds\(429, e\?\.body \?\? null\) \?\? 30;/.test(lookupPace)
+      && /const stopped = await waitUnlessStopped\(seconds \* 1000, \(\) => !openNow\.current\);/.test(lookupPace)
+      && /const LOOKUP_MAX_WAITS = 3;/.test(single) && !/touchInFlight/.test(lookupPace));
   ok("  it sends the payment as it was sent, with its key (never the form as it is now)",
     /sendSmartFamilyPayment\(attempt\.body\)/.test(retry) && !/formData/.test(retry) && /const key = attempt\.body\.idempotencyKey;/.test(retry));
   ok("  the hold is lifted only after a recorded or deleted answer",
@@ -1250,9 +1262,12 @@ console.log("\n39. Words in the front desk's voice (R10 Minor 7)");
   const raw = "The balance of 1 of the family's 2 children for 2026-11 could not be read. Nothing was recorded.";
   eq("  display only: the sentence is read as the function sent it (its refusal is still known)", [g.readFamilyPaymentError({ status: 400, message: raw }), g.isKnownRefusal(raw)], ["refused", true]);
   ok("both dialogs and the panel show function sentences through it, never raw",
-    !/\{submitError\.message\}/.test(single) && (single.match(/monthsInWords\(submitError\.message\)/g) || []).length === 4
+    // C9 (changed on purpose, R12-FINANCE Minor 1): a wait's sentence goes through waitSentence (the limiter's raw sentence
+    // in front-desk words; any other through monthsInWords), in both dialogs.
+    !/\{submitError\.message\}/.test(single) && (single.match(/monthsInWords\(submitError\.message\)/g) || []).length === 3
+      && (single.match(/waitSentence\(submitError\.message\)/g) || []).length === 1 && /toast\.warning\(`\$\{FAMILY_PAYMENT_WAIT\} \$\{waitSentence\(message\)\}`\)/.test(single)
       && /toast\.error\(monthsInWords\(message\)\)/.test(single) && !/toast\.error\(message\)/.test(single)
-      && !/\{r\.error\}/.test(batch) && (batch.match(/monthsInWords\(r\.error\)/g) || []).length === 2
+      && !/\{r\.error\}/.test(batch) && (batch.match(/monthsInWords\(r\.error\)/g) || []).length === 2 && /r\.wait \? waitSentence\(r\.error\) : monthsInWords\(r\.error\)/.test(batch)
       && /\{monthsInWords\(it\.note\)\}/.test(pendSrc));
   ok("  and read it raw (readFamilyPaymentError gets the function's own sentence)", /readFamilyPaymentError\(\{ status, message \}\)/.test(single) && /readFamilyPaymentError\(\{ status, message \}\)/.test(batch));
   ok("the ownerless entry, in plain words", g.FAMILY_PAYMENT_PENDING.ownerless("30 minutes").startsWith("Sent from this browser before payments were kept per admin, so Send again is not offered.")
@@ -1453,12 +1468,16 @@ console.log("\n44. A payment forgotten in another tab is never sent again from a
       && /const state: ItemState = !settled\(answer\) && forgottenSinceSent\(inFlightStorage\(\), entry\.key, true\) \? "gone" : answer;/.test(pendC8));
 
   const retry = singleC8.slice(singleC8.indexOf("const handleRetry = async"), singleC8.indexOf("const resetForm = "));
+  // C9 (changed on purpose, R12-FINANCE Minor 4): the lookup is lookupWithPace(key).
   ok("Record a family payment's Retry: refused before the lookup and again just before the send, when the payment was kept and is no longer",
     (retry.match(/if \(forgottenSinceSent\(inFlightStorage\(\), key, attempt\.kept\)\) \{ refuseForgotten\(\); return; \}/g) || []).length === 2
-      && retry.indexOf("forgottenSinceSent(") < retry.indexOf("retryKeyLookup(key)")
+      && retry.indexOf("lookupWithPace(key)") > 0
+      && retry.indexOf("forgottenSinceSent(") < retry.indexOf("lookupWithPace(key)")
       && retry.lastIndexOf("forgottenSinceSent(") < retry.indexOf("sendSmartFamilyPayment(attempt.body)"));
+  // C9 (changed on purpose, R12-FINANCE Minor 5): marked `gone`, so the held box says it once with the link (no heldHow);
+  // the toast, with no link, says to check Recorded once.
   ok("  the refusal: Retry goes, this tab's hold stays (no releaseHold, no forget), the sentence is said",
-    /const refuseForgotten = \(\) => \{\s*setUnclear\(null\);\s*setSubmitError\(\{ message: FAMILY_PAYMENT_PENDING\.forgottenElsewhere, month: attempt\.month, outcome: "unknown" \}\);\s*toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhere\);\s*\};/.test(retry));
+    /const refuseForgotten = \(\) => \{\s*setUnclear\(null\);\s*setSubmitError\(\{ message: FAMILY_PAYMENT_PENDING\.forgottenElsewhere, month: attempt\.month, outcome: "unknown", gone: true \}\);\s*toast\.warning\(FAMILY_PAYMENT_PENDING\.forgottenElsewhereToast\(label\)\);\s*\};/.test(retry));
   const bRetry = batchC8.slice(batchC8.indexOf("const retryUnclear = async"), batchC8.indexOf("const handleClose = "));
   ok("Batch's Retry: the forgotten ones are found before the lookup, and each again just before its own send",
     /const pendingResults = waiting\.filter\(\(r\) => \{\s*if \(!forgotten\(r\.familyId\)\) return true;/.test(bRetry)

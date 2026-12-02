@@ -19,7 +19,7 @@ import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
 import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
 import { FAMILY_BALANCES, joinNames } from "@/lib/copy/finance";
-import { newReadPause, type BalanceRead } from "@/lib/familyBalanceRead";
+import { newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyBalanceRead";
 import { readChildBalance, readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -37,7 +37,7 @@ import {
   FAMILY_PAYMENT_PENDING,
   FAMILY_PAYMENT_RETRY,
   FAMILY_PAYMENT_WAIT,
-  afterLookup,
+  afterLookupAnswer,
   afterResend,
   familiesHeldByRuns,
   familiesWithKeptPayments,
@@ -64,9 +64,14 @@ import {
   settlesInFlight,
   statusOfFunctionError,
   touchInFlight,
+  waitSentence,
+  waitUnlessStopped,
   writeGuard,
   type FamilyPaymentOutcome,
 } from "@/lib/familyPaymentGuard";
+
+/** How many times Retry's key lookup waits for the function's limit (10 a minute) before it says to wait (C9, R12-FINANCE Minor 4). */
+const LOOKUP_MAX_WAITS = 3;
 
 interface SmartFamilyPaymentModalProps {
   open: boolean;
@@ -129,7 +134,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // was sent for (not the form's month now); `outcome` is the one reading both family
   // dialogs make of the function's answer (src/lib/familyPaymentGuard.ts, C3).
   // `wait`: a refusal that only asked to wait (429, C6 R9 Minor 8): said in amber, never as a fault.
-  const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded">; wait?: boolean } | null>(null);
+  // `gone` (C9, R12-FINANCE Minor 5): Retry found the payment checked and forgotten in another tab: said once, with the link.
+  const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded">; wait?: boolean; gone?: boolean } | null>(null);
   // Families and months whose last press (here or in Batch Payment) got no clear answer
   // (C3, R6 Major 2): a new press could record the family's money twice. Record stays
   // off for such a family and month until Recorded payments was opened for it from a
@@ -197,6 +203,36 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     const { data, error } = await supabase.functions.invoke("smart-family-payment", { body });
     if (error) throw Object.assign(new Error(await functionErrorMessage(error)), { status: statusOfFunctionError(error), body: await functionErrorBody(error) });
     return data;
+  };
+
+  /**
+   * C9 (R12-FINANCE Minor 4): Retry's key lookup, paced on the function's limit like every payment (a 429 is answered
+   * before anything is read: wait the server's time, then ask again; at most LOOKUP_MAX_WAITS times). A lookup writes
+   * nothing and sends no payment. The wait is shown in the held box and said once at its start and end; it ends, sending
+   * nothing more, when the dialog is closed or left. A 429 after every wait is thrown as it came (read as a wait).
+   */
+  const [lookupWaitUntil, setLookupWaitUntil] = useState(0);
+  const lookupWaitSeconds = useSecondsUntil(lookupWaitUntil);
+  const lookupWaitSaid = useWaitAnnouncement(lookupWaitSeconds > 0, FAMILY_PAYMENT_RETRY.lookupWaitStarted, FAMILY_PAYMENT_RETRY.lookupWaitEnded);
+  const openNow = useRef(open);
+  openNow.current = open;
+  useEffect(() => {
+    openNow.current = open;
+    return () => { openNow.current = false; };
+  }, [open]);
+  const lookupWithPace = async (key: string) => {
+    for (let waits = 0; ; waits++) {
+      try {
+        return await sendSmartFamilyPayment(retryKeyLookup(key));
+      } catch (e: any) {
+        if (e?.status !== 429 || waits >= LOOKUP_MAX_WAITS || !openNow.current) throw e;
+        const seconds = retryAfterSeconds(429, e?.body ?? null) ?? 30;
+        setLookupWaitUntil(Date.now() + seconds * 1000);
+        const stopped = await waitUnlessStopped(seconds * 1000, () => !openNow.current);
+        setLookupWaitUntil(0);
+        if (stopped) throw e;
+      }
+    }
   };
 
   // The dialog's first focus: the warning at the top, else the title; never the month field
@@ -396,6 +432,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // where it is settled. Why, in words by who sent it (C6, R9 Minor 4).
   const heldOnlyByPending = pendingHere && !isHeld(holds, selectedFamilyId, formData.month);
   const pendingHold = heldOnlyByPending ? pending.holdOf(selectedFamilyId, formData.month) : null;
+  // C9 (R12-FINANCE Minor 5): the last Retry for this month found the payment checked and forgotten in another tab.
+  const goneHere = submitError?.gone === true && submitError.month === formData.month;
   // Opens Finance > Recorded for the month and counts as having looked for every family this
   // tab held for that month (the same rule as Batch Payment), and at every kept Batch run of that
   // month (C6); the dialog closes so the list shows. A payment kept in flight is NOT forgotten here
@@ -485,7 +523,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       if (wait) {
         // Only asked to wait (429): nothing was recorded, and the same payment can go in a minute (C6).
         // The function's sentence names the month as 2026-11: shown in words (C7, R10 Minor 7). Read as sent.
-        toast.warning(`${FAMILY_PAYMENT_WAIT} ${monthsInWords(message)}`);
+        // C9 (R12-FINANCE Minor 1): the limiter's raw sentence in front-desk words (waitSentence); any other stays the function's.
+        toast.warning(`${FAMILY_PAYMENT_WAIT} ${waitSentence(message)}`);
       } else if (outcome === "refused") {
         toast.error(monthsInWords(message));
       } else {
@@ -541,22 +580,35 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
      * and forgotten in another tab, where the family may have been recorded with a new amount since. Nothing is sent;
      * Retry goes from this dialog, and this tab's hold stays until Recorded payments is checked.
      */
+    // C9 (R12-FINANCE Minor 5): `gone`, so the held box says what happened once, under the outcome, with the Recorded link
+    // (not "check Recorded" again above it); the toast, which has no link, says to check Recorded once.
     const refuseForgotten = () => {
       setUnclear(null);
-      setSubmitError({ message: FAMILY_PAYMENT_PENDING.forgottenElsewhere, month: attempt.month, outcome: "unknown" });
-      toast.warning(FAMILY_PAYMENT_PENDING.forgottenElsewhere);
+      setSubmitError({ message: FAMILY_PAYMENT_PENDING.forgottenElsewhere, month: attempt.month, outcome: "unknown", gone: true });
+      toast.warning(FAMILY_PAYMENT_PENDING.forgottenElsewhereToast(label));
     };
     if (forgottenSinceSent(inFlightStorage(), key, attempt.kept)) { refuseForgotten(); return; }
     setRetrying(true);
     setSubmitError(null);
     try {
       let lookup: unknown = null;
+      let lookupStatus: number | null = null;
       try {
-        lookup = await sendSmartFamilyPayment(retryKeyLookup(key));
+        // C9 (R12-FINANCE Minor 4): paced (lookupWithPace): a 429 waits the server's time and asks again.
+        lookup = await lookupWithPace(key);
       } catch (e: any) {
         lookup = e?.body ?? null;
+        lookupStatus = typeof e?.status === "number" ? e.status : null;
       }
-      const step = afterLookup(lookup, key);
+      const step = afterLookupAnswer(lookup, key, lookupStatus);
+      if (step === "wait") {
+        // C9 (R12-FINANCE Minor 4): still asked to wait after every paced wait: a wait (amber), with the server's time,
+        // never "could not be confirmed". Nothing was sent; the hold, the key and Retry stay.
+        const words = FAMILY_PAYMENT_RETRY.lookupWait(retryAfterSeconds(429, lookup) ?? 30);
+        setSubmitError({ message: words, month: attempt.month, outcome: "unknown" });
+        toast.warning(words);
+        return;
+      }
       if (step === "not-confirmed") {
         setSubmitError({ message: FAMILY_PAYMENT_RETRY.notConfirmed(label), month: attempt.month, outcome: "unknown" });
         toast.warning(FAMILY_PAYMENT_RETRY.notConfirmed(label));
@@ -699,9 +751,19 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 ) : (
                   <>
                     <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
-                    <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+                    {/* C9 (R12-FINANCE Minor 5): a Retry refused because another tab checked and forgot the payment says what
+                        happened (below) and the link; "It cannot be sent again from here until you have checked Recorded
+                        payments" would be the second "check Recorded" in this box. */}
+                    {goneHere ? null : (
+                      <p className="text-hec-ink-soft">{canRetry ? FAMILY_PAYMENT_HOLD.retryHow(formMonthLabel) : FAMILY_PAYMENT_HOLD.heldHow(formMonthLabel)}</p>
+                    )}
                     {submitError && submitError.outcome !== "refused" ? (
                       <p className="text-hec-caption text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
+                    ) : null}
+                    {/* C9 (R12-FINANCE Minor 4): Retry's key lookup waiting for the server's time (the start and end are
+                        said once, below; the countdown is not announced each second). */}
+                    {retrying && lookupWaitSeconds > 0 ? (
+                      <p aria-hidden="true" className="font-medium text-hec-warn tabular-nums">{FAMILY_PAYMENT_RETRY.lookupWaiting(lookupWaitSeconds)}</p>
                     ) : null}
                     <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
                       {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
@@ -712,6 +774,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
               </div>
             )}
           </div>
+
+          {/* C9 (R12-FINANCE Minor 4): Retry's lookup wait, said once at its start and once at its end. */}
+          <p role="status" className="sr-only">{lookupWaitSaid}</p>
 
           {/* Month Selection */}
           <div className="space-y-2">
@@ -1018,11 +1083,12 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             </p>
           )}
 
-          {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. */}
+          {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. C9 (R12-FINANCE Minor 1): the
+              limiter's raw "Rate limit exceeded. Please try again later." in front-desk words (waitSentence). */}
           {submitError && !loading && submitError.outcome === "refused" && submitError.wait && (
-            <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
+            <div role="alert" className="break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small" data-family-wait="">
               <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_WAIT}</p>
-              <p className="mt-1 text-hec-ink-soft">{monthsInWords(submitError.message)}</p>
+              <p className="mt-1 text-hec-ink-soft">{waitSentence(submitError.message)}</p>
             </div>
           )}
           {/* A refusal that provably wrote nothing is red (C3); the press may be corrected and sent again. */}
