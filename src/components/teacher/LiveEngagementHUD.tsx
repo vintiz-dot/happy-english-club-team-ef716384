@@ -18,8 +18,14 @@
  *
  * C8 (R11 N6): recency counts only points given in the lesson running now (pointsByChild), so a class's second lesson
  * of the day is not judged by the first lesson's points. The words still say the day's points.
+ *
+ * C10 (R13 N1, N6): one rule for who is judged, the meter's (`isHere`, now in liveChip.ts): a child not marked Present
+ * or Late is never amber. Amber is relative to the class (`quietIds`: at most a third of the children here), so it
+ * singles someone out; while a lesson runs the chips are in order of need (`chipOrder`), the sentence gives the counts
+ * (`engagementSentence`), a key under the chips says what dot, ring and amber mean, and the meter has its own data
+ * colour (`hec-chart-1` on `hec-chart-track`), not Absent's red.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { StudentActionPopover } from "@/components/shared/StudentActionPopover";
@@ -30,7 +36,7 @@ import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 import { ChevronDown, CircleMinus, X } from "lucide-react";
 import { ErrorState, FOCUS, SkeletonCard, Surface } from "@/components/aurelia";
 import { dayjs, todayKey } from "@/lib/date";
-import { QUIET_MINUTES, liveChip, pointsByChild } from "./liveChip";
+import { QUIET_MINUTES, chipOrder, engagementSentence, isHere, liveChip, pointsByChild, quietIds } from "./liveChip";
 
 interface Props {
   classId: string;
@@ -50,12 +56,6 @@ interface HudStudent {
 // session belongs to without another query), so its refreshes are coalesced: at most
 // one per ATTENDANCE_COALESCE_MS, however many marks arrive.
 const ATTENDANCE_COALESCE_MS = 2_000;
-
-/** Marked Present or Late: the children in the room. */
-function isHere(attendance: string | null): boolean {
-  const a = (attendance || "").toLowerCase();
-  return a === "present" || a === "late";
-}
 
 function minutesSince(iso: string | null): number | null {
   if (!iso) return null;
@@ -160,8 +160,8 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
   });
   const students = hud?.students ?? [];
   const running = hud?.running ?? false;
-  // How long the lesson running now has run (the 30 s clock above re-reads it): past QUIET_MINUTES a child with no point
-  // yet is quiet like a child whose last point is that old (liveChip, R12 N1). Null between lessons.
+  // How long the lesson running now has run (the 30 s clock above re-reads it): a child with no point yet has gone without
+  // one this long (minutesWaited, R12 N1), judged against the class (quietIds, R13 N6). Null between lessons.
   const lessonStartMs = hud?.lessonStartMs ?? null;
   const minutesIntoLesson = running && lessonStartMs !== null ? Math.floor((Date.now() - lessonStartMs) / 60000) : null;
 
@@ -198,24 +198,20 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
     };
   }, [classId, queryClient]);
 
-  const { active, quiet, balance, presentCount } = useMemo(() => {
-    // Present and Late only: Absent and Excused children are not in the room, and a child not marked yet is not counted.
-    const present = students.filter((s) => isHere(s.attendance));
-    const engaged = present.filter((s) => {
-      const m = minutesSince(s.lastActivityAt);
-      return m !== null && m <= QUIET_MINUTES;
-    });
-    const quietOnes = present.filter((s) => {
-      const m = minutesSince(s.lastActivityAt);
-      return m === null || m > QUIET_MINUTES;
-    });
-    return {
-      active: engaged,
-      quiet: quietOnes,
-      balance: present.length ? engaged.length / present.length : 0,
-      presentCount: present.length,
-    };
-  }, [students]);
+  // Each child as the rules read them now (the 30 s clock above re-renders, so "minutes since" stays current; a memo on
+  // the rows alone kept the meter's figure from moving between reads). Present and Late only are counted and judged
+  // (R13 N1: isHere, one rule for the meter and the chips): Absent and Excused are not in the room, and a child not
+  // marked yet is neither counted nor ever amber.
+  const children = students.map((s) => ({ ...s, minutesSinceLast: minutesSince(s.lastActivityAt) }));
+  const here = children.filter((s) => isHere(s.attendance));
+  const engagedCount = here.filter((s) => s.minutesSinceLast !== null && s.minutesSinceLast <= QUIET_MINUTES).length;
+  const notYetCount = here.filter((s) => s.minutesSinceLast === null).length;
+  const unmarkedCount = children.filter((s) => !isHere(s.attendance) && !/^(absent|excused)$/i.test(s.attendance ?? "")).length;
+  const balance = here.length ? engagedCount / here.length : 0;
+  // R13 N6: amber for the few the class has moved on without (at most a third of the children here), and the chips in
+  // order of need while a lesson runs (name order between lessons).
+  const quiet = quietIds(children, running, minutesIntoLesson);
+  const ordered = chipOrder(children, running, minutesIntoLesson);
 
   if (isLoading) return <SkeletonCard lines={1} label="Loading live engagement" />;
   if (isError) {
@@ -261,20 +257,20 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
         </div>
         {running ? (
           <>
-            {/* The meter in words: colour is never the only carrier of the figure. */}
-            <p className="text-hec-small tabular-nums text-hec-ink-soft">
-              {presentCount === 0
-                ? "No child is marked here yet."
-                : `${active.length} of ${presentCount} ${presentCount === 1 ? "child" : "children"} here engaged in the last ${QUIET_MINUTES} minutes`}
+            {/* The meter in words: colour is never the only carrier of the figure. R13 N6: with the counts a teacher acts
+                on (no point yet this lesson, not marked yet). */}
+            <p className="text-pretty text-hec-small tabular-nums text-hec-ink-soft">
+              {engagementSentence({ here: here.length, engaged: engagedCount, notYet: notYetCount, unmarked: unmarkedCount })}
             </p>
-            {/* Engagement balance meter */}
-            <div className="h-2 rounded-full bg-hec-sunken overflow-hidden" aria-hidden="true">
+            {/* Engagement balance meter. R13 N6: one data colour of its own (the chart tokens), not a verdict: it was
+                danger red below 40 %, the red Absent wears two rows below. The figure is in the sentence above. */}
+            <div className="h-2 rounded-full bg-hec-chart-track overflow-hidden" aria-hidden="true">
               {/* the meter grows with a transform, not a width (budget B4); instant at motion level "off" */}
               <motion.div
                 initial={false}
                 animate={{ scaleX: Math.round(balance * 100) / 100 }}
                 transition={level === "off" ? { duration: 0 } : { duration: dur.page, ease }}
-                className={cn("h-full w-full origin-left rounded-full", balance >= 0.7 ? "bg-hec-leaf" : balance >= 0.4 ? "bg-hec-warn" : "bg-hec-danger")}
+                className="h-full w-full origin-left rounded-full bg-hec-chart-1"
               />
             </div>
           </>
@@ -283,16 +279,20 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           <p className="text-hec-small text-hec-ink-soft">No lesson running. Engagement shows here while a lesson of this class is on.</p>
         )}
       </div>
-      <div>
-        <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden")}>
-          {students.map((s) => {
-            // Its look and words (liveChip.ts): engagement only while a lesson runs; Absent and Excused as the register draws them.
+      <div className={cn("space-y-3", !showChips && "hidden")}>
+        {/* R13 N6: while a lesson runs, in order of need (the longest without a point first, then not marked yet, then
+            Absent and Excused); between lessons, by name. */}
+        <div id={`hud-chips-${classId}`} className="flex flex-wrap gap-2" data-chip-order={running ? "need" : "name"}>
+          {ordered.map((s) => {
+            // Its look and words (liveChip.ts): engagement only while a lesson runs, only for a child marked here, amber
+            // only for the class's quiet few (quietIds); Absent and Excused as the register draws them.
             const { tone, mark, hint, dot, notYet } = liveChip({
               attendance: s.attendance,
-              minutesSinceLast: minutesSince(s.lastActivityAt),
+              minutesSinceLast: s.minutesSinceLast,
               pointsToday: s.pointsToday,
               running,
               minutesIntoLesson,
+              quiet: quiet.has(s.id),
             });
             const MarkIcon = mark === "Absent" ? X : CircleMinus;
             // the hint is a tooltip (hover, keyboard focus, and a tap on touch screens),
@@ -312,8 +312,9 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                       tone === "excused" && "border-hec-line bg-hec-sunken text-hec-ink hover:border-hec-line-strong",
                     )}
               >
-                {/* A filled dot: took part in this lesson (hot, warm, cold by how long ago). A ring: no point yet in this
-                    lesson (R12 N1), soft early on, amber once the lesson has run past QUIET_MINUTES. Shape, not only shade. */}
+                {/* A filled dot: took part in this lesson (leaf within 5 minutes, amber for the class's quiet few, else
+                    soft). A ring: no point yet in this lesson (R12 N1), amber only for the quiet few (R13 N6), soft
+                    otherwise, and always soft for a child not marked yet (R13 N1). Shape, not only shade. */}
                 {dot && (
                   <span
                     aria-hidden="true"
@@ -322,11 +323,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                           "h-2 w-2 rounded-full shrink-0",
                           notYet
                             ? cn("border-2 bg-transparent", tone === "cold" ? "border-hec-warn" : "border-hec-ink-soft")
-                            : cn(
-                                tone === "hot" && "bg-hec-leaf",
-                                tone === "warm" && "bg-hec-ink-soft",
-                                tone === "cold" && "bg-hec-warn",
-                              ),
+                            : tone === "hot" ? "bg-hec-leaf" : tone === "cold" ? "bg-hec-warn" : "bg-hec-ink-soft",
                         )}
                   />
                 )}
@@ -363,6 +360,25 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             );
           })}
         </div>
+        {/* R13 N6: what the marks on a chip mean, said once under them while a lesson runs (the words were in a tooltip
+            and for screen readers only). Its swatches are the chips' own. */}
+        {running && (
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-caption text-hec-ink-soft" data-hud-key="">
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-hec-ink-soft" />
+              Took part this lesson
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full border-2 border-hec-ink-soft" />
+              No point yet
+            </span>
+            <span className="inline-flex items-start gap-1.5">
+              <span aria-hidden="true" className="mt-0.5 h-3 w-4 shrink-0 rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint" />
+              <span className="text-pretty">{`Amber: no point for over ${QUIET_MINUTES} minutes, while most of the class has had one more recently`}</span>
+            </span>
+            <span>+N: points today</span>
+          </p>
+        )}
       </div>
     </Surface>
   );

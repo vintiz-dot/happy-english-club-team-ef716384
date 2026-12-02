@@ -234,13 +234,18 @@ eq("between lessons a child who took part earlier is not painted as a warning", 
 eq("...and a child with no point today looks the same, with no 'this lesson' when there is none", [quietAllDay.tone, quietAllDay.dot, quietAllDay.hint], ["still", false, "No points today"]);
 ok("between lessons no chip has a recency dot or a recency tone", [chipOf("Present", 2, 5, false), chipOf("Late", 8, 1, false), chipOf(null, 40, 3, false)].every((c) => c.tone === "still" && !c.dot && !/engaged|this lesson/.test(c.hint)));
 eq("one point is said in the singular", LC.pointsTodayWords(1), "1 point today");
-eq("while a lesson runs engagement is judged as before: hot, warm, cold, none", [chipOf("Present", 3, 4, true).tone, chipOf("Present", 9, 4, true).tone, chipOf("Present", 30, 4, true).tone, chipOf("Present", null, 0, true).tone], ["hot", "warm", "cold", "none"]);
+// C10 (R13 N6): whether a child is quiet is decided for the class (quietIds) and handed to the chip as `quiet`.
+eq("while a lesson runs engagement is judged: hot, warm, cold (one of the class's quiet few), none",
+  [chipOf("Present", 3, 4, true).tone, chipOf("Present", 9, 4, true).tone, LC.liveChip({ attendance: "Present", minutesSinceLast: 30, pointsToday: 4, running: true, quiet: true }).tone, chipOf("Present", null, 0, true).tone],
+  ["hot", "warm", "cold", "none"]);
+eq("...a child whose last point is old but who is not behind the class is plain, not amber", chipOf("Present", 30, 4, true).tone, "warm");
 ok("...each with its dot and its words", [chipOf("Present", 3, 4, true), chipOf("Present", null, 0, true)].every((c) => c.dot) && chipOf("Present", 3, 4, true).hint === "Last engaged 3 min ago · 4 points today");
 eq("Absent: its own word, at any time", [chipOf("Absent", null, 0, true), chipOf("absent", 5, 2, false)].map((c) => [c.tone, c.mark, c.dot]), [["absent", "Absent", false], ["absent", "Absent", false]]);
 eq("Excused: its own tone and word, never Absent's", [chipOf("Excused", null, 0, true), chipOf("Excused", null, 0, false)].map((c) => [c.tone, c.mark, c.hint]), [["excused", "Excused", "Excused today"], ["excused", "Excused", "Excused today"]]);
 const hud = src("src/components/teacher/LiveEngagementHUD.tsx");
-ok("the HUD draws every chip from liveChip, with the lesson's running state and how long it has run",
-  /liveChip\(\{\s*attendance: s\.attendance,\s*minutesSinceLast: minutesSince\(s\.lastActivityAt\),\s*pointsToday: s\.pointsToday,\s*running,\s*minutesIntoLesson,\s*\}\)/.test(hud));
+ok("the HUD draws every chip from liveChip, with the lesson's running state, how long it has run and the class's quiet few",
+  /liveChip\(\{\s*attendance: s\.attendance,\s*minutesSinceLast: s\.minutesSinceLast,\s*pointsToday: s\.pointsToday,\s*running,\s*minutesIntoLesson,\s*quiet: quiet\.has\(s\.id\),\s*\}\)/.test(hud)
+  && /const children = students\.map\(\(s\) => \(\{ \.\.\.s, minutesSinceLast: minutesSince\(s\.lastActivityAt\) \}\)\);/.test(hud));
 ok("nothing in the HUD is struck through, and Absent wears the register's danger tone and ×, Excused its ⊖",
   !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
   && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
@@ -284,19 +289,24 @@ ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span
   const by = LC.pointsByChild(rows, start);
   const minutes = (iso) => (iso ? Math.floor((now - Date.parse(iso)) / 60000) : null);
   const into = Math.floor((now - start) / 60000);
-  const chip = (id) => LC.liveChip({ attendance: "Present", minutesSinceLast: minutes(by.get(id)?.last ?? null), pointsToday: by.get(id)?.points ?? 0, running: true, minutesIntoLesson: into });
+  // C10 (R13 N6): the class decides who is quiet. Here three children: A (minute 2), B (none), "now" (2 minutes ago).
+  const kids = ["early", "never", "now"].map((id) => ({ id, attendance: "Present", minutesSinceLast: minutes(by.get(id)?.last ?? null) }));
+  const quietNow = LC.quietIds(kids, true, into);
+  const chip = (id) => LC.liveChip({ attendance: "Present", minutesSinceLast: minutes(by.get(id)?.last ?? null), pointsToday: by.get(id)?.points ?? 0, running: true, minutesIntoLesson: into, quiet: quietNow.has(id) });
   const A = chip("early");
   const B = chip("never");
-  eq("20 minutes in: A (one point at minute 2) is quiet", [A.tone, A.notYet, A.hint], ["cold", false, "Last engaged 18 min ago · 2 points today"]);
-  eq("...and B (no point at all) is quiet too, worded as such, its dot a ring", [B.tone, B.notYet, B.hint, B.dot], ["cold", true, "No points yet this lesson", true]);
+  eq("20 minutes in, of three children: B (no point at all) is the one the class moved on without: quiet, a ring, said why",
+    [B.tone, B.notYet, B.hint, B.dot], ["cold", true, "No points yet this lesson · quieter than most of the class", true]);
+  eq("...A (one point at minute 2) has waited less than B, and two of three have waited as long as A: plain", [A.tone, A.notYet, A.hint], ["warm", false, "Last engaged 18 min ago · 2 points today"]);
   const calm = { hot: 3, warm: 2, none: 1, cold: 0 };
-  ok("B is never calmer than A", calm[B.tone] <= calm[A.tone]);
+  ok("B is never calmer than A (nobody is marked down for having taken part, R12 N1)", calm[B.tone] <= calm[A.tone]);
   eq("a point 2 minutes ago is still hot", chip("now").tone, "hot");
   // Early in the lesson nobody has had time to be quiet: no point yet is neutral, not amber.
-  const early = LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: true, minutesIntoLesson: 6 });
+  const early = LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: true, minutesIntoLesson: 6, quiet: LC.quietIds([{ id: "x", attendance: "Present", minutesSinceLast: null }, { id: "y", attendance: "Present", minutesSinceLast: 1 }, { id: "z", attendance: "Present", minutesSinceLast: 2 }], true, 6).has("x") });
   eq("6 minutes in, no point yet: neutral, its dot a ring", [early.tone, early.notYet, early.hint], ["none", true, "No points yet this lesson"]);
-  eq("exactly QUIET_MINUTES in: still neutral (quiet is longer than that)", LC.liveChip({ attendance: "Late", minutesSinceLast: null, pointsToday: 0, running: true, minutesIntoLesson: LC.QUIET_MINUTES }).tone, "none");
-  eq("not known how long the lesson has run: neutral, as before", LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: true }).tone, "none");
+  eq("exactly QUIET_MINUTES in: nobody is quiet yet (quiet is longer than that)",
+    LC.quietIds([{ id: "x", attendance: "Late", minutesSinceLast: null }, { id: "y", attendance: "Present", minutesSinceLast: 1 }, { id: "z", attendance: "Present", minutesSinceLast: 1 }], true, LC.QUIET_MINUTES).size, 0);
+  eq("not known how long the lesson has run: a child with no point is never quiet", LC.quietIds([{ id: "x", attendance: "Present", minutesSinceLast: null }, { id: "y", attendance: "Present", minutesSinceLast: 1 }, { id: "z", attendance: "Present", minutesSinceLast: 1 }], true, null).size, 0);
   ok("between lessons nothing changes: still, no dot, no ring", [LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: false, minutesIntoLesson: 40 })]
     .every((c) => c.tone === "still" && !c.dot && !c.notYet));
   ok("warm (took part 5-10 minutes ago) is a filled dot, never the ring of 'not yet'",
@@ -305,6 +315,64 @@ ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span
     /data-chip-dot=\{notYet \? "ring" : "filled"\}/.test(hud) && /\? cn\("border-2 bg-transparent", tone === "cold" \? "border-hec-warn" : "border-hec-ink-soft"\)/.test(hud)
     && /lessonStartMs: Number\.isFinite\(lessonStartMs\) \? lessonStartMs : null/.test(hud)
     && /const minutesIntoLesson = running && lessonStartMs !== null \? Math\.floor\(\(Date\.now\(\) - lessonStartMs\) \/ 60000\) : null;/.test(hud));
+}
+// C10 TCH (R13 N1, N6): one rule for who is judged, and amber rare and relative to the class.
+{
+  const kid = (id, attendance, minutesSinceLast, name = id) => ({ id, name, attendance, minutesSinceLast });
+  // N1: 20 minutes in, the register not taken: an unmarked child with no point is not amber, and says why.
+  const unmarked = LC.liveChip({ attendance: null, minutesSinceLast: null, pointsToday: 0, running: true, minutesIntoLesson: 20, quiet: true });
+  eq("N1: 20 min in, attendance not taken, no point: neutral, a soft ring, 'Not marked yet · no points yet this lesson' (even if asked to be quiet)",
+    [unmarked.tone, unmarked.notYet, unmarked.dot, unmarked.hint], ["none", true, true, "Not marked yet · no points yet this lesson"]);
+  eq("N1: an unmarked child who has a point is not judged either", [LC.liveChip({ attendance: null, minutesSinceLast: 3, pointsToday: 2, running: true, minutesIntoLesson: 20 }).tone,
+    LC.liveChip({ attendance: null, minutesSinceLast: 3, pointsToday: 2, running: true, minutesIntoLesson: 20 }).hint], ["none", "Not marked yet · last engaged 3 min ago"]);
+  // A class: five here who took part in the last few minutes, one Present with no point, four not marked with no point.
+  const cls = [
+    kid("p1", "Present", 2), kid("p2", "Present", 3), kid("p3", "Late", 4), kid("p4", "Present", 6), kid("p5", "Present", 8),
+    kid("quiet", "Present", null), kid("u1", null, null), kid("u2", null, null), kid("u3", null, null), kid("u4", null, null),
+  ];
+  eq("N1: Present with no point, 20 min in, while the rest of the children here took part: amber; the unmarked never",
+    [...LC.quietIds(cls, true, 20)], ["quiet"]);
+  ok("N1: isHere is the one rule (Present and Late; not Absent, Excused or nothing)",
+    ["Present", "late", "LATE"].every(LC.isHere) && ![null, undefined, "", "Absent", "Excused", "Unknown"].some(LC.isHere));
+  // N6: a typical lesson 20 minutes in, 12 here: three took part (2, 7, 18 min ago), nine not yet: the class is quiet, no
+  // child is singled out; the sentence carries it.
+  const typical = [kid("a", "Present", 2), kid("b", "Present", 7), kid("c", "Present", 18), ...Array.from({ length: 9 }, (_, i) => kid(`n${i}`, "Present", null))];
+  eq("N6: most of the class without a point is not amber: nobody is singled out", LC.quietIds(typical, true, 20).size, 0);
+  // Later: ten of twelve took part in the last ten minutes, two not yet: those two, and only those.
+  const later = [...Array.from({ length: 10 }, (_, i) => kid(`t${i}`, "Present", 1 + (i % 9))), kid("x", "Present", null), kid("y", "Late", null)];
+  eq("N6: two of twelve without a point while the class moved on: amber for exactly those two", [...LC.quietIds(later, true, 35)].sort(), ["x", "y"]);
+  // Ties are decided together: four alike in twelve (a third) are amber; five alike are not.
+  const ties = (n) => [...Array.from({ length: 12 - n }, (_, i) => kid(`r${i}`, "Present", 2)), ...Array.from({ length: n }, (_, i) => kid(`s${i}`, "Present", null))];
+  eq("N6: at most a third: 4 of 12 alike are all amber, 5 of 12 alike none (never some of a tie)", [LC.quietIds(ties(4), true, 30).size, LC.quietIds(ties(5), true, 30).size], [4, 0]);
+  // A child who took part early and not since, while most of the class has had a point more recently, is quiet too.
+  const earlyBird = [kid("bird", "Present", 25), ...Array.from({ length: 8 }, (_, i) => kid(`m${i}`, "Present", 1 + i))];
+  eq("N6: took part 25 minutes ago while eight others did in the last nine: amber", [...LC.quietIds(earlyBird, true, 30)], ["bird"]);
+  eq("N6: nobody between lessons", LC.quietIds(later, false, null).size, 0);
+  eq("N6: a quiet child with an old point says why", LC.liveChip({ attendance: "Present", minutesSinceLast: 25, pointsToday: 3, running: true, minutesIntoLesson: 30, quiet: true }).hint,
+    "Last engaged 25 min ago · 3 points today · quieter than most of the class");
+  // The order: by need while a lesson runs; by name between lessons.
+  const mixed = [
+    kid("k1", "Present", 2, "An"), kid("k2", "Present", null, "Zoe"), kid("k3", "Absent", null, "Bao"), kid("k4", null, null, "Chau"),
+    kid("k5", "Present", 14, "Duy"), kid("k6", "Excused", null, "Ha"), kid("k7", "Late", null, "Bich"), kid("k8", "Present", 6, "Em"),
+  ];
+  eq("N6: while a lesson runs: no point yet first (by name), then the oldest last point, then not marked, Absent, Excused last",
+    LC.chipOrder(mixed, true, 20).map((c) => c.name), ["Bich", "Zoe", "Duy", "Em", "An", "Chau", "Bao", "Ha"]);
+  eq("N6: between lessons: name order, as before", LC.chipOrder(mixed, false, null).map((c) => c.name), ["An", "Bao", "Bich", "Chau", "Duy", "Em", "Ha", "Zoe"]);
+  eq("N6: the sentence gives the counts a teacher acts on",
+    [LC.engagementSentence({ here: 12, engaged: 3, notYet: 9, unmarked: 2 }), LC.engagementSentence({ here: 1, engaged: 1, notYet: 0, unmarked: 0 }), LC.engagementSentence({ here: 0, engaged: 0, notYet: 0, unmarked: 14 })],
+    ["3 of 12 children here engaged in the last 10 minutes · 9 with no point yet this lesson · 2 not marked yet", "1 of 1 child here engaged in the last 10 minutes", "No child is marked here yet."]);
+  // The HUD: one rule, the order, the sentence, the key, and the meter in its own data colour, never Absent's red.
+  const meterAt = hud.indexOf("Engagement balance meter");
+  const meter = meterAt < 0 ? "" : hud.slice(meterAt, hud.indexOf("/>", hud.indexOf("<motion.div", meterAt)) + 2);
+  ok("N1: the HUD has no rule of its own for who is here (isHere comes from liveChip), and counts only those children",
+    !/function isHere/.test(hud) && /import \{ QUIET_MINUTES, chipOrder, engagementSentence, isHere, liveChip, pointsByChild, quietIds \} from "\.\/liveChip";/.test(hud)
+    && /const here = children\.filter\(\(s\) => isHere\(s\.attendance\)\);/.test(hud));
+  ok("N6: the chips in chipOrder, amber from quietIds, the counts from engagementSentence, a key while a lesson runs",
+    /const ordered = chipOrder\(children, running, minutesIntoLesson\);/.test(hud) && /\{ordered\.map\(\(s\) => \{/.test(hud)
+    && /const quiet = quietIds\(children, running, minutesIntoLesson\);/.test(hud) && /engagementSentence\(\{ here: here\.length, engaged: engagedCount, notYet: notYetCount, unmarked: unmarkedCount \}\)/.test(hud)
+    && /\{running && \(\s*<p [^>]*data-hud-key=""/.test(hud) && /Amber: no point for over \$\{QUIET_MINUTES\} minutes, while most of the class has had one more recently/.test(hud));
+  ok("N6: the meter is one data colour on its track (hec-chart-1 on hec-chart-track), never hec-danger or a verdict by value",
+    /bg-hec-chart-track/.test(meter) && /className="h-full w-full origin-left rounded-full bg-hec-chart-1"/.test(meter) && !/hec-danger|hec-warn|hec-leaf|balance >=/.test(meter), meter.slice(0, 120));
 }
 // R10 N8, N9: the class page's Materials tab and its phone tab strip.
 const materialsTab = classPage.slice(classPage.indexOf('<UnderlineTabsContent value="materials"'), classPage.indexOf('<UnderlineTabsContent value="settings"'));
