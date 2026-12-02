@@ -223,6 +223,7 @@ const SUITES = [
   { name: "preload sign in", file: "preload-sign-in.test.mjs", migrations: [] },
   { name: "public paths", file: "public-paths.test.mjs", migrations: [] },
   { name: "remembered child", file: "remembered-child.test.mjs", migrations: [] },
+  { name: "aurelia thead sticky", file: "aurelia-thead-sticky.test.mjs", migrations: [] },
   { name: "journal invitation", file: "journal-invitation.test.mjs", migrations: ["20261202130100_journal_invitation_names_its_journal.sql"] },
   { name: "schedule grid c5adm", file: "schedule-grid-c5adm.test.mjs", migrations: [] },
   { name: "schedule grid c6adm", file: "schedule-grid-c6adm.test.mjs", migrations: [] },
