@@ -215,18 +215,22 @@ function StateBadge({ s, phase }: { s: AgendaSession; phase: LessonPhase | null 
  * rows ask IT, not the window, how wide it is: narrower (the Today column at 1280 px is about 290 px), the time
  * sits on its own line above the class, so the class, the teacher and the state take the row's whole width
  * ("(Mon/W" / "ed)" broke inside a word in a 190 px column, and "Register not taken" became a three-line circle).
+ * C10 (R13-ADMIN Minor H10): the side-by-side row needs 26rem (416 px), not 20rem. At 1280 the 7-5 split's Today
+ * column is about 360 px: over 20rem, so the 5.5rem time column stayed beside a name column of about 240 px and a long
+ * class name ran over three lines. Now the time sits above the name there, as on a phone, and the name has the row's
+ * whole width (about 330 px: two lines); 1440 (about 425 px) keeps the time beside the name.
  * Written out in full for each cell: Tailwind reads class names from the source text.
  */
 const ROW_LINK = cn(
   "relative -mx-2 grid min-h-hec-target min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-baseline gap-x-3 gap-y-1 rounded-hec-md px-2 py-3",
-  "[@container(min-width:20rem)]:grid-cols-[5.5rem_minmax(0,1fr)_1rem] [@container(min-width:20rem)]:gap-y-0",
+  "[@container(min-width:26rem)]:grid-cols-[5.5rem_minmax(0,1fr)_1rem] [@container(min-width:26rem)]:gap-y-0",
   "transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken",
   FOCUS,
 );
 const ROW_TIME = "col-start-1 row-start-1";
 const ROW_BODY =
-  "col-start-1 row-start-2 [@container(min-width:20rem)]:col-start-2 [@container(min-width:20rem)]:row-start-1";
-const ROW_CHEVRON = "col-start-2 row-start-1 [@container(min-width:20rem)]:col-start-3";
+  "col-start-1 row-start-2 [@container(min-width:26rem)]:col-start-2 [@container(min-width:26rem)]:row-start-1";
+const ROW_CHEVRON = "col-start-2 row-start-1 [@container(min-width:26rem)]:col-start-3";
 
 export function TodayAgenda() {
   const { data, isLoading, isError, isFetching, refetch } = useTodayAgenda();
