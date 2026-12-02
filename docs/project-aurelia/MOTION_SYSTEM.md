@@ -78,10 +78,13 @@ The same tokens, different amounts.
 | `CountTo` | counts from the last shown value over `data` | counts | figure at once |
 | `TabIndicator` | line moves on `snappy` | moves | jumps |
 | `UnderlineTabs` (Aurelia's tab strip, since checkpoint 9) | the brass line slides from the old tab: a FLIP with the Web Animations API (`translateX` + `scaleX` from the old tab's place and width), `tab` (200 ms), `cubic-bezier(0.22, 1, 0.36, 1)`; no framer-motion, so the sign-in path stays free of it | slides the same (only Off stills it) | jumps (motion level Off, and always on a device asking for reduced motion: `useMotionLocked`) |
+| Sign-in's form switch (`Auth.tsx`: sign in / create account / forgot password) | the heading and the form fade in (opacity only) over `tab` (200 ms), `ease-out`, with the Web Animations API; never on the first paint, only when the person switches | same | at once |
 | `Disclosure` | height and opacity over `tab` | same | at once (also under OS reduced motion) |
 | `Pressable` | scale 0.98 over `press` | same | no scale |
 
 Off never hides information: every state an animation shows is also in text (an `aria-label`, an sr-only word, or the visible figure).
+
+The app's own Off reaches CSS too (C9): `html[data-hec-motion="off"]` sets every `--hec-motion-*` duration to zero, so a `duration-hec-*` transition (a chevron's turn) is instant, and stops anything `animate-spin` (a retry's icon), as the skeleton's pulse already stopped (`src/index.css`).
 
 ## 6. Performance rules
 
@@ -92,7 +95,7 @@ Off never hides information: every state an animation shows is also in text (an 
 - No entrance sets `pointer-events: none`, and nothing delays or hides the page's content.
 - Lists longer than 30 rows: no per-row entrance and no layout animation.
 - `AchievementReveal` is lazy-loaded and is not exported from `src/components/fx/index.ts`, so it never enters the main bundle.
-- framer-motion 12 is the only motion library. Do not add another.
+- framer-motion 12 is the only motion library. Do not add another. The browser's own Web Animations API (`element.animate`) is allowed where framer-motion would put the library on a path that must stay light: the `UnderlineTabs` line and sign-in's form switch (both on the sign-in path). It uses the same tokens (`dur.tab`, the house easing), reads `useMotionLevel()` and never runs at Off.
 
 ## 7. Anti-patterns
 
