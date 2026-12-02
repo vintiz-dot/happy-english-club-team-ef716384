@@ -25,10 +25,12 @@ export const BELL_NOTES = [
 ];
 
 /**
- * Renders the bell, clicks each notification by its title, and answers where each went:
- * `{ shown: string[] (titles in the open bell), went: Record<id, "/path?query"> }`.
+ * Renders the bell, clicks each notification (found by its `message`, so give each a different one), and answers where
+ * each went: `{ shown: string[] (ids in the open bell), went: Record<id, "/path?query">, unread }`. `notes` defaults to
+ * BELL_NOTES; every note is addressed to the teacher signed in (`user_id`). A note the bell does not show is not in
+ * `shown` and has no `went`.
  */
-export async function clickBellRoutes(repo) {
+export async function clickBellRoutes(repo, notes = BELL_NOTES) {
   const requireHere = createRequire(import.meta.url);
   const { JSDOM } = requireHere("jsdom");
   const { build } = requireHere("esbuild");
@@ -54,7 +56,7 @@ export async function clickBellRoutes(repo) {
   const fakes = {
     // A teacher (teachers row t-c9) who teaches cls-c9-sun; the notifications above; marking one read answers ok.
     "@/integrations/supabase/client": `
-      const NOTES = ${JSON.stringify(BELL_NOTES)};
+      const NOTES = ${JSON.stringify(notes)};
       function from(table) {
         const q = {};
         for (const m of ["select", "eq", "or", "order", "limit", "in", "neq", "is", "lte", "gte"]) q[m] = () => q;
@@ -119,7 +121,14 @@ export async function clickBellRoutes(repo) {
     return false;
   };
   const bellButton = () => Array.from(document.querySelectorAll("button")).find((b) => /^Notifications/.test(b.getAttribute("aria-label") || ""));
-  const noteByTitle = (title) => Array.from(document.querySelectorAll("p")).find((p) => (p.textContent || "").trim() === title)?.closest(".cursor-pointer") ?? null;
+  const noteByMessage = (message) => Array.from(document.querySelectorAll("p")).find((p) => (p.textContent || "").trim() === message)?.closest(".cursor-pointer") ?? null;
+  const bellOpen = () => !!document.querySelector("[data-radix-popper-content-wrapper]");
+  // Open the bell (it closes after each click) as a person would, by its button.
+  const openBell = async () => {
+    if (!bellOpen()) await act(() => bellButton()?.click());
+    await waitFor(bellOpen);
+    await tick(40);
+  };
 
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -129,14 +138,13 @@ export async function clickBellRoutes(repo) {
   const result = { shown: [], went: {}, unread: null };
   await waitFor(() => /unread/.test(bellButton()?.getAttribute("aria-label") || ""));
   result.unread = bellButton()?.getAttribute("aria-label") ?? null;
-  for (const note of BELL_NOTES) {
-    // Open the bell (it closes after a click), then click the notification as a person would.
-    if (!noteByTitle(note.title)) await act(() => bellButton()?.click());
-    await waitFor(() => !!noteByTitle(note.title));
-    if (result.shown.length === 0) {
-      result.shown = BELL_NOTES.map((n) => n.title).filter((t) => !!noteByTitle(t));
-    }
-    const el = noteByTitle(note.title);
+  await openBell();
+  result.shown = notes.filter((n) => !!noteByMessage(n.message)).map((n) => n.id);
+  for (const note of notes) {
+    if (!result.shown.includes(note.id)) continue;
+    await openBell();
+    await waitFor(() => !!noteByMessage(note.message));
+    const el = noteByMessage(note.message);
     if (!el) continue;
     await act(() => el.click());
     await tick(40);
