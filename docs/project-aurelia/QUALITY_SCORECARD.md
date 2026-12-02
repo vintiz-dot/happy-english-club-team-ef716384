@@ -4,6 +4,52 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C9: R13 independent re-reviews (2 Dec 2026, of checkpoint 12 at `d8889138`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r13 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r13`, 172 shots of the C9 states) beside r12 and r11, and the code at `49a3cd82`. Files: `reviews/R13-*.md`. **No Blocker. Twelve interfaces now at their bars** (from eight). Four Majors, two of them new defects from this round's own fixes (the student camera box, the young grade moment on a short phone).
+
+| Interface | Bar | R12 | R13 | New Majors at R13 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 88 | 93.4 | - |
+| Student home, young and early | 95 | 91 | 90 | - (the level-up moment photographed for the first time: its title English only) |
+| Homework journey | 95 | 87.4 | 87.8 | A1: the idle camera box keeps 16:9 without its clip, so its mark and words spill out at 375 and 320 (made by C9's Z3); A2: Z1 is fixed at 844 and 812 but not at 375 x 667 ("Read all" under the foot, no fade) |
+| Lessons and reports (student) | 90 | 79 | 79 | - |
+| Other student pages | 90 | 83 | 83 | - |
+| Family home | 95 | 84 | 88 | - |
+| Child's portrait | 95 | 89 | 89 | - |
+| **Family tuition** | 90 | 92 | **92 (PASS)** | - |
+| **Class reports (family)** | 90 | 92.4 | **92.4 (PASS)** | - |
+| **Family navigation** | 90 | 85 | **93 (PASS)** | - |
+| **Teacher home** | 95 | 97 | **98.6 (PASS)** | - |
+| Attendance page | 95 | 91 | 91 | - |
+| Register sheet | 95 | 93 | 94 | - |
+| **Assignments and grading** | 90 | 87.4 | **90.4 (PASS)** | - |
+| **Class page, tools, materials** | 90 | 93.4 | **90.4 (PASS)** | - |
+| Teacher navigation | 90 | 86 | 86 | - |
+| **Teacher payroll page** | 90 | 91 | **94 (PASS)** | - |
+| Admin home | 95 | 91 | 91 | - |
+| Directories and profiles | 90 | 88 | 89 | - |
+| Class workspace and Schedule | 90 | 88 | 88 | S19: on a phone the key of numbered boxes shows only its first entry and scrolls sideways with nothing to say there is more |
+| **Reception, requests, approvals, data** | 90 | 88 | **92 (PASS)** | - |
+| **Admin navigation** | 90 | 92 | **92 (PASS)** | - |
+| Finance overview and tuition lists | 90 | 79 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 80 | 83 | Major 1: Record a family payment does not read the balance again before it sends (C9 added the check to Batch only), so a partial payment recorded in another tab can be recorded twice |
+| Admin payroll and the month lock | 90 | 79 | 79 | - |
+| Teacher's payroll page (finance view) | 90 | 80 | 80 | - |
+| Reports and Checks | 90 | 80 | 80 | - |
+| Lesson workspace | 95 | 86.4 | 92.4 | - |
+| **Lesson reports list and pilot reader** | 90 | 93.4 | **92 (PASS)** | - |
+| **Voices admin** | 95 | 92 | **96 (PASS)** | - |
+| **Sign-in, reset, claim, the bare address** | 92 | 92.6 | **92.6 (PASS)** | - |
+| System screens and feedback | 92 | 90.4 | 90.4 | - |
+
+**Read plainly:**
+
+- Twelve pass (new: family navigation, assignments and grading, Reception and the admin tools, Voices). Seventeen rose or held; two fell (the young home by 1, the class page by 3, still passing).
+- Four Majors: one money-safety (the single family payment's balance re-read) and three presentation (the camera box, the short-phone grade moment, the phone Schedule key).
+- The lesson report approval: no path from the page approves over an approval it did not just read; until `20261202160000` is pasted, the old unguarded function stays open to a hand-made call or an old tab, and can race the guard (it takes no lock). The paste closes both.
+- Process: the capture tool shot frames whose preview had failed its own check, and did not wait for fonts (`c14-shoot.mjs` replaces it for R14: CDP, the virtual-time budget, then fonts, then the screen's check drawn into the frame).
+
 ## Round C8: R12 independent re-reviews (2 Dec 2026, of checkpoint 11 at `20e68685`)
 
 Fresh reviewer agents (Opus), none of them a builder, from the r12 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r12`, 75 shots of the C8 states) beside r11 and r10, and the code at `95c7d245`. Files: `reviews/R12-*.md`. **No Blocker. Eight interfaces now at their bars** (from three): the family tuition statement, family class reports, the teacher home, the class page, the teacher's payroll page, admin navigation, the lesson reports list and sign-in. Both R11 money-safety Majors are closed and seen. The owner pasted both migrations of 2 Dec (`20261202130000`, `20261202130100`); both checked live.
