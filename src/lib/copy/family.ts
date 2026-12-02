@@ -371,7 +371,10 @@ export const familyCopy = {
   "childPage.videos.trendUp": { en: "The latest videos scored higher than the first ones.", vi: "Các video gần đây được điểm cao hơn những video đầu.", draft: true },
   "childPage.videos.trendSteady": { en: "The latest videos scored about the same as the first ones.", vi: "Các video gần đây được điểm gần bằng những video đầu.", draft: true },
   "childPage.videos.trendDown": { en: "The latest videos scored a little lower. More practice will help.", vi: "Các video gần đây được điểm thấp hơn một chút. Luyện thêm sẽ giúp con.", draft: true },
-  "childPage.videos.wallHelp": { en: "Videos the class chose to share.", vi: "Các video cả lớp đã chọn chia sẻ.", draft: true },
+  "childPage.videos.checkedOne": { en: "1 video checked by a teacher", vi: "1 video đã được thầy cô xem", draft: true },
+  "childPage.videos.checkedMany": { en: "{n} videos checked by a teacher", vi: "{n} video đã được thầy cô xem", draft: true },
+  "childPage.videos.practise": { en: "Things to practise", vi: "Những điều cần luyện tập", draft: true },
+  "childPage.videos.wallHelp":{ en: "Videos the class chose to share.", vi: "Các video cả lớp đã chọn chia sẻ.", draft: true },
   "childPage.videos.wallError": { en: "The class videos could not be loaded. Try again in a little while.", vi: "Chưa tải được video của lớp. Hãy thử lại sau một lát.", draft: true },
   // Class gallery (its title, "Class gallery", is the class's and stays)
   "childPage.gallery.sub": { en: "Work from your child's class that classmates chose to share.", vi: "Bài làm trong lớp của con mà các bạn đã chọn chia sẻ.", draft: true },

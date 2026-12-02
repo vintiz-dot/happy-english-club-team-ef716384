@@ -20,6 +20,7 @@ import { BiText } from "@/components/student/walls/BiText";
 import { Emoji } from "@/components/student/walls/Emoji";
 import { shortDate } from "@/components/student/homework/homeworkLook";
 import { wallsCopy } from "@/lib/copy/studentWalls";
+import { FamilyBi } from "@/components/family/FamilyBi";
 
 interface WallItem {
   id: string;
@@ -45,7 +46,22 @@ function Poster({ path }: { path: string | null }) {
   return url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-hec-sunken" />;
 }
 
-export function ClassVideoWall({ classId, className, studentId }: { classId: string; className?: string; studentId: string }) {
+/**
+ * `forParent` (C10 FAM, R13-FAMILY Minor 1): a family login reads the wall as the parent: "Videos the class chose to
+ * share." (never "your classmates"), the child's own video under the child's name (never "You"), a failed read in the
+ * parent's words. Hearts and everything else: as before.
+ */
+export function ClassVideoWall({
+  classId,
+  className,
+  studentId,
+  forParent = false,
+}: {
+  classId: string;
+  className?: string;
+  studentId: string;
+  forParent?: boolean;
+}) {
   const qc = useQueryClient();
   const [playing, setPlaying] = useState<string | null>(null);
   const key = ["class-video-wall", classId, studentId];
@@ -83,12 +99,16 @@ export function ClassVideoWall({ classId, className, studentId }: { classId: str
           {className ? <BiText entry={wallsCopy["videos.wallTitle"]} vars={{ name: className }} /> : <BiText entry={wallsCopy["videos.wallTitleBare"]} />}
         </h2>
         {!isError && data.length > 0 && (
-          <p className="break-words text-hec-small text-hec-ink-soft"><BiText entry={wallsCopy["videos.wallHelp"]} /></p>
+          <p className="break-words text-hec-small text-hec-ink-soft">
+            {forParent ? <FamilyBi k="childPage.videos.wallHelp" viClassName="text-hec-caption" /> : <BiText entry={wallsCopy["videos.wallHelp"]} />}
+          </p>
         )}
       </div>
 
       {isError ? (
-        <p className="break-words text-hec-body text-hec-ink-soft"><BiText entry={wallsCopy["videos.wallError"]} /></p>
+        <p className="break-words text-hec-body text-hec-ink-soft">
+          {forParent ? <FamilyBi k="childPage.videos.wallError" /> : <BiText entry={wallsCopy["videos.wallError"]} />}
+        </p>
       ) : data.length === 0 ? (
         <p className="break-words text-hec-body text-hec-ink-soft"><BiText entry={wallsCopy["videos.wallEmpty"]} /></p>
       ) : (
@@ -109,7 +129,7 @@ export function ClassVideoWall({ classId, className, studentId }: { classId: str
               </PaperMedia>
               <div className="flex items-start justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1">
-                  <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{v.mine ? <BiText entry={wallsCopy["videos.you"]} /> : v.student_name}</p>
+                  <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{v.mine && !forParent ? <BiText entry={wallsCopy["videos.you"]} /> : v.student_name}</p>
                   <p className="break-words text-hec-small text-hec-ink-soft">{v.homework_title} · {shortDate(dayjs(v.submitted_at).tz())}</p>
                 </div>
                 <button

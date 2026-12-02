@@ -12,6 +12,8 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy } from "@/lib/copy/studentWalls";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import { useChildAudience } from "@/components/student/familyAudience";
 
 /**
  * "My Videos": the child's speaking journey and their classes' video walls, on the shared workspace frame
@@ -26,8 +28,21 @@ export default function StudentVideos() {
   const { studentId, view } = useRememberedChildShown();
   const { kid } = useWallBand();
   const { en } = useCopy();
+  // C10 FAM (R13-FAMILY Minor 1): a family login reads the page as the parent: "Khôi's videos" (the menu's "Videos"
+  // until the list names him), how the child's speaking is growing, a teacher checks every video; never "My videos" or
+  // "Your teacher". A child's own login: as before.
+  const { family, childName } = useChildAudience();
   const title = kid ? wallsCopy["videos.title.kid"] : wallsCopy["videos.title"];
   const sub = kid ? wallsCopy["videos.sub.kid"] : wallsCopy["videos.sub"];
+  const heading = family ? (
+    childName ? (
+      <FamilyBi k="childPage.videos.title" vars={{ name: childName }} viClassName="font-sans" />
+    ) : (
+      <FamilyBi k="childPage.videos.titleNoName" viClassName="font-sans" />
+    )
+  ) : (
+    <BiText entry={title} />
+  );
 
   const { data: classes = [], isError, isFetching, refetch } = useQuery({
     queryKey: ["student-video-classes", studentId],
@@ -59,14 +74,14 @@ export default function StudentVideos() {
   return (
     <Layout title={title.en}>
       <Page variant="workspace" className={LOOK_FIT}>
-        <PageHeader title={<BiText entry={title} />} description={<BiText entry={sub} />} />
+        <PageHeader title={heading} description={family ? <FamilyBi k="childPage.videos.sub" /> : <BiText entry={sub} />} />
         {!studentId ? (
           view === "own"
             ? <EmptyState kind="none" title={<LkText k="lk.videos.pick" />} />
             : <SkeletonCard label={en("lk.loading")} />
         ) : (
           <>
-            <VideoProgressCard studentId={studentId} />
+            <VideoProgressCard studentId={studentId} forParent={family} />
             {isError ? (
               <ErrorState
                 title={<LkText k="lk.loadFailed" />}
@@ -75,10 +90,14 @@ export default function StudentVideos() {
                 retrying={isFetching}
               />
             ) : (
-              classes.map((c) => <ClassVideoWall key={c.id} classId={c.id} className={c.name} studentId={studentId} />)
+              classes.map((c) => <ClassVideoWall key={c.id} classId={c.id} className={c.name} studentId={studentId} forParent={family} />)
             )}
             <p className="break-words text-center text-hec-caption text-hec-ink-soft">
-              <BiText entry={wallsCopy["videos.foot"]} viClassName="text-hec-caption" />
+              {family ? (
+                <FamilyBi k="childPage.videos.foot" viClassName="text-hec-caption" />
+              ) : (
+                <BiText entry={wallsCopy["videos.foot"]} viClassName="text-hec-caption" />
+              )}
             </p>
           </>
         )}
