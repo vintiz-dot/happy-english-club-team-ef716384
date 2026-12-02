@@ -606,6 +606,20 @@ export const studentCopy = {
   // camera is a quiet second try; Z6: a teacher's file while it opens (the failure says hwd.downloadFail)
   "vrec.tryCamera": { en: "Try the camera again", vi: "Thử lại máy quay", draft: true },
   "hwd.opening": { en: "Opening…", vi: "Đang mở…", draft: true },
+  // ---- C10 STU (R13-STUDENT A5): a file that did not open, said beside its own Try again button (so the sentence does
+  // not repeat the button, and "again." is never alone on a line); A4: the sheet's PDF button in the child's words,
+  // and its failure said under it (no toast over the sheet, no staff sentence); the quiz's send failure in place
+  "hwd.openFail": { en: "The file could not be opened.", vi: "Chưa mở được tệp.", draft: true },
+  "hwd.pdf": { en: "Homework sheet (PDF)", vi: "Phiếu bài tập (PDF)", draft: true },
+  "hwd.pdfMaking": { en: "Making the sheet…", vi: "Đang tạo phiếu…", draft: true },
+  "hwd.pdfOpen": { en: "Open homework sheet", vi: "Mở phiếu bài tập", draft: true },
+  "hwd.pdfFail": { en: "The homework sheet could not be made.", vi: "Chưa tạo được phiếu bài tập.", draft: true },
+  "quiz.sendFailTitle": { en: "Your answers were not sent yet.", vi: "Câu trả lời của con chưa được gửi.", draft: true },
+  "quiz.sendFailBody": {
+    en: "They are still here. Check the internet, then press Check my answers again.",
+    vi: "Câu trả lời vẫn còn đây. Hãy kiểm tra kết nối mạng, rồi bấm Kiểm tra lần nữa.",
+    draft: true,
+  },
 } as const satisfies Record<string, CopyEntry>;
 
 /** Pip's pools by what is true today. A line is picked by the day and the child, so it changes tomorrow, not on every render. */

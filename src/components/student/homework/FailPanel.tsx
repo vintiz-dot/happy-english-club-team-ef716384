@@ -58,7 +58,9 @@ export const FailPanel = forwardRef<HTMLDivElement, FailPanelProps>(function Fai
       )}
     >
       <RotateCw className={cn("h-4 w-4 shrink-0", retrying && "motion-safe:animate-spin")} aria-hidden />
-      <Bi k={retrying ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" />
+      {/* C10 STU (R13 nit): the quiet note's "Try again / Thử lại" start on one edge (a button centres its lines, which
+          set the Vietnamese about 10 px right of the English) */}
+      <Bi k={retrying ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" className={tone === "warn" ? "text-left" : undefined} />
     </button>
   ) : null;
 
@@ -82,7 +84,8 @@ export const FailPanel = forwardRef<HTMLDivElement, FailPanelProps>(function Fai
           ) : (
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
           )}
-          <Bi k={title} viClassName="text-hec-caption" className="min-w-0" />
+          {/* C10 STU (R13 A5): pretty, so the note never ends on one word ("...chưa hiện ra / được.") */}
+          <Bi k={title} viClassName="text-hec-caption" className="min-w-0 text-pretty" />
         </p>
         {retry}
       </div>
