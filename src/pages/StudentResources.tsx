@@ -17,6 +17,8 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { asksLeftChildren } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import { useChildAudience } from "@/components/student/familyAudience";
 
 /**
  * Resources: what the teachers shared with the child's classes. Project Aurelia (STU-LOOKING): the workspace frame
@@ -34,6 +36,10 @@ export default function StudentResources() {
   const { studentId, view } = useRememberedChildShown();
   const t = useReadingCopy();
   const { en } = useCopy();
+  // C10 FAM (R13-FAMILY Minor 1): a family login reads the page as the parent: "Khôi's resources" (the menu's
+  // "Resources" until the list names him), "The teachers add things here ...", both languages; never "My resources",
+  // "Your teacher will add things soon" or the child's "Con thử từ khác nhé". A child's own login: as before.
+  const { family, childName } = useChildAudience();
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -119,7 +125,17 @@ export default function StudentResources() {
     <Layout title="Resources">
       <Page variant="workspace" className={LOOK_FIT}>
         <PageHeader
-          title={readingLine(t.en("res.title"), t.vi("res.title"), t.beneath)}
+          title={
+            family ? (
+              childName ? (
+                <FamilyBi k="childPage.res.title" vars={{ name: childName }} viClassName="font-sans" />
+              ) : (
+                <FamilyBi k="childPage.res.titleNoName" viClassName="font-sans" />
+              )
+            ) : (
+              readingLine(t.en("res.title"), t.vi("res.title"), t.beneath)
+            )
+          }
           description={readingLine(
             t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
             t.vi(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
@@ -166,18 +182,29 @@ export default function StudentResources() {
           <SkeletonRows rows={5} figure label={en("lk.loading")} />
         ) : isError ? (
           <ErrorState
-            title={<LkText k="lk.res.errorTitle" />}
+            title={family ? <FamilyBi k="childPage.res.errorTitle" viClassName="font-sans text-hec-small" /> : <LkText k="lk.res.errorTitle" />}
             body={<LkText k="lk.loadFailedBody" />}
             onRetry={() => { void refetch(); }}
             retrying={isFetching}
           />
         ) : paged.length === 0 ? (
           resources.length === 0 ? (
-            <EmptyState kind="none" title={readingLine(t.en("res.emptyNone"), t.vi("res.emptyNone"), t.beneath)} />
+            <EmptyState
+              kind="none"
+              title={
+                family
+                  ? <FamilyBi k="childPage.res.emptyNone" viClassName="font-sans text-hec-small" />
+                  : readingLine(t.en("res.emptyNone"), t.vi("res.emptyNone"), t.beneath)
+              }
+            />
           ) : (
             <EmptyState
               kind="filtered"
-              title={readingLine(t.en("res.emptyNoMatch"), t.vi("res.emptyNoMatch"), t.beneath)}
+              title={
+                family
+                  ? <FamilyBi k="childPage.res.emptyNoMatch" viClassName="font-sans text-hec-small" />
+                  : readingLine(t.en("res.emptyNoMatch"), t.vi("res.emptyNoMatch"), t.beneath)
+              }
               body={<LkText k="lk.res.noMatchBody" />}
               action={
                 <Button variant="outline" className="min-h-hec-target" onClick={reset}>
