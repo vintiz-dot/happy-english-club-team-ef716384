@@ -1435,8 +1435,10 @@ console.log("\n44. A payment forgotten in another tab is never sent again from a
   ok("  a refused family's Retry goes and its hold stays (no releaseHolds for it), its line says why",
     /setResults\(\(prev\) => prev\.map\(\(r\) => \(ids\.includes\(r\.familyId\) \? \{ \.\.\.r, error: FAMILY_PAYMENT_PENDING\.forgottenElsewhere \} : r\)\)\);/.test(bRetry)
       && !/releaseHolds\(goneIds/.test(bRetry) && /dropGone\(goneIds\);/.test(bRetry));
+  // C9 (R12-FINANCE Minor 5, CHANGED ON PURPOSE): the sentence says what happened only; the Recorded link under it is the
+  // one "check Recorded" (it said "look in Recorded payments before sending it again" beside that link).
   ok("the sentence, and its Vietnamese draft",
-    g.FAMILY_PAYMENT_PENDING.forgottenElsewhere === "This payment was checked and forgotten in another tab: look in Recorded payments before sending it again."
+    g.FAMILY_PAYMENT_PENDING.forgottenElsewhere === "Another tab checked and forgot this payment, so it was not sent again."
       && typeof g.FAMILY_PAYMENT_PENDING_VI.forgottenElsewhere === "string");
   ok("what is sent is unchanged: the same seven fields and the key, never 'kept'",
     !/kept:/.test(singleC8.slice(singleC8.indexOf("const payload = {"), singleC8.indexOf("idempotencyKey: newRetryKey(),"))));
