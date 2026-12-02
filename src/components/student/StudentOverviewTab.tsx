@@ -26,6 +26,7 @@ import {
   Tr,
 } from "@/components/aurelia";
 import { Fact, FactList, shortDate } from "@/components/admin/profile/profileKit";
+import { keepTitleWithName } from "@/lib/personTitle";
 import { currentClassesOf, hanoiToday, upcomingClassesOf } from "@/components/admin/profile/profileDecisions";
 
 /** The enrolment's own rate per lesson, or null when it has none (the class fee applies). A value, never priced. */
@@ -454,7 +455,9 @@ export function StudentOverviewTab({
                         {otherEnrollments.map((enrollment: any) => (
                           <Tr key={enrollment.id}>
                             <Td>{enrollment.class?.name}</Td>
-                            <Td>{enrollment.class?.default_teacher?.full_name || "Not set"}</Td>
+                            {/* C10 (R13-ADMIN Minor P12): the teacher's title stays with the next word, and the lines
+                                are balanced ("Thầy / Hoàng / Minh Tuấn" left the honorific alone on a line). */}
+                            <Td className="text-balance">{keepTitleWithName(enrollment.class?.default_teacher?.full_name) || "Not set"}</Td>
                             {/* C8 (R11-ADMIN Minor P7): each date stays on one line, so the range breaks only before
                                 "to" ("15 Jun / 2026 to 15 / Aug 2026" was read "2026 to 15"). */}
                             <Td className="tabular-nums">
@@ -463,9 +466,13 @@ export function StudentOverviewTab({
                                 {enrollment.end_date ? `to ${shortDate(enrollment.end_date)}` : "to now"}
                               </span>
                             </Td>
-                            {/* Wraps between its parts: the amount, then whose rate it is (C4, R7-ADMIN P2). */}
+                            {/* Wraps between its parts: the amount, then whose rate it is (C4, R7-ADMIN P2). C10
+                                (R13-ADMIN Minor P12): held to 11rem, so its one-line note no longer claims the table's
+                                width; the note wraps under the amount and the class and teacher columns get the room. */}
                             <TdNum className="whitespace-normal">
-                              <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked ended={hasEnded(enrollment)} />
+                              <span className="inline-block max-w-[11rem] align-top">
+                                <SessionRate enrollment={enrollment} classFee={classOf(enrollment)?.session_rate_vnd} stacked ended={hasEnded(enrollment)} />
+                              </span>
                             </TdNum>
                             <Td>
                               {enrollment.discount_type ? (
