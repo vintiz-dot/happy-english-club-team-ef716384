@@ -417,8 +417,9 @@ export function StudentOverviewTab({
               {/* The class board, once (Aurelia C1). The page used to show two boards per class: the
                   family's view of it here, which named this child "(you)" on an admin's page, and the
                   staff board again under "Class rankings", for ended enrolments too. This is the staff
-                  board, read-only (no point controls), without "(you)" (review R1 minor 13). */}
-              <ClassLeaderboardShared classId={cls.id} />
+                  board, read-only (no point controls), without "(you)" (review R1 minor 13). C9 (R12-ADMIN
+                  Minor P10): its "Leaderboard" heading is an h4 here, inside the class's h3 (it was an h2). */}
+              <ClassLeaderboardShared classId={cls.id} headingAs="h4" />
             </div>
           ))}
         </div>
