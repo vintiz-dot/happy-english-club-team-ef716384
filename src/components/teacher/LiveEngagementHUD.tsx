@@ -75,7 +75,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
     return () => clearInterval(t);
   }, []);
 
-  const { data: hud, isLoading, isError, refetch, isFetching } = useQuery<{ students: HudStudent[]; running: boolean }>({
+  const { data: hud, isLoading, isError, refetch, isFetching } = useQuery<{ students: HudStudent[]; running: boolean; lessonStartMs: number | null }>({
     queryKey: ["live-hud", classId],
     enabled: !!classId,
     refetchInterval: 60_000, // realtime handles the fast path; this is the safety net
@@ -153,11 +153,17 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           attendance: attendanceMap.get(s.id) ?? null,
         }))
         .sort((a: HudStudent, b: HudStudent) => a.name.localeCompare(b.name));
-      return { students, running: !!running };
+      // The running lesson's start goes with the answer (same value as above; no new read), so each chip knows how long
+      // the lesson has run (R12 N1).
+      return { students, running: !!running, lessonStartMs: Number.isFinite(lessonStartMs) ? lessonStartMs : null };
     },
   });
   const students = hud?.students ?? [];
   const running = hud?.running ?? false;
+  // How long the lesson running now has run (the 30 s clock above re-reads it): past QUIET_MINUTES a child with no point
+  // yet is quiet like a child whose last point is that old (liveChip, R12 N1). Null between lessons.
+  const lessonStartMs = hud?.lessonStartMs ?? null;
+  const minutesIntoLesson = running && lessonStartMs !== null ? Math.floor((Date.now() - lessonStartMs) / 60000) : null;
 
   // Realtime: any point/attendance event in this class refreshes the HUD.
   const attendanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -281,11 +287,12 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
         <div id={`hud-chips-${classId}`} className={cn("flex-wrap gap-2", showChips ? "flex" : "hidden")}>
           {students.map((s) => {
             // Its look and words (liveChip.ts): engagement only while a lesson runs; Absent and Excused as the register draws them.
-            const { tone, mark, hint, dot } = liveChip({
+            const { tone, mark, hint, dot, notYet } = liveChip({
               attendance: s.attendance,
               minutesSinceLast: minutesSince(s.lastActivityAt),
               pointsToday: s.pointsToday,
               running,
+              minutesIntoLesson,
             });
             const MarkIcon = mark === "Absent" ? X : CircleMinus;
             // the hint is a tooltip (hover, keyboard focus, and a tap on touch screens),
@@ -305,14 +312,21 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                       tone === "excused" && "border-hec-line bg-hec-sunken text-hec-ink hover:border-hec-line-strong",
                     )}
               >
+                {/* A filled dot: took part in this lesson (hot, warm, cold by how long ago). A ring: no point yet in this
+                    lesson (R12 N1), soft early on, amber once the lesson has run past QUIET_MINUTES. Shape, not only shade. */}
                 {dot && (
                   <span
+                    aria-hidden="true"
+                    data-chip-dot={notYet ? "ring" : "filled"}
                     className={cn(
                           "h-2 w-2 rounded-full shrink-0",
-                          tone === "hot" && "bg-hec-leaf",
-                          tone === "warm" && "bg-hec-ink-soft",
-                          tone === "cold" && "bg-hec-warn",
-                          tone === "none" && "bg-hec-ink-faint",
+                          notYet
+                            ? cn("border-2 bg-transparent", tone === "cold" ? "border-hec-warn" : "border-hec-ink-soft")
+                            : cn(
+                                tone === "hot" && "bg-hec-leaf",
+                                tone === "warm" && "bg-hec-ink-soft",
+                                tone === "cold" && "bg-hec-warn",
+                              ),
                         )}
                   />
                 )}

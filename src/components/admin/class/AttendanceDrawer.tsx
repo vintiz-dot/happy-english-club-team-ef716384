@@ -30,7 +30,7 @@ import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
-import { failureLine, firstReadFailedText, readGotNoAnswer, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
+import { discardQuestion, failureLine, firstReadFailedText, readGotNoAnswer, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
 import { SLOW_SAVE_MS, draftCount, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
 import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
@@ -758,6 +758,26 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
     setRestoredCount(0);
     announce("Changes discarded. The marks are the ones the register holds.");
   };
+  // R12 N6: "Discard changes" removes the only copy of marks nobody has saved (also the one kept on this device while
+  // the connection is down), so it asks first, naming how many go; "Keep my changes" is focused and is what Escape
+  // does. After a discard the focus goes to the first child's mark (the link is gone); after Keep, back to the link.
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // The count the question names, kept as it was asked while the dialog closes (the marks are back by then, so the live
+  // count reads 0 during the 200 ms close).
+  const [discardCount, setDiscardCount] = useState(0);
+  const keepChangesRef = useRef<HTMLButtonElement>(null);
+  const discardedRef = useRef(false);
+  const askDiscard = (count: number) => {
+    setDiscardCount(count);
+    setConfirmDiscard(true);
+  };
+  const confirmDiscardNow = () => {
+    discardedRef.current = true;
+    discardChanges();
+    setConfirmDiscard(false);
+  };
+  // While open, the live count (a re-read can change it); while closing, the count that was asked about.
+  const discardWords = discardQuestion(confirmDiscard && unsavedCount > 0 ? unsavedCount : discardCount);
 
   // This tab's last save of this register (also set by a save made before the sheet was last closed).
   const outcome = useRegisterOutcome(session.id);
@@ -788,6 +808,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   // The Save bar's button, by the label it shows: the note above the list names it by this same label (R11 N1: C7's
   // error named "Save the register" while the button read "Try again").
   const sendLabel = failure ? "Try again" : "Save the register";
+  // R12 N4: a register that is held, with nothing changed and nothing failed, has nothing to send: its Save is drawn
+  // as an outline (still 44 px, still the same save), so the filled primary means "something to send" only. The badge
+  // ("Lesson held") and the sentence say it is done; the sheet's Close is the way out.
+  const nothingToSend = registerSaved && unsavedCount === 0 && !failure && !isFutureSession;
   // The label the button rests at: while a save is on its way it reads "Saving…", and the note keeps naming the label it
   // will read again (presentation only; nothing is decided from it).
   const restingSendLabel = useRef(sendLabel);
@@ -802,6 +826,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
         button: restingSendLabel.current,
       })
     : null;
+  // R12 N5: the footer's alert, the save's own failure. While the note above says the connection is down, a save that got
+  // no answer reads "At 08:45 the save did not go through." and leaves the cause to the note: said once, not in amber at
+  // the top and again in red at the foot. Any other cause is still said here (failureLine).
+  const failureSentence = failure ? failureLine(failure, schoolHm, { connectionSaid: rereadNote !== null && readNoAnswer }) : null;
   // A first read that failed with no rows to show: the full-sheet error. Marks this device kept for the register (a save
   // that did not go through, a close without saving) are said to be kept: they come back on the list once it is read.
   // A read of this device's storage only, for the person signed in, as the restore above reads it.
@@ -968,13 +996,16 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
           >
             {canEdit ? "Mark attendance" : "Register"}
           </SheetTitle>
-          {/* One line on a phone: class · Mon 30 Nov · 10:53 (the class name still wraps when long, never cut). */}
+          {/* class · Mon 30 Nov · 10:53, one separator ("·", the app's meta lines') at every width (R12 N3). The date and
+              the lesson's time never part (the time tells two lessons of a class apart): when the line must break it
+              breaks inside the class name or after it, and the separator stays with the name (a no-break space), so no
+              line starts with "·" and the time is never alone. The class name still wraps when long, never cut. */}
           <SheetDescription className="text-hec-small text-hec-ink-soft">
-            <span className="sm:hidden">
-              {`${session.class_name || session.classes?.name || "Session"} · ${dayjs(session.date).format("ddd D MMM")} · ${session.start_time?.slice(0, 5) ?? ""}`}
-            </span>
-            <span className="hidden sm:inline">
-              {session.class_name || session.classes?.name || "Session"} • {dayjs(session.date).format("dddd D MMMM")} • {session.start_time?.slice(0, 5)}
+            <span>{`${session.class_name || session.classes?.name || "Session"}\u00A0·`}</span>{" "}
+            <span className="whitespace-nowrap" data-register-when="">
+              <span className="sm:hidden">{dayjs(session.date).format("ddd D MMM")}</span>
+              <span className="hidden sm:inline">{dayjs(session.date).format("dddd D MMMM")}</span>
+              {session.start_time ? ` · ${session.start_time.slice(0, 5)}` : ""}
             </span>
           </SheetDescription>
         </SheetHeader>
@@ -1386,10 +1417,19 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
               )}
               {/* Marks on screen that are not the stored ones can be put back (nothing is written). Its own line after
                   the sentence has ended (R11 N5): inline, its 44 px box lifted the sentence's second line 33 px under the
-                  first and stranded "2 marks" at a line's end. It keeps its 44 px target here. */}
+                  first and stranded "2 marks" at a line's end. It keeps its 44 px target here. R12 N6: it asks first
+                  (discardQuestion: how many marks go, "Keep my changes" focused), it is drawn quieter than a link that
+                  leads somewhere (soft ink, underlined: a word, not colour alone), and on a phone 16 px clear of Try again
+                  / Save under it (the column's 8 px gap plus 8 px here), so a thumb reaching for the button does not land
+                  on it. */}
               {unsavedCount > 0 && !saving && (
-                <div className="flex">
-                  <TextLink onClick={discardChanges}>Discard changes</TextLink>
+                <div className="flex pb-2 sm:pb-0">
+                  <TextLink
+                    onClick={() => askDiscard(unsavedCount)}
+                    className="text-hec-ink-soft underline decoration-hec-line-strong hover:text-hec-ink"
+                  >
+                    Discard changes
+                  </TextLink>
                 </div>
               )}
               </div>
@@ -1398,6 +1438,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 onClick={() => void save()}
                 // Also while a save from an earlier opening of this register is still on its way: never two at once.
                 disabled={saving}
+                // R12 N4: filled only when there is something to send; a held, unchanged register's Save is an outline.
+                variant={nothingToSend ? "outline" : "default"}
+                data-register-send={nothingToSend ? "nothing" : "send"}
                 className="min-h-hec-target w-full sm:w-auto sm:min-w-[12rem] sm:shrink-0"
               >
                 <Save className="h-4 w-4 mr-2" />
@@ -1411,10 +1454,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                   from this device failed, while its marks are still kept here. The ONE place the failure is said while
                   the sheet is open (no toast beside it, R10 N1); "the server said" only for the server's own sentence,
                   else "the save did not go through" (R10 N4). */}
-              {failure && (
+              {failure && failureSentence && (
                 <p role="alert" className="flex items-start gap-2 text-hec-small font-medium text-hec-danger">
                   <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  <span className="min-w-0">{failureLine(failure, schoolHm)}</span>
+                  <span className="min-w-0">{failureSentence}</span>
                 </p>
               )}
             </div>
@@ -1482,6 +1525,45 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
             </Button>
             <Button ref={keepEditingRef} type="button" onClick={keepEditing}>
               Keep editing
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* R12 N6: "Discard changes" in the Save bar asks once, naming how many marks go. "Keep my changes" is focused and
+          is what Escape and the dialog's X do (the focus then returns to the link); discarding puts the stored marks
+          back and removes the copy kept on this device (discardChanges, unchanged), and the focus goes back to the first
+          child's mark. Nothing here saves or writes to the server. */}
+      <Dialog
+        open={confirmDiscard && unsavedCount > 0}
+        onOpenChange={(open) => { if (!open) setConfirmDiscard(false); }}
+      >
+        <DialogContent
+          data-register-discard-question=""
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            discardedRef.current = false;
+            keepChangesRef.current?.focus();
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!discardedRef.current) return;
+            discardedRef.current = false;
+            e.preventDefault();
+            // Back to marking, as when the sheet opens: the first child's mark (never the Save button, which would send the
+            // stored marks on the next Enter), else the title.
+            (firstMark() ?? titleRef.current)?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{discardWords.title}</DialogTitle>
+            <DialogDescription>{discardWords.body}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="destructive-quiet" onClick={confirmDiscardNow}>
+              {discardWords.discard}
+            </Button>
+            <Button ref={keepChangesRef} type="button" onClick={() => setConfirmDiscard(false)}>
+              {discardWords.keep}
             </Button>
           </DialogFooter>
         </DialogContent>

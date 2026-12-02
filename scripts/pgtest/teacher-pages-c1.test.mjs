@@ -239,7 +239,8 @@ ok("...each with its dot and its words", [chipOf("Present", 3, 4, true), chipOf(
 eq("Absent: its own word, at any time", [chipOf("Absent", null, 0, true), chipOf("absent", 5, 2, false)].map((c) => [c.tone, c.mark, c.dot]), [["absent", "Absent", false], ["absent", "Absent", false]]);
 eq("Excused: its own tone and word, never Absent's", [chipOf("Excused", null, 0, true), chipOf("Excused", null, 0, false)].map((c) => [c.tone, c.mark, c.hint]), [["excused", "Excused", "Excused today"], ["excused", "Excused", "Excused today"]]);
 const hud = src("src/components/teacher/LiveEngagementHUD.tsx");
-ok("the HUD draws every chip from liveChip, with the lesson's running state", /liveChip\(\{\s*attendance: s\.attendance,\s*minutesSinceLast: minutesSince\(s\.lastActivityAt\),\s*pointsToday: s\.pointsToday,\s*running,\s*\}\)/.test(hud));
+ok("the HUD draws every chip from liveChip, with the lesson's running state and how long it has run",
+  /liveChip\(\{\s*attendance: s\.attendance,\s*minutesSinceLast: minutesSince\(s\.lastActivityAt\),\s*pointsToday: s\.pointsToday,\s*running,\s*minutesIntoLesson,\s*\}\)/.test(hud));
 ok("nothing in the HUD is struck through, and Absent wears the register's danger tone and ×, Excused its ⊖",
   !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
   && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
@@ -263,12 +264,47 @@ ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span
   const keenChip = chipOf("Present", minutes(by.get("keen").last), by.get("keen").points, true);
   const neverChip = chipOf("Present", minutes(null), 0, true);
   eq("in the second lesson, a child who took part only in the first looks like one with no point yet: neither is amber",
-    [keenChip.tone, keenChip.hint, neverChip.tone], ["none", "No activity yet this lesson", "none"]);
+    [keenChip.tone, keenChip.hint, neverChip.tone], ["none", "No points yet this lesson", "none"]);
   eq("...and a point in this lesson is judged as before", chipOf("Present", minutes(by.get("late").last), 6, true).tone, "hot");
   eq("no lesson running: no recency at all", [...LC.pointsByChild(rows, null).values()].map((v) => v.last), [null, null, null]);
   ok("the HUD tallies through pointsByChild from the running lesson's start on the school's clock",
     /const lessonStartMs = running\?\.start_time \? dayjs\.tz\(`\$\{today\} \$\{running\.start_time\}`\)\.valueOf\(\) : null;/.test(hud)
     && /const byStudent = pointsByChild\(txns \|\| \[\], lessonStartMs\);/.test(hud) && !/cur\.last = t\.created_at/.test(hud));
+}
+// C9 TCH (R12 N1): inside ONE running lesson nobody is marked down for having taken part. The lesson started 20 minutes
+// ago; child A got one point at its second minute, child B none: both are quiet, and B is not calmer than A.
+{
+  const at = (hhmm) => `2026-12-02T${hhmm}:00+07:00`;
+  const start = Date.parse(at("14:00"));
+  const now = Date.parse(at("14:20"));
+  const rows = [
+    { student_id: "early", points: 2, created_at: at("14:02") }, // A: minute 2
+    { student_id: "now", points: 1, created_at: at("14:18") }, // took part 2 minutes ago
+  ];
+  const by = LC.pointsByChild(rows, start);
+  const minutes = (iso) => (iso ? Math.floor((now - Date.parse(iso)) / 60000) : null);
+  const into = Math.floor((now - start) / 60000);
+  const chip = (id) => LC.liveChip({ attendance: "Present", minutesSinceLast: minutes(by.get(id)?.last ?? null), pointsToday: by.get(id)?.points ?? 0, running: true, minutesIntoLesson: into });
+  const A = chip("early");
+  const B = chip("never");
+  eq("20 minutes in: A (one point at minute 2) is quiet", [A.tone, A.notYet, A.hint], ["cold", false, "Last engaged 18 min ago · 2 points today"]);
+  eq("...and B (no point at all) is quiet too, worded as such, its dot a ring", [B.tone, B.notYet, B.hint, B.dot], ["cold", true, "No points yet this lesson", true]);
+  const calm = { hot: 3, warm: 2, none: 1, cold: 0 };
+  ok("B is never calmer than A", calm[B.tone] <= calm[A.tone]);
+  eq("a point 2 minutes ago is still hot", chip("now").tone, "hot");
+  // Early in the lesson nobody has had time to be quiet: no point yet is neutral, not amber.
+  const early = LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: true, minutesIntoLesson: 6 });
+  eq("6 minutes in, no point yet: neutral, its dot a ring", [early.tone, early.notYet, early.hint], ["none", true, "No points yet this lesson"]);
+  eq("exactly QUIET_MINUTES in: still neutral (quiet is longer than that)", LC.liveChip({ attendance: "Late", minutesSinceLast: null, pointsToday: 0, running: true, minutesIntoLesson: LC.QUIET_MINUTES }).tone, "none");
+  eq("not known how long the lesson has run: neutral, as before", LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: true }).tone, "none");
+  ok("between lessons nothing changes: still, no dot, no ring", [LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: false, minutesIntoLesson: 40 })]
+    .every((c) => c.tone === "still" && !c.dot && !c.notYet));
+  ok("warm (took part 5-10 minutes ago) is a filled dot, never the ring of 'not yet'",
+    (() => { const w = LC.liveChip({ attendance: "Present", minutesSinceLast: 8, pointsToday: 3, running: true, minutesIntoLesson: 30 }); return w.tone === "warm" && w.dot && !w.notYet; })());
+  ok("the HUD draws a ring for 'not yet' (amber once quiet) and a filled dot for a child who took part",
+    /data-chip-dot=\{notYet \? "ring" : "filled"\}/.test(hud) && /\? cn\("border-2 bg-transparent", tone === "cold" \? "border-hec-warn" : "border-hec-ink-soft"\)/.test(hud)
+    && /lessonStartMs: Number\.isFinite\(lessonStartMs\) \? lessonStartMs : null/.test(hud)
+    && /const minutesIntoLesson = running && lessonStartMs !== null \? Math\.floor\(\(Date\.now\(\) - lessonStartMs\) \/ 60000\) : null;/.test(hud));
 }
 // R10 N8, N9: the class page's Materials tab and its phone tab strip.
 const materialsTab = classPage.slice(classPage.indexOf('<UnderlineTabsContent value="materials"'), classPage.indexOf('<UnderlineTabsContent value="settings"'));
@@ -300,7 +336,31 @@ ok("no 'Figure unavailable from N scheduled lessons': the fallback is never put 
 ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size)",
   (payroll.match(/<dd className="min-w-0 text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
   && /projectedText === FIGURE_UNAVAILABLE \?/.test(payroll) && /earnedText === FIGURE_UNAVAILABLE \?/.test(payroll));
-ok("why the figures are unavailable is said once, under the statement's title", (payroll.match(/Payroll did not send this month's amounts; they show here once it does\./g) || []).length === 1);
+ok("why the figures are unavailable is said once, under the statement's title (one sentence, from payrollMissingSentence)",
+  (payroll.match(/payrollMissingSentence\(/g) || []).length === 1 && !/Payroll did not send (this month's amounts|your)/.test(payrollShown)
+  && /missingSentence \? ` \$\{missingSentence\}` : ""/.test(payroll)
+  && /payrollMissingSentence\(\{ earned: earnedText === FIGURE_UNAVAILABLE, scheduled: projectedEarnings === null, lost: lostIncome === null \}\)/.test(payroll));
+// C9 TCH (R12 N2): the sentence names only what payroll did not send. C8's "Payroll did not send this month's amounts"
+// stood over a Lost income of 270.000 ₫ that it had sent.
+{
+  const PW = await (async () => {
+    const o = await build({ entryPoints: [resolve(repo, "src/lib/copy/teacherPayroll.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+    const fq = join(mkdtempSync(join(tmpdir(), "teacher-pages-c1-pw-")), "module.mjs");
+    writeFileSync(fq, o.outputFiles[0].text);
+    return import(pathToFileURL(fq).href);
+  })();
+  const say = (earned, scheduled, lost) => PW.payrollMissingSentence({ earned, scheduled, lost });
+  eq("Earned missing, Lost income sent (the captured state): Earned named, the projection said as its consequence, no 'this month's amounts'",
+    say(true, false, false), "Payroll did not send your earned amount for this month, so the projected total is unavailable too; they show here once it does.");
+  ok("...and it never claims Lost income was not sent", !/lost income|this month's amounts/i.test(say(true, false, false)));
+  eq("only the scheduled lessons' amount missing", say(false, true, false),
+    "Payroll did not send the amount of your scheduled lessons for this month, so the projected total is unavailable too; they show here once it does.");
+  eq("only Lost income missing: one thing, 'it shows'", say(false, false, true), "Payroll did not send your lost income for this month; it shows here once it does.");
+  eq("Earned and Lost income missing", say(true, false, true),
+    "Payroll did not send your earned amount or your lost income for this month, so the projected total is unavailable too; they show here once it does.");
+  eq("everything missing: this month's amounts (then it is true)", say(true, true, true), "Payroll did not send this month's amounts; they show here once it does.");
+  eq("everything sent: nothing said", say(false, false, false), null);
+}
 ok("the CSV keeps its column names", /\["Date", "Class", "Start Time", "End Time", "Status", "Duration \(hrs\)", "Paid", "Rate", "Amount"\]/.test(payroll) && /"Held Total"/.test(payroll) && /"Total Projected"/.test(payroll));
 ok("the HUD reads the school's day and clock, as Next lessons does", /const today = todayKey\(\);/.test(hud) && /const nowTime = dayjs\(\)\.tz\(\)\.format\("HH:mm:ss"\);/.test(hud) && !/toISOString\(\)\.slice\(0, 10\)/.test(hud));
 const personal = src("src/pages/TeacherLeaderboards.tsx") + src("src/pages/TeacherVocabularyAudit.tsx") + src("src/components/teacher/TeacherJournalViewEnhanced.tsx") + src("src/components/teacher/PageContext.tsx");

@@ -102,15 +102,41 @@ export function saveFailureOf(
  * The register's failure line under Try again: "At 14:32 the server said: …" only for the server's own words,
  * else "At 14:32 the save did not go through: …" (the rows' words for the same failure). A message's own full stop
  * is not doubled.
+ *
+ * `connectionSaid` (C9 TCH, R12 N5): the note above the register's list already says the connection is down. A save
+ * that got no answer then reads "At 14:32 the save did not go through." and leaves the cause to that note, so a dropped
+ * connection is said once, not in amber at the top and again in red at the foot. Any other cause (the server's words,
+ * a refusal the app words) is still said here: it is not what the note says.
  */
 export function failureLine(
   failure: { at: number; message: string; fromServer?: boolean },
   hm: (ms: number) => string,
+  o: { connectionSaid?: boolean } = {},
 ): string {
   const message = failure.message.replace(/[.\s]+$/, "");
+  if (o.connectionSaid && !failure.fromServer && message === NO_ANSWER_SENTENCE) {
+    return `At ${hm(failure.at)} the save did not go through.`;
+  }
   return failure.fromServer
     ? `At ${hm(failure.at)} the server said: ${message}.`
     : `At ${hm(failure.at)} the save did not go through: ${message}.`;
+}
+
+/**
+ * "Discard changes" asks first, naming how many marks go (C9 TCH, R12 N6): it removes the only copy of marks nobody
+ * has saved, the one kept on this device included, and nothing brings them back. `n` is the Save bar's count (marks on
+ * screen that are not the stored ones). "Keep my changes" is the dialog's first focus and what Escape does.
+ */
+export function discardQuestion(n: number): { title: string; body: string; discard: string; keep: string } {
+  const one = n === 1;
+  return {
+    title: one ? "Discard your change?" : `Discard your ${n} changes?`,
+    body: one
+      ? "The mark you changed goes back to the one the register holds, and the copy kept on this device is removed. This cannot be undone."
+      : `The ${n} marks you changed go back to the ones the register holds, and the copy kept on this device is removed. This cannot be undone.`,
+    discard: one ? "Discard 1 change" : `Discard ${n} changes`,
+    keep: "Keep my changes",
+  };
 }
 
 /**

@@ -35,6 +35,7 @@ import { TeacherBankingInfo } from "@/components/teacher/TeacherBankingInfo";
 import { teacherPayrollView, type TeacherPayrollView } from "@/lib/teacherPayrollView";
 import { formatVND } from "@/lib/money";
 import { TEACHER_PAY_FIGURE, WITHHELD } from "@/lib/copy/payrollReports";
+import { payrollMissingSentence } from "@/lib/copy/teacherPayroll";
 
 /** A figure the function decided, or a dash when it did not send one. */
 const vnd = (amount: number | null) =>
@@ -315,6 +316,12 @@ export default function TeacherPayroll() {
     ? "No lessons still scheduled"
     : `${scheduledLessons} still scheduled; their amount is unavailable`;
   const lostIncome = view?.lostIncome ?? null;
+  // R12 N2: why a figure below reads "Figure unavailable", said once under the statement's title and naming ONLY what
+  // payroll did not send (C8's "this month's amounts" stood over a Lost income payroll had sent). The same tests as the
+  // lines themselves: Earned's text, the scheduled lessons' amount, Lost income.
+  const missingSentence = view?.found
+    ? payrollMissingSentence({ earned: earnedText === FIGURE_UNAVAILABLE, scheduled: projectedEarnings === null, lost: lostIncome === null })
+    : null;
 
   // Payroll counted lessons but sent no list of them: said in words, never shown as "no lessons".
   const listMissing = !!view?.found && (view?.sessions.length ?? 0) === 0 && heldSessionsCount + scheduledSessionsCount > 0;
@@ -425,8 +432,8 @@ export default function TeacherPayroll() {
                 <Section
                   title={`Statement for ${monthLabel}`}
                   description={`${view.closed ? "Earned is as paid when payroll closed the month; the lines under it are worked out today." : "What payroll has for you so far this month."}${
-                    // Said once, why the figures below read "Figure unavailable" (R11 N3).
-                    earnedText === FIGURE_UNAVAILABLE ? " Payroll did not send this month's amounts; they show here once it does." : ""
+                    // Said once, why the figures below read "Figure unavailable" (R11 N3), naming only those (R12 N2).
+                    missingSentence ? ` ${missingSentence}` : ""
                   }`}
                   divided={false}
                 >

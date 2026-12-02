@@ -35,6 +35,15 @@
 // and two flags: &fail=network now drops the CONNECTION (the save and the reads after it get no answer, R11 N1), and
 // &pointer=coarse (c8tch-pointer.ts, any screen) makes the page take its touch layout inside the phone frame (R11 N7).
 //
+// C9 TCH (R12-TEACHER) adds, here too:
+//   c9-register-discard     /teacher/attendance?session=ses-c1-done   two marks tapped, then "Discard changes": the question
+//                                                                     open ("Discard your 2 changes?", Keep my changes
+//                                                                     focused), nothing discarded yet (R12 N6)
+//   c9-hud-quiet            /teacher/classes/cls-c1-sun?tab=calendar  the class's second lesson 20 minutes in, chips shown:
+//                                                                     a point 2 min ago (hot), 7 min ago (warm), 18 min ago
+//                                                                     (quiet, filled amber dot) and the children with no
+//                                                                     point yet, quiet too (amber ring), not neutral (R12 N1)
+//
 // Parameters:
 //   &fail=network|server|refusal  (register screens) how the save fails: no answer at all (default; "the save did not
 //                                 go through: No answer came back from the server..."), the function's own sentence
@@ -257,6 +266,28 @@ function withSunSecondLesson(part: DbPart): DbPart {
   };
 }
 
+/** C9 TCH (R12 N1): the second lesson 20 minutes in, with points 7 and 18 minutes ago beside C8's 2-minute one. */
+function withSunQuietLesson(part: DbPart): DbPart {
+  const p = withSunSecondLesson(part);
+  const t = p.tables ?? {};
+  return {
+    ...p,
+    tables: {
+      ...t,
+      point_transactions: [
+        ...(t.point_transactions ?? []),
+        sunPoint(10, "kid-c1-01", 2, 18, SECOND_LESSON), // took part early: quiet now, a filled amber dot
+        sunPoint(11, "kid-c1-03", 1, 7, SECOND_LESSON), // warm
+      ],
+    },
+  };
+}
+/** The open register's "Discard changes" (R12 N6: it asks first). */
+const discardLink = (): HTMLElement | null => {
+  const s = sheet();
+  return s ? buttonByText(s, /^Discard changes$/) : null;
+};
+
 export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   "c7-register-failed": derive(REGISTER, { draft: "1" }, {}, withFailingSave, () => {
     mountAppToaster();
@@ -298,5 +329,16 @@ export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   // Hoàng Gia Khánh's point 2 minutes ago is hot.
   "c8-hud-second-lesson": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunSecondLesson, () => {
     if (param("autosave") !== "0") autopilot("c8-hud-second-lesson", [showChildren]);
+  }),
+
+  // ---- C9 TCH (R12-TEACHER) ----
+  // Two marks tapped, then "Discard changes": the question is open, naming the count; nothing is discarded (R12 N6).
+  "c9-register-discard": derive(REGISTER, {}, {}, undefined, () => {
+    if (param("autosave") !== "0") autopilot("c9-register-discard", [markOf("Trần Gia Bảo", "Absent"), markOf("Vũ Ngọc Hà", "Excused"), discardLink]);
+  }),
+  // The second lesson 20 minutes in (R12 N1): Hoàng Gia Khánh hot (2 min), Lê Minh Châu warm (7 min), Nguyễn Hoàng Phương
+  // Thảo Nguyên Khánh Linh quiet (18 min, filled amber dot), and every child with no point yet quiet too (amber ring).
+  "c9-hud-quiet": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunQuietLesson, () => {
+    if (param("autosave") !== "0") autopilot("c9-hud-quiet", [showChildren]);
   }),
 };
