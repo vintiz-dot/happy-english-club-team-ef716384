@@ -8,8 +8,8 @@
 # the same text in every build; scripts/pgtest/preload-sign-in.test.mjs fails if it changes and this hash does not).
 # 'unsafe-hashes' and the fourth
 # allow exactly one inline handler, onerror="this.style.display='none'" on the logo in HomeworkPdfDownload.tsx's fallback PDF;
-# No suite holds the theme-boot and onerror hashes yet (there is no csp-headers test); recompute them by hand when
-# index.html's boot script or that handler changes. The preload hash is held by scripts/pgtest/preload-sign-in.test.mjs.
+# scripts/pgtest/csp-headers.test.mjs recomputes all four from their files (index.html, preload-sign-in.mjs,
+# HomeworkPdfDownload.tsx) and fails when one changes and this line does not, or when a hash here is no longer needed.
 # Each line must stay under 2,000 characters (Cloudflare's limit).
 # media-src https://hanoienglish.com: the reception screen (/reception-tv/, and its preview in Admin > Reception) plays the
 # centre's camp clips straight from its own website.
