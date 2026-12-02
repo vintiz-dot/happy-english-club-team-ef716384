@@ -370,6 +370,7 @@ Every interactive element is at least 44 x 44 CSS px: `min-h-hec-target min-w-he
 - Fixed bars respect the notch and the home indicator: `pb-[env(safe-area-inset-bottom)]`. Content under a fixed bottom nav ends with `pb-24`.
 - Dialogs at 375 are inset 16 px, at most `85dvh` tall and scroll inside; their buttons stack, full width. Exception (lead, C9): a child's reward moment (the grade and level-up moments, `RewardMoment.tsx`) is a full-screen layer, not a dialog: it may use `100dvh` less 32 px within the safe areas, so the folded young card is read without an inner scroll; its Close sits in a foot that never scrolls.
 - Check at 320 too: nothing may be cut, though it may wrap more.
+- Dates and times on admin screens are written by `src/lib/schoolDateTime.ts` (`dateText` "2 Dec 2026", `dateTimeText` "2 Dec 2026, 07:27:34", Hanoi's clock, 24-hour), never by the device's locale; a person's title stays with their name (`src/lib/personTitle.ts`).
 
 ## 13. Names are never truncated
 
