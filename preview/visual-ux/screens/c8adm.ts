@@ -8,6 +8,9 @@
 // C9 (R12-ADMIN P-1): the two Schedule "-scrolled" screens lift by the distance a real window scroll goes and make
 // window.scrollY answer it, so the grid (which measures its box from the document's top) sizes the box as after a real
 // scroll; they set <html data-preview-error> instead of data-preview-ready if the box was re-fitted anyway.
+// C10 (R13 Process, the capture tool now shoots at ready and draws data-preview-error into the frame): the box must be
+// under the bar whatever stopped the scroll (P-6), the three Schedule screens check that every class number drawn in
+// view is named by the key on screen (S19), and a part that never settles is an error, not only a console line.
 //
 //   c8adm-schedule-week            the Schedule's week (c5adm's week 2) on the first screen, no lift: at 1024 x 768,
 //                                  1280 x 720 and 1280 x 800 the grid's box is now the window's height under the bar
@@ -122,12 +125,57 @@ interface Plan {
    * after a real scroll. Before <html data-preview-ready> the box's mode and height are checked unchanged by the lift.
    */
   realScroll?: boolean;
+  /**
+   * C10 (R13 Process): the screen's own check of the state it claims, once the part is in place: the reason it is not
+   * what the screen says, or null. A reason is set as <html data-preview-error> (the capture tool draws it into the
+   * frame) instead of data-preview-ready.
+   */
+  check?: (el: HTMLElement) => string | null;
+}
+
+/**
+ * C10 (R13-ADMIN Major S19): every class number drawn in the grid's view is named by the key ON SCREEN, its entry whole
+ * inside the window and the box's width (on a phone the key was one sideways-scrolling line that showed its first entry
+ * only). The view is the box under its sticky header, right of the hour gutter, inside the window.
+ */
+function keyUncovered(box: HTMLElement): string | null {
+  const boxRect = box.getBoundingClientRect();
+  const headerBottom = box.querySelector<HTMLElement>("[data-grid-header]")?.getBoundingClientRect().bottom ?? boxRect.top;
+  const gutterRight = box.querySelector<HTMLElement>("[data-day-grid]")?.firstElementChild?.getBoundingClientRect().right ?? boxRect.left;
+  const right = Math.min(boxRect.right, window.innerWidth);
+  const view = { left: Math.max(boxRect.left, gutterRight), right, top: Math.max(headerBottom, 0), bottom: Math.min(boxRect.bottom, window.innerHeight) };
+  const drawn = new Set<string>();
+  box.querySelectorAll<HTMLElement>("[data-event-id] [data-class-marker]").forEach((marker) => {
+    const r = marker.getBoundingClientRect();
+    if (r.width > 0 && r.right > view.left && r.left < view.right && r.bottom > view.top && r.top < view.bottom) {
+      drawn.add((marker.textContent ?? "").trim());
+    }
+  });
+  if (drawn.size === 0) return null;
+  const key = box.querySelector<HTMLElement>("[data-grid-key]");
+  if (!key) return `the numbers ${[...drawn].join(", ")} are drawn in view and there is no key`;
+  const entries = new Map<string, HTMLElement>();
+  key.querySelectorAll<HTMLElement>("li").forEach((li) => {
+    entries.set((li.querySelector("[data-class-marker]")?.textContent ?? "").trim(), li);
+  });
+  for (const n of [...drawn].sort()) {
+    const li = entries.get(n);
+    if (!li) return `the number ${n} is drawn in view and the key does not name it`;
+    const r = li.getBoundingClientRect();
+    const name = li.lastElementChild as HTMLElement | null;
+    // Under the shell's bar is not on screen either.
+    if (r.left < boxRect.left - 0.5 || r.right > right + 0.5 || r.top < stickyTop() - 0.5 || r.bottom > window.innerHeight + 0.5) {
+      return `the key's entry ${n} is not wholly on screen (x ${Math.round(r.left)}-${Math.round(r.right)}, y ${Math.round(r.top)}-${Math.round(r.bottom)})`;
+    }
+    if (name && name.scrollWidth > name.clientWidth + 1) return `the key's entry ${n} runs past its line`;
+  }
+  return null;
 }
 
 const PLANS: Record<string, Plan> = {
-  "c8adm-schedule-week": { find: gridBox, lift: null },
-  "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true },
-  "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true },
+  "c8adm-schedule-week": { find: gridBox, lift: null, check: keyUncovered },
+  "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
+  "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
   "c8adm-points": { find: pointsDrawn, lift: 16 },
   "c8adm-points-loading": { find: pointsLoading, lift: 16 },
   "c8adm-points-failed": { find: pointsDrawn, lift: 16 },
@@ -211,22 +259,51 @@ function scrollLikeTo(el: HTMLElement): number {
   return distance;
 }
 
-/** Why the capture would not be what a real scroll shows (the box re-fitted, or not under the bar), or null. */
+/**
+ * Why the capture would not be what a real scroll shows (the box re-fitted, not under the bar, or running past the
+ * window's bottom), or null. C10 (R13-ADMIN Process P-6): the top is checked whatever stopped the scroll. C9 skipped it
+ * when the page's end capped the lift, so a frame whose box could not reach the bar still looked like a result; now
+ * that case says so (it would be the real page's end, the box's last pixels out of reach of any scroll).
+ */
 function unfaithful(el: HTMLElement, before: { mode: string; height: string }, distance: number): string | null {
   if ((el.dataset.boxMode ?? "") !== before.mode) return `the box's mode went from ${before.mode} to ${el.dataset.boxMode}`;
   if (el.style.maxHeight !== before.height) return `the box's height went from ${before.height} to ${el.style.maxHeight}`;
   const maxScroll = Math.max(0, document.documentElement.scrollHeight + distance - window.innerHeight);
-  if (distance < maxScroll && Math.abs(el.getBoundingClientRect().top - stickyTop()) > 1) {
-    return `the box's top is at ${Math.round(el.getBoundingClientRect().top)}, not under the bar (${stickyTop()})`;
+  const rect = el.getBoundingClientRect();
+  const bar = stickyTop();
+  if (Math.abs(rect.top - bar) > 1) {
+    return distance >= maxScroll
+      ? `the page ends before the box reaches the bar: the scroll stops at ${distance} px of ${maxScroll}, the box's top at ${Math.round(rect.top)} (the bar ends at ${bar})`
+      : `the box's top is at ${Math.round(rect.top)}, not under the bar (${bar}); lifted ${distance} px of ${maxScroll}`;
+  }
+  if (before.mode === "window" && rect.bottom > window.innerHeight + 0.5) {
+    return `the box runs past the window's bottom (${Math.round(rect.bottom)} of ${window.innerHeight})`;
   }
   return null;
+}
+
+/** Sets the screen's failure where the capture tool reads it (and draws it into the frame), and logs it. */
+function fail(reason: string) {
+  console.error(`[preview:${SCREEN}] ${reason}`);
+  document.documentElement.removeAttribute("data-preview-ready");
+  document.documentElement.setAttribute("data-preview-error", reason);
 }
 
 function finish(plan: Plan, el: HTMLElement | null) {
   if (el && plan.boxScroll) el.scrollTop = plan.boxScroll;
   // Anything that measures on scroll or resize measures again, then the capture may be taken.
   window.dispatchEvent(new Event("scroll"));
-  document.documentElement.setAttribute("data-preview-ready", "");
+  if (!el || !plan.check) {
+    document.documentElement.setAttribute("data-preview-ready", "");
+    return;
+  }
+  // C10: the screen's own check, once what the scroll measured has been drawn.
+  const check = plan.check;
+  window.setTimeout(() => {
+    const wrong = check(el);
+    if (wrong) fail(wrong);
+    else document.documentElement.setAttribute("data-preview-ready", "");
+  }, 300);
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SCREEN]) {
@@ -237,7 +314,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SC
   const timer = window.setInterval(() => {
     if (Date.now() - started > 20_000) {
       window.clearInterval(timer);
-      console.error(`[preview:${SCREEN}] the part to show never settled`);
+      // C10 (R13 Process): said where the capture tool reads it, not only in the console.
+      fail("the part to show never settled in 20 s");
       return;
     }
     const el = plan.find();
@@ -263,8 +341,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SC
         window.dispatchEvent(new Event("scroll"));
         const wrong = unfaithful(again, before, distance);
         if (wrong) {
-          console.error(`[preview:${SCREEN}] not what a real scroll shows: ${wrong}`);
-          document.documentElement.setAttribute("data-preview-error", wrong);
+          fail(`not what a real scroll shows: ${wrong}`);
           return;
         }
         finish(plan, again);
