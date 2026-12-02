@@ -24,9 +24,11 @@ import { DataReveal } from "@/components/fx";
 import { monthKey, todayKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import {
+  chartDomain,
   chartLastDay,
   chartPoints,
   dayTicks,
+  daysInMonth,
   entriesText,
   kindLabel,
   monthDayLabel,
@@ -38,6 +40,7 @@ import {
   runningTotalByDay,
   runningTotalSummary,
   statColumns,
+  totalSpans,
   type PointRow,
 } from "@/lib/pointsBreakdown";
 
@@ -134,10 +137,16 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
   );
   const kinds = useMemo(() => pointsByKind(rows), [rows]);
   const series = useMemo(() => runningTotalByDay(rows), [rows]);
-  // C9 (R12-ADMIN Minor P9): drawn on the month's days, not as equally spaced categories, and run on to today (this
-  // month) or the month's end, so the fill ends at the total.
-  const lastDay = chartLastDay(selectedMonth, todayKey(), series);
+  // C9 (R12-ADMIN Minor P9): drawn on the month's days, not as equally spaced categories. C10 (R13-ADMIN Minor P11):
+  // the axis is the whole month and a day is an interval, so the line runs to the END of the last day drawn (today, or
+  // the month's end) and the last day's step is filled at the total, points given today included; today is labelled.
+  const today = todayKey();
+  const lastDay = chartLastDay(selectedMonth, today, series);
   const drawn = useMemo(() => chartPoints(series, lastDay), [series, lastDay]);
+  const domain = chartDomain(selectedMonth);
+  const ticks = dayTicks(daysInMonth(selectedMonth), lastDay);
+  const todayDay = today.slice(0, 7) === selectedMonth ? Number(today.slice(8, 10)) : null;
+  const tickLabel = (d: number) => (d === todayDay ? "Today" : monthDayLabel(selectedMonth, d));
   const month = monthLabel(selectedMonth);
   const t = chartTheme();
 
@@ -170,11 +179,20 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
       />
     );
   } else {
-    // C9 (P9): never a figure alone on a last row (five figures are three and two, not four and one).
+    // C9 (P9): never a figure alone on a last row (five figures are three and two, not four and one). C10 (R13-ADMIN
+    // Minor P11): where the row is two figures wide (a phone; `sm` to `lg` for 2 or 4 columns) and the count is odd,
+    // Total takes the first row by itself: five are 1 + 2 + 2 on a phone ("Penalty −2" stood alone at 390).
     const columns = statColumns(kinds.length + 1);
+    const spans = totalSpans(kinds.length + 1, columns);
     body = (
       <div className="min-w-0 space-y-8">
-        <StatRow columns={columns}>
+        <StatRow
+          columns={columns}
+          className={cn(
+            spans.phone && "max-sm:[&>*:first-child]:col-span-2",
+            spans.small && "sm:max-lg:[&>*:first-child]:col-span-2",
+          )}
+        >
           <Stat label="Total" value={pointsText(pointsTotal(rows))} unit="points" period={month} hint={entriesText(rows.length)} />
           {kinds.map((kind) => (
             <Stat
@@ -203,20 +221,21 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
               <XAxis
                 type="number"
                 dataKey="d"
-                domain={[1, Math.max(2, lastDay)]}
-                ticks={dayTicks(lastDay)}
+                domain={domain}
+                ticks={ticks}
                 allowDecimals={false}
-                tickFormatter={(d: number) => monthDayLabel(selectedMonth, d)}
+                tickFormatter={tickLabel}
                 {...t.axisProps}
               />
               <YAxis allowDecimals={false} {...t.axisProps} />
               <Tooltip
                 {...t.tooltipProps}
-                labelFormatter={(d) => monthDayLabel(selectedMonth, Number(d))}
+                // The closing point is the END of the last day drawn: it is named as that day, never the day after.
+                labelFormatter={(d) => monthDayLabel(selectedMonth, Math.min(Number(d), lastDay))}
                 formatter={(value) => [`${pointsText(Number(value))} points`, "Running total"]}
               />
               {/* No recharts animation: the reveal above is the chart's one entrance (fx rules). A dot marks a day
-                  with points; the 1st and the last day drawn carry the total as it stood, with no dot. */}
+                  with points; the 1st and the end of the last day drawn carry the total as it stood, with no dot. */}
               <Area
                 type="stepAfter"
                 dataKey="total"

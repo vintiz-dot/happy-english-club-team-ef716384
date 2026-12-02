@@ -680,8 +680,15 @@ const DataTab = () => {
                             <Td>
                               <details className="cursor-pointer">
                                 {/* C9 (D1): the word on the row's line (it sat in the middle of its 44 px target, 12 px
-                                    below the other cells' text); the target reaches up into the cell's padding. */}
-                                <summary className="-mt-3 flex min-h-hec-target items-start rounded-hec-sm pt-3 text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">View</summary>
+                                    below the other cells' text); the target reaches up into the cell's padding.
+                                    C10 (R13-ADMIN Minor D3): its name says which change it opens ("View the change:
+                                    update enrollment, 2 Dec 2026, 07:27:34"); every row's was "View". */}
+                                <summary className="-mt-3 flex min-h-hec-target items-start rounded-hec-sm pt-3 text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                                  View
+                                  <span className="sr-only">
+                                    {` the change: ${log.action} ${log.entity}, ${dateTimeText(log.occurred_at, { seconds: true })}`}
+                                  </span>
+                                </summary>
                                 <pre className="mt-2 rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink">
                                   {JSON.stringify(log.diff, null, 2)}
                                 </pre>
@@ -705,7 +712,13 @@ const DataTab = () => {
                         ]}
                         actions={
                           <details className="w-full cursor-pointer">
-                            <summary className="flex min-h-hec-target items-center text-hec-caption text-hec-brass">View details</summary>
+                            {/* C10 (D3): named for its row, and the focus ring the table's View has. */}
+                            <summary className="flex min-h-hec-target items-center rounded-hec-sm text-hec-caption text-hec-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring">
+                              View details
+                              <span className="sr-only">
+                                {` of the change: ${log.action} ${log.entity}, ${dateTimeText(log.occurred_at, { seconds: true })}`}
+                              </span>
+                            </summary>
                             <pre className="mt-2 overflow-auto rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink">
                               {JSON.stringify(log.diff, null, 2)}
                             </pre>

@@ -26,13 +26,17 @@ import {
   CUE_LINE,
   MIN_BOX,
   USEFUL_HOURS,
+  belowCueChoice,
+  belowCueLabel,
   belowWindowCue,
   classNumbers,
   cueLineNeeded,
+  daysInView,
   endsAbove,
   gridBoxHeight,
   hourLabelTop,
   openingPlan,
+  phoneKeyEntries,
   rowFits,
   tightGlyph,
   windowBoxHeight,
@@ -117,6 +121,8 @@ function ClassMarker({ n, tight = false }: { n: number | null; tight?: boolean }
   return (
     <span
       aria-hidden
+      // C10: read by the preview's own check that every number in view is named in the key on screen (S19).
+      data-class-marker=""
       className={cn(
         "inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-hec-ink text-[0.6875rem] font-semibold leading-none tabular-nums text-hec-paper",
         tight ? "px-0.5 tracking-tighter" : "px-1",
@@ -637,16 +643,32 @@ export default function TimeGridView({
       return next;
     });
   }, []);
-  const keyEntries = useMemo(() => {
-    const listed = new Map<string, string>();
+  // Each entry also keeps the days its class has a numbered box on (C10: the phone's key may list the days in view).
+  const allKeyEntries = useMemo(() => {
+    const listed = new Map<string, { name: string; days: Set<string> }>();
     for (const event of events) {
+      if (!shortIds[event.id]) continue;
       const key = colorKeyFor(event);
-      if (shortIds[event.id] && !listed.has(key)) listed.set(key, event.class_name);
+      const entry = listed.get(key) ?? { name: event.class_name, days: new Set<string>() };
+      entry.days.add(event.date);
+      listed.set(key, entry);
     }
     return [...listed.entries()]
-      .map(([key, name]) => ({ key, name, n: markerOf.get(key) ?? 0, rail: colorFor(key).rail }))
+      .map(([key, entry]) => ({ key, name: entry.name, days: [...entry.days], n: markerOf.get(key) ?? 0, rail: colorFor(key).rail }))
       .sort((a, b) => a.n - b.n);
   }, [events, shortIds, markerOf, colorFor]);
+  // C10 (R13-ADMIN Major S19): on a phone the key wraps onto lines like a wide screen's, every entry readable without a
+  // sideways scroll (it was one line that scrolled sideways, and showed its first entry only, with nothing to say there
+  // was more). A long period (more than KEY_PHONE_ALL numbered classes) lists the classes numbered in the day columns in
+  // view (daysInView, read on the box's scroll; a state set only when the days in view change), so the key stays a few
+  // lines and every number on screen is still named on screen. Null until measured: every entry.
+  const [inViewSig, setInViewSig] = useState<string | null>(null);
+  const inViewDays = useMemo(() => (inViewSig === null ? null : new Set(inViewSig.split(",").filter(Boolean))), [inViewSig]);
+  const phoneKey = useMemo(
+    () => (isMobile ? phoneKeyEntries(allKeyEntries, inViewDays) : { entries: allKeyEntries, filtered: false }),
+    [isMobile, allKeyEntries, inViewDays],
+  );
+  const keyEntries = phoneKey.entries;
 
   const slotStarts = useMemo(() => {
     const out: number[] = [];
@@ -820,6 +842,11 @@ export default function TimeGridView({
       const last = lastFit.current;
       if (!force && last && last.w === w && Math.abs(last.h - h) < 120) return;
       lastFit.current = { w, h };
+      // C9 (S18): the width of the box's view, for the key in its header on a phone (it stays put while the days
+      // scroll sideways under it). C10 (S19): set BEFORE the header is measured: the phone's key wraps at this width,
+      // so its lines are counted in `dayRow` as they will be drawn.
+      const boxWidth = `${el.clientWidth}px`;
+      if (el.style.getPropertyValue("--grid-box-w") !== boxWidth) el.style.setProperty("--grid-box-w", boxWidth);
       const row = dayRowRef.current;
       const cueLine = row?.querySelector<HTMLElement>("[data-cue-line]")?.offsetHeight ?? 0;
       const dayRow = Math.max(0, (row?.offsetHeight ?? 0) - cueLine);
@@ -834,10 +861,6 @@ export default function TimeGridView({
       boxMode.current = box.mode;
       // For the capture tool and a reader of the page: which rule sized the box.
       if (el.dataset.boxMode !== box.mode) el.dataset.boxMode = box.mode;
-      // C9 (S18): the width of the box's view, for the key in its header on a phone (it stays put while the days
-      // scroll sideways under it).
-      const boxWidth = `${el.clientWidth}px`;
-      if (el.style.getPropertyValue("--grid-box-w") !== boxWidth) el.style.setProperty("--grid-box-w", boxWidth);
       const height = box.mode === "window" ? windowFitRef.current(box.height, dayRow) : box.height;
       const next = `${height}px`;
       if (el.style.maxHeight !== next) el.style.maxHeight = next;
@@ -980,7 +1003,23 @@ export default function TimeGridView({
       (byDate[key] || []).map((e) => ({ id: e.id, start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) })),
     );
     let frame = 0;
+    const keys = dayKeys.split(",");
     const read = () => {
+      // C10 (R13-ADMIN Major S19): the day columns a phone shows now (sideways), for a long period's key. Set only when
+      // they change.
+      if (isMobile) {
+        const gutterCell = dayRowRef.current?.querySelector<HTMLElement>("[data-day-grid]")?.firstElementChild;
+        const shown = daysInView({
+          scrollLeft: el.scrollLeft,
+          viewWidth: el.clientWidth,
+          contentWidth: el.scrollWidth,
+          gutter: gutterCell ? gutterCell.getBoundingClientRect().width : 0,
+          count: keys.length,
+        })
+          .map((i) => keys[i])
+          .join(",");
+        setInViewSig((was) => (was === shown ? was : shown));
+      }
       const top = el.scrollTop;
       const sig = perDay
         .map((lessons) =>
@@ -1006,7 +1045,7 @@ export default function TimeGridView({
       cancelAnimationFrame(frame);
       readRef.current = () => {};
     };
-  }, [dayKeys, byDate, startMin]);
+  }, [dayKeys, byDate, startMin, isMobile]);
   const aboveByDay = useMemo(() => aboveSig.split("|").map((part) => new Set(part.split(";").filter(Boolean))), [aboveSig]);
 
   // The cue's press: the nearest earlier lesson comes into view just under the day row, at once (no animation, under
@@ -1036,11 +1075,14 @@ export default function TimeGridView({
   // moved the grid since it opened, the lesson is brought back into the box's view first, by the opening's own rule.
   // It then takes focus, as the "↑" cue's lesson does. The page is never scrolled on arrival.
   const motion = useMotionLevel();
+  // C10 (R13-ADMIN Minor S20): of the lessons at the opening's minute, the cue names and focuses the ones that run; a
+  // cancelled one only when none runs, said to be cancelled (belowCueChoice, belowCueLabel). The opening keeps its rule.
   const belowAnchor = useMemo(() => {
     // openingAnchor reads only the lessons and today's key.
     const anchor = openingAnchor();
     if (anchor === null) return null;
-    const lessons = events.filter((e) => e.date === anchor.firstDay && toMinutes(e.start_time) === anchor.first);
+    const at = events.filter((e) => e.date === anchor.firstDay && toMinutes(e.start_time) === anchor.first);
+    const lessons = belowCueChoice(at.map((event) => ({ event, cancelled: getStatusKey(event) === "canceled" })));
     return { first: anchor.first, day: anchor.firstDay, lessons };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, todayKey]);
@@ -1057,7 +1099,7 @@ export default function TimeGridView({
       (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - stickyTopPx()));
     window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
-    const ids = new Set(belowAnchor.lessons.map((e) => e.id));
+    const ids = new Set(belowAnchor.lessons.map((lesson) => lesson.event.id));
     const box = Array.from(el.querySelectorAll<HTMLElement>("[data-event-id]")).find((node) => ids.has(node.dataset.eventId ?? ""));
     box?.focus({ preventScroll: true });
   };
@@ -1083,38 +1125,37 @@ export default function TimeGridView({
               one line where it fits, its title beside the names. C9 (R12-ADMIN Major S18): in the box's header, with
               the day row. It sat above the box, so once a page scroll brought the window-sized box under the bar
               (the scroll S15 asks for) the key was always off screen and half the week read "1" and "2"; here the
-              numbers are explained wherever the days are. Wrapping between words on a wide screen; on a phone one
-              line that scrolls sideways under its title, held at the box's left edge while the days scroll. */}
+              numbers are explained wherever the days are. Wrapping between words on a wide screen, its title beside
+              the names. C10 (R13-ADMIN Major S19): on a phone too, every entry on its own lines under the title (it was
+              one line that scrolled sideways and showed the first entry only), held at the box's left edge at the
+              box's width while the days scroll sideways under it; its lines are counted in `dayRow` like a wide
+              screen's. A long period lists the classes numbered on the days in view, and its title says so. */}
           {keyEntries.length > 0 ? (
             <div
               data-grid-key=""
-              className={cn("flex items-start gap-x-3 border-b border-hec-line px-1 py-1.5", isMobile && "sticky left-0")}
+              data-key-filtered={phoneKey.filtered ? "" : undefined}
+              className={cn(
+                "flex border-b border-hec-line px-1 py-1.5",
+                isMobile ? "sticky left-0 flex-col gap-y-1" : "items-start gap-x-3",
+              )}
               style={isMobile ? { width: "var(--grid-box-w, 100%)" } : undefined}
             >
               <p aria-hidden className="shrink-0 text-hec-caption text-hec-ink-soft">
-                Numbered boxes:
+                {phoneKey.filtered ? "Numbered boxes on the days in view:" : "Numbered boxes:"}
               </p>
               <ul
-                aria-label="Class names for the numbered boxes"
-                // On a phone the list is a sideways scroll: reachable by keyboard too, with the focus ring.
-                tabIndex={isMobile ? 0 : undefined}
-                className={cn(
-                  "flex min-w-0 flex-1 gap-x-4 gap-y-1",
-                  isMobile ? cn("flex-nowrap overflow-x-auto rounded-hec-sm", FOCUS) : "flex-wrap",
-                )}
+                aria-label={
+                  phoneKey.filtered ? "Class names for the numbered boxes on the days in view" : "Class names for the numbered boxes"
+                }
+                className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1"
               >
                 {keyEntries.map((entry) => (
-                  <li key={entry.key} className={cn("flex min-w-0 items-start gap-1.5", isMobile ? "shrink-0" : "max-w-full")}>
+                  <li key={entry.key} className="flex min-w-0 max-w-full items-start gap-1.5">
                     <span className="mt-0.5 flex shrink-0 items-center gap-1">
                       <ClassMarker n={entry.n} />
                       <span aria-hidden className={cn("h-3.5 w-[3px] rounded-full", entry.rail)} />
                     </span>
-                    <span
-                      className={cn(
-                        "min-w-0 [hyphens:none] text-hec-caption font-medium text-hec-ink",
-                        isMobile ? "whitespace-nowrap" : "whitespace-normal break-words",
-                      )}
-                    >
+                    <span className="min-w-0 whitespace-normal break-words [hyphens:none] text-hec-caption font-medium text-hec-ink">
                       <span className="sr-only">{entry.n}: </span>
                       {entry.name}
                     </span>
@@ -1124,6 +1165,7 @@ export default function TimeGridView({
             </div>
           ) : null}
         <div
+          data-day-grid=""
           className="grid border-b border-hec-line"
           style={{ gridTemplateColumns: `${GUTTER} repeat(${days.length}, minmax(0, 1fr))` }}
         >
@@ -1153,8 +1195,12 @@ export default function TimeGridView({
               !nearest && belowNow && belowAnchor && belowAnchor.day === dayKey && belowAnchor.lessons.length > 0 ? (
                 <BelowCue
                   word={isToday ? "Today" : day.format("ddd")}
-                  time={formatTime(belowAnchor.lessons[0].start_time)}
-                  label={`Show ${isToday ? "today's first lesson" : `the first lesson on ${day.format("dddd D MMMM")}`}, below the window: ${formatTime(belowAnchor.lessons[0].start_time)}, ${belowAnchor.lessons.map((e) => e.class_name).join(" and ")}`}
+                  time={formatTime(belowAnchor.lessons[0].event.start_time)}
+                  label={belowCueLabel({
+                    day: isToday ? null : day.format("dddd D MMMM"),
+                    time: formatTime(belowAnchor.lessons[0].event.start_time),
+                    lessons: belowAnchor.lessons.map((lesson) => ({ name: lesson.event.class_name, cancelled: lesson.cancelled })),
+                  })}
                   onPress={showBelow}
                 />
               ) : null;

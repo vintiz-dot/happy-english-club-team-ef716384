@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { ShieldCheck, ShieldOff, Loader2, Copy } from "lucide-react";
 import { ErrorState, Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { dateTimeText } from "@/lib/schoolDateTime";
 
 const invokeDemo = async (body: Record<string, unknown>) => {
   const { data, error } = await supabase.functions.invoke("manage-demo-student", { body });
@@ -128,7 +129,7 @@ export function DemoAccessManager() {
                 <dt className="text-hec-caption text-hec-ink-soft">Password</dt>
                 <dd className="text-hec-body text-hec-ink">
                   {status?.password_set_at
-                    ? `Last set ${new Date(status.password_set_at).toLocaleString()}.`
+                    ? `Last set ${dateTimeText(status.password_set_at)}.`
                     : "No password set yet. The demo account is locked."}
                 </dd>
               </div>

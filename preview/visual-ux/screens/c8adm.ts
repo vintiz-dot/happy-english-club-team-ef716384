@@ -8,6 +8,9 @@
 // C9 (R12-ADMIN P-1): the two Schedule "-scrolled" screens lift by the distance a real window scroll goes and make
 // window.scrollY answer it, so the grid (which measures its box from the document's top) sizes the box as after a real
 // scroll; they set <html data-preview-error> instead of data-preview-ready if the box was re-fitted anyway.
+// C10 (R13 Process, the capture tool now shoots at ready and draws data-preview-error into the frame): the box must be
+// under the bar whatever stopped the scroll (P-6), the three Schedule screens check that every class number drawn in
+// view is named by the key on screen (S19), and a part that never settles is an error, not only a console line.
 //
 //   c8adm-schedule-week            the Schedule's week (c5adm's week 2) on the first screen, no lift: at 1024 x 768,
 //                                  1280 x 720 and 1280 x 800 the grid's box is now the window's height under the bar
@@ -33,9 +36,15 @@
 // &theme=dark works as on every screen; the phone frame is /phone.html?w=390&h=844&q=screen%3D<id>.
 // docs/project-aurelia/status/C8-ADM.md lists the URLs and sizes.
 //
+// Added in C10 (R13-ADMIN Major S19; kept in this file, whose plans it shares, so it needs no new registration):
+//   c8adm-schedule-phone-crowded   the week as c8adm-schedule-phone-scrolled, with two more classes beside Sunday's
+//                                  15:00 Kindy Sunbeams, so the week has more numbered classes than the phone's key
+//                                  lists whole (KEY_PHONE_ALL): the key names the classes numbered on the days in view,
+//                                  and says so ("Numbered boxes on the days in view:"); its check fails otherwise
+//
 // Registration (screens/index.ts): import { C8ADM_SCREENS } from "./c8adm"; ...C8ADM_SCREENS
 import { CLASSES } from "../adminFixtures";
-import { hanoiMonth, hanoiToday, params } from "../helpers";
+import { day, hanoiMonth, hanoiToday, params } from "../helpers";
 import { C1_PROFILE_SCREENS } from "./c1profiles";
 import { C4ADM_SCREENS } from "./c4adm";
 import { C5ADM_SCREENS } from "./c5adm";
@@ -122,12 +131,67 @@ interface Plan {
    * after a real scroll. Before <html data-preview-ready> the box's mode and height are checked unchanged by the lift.
    */
   realScroll?: boolean;
+  /**
+   * C10 (R13 Process): the screen's own check of the state it claims, once the part is in place: the reason it is not
+   * what the screen says, or null. A reason is set as <html data-preview-error> (the capture tool draws it into the
+   * frame) instead of data-preview-ready.
+   */
+  check?: (el: HTMLElement) => string | null;
+}
+
+/**
+ * C10 (R13-ADMIN Major S19): every class number drawn in the grid's view is named by the key ON SCREEN, its entry whole
+ * inside the window and the box's width (on a phone the key was one sideways-scrolling line that showed its first entry
+ * only). The view is the box under its sticky header, right of the hour gutter, inside the window.
+ */
+function keyUncovered(box: HTMLElement): string | null {
+  const boxRect = box.getBoundingClientRect();
+  const headerBottom = box.querySelector<HTMLElement>("[data-grid-header]")?.getBoundingClientRect().bottom ?? boxRect.top;
+  const gutterRight = box.querySelector<HTMLElement>("[data-day-grid]")?.firstElementChild?.getBoundingClientRect().right ?? boxRect.left;
+  const right = Math.min(boxRect.right, window.innerWidth);
+  const view = { left: Math.max(boxRect.left, gutterRight), right, top: Math.max(headerBottom, 0), bottom: Math.min(boxRect.bottom, window.innerHeight) };
+  const drawn = new Set<string>();
+  box.querySelectorAll<HTMLElement>("[data-event-id] [data-class-marker]").forEach((marker) => {
+    const r = marker.getBoundingClientRect();
+    if (r.width > 0 && r.right > view.left && r.left < view.right && r.bottom > view.top && r.top < view.bottom) {
+      drawn.add((marker.textContent ?? "").trim());
+    }
+  });
+  if (drawn.size === 0) return null;
+  const key = box.querySelector<HTMLElement>("[data-grid-key]");
+  if (!key) return `the numbers ${[...drawn].join(", ")} are drawn in view and there is no key`;
+  const entries = new Map<string, HTMLElement>();
+  key.querySelectorAll<HTMLElement>("li").forEach((li) => {
+    entries.set((li.querySelector("[data-class-marker]")?.textContent ?? "").trim(), li);
+  });
+  for (const n of [...drawn].sort()) {
+    const li = entries.get(n);
+    if (!li) return `the number ${n} is drawn in view and the key does not name it`;
+    const r = li.getBoundingClientRect();
+    const name = li.lastElementChild as HTMLElement | null;
+    // Under the shell's bar is not on screen either.
+    if (r.left < boxRect.left - 0.5 || r.right > right + 0.5 || r.top < stickyTop() - 0.5 || r.bottom > window.innerHeight + 0.5) {
+      return `the key's entry ${n} is not wholly on screen (x ${Math.round(r.left)}-${Math.round(r.right)}, y ${Math.round(r.top)}-${Math.round(r.bottom)})`;
+    }
+    if (name && name.scrollWidth > name.clientWidth + 1) return `the key's entry ${n} runs past its line`;
+  }
+  return null;
+}
+
+/** The crowded week's check: the key covers the view, and it is the key of the days in view (C10, S19). */
+function crowdedKey(box: HTMLElement): string | null {
+  const uncovered = keyUncovered(box);
+  if (uncovered) return uncovered;
+  return box.querySelector("[data-grid-key][data-key-filtered]")
+    ? null
+    : "the key is not limited to the days in view (the week should have more numbered classes than the phone lists whole)";
 }
 
 const PLANS: Record<string, Plan> = {
-  "c8adm-schedule-week": { find: gridBox, lift: null },
-  "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true },
-  "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true },
+  "c8adm-schedule-week": { find: gridBox, lift: null, check: keyUncovered },
+  "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
+  "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
+  "c8adm-schedule-phone-crowded": { find: gridBox, lift: 0, realScroll: true, check: crowdedKey },
   "c8adm-points": { find: pointsDrawn, lift: 16 },
   "c8adm-points-loading": { find: pointsLoading, lift: 16 },
   "c8adm-points-failed": { find: pointsDrawn, lift: 16 },
@@ -211,22 +275,51 @@ function scrollLikeTo(el: HTMLElement): number {
   return distance;
 }
 
-/** Why the capture would not be what a real scroll shows (the box re-fitted, or not under the bar), or null. */
+/**
+ * Why the capture would not be what a real scroll shows (the box re-fitted, not under the bar, or running past the
+ * window's bottom), or null. C10 (R13-ADMIN Process P-6): the top is checked whatever stopped the scroll. C9 skipped it
+ * when the page's end capped the lift, so a frame whose box could not reach the bar still looked like a result; now
+ * that case says so (it would be the real page's end, the box's last pixels out of reach of any scroll).
+ */
 function unfaithful(el: HTMLElement, before: { mode: string; height: string }, distance: number): string | null {
   if ((el.dataset.boxMode ?? "") !== before.mode) return `the box's mode went from ${before.mode} to ${el.dataset.boxMode}`;
   if (el.style.maxHeight !== before.height) return `the box's height went from ${before.height} to ${el.style.maxHeight}`;
   const maxScroll = Math.max(0, document.documentElement.scrollHeight + distance - window.innerHeight);
-  if (distance < maxScroll && Math.abs(el.getBoundingClientRect().top - stickyTop()) > 1) {
-    return `the box's top is at ${Math.round(el.getBoundingClientRect().top)}, not under the bar (${stickyTop()})`;
+  const rect = el.getBoundingClientRect();
+  const bar = stickyTop();
+  if (Math.abs(rect.top - bar) > 1) {
+    return distance >= maxScroll
+      ? `the page ends before the box reaches the bar: the scroll stops at ${distance} px of ${maxScroll}, the box's top at ${Math.round(rect.top)} (the bar ends at ${bar})`
+      : `the box's top is at ${Math.round(rect.top)}, not under the bar (${bar}); lifted ${distance} px of ${maxScroll}`;
+  }
+  if (before.mode === "window" && rect.bottom > window.innerHeight + 0.5) {
+    return `the box runs past the window's bottom (${Math.round(rect.bottom)} of ${window.innerHeight})`;
   }
   return null;
+}
+
+/** Sets the screen's failure where the capture tool reads it (and draws it into the frame), and logs it. */
+function fail(reason: string) {
+  console.error(`[preview:${SCREEN}] ${reason}`);
+  document.documentElement.removeAttribute("data-preview-ready");
+  document.documentElement.setAttribute("data-preview-error", reason);
 }
 
 function finish(plan: Plan, el: HTMLElement | null) {
   if (el && plan.boxScroll) el.scrollTop = plan.boxScroll;
   // Anything that measures on scroll or resize measures again, then the capture may be taken.
   window.dispatchEvent(new Event("scroll"));
-  document.documentElement.setAttribute("data-preview-ready", "");
+  if (!el || !plan.check) {
+    document.documentElement.setAttribute("data-preview-ready", "");
+    return;
+  }
+  // C10: the screen's own check, once what the scroll measured has been drawn.
+  const check = plan.check;
+  window.setTimeout(() => {
+    const wrong = check(el);
+    if (wrong) fail(wrong);
+    else document.documentElement.setAttribute("data-preview-ready", "");
+  }, 300);
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SCREEN]) {
@@ -237,7 +330,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SC
   const timer = window.setInterval(() => {
     if (Date.now() - started > 20_000) {
       window.clearInterval(timer);
-      console.error(`[preview:${SCREEN}] the part to show never settled`);
+      // C10 (R13 Process): said where the capture tool reads it, not only in the console.
+      fail("the part to show never settled in 20 s");
       return;
     }
     const el = plan.find();
@@ -263,8 +357,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && PLANS[SC
         window.dispatchEvent(new Event("scroll"));
         const wrong = unfaithful(again, before, distance);
         if (wrong) {
-          console.error(`[preview:${SCREEN}] not what a real scroll shows: ${wrong}`);
-          document.documentElement.setAttribute("data-preview-error", wrong);
+          fail(`not what a real scroll shows: ${wrong}`);
           return;
         }
         finish(plan, again);
@@ -323,6 +416,53 @@ function withPoints(rows: any[], extra: Partial<DbPart> = {}): DbPart {
   return { ...built, ...extra, tables, pause: [...(built.pause ?? []), ...(extra.pause ?? [])], fail: [...(built.fail ?? []), ...(extra.fail ?? [])] };
 }
 
+/** Days from today to this week's Sunday (the Schedule's week runs Monday to Sunday). */
+function toSunday(): number {
+  const dow = new Date(`${day(0)}T12:00:00`).getDay(); // 0 Sunday .. 6 Saturday
+  return dow === 0 ? 0 : 7 - dow;
+}
+
+/** A lesson shaped like the world's own lessons of that class (as c4adm's lessonLike), at the given day and times. */
+function lessonOf(tables: Record<string, any[]>, id: string, classId: string, d: number, start: string, end: string): any {
+  const sessions = tables.sessions ?? [];
+  const template = sessions.find((s: any) => s.class_id === classId) ?? sessions[0];
+  const cls = (tables.classes ?? []).find((c: any) => c.id === classId);
+  const name = cls?.name ?? template?.class?.name ?? "A class";
+  return {
+    ...template,
+    id,
+    class_id: classId,
+    date: day(d),
+    start_time: `${start}:00`,
+    end_time: `${end}:00`,
+    status: "Scheduled",
+    notes: null,
+    rate_override_vnd: null,
+    canceled_at: null,
+    canceled_by: null,
+    canceled_reason: null,
+    attendance: [],
+    classes: { ...(template?.classes ?? {}), id: classId, name },
+    class: { name },
+  };
+}
+
+/**
+ * C10 (R13-ADMIN Major S19): the Schedule's week with Flyers Comets and Movers Sparks beside Sunday's 15:00 Kindy
+ * Sunbeams, three to a slot, so on a phone the week has five numbered classes, more than the key lists whole.
+ */
+function crowdedWeek(): DbPart {
+  const base = C5ADM_SCREENS["c5adm-schedule-week-2"].build();
+  const tables = { ...(base.tables ?? {}) } as Record<string, any[]>;
+  const sunday = toSunday();
+  tables.sessions = [
+    ...(tables.sessions ?? []),
+    lessonOf(tables, "ses-c10-sun-flyers", CLASSES.flyers.id, sunday, "15:00", "16:00"),
+    lessonOf(tables, "ses-c10-sun-movers", CLASSES.movers.id, sunday, "15:00", "16:00"),
+  ];
+  return { ...base, tables };
+}
+
 /** 30 made-up raw log entries, newest first. */
 function auditLogs(): any[] {
   const actions = ["update", "insert", "update", "delete"];
@@ -367,6 +507,7 @@ export const C8ADM_SCREENS: Record<string, ScreenDef> = {
   "c8adm-schedule-week": C5ADM_SCREENS["c5adm-schedule-week-2"],
   "c8adm-schedule-week-scrolled": C5ADM_SCREENS["c5adm-schedule-week-2"],
   "c8adm-schedule-phone-scrolled": C5ADM_SCREENS["c5adm-schedule-week-2"],
+  "c8adm-schedule-phone-crowded": { ...C5ADM_SCREENS["c5adm-schedule-week-2"], build: crowdedWeek },
   "c8adm-points": { ...PROFILE, build: () => withPoints(longChildPoints()) },
   "c8adm-points-loading": { ...PROFILE, build: () => withPoints(longChildPoints(), { pause: ["point_transactions"] }) },
   "c8adm-points-failed": { ...PROFILE, build: () => withPoints(longChildPoints(), { fail: ["point_transactions"] }) },

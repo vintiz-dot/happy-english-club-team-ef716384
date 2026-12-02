@@ -10,10 +10,11 @@
 // 4. Minor P9 (src/lib/pointsBreakdown.ts, PointsBreakdownChart): no orphan figure, a day-of-month axis, the last
 //    level run on, one retry for one failure.
 // 5. Minor P10 (ClassLeaderboardShared's heading level) and Minor D1 (src/lib/schoolDateTime.ts, the audit log).
-// 6. Code quality (R10, R11, R12): Thead's scroll-box case, as DataTab's audit log and FamilyMembersManager's "Add a
-//    child" box use it, in a DOM (jsdom): inside a box that scrolls, `top-0`; on the page, the shell's variable.
+// 6. Dropped in C10: the lead's aurelia-thead-sticky.test.mjs renders the real Thead (R13-ADMIN code quality).
 // 7. The capturable states (preview/visual-ux/screens/c9adm.ts).
-// Pure: no database, no browser (jsdom for section 6). Run: node scripts/pgtest/schedule-grid-c9adm.test.mjs
+// C10 (R13-ADMIN) changed the phone's key, the "↓" cue's name and the points chart's last step: the checks here that
+// described C9's shape follow C10's, and schedule-grid-c10adm.test.mjs holds the rest.
+// Pure: no database, no browser. Run: node scripts/pgtest/schedule-grid-c9adm.test.mjs
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -169,11 +170,14 @@ console.log("1. the key of numbered boxes in the grid's sticky header (R12-ADMIN
     !/mb-2 flex items-start gap-x-3 border-b border-hec-line px-1 pb-2/.test(grid) && (grid.match(/Numbered boxes:/g) ?? []).length === 1);
   ok("the fit's dayRow is the header less its cue line (the key counted)",
     /const dayRow = Math\.max\(0, \(row\?\.offsetHeight \?\? 0\) - cueLine\);/.test(grid) && /const row = dayRowRef\.current;/.test(grid));
-  ok("on a phone the key is one line that scrolls sideways, held at the box's left edge at the box's width",
-    /isMobile && "sticky left-0"/.test(grid) && /width: "var\(--grid-box-w, 100%\)"/.test(grid) && /flex-nowrap overflow-x-auto/.test(grid) &&
-      /el\.style\.setProperty\("--grid-box-w", boxWidth\)/.test(grid) && /tabIndex=\{isMobile \? 0 : undefined\}/.test(grid));
-  ok("a name in the key is never cut: it wraps between words on a wide screen, and scrolls whole on a phone",
-    /isMobile \? "whitespace-nowrap" : "whitespace-normal break-words"/.test(grid) && !/truncate|text-ellipsis|line-clamp/.test(grid));
+  // C10 (R13-ADMIN Major S19) replaced the phone's sideways-scrolling line: these two follow it (schedule-grid-c10adm
+  // section 1 holds the rest).
+  ok("on a phone the key is held at the box's left edge at the box's width (C10: wrapped, no sideways scroll)",
+    /isMobile \? "sticky left-0 flex-col gap-y-1"/.test(grid) && /width: "var\(--grid-box-w, 100%\)"/.test(grid) && !/flex-nowrap overflow-x-auto/.test(grid) &&
+      /el\.style\.setProperty\("--grid-box-w", boxWidth\)/.test(grid));
+  ok("a name in the key is never cut: it wraps between words at every width (C10: the phone too)",
+    /<span className="min-w-0 whitespace-normal break-words \[hyphens:none\] text-hec-caption font-medium text-hec-ink">/.test(grid) &&
+      !/whitespace-nowrap" : "whitespace-normal break-words"/.test(grid) && !/truncate|text-ellipsis|line-clamp/.test(grid));
 }
 
 // ---------------------------------------------------------------- 2. "↓ Today 17:30" (S17)
@@ -233,8 +237,11 @@ console.log("2. \"↓ Today 17:30\" on the first screen (R12-ADMIN Minor S17)");
   ok("the day's word goes before the pill is cut (\"↓ 17:30\" in a narrow column), measured before the paint",
     /function BelowCue\(/.test(grid) && /const fits = \(full\.current\?\.width \?\? 0\) <= button\.clientWidth - 4;/.test(grid) &&
       /\{withWord \? `\$\{word\} \$\{time\}` : time\}/.test(grid));
+  // C10 (R13-ADMIN Minor S20): the name is gridLayout.belowCueLabel's (running lessons first; schedule-grid-c10adm).
   ok("its name says the day, the time and the class, and that it is below the window",
-    /label=\{`Show \$\{isToday \? "today's first lesson" : `the first lesson on \$\{day\.format\("dddd D MMMM"\)\}`\}, below the window: /.test(grid));
+    /label=\{belowCueLabel\(\{\s*day: isToday \? null : day\.format\("dddd D MMMM"\),/.test(grid) &&
+      G.belowCueLabel({ day: null, time: "17:30", lessons: [{ name: "Movers Sparks", cancelled: false }] }) ===
+        "Show today's first lesson, below the window: 17:30, Movers Sparks");
 }
 
 // ---------------------------------------------------------------- 3. the after-scroll capture (P-1)
@@ -255,8 +262,9 @@ console.log("3. the after-scroll capture measures what a real scroll does (R12-A
   ok(`C8's lift re-fitted it (${c8Lift.mode}, ${c8Lift.height} px: R12's 547 px capture)`, c8Lift.mode === "first-screen" && c8Lift.height < production.height);
   ok("C9's lift (window.scrollY answering the lift) measures as the real scroll", JSON.stringify(c9Lift) === JSON.stringify(production));
   const screens = src("preview/visual-ux/screens/c8adm.ts");
-  ok("both -scrolled screens are realScroll plans", /"c8adm-schedule-week-scrolled": \{ find: gridBox, lift: 0, realScroll: true \}/.test(screens) &&
-    /"c8adm-schedule-phone-scrolled": \{ find: gridBox, lift: 0, realScroll: true \}/.test(screens));
+  // C10: the plans also carry their own check (the key covers the view).
+  ok("both -scrolled screens are realScroll plans", /"c8adm-schedule-week-scrolled": \{ find: gridBox, lift: 0, realScroll: true(, check: \w+)? \}/.test(screens) &&
+    /"c8adm-schedule-phone-scrolled": \{ find: gridBox, lift: 0, realScroll: true(, check: \w+)? \}/.test(screens));
   ok("window.scrollY and pageYOffset answer the lift, which is a real scroll's distance (under the bar, never past the page's end)",
     /for \(const key of \["scrollY", "pageYOffset"\] as const\)/.test(screens) && /Object\.defineProperty\(window, key, \{ configurable: true, get: \(\) => emulatedScroll \}\)/.test(screens) &&
       /Math\.min\(Math\.round\(el\.getBoundingClientRect\(\)\.top - stickyTop\(\)\), maxScroll\)/.test(screens));
@@ -278,19 +286,22 @@ console.log("4. Points and rankings' residue (R12-ADMIN Minor P9)");
   eq("... the month's end for an earlier month", P.chartLastDay("2026-11", "2026-12-20", [{ day: "2026-11-03" }]), 30);
   eq("... never before the last day with points", P.chartLastDay("2026-12", "2026-12-10", series), 15);
   eq("... February's end", P.chartLastDay("2028-02", "2028-03-01", []), 29);
+  // C10 (R13-ADMIN Minor P11) made a day an interval: the last level runs to the END of the last day drawn (lastDay + 1),
+  // the axis is the whole month and its ticks always name the last day drawn. These follow it (schedule-grid-c10adm
+  // section 3 holds the rest).
   const drawn = P.chartPoints(series, 20);
-  eq("drawn on the month's days: 0 from the 1st, each day with points, the last level run on to the last day",
-    drawn.map((p) => [p.d, p.total, p.entry]), [[1, 0, false], [4, 10, true], [8, 13, true], [15, 31, true], [20, 31, false]]);
+  eq("drawn on the month's days: 0 from the 1st, each day with points, the last level run on to the end of the last day",
+    drawn.map((p) => [p.d, p.total, p.entry]), [[1, 0, false], [4, 10, true], [8, 13, true], [15, 31, true], [21, 31, false]]);
   ok("the fill ends at the total (the last point drawn is the month's total)", drawn[drawn.length - 1].total === P.pointsTotal([{ points: 10 }, { points: 3 }, { points: 18 }]));
-  eq("a month whose points start on the 1st and end today has no added points", P.chartPoints([{ day: "2026-12-01", total: 5 }], 1).map((p) => [p.d, p.entry]), [[1, true]]);
-  eq("the ticks: the 1st and every seventh day, and the last when three or more days on",
-    [P.dayTicks(31), P.dayTicks(25), P.dayTicks(2), P.dayTicks(1)], [[1, 8, 15, 22, 29], [1, 8, 15, 22, 25], [1], [1]]);
+  eq("a month whose points start on the 1st and end today: its one day drawn a day wide (C10)", P.chartPoints([{ day: "2026-12-01", total: 5 }], 1).map((p) => [p.d, p.entry]), [[1, true], [2, false]]);
+  eq("the ticks: the 1st and every seventh day, and always the last day drawn (C10)",
+    [P.dayTicks(31), P.dayTicks(31, 25), P.dayTicks(31, 2), P.dayTicks(31, 1)], [[1, 8, 15, 22, 31], [1, 8, 15, 25, 29], [2, 8, 15, 22, 29], [1, 8, 15, 22, 29]]);
   eq("a day of the month named as the axis names it", [P.monthDayLabel("2026-12", 8), P.monthDayLabel("2026-09", 30)], ["8 Dec", "30 Sep"]);
 
   const chart = src("src/components/student/PointsBreakdownChart.tsx");
-  ok("the chart's x axis is the month's days (numeric), not equally spaced categories",
-    /<XAxis\s+type="number"\s+dataKey="d"\s+domain=\{\[1, Math\.max\(2, lastDay\)\]\}\s+ticks=\{dayTicks\(lastDay\)\}/.test(chart) && !/dataKey="label"/.test(chart) &&
-      /<AreaChart data=\{drawn\}/.test(chart));
+  ok("the chart's x axis is the month's days (numeric), not equally spaced categories (C10: the whole month)",
+    /<XAxis\s+type="number"\s+dataKey="d"\s+domain=\{domain\}\s+ticks=\{ticks\}/.test(chart) && /const domain = chartDomain\(selectedMonth\);/.test(chart) &&
+      !/dataKey="label"/.test(chart) && /<AreaChart data=\{drawn\}/.test(chart));
   ok("a dot only on days with points", /props\.payload\?\.entry &&/.test(chart));
   ok("figures per row by statColumns", /const columns = statColumns\(kinds\.length \+ 1\);/.test(chart) && !/Math\.min\(4, Math\.max\(2, kinds\.length \+ 1\)\)/.test(chart));
   ok("one failure, one retry: Try again reads the months too, and the months line is hidden beside the error",
@@ -315,8 +326,9 @@ console.log("5. the board's heading level (P10), the school's date and time (D1)
     ["5 Sep 2026", "5 Sep 2026, 00:00"]);
   eq("nothing for a missing or unreadable value", [D.dateText(null), D.dateText(""), D.dateTimeText("not a date")], ["", "", ""]);
   const data = src("src/components/admin/tabs/DataTab.tsx");
+  // C10 (R13-ADMIN Minor D3): each View's name also carries the row's time, so two more calls.
   ok("the raw log writes both its times with dateTimeText (seconds), never the device's toLocaleString",
-    (data.match(/dateTimeText\(log\.occurred_at, \{ seconds: true \}\)/g) ?? []).length === 2 && !/toLocaleString\(\)/.test(data));
+    (data.match(/dateTimeText\(log\.occurred_at, \{ seconds: true \}\)/g) ?? []).length >= 2 && !/toLocaleString\(\)/.test(data));
   ok("the log's View sits on the row's line, its 44 px target reaching up into the cell's padding",
     /<summary className="-mt-3 flex min-h-hec-target items-start rounded-hec-sm pt-3 /.test(data));
   const requests = src("src/components/admin/EnrollmentRequestsManager.tsx");
@@ -324,40 +336,10 @@ console.log("5. the board's heading level (P10), the school's date and time (D1)
     /const askedOn = dateOf;/.test(requests) && !/toLocaleDateString/.test(requests));
 }
 
-// ---------------------------------------------------------------- 6. Thead's scroll-box case, in a DOM
-console.log("6. Thead in its own scroll box and on the page (R10/R11/R12 code quality; the primitive is the lead's)");
-{
-  let JSDOM = null;
-  try { ({ JSDOM } = await import("jsdom")); } catch { /* not installed */ }
-  if (!JSDOM) {
-    ok("jsdom is available for the DOM case", false, "jsdom could not be imported");
-  } else {
-    const table = src("src/components/aurelia/DataTable.tsx");
-    const fn = /function insideScrollBox\(el: HTMLElement\): boolean \{[\s\S]*?\n\}/.exec(table)?.[0] ?? "";
-    ok("Thead decides by insideScrollBox, then top-0 in a box and the shell's variable on the page",
-      !!fn && /sticky && \(inBox \? "sticky top-0 z-10" : "sticky top-\[var\(--hec-sticky-top,0px\)\] z-10"\)/.test(table));
-    const js = (await stripTs(fn)).trim();
-    // The two scroll boxes as the screens write them, and the Table's own wrapper (overflow: clip, not a box).
-    const auditBox = /<div className="([^"]*overflow-auto[^"]*)">\s*<Table caption="Recent system activity">/.exec(src("src/components/admin/tabs/DataTab.tsx"))?.[1];
-    const addChildBox = /<div className="([^"]*overflow-y-auto[^"]*)">/.exec(src("src/components/admin/FamilyMembersManager.tsx"))?.[1];
-    const wrapper = "w-full min-w-0 overflow-clip rounded-hec-lg";
-    const dom = new JSDOM(`<!doctype html><html><head><style>
-      .overflow-auto { overflow: auto; } .overflow-y-auto { overflow-y: auto; } .overflow-clip { overflow: clip; }
-      .overflow-x-clip { overflow-x: clip; }
-    </style></head><body>
-      <main class="min-w-0 flex-1 overflow-x-clip px-4"><section>
-        <div id="audit" class="${auditBox}"><div class="${wrapper}"><table><thead id="h1"></thead></table></div></div>
-        <div id="add" class="${addChildBox}"><div class="${wrapper}"><table><thead id="h2"></thead></table></div></div>
-        <div class="${wrapper}"><table><thead id="h3"></thead></table></div>
-      </section></main></body></html>`);
-    const win = dom.window;
-    const insideScrollBox = new Function("getComputedStyle", `${js}\nreturn insideScrollBox;`)(win.getComputedStyle.bind(win));
-    const head = (id) => win.document.getElementById(id);
-    ok(`the audit log's box (${auditBox}) is a scroll box: its head sticks to the box's top (top-0)`, !!auditBox && insideScrollBox(head("h1")) === true);
-    ok(`the family's "Add a child" box (${addChildBox}) too`, !!addChildBox && insideScrollBox(head("h2")) === true);
-    ok("a Table on the page (its wrapper clips, <main> clips sideways): its head sticks under the shell's bar (the variable)", insideScrollBox(head("h3")) === false);
-  }
-}
+// ---------------------------------------------------------------- 6. (dropped in C10)
+// C10 (R13-ADMIN code quality): this section cut Thead's insideScrollBox out of its source with a regex and ran it with
+// `new Function`. The lead's aurelia-thead-sticky.test.mjs renders the real Table / Thead in jsdom, inside a box that
+// scrolls and on the page, so the copy here was dropped.
 
 // ---------------------------------------------------------------- 7. capturable states
 console.log("7. the states R12 asked to see, from the URL alone");
