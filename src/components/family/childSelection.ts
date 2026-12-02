@@ -237,6 +237,44 @@ export function rememberedChildShown(input: {
 }
 
 /**
+ * What a page about one child draws, from the rule above (Aurelia C9 FAM, R12-FAMILY Minor 2: the More sheet's
+ * Journal, Videos, Class gallery and Resources follow Homework and the Schedule):
+ *  - "child": the page of the child the rule gave (`studentId`, set only when the rule says "show");
+ *  - "wait": the page's skeleton: the stored choice not read yet, the sign-in still settling, or the rule waiting for
+ *    the list (no child's page and no "choose" sentence flashes before the answer);
+ *  - "family": a family login (or one whose role could not be read: asksLeftChildren) with no child shown; the page
+ *    draws FamilyNoChildShown, which says what is true (has left with the way to the bills, choose at the top, the list
+ *    failed, nobody linked);
+ *  - "own": a child's own login or staff with no child: the page's own words, as before.
+ */
+export type ChildPageView = "child" | "wait" | "family" | "own";
+
+export function childPageView(input: {
+  studentId: string | null | undefined;
+  hydrated: boolean;
+  settling: boolean;
+  shown: RememberedShown;
+  role: string | null | undefined;
+}): ChildPageView {
+  if (normalizeChildId(input.studentId) !== null) return "child";
+  if (!input.hydrated || input.settling || input.shown === "wait") return "wait";
+  return asksLeftChildren(input.role, false) ? "family" : "own";
+}
+
+/**
+ * The full name a family page puts on the child it shows (Aurelia C9 FAM, R12-FAMILY Minor 3), from the SAME list the
+ * rule above trusts (rosterView's `kids`: the live answer's, or this login's last complete answer when the read
+ * failed), so a page that draws a child never draws him under no name. Null when that list does not name him.
+ */
+export function rosterChildName(kids: ReadonlyArray<{ id: string; full_name?: string | null }>, studentId: string | null | undefined): string | null {
+  const id = normalizeChildId(studentId);
+  if (!id) return null;
+  const kid = kids.find((k) => normalizeChildId(k.id) === id);
+  const name = kid && typeof kid.full_name === "string" ? kid.full_name.trim() : "";
+  return name || null;
+}
+
+/**
  * The query string (without "?") that names `id`, every other parameter kept in its order; null when the address
  * already names that child. `search` is a location.search ("?a=1"), a query string or URLSearchParams.
  */

@@ -33,7 +33,23 @@
 //                    meaningful here.
 // The home and Tuition with the same families: c6fam-home&current=none&left=... and c6fam-tuition&current=none&left=...
 // (see c6fam.ts; the home now says whether a bill is still to pay). Dark mode: any of these with &theme=dark.
+//
+// Aurelia C9 FAM (R12-FAMILY): the More sheet's four pages, with the same families and the same flags:
+//   c7fam-journal    /student/journal        (Minor 2: said "Choose a student profile to open the journal.")
+//   c7fam-videos     /student/videos         (Minor 2: said "Choose a child at the top of the page to see their videos.")
+//   c7fam-gallery    /student/class-gallery  (Minor 2: the same, for class work)
+//   c7fam-resources  /student/resources      (Minor 2: also resolved a child by linked_user_id with no "studying now" test)
+// With &remember=kid-left and nobody studying now the fixture also gives ANY child a class-gallery item ("Poster: my
+// street") and a video report ("My weekend"), so a page that drew the departed child's gallery or videos would show
+// them. &current=two on these four: "Choose a child at the top of the page / This page then shows <what> for that child."
+//   &roster=failnow  (c7fam-homework with &current=one; Minor 3) Khôi is chosen and his homework drawn, then the list of
+//                    children fails mid-visit (as after its 30 s freshness on a flaky phone): the title still names him
+//                    ("Khôi's homework"), from this login's last complete answer, beside the header's failure.
+// &picker=1 (main.tsx, any family screen) mounts the shell's "Who is this for?" picker as the app does.
 import { hanoiMonth, param } from "../helpers";
+import { ME, buildDb } from "../fixtures";
+import { shellStudentsKey } from "@/hooks/useShellQueries";
+import { confirmedRosterKey } from "@/components/family/useFamilyRoster";
 import { FAMILY_CHILD_ID, FAMILY_ID, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -86,6 +102,11 @@ const allLeft = (): DbPart => {
   // C8 FAM: children studying now beside the ones who have left (&current=one|two; default none)
   const cur = param("current");
   const studyingIds = cur === "two" ? [FAMILY_CHILD_ID, SECOND_CHILD_ID] : cur === "one" ? [FAMILY_CHILD_ID] : [];
+  // C9 FAM (R12 Minor 3): the list answers, a child is chosen, then the list fails mid-visit
+  const failNow = r === "failnow" && studyingIds.length > 0;
+  if (failNow) scheduleRosterFailsMidVisit();
+  // C9 FAM (R12 Minor 2): the departed child remembered and nobody studying now: what his gallery and videos would show
+  const leftRemembered = !!param("remember") && studyingIds.length === 0;
   return {
     tables: {
       families: shell.families,
@@ -109,12 +130,64 @@ const allLeft = (): DbPart => {
           ],
           submissions: [],
         }
-      : { homeworks: [], submissions: [] },
+      : failNow
+        ? {
+            // the chosen child's homework, so the frame shows a list under his name after the list of children fails
+            homeworks: [
+              { id: "c9-khoi-hw", title: "Spelling list 12", due_date: monthBack(0) + "-27", body: "Learn the ten words.", class_id: "cls-khoi", classes: { name: "Starters Stars (Mon/Wed)" }, homework_files: [] },
+            ],
+            submissions: [],
+          }
+        : { homeworks: [], submissions: [] },
+    ...(leftRemembered
+      ? {
+          rpcs: {
+            class_work_gallery: () => [
+              { share_id: "c9-left-share", class_id: "cls-left", class_name: "Movers Comets (Tue/Thu)", title: "Poster: my street", kind: "link", file_name: null, external_url: "https://example.com/poster", students: [{ id: LEFT_CHILD_ID, name: "Lê Gia Huy" }], work_at: monthBack(2) + "-14T10:00:00", is_teamwork: false },
+            ],
+            get_video_progress: () => ({
+              videos: [
+                { video_submission_id: "c9-left-vp", homework_title: "My weekend", date: monthBack(2) + "-10", score: 64, criteria: [{ key: "clarity", label: "Speaking clearly", score: 3, max: 5 }], gaps: [] },
+              ],
+            }),
+          },
+        }
+      : {}),
   };
 };
+
+/**
+ * &roster=failnow (C9 FAM, R12 Minor 3): once this login's last complete answer is held (a child chosen and his page
+ * drawn), every later read of the families row fails and the page's roster answer becomes the failed one at once,
+ * instead of after the roster's 30 s freshness. As c4fam.ts, but it waits for the held answer, not a fixed time.
+ */
+let rosterFailScheduled = false;
+function scheduleRosterFailsMidVisit() {
+  if (rosterFailScheduled || typeof window === "undefined") return;
+  rosterFailScheduled = true;
+  const started = Date.now();
+  const timer = window.setInterval(() => {
+    const qc = (window as any).__hecPreviewQueryClient;
+    const held = qc?.getQueryData(confirmedRosterKey(ME.userId));
+    if (!(Array.isArray(held) && held.length > 0) && Date.now() - started < 10_000) return;
+    window.clearInterval(timer);
+    // a moment for the chosen child's page to draw under the live answer first
+    window.setTimeout(() => {
+      const db = buildDb() as { fail?: string[] };
+      if (Array.isArray(db.fail) && !db.fail.includes("families")) db.fail.push("families");
+      // Not invalidated: the shell's other readers would delete the entry (c4fam.ts).
+      qc?.setQueryData(shellStudentsKey(ME.userId), { students: [], complete: false });
+    }, 400);
+  }, 150);
+}
 
 export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
   "c7fam-reports": { role: "family", path: "/student/lesson-reports", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-homework": { role: "family", path: "/student/assignments", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-schedule": { role: "family", path: "/student/dashboard", query: { tab: "schedule" }, name: "Phụ huynh Lê", build: allLeft },
+  // C9 FAM (R12-FAMILY Minor 2): the More sheet's four pages
+  "c7fam-journal": { role: "family", path: "/student/journal", name: "Phụ huynh Lê", build: allLeft },
+  "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: allLeft },
+  "c7fam-gallery": { role: "family", path: "/student/class-gallery", name: "Phụ huynh Lê", build: allLeft },
+  "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: allLeft },
 };

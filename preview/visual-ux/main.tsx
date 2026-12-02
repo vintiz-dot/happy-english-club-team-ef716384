@@ -90,6 +90,12 @@ const StudentClassGallery = lazy(() => import("@/pages/StudentClassGallery"));
 const StudentVideos = lazy(() => import("@/pages/StudentVideos"));
 const StudentRecord = lazy(() => import("@/pages/StudentRecord"));
 const StudentResources = lazy(() => import("@/pages/StudentResources"));
+const StudentJournal = lazy(() => import("@/pages/StudentJournal"));
+// C9 FAM (R12-FAMILY): &picker=1 on a family screen mounts the shell's "Who is this for?" picker as App.tsx does (it is
+// mounted beside the routes, not by a page), so its dialog and its forgetting of a departed child can be seen. Off
+// otherwise, so every other frame renders as before.
+const PICKER = ROLE_OF[screen] === "family" && new URLSearchParams(window.location.search).get("picker") === "1";
+const ProfilePicker = lazy(() => import("@/components/ProfilePicker"));
 const StudentPictureReader = lazy(() => import("@/pages/StudentPictureReader"));
 const StudentDefendLevel = lazy(() => import("@/pages/StudentDefendLevel"));
 const TeacherAssignments = lazy(() => import("@/pages/TeacherAssignments"));
@@ -161,6 +167,7 @@ createRoot(document.getElementById("root")!).render(
             <MaybeVoiceAward>
             <AgeBandRoot>
             <IvoryScope>
+              {PICKER ? <Suspense fallback={null}><ProfilePicker /></Suspense> : null}
               <Suspense fallback={null}>
                 <Routes>
                   <Route path="/auth" element={<Auth />} />
@@ -210,6 +217,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/student/videos" element={<StudentVideos />} />
                   <Route path="/student/record" element={<StudentRecord />} />
                   <Route path="/student/resources" element={<StudentResources />} />
+                  <Route path="/student/journal" element={<StudentJournal />} />
                   <Route path="/student/language-support" element={<StudentPictureReader />} />
                   <Route path="/student/defend-level" element={<StudentDefendLevel />} />
                   <Route path="/teacher/smart-upload" element={<TeacherSmartUpload />} />

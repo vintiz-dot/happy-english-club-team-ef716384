@@ -16,6 +16,9 @@
 // Aurelia C8 FAM (R11): Homework and the Schedule draw the child the DEVICE remembers only when the list of children
 // studying now holds him (rememberedChildShown; R11 Major 1: a family whose children had all left saw a departed child's
 // pages under a bare title), and the Minors' shapes (one wording for a failed list, money first, no layout jump).
+// Aurelia C9 FAM (R12): the More sheet's four pages (Journal, Videos, Class gallery, Resources) follow the same rule
+// (childPageView; Minor 2), the family title names the child from the list the rule trusts (rosterChildName; Minor 3),
+// and the has-left and choose-a-child states are the shared EmptyState with its icon (Minor 4).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -26,6 +29,7 @@ import {
   ageInYears,
   answerIsFor,
   asksLeftChildren,
+  childPageView,
   drawsOwnChildControl,
   drawsOwnRosterFailure,
   ROSTER_FAILURE_PATHS,
@@ -42,6 +46,7 @@ import {
   normalizeChildId,
   rememberedChildShown,
   resolveChild,
+  rosterChildName,
   rosterChildren,
   rosterView,
   saysAllLeft,
@@ -851,6 +856,148 @@ check("Class reports leaves its description out from the first render with nobod
 check("the preview can start a family screen with a child remembered on the device (&remember=)", () => {
   const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
   assert.ok(main.includes('get("remember")') && main.includes('localStorage.setItem("selected_student_id", remember)'));
+});
+
+// ---- Aurelia C9 FAM (R12-FAMILY)
+
+const MORE_PAGES = [
+  { path: "src/pages/StudentJournal.tsx", page: "journal", nav: "family.journal", what: "page.what.journal" },
+  { path: "src/pages/StudentVideos.tsx", page: "videos", nav: "family.videos", what: "page.what.videos" },
+  { path: "src/pages/StudentClassGallery.tsx", page: "gallery", nav: "family.classGallery", what: "page.what.gallery" },
+  { path: "src/pages/StudentResources.tsx", page: "resources", nav: "family.resources", what: "page.what.resources" },
+];
+
+check("a page about one child: its child, a wait, the parent's state, or its own words (childPageView, R12 Minor 2)", () => {
+  const view = (o) => childPageView({ studentId: undefined, hydrated: true, settling: false, shown: "none", role: "family", ...o });
+  // the rule gave a child: that child's page, for any login
+  assert.equal(view({ studentId: KHOI, shown: "show" }), "child");
+  assert.equal(view({ studentId: KHOI, shown: "show", role: "student" }), "child");
+  // a family login with no child shown (every child has left, several to choose from, the list failed): the parent's
+  // state (FamilyNoChildShown), never the child's "choose a profile"
+  assert.equal(view({}), "family");
+  // a login whose role could not be read once the sign-in settled: the family rule, as everywhere
+  assert.equal(view({ role: null }), "family");
+  assert.equal(view({ role: undefined }), "family");
+  // a child's own login and staff with no child: the page's own words, as before
+  assert.equal(view({ role: "student" }), "own");
+  assert.equal(view({ role: "admin" }), "own");
+  assert.equal(view({ role: "teacher" }), "own");
+  // not known yet whose page it is: the skeleton, never a "choose" sentence or the parent's state that flashes
+  assert.equal(view({ hydrated: false }), "wait");
+  assert.equal(view({ settling: true, role: null }), "wait");
+  assert.equal(view({ settling: true, role: "student" }), "wait");
+  assert.equal(view({ shown: "wait" }), "wait");
+  // a blank id is no child
+  assert.equal(view({ studentId: "  " }), "family");
+});
+
+check("the More sheet's pages follow the bar's rule end to end: a departed child remembered is never their child (R12 Minor 2)", () => {
+  // the hook's two steps, as useRememberedChildShown runs them, for a family whose remembered child has left
+  const page = (roster, remembered = HUY) => {
+    const shown = rememberedChildShown({ remembered, roster, family: true, settling: false });
+    const studentId = shown === "show" ? remembered : undefined;
+    return { studentId, view: childPageView({ studentId, hydrated: true, settling: false, shown, role: "family" }) };
+  };
+  // every child has left: the parent's state (has left, with the way to the bills), no child's page
+  assert.deepEqual(page(ready()), { studentId: undefined, view: "family" });
+  // two study now: the parent's state ("choose at the top"); one studies now: the parent's state picks him
+  assert.deepEqual(page(ready(KHOI, KHANG)), { studentId: undefined, view: "family" });
+  assert.deepEqual(page(ready(KHOI)), { studentId: undefined, view: "family" });
+  // the list still out: the skeleton; the list failed and he was not in this login's last complete answer: the failure
+  assert.deepEqual(page({ status: "pending" }), { studentId: undefined, view: "wait" });
+  assert.deepEqual(page({ status: "failed", known: [KHOI] }), { studentId: undefined, view: "family" });
+  // a child the list holds: his page
+  assert.deepEqual(page(ready(KHOI), KHOI), { studentId: KHOI, view: "child" });
+});
+
+check("Journal, Videos, Class gallery and Resources take their child through the rule and draw the parent's state (R12 Minor 2)", () => {
+  const hook = read("src/components/family/useRememberedChildShown.ts");
+  assert.ok(hook.includes("childPageView(") && hook.includes("view };"), "the hook hands the pages their view");
+  for (const { path, page } of MORE_PAGES) {
+    const text = read(path);
+    assert.ok(text.includes("useRememberedChildShown()"), `${path} asks the rule`);
+    assert.ok(!/useStudentProfile\(\)/.test(text), `${path} reads the stored choice on its own`);
+    assert.ok(text.includes(`<FamilyNoChildShown page="${page}" />`), `${path} draws the parent's state`);
+    assert.ok(/view === "family"/.test(text), `${path} draws it for a family login with no child shown`);
+    assert.ok(/view === "wait"|view === "own"/.test(text), `${path} never says "choose" before it is known whose page it is`);
+  }
+  // Resources: the linked_user_id lookup has no "studying now" test, so it never runs for a family login (the rule decides)
+  const res = read("src/pages/StudentResources.tsx");
+  const lookup = res.slice(res.indexOf('queryKey: ["resolve-student-id"'), res.indexOf("queryFn:", res.indexOf('queryKey: ["resolve-student-id"')));
+  assert.ok(/enabled:[^\n]*!authLoading && !asksLeftChildren\(role, false\)/.test(lookup), "the lookup waits for the role and is off for a family");
+  // the parent's state knows the four pages: their menu names as titles, what they show in a sentence
+  const nochild = read("src/components/family/FamilyNoChildShown.tsx");
+  const states = read("src/components/family/AllLeftStates.tsx");
+  for (const { page, nav, what } of MORE_PAGES) {
+    assert.ok(nochild.includes(`${page}: navCopy["${nav}"]`), `${page}: the menu's name`);
+    assert.ok(nochild.includes(`${page}: "${what}"`) && states.includes(`${page}: "${what}"`), `${page}: what it shows`);
+    assert.ok(nav in navCopy, nav);
+    const entry = familyCopy[what];
+    assert.ok(entry && entry.en && entry.vi && entry.draft === true, `${what}: English with a Vietnamese draft`);
+  }
+});
+
+check("the family title names the child from the list the rule trusts, also when that list fails mid-visit (R12 Minor 3)", () => {
+  const confirmed = [
+    { id: KHOI, full_name: "Lê Minh Khôi", date_of_birth: null },
+    { id: KHANG, full_name: "Lê Minh Khang", date_of_birth: null },
+  ];
+  // the list answered, then a later read of it failed (an incomplete answer replaces the complete one): the rule still
+  // shows Khôi, named from this login's last complete answer, and so does the title
+  for (const answer of [{ students: null, complete: false }, { students: [], complete: false }]) {
+    const view = rosterView({ asked: true, answer, failed: false, confirmed });
+    assert.equal(view.roster.status, "failed");
+    assert.equal(rememberedChildShown({ remembered: KHOI, roster: view.roster, family: true, settling: false }), "show");
+    assert.equal(rosterChildName(view.kids, KHOI), "Lê Minh Khôi");
+  }
+  // a live answer names its own children; upper case or spaces in storage are the same child
+  const live = rosterView({ asked: true, answer: { students: [{ id: KHOI, full_name: " Lê Minh Khôi " }], complete: true }, failed: false });
+  assert.equal(rosterChildName(live.kids, ` ${KHOI.toUpperCase()} `), "Lê Minh Khôi");
+  // nobody named: no name (the page never guesses one), and the rule shows no child then either
+  assert.equal(rosterChildName(live.kids, KHANG), null);
+  assert.equal(rosterChildName([{ id: KHOI, full_name: "  " }], KHOI), null);
+  assert.equal(rosterChildName(live.kids, null), null);
+  // every time the rule shows a family's child, the list it trusts names him (so the title can)
+  const views = [
+    rosterView({ asked: true, answer: { students: confirmed, complete: true }, failed: false }),
+    rosterView({ asked: true, answer: { students: null, complete: false }, failed: false, confirmed }),
+    rosterView({ asked: true, answer: undefined, failed: true, confirmed: confirmed.slice(0, 1) }),
+  ];
+  for (const v of views) {
+    for (const remembered of [KHOI, KHANG, HUY]) {
+      if (rememberedChildShown({ remembered, roster: v.roster, family: true, settling: false }) === "show") {
+        assert.ok(rosterChildName(v.kids, remembered), `${remembered} shown under a name`);
+      }
+    }
+  }
+  // useChildAudience reads that list (useFamilyRoster) through rosterChildName, not a lookup of its own
+  const audience = read("src/components/student/familyAudience.ts");
+  assert.ok(audience.includes("useFamilyRoster(") && audience.includes("rosterChildName(roster.kids, studentId)"));
+  assert.ok(!audience.includes("loadMyStudents"), "no second lookup of the children");
+});
+
+check("the has-left and choose-a-child states are the shared EmptyState with its icon; no copy of it is left (R12 Minor 4)", () => {
+  for (const f of ALL) assert.ok(!/\bStateFrame\b/.test(f.text), `${f.file} still holds the family's copy of EmptyState`);
+  const states = read("src/components/family/AllLeftStates.tsx");
+  assert.equal((states.match(/<EmptyState\s+as="h2"\s+icon=\{DoorOpen\}/g) ?? []).length, 2, "both has-left states: an open door");
+  const nochild = read("src/components/family/FamilyNoChildShown.tsx");
+  assert.ok(/<EmptyState\s+as="h2"\s+icon=\{User\}/.test(nochild), "choose at the top: a person");
+  // the child's own page names no "what": no body, never the kind's default "When there is something to show ..."
+  assert.ok(/\)\s*:\s*\(\s*false\s*\)/.test(nochild));
+  // Tuition's month with no lessons says so with its icon, not the inbox
+  const tuition = read("src/pages/Tuition.tsx");
+  assert.ok(tuition.includes("icon={noBill ? CalendarX2 : Receipt}"));
+});
+
+check("the preview reaches the More pages, the failed list mid-visit and the shell's picker from the URL alone (R12)", () => {
+  const screens = readFileSync(join(REPO, "preview/visual-ux/screens/c7fam.ts"), "utf8");
+  for (const [id, path] of [["c7fam-journal", "/student/journal"], ["c7fam-videos", "/student/videos"], ["c7fam-gallery", "/student/class-gallery"], ["c7fam-resources", "/student/resources"]]) {
+    assert.ok(screens.includes(`"${id}": { role: "family", path: "${path}"`), id);
+  }
+  assert.ok(screens.includes('r === "failnow"'), "&roster=failnow");
+  const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
+  assert.ok(main.includes('get("picker") === "1"') && main.includes("{PICKER ? <Suspense fallback={null}><ProfilePicker /></Suspense> : null}"));
+  assert.ok(main.includes('<Route path="/student/journal" element={<StudentJournal />} />'));
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);

@@ -9,24 +9,38 @@
  * Reads nothing new: the roster is the shell's cached question (useFamilyRoster, the key ProfileSwitcher and the picker
  * ask), and it is observed only while it can decide something (a child remembered, and a family login or a sign-in
  * still settling). A child's own login and staff get "show", as before.
+ *
+ * C9 FAM (R12-FAMILY Minor 2): the More sheet's pages (Journal, Videos, Class gallery, Resources) take their child
+ * here too, and `view` (childPageView, pure) tells them what to draw: the child's page, the skeleton, FamilyNoChildShown
+ * for a family login with no child shown, or their own words for a child's own login.
  */
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
-import { asksLeftChildren, rememberedChildShown, type RememberedShown } from "@/components/family/childSelection";
+import {
+  asksLeftChildren,
+  childPageView,
+  rememberedChildShown,
+  type ChildPageView,
+  type RememberedShown,
+} from "@/components/family/childSelection";
 import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 
 export interface RememberedChild {
   /** The child the page draws: the remembered one when `shown` is "show", else undefined (no child's reads run). */
   studentId: string | undefined;
   shown: RememberedShown;
+  /** What a page about one child draws (childPageView). Homework and the Schedule decide by `shown` themselves. */
+  view: ChildPageView;
 }
 
 export function useRememberedChildShown(): RememberedChild {
-  const { studentId: remembered } = useStudentProfile();
+  const { studentId: remembered, isHydrated } = useStudentProfile();
   const { role, loading } = useAuth();
   const settling = !!loading;
   const family = asksLeftChildren(role, settling);
   const roster = useFamilyRoster(!!remembered && (settling || family));
   const shown = rememberedChildShown({ remembered, roster: roster.roster, family, settling });
-  return { studentId: shown === "show" ? remembered : undefined, shown };
+  const studentId = shown === "show" ? remembered : undefined;
+  const view = childPageView({ studentId, hydrated: isHydrated === true, settling, shown, role });
+  return { studentId, shown, view };
 }

@@ -13,7 +13,7 @@ import { getPaymentStatus, ivoryTuitionStatus, type PaymentStatus } from "@/lib/
 import { Badge } from "@/components/ui/badge";
 import { SmartFamilyPaymentModal } from "@/components/admin/SmartFamilyPaymentModal";
 import { Button } from "@/components/ui/button";
-import { Wallet } from "lucide-react";
+import { CalendarX2, Receipt, Wallet } from "lucide-react";
 import { TuitionBi, ReceivedWithThanks } from "@/components/family/tuition/TuitionCopy";
 import { TuitionLine, TuitionStatementSkeleton, UnresolvedPanel } from "@/components/family/tuition/TuitionStatement";
 import { sincePaidLine } from "@/lib/sincePaidLine";
@@ -604,9 +604,12 @@ function ChildTuition() {
     return frame(
       <>
         {refreshFailed}
+        {/* C9 FAM (R12 Minor 4): an icon that says what is true of the month (no lessons: a calendar crossed out; a
+            bill that charges nothing: a receipt), not the "nothing here yet" inbox */}
         <EmptyState
           kind="none"
           as="h2"
+          icon={noBill ? CalendarX2 : Receipt}
           title={
             noBill ? (
               // R9 Minor 4: the heading above names the child; this says only what is true of the month

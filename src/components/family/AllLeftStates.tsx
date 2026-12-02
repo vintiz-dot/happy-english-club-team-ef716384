@@ -17,10 +17,12 @@
  * C7 FAM (R10 Minor 4): the has-left states carry an icon that says what happened (an open door: has left), not the
  * "nothing here yet" inbox of EmptyState's default; their body wraps without an orphan word (`text-pretty`); the
  * button's Vietnamese sits beneath its English, so a long name is never split from its words.
+ * C9 FAM (R12 Minor 4): they are the shared EmptyState with its `icon` (the lead's ed4e8d57); the family's own copy of
+ * that recipe is gone, so a change to the shared empty state reaches these states too.
  */
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, DoorOpen, type LucideIcon } from "lucide-react";
+import { ChevronRight, DoorOpen } from "lucide-react";
 import { EmptyState } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
@@ -30,8 +32,21 @@ import type { EmptyRoster } from "@/components/family/useEmptyRoster";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 import { dayjs } from "@/lib/date";
 
-/** The family page a state is drawn on: decides the "only for children studying now" line and its words. */
-export type FamilyPage = "home" | "reports" | "homework" | "schedule" | "examReports" | "child";
+/**
+ * The family page a state is drawn on: decides the "only for children studying now" line and its words. C9 FAM (R12
+ * Minor 2): the More sheet's four pages (Journal, Videos, Class gallery, Resources) too.
+ */
+export type FamilyPage =
+  | "home"
+  | "reports"
+  | "homework"
+  | "schedule"
+  | "examReports"
+  | "child"
+  | "journal"
+  | "videos"
+  | "gallery"
+  | "resources";
 
 /** What a page about one child shows, in a sentence ("This page shows {what} only for ..."). */
 const WHAT: Partial<Record<FamilyPage, FamilyCopyKey>> = {
@@ -39,6 +54,10 @@ const WHAT: Partial<Record<FamilyPage, FamilyCopyKey>> = {
   homework: "page.what.homework",
   schedule: "page.what.schedule",
   examReports: "page.what.examReports",
+  journal: "page.what.journal",
+  videos: "page.what.videos",
+  gallery: "page.what.gallery",
+  resources: "page.what.resources",
 };
 
 /** The one child's full name when exactly one child is meant and the record holds a name; otherwise null. */
@@ -46,24 +65,6 @@ function soleName(rows: ReadonlyArray<{ full_name?: string | null }>): string | 
   if (rows.length !== 1) return null;
   const name = typeof rows[0].full_name === "string" ? rows[0].full_name.trim() : "";
   return name || null;
-}
-
-/**
- * EmptyState's recipe (centred, a serif h2, one short body, one action) with an icon that says what happened. The
- * shared primitive takes no icon of its own yet (lead lines in docs/project-aurelia/status/C7-FAM.md); fold this back
- * into it when it does.
- */
-export function StateFrame({ icon: Icon, title, body, action }: { icon: LucideIcon; title: ReactNode; body?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="mx-auto flex min-w-0 max-w-md flex-col items-center gap-3 py-12 text-center">
-      <span aria-hidden="true" className="mb-1 inline-flex h-12 w-12 items-center justify-center rounded-full bg-hec-sunken text-hec-ink-soft">
-        <Icon className="h-5 w-5" />
-      </span>
-      <h2 className="min-w-0 whitespace-normal break-words text-balance font-display text-hec-h2 font-medium text-hec-ink">{title}</h2>
-      {body ? <div className="min-w-0 space-y-2 text-pretty text-hec-small text-hec-ink-soft">{body}</div> : null}
-      {action ? <div className="pt-3">{action}</div> : null}
-    </div>
-  );
 }
 
 function LeftTitle({ name }: { name: string | null }) {
@@ -103,7 +104,8 @@ function OnlyStudying({ page }: { page?: FamilyPage }) {
  */
 export function AllLeftNoBills({ students, page }: { students: ReadonlyArray<{ full_name?: string | null }>; page?: FamilyPage }) {
   return (
-    <StateFrame
+    <EmptyState
+      as="h2"
       icon={DoorOpen}
       title={<LeftTitle name={soleName(students)} />}
       body={
@@ -141,7 +143,8 @@ export function AllLeftWithBills({ kids, page }: { kids: ReadonlyArray<Pick<Left
   }
 
   return (
-    <StateFrame
+    <EmptyState
+      as="h2"
       icon={DoorOpen}
       title={<LeftTitle name={name} />}
       body={

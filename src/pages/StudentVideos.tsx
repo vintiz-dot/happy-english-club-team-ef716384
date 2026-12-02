@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
-import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { VideoProgressCard } from "@/components/video-homework/VideoProgressCard";
 import { ClassVideoWall } from "@/components/video-homework/ClassVideoWall";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonCard } from "@/components/aurelia";
@@ -11,15 +10,20 @@ import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy } from "@/lib/copy/studentWalls";
+import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
+import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
 /**
  * "My Videos": the child's speaking journey and their classes' video walls, on the shared workspace frame
  * (Project Aurelia STU-LOOKING). The walls show videos and never scores. The cards inside are the video package's.
  * New here: no child chosen is a plain instruction (it was an empty header), and a failed read of the child's classes
  * is an ErrorState with Retry (it used to leave the walls out without a word).
+ * C9 FAM (R12-FAMILY Minor 2): the child comes through the remembered-child rule, as on Homework and the Schedule; a
+ * family login with no child shown reads what is true (FamilyNoChildShown: has left with the way to the bills, choose
+ * at the top, the list failed), never "Choose a child at the top of the page" with nothing there to choose.
  */
 export default function StudentVideos() {
-  const { studentId, isHydrated } = useStudentProfile();
+  const { studentId, view } = useRememberedChildShown();
   const { kid } = useWallBand();
   const { en } = useCopy();
   const title = kid ? wallsCopy["videos.title.kid"] : wallsCopy["videos.title"];
@@ -42,12 +46,22 @@ export default function StudentVideos() {
     enabled: !!studentId,
   });
 
+  if (view === "family") {
+    return (
+      <Layout title={title.en}>
+        <Page variant="reading" className={LOOK_FIT}>
+          <FamilyNoChildShown page="videos" />
+        </Page>
+      </Layout>
+    );
+  }
+
   return (
     <Layout title={title.en}>
       <Page variant="workspace" className={LOOK_FIT}>
         <PageHeader title={<BiText entry={title} />} description={<BiText entry={sub} />} />
         {!studentId ? (
-          isHydrated
+          view === "own"
             ? <EmptyState kind="none" title={<LkText k="lk.videos.pick" />} />
             : <SkeletonCard label={en("lk.loading")} />
         ) : (
