@@ -161,7 +161,7 @@ function ReportList({ rows, onOpen, classNames }: { rows: ReportRow[]; onOpen: (
                   {/* The class first (C2, R5 Minor 16), then the date as people read it. Names wrap, never cut; the date
                       stays whole (C9, R12 Minor 10: "29 Nov / 2026" at 390). */}
                   <span className="min-w-0 break-words text-hec-body font-medium text-hec-ink">
-                    {cls ?? "Monitor report"} · <span className="whitespace-nowrap">{day}</span>
+                    {cls || "Monitor report"} · <span className="whitespace-nowrap">{day}</span>
                   </span>
                   {!r.first_opened_at && <StatusBadge tone="brass" icon={null}>New</StatusBadge>}
                   {/* The minutes the teacher said reading it took (the feedback form), said as such. */}
