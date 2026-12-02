@@ -114,6 +114,74 @@ export function runningTotalByDay(rows: ReadonlyArray<PointRow>): Array<{ day: s
   return out;
 }
 
+/**
+ * Stats per row for `n` figures (the total and one per kind), from `sm` up (C9, R12-ADMIN Minor P9): never a figure
+ * alone on a last row when another grid avoids it. Four kinds and the total (five) were four and one, "Penalty −2"
+ * alone under the others; now three and two. Up to four, one row.
+ */
+export function statColumns(n: number): 2 | 3 | 4 {
+  if (n <= 2) return 2;
+  if (n <= 4) return n as 3 | 4;
+  // The grid whose last row is fullest: 5 is 3 + 2, 6 is 3 + 3, 7 is 4 + 3, 8 is 4 + 4, 9 is 3 + 3 + 3.
+  const lastRow = (c: number) => (n % c === 0 ? 1 : (n % c) / c);
+  return lastRow(3) > lastRow(4) ? 3 : 4;
+}
+
+/**
+ * The last day the running-total chart draws (C9, R12-ADMIN Minor P9): today for this month (`today` is Hanoi's
+ * "YYYY-MM-DD"), the month's last day for an earlier one, and never before the last day that has points.
+ */
+export function chartLastDay(month: string, today: string, series: ReadonlyArray<{ day: string }>): number {
+  const lastPoints = series.reduce((most, point) => Math.max(most, Number(String(point.day).slice(8, 10)) || 0), 0);
+  const m = /^(\d{4})-(\d{2})$/.exec(String(month));
+  if (!m) return Math.max(1, lastPoints);
+  const daysIn = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate();
+  const end = String(today).slice(0, 7) === month ? Number(String(today).slice(8, 10)) || daysIn : daysIn;
+  return Math.max(1, Math.min(daysIn, Math.max(end, lastPoints)));
+}
+
+/** A point the chart draws: the day of the month, the running total, and whether points were given that day. */
+export interface ChartPoint {
+  d: number;
+  total: number;
+  entry: boolean;
+}
+
+/**
+ * The running total as the chart draws it on a day-of-month axis (C9, R12-ADMIN Minor P9). The old chart put each day
+ * with points on a category axis, equally spaced whatever the gap (1, 2, 3 and 28 Dec drew the 3rd-to-28th like one
+ * day), and the step ended at the month's last change, so its rise was an edge and the fill stopped a level below the
+ * total. Now: 0 from the 1st when the first points came later, each day with points (`entry`), and the last level run
+ * on to `lastDay` (chartLastDay), so the fill ends at the total. No point is made up: the steps between are the total
+ * as it stood.
+ */
+export function chartPoints(series: ReadonlyArray<{ day: string; total: number }>, lastDay: number): ChartPoint[] {
+  const out: ChartPoint[] = [];
+  for (const point of series) {
+    const d = Number(String(point.day).slice(8, 10));
+    if (!Number.isFinite(d) || d < 1) continue;
+    out.push({ d, total: point.total, entry: true });
+  }
+  if (out.length === 0) return out;
+  if (out[0].d > 1) out.unshift({ d: 1, total: 0, entry: false });
+  const last = out[out.length - 1];
+  if (lastDay > last.d) out.push({ d: lastDay, total: last.total, entry: false });
+  return out;
+}
+
+/** The chart's day ticks: the 1st and every seventh day after it, and the last day when it is three or more on. */
+export function dayTicks(lastDay: number): number[] {
+  const ticks: number[] = [];
+  for (let d = 1; d <= Math.max(1, lastDay); d += 7) ticks.push(d);
+  if (lastDay - ticks[ticks.length - 1] >= 3) ticks.push(lastDay);
+  return ticks;
+}
+
+/** A day of `month` as the axis and the tooltip name it: "8 Dec". */
+export function monthDayLabel(month: string, d: number): string {
+  return dayLabel(`${month}-${String(Math.round(d)).padStart(2, "0")}`);
+}
+
 /** What a screen reader hears instead of the chart: the figures it draws, nothing more. */
 export function runningTotalSummary(series: ReadonlyArray<{ label: string; total: number }>, month: string): string {
   if (series.length === 0) return `No points in ${month}.`;

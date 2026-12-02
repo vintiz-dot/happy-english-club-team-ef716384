@@ -288,8 +288,9 @@ console.log("4. Points and rankings on the design system (R11-ADMIN Major P8)");
     P.pickerMonths(["2026-10", null, "2026-12", "2026-10"], "2026-09", "2026-12"), ["2026-12", "2026-10", "2026-09"]);
 
   const chart = src("src/components/student/PointsBreakdownChart.tsx");
+  // C9 (R12-ADMIN P9): the Try again reads the months list again too (one failure, one retry).
   ok("a failed read is an ErrorState with Try again (the read's refetch), never a 0",
-    /\} else if \(isError\) \{[\s\S]{0,300}<ErrorState[\s\S]{0,300}onRetry=\{\(\) => void refetch\(\)\}/.test(chart) && !/\|\| 0;/.test(chart) && !/transactions\?\.length \|\| 0/.test(chart));
+    /\} else if \(isError\) \{[\s\S]{0,400}<ErrorState[\s\S]{0,300}onRetry=\{(?:\(\) => void refetch\(\)|\(\) => \{\s*void refetch\(\);)/.test(chart) && !/\|\| 0;/.test(chart) && !/transactions\?\.length \|\| 0/.test(chart));
   ok("loading is a skeleton shaped like the figures and the chart, one spoken status, no spinner",
     /function PointsSkeleton/.test(chart) && /hec-skeleton/.test(chart) && /Loading points/.test(chart) && !/Loader2|animate-spin/.test(chart));
   ok("no month with points is its own state", /<EmptyState[\s\S]{0,120}title=\{`No points in \$\{month\}`\}/.test(chart));
