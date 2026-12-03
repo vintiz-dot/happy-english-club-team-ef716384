@@ -152,7 +152,7 @@ function pkg(withMusic = true) {
   rmSync(BUILD, { recursive: true, force: true });
   mkdirSync(app, { recursive: true });
   cpSync(SRC, app, { recursive: true, filter: (p) => !/demo-(feed\.js|video\.mp4|loader\.js)$/.test(p) });
-  const conf = readFileSync(join(SRC, "config.js"), "utf8").replace(/token:\s*""/, `token: "${token}"`).replace(/screen:\s*""/, 'screen: "tv"');
+  const conf = readFileSync(join(SRC, "config.js"), "utf8").replace(/token:\s*""/, `token: "${token}"`).replace(/screen:\s*""/, `screen: "tv", build: "${new Date().toISOString().slice(0, 16)}Z"`); // build: shown in Admin > Reception
   if (!conf.includes(token)) throw new Error("Could not write the token into config.js");
   writeFileSync(join(app, "config.js"), conf);
   const music = join(HOME, "music");

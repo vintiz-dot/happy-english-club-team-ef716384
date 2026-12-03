@@ -26,6 +26,44 @@ export function tvSize(w: number, h: number): { width: number; height: number } 
   return { width: even(w * k), height: even(h * k) };
 }
 
+/**
+ * Above this a clip is re-encoded even when its size is fine: iPhone 1080p
+ * clips at 15-25 Mbps started and then froze on the TV's Wi-Fi (3 Dec 2026).
+ */
+export const TV_MAX_BITS_PER_SECOND = 8_000_000;
+
+/**
+ * True when an MP4 is FRAGMENTED (a top-level `moof` box), as Safari's and
+ * iOS's recorders write them. The TV's browser cannot play one at all: three
+ * Mars clips recorded in the app gave MEDIA_ERR 4 on the TV (3 Dec 2026).
+ * Reads only the box headers.
+ */
+export async function isFragmentedMp4(blob: Blob): Promise<boolean> {
+  let at = 0;
+  for (let n = 0; n < 64 && at + 8 <= blob.size; n++) {
+    const head = new DataView(await blob.slice(at, at + 16).arrayBuffer());
+    let size = head.getUint32(0);
+    const type = String.fromCharCode(head.getUint8(4), head.getUint8(5), head.getUint8(6), head.getUint8(7));
+    if (type === "moof" || type === "mvex") return true;
+    if (type === "moov") {
+      // an mvex box among moov's children also marks a fragmented file
+      const end = size ? at + size : blob.size;
+      for (let c = at + 8, m = 0; m < 64 && c + 8 <= end; m++) {
+        const ch = new DataView(await blob.slice(c, c + 8).arrayBuffer());
+        const cs = ch.getUint32(0);
+        if (String.fromCharCode(ch.getUint8(4), ch.getUint8(5), ch.getUint8(6), ch.getUint8(7)) === "mvex") return true;
+        if (cs < 8) break;
+        c += cs;
+      }
+    }
+    if (size === 1 && head.byteLength >= 16) size = Number(head.getBigUint64(8));
+    else if (size === 0) break; // to the end of the file
+    if (size < 8) break;
+    at += size;
+  }
+  return false;
+}
+
 export type ShrinkResult =
   | { kind: "kept"; file: File; reason: "already_fits" }
   | { kind: "shrunk"; file: File; from: { width: number; height: number; bytes: number }; to: { width: number; height: number; bytes: number } }
@@ -41,7 +79,10 @@ export async function shrinkForTv(file: File, onProgress?: (fraction: number) =>
     const size = tvSize(w, h);
     const isMp4 = (await input.getFormat()) === mb.MP4;
     const isAvc = video.codec === "avc";
-    if (!size && isMp4 && isAvc) return { kind: "kept", file, reason: "already_fits" };
+    const seconds = await input.computeDuration().catch(() => 0);
+    const tooDense = seconds > 0 && (file.size * 8) / seconds > TV_MAX_BITS_PER_SECOND;
+    const fragmented = isMp4 && (await isFragmentedMp4(file).catch(() => false));
+    if (!size && isMp4 && isAvc && !tooDense && !fragmented) return { kind: "kept", file, reason: "already_fits" };
 
     const target = size ?? { width: w - (w % 2), height: h - (h % 2) };
     if (typeof VideoEncoder === "undefined" || !(await mb.canEncodeVideo("avc", target))) {

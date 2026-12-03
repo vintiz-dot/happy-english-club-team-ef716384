@@ -31,6 +31,32 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
+/**
+ * The TV's "now" report, kept to known fields and short strings: it is shown
+ * to admins and handed back to the preview, so nothing else may ride along.
+ */
+function cleanNow(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const s = (v: unknown, n = 120) => (typeof v === "string" ? v.slice(0, n) : null);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
+  const pair = (v: unknown) => (Array.isArray(v) ? [s(v[0]), s(v[1])] : [null, null]);
+  return {
+    k: s(r.k, 200),
+    i: num(r.i),
+    n: num(r.n),
+    t: pair(r.t),
+    kind: s(r.kind, 20),
+    video: s(r.video, 20),
+    started: s(r.started, 40),
+    build: s(r.build, 40),
+    focus: Array.isArray(r.focus)
+      ? r.focus.slice(0, 6).map((f) => ({ c: s((f as Record<string, unknown>)?.c, 80), m: s((f as Record<string, unknown>)?.m, 10) }))
+      : [],
+    list: Array.isArray(r.list) ? r.list.slice(0, 100).map((x) => (Array.isArray(x) ? [s(x[0], 200), s(x[1])] : [null, null])) : [],
+  };
+}
+
 /** Today and this month in Hanoi (UTC+7, no daylight saving). */
 function hanoiToday(now = new Date()) {
   const d = new Date(now.getTime() + 7 * 3600 * 1000);
@@ -152,6 +178,24 @@ Deno.serve(async (req) => {
           .eq("id", true).eq("tv_command_at", body.at);
       }
       return json({ ok: true });
+    }
+
+    // What the screen is showing now (owner, 3 Dec 2026). The packaged TV app
+    // reports each scene ("now"); Admin > Reception > Screen and its preview
+    // read it back ("now-get"). Until migration 20261203140000 is pasted the
+    // columns are absent: the write fails quietly and "now-get" answers null.
+    if (body?.op === "now") {
+      if (body?.screen !== "tv") return json({ ok: false });
+      const now = cleanNow(body.now);
+      const at = new Date().toISOString();
+      await db.from("reception_settings").update({ tv_now: now, tv_now_at: at, last_seen_at: at }).eq("id", true)
+        .then(({ error }) => {
+          if (error) return db.from("reception_settings").update({ last_seen_at: at }).eq("id", true);
+        }, () => {});
+      return json({ ok: true });
+    }
+    if (body?.op === "now-get") {
+      return json({ now: settings.tv_now ?? null, at: settings.tv_now_at ?? null, seen: settings.last_seen_at ?? null, server: new Date().toISOString() });
     }
 
     const t = hanoiToday();

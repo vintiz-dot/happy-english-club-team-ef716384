@@ -340,6 +340,8 @@ const SUITES = [
   { name: "reception focus", file: "reception-focus.test.mjs", migrations: [] },
   // Reception class time: a lesson's clips (own class, the children's other classes, siblings).
   { name: "reception highlight links", file: "reception-highlight-links.test.mjs", migrations: [] },
+  // Reception TV: "Now on the TV" words, and the fragmented-MP4 check that keeps black clips off the TV.
+  { name: "reception now on the TV", file: "reception-now.test.mjs", migrations: [] },
   // Reception TV background music: kids' music when no lesson runs (music.js, reception-music, admin naming).
   { name: "reception music", file: "reception-music.test.mjs", migrations: [] },
   // Class highlights: teachers/TAs upload pending clips, only admins approve (reception TV).
