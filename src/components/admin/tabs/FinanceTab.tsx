@@ -170,7 +170,8 @@ const FinanceTab = () => {
       <CloseMonthDialog open={closeMonthOpen} month={currentMonth} onClose={() => setCloseMonthOpen(false)} />
 
       <PageHeader
-        eyebrow="Finance"
+        // C11 (R14-FINANCE Minor 8): one eyebrow for the Money pages, as the menu files them (Payroll already said "Money").
+        eyebrow="Money"
         title="Tuition & Money"
         // On a phone the description gives way to the month's figures (R5 Major 9).
         description={<span className="hidden sm:inline">Bills, payments, costs and closing, one month at a time.</span>}

@@ -301,7 +301,17 @@ export function PayrollTab() {
     closed: isClosed,
     anyEarned: !!payrollData?.some((p) => p.totalEarned > 0),
     outsideWindow: !writable,
+    currentMonth: dayjs(`${monthKey()}-01`).format("MMMM YYYY"),
   });
+  // C11 (R14-FINANCE Minor 8): the lessons still scheduled in the month and their amount, added up from payroll's own answer
+  // (each person's Scheduled and Projected, as the table shows them; nothing priced here), for the close dialog of a month
+  // that has not ended.
+  const stillScheduled = payrollData
+    ? {
+        lessons: payrollData.reduce((n, p) => n + (Number.isFinite(p.scheduledSessions) ? p.scheduledSessions : 0), 0),
+        amount: payrollData.reduce((n, p) => n + (Number.isFinite(p.projectedEarnings) ? p.projectedEarnings : 0), 0),
+      }
+    : null;
 
   // The "vs schedule" cell, shared by the table and the phone list. Same
   // words, same figure (the function's varianceAmount), same tooltips.
@@ -388,7 +398,8 @@ export function PayrollTab() {
             </Select>
             <Button onClick={() => addToExpendituresMutation.mutateAsync().catch(() => {})} variant="outline" size="sm" className="min-h-hec-target" disabled={!writable || figuresUnsafe || !bookingAllowed || addToExpendituresMutation.isPending || !payrollData?.some(p => p.totalEarned > 0)}>
               <Receipt className="h-4 w-4 mr-2" aria-hidden="true" />
-              Add to Expenditures
+              {/* C11 (R14-FINANCE Minor 8): sentence case, as Finance's labels moved in C10. */}
+              Add to expenditures
             </Button>
             {/* Not offered until the figures are on screen: before this pass
                 the button did not exist while loading or after a failure. */}
@@ -439,6 +450,7 @@ export function PayrollTab() {
             month={selectedMonth}
             writable={writable}
             liveReady={!!payrollData}
+            stillScheduled={stillScheduled}
             live={(payrollData ?? []).map((p) => ({
               id: p.staff.id,
               staffType: p.staffType,
@@ -449,7 +461,7 @@ export function PayrollTab() {
 
           <Section
             title={`Totals for ${monthLabel}`}
-            description={PAYROLL_TOTALS.description(monthState, monthLabel)}
+            description={PAYROLL_TOTALS.description(monthState, monthLabel) || undefined}
             divided={false}
           >
             {/* A closed month opens on what was paid at the close: the figure Finance >
@@ -474,14 +486,14 @@ export function PayrollTab() {
             )}
             <StatRow columns={3} phoneColumns={1}>
               <Stat
-                label="Total Earned (Held Sessions)"
+                label="Total earned (held lessons)"
                 value={formatVND(grandTotalEarned)}
                 period={figurePeriod}
                 hint={PAYROLL_FIGURE.earned}
                 action={{ label: "Each person's line", href: "#payroll-staff" }}
               />
               <Stat
-                label="Total Projected (Held + Scheduled)"
+                label="Total projected (held and scheduled)"
                 value={formatVND(grandTotalProjected)}
                 period={figurePeriod}
                 hint={PAYROLL_FIGURE.totalProjected}
@@ -622,7 +634,7 @@ export function PayrollTab() {
                         <Th numeric className="align-bottom">Scheduled</Th>
                         <Th numeric className="align-bottom">{PAYROLL_TOTALS.earnedColumn(monthState)}</Th>
                         <Th numeric className="align-bottom">Projected</Th>
-                        <Th numeric className="align-bottom">Total Projected</Th>
+                        <Th numeric className="align-bottom">Total projected</Th>
                         <Th numeric className="align-bottom pr-6">vs schedule</Th>
                       </tr>
                     </Thead>
@@ -719,7 +731,7 @@ export function PayrollTab() {
                           { label: "Held", value: payroll.heldSessions, numeric: true },
                           { label: "Scheduled", value: payroll.scheduledSessions, numeric: true },
                           { label: "Projected", value: `+${formatVND(payroll.projectedEarnings)}`, numeric: true },
-                          { label: "Total Projected", value: formatVND(payroll.totalProjected), numeric: true },
+                          { label: "Total projected", value: formatVND(payroll.totalProjected), numeric: true },
                           { label: "vs schedule", value: vsSchedule(payroll), numeric: true },
                         ]}
                         actions={lessonsLink(payroll)}
@@ -748,7 +760,7 @@ export function PayrollTab() {
                         </dd>
                       </div>
                       <div className="flex items-baseline justify-between gap-4">
-                        <dt className="min-w-0 text-hec-ink-soft">Total Projected</dt>
+                        <dt className="min-w-0 text-hec-ink-soft">Total projected</dt>
                         <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(grandTotalProjected)}</dd>
                       </div>
                       <div className="flex items-baseline justify-between gap-4">
@@ -770,7 +782,7 @@ export function PayrollTab() {
                       {sentFrozenLines && monthState === "closed" ? (
                         <>
                           <div className="flex items-baseline justify-between gap-4">
-                            <dt className="min-w-0 text-hec-ink-soft">Total Earned, worked out today</dt>
+                            <dt className="min-w-0 text-hec-ink-soft">Total earned, worked out today</dt>
                             <dd className="shrink-0 whitespace-nowrap tabular-nums">{formatVND(grandTotalEarned)}</dd>
                           </div>
                           <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
@@ -789,10 +801,10 @@ export function PayrollTab() {
                           <div className="flex items-baseline justify-between gap-4 border-t-2 border-hec-ink pt-3">
                             <dt className="min-w-0 font-semibold">
                               {monthState === "closed"
-                                ? "Total Earned, worked out today"
+                                ? "Total earned, worked out today"
                                 : monthState === "open"
-                                  ? "Total Earned"
-                                  : "Total Earned (closing not checked)"}
+                                  ? "Total earned"
+                                  : "Total earned (closing not checked)"}
                             </dt>
                             <dd className="shrink-0 whitespace-nowrap text-hec-h2 font-semibold tabular-nums">{formatVND(grandTotalEarned)}</dd>
                           </div>

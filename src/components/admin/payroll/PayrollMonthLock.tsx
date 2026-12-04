@@ -30,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Lock, LockOpen, TriangleAlert, ArrowRightLeft, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
-import { dayjs } from "@/lib/date";
+import { dayjs, monthKey } from "@/lib/date";
 import { ErrorState, StatusBadge } from "@/components/aurelia";
 import { approvalErrorText, isApprovalRequired, payApprovalParams, type PayAdjustmentRow } from "@/lib/approvals";
 import { requestApproval } from "@/components/admin/approvals/api";
@@ -59,6 +59,12 @@ export interface PayrollMonthLockProps {
    * the panel reads it as before but offers no Close, Reopen or Carry, and says why.
    */
   writable?: boolean;
+  /**
+   * C11 (R14-FINANCE Minor 8): the lessons still scheduled in the month and their amount, added up from payroll's own answer
+   * (each person's scheduledSessions and projectedEarnings); null or absent when not known. Said in the close dialog of a
+   * month that has not ended. Display only: the close is unchanged.
+   */
+  stillScheduled?: { lessons: number; amount: number } | null;
 }
 
 const vnd = (n: number) => `${formatVND(Math.round(n))}`;
@@ -71,7 +77,7 @@ function nextOpenMonth(lockedMonth: string): string {
   return after > now ? after : now;
 }
 
-export function PayrollMonthLock({ month, live, liveReady = true, writable = true }: PayrollMonthLockProps) {
+export function PayrollMonthLock({ month, live, liveReady = true, writable = true, stillScheduled = null }: PayrollMonthLockProps) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState("");
   const [showReopen, setShowReopen] = useState(false);
@@ -224,6 +230,12 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
 
   const earned = live.reduce((n, s) => n + s.totalEarned, 0);
   const label = dayjs(`${month}-01`).format("MMMM YYYY");
+  // C11 (R14-FINANCE Minor 8): the current month (Hanoi), named where "this month" read as the month on screen; and whether
+  // the month on screen has not ended yet (Close is still offered for it, said plainly; the close rule is unchanged).
+  const currentMonth = monthKey();
+  const currentLabel = dayjs(`${currentMonth}-01`).format("MMMM YYYY");
+  const notEnded = month >= currentMonth;
+  const correctionLabel = dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY");
 
   // The month's state, in words, and what each one allows. Unknown (the
   // period read failed, or failed again over an older answer) is never drawn
@@ -292,7 +304,7 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
 
       {/* A month outside the six (C3, QA-ENGINEERING-3): read as before, nothing offered, said why. */}
       {!writable && (isOpen || isClosed) && (
-        <p className="max-w-prose text-hec-small text-hec-ink-soft" role="note">{PAYROLL_LOCK.readOnly(label)}</p>
+        <p className="max-w-prose text-hec-small text-hec-ink-soft" role="note">{PAYROLL_LOCK.readOnly(label, currentLabel)}</p>
       )}
 
       {/* What closing does is read BEFORE the button, and the button only
@@ -307,6 +319,9 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
             </p>
             {earned <= 0 && (
               <p className="text-hec-small font-medium text-hec-ink">{PAYROLL_LOCK.nothingEarned(label)}</p>
+            )}
+            {earned > 0 && notEnded && (
+              <p className="text-hec-small font-medium text-hec-warn" data-payroll-not-ended-panel="">{PAYROLL_LOCK.notEndedPanel(label)}</p>
             )}
           </div>
           <Button
@@ -329,7 +344,9 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
           monthLabel={label}
           amountText={vnd(earned)}
           staffCount={live.filter((s) => s.totalEarned > 0).length}
-          correctionMonthLabel={dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}
+          correctionMonthLabel={correctionLabel}
+          notEnded={notEnded}
+          stillScheduled={stillScheduled ? { lessons: stillScheduled.lessons, amountText: vnd(stillScheduled.amount) } : null}
           busy={act.isPending}
           error={closeError}
           onConfirm={() => {
@@ -357,7 +374,7 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
               id={`reopen-${month}`}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Closed the wrong month"
+              placeholder={PAYROLL_LOCK.reopenExample}
             />
           </div>
           <Button
@@ -412,9 +429,10 @@ export function PayrollMonthLock({ month, live, liveReady = true, writable = tru
               </p>
             ))}
           </div>
+          {/* C11 (R14-FINANCE Minor 8): it said "The difference is paid in ..." before anything was carried. */}
           <p className="text-hec-small text-hec-ink-soft">
-            {label} keeps what it was paid at. The difference is paid in{" "}
-            {dayjs(`${nextOpenMonth(month)}-01`).format("MMMM YYYY")}.
+            {PAYROLL_LOCK.keeps(label)}
+            {writable ? ` ${PAYROLL_LOCK.carryTo(correctionLabel)}` : ""}
           </p>
           {!writable ? (
             // Read-only month (C3): the difference is shown, not carried from here. The note at the

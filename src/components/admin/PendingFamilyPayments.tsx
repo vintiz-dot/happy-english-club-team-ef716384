@@ -1012,11 +1012,13 @@ function LeftRunSection({
       <h3 id={titleId} ref={headingRef} tabIndex={-1} data-reveal-heading="" className={`font-medium text-hec-warn ${REVEAL_HEADING_CLASS}`}>
         {FAMILY_PAYMENT_LEFT_RUN.title}
       </h3>
-      <p className="order-last text-hec-ink-soft sm:order-none">
+      {/* On a phone the list comes first, then this intro, then the buttons (C11, R14-FINANCE Minor 6: the intro, which says
+          when the families are let go, sat below the buttons); in that order from `sm` up as written. */}
+      <p className="order-2 text-hec-ink-soft sm:order-none">
         {FAMILY_PAYMENT_LEFT_RUN.intro(month, at, byOther, life, over)}
         {life === "here" ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveHere}` : life === "elsewhere" ? ` ${FAMILY_PAYMENT_LEFT_RUN.liveElsewhere}` : ""}
       </p>
-      <ul className="divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-surface">
+      <ul className="order-1 divide-y divide-hec-line rounded-hec-sm border border-hec-line bg-hec-surface sm:order-none">
         {run.families.map((f) => {
           const listedAbove = !!f.key && listedKeys.has(f.key);
           // C8 (R11-FINANCE Major 1): while the run goes, a family not reached yet or on its way now is said as such
@@ -1066,7 +1068,7 @@ function LeftRunSection({
           );
         })}
       </ul>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="order-3 flex flex-wrap items-center gap-x-3 gap-y-2 sm:order-none">
         <Button asChild variant={quiet ? "outline" : "default"} className="min-h-hec-target gap-2 whitespace-normal text-center">
           <Link to={recordedHref(run.month)} onClick={() => onCheckRecorded(run.month)}>
             {FAMILY_PAYMENT_HOLD.link(month)}

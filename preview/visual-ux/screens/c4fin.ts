@@ -95,6 +95,23 @@
 //                              "another tab" records 500.000 ₫ for Trần and Record is pressed here: the balance read again is
 //                              800.000 ₫, so nothing is sent and the amber "Nothing was sent: the balance changed" box shows
 //                              "(1.300.000 ₫ then, 800.000 ₫ now)", the Recorded link and Read the balances again (in view).
+//
+// C11 (R14-FINANCE Major 1 and Minor 3). Record a family payment's states after a moved balance, each from its address:
+//   &balance=moved             (as C10) the balance FELL by 500.000 ₫ against the 1.300.000 ₫ pressed: "Nothing was sent: the
+//                              balance fell", Record is off until Recorded is checked (the family and month are held), and
+//                              "With the balance as it is now, 500.000 ₫ of this payment would become credit".
+//   &balance=exact             the amount typed is 500.000 ₫ (not Settle All) and "another tab" records the same 500.000 ₫:
+//                              "Nothing was sent: this payment looks already recorded" ... "very likely already recorded".
+//   &balance=rose              Settle All, then a lesson is added for Trần Ngọc Hà (+300.000 ₫) before Record is pressed: "Nothing
+//                              was sent: the balance went up", Record is off until "I have checked the new balance" is pressed.
+//   &looked=1                  with &balance=rose: that button pressed too: Record live again, "Record 1.300.000 ₫".
+//   &reopen=1                  with &balance=moved: the dialog closed and opened again, Trần chosen: the held box says the hold
+//                              may be either kind (a press with no answer, or a balance that fell).
+//   &toast=hold                (screens/c5stu.ts, any screen) mounts the app's own toaster with toasts that stay: the toasts.
+// Batch Payment: Retry is pressed by its hook ([data-batch-retry]); since C10 its button holds the phone and the desktop label,
+// so /^Retry the / on its text never matched and the forgotten / lookuplimit frames showed Results before any Retry. With
+// &balance=moved or &midrun=1 the left-out family's row is scrolled into view (the 390 frames were the same picture).
+//   &paylimit=hard&balance=moved  every payment asked to wait AND Trần left out: all five tiles.
 // Three more families with two children each are added for Batch Payment (no enrolments, so no
 // Summary figure moves): Gia đình Phạm (one child fails under &read=fail), Gia đình Lê (no debt) and
 // Gia đình Trần.
@@ -174,6 +191,8 @@ const MIDRUN_KEY = "c8c8c8c8-0000-4000-8000-000000000001";
  * is pressed here (after the dialog read Trần's balance when the family was chosen). Set by the press step below.
  */
 let movedBeforeRecord = false;
+/** C11 (R14-FINANCE Major 1): &open=family&balance=rose: a lesson is added for Trần Ngọc Hà (+300.000 ₫) just before Record is pressed here. */
+let roseBeforeRecord = false;
 
 export function c4finWorld(): DbPart {
   const base = withToday(PINNED_NOW, () => c1finWorld());
@@ -188,7 +207,8 @@ export function c4finWorld(): DbPart {
   const balanceMoves = param("balance") === "moved";
   const lookupLimit = param("lookuplimit") === "1";
   let balanceMoved = false;
-  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun") || answerNone || param("midrun") || balanceMoves || lookupLimit);
+  // C11: &balance=exact|rose (Record a family payment) use this file's calculate-tuition too.
+  const c4Active = !!(param("open") || read || pendingMode || payLimit || param("families") || param("leftrun") || answerNone || param("midrun") || balanceMoves || param("balance") || lookupLimit);
   const leftRun = param("leftrun");
   const withRun = leftRun === "mine" || leftRun === "other" || leftRun === "going" || leftRun === "ahead";
 
@@ -300,7 +320,9 @@ export function c4finWorld(): DbPart {
     // &big=1 (C5, R8 Major 4): every debt ten times larger, so a Batch total is eight digits (33.000.000 ₫).
     // &balance=moved (C9, R12 Minor 7): another tab has recorded 500.000 ₫ for Gia đình Trần since the run's first send.
     // C10 (R13-FINANCE Major 1): with &open=family, the same 500.000 ₫ recorded elsewhere just before Record is pressed here.
-    const debt = (DEBT[studentId] - ((balanceMoved || movedBeforeRecord) && studentId === "stu-c4-tran-a" ? 500_000 : 0)) * (param("big") === "1" ? 10 : 1);
+    // C11 (R14-FINANCE Major 1): with &balance=rose, a lesson added for Trần Ngọc Hà (+300.000 ₫) just before Record is pressed.
+    const debt = (DEBT[studentId] - ((balanceMoved || movedBeforeRecord) && studentId === "stu-c4-tran-a" ? 500_000 : 0)
+      + (roseBeforeRecord && studentId === "stu-c4-tran-b" ? 300_000 : 0)) * (param("big") === "1" ? 10 : 1);
     const charge = 1_800_000;
     return {
       data: {
@@ -416,6 +438,18 @@ const setMonth = (selector: string, month: string): Step => ({
     input.dispatchEvent(new Event("change", { bubbles: true }));
   },
 });
+/** C11: types a value into a field as a person would (the field's own input event). */
+const setValue = (selector: string, value: string): Step => ({
+  what: `${selector} = ${value}`,
+  ready: () => document.querySelector<HTMLElement>(selector),
+  run: (el) => {
+    const input = el as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  },
+});
+/** C11 (R14-FINANCE Minor 3): a button found by its hook, not its words (Batch's Retry holds two labels). */
+const hooked = (selector: string): HTMLElement | null => enabled(document.querySelector<HTMLElement>(selector));
 const monthWords = (m: string) =>
   new Date(`${m}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const confirmMonth = (m: string): Step[] =>
@@ -453,7 +487,9 @@ function pressFromAddress() {
     // C10 (R13-FINANCE Major 1): &balance=moved alone picks Gia đình Trần, confirms the month, presses Settle All, then has
     // "another tab" record 500.000 ₫ for Trần and presses Record: the balance read again is 800.000 ₫, not the 1.300.000 ₫
     // shown, so nothing is sent and the amber box says so (scrolled into view).
-    const balanceMovesHere = param("balance") === "moved" && !pressRecord;
+    // C11: &balance=exact (500.000 ₫ typed, the same recorded elsewhere) and &balance=rose (a lesson added) too.
+    const balanceMode = !pressRecord && ["moved", "exact", "rose"].includes(param("balance") ?? "") ? param("balance") : null;
+    const balanceMovesHere = balanceMode !== null;
     const familyKey = param("family") ?? (pressRecord || param("read") ? "nguyen" : balanceMovesHere ? "tran" : null);
     const familyWords = familyKey ? FAMILY_WORDS[familyKey] : undefined;
     if (familyWords) {
@@ -463,13 +499,35 @@ function pressFromAddress() {
     }
     if (param("confirm") === "1" || pressRecord || balanceMovesHere) steps.push(...confirmMonth(m));
     if (balanceMovesHere) {
-      steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });
-      steps.push({
-        what: "another tab records 500.000 ₫ for Trần, then Record is pressed here",
-        ready: () => buttonWhere((t) => /^Record \d/.test(t), true),
-        run: (el) => { movedBeforeRecord = true; el.click(); },
-      });
+      if (balanceMode === "exact") steps.push(setValue("#smart-family-amount", "500000"));
+      else steps.push({ what: "Settle All", ready: () => buttonWhere((t) => t === "Settle All", true), run: click });
+      if (balanceMode === "rose") {
+        steps.push({
+          what: "a lesson is added for Trần Ngọc Hà (+300.000 ₫), then Record is pressed here",
+          ready: () => buttonWhere((t) => /^Record \d/.test(t), true),
+          run: (el) => { roseBeforeRecord = true; el.click(); },
+        });
+      } else {
+        steps.push({
+          what: "another tab records 500.000 ₫ for Trần, then Record is pressed here",
+          ready: () => buttonWhere((t) => /^Record \d/.test(t), true),
+          run: (el) => { movedBeforeRecord = true; el.click(); },
+        });
+      }
       steps.push({ what: "the balance box in view", ready: () => document.querySelector<HTMLElement>("[data-family-balance-moved]"), run: (el) => el.scrollIntoView({ block: "center" }) });
+      // C11: the person says they have checked the new balance: Record is live again (its next press reads the balance again).
+      if (balanceMode === "rose" && param("looked") === "1") {
+        steps.push({ what: "I have checked the new balance", ready: () => hooked("[data-family-balance-looked]"), run: click });
+        steps.push({ what: "Record in view", ready: () => buttonWhere((t) => /^Record \d/.test(t), true), run: (el) => el.scrollIntoView({ block: "center" }) });
+      }
+      // C11: the dialog closed and opened again on the same family and month: the hold is still there, in words true of both kinds.
+      if (balanceMode === "moved" && param("reopen") === "1") {
+        steps.push({ what: "Close without recording", ready: () => buttonWhere((t) => t === "Close without recording", true), run: click });
+        steps.push({ what: "Record a family payment again", ready: () => (document.querySelector('[role="dialog"]') ? null : buttonWhere((t) => t === "Record a family payment")), run: click });
+        steps.push(setMonth("#smart-family-month", m));
+        steps.push(...choose(() => document.querySelector<HTMLElement>("#smart-family-family"), (t) => t === FAMILY_WORDS.tran, "the family Gia đình Trần again"));
+        steps.push({ what: "the held box", ready: () => document.querySelector<HTMLElement>("[data-family-held]"), run: (el) => el.scrollIntoView({ block: "center" }) });
+      }
     }
     // C7 (R10 Minor 6): the amount filled from the family's debt, then Record pressed (with &confirm=1).
     if (pressRecord) {
@@ -515,12 +573,19 @@ function pressFromAddress() {
       if (step === "results") {
         steps.push({ what: "Record", ready: () => buttonWhere((t) => /^Record \d/.test(t), true), run: click });
         // C8 (R11 Major 2): every payment got no answer; another tab forgets them; Retry pressed here: nothing is sent.
+        // C11 (R14-FINANCE Minor 3): pressed by its hook: the button holds both labels, "Retry 3 with no answer" first.
         if (forgottenElsewhere && param("answer") === "none") {
-          steps.push({ what: "Retry after another tab forgot them", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: forgetInAnotherTab });
+          steps.push({ what: "Retry after another tab forgot them", ready: () => hooked("[data-batch-retry]"), run: forgetInAnotherTab });
+          steps.push({ what: "the no-answer block in view", ready: () => document.querySelector<HTMLElement>("[data-batch-gone]"), run: () => document.querySelector<HTMLElement>("[data-batch-no-answer]")?.scrollIntoView({ block: "start" }) });
         }
         // C9 (R12 Minor 4): Retry pressed; its key lookup is asked to wait every time: the amber wait note.
         if (param("lookuplimit") === "1" && param("answer") === "none" && !forgottenElsewhere) {
-          steps.push({ what: "Retry (its lookup is asked to wait)", ready: () => buttonWhere((t) => /^Retry the /.test(t), true), run: click });
+          steps.push({ what: "Retry (its lookup is asked to wait)", ready: () => hooked("[data-batch-retry]"), run: click });
+          steps.push({ what: "the retry note in view", ready: () => document.querySelector<HTMLElement>("[data-batch-retry-when]"), run: (el) => el.scrollIntoView({ block: "center" }) });
+        }
+        // C11 (R14-FINANCE Minor 3): the family the run left out, in view (at 390 it was below the fold in both frames).
+        if ((param("balance") === "moved" || param("midrun") === "1") && param("paylimit") !== "hard") {
+          steps.push({ what: "the left-out family in view", ready: () => document.querySelector<HTMLElement>("[data-batch-left-out]"), run: (el) => el.scrollIntoView({ block: "center" }) });
         }
       }
     } else if (param("confirm") === "1") {

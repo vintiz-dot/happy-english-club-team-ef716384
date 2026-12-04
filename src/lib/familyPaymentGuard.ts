@@ -353,6 +353,8 @@ export const FAMILY_PAYMENT_WAIT_WHEN = {
   recordNow: "You can record it again now.",
   started: "Record waits until the server's wait is over.",
   ended: "The wait is over: you can record it again now.",
+  /** C11 (R14-FINANCE Minor 5): the Record button while it waits; no figure on a button that cannot be pressed (the box counts the seconds). */
+  button: "Record waits",
 } as const;
 /** Vietnamese drafts of FAMILY_PAYMENT_WAIT_WHEN, for review. */
 export const FAMILY_PAYMENT_WAIT_WHEN_VI = {
@@ -360,6 +362,7 @@ export const FAMILY_PAYMENT_WAIT_WHEN_VI = {
   recordNow: "Có thể ghi lại ngay bây giờ.",
   started: "Nút Ghi chờ đến khi hết thời gian chờ của máy chủ.",
   ended: "Hết thời gian chờ: có thể ghi lại ngay bây giờ.",
+  button: "Nút Ghi đang chờ",
 } as const;
 
 /**
@@ -379,9 +382,12 @@ export const FAMILY_PAYMENT_HOLD = {
   heldHow: (month: string) =>
     `It cannot be sent again from here until you have checked Recorded payments for ${month}. If it is there, do not enter it again.`,
   link: (month: string) => `Check Recorded payments for ${month}`,
-  /** Why Record is off in Record a family payment. */
+  /**
+   * Why Record is off in Record a family payment. C11 (R14-FINANCE Major 1): a family is also held when its balance fell
+   * just before Record sent (nothing was sent), so the words are true of both causes.
+   */
   recordOff: (family: string, month: string) =>
-    `Record is off: ${family} has a payment for ${month} that got no clear answer, so it may already be recorded. Check Recorded payments for ${month} first.`,
+    `Record is off: ${family} has a payment for ${month} that may already be recorded. Check Recorded payments for ${month} first.`,
   /**
    * The button's own words while it is off because of THIS TAB's hold (an earlier press got no clear
    * answer): true, because the dialog's Recorded link lifts that hold. A family held by a payment
@@ -1487,8 +1493,9 @@ export const FAMILY_PAYMENT_PENDING = {
    * whether that run is still going cannot be told, so the family holds until a person has checked.
    */
   // C10 (R13-FINANCE Minor 6): the clock is explained once, in the run's own intro at the top; here only what holds Record.
+  // C11 (R14-FINANCE Minor 6): "has it in it" said plainly.
   holdsRecordRunUnsure: (family: string, month: string) =>
-    `Record is off for ${family}, ${month}: the Batch Payment run listed at the top of this dialog has it in it with no answer, and may still send it. Check Recorded payments for ${month}.`,
+    `Record is off for ${family}, ${month}: the Batch Payment run listed at the top of this dialog has this family with no answer, and may still send it. Check Recorded payments for ${month}.`,
   /**
    * A resend refused because the payment's key is no longer kept (C8, R11-FINANCE Major 2): it was checked and
    * forgotten (or answered) in another tab, so the money may have been entered another way since.

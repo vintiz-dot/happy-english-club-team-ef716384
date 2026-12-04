@@ -28,7 +28,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { showSeal } from "@/components/fx/showSeal";
-import { FAMILY_BALANCES, FAMILY_BATCH_RUN, FINANCE_ACTIONS, joinNames } from "@/lib/copy/finance";
+import { FAMILY_BALANCES, FAMILY_BATCH_RUN, FAMILY_PAYMENT_BALANCE, FINANCE_ACTIONS, joinNames } from "@/lib/copy/finance";
 import { familyBalanceSince, newReadPause, retryAfterSeconds, type BalanceRead, type FamilyBalanceSince } from "@/lib/familyBalanceRead";
 import { readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import {
@@ -614,11 +614,16 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
    * just before the run sends that family. Null when the children could not be read. Never throws.
    */
   const readFamilyAgain = async (familyId: string, month: string): Promise<{ id: string; read: BalanceRead | null }[] | null> => {
+    // C11 (R14-FINANCE Minor 9): the waits the shared pause had taken before this read (see below).
+    const waitsBefore = pauseRef.current.waits ?? 0;
     try {
       const children = await readChildren(familyId);
       if (!children) return null;
       const reads = await readChildBalances(children.map((c) => c.id), month, pauseRef.current);
-      return children.map((c, i) => ({ id: c.id, read: reads[i] ?? null }));
+      // C11 (R14-FINANCE Minor 9): a read that had to wait left the children read before it up to minutes older than the
+      // others; every child is read once more, so the figures compared date from the same few seconds (once only).
+      const settled = (pauseRef.current.waits ?? 0) > waitsBefore ? await readChildBalances(children.map((c) => c.id), month, pauseRef.current) : reads;
+      return children.map((c, i) => ({ id: c.id, read: settled[i] ?? null }));
     } catch {
       return null;
     }
@@ -1243,8 +1248,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
   return (
     <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
+      {/* C11 (R14-FINANCE Minor 6): on a phone the dialog scrolls as a whole (max-sm:overflow-y-auto, and the steps' area takes
+          its natural height): the header, the steps, Record's reasons and the stacked footer left the scrolled area about
+          200 px, so a kept run's panel showed two rows at a time. From `sm` up as before: the area scrolls, the footer stays. */}
       <DialogContent
-        className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)]"
+        className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)] max-sm:overflow-y-auto"
         onOpenAutoFocus={warningFocus.onOpenAutoFocus}
         data-step={step}
       >
@@ -1278,7 +1286,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
         {/* No scroll anchoring in the scrolled part (C6, R9 Major 1): a warning inserted at the top must
             not push the view down to keep a field below in place. */}
-        <ScrollArea className="flex-1 pr-4 [&>[data-radix-scroll-area-viewport]]:[overflow-anchor:none]" style={{ minHeight: 0 }}>
+        <ScrollArea className="flex-1 pr-4 [&>[data-radix-scroll-area-viewport]]:[overflow-anchor:none] max-sm:flex-none max-sm:pr-0" style={{ minHeight: 0 }}>
           {/* A run started by an earlier opening of this dialog is still finishing in this tab (C5,
               R8 Major 2): no new run until it ends. Its heading takes the first focus (C6, R9 Major 1). */}
           {(step === "select" || step === "configure") && earlierRunGoing && tabRun && (
@@ -1530,10 +1538,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                           )}
 
                           {/* An earlier press for this family and month (here or in Record a family
-                              payment) got no clear answer (C2, R5 Major 5; C3 shared guard). */}
+                              payment) got no clear answer (C2, R5 Major 5; C3 shared guard). C11 (R14-FINANCE Major 1): or
+                              Record a family payment found its balance fell before sending (it holds it the same way), so
+                              the words name both. */}
                           {heldHere && (
                             <div role="status" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-2 text-hec-caption">
-                              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(monthLabel)}</p>
+                              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_BALANCE.heldEither(monthLabel)}</p>
                               <p className="text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.heldHow(monthLabel)}</p>
                               <TextLink
                                 to={recordedHref(sharedSettings.month)}
@@ -1764,6 +1774,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     disabled={retrying || retryWaitSeconds > 0}
                     aria-describedby={retryNote && retryNoteUntil > 0 ? "batch-family-retry-when" : undefined}
                     className="min-h-hec-target whitespace-normal text-center"
+                    // C11 (R14-FINANCE Minor 3): a hook the captures press by (the label holds the phone and desktop words).
+                    data-batch-retry=""
                   >
                     {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
                     {retrying ? FAMILY_PAYMENT_RETRY.busy : (
@@ -1827,9 +1839,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                           below keep the row's width (beside it, they were a 150-px column). */}
                       <span className="block whitespace-nowrap text-hec-small font-medium text-hec-ink tabular-nums sm:hidden">{formatVND(r.amount)}</span>
                       {r.outcome === "recorded" ? (
+                        // C11 (R14-FINANCE Minor 6): the amount once per row (beside the name, or under it on a phone); the
+                        // sentence printed it a second time.
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                          Recorded: <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} children
-                          {r.repeat ? `. ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""}
+                          {FAMILY_BATCH_RUN.recordedRow(r.allocationsCount)}
+                          {r.repeat ? ` ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""}
                         </p>
                       ) : r.outcome === "refused" ? (
                         <>

@@ -69,7 +69,8 @@ const ReportsTab = () => {
   return (
     <>
       <PageHeader
-        eyebrow="Finance"
+        // C11 (R14-FINANCE Minor 8): one eyebrow for the Money pages, as the menu files them.
+        eyebrow="Money"
         title="Reports"
         description="Executive summary, school-wide detail, a forensic trace of every payment and account, and the checks that say what is wrong."
         className="mb-6"
