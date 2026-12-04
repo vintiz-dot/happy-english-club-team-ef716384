@@ -8,6 +8,9 @@
 // that Late counts as attended and Absent / Excused never do, that a failed register read says nothing about the week,
 // and that a Vietnamese line never carries an English month or weekday name.
 //
+// C11 FAM (R14-FAMILY Minor 4): a date in the sentence is one unit: its parts are joined by a no-break space, so the
+// home's band never breaks "on Wed / 2 Dec." again (familyDates.ts, every short form).
+//
 // The module imports the family copy and the date helpers through the app's "@/" alias, so it is bundled with esbuild
 // (as the other family suites do) and run as it is; nothing is stubbed.
 import assert from "node:assert/strict";
@@ -25,7 +28,7 @@ const bundle = await build({
   stdin: {
     contents: `
       export { weekSentence, registerFraming, givenName, isAttended } from "@/components/family/weekSentence";
-      export { dayEn, dayVi } from "@/components/family/familyDates";
+      export { dayEn, dayVi, longEn, shortEn } from "@/components/family/familyDates";
       export { familyCopy } from "@/lib/copy/family";
       export { fill } from "@/lib/copy/student";`,
     resolveDir: repo,
@@ -46,7 +49,7 @@ try {
   unlinkSync(modulePath);
   rmdirSync(directory);
 }
-const { weekSentence, registerFraming, givenName, isAttended, dayEn, dayVi, familyCopy, fill } = mod;
+const { weekSentence, registerFraming, givenName, isAttended, dayEn, dayVi, longEn, shortEn, familyCopy, fill } = mod;
 
 let pass = 0;
 const check = (name, fn) => {
@@ -186,7 +189,28 @@ check("every line is filled in both languages, and a Vietnamese line never carri
       assert.ok(!ENGLISH.test(line.vi), `English date words in the Vietnamese: ${line.vi}`);
     }
   }
-  assert.equal(dayVi(SAT), "T7 28/11");
+  assert.equal(dayVi(SAT), "T7\u00A028/11");
+});
+
+check("a date is one unit: no breakable space inside it, in either language, so a line never splits 'Wed / 2 Dec' (R14 Minor 4)", () => {
+  const NBSP = "\u00A0";
+  const days = [MON, TUE, THU, SAT, "2026-12-02", "2026-12-02T08:00:00+00:00", "2026-11-30T23:30:00Z"];
+  for (const d of days) {
+    for (const [name, f] of [["dayEn", dayEn], ["dayVi", dayVi], ["longEn", longEn], ["shortEn", shortEn]]) {
+      const s = f(d);
+      assert.ok(!/[ \t\u2009\u202F]/.test(s), `${name}(${d}) has a breakable space: ${JSON.stringify(s)}`);
+      assert.ok(s.includes(NBSP), `${name}(${d}) joins its parts: ${JSON.stringify(s)}`);
+    }
+  }
+  // the words are unchanged, only the space between them (Wed 2 Dec 2026 on the Hanoi clock)
+  assert.equal(dayEn("2026-12-02").replace(/\u00A0/g, " "), "Wed 2 Dec");
+  assert.equal(dayVi("2026-12-02").replace(/\u00A0/g, " "), "T4 02/12");
+  assert.equal(longEn("2026-12-02").replace(/\u00A0/g, " "), "2 December 2026");
+  assert.equal(shortEn("2026-12-02").replace(/\u00A0/g, " "), "2 Dec");
+  // and in the sentence: the line can break before the date, never inside it
+  const s = week({ marks: [mark("2026-12-02", "Present")] });
+  assert.ok(s.lines[0].en.endsWith(`on Wed${NBSP}2${NBSP}Dec.`), s.lines[0].en);
+  assert.ok(s.lines[0].vi.endsWith(`buổi T4${NBSP}02/12.`), s.lines[0].vi);
 });
 
 check("the full name never appears in a sentence (the given name does), and the child is the subject, not the reader", () => {

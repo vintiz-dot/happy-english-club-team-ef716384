@@ -4,7 +4,16 @@
  * A Vietnamese line never carries an English month name: it gets the date in numbers, day first ("29/11/2026",
  * "CN 29/11"), the way dates are written in Vietnam. Every date here is a calendar date ("2026-11-29", or the date
  * part of a timestamp), read at local midnight so it never shifts by time zone.
+ *
+ * C11 FAM (R14-FAMILY Minor 4): a date is one unit on a line. Every short form joins its parts with a no-break space
+ * (U+00A0), so "Wed 2 Dec" never breaks as "on Wed / 2 Dec." (the home's week sentence at 1280) and "T4 02/12" never
+ * as "T4 / 02/12". Only the spaces inside the date: the line still breaks before or after it.
  */
+
+/** The no-break space that holds a date's parts together. */
+const NBSP = "\u00A0";
+/** One date, one unit: every space (and the narrow ones some engines put in a date) becomes a no-break space. */
+const whole = (s: string): string => s.replace(/[\s\u202F\u2009]+/g, NBSP);
 
 /** A timestamp with its zone ("2026-11-19T18:30:00+00:00", "...Z"), as PostgREST sends a timestamptz. */
 const ZONED = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}(:?\d{2})?)$/;
@@ -33,22 +42,22 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** Vietnamese short weekday: CN (Sunday), T2 (Monday) .. T7 (Saturday). */
 const VI_WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-/** "2026-11-20" -> "Fri 20 Nov" */
+/** "2026-11-20" -> "Fri 20 Nov" (parts joined by U+00A0) */
 export function dayEn(d: string): string {
   const t = calendar(d);
-  return t ? t.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : d;
+  return t ? whole(t.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })) : d;
 }
 
-/** "2026-11-20" -> "T6 20/11" */
+/** "2026-11-20" -> "T6 20/11" (parts joined by U+00A0) */
 export function dayVi(d: string): string {
   const t = calendar(d);
-  return t ? `${VI_WEEKDAY[t.getDay()]} ${pad(t.getDate())}/${pad(t.getMonth() + 1)}` : d;
+  return t ? `${VI_WEEKDAY[t.getDay()]}${NBSP}${pad(t.getDate())}/${pad(t.getMonth() + 1)}` : d;
 }
 
-/** "2026-11-20" -> "20 November 2026" */
+/** "2026-11-20" -> "20 November 2026" (parts joined by U+00A0) */
 export function longEn(d: string): string {
   const t = calendar(d);
-  return t ? t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : d;
+  return t ? whole(t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })) : d;
 }
 
 /** "2026-11-20" -> "20/11/2026" */
@@ -57,10 +66,10 @@ export function longVi(d: string): string {
   return t ? `${pad(t.getDate())}/${pad(t.getMonth() + 1)}/${t.getFullYear()}` : d;
 }
 
-/** "2026-11-20" -> "20 Nov" */
+/** "2026-11-20" -> "20 Nov" (parts joined by U+00A0) */
 export function shortEn(d: string): string {
   const t = calendar(d);
-  return t ? t.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : d;
+  return t ? whole(t.toLocaleDateString("en-GB", { day: "numeric", month: "short" })) : d;
 }
 
 /** "2026-11-20" -> "20/11" */
