@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Archive, Info, Loader2 } from "lucide-react";
 import { dayjs, monthKey } from "@/lib/date";
@@ -32,7 +32,6 @@ const monthWords = (key: string) => (/^[0-9]{4}-[0-9]{2}$/.test(key) ? dayjs(key
 export function LeaderboardResetControl() {
   const [targetMonth, setTargetMonth] = useState(monthKey());
   const [isResetting, setIsResetting] = useState(false);
-  const { toast } = useToast();
   const monthId = useId();
   const helpId = useId();
 
@@ -45,16 +44,11 @@ export function LeaderboardResetControl() {
 
       if (error) throw error;
 
-      toast({
-        title: "Standings saved",
+      toast.success("Standings saved", {
         description: `Saved ${data.archived} final standings for ${monthWords(targetMonth)}. No points were changed.`,
       });
     } catch (error: any) {
-      toast({
-        title: "The standings were not saved",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("The standings were not saved", { description: error.message });
     } finally {
       setIsResetting(false);
     }

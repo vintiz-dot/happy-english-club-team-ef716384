@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Plus, Upload, Users } from "lucide-react";
 import { format } from "date-fns";
 import { EmptyState, ErrorState, Page, PageHeader, RowActions, RowItem, RowList, SkeletonRows, StatusBadge, Table, Tbody, Td, Th, Thead, Tr } from "@/components/aurelia";
@@ -91,7 +91,6 @@ export const AnnouncementManager = () => {
   // fills (enabled: false means this observer never fetches by itself).
   const feed = useQuery({ queryKey: ["admin_announcements"], enabled: false });
   const feedFailed = feed.isError;
-  const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   // The announcement whose trash icon was pressed: deleted only on confirm.
   const [confirmDelete, setConfirmDelete] = useState<Announcement | null>(null);
@@ -173,9 +172,9 @@ export const AnnouncementManager = () => {
       if (error) throw error;
       const { data: { publicUrl } } = supabase.storage.from("announcements").getPublicUrl(path);
       setForm((f) => ({ ...f, image_url: publicUrl }));
-      toast({ title: "Image uploaded" });
+      toast.success("Image uploaded");
     } catch (err: any) {
-      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+      toast.error("Upload failed", { description: err.message });
     } finally {
       setUploading(false);
     }
@@ -183,7 +182,7 @@ export const AnnouncementManager = () => {
 
   const handleSubmit = async () => {
     if (!form.title.trim()) {
-      toast({ title: "Title is required", variant: "destructive" });
+      toast.error("Title is required");
       return;
     }
     const styleConfig: Record<string, string> = {};
@@ -211,24 +210,24 @@ export const AnnouncementManager = () => {
     try {
       if (editingId) {
         await update({ id: editingId, ...payload });
-        toast({ title: "Announcement updated" });
+        toast.success("Announcement updated");
       } else {
         await create({ ...payload, created_by: user!.id });
-        toast({ title: "Announcement created" });
+        toast.success("Announcement created");
       }
       setDialogOpen(false);
       resetForm();
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast.error("Error", { description: err.message });
     }
   };
 
   const handleDelete = async (id: string) => {
     try {
       await remove(id);
-      toast({ title: "Announcement deleted" });
+      toast.success("Announcement deleted");
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast.error("Error", { description: err.message });
     }
   };
 

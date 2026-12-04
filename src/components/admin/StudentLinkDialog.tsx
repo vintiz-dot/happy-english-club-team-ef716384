@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Loader2, Link, AlertTriangle, Mail, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -56,7 +56,6 @@ export function StudentLinkDialog({
   const [showReassignConfirm, setShowReassignConfirm] = useState(false);
   const [reassignTarget, setReassignTarget] = useState<{ userId: string; currentStudent: string } | null>(null);
   
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -128,19 +127,11 @@ export function StudentLinkDialog({
       
       if (data?.familyError) {
         // the account is linked; the family step was refused or failed (never silent)
-        toast({
-          title: `${message}, but the family was not set up`,
-          description: data.familyError,
-          variant: "destructive",
-        });
+        toast.error(`${message}, but the family was not set up`, { description: data.familyError });
       } else if (data?.warning) {
-        toast({ 
-          title: message, 
-          description: data.warning,
-          variant: "default"
-        });
+        toast.success(message, { description: data.warning });
       } else {
-        toast({ title: message });
+        toast.success(message);
       }
       queryClient.invalidateQueries({ queryKey: ["student-detail"] });
       queryClient.invalidateQueries({ queryKey: ["students-list"] });
@@ -153,11 +144,7 @@ export function StudentLinkDialog({
         setReassignTarget({ userId: selectedUserId, currentStudent: error.currentStudent });
         setShowReassignConfirm(true);
       } else {
-        toast({ 
-          title: "Failed to link user", 
-          description: error.message, 
-          variant: "destructive" 
-        });
+        toast.error("Failed to link user", { description: error.message });
       }
     },
   });
@@ -173,7 +160,7 @@ export function StudentLinkDialog({
       return data;
     },
     onSuccess: () => {
-      toast({ title: "User unlinked successfully" });
+      toast.success("User unlinked successfully");
       queryClient.invalidateQueries({ queryKey: ["student-detail"] });
       queryClient.invalidateQueries({ queryKey: ["students-list"] });
       queryClient.invalidateQueries({ queryKey: ["users-with-roles-for-linking"] });
@@ -181,21 +168,13 @@ export function StudentLinkDialog({
       setShowUnlinkConfirm(false);
     },
     onError: (error: Error) => {
-      toast({ 
-        title: "Failed to unlink user", 
-        description: error.message, 
-        variant: "destructive" 
-      });
+      toast.error("Failed to unlink user", { description: error.message });
     },
   });
 
   const handleLink = () => {
     if (!selectedUserId) {
-      toast({ 
-        title: "No user selected", 
-        description: "Please select a user to link",
-        variant: "destructive" 
-      });
+      toast.error("No user selected", { description: "Please select a user to link" });
       return;
     }
     linkMutation.mutate({ userId: selectedUserId, allowReassign });

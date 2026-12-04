@@ -216,7 +216,7 @@ console.log("2. \"↓ Today 17:30\" on the first screen (R12-ADMIN Minor S17)");
 
   const grid = src("src/components/calendar/TimeGridView.tsx");
   ok("the cue is in the opening day's column, the same button as \"↑ earlier\" (44 px, the ring round the pill)",
-    /data-below-cue="" className=\{CUE_BUTTON\}/.test(grid) && /<span ref=\{pillRef\} className=\{CUE_PILL\}>/.test(grid) &&
+    /data-below-cue=""\s+data-cue-cancelled=\{cancelled \? "" : undefined\}\s+className=\{CUE_BUTTON\}/.test(grid) /* C11 (S21) */ && /<span ref=\{pillRef\} className=\{CUE_PILL\}>/.test(grid) &&
       /!nearest && belowNow && belowAnchor && belowAnchor\.day === dayKey/.test(grid));
   ok("in the cue line when it is drawn; else in a line of the same height under the header that takes no room",
     /\{cueRoom \? \(\s*<div data-cue-line className="relative min-w-0" style=\{\{ height: CUE_LINE \}\}>[\s\S]{0,1600}\) : \(\s*belowCue\s*\)\}/.test(grid) &&
@@ -236,7 +236,7 @@ console.log("2. \"↓ Today 17:30\" on the first screen (R12-ADMIN Minor S17)");
     /frame = requestAnimationFrame\(\(\) => readBelowRef\.current\(\)\);\s*\};\s*window\.addEventListener\("scroll", onMove, \{ passive: true \}\);/.test(grid));
   ok("the day's word goes before the pill is cut (\"↓ 17:30\" in a narrow column), measured before the paint",
     /function BelowCue\(/.test(grid) && /const fits = \(full\.current\?\.width \?\? 0\) <= button\.clientWidth - 4;/.test(grid) &&
-      /\{withWord \? `\$\{word\} \$\{time\}` : time\}/.test(grid));
+      /\{withWord \? `\$\{word\} ` : null\}/.test(grid) && /\{time\}<\/span>/.test(grid) /* C11 (S21): the time is its own span */);
   // C10 (R13-ADMIN Minor S20): the name is gridLayout.belowCueLabel's (running lessons first; schedule-grid-c10adm).
   ok("its name says the day, the time and the class, and that it is below the window",
     /label=\{belowCueLabel\(\{\s*day: isToday \? null : day\.format\("dddd D MMMM"\),/.test(grid) &&
@@ -300,7 +300,7 @@ console.log("4. Points and rankings' residue (R12-ADMIN Minor P9)");
 
   const chart = src("src/components/student/PointsBreakdownChart.tsx");
   ok("the chart's x axis is the month's days (numeric), not equally spaced categories (C10: the whole month)",
-    /<XAxis\s+type="number"\s+dataKey="d"\s+domain=\{domain\}\s+ticks=\{ticks\}/.test(chart) && /const domain = chartDomain\(selectedMonth\);/.test(chart) &&
+    /<XAxis\s+type="number"\s+dataKey="d"\s+domain=\{axis\.domain\}\s+ticks=\{axis\.ticks\}/.test(chart) && /const axis = chartAxis\(selectedMonth, lastDay, frameWidth\);/.test(chart) /* C11 (P13): chartAxis */ &&
       !/dataKey="label"/.test(chart) && /<AreaChart data=\{drawn\}/.test(chart));
   ok("a dot only on days with points", /props\.payload\?\.entry &&/.test(chart));
   ok("figures per row by statColumns", /const columns = statColumns\(kinds\.length \+ 1\);/.test(chart) && !/Math\.min\(4, Math\.max\(2, kinds\.length \+ 1\)\)/.test(chart));

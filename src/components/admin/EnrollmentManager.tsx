@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Users, X, Calendar } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -59,14 +59,12 @@ export function EnrollmentManager() {
   // made as the signed-in admin. From today they are tier 0 (no dialog, one
   // row written); a date in a month already billed asks for a reason.
   const money = useMoneyInput((_result, request) => {
-    toast({
-      title: "Success",
+    toast.success("Success", {
       description: request.op === "end" ? "Enrollment ended" : "Student enrolled successfully",
     });
     if (request.op !== "end") resetForm();
     loadData();
   });
-  const { toast } = useToast();
 
   // Get class schedule days
   const selectedClassData = classes.find(c => c.id === selectedClass);
@@ -98,11 +96,7 @@ export function EnrollmentManager() {
       if (classesRes.data) setClasses(classesRes.data as Class[]);
       if (enrollmentsRes.data) setEnrollments(enrollmentsRes.data as any);
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     }
   };
 
@@ -116,11 +110,7 @@ export function EnrollmentManager() {
 
   const handleEnroll = async () => {
     if (!selectedStudent || !selectedClass) {
-      toast({
-        title: "Missing fields",
-        description: "Please select both student and class",
-        variant: "destructive",
-      });
+      toast.error("Missing fields", { description: "Please select both student and class" });
       return;
     }
 
@@ -136,11 +126,7 @@ export function EnrollmentManager() {
         .single();
 
       if (existing) {
-        toast({
-          title: "Duplicate enrollment",
-          description: "Student is already enrolled in this class",
-          variant: "destructive",
-        });
+        toast.error("Duplicate enrollment", { description: "Student is already enrolled in this class" });
         setLoading(false);
         return;
       }
@@ -181,8 +167,7 @@ export function EnrollmentManager() {
       if (r.status === "refused") throw new Error(r.message);
       if (r.status === "dialog") return;      // the reason dialog is open; confirming it finishes
 
-      toast({
-        title: "Success",
+      toast.success("Success", {
         description: allowedDays.length > 0 && allowedDays.length < uniqueClassDays.length
           ? `Student enrolled for ${allowedDays.map(d => DAY_NAMES[d]).join(", ")} only`
           : "Student enrolled successfully",
@@ -191,11 +176,7 @@ export function EnrollmentManager() {
       resetForm();
       loadData();
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     } finally {
       setLoading(false);
     }
@@ -226,17 +207,10 @@ export function EnrollmentManager() {
       if (r.status === "refused") throw new Error(r.message);
       if (r.status === "dialog") return;
 
-      toast({
-        title: "Success",
-        description: "Enrollment ended",
-      });
+      toast.success("Success", { description: "Enrollment ended" });
       loadData();
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     }
   };
 

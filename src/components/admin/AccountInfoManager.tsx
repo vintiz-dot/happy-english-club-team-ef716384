@@ -4,13 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { ErrorState, SkeletonRows } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 
 export function AccountInfoManager() {
-  const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -63,11 +62,7 @@ export function AccountInfoManager() {
       }
     } catch (error: any) {
       setLoadFailed(true);
-      toast({
-        title: "Error loading account info",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error loading account info", { description: error.message });
     } finally {
       setLoading(false);
     }
@@ -95,16 +90,9 @@ export function AccountInfoManager() {
       setFormData({ ...formData, vietqr_storage_key: fileName });
       setQrPreviewUrl(urlData.publicUrl);
 
-      toast({
-        title: "Uploaded",
-        description: "QR code uploaded successfully",
-      });
+      toast.success("Uploaded", { description: "QR code uploaded successfully" });
     } catch (error: any) {
-      toast({
-        title: "Error uploading",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error uploading", { description: error.message });
     } finally {
       setUploading(false);
     }
@@ -123,16 +111,9 @@ export function AccountInfoManager() {
       setFormData({ ...formData, vietqr_storage_key: '' });
       setQrPreviewUrl(null);
 
-      toast({
-        title: "Removed",
-        description: "QR code removed successfully",
-      });
+      toast.success("Removed", { description: "QR code removed successfully" });
     } catch (error: any) {
-      toast({
-        title: "Error removing",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error removing", { description: error.message });
     }
   };
 
@@ -151,18 +132,11 @@ export function AccountInfoManager() {
       if (error) throw error;
 
       setSaveState("saved");
-      toast({
-        title: "Saved",
-        description: "Account information updated successfully",
-      });
+      toast.success("Saved", { description: "Account information updated successfully" });
     } catch (error: any) {
       setSaveState("failed");
       setSaveMessage(error.message);
-      toast({
-        title: "Error saving",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error saving", { description: error.message });
     } finally {
       setSaving(false);
     }

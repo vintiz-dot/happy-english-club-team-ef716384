@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { unlockHeaders } from "@/lib/adminUnlock";
 import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
@@ -35,7 +35,6 @@ export function PointsResetControl() {
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
   const [isResetting, setIsResetting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const { toast } = useToast();
   const monthId = useId();
   const scopeId = useId();
   const classId = useId();
@@ -89,16 +88,9 @@ export function PointsResetControl() {
 
       if (error) throw error;
 
-      toast({
-        title: "Points reset",
-        description: `Reset ${data.reset} point records for ${monthLabel}`,
-      });
+      toast.success("Points reset", { description: `Reset ${data.reset} point records for ${monthLabel}` });
     } catch (error: any) {
-      toast({
-        title: "The points were not reset",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("The points were not reset", { description: error.message });
     } finally {
       setIsResetting(false);
     }

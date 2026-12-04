@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormShell } from "@/components/admin/people/FormShell";
 import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Plus, X } from "lucide-react";
 import { fallbackLengthFromSlots, slotLengthMinutes } from "@/lib/classSchedule";
 import { formatMinutes } from "@/lib/sessionDuration";
@@ -35,7 +35,6 @@ const SESSION_RATES = [
 ];
 
 export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
-  const { toast } = useToast();
   const [name, setName] = useState("");
   const [teacherId, setTeacherId] = useState("");
   const [sessionRate, setSessionRate] = useState(210000);
@@ -94,10 +93,8 @@ export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => v
           .join(", ")
           .replace(/^/, "Still needed: ") + ".",
       );
-      toast({
-        title: "Missing Information",
+      toast.error("Missing Information", {
         description: "Please fill in all information and add at least one session",
-        variant: "destructive",
       });
       return;
     }
@@ -124,10 +121,7 @@ export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => v
 
       if (error) throw error;
 
-      toast({
-        title: "Success",
-        description: "New class created",
-      });
+      toast.success("Success", { description: "New class created" });
 
       setName("");
       setTeacherId("");
@@ -135,11 +129,7 @@ export function ClassForm({ onSuccess, embedded = false }: { onSuccess?: () => v
       setWeeklySlots([]);
       onSuccess?.();
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     } finally {
       setIsSubmitting(false);
     }

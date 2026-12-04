@@ -7,13 +7,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { FormShell } from "@/components/admin/people/FormShell";
 import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { UserPlus } from "lucide-react";
 import { PayRateFields } from "@/components/admin/staff/PayRateFields";
 import { payRateError, type PayRateType } from "@/lib/payRate";
 
 export function TeachingAssistantForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
-  const { toast } = useToast();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -32,19 +31,19 @@ export function TeachingAssistantForm({ onSuccess, embedded = false }: { onSucce
     
     if (!fullName) {
       setNameError("Enter the assistant's name.");
-      toast({ title: "Missing Information", description: "Please fill in the name", variant: "destructive" });
+      toast.error("Missing Information", { description: "Please fill in the name" });
       return;
     }
 
     if (createAccount && !email) {
       setEmailError("An email is needed to create a login.");
-      toast({ title: "Missing Email", description: "Email is required when creating a login account", variant: "destructive" });
+      toast.error("Missing Email", { description: "Email is required when creating a login account" });
       return;
     }
 
     const rateError = payRateError(payRateType, hourlyRate);
     if (rateError) {
-      toast({ title: "Check the pay rate", description: rateError, variant: "destructive" });
+      toast.error("Check the pay rate", { description: rateError });
       return;
     }
 
@@ -61,7 +60,12 @@ export function TeachingAssistantForm({ onSuccess, embedded = false }: { onSucce
         ? `TA created. Temp password: ${data.tempPassword}`
         : "Teaching assistant created successfully";
 
-      toast({ title: "Success", description: message });
+      // C11 (R14-ADMIN Minor D5): with a temporary password the house toast is kept until "Done" is pressed (it is
+      // shown only here, and 4 seconds are too short to copy it).
+      toast.success("Success", {
+        description: message,
+        ...(data.tempPassword ? { duration: Infinity, cancel: { label: "Done", onClick: () => {} } } : {}),
+      });
 
       setFullName("");
       setEmail("");
@@ -71,7 +75,7 @@ export function TeachingAssistantForm({ onSuccess, embedded = false }: { onSucce
       setCreateAccount(false);
       onSuccess?.();
     } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Failed to create teaching assistant", variant: "destructive" });
+      toast.error("Error", { description: error.message || "Failed to create teaching assistant" });
     } finally {
       setIsSubmitting(false);
     }

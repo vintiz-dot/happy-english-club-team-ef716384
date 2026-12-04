@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormShell } from "@/components/admin/people/FormShell";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { UserPlus } from "lucide-react";
 import { format } from "date-fns";
 import { useMoneyInput } from "@/components/admin/money-guard/useMoneyInput";
@@ -31,7 +31,6 @@ interface CreatedNote {
 }
 
 export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -101,11 +100,7 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
     
     if (!fullName) {
       setNameError("Enter the student's name.");
-      toast({
-        title: "Missing Information",
-        description: "Please fill in student name",
-        variant: "destructive",
-      });
+      toast.error("Missing Information", { description: "Please fill in student name" });
       return;
     }
 
@@ -158,19 +153,15 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
       }
 
       if (enrolErrorMessage) {
-        toast({
-          title: `${fullName} was created, but not enrolled`,
+        toast.error(`${fullName} was created, but not enrolled`, {
           description: `Add the class from the class's Enrollments tab. (${enrolErrorMessage})`,
-          variant: "destructive",
         });
       } else if (needReason > 0) {
-        toast({
-          title: `${fullName} was created`,
+        toast.success(`${fullName} was created`, {
           description: `${needReason} enrolment${needReason === 1 ? "" : "s"} start in a month already taught: give the reason to finish.`,
         });
       } else {
-        toast({
-          title: "Success",
+        toast.success("Success", {
           description:
             classIds.length > 0
               ? `Student created and enrolled in ${enrolledCount} class${enrolledCount === 1 ? "" : "es"}`
@@ -218,11 +209,7 @@ export function StudentForm({ onSuccess, embedded = false }: { onSuccess?: () =>
         dialogControls?.markClean();
       }
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     } finally {
       setIsSubmitting(false);
     }

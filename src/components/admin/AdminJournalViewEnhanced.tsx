@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { JournalEditor } from "@/components/journal/JournalEditor";
 import { JournalList } from "@/components/journal/JournalList";
 import { JournalViewer } from "@/components/journal/JournalViewer";
@@ -63,7 +63,6 @@ export function AdminJournalViewEnhanced() {
   const [classSearch, setClassSearch] = useState("");
   const [studentsState, setStudentsState] = useState<ReadState>("loading");
   const [classesState, setClassesState] = useState<ReadState>("loading");
-  const { toast } = useToast();
 
   useEffect(() => {
     loadStudents();
@@ -80,11 +79,7 @@ export function AdminJournalViewEnhanced() {
 
     if (error) {
       setStudentsState("failed");
-      toast({
-        title: "Error loading students",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error loading students", { description: error.message });
     } else {
       setStudents(data || []);
       setStudentsState("ready");
@@ -101,11 +96,7 @@ export function AdminJournalViewEnhanced() {
 
     if (error) {
       setClassesState("failed");
-      toast({
-        title: "Error loading classes",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error loading classes", { description: error.message });
     } else {
       setClasses(data || []);
       setClassesState("ready");

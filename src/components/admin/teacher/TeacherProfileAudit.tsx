@@ -33,6 +33,18 @@ function toneOf(action: string): Tone {
   }
 }
 
+/**
+ * Who made a change, as a person reads it (C11, R14-ADMIN Minor D4): the account's name, never eight characters of its
+ * id ("user-pre", "3f9c2a1b"), which no one on the page could map to a person. "System" when no account made it;
+ * "Unknown account" when the name is not found (the id stays in the cell's title for the owner); "…" while the names
+ * load; a plain sentence when they could not be read.
+ */
+function actorText(id: string | null | undefined, names: { data?: Map<string, string>; failed: boolean }): string {
+  if (!id) return "System";
+  if (names.data) return names.data.get(id) || "Unknown account";
+  return names.failed ? "Name could not be read" : "…";
+}
+
 function Diff({ value }: { value: unknown }) {
   return (
     <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-hec-sm bg-hec-sunken p-2 text-hec-caption text-hec-ink [overflow-wrap:anywhere]">
@@ -57,6 +69,23 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
       return data;
     },
   });
+
+  // C11 (R14-ADMIN Minor D4): the names of the accounts that made these changes, read with the caller's own client
+  // (RLS decides), as ApprovalInbox, MoneyChangesReview and CancelOverridesReview read them. Only the names: nothing
+  // else of the account is read or shown.
+  const actorIds = [...new Set((auditLogs ?? []).map((log) => log.actor_user_id).filter((id): id is string => !!id))].sort();
+  const actorNames = useQuery({
+    queryKey: ["teacher-audit-actor-names", actorIds.join(",")],
+    enabled: actorIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, display_name").in("id", actorIds);
+      if (error) throw error;
+      const names = new Map<string, string>();
+      for (const row of data ?? []) if (row.display_name) names.set(row.id, row.display_name);
+      return names;
+    },
+  });
+  const names = { data: actorNames.data, failed: actorNames.isError };
 
   return (
     <Section
@@ -85,7 +114,7 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
                   <Th>Date and time</Th>
                   <Th>Action</Th>
                   <Th>Changes</Th>
-                  <Th>Actor</Th>
+                  <Th>Changed by</Th>
                 </tr>
               </Thead>
               <Tbody>
@@ -102,7 +131,9 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
                     <Td className="max-w-md">
                       <Diff value={log.diff} />
                     </Td>
-                    <Td className="tabular-nums text-hec-ink-soft">{log.actor_user_id?.slice(0, 8) || "System"}</Td>
+                    <Td className="text-hec-ink-soft" title={log.actor_user_id ?? undefined}>
+                      {actorText(log.actor_user_id, names)}
+                    </Td>
                   </Tr>
                 ))}
               </Tbody>
@@ -118,7 +149,7 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
                     {log.action}
                   </StatusBadge>
                 }
-                description={`Actor: ${log.actor_user_id?.slice(0, 8) || "System"}`}
+                description={`Changed by: ${actorText(log.actor_user_id, names)}`}
                 fields={[{ label: "Changes", value: <Diff value={log.diff} /> }]}
               />
             ))}

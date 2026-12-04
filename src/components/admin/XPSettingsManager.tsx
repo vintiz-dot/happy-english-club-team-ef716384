@@ -8,13 +8,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { EmptyState, ErrorState, RowItem, RowList, Section, SkeletonRows, StatusBadge, Table, Tbody, Td, TdNum, Th, Thead, Tr, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
 export function XPSettingsManager() {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editPoints, setEditPoints] = useState<number>(0);
@@ -69,11 +68,11 @@ export function XPSettingsManager() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["xp-settings"] });
-      toast({ title: "Setting updated", description: "XP setting has been saved." });
+      toast.success("Setting updated", { description: "XP setting has been saved." });
       setEditingId(null);
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast.error("Error", { description: error.message });
     },
   });
 
@@ -85,12 +84,12 @@ export function XPSettingsManager() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["custom-quests"] });
-      toast({ title: "Quest created", description: "New quest has been added." });
+      toast.success("Quest created", { description: "New quest has been added." });
       setShowAddQuest(false);
       setNewQuest({ name: "", description: "", points: 10, icon: "⭐", category: "general" });
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast.error("Error", { description: error.message });
     },
   });
 
@@ -102,10 +101,10 @@ export function XPSettingsManager() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["custom-quests"] });
-      toast({ title: "Quest deleted", description: "Quest has been removed." });
+      toast.success("Quest deleted", { description: "Quest has been removed." });
     },
     onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast.error("Error", { description: error.message });
     },
   });
 

@@ -100,10 +100,15 @@ export function pointsTotal(rows: ReadonlyArray<PointRow>): number {
 /**
  * The running total at the end of each day that has points, in date order (the rows come ordered by date). One point
  * per day: the old chart drew one per entry, so a day with two entries had two ticks with the same date.
+ * `start` (C11, R14-ADMIN Minor P14) is what the total stood at before the first row: the points of the month's rows
+ * dated outside it (`splitByMonth`), so the line still ends at the month's total.
  */
-export function runningTotalByDay(rows: ReadonlyArray<PointRow>): Array<{ day: string; label: string; total: number }> {
+export function runningTotalByDay(
+  rows: ReadonlyArray<PointRow>,
+  start: number = 0,
+): Array<{ day: string; label: string; total: number }> {
   const out: Array<{ day: string; label: string; total: number }> = [];
-  let total = 0;
+  let total = Number(start) || 0;
   for (const row of rows) {
     total += Number(row.points) || 0;
     const day = String(row.date).slice(0, 10);
@@ -112,6 +117,47 @@ export function runningTotalByDay(rows: ReadonlyArray<PointRow>): Array<{ day: s
     else out.push({ day, label: dayLabel(day), total });
   }
   return out;
+}
+
+/**
+ * A month's rows split by their own date (C11, R14-ADMIN Minor P14). The block reads the rows by their `month` column;
+ * a row whose date falls in another month (a fixture dated the 28th of the month before, or an award written beside a
+ * UTC date in early 2026) was drawn at its day of the month in THIS month, and before the 1st's row in the series: the
+ * line ran backwards from the 28th to the 1st. Now `inside` holds the rows dated in `month`, in date order (stable),
+ * and the rest are counted, never drawn at a day they were not given on: `outsideCount` entries, `outsidePoints`
+ * points. The figures still count every row (the total is what the month column says); the line starts from
+ * `outsidePoints`, so it ends at that same total, and the block says so under the chart (`outsideNote`).
+ */
+export function splitByMonth(
+  rows: ReadonlyArray<PointRow>,
+  month: string,
+): { inside: PointRow[]; outsideCount: number; outsidePoints: number } {
+  const inside: Array<{ row: PointRow; at: number }> = [];
+  let outsideCount = 0;
+  let outsidePoints = 0;
+  rows.forEach((row, at) => {
+    if (String(row.date).slice(0, 7) === month && /^\d{4}-\d{2}-\d{2}/.test(String(row.date))) inside.push({ row, at });
+    else {
+      outsideCount += 1;
+      outsidePoints += Number(row.points) || 0;
+    }
+  });
+  inside.sort((a, b) => {
+    const da = String(a.row.date).slice(0, 10);
+    const db = String(b.row.date).slice(0, 10);
+    return da < db ? -1 : da > db ? 1 : a.at - b.at;
+  });
+  return { inside: inside.map((x) => x.row), outsideCount, outsidePoints };
+}
+
+/**
+ * The quiet line under the chart when some of the month's rows are dated outside it (C11, R14-ADMIN Minor P14):
+ * "1 entry dated outside December 2026 (10 points) is in the total; the line counts it from the 1st." Empty when none.
+ */
+export function outsideNote(outsideCount: number, outsidePoints: number, month: string): string {
+  if (!(outsideCount > 0)) return "";
+  const one = outsideCount === 1;
+  return `${entriesText(outsideCount)} dated outside ${month} (${pointsText(outsidePoints)} points) ${one ? "is" : "are"} in the total; the line counts ${one ? "it" : "them"} from the 1st.`;
 }
 
 /**
@@ -164,15 +210,34 @@ export function daysInMonth(month: string): number {
  * the last day's step has a day's width and is filled at the total. No point is made up: the steps between are the
  * total as it stood, and nothing is drawn after the last day drawn (today, in this month).
  */
-export function chartPoints(series: ReadonlyArray<{ day: string; total: number }>, lastDay: number): ChartPoint[] {
+export function chartPoints(
+  series: ReadonlyArray<{ day: string; total: number }>,
+  lastDay: number,
+  options: { month?: string; opening?: number } = {},
+): ChartPoint[] {
+  // C11 (R14-ADMIN Minor P14): with the chart's month, only that month's days are drawn, in day order, each inside
+  // the month (a point dated in another month was drawn at its day number here, and the line went backwards). The
+  // opening level is what stood before the 1st (the points of rows dated outside the month, `splitByMonth`).
+  const month = options.month;
+  const daysIn = month ? daysInMonth(month) : 31;
   const out: ChartPoint[] = [];
   for (const point of series) {
+    if (month && String(point.day).slice(0, 7) !== month) continue;
     const d = Number(String(point.day).slice(8, 10));
     if (!Number.isFinite(d) || d < 1) continue;
-    out.push({ d, total: point.total, entry: true });
+    out.push({ d: Math.min(d, daysIn), total: point.total, entry: true });
   }
-  if (out.length === 0) return out;
-  if (out[0].d > 1) out.unshift({ d: 1, total: 0, entry: false });
+  if (out.length === 0) {
+    // Every row dated outside the month (C11): the opening level as it stood, the 1st to the end of the last day drawn.
+    if (options.opening === undefined) return out;
+    const level = Number(options.opening) || 0;
+    return [
+      { d: 1, total: level, entry: false },
+      { d: Math.max(1, lastDay) + 1, total: level, entry: false },
+    ];
+  }
+  if (month) out.sort((a, b) => a.d - b.d);
+  if (out[0].d > 1) out.unshift({ d: 1, total: Number(options.opening) || 0, entry: false });
   const last = out[out.length - 1];
   out.push({ d: Math.max(lastDay, last.d) + 1, total: last.total, entry: false });
   return out;
@@ -200,6 +265,26 @@ export function dayTicks(daysIn: number, lastDay: number = daysIn): number[] {
   for (let d = 1; d <= end; d += 7) if (d === last || Math.abs(d - last) >= 4) ticks.push(d);
   if (!ticks.includes(last)) ticks.push(last);
   return ticks.sort((a, b) => a - b);
+}
+
+/** Under this width in px, the chart's frame is a phone's: its axis starts as the month's first half (C11, P13). */
+export const NARROW_CHART_PX = 440;
+/** The narrow axis's end: the start of the 15th, so the 1st to the 14th (C11, R14-ADMIN Minor P13). */
+export const HALF_MONTH_END = 15;
+
+/**
+ * The axis as the chart draws it at the frame's width (C11, R14-ADMIN Minor P13). The whole month (`chartDomain`)
+ * made the first days of a month a sliver on a phone: on the 4th, four days in about 35 px of a 270 px plot, the dots
+ * 9 px apart. Under NARROW_CHART_PX the axis is the month's first half (the 1st to the end of the 14th) while the last
+ * day drawn is in it, then the whole month; today is still a tick, and no tick falls past the axis's end. A frame not
+ * measured yet (0) or wider: the whole month, as C10 drew it. Each tick is a day's start.
+ */
+export function chartAxis(month: string, lastDay: number, frameWidth: number): { domain: [number, number]; ticks: number[] } {
+  const whole = chartDomain(month);
+  const ticks = dayTicks(daysInMonth(month), lastDay);
+  const narrow = frameWidth > 0 && frameWidth < NARROW_CHART_PX;
+  if (!narrow || Math.round(lastDay) + 1 > HALF_MONTH_END || whole[1] <= HALF_MONTH_END) return { domain: whole, ticks };
+  return { domain: [1, HALF_MONTH_END], ticks: ticks.filter((d) => d < HALF_MONTH_END) };
 }
 
 /**

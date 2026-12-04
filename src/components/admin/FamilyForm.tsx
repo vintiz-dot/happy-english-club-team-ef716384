@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Users, Plus, X, UserPlus } from "lucide-react";
 import { canSubmitMoney, moneyAck, type MoneyForm, type MoneyPlan } from "@/lib/moneyGuard";
 import { functionErrorBody, functionErrorText, needsInputDialogBody } from "@/lib/moneyInputs";
@@ -34,7 +34,6 @@ interface FamilyStudent {
 }
 
 export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
-  const { toast } = useToast();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -166,16 +165,13 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
             + failed.map((f) => `${f.student_name ?? "A child"}: ${f.message ?? "not enrolled"}.`).join(" ")
             + ` Enrol them from the class's Enrollments tab. Do not create ${createdFamily || "the family"} again.`,
         );
-        toast({
-          title: "The family was created, but not every enrolment",
+        toast.error("The family was created, but not every enrolment", {
           description: failed.map((f) => `${f.student_name ?? "A child"}: ${f.message ?? "not enrolled"}`).join(" ")
             + " Enrol them from the class's Enrollments tab.",
-          variant: "destructive",
         });
       } else {
         setCreatedNote(null);
-        toast({
-          title: "Success",
+        toast.success("Success", {
           description: `Family created successfully${students.length > 0 ? ` with ${students.length} student(s)` : ""}`,
         });
       }
@@ -194,11 +190,7 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
         onSuccess?.();
       }
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     } finally {
       setIsSubmitting(false);
     }
@@ -209,11 +201,7 @@ export function FamilyForm({ onSuccess, embedded = false }: { onSuccess?: () => 
 
     if (!name) {
       setNameError("Enter the family's name.");
-      toast({
-        title: "Missing Information",
-        description: "Please fill in family name",
-        variant: "destructive",
-      });
+      toast.error("Missing Information", { description: "Please fill in family name" });
       return;
     }
     setAckForm({ reason: "", confirm: false, correctionReason: "" });

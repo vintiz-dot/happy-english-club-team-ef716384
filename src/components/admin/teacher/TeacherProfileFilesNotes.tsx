@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Save } from "lucide-react";
 import { EmptyState, ErrorState, Section } from "@/components/aurelia";
 
@@ -17,7 +17,6 @@ interface TeacherProfileFilesNotesProps {
 export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotesProps) {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
-  const { toast } = useToast();
   const { user } = useAuth();
   const qc = useQueryClient();
   // teacher_admin_notes is new (migration 20261130120000), so the generated types do not know it yet.
@@ -40,11 +39,11 @@ export function TeacherProfileFilesNotes({ teacherId }: TeacherProfileFilesNotes
     );
     setSaving(false);
     if (error) {
-      toast({ title: "Notes were not saved", description: error.message, variant: "destructive" });
+      toast.error("Notes were not saved", { description: error.message });
       return;
     }
     await qc.invalidateQueries({ queryKey: ["teacher-admin-notes", teacherId] });
-    toast({ title: "Notes saved" });
+    toast.success("Notes saved");
   };
 
   return (

@@ -4,7 +4,7 @@
 // a relation a page embeds is nested under the key the page's select names, as PostgREST returns it.
 import { CLASSES, STUDENTS } from "../adminFixtures";
 import { ME } from "../fixtures";
-import { day, hanoiMonth, iso, nowIso } from "../helpers";
+import { day, hanoiDay, hanoiMonth, hanoiToday, iso, nowIso } from "../helpers";
 import { boardOf, levelOf } from "./common";
 import { tuitionAnswer } from "./money";
 
@@ -139,6 +139,13 @@ export function adminWorld() {
 
   const teachers = Object.values(TEACHERS).map(teacherRow);
   const month = hanoiMonth();
+  /** Hanoi's day `n` days from today, or `otherwise` when that falls in another month (C11, P14). */
+  const inMonth = (n: number, otherwise: string) => {
+    const d = hanoiDay(n);
+    return d.slice(0, 7) === month ? d : otherwise;
+  };
+  const participationDay = inMonth(-3, hanoiToday());
+  const homeworkDay = inMonth(-6, `${month}-01`);
   const tables: Record<string, any[]> = {
     classes,
     students,
@@ -155,9 +162,15 @@ export function adminWorld() {
     school_terms: [],
     economy_transactions: [],
     avatars: [],
+    // C11 (R14-ADMIN Minor P14): each row dated inside the month it is filed under, as production's writers file it
+    // (`month` from the row's own date). They were dated 3 and 6 days back with this month's `month`, so early in a
+    // month a row dated in the month before was drawn at its day number here and the chart ran backwards. Now: the
+    // homework 6 days back (else the month's 1st) and the participation 3 days back (else today), so the homework
+    // still comes first (on Wed 2 Dec 2026, the capture's pinned day: the 1st and the 2nd). Hanoi's days, read from
+    // `Date`, so a capture with its clock pinned agrees.
     point_transactions: enrollments.filter((e) => !e.end_date).flatMap((e, i) => [
-      { id: `pt-a-${i}-1`, student_id: e.student_id, class_id: e.class_id, points: 5 + (i % 4), type: "participation", date: day(-3), month, notes: "Spoke in full sentences", homework_id: null, homework_title: null, session_id: null, created_at: iso(-3), created_by: "user-teacher-ha" },
-      { id: `pt-a-${i}-2`, student_id: e.student_id, class_id: e.class_id, points: 10, type: "homework", date: day(-6), month, notes: null, homework_id: "hw-a-1", homework_title: "Unit 4 reading log", session_id: null, created_at: iso(-6), created_by: "user-teacher-ha" },
+      { id: `pt-a-${i}-1`, student_id: e.student_id, class_id: e.class_id, points: 5 + (i % 4), type: "participation", date: participationDay, month, notes: "Spoke in full sentences", homework_id: null, homework_title: null, session_id: null, created_at: `${participationDay}T03:00:00Z`, created_by: "user-teacher-ha" },
+      { id: `pt-a-${i}-2`, student_id: e.student_id, class_id: e.class_id, points: 10, type: "homework", date: homeworkDay, month, notes: null, homework_id: "hw-a-1", homework_title: "Unit 4 reading log", session_id: null, created_at: `${homeworkDay}T03:00:00Z`, created_by: "user-teacher-ha" },
     ]),
     homeworks: [
       { id: "hw-a-1", class_id: CLASSES.starters.id, title: "Unit 4 reading log", body: "Read pages 40-43 and write three new words.", due_date: day(-2), created_at: iso(-9), created_by: "user-teacher-ha", student_ids: null, submission_type: null, video_max_seconds: null, homework_files: [], classes: { name: CLASSES.starters.name } },

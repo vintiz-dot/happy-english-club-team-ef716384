@@ -18,7 +18,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { RefreshCw } from "lucide-react";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -53,7 +53,6 @@ const monthWords = (ym: string | undefined): string => {
 };
 
 export function SessionGenerator({ onSuccess }: { onSuccess?: () => void }) {
-  const { toast } = useToast();
   const [month, setMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -87,17 +86,12 @@ export function SessionGenerator({ onSuccess }: { onSuccess?: () => void }) {
         `removed ${countOf(data.removed)}`,
       ].join(" · ");
 
-      toast({
-        title: `${monthWords(data.month)}: lessons synced`,
-        description: summary,
-      });
+      toast.success(`${monthWords(data.month)}: lessons synced`, { description: summary });
 
       onSuccess?.();
     } catch (error: any) {
-      toast({
-        title: "The lessons were not synced",
+      toast.error("The lessons were not synced", {
         description: `${error.message} Some lessons may have changed before it stopped: check the calendar before running it again.`,
-        variant: "destructive",
       });
     } finally {
       setIsGenerating(false);

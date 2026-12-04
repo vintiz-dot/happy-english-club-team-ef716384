@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Download, Search } from "lucide-react";
 import { AdminUsersManager } from "@/components/admin/AdminUsersManager";
 import { UsersManager } from "@/components/admin/UsersManager";
@@ -221,7 +221,6 @@ const DataTab = () => {
   const [logsLoaded, setLogsLoaded] = useState(false);
   const [logsFailed, setLogsFailed] = useState(false);
   const [pendingImport, setPendingImport] = useState<{ file: File; summary: ImportFileSummary } | null>(null);
-  const { toast } = useToast();
 
   const exportData = async () => {
     setExporting(true);
@@ -240,16 +239,9 @@ const DataTab = () => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      toast({
-        title: "Export successful",
-        description: `All data exported successfully`,
-      });
+      toast.success("Export successful", { description: `All data exported successfully` });
     } catch (error: any) {
-      toast({
-        title: "Export failed",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Export failed", { description: error.message });
     } finally {
       setExporting(false);
     }
@@ -275,34 +267,26 @@ const DataTab = () => {
 
       setImportResult({ result, dryRun: runWasDry, fileName: file.name });
       if (runWasDry) {
-        toast({ title: "Dry run complete", description: "Review results below" });
+        toast("Dry run complete", { description: "Review results below" });
       } else {
         // Judged from the answer, table by table: the server says ok even when a table failed.
         const run = readRealRun(result);
         if (run.outcome === "all") {
-          toast({ title: "Import successful", description: "Every table in the file that the server imports was written." });
+          toast.success("Import successful", {
+            description: "Every table in the file that the server imports was written.",
+          });
         } else if (run.outcome === "partial") {
-          toast({
-            title: "Imported with problems",
+          toast.error("Imported with problems", {
             description: `${run.failed.length} ${run.failed.length === 1 ? "table was" : "tables were"} not written: ${run.failed
               .map((f) => tableName(f.table))
               .join(", ")}. The reasons are on the page.`,
-            variant: "destructive",
           });
         } else {
-          toast({
-            title: "Import failed",
-            description: "No table was written. The reasons are on the page.",
-            variant: "destructive",
-          });
+          toast.error("Import failed", { description: "No table was written. The reasons are on the page." });
         }
       }
     } catch (error: any) {
-      toast({
-        title: "Import failed",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Import failed", { description: error.message });
     } finally {
       setImporting(false);
     }
@@ -342,16 +326,11 @@ const DataTab = () => {
       if (error) throw error;
 
       setIntegrityResult(data);
-      toast({
-        title: "Integrity scan complete",
+      toast("Integrity scan complete", {
         description: `Found ${Object.values(data.summary).reduce((a: any, b: any) => a + b, 0)} issues`,
       });
     } catch (error: any) {
-      toast({
-        title: "Scan failed",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Scan failed", { description: error.message });
     } finally {
       setScanning(false);
     }
@@ -369,17 +348,10 @@ const DataTab = () => {
 
       setLogs(data.logs || []);
       setLogsLoaded(true);
-      toast({
-        title: "Logs loaded",
-        description: `${data.logs?.length || 0} log entries retrieved`,
-      });
-    } catch (error: any) {
+      // C11 (R14-ADMIN Minor D5): no toast for this read. The page says it already: the live "30 entries" line, or
+      // the ErrorState with its Try again, so a screen reader heard each twice.
+    } catch {
       setLogsFailed(true);
-      toast({
-        title: "Failed to load logs",
-        description: error.message,
-        variant: "destructive",
-      });
     } finally {
       setLogsLoading(false);
     }

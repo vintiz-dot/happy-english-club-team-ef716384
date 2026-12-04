@@ -26,6 +26,7 @@ import {
   CUE_LINE,
   MIN_BOX,
   USEFUL_HOURS,
+  belowCueCancelled,
   belowCueChoice,
   belowCueLabel,
   belowWindowCue,
@@ -34,7 +35,9 @@ import {
   daysInView,
   endsAbove,
   gridBoxHeight,
+  growNumbers,
   hourLabelTop,
+  keyChangeScroll,
   openingPlan,
   phoneKeyEntries,
   rowFits,
@@ -57,6 +60,10 @@ import {
  */
 const SLOT_MIN = 30;
 const SLOT_H = 32;
+/** How long a phone's sideways scroll must have stopped before the key follows the days in view (ms; C11, S22). */
+const KEY_SETTLE_MS = 160;
+/** No class numbered yet (a new period, before its boxes are measured). */
+const NO_NUMBERS: ReadonlyMap<string, number> = new Map();
 const PX_PER_MIN = SLOT_H / SLOT_MIN;
 const GUTTER = "3.5rem";
 // The box's floor (MIN_BOX) and its height rule (gridBoxHeight) are in ./lib/gridLayout (C8, R11-ADMIN Major S15).
@@ -221,8 +228,10 @@ function EventBlock({
     statusKey,
     variance ? variance.deltaMinutes : "",
     timeBeforeTeacher ? "t" : "",
-    // C6: the marker's number (a refetch can make it "10"), which step 3 and 4 must fit.
-    marker ?? "",
+    // C6: the marker's number (a refetch can make it "10"), which step 3 and 4 must fit. C11 (S23): its WIDTH, the
+    // number of digits: a box measured with "·" before its class was numbered (growNumbers numbers the classes whose
+    // boxes are short, after they are measured) measures the same with "1", so it is not fitted twice.
+    marker === null ? 1 : String(marker).length,
     // C7: a font finished loading (a word's width changes with no change to the box).
     fontTick,
   ].join("|");
@@ -483,6 +492,9 @@ function EventBlock({
 
 /* ------------------------------------------------------------------ cues */
 
+/** The cancelled state's own icon (the Schedule's key and the boxes use it), for the "↓" cue's pill (C11, S21). */
+const CancelledGlyph = STATUS_ICON.canceled;
+
 /**
  * A cue's button in the day row's cue line (C8, R11-ADMIN Minor S16): from the line's bottom up, 44 px (the young
  * scale's 56), over nothing but the bottom of its own day's button; the pill centred in the line, its focus ring drawn
@@ -500,14 +512,27 @@ const CUE_PILL =
  * "↓ 17:30", when the pill would not fit its column (a week at 1024 px): the column is that day's, its date is above,
  * and the full sentence is the button's name. Measured before the paint, and again when the column's width changes.
  */
-function BelowCue({ word, time, label, onPress }: { word: string; time: string; label: string; onPress: () => void }) {
+function BelowCue({
+  word,
+  time,
+  label,
+  cancelled,
+  onPress,
+}: {
+  word: string;
+  time: string;
+  label: string;
+  /** C11 (R14-ADMIN Minor S21): every lesson it points at is cancelled: the time struck through, the box's glyph. */
+  cancelled: boolean;
+  onPress: () => void;
+}) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const pillRef = useRef<HTMLSpanElement | null>(null);
   // The pill's width with the day's word, measured while it is shown, for the text it was measured with.
   const full = useRef<{ text: string; width: number } | null>(null);
   const [withWord, setWithWord] = useState(true);
   const [widthTick, setWidthTick] = useState(0);
-  const text = `${word} ${time}`;
+  const text = `${word} ${time}${cancelled ? " (cancelled)" : ""}`;
   useLayoutEffect(() => {
     const button = buttonRef.current;
     const pill = pillRef.current;
@@ -535,10 +560,22 @@ function BelowCue({ word, time, label, onPress }: { word: string; time: string; 
     return () => ro.disconnect();
   }, []);
   return (
-    <button ref={buttonRef} type="button" onClick={onPress} aria-label={label} data-below-cue="" className={CUE_BUTTON}>
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={onPress}
+      aria-label={label}
+      data-below-cue=""
+      data-cue-cancelled={cancelled ? "" : undefined}
+      className={CUE_BUTTON}
+    >
       <span ref={pillRef} className={CUE_PILL}>
         <ArrowDown aria-hidden className="h-3 w-3 shrink-0" />
-        {withWord ? `${word} ${time}` : time}
+        {withWord ? `${word} ` : null}
+        {/* C11 (R14-ADMIN Minor S21): a cancelled lesson's time is struck through and carries the box's own glyph, so
+            the pill never sends the admin down to a cancelled lesson as if it were the day's work. */}
+        <span className={cancelled ? "line-through decoration-hec-danger/50" : undefined}>{time}</span>
+        {cancelled ? <CancelledGlyph aria-hidden className="h-3 w-3 shrink-0 text-hec-danger" /> : null}
       </span>
     </button>
   );
@@ -629,11 +666,34 @@ export default function TimeGridView({
   // instead; the key above the grid gives each number its class's full name. C5 (R8-ADMIN Minor S8): every class of
   // the period has its number, in the order of its first lesson, whether or not its box is short at this width, so a
   // class's number no longer changes with the window; the key lists only the classes whose boxes show their number.
-  const markerOf = useMemo(
-    () => classNumbers(events.map((e) => ({ key: colorKeyFor(e), date: e.date, start: toMinutes(e.start_time) }))),
+  // C11 (R14-ADMIN Minor S23) keeps the second rule and changes the first: only the classes with a numbered box are
+  // numbered, 1, 2, 3 in the order of their first lesson (classNumbers' order), kept for the mounted period
+  // (growNumbers). The key read "1 ... 3": a class whose boxes always had room for its name took the number 2 and
+  // never drew it.
+  const classOrder = useMemo(
+    () => [...classNumbers(events.map((e) => ({ key: colorKeyFor(e), date: e.date, start: toMinutes(e.start_time) }))).keys()],
     [events],
   );
+  const periodKey = `${days[0]?.format("YYYY-MM-DD") ?? ""}:${days.length}:${isMobile ? "phone" : "wide"}`;
   const [shortIds, setShortIds] = useState<Record<string, true>>({});
+  const shortClassesSig = useMemo(() => {
+    const keys = new Set<string>();
+    for (const event of events) if (shortIds[event.id]) keys.add(colorKeyFor(event));
+    return [...keys].sort().join(",");
+  }, [events, shortIds]);
+  const [numbering, setNumbering] = useState<{ period: string; map: ReadonlyMap<string, number> }>(() => ({
+    period: "",
+    map: new Map(),
+  }));
+  useLayoutEffect(() => {
+    const numbered = new Set(shortClassesSig.split(",").filter(Boolean));
+    setNumbering((was) => {
+      const base = was.period === periodKey ? was.map : null;
+      const map = growNumbers(base, classOrder, numbered);
+      return map === base ? was : { period: periodKey, map };
+    });
+  }, [periodKey, classOrder, shortClassesSig]);
+  const markerOf = numbering.period === periodKey ? numbering.map : NO_NUMBERS;
   const onShort = useCallback((eventId: string, short: boolean) => {
     setShortIds((prev) => {
       if (short === Boolean(prev[eventId])) return prev;
@@ -653,8 +713,10 @@ export default function TimeGridView({
       entry.days.add(event.date);
       listed.set(key, entry);
     }
+    // An entry waits for its number (given in the commit after its box was found short, before the paint).
     return [...listed.entries()]
       .map(([key, entry]) => ({ key, name: entry.name, days: [...entry.days], n: markerOf.get(key) ?? 0, rail: colorFor(key).rail }))
+      .filter((entry) => entry.n > 0)
       .sort((a, b) => a.n - b.n);
   }, [events, shortIds, markerOf, colorFor]);
   // C10 (R13-ADMIN Major S19): on a phone the key wraps onto lines like a wide screen's, every entry readable without a
@@ -896,10 +958,34 @@ export default function TimeGridView({
   // paint: the box's header grows with it (C9: the key is in the header, it used to move the grid's top), so the box
   // is fitted again in that same commit and the opening worked out for the shorter view (R8-ADMIN: it was fitted a
   // frame later, a one-frame jump of the grid's height when the key appeared).
+  // C11 (R14-ADMIN Minor S22): on a phone, a long period's key lists the classes on the days in view, so a sideways
+  // scroll changes it; re-fitting the box then moved every lesson by a key line while the finger was still moving
+  // sideways. Once the person has moved the grid, a key that changed ONLY with the days in view (the period's
+  // entries the same) keeps the box as it is: the box's height stays, and its scroll moves by the key's change in
+  // the same commit, so the hours under the finger stay where they were on screen. The key's arrival, a box that
+  // turned short or long, and an untouched grid are fitted as before. The days in view themselves are taken up once
+  // the sideways scroll has stopped (read, below), never in the middle of a swipe.
   const keySig = keyEntries.map((entry) => entry.key).join(",");
+  const allKeySig = allKeyEntries.map((entry) => entry.key).join(",");
+  const keyHeight = useRef(0);
+  const keyAll = useRef<string | null>(null);
+  const keyBlockHeight = () => dayRowRef.current?.querySelector<HTMLElement>("[data-grid-key]")?.offsetHeight ?? 0;
   useLayoutEffect(() => {
+    const sameEntries = keyAll.current === allKeySig;
+    keyAll.current = allKeySig;
+    const el = scrollRef.current;
+    if (el && sameEntries && opened.current?.touched) {
+      const next = keyChangeScroll(el.scrollTop, keyHeight.current, keyBlockHeight());
+      if (Math.abs(next - el.scrollTop) > 0.5) el.scrollTop = next;
+      return;
+    }
     fitRef.current(true);
-  }, [keySig]);
+  }, [keySig, allKeySig]);
+  // The key's height as the last commit drew it (after the effect above, every commit: a resize re-wraps it too). Only a
+  // phone's key changes with the days in view, so only a phone measures it.
+  useLayoutEffect(() => {
+    if (isMobile) keyHeight.current = keyBlockHeight();
+  });
 
   // C8: a box sized to the window is made a little shorter only for the lessons shown (windowBoxHeight), so a new
   // period or other lessons size it again, before the opening below runs (declared first, same commit). A refetch of
@@ -1003,10 +1089,12 @@ export default function TimeGridView({
       (byDate[key] || []).map((e) => ({ id: e.id, start: toMinutes(e.start_time), end: toMinutes(e.end_time || e.start_time) })),
     );
     let frame = 0;
+    let settle = 0;
     const keys = dayKeys.split(",");
     const read = () => {
       // C10 (R13-ADMIN Major S19): the day columns a phone shows now (sideways), for a long period's key. Set only when
-      // they change.
+      // they change. C11 (R14-ADMIN Minor S22): once the person has moved the grid, taken up only when its scroll has
+      // stopped for KEY_SETTLE_MS, so the key never changes in the middle of a swipe.
       if (isMobile) {
         const gutterCell = dayRowRef.current?.querySelector<HTMLElement>("[data-day-grid]")?.firstElementChild;
         const shown = daysInView({
@@ -1018,7 +1106,10 @@ export default function TimeGridView({
         })
           .map((i) => keys[i])
           .join(",");
-        setInViewSig((was) => (was === shown ? was : shown));
+        const take = () => setInViewSig((was) => (was === shown ? was : shown));
+        window.clearTimeout(settle);
+        if (opened.current?.touched) settle = window.setTimeout(take, KEY_SETTLE_MS);
+        else take();
       }
       const top = el.scrollTop;
       const sig = perDay
@@ -1043,6 +1134,7 @@ export default function TimeGridView({
     return () => {
       el.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
       readRef.current = () => {};
     };
   }, [dayKeys, byDate, startMin, isMobile]);
@@ -1200,7 +1292,10 @@ export default function TimeGridView({
                     day: isToday ? null : day.format("dddd D MMMM"),
                     time: formatTime(belowAnchor.lessons[0].event.start_time),
                     lessons: belowAnchor.lessons.map((lesson) => ({ name: lesson.event.class_name, cancelled: lesson.cancelled })),
+                    // C11 (S21): the name starts with the pill's own words ("Today 17:30: show today's first lesson...").
+                    word: isToday ? "Today" : day.format("ddd"),
                   })}
+                  cancelled={belowCueCancelled(belowAnchor.lessons)}
                   onPress={showBelow}
                 />
               ) : null;
