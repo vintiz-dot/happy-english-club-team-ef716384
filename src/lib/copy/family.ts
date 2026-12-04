@@ -371,7 +371,8 @@ export const familyCopy = {
   "childPage.videos.foot": { en: "Video homework is recorded on the Homework page. A teacher checks every video before anyone sees it.", vi: "Video bài tập được quay ở trang Bài tập. Thầy cô xem mọi video trước khi người khác nhìn thấy.", draft: true },
   "childPage.videos.journey": { en: "Speaking journey", vi: "Hành trình nói", draft: true },
   "childPage.videos.journeyEmpty": { en: "The speaking journey starts with the first video.", vi: "Hành trình nói bắt đầu từ video đầu tiên.", draft: true },
-  "childPage.videos.journeyError": { en: "The speaking journey could not be loaded. Try again in a little while.", vi: "Chưa tải được hành trình nói. Hãy thử lại sau một lát.", draft: true },
+  // C11 FAM (R14 Minor 7): now the failure's title, with Try again beside it (it was a sentence with no button)
+  "childPage.videos.journeyError": { en: "The speaking journey could not be loaded", vi: "Chưa tải được hành trình nói", draft: true },
   "childPage.videos.trendUp": { en: "The latest videos scored higher than the first ones.", vi: "Các video gần đây được điểm cao hơn những video đầu.", draft: true },
   "childPage.videos.trendSteady": { en: "The latest videos scored about the same as the first ones.", vi: "Các video gần đây được điểm gần bằng những video đầu.", draft: true },
   "childPage.videos.trendDown": { en: "The latest videos scored a little lower. More practice will help.", vi: "Các video gần đây được điểm thấp hơn một chút. Luyện thêm sẽ giúp con.", draft: true },
