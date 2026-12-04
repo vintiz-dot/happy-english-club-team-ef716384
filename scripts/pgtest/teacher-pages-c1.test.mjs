@@ -137,7 +137,7 @@ ok("an old link's ?q= is read once and taken out of the address", /if \(!searchP
 eq("a search typed into the list never reaches the address (the helper only writes a q it is given)",
   M.withGradingFilters(P("tab=grade&class=c&page=3"), { page: 1 }).has("q"), false);
 ok("the To grade chip counts written work only, as the home does", /const textWaiting = waiting\.length - videoWaiting;/.test(grading) && /waitingQuery\.isSuccess \? textWaiting : undefined/.test(grading));
-ok("a phone folds the class and the order behind one Filters button", /aria-controls="grading-filters"/.test(grading) && /Filters \(\$\{filtersOn\} on\)/.test(grading) && /id="grading-filters" className=\{cn\(filtersOpen \? "contents" : "hidden", "sm:contents"\)\}/.test(grading));
+ok("a phone folds the class and the order behind one Filters button", /aria-controls="grading-filters"/.test(grading) && /Filters \(\$\{filtersOn\} on\)/.test(grading) && /id="grading-filters"\s+className=\{cn\(\s*filtersOpen \? "contents" : "hidden",\s*"sm:grid sm:w-\[27rem\] sm:max-w-full sm:grid-cols-\[minmax\(0,1fr\)_10rem\] sm:items-start sm:gap-3",\s*\)\}/.test(grading));
 const classes = src("src/components/teacher/HomeworkGradingClasses.tsx");
 const home = src("src/pages/TeacherDashboard.tsx");
 ok("the home counts over the grading list's own classes (one read, one cache key)",
@@ -202,7 +202,8 @@ ok("the Journal has one control for its class, the picker: no clear button that 
 // only once the pickers have loaded, and never for a failed read (that has its own error).
 ok("R13 N7: ?student= naming a child not listed: 'Not in your classes', said why, tied to the picker",
   /const linkStudentOutside =\s*!!linkStudentId && !pickersLoading && !pickersFailed && !selectedStudentId && !students\.some\(\(s\) => s\.id === linkStudentId\);/.test(journal)
-  && /\) : linkStudentOutside \? \([\s\S]{0,200}<EmptyState\s+id="journal-student-outside"\s+kind="forbidden"\s+title="Not in your classes"\s+body="This invitation is about a child who is not in your classes, so their journal is not listed here\. Pick one of your students to read theirs\."/.test(journal)
+  // C11 (R14 N7): a note now (there may be entries under it), not an empty state; the entries are checked below.
+  && /\) : linkStudentOutside \? \([\s\S]{0,600}<InvitationNote\s+id="journal-student-outside"\s+title="Not in your classes"\s+body="The child this invitation is about is not in your classes, so they are not in the Student list\./.test(journal)
   && /<SelectTrigger id="journal-student-picker" aria-describedby=\{linkStudentOutside \? "journal-student-outside" : undefined\}>/.test(journal)
   && /title="Choose a student"/.test(journal));
 // C10 TCH (R13 N8): no cut tab label at 375, and New entry lines up with the select (the link's note on its own row).
@@ -249,7 +250,8 @@ ok("between lessons no chip has a recency dot or a recency tone", [chipOf("Prese
 eq("one point is said in the singular", LC.pointsTodayWords(1), "1 point today");
 // C10 (R13 N6): whether a child is quiet is decided for the class (quietIds) and handed to the chip as `quiet`.
 eq("while a lesson runs engagement is judged: hot, warm, cold (one of the class's quiet few), none",
-  [chipOf("Present", 3, 4, true).tone, chipOf("Present", 9, 4, true).tone, LC.liveChip({ attendance: "Present", minutesSinceLast: 30, pointsToday: 4, running: true, quiet: true }).tone, chipOf("Present", null, 0, true).tone],
+  // C11 (R14 N4): hot is the sentence's own window (QUIET_MINUTES); warm is a point older than that, not one of the quiet few.
+  [chipOf("Present", 3, 4, true).tone, chipOf("Present", 14, 4, true).tone, LC.liveChip({ attendance: "Present", minutesSinceLast: 30, pointsToday: 4, running: true, quiet: true }).tone, chipOf("Present", null, 0, true).tone],
   ["hot", "warm", "cold", "none"]);
 eq("...a child whose last point is old but who is not behind the class is plain, not amber", chipOf("Present", 30, 4, true).tone, "warm");
 ok("...each with its dot and its words", [chipOf("Present", 3, 4, true), chipOf("Present", null, 0, true)].every((c) => c.dot) && chipOf("Present", 3, 4, true).hint === "Last engaged 3 min ago · 4 points today");
@@ -261,7 +263,7 @@ ok("the HUD draws every chip from liveChip, with the lesson's running state, how
   && /const children = students\.map\(\(s\) => \(\{ \.\.\.s, minutesSinceLast: minutesSince\(s\.lastActivityAt\) \}\)\);/.test(hud));
 ok("nothing in the HUD is struck through, and Absent wears the register's danger tone and ×, Excused its ⊖",
   !/line-through/.test(hud) && /tone === "absent" && "border-hec-danger\/30 bg-hec-danger-tint/.test(hud) && /tone === "excused" && "border-hec-line bg-hec-sunken/.test(hud)
-  && /const MarkIcon = mark === "Absent" \? X : CircleMinus;/.test(hud));
+  && /const MarkIcon = mark === "Absent" \? X : mark === "Excused" \? CircleMinus : CircleDashed;/.test(hud));
 ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span/.test(hud));
 // C8 TCH (R11 N6): two lessons of one class in a day. Recency counts only points given in the lesson running now.
 {
@@ -322,8 +324,8 @@ ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span
   eq("not known how long the lesson has run: a child with no point is never quiet", LC.quietIds([{ id: "x", attendance: "Present", minutesSinceLast: null }, { id: "y", attendance: "Present", minutesSinceLast: 1 }, { id: "z", attendance: "Present", minutesSinceLast: 1 }], true, null).size, 0);
   ok("between lessons nothing changes: still, no dot, no ring", [LC.liveChip({ attendance: "Present", minutesSinceLast: null, pointsToday: 0, running: false, minutesIntoLesson: 40 })]
     .every((c) => c.tone === "still" && !c.dot && !c.notYet));
-  ok("warm (took part 5-10 minutes ago) is a filled dot, never the ring of 'not yet'",
-    (() => { const w = LC.liveChip({ attendance: "Present", minutesSinceLast: 8, pointsToday: 3, running: true, minutesIntoLesson: 30 }); return w.tone === "warm" && w.dot && !w.notYet; })());
+  ok("warm (took part over QUIET_MINUTES ago, not one of the quiet few; R14 N4) is a filled dot, never the ring of 'not yet'",
+    (() => { const w = LC.liveChip({ attendance: "Present", minutesSinceLast: 14, pointsToday: 3, running: true, minutesIntoLesson: 30 }); return w.tone === "warm" && w.dot && !w.notYet; })());
   ok("the HUD draws a ring for 'not yet' (amber once quiet) and a filled dot for a child who took part",
     /data-chip-dot=\{notYet \? "ring" : "filled"\}/.test(hud) && /\? cn\("border-2 bg-transparent", tone === "cold" \? "border-hec-warn" : "border-hec-ink-soft"\)/.test(hud)
     && /lessonStartMs: Number\.isFinite\(lessonStartMs\) \? lessonStartMs : null/.test(hud)
@@ -378,11 +380,11 @@ ok("the recency dot is drawn only when liveChip gives one", /\{dot && \(\s*<span
   const meterAt = hud.indexOf("Engagement balance meter");
   const meter = meterAt < 0 ? "" : hud.slice(meterAt, hud.indexOf("/>", hud.indexOf("<motion.div", meterAt)) + 2);
   ok("N1: the HUD has no rule of its own for who is here (isHere comes from liveChip), and counts only those children",
-    !/function isHere/.test(hud) && /import \{ QUIET_MINUTES, chipOrder, engagementSentence, isHere, liveChip, pointsByChild, quietIds \} from "\.\/liveChip";/.test(hud)
+    !/function isHere/.test(hud) && /import \{ NOT_MARKED, QUIET_MINUTES, chipOrder, engagementParts, isHere, liveChip, pointsByChild, quietIds \} from "\.\/liveChip";/.test(hud)
     && /const here = children\.filter\(\(s\) => isHere\(s\.attendance\)\);/.test(hud));
   ok("N6: the chips in chipOrder, amber from quietIds, the counts from engagementSentence, a key while a lesson runs",
     /const ordered = chipOrder\(children, running, minutesIntoLesson\);/.test(hud) && /\{ordered\.map\(\(s\) => \{/.test(hud)
-    && /const quiet = quietIds\(children, running, minutesIntoLesson\);/.test(hud) && /engagementSentence\(\{ here: here\.length, engaged: engagedCount, notYet: notYetCount, unmarked: unmarkedCount \}\)/.test(hud)
+    && /const quiet = quietIds\(children, running, minutesIntoLesson\);/.test(hud) && /engagementParts\(\{ here: here\.length, engaged: engagedCount, notYet: notYetCount, unmarked: unmarkedCount \}\)/.test(hud)
     && /\{running && \(\s*<p [^>]*data-hud-key=""/.test(hud) && /Amber: no point for over \$\{QUIET_MINUTES\} minutes, while most of the class has had one more recently/.test(hud));
   ok("N6: the meter is one data colour on its track (hec-chart-1 on hec-chart-track), never hec-danger or a verdict by value",
     /bg-hec-chart-track/.test(meter) && /className="h-full w-full origin-left rounded-full bg-hec-chart-1"/.test(meter) && !/hec-danger|hec-warn|hec-leaf|balance >=/.test(meter), meter.slice(0, 120));
@@ -418,7 +420,7 @@ ok("no 'Figure unavailable from N scheduled lessons': the fallback is never put 
   !/projectedEarnings === null \? FIGURE_UNAVAILABLE/.test(payroll) && /`\$\{scheduledLessons\} still scheduled; their amount is unavailable`/.test(payroll)
   && /"No lessons still scheduled"/.test(payroll));
 ok("both unavailable figures on the statement wear the same quiet style (soft ink, body size), each on one line (R13 N9)",
-  (payroll.match(/<dd className="shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
+  (payroll.match(/<dd className="ml-auto shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">\{FIGURE_UNAVAILABLE\}<\/dd>/g) || []).length === 2
   && !/<dd className="min-w-0 text-right[^"]*">\{FIGURE_UNAVAILABLE\}/.test(payroll)
   && /projectedText === FIGURE_UNAVAILABLE \?/.test(payroll) && /earnedText === FIGURE_UNAVAILABLE \?/.test(payroll));
 ok("R13 N9: the month arrows and Export CSV share one row at every width (Export at the row's end on a phone)",
@@ -459,6 +461,91 @@ ok("a missing total never prints 0 on the home (N1): earned, projected and rate 
   !/projectedTotal \?\? 0|earned \?\? 0|stillToCome \?\? 0/.test(home) && />Figure unavailable</.test(home));
 ok("the grading list lists video under its own heading, speaks its real order and exits without animating layout (R6 Minors 5, 13, 14)",
   /For the video review \(\$\{videosListed\}\)/.test(grading) && /Work waiting for a grade, \$\{orderWords\}/.test(grading) && !/height: 0, paddingBottom: 0/.test(grading));
+
+// ---------------------------------------------------------------- C11 TCH (R14-TEACHER)
+console.log("C11 TCH (R14): the attendance page's focus and narrow rows, Live engagement's one window, payroll's captions, the invited journal");
+{
+  const list = src("src/components/teacher/day/TodayRegisterList.tsx");
+  // N2: the ring inside the row, round with the list's corners.
+  ok("N2: a row's focus ring is drawn inside the row (offset -2px) and takes the list's corners; never outside it, where the list cut it",
+    /const FOCUS =\s*"rounded-\[inherit\] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-\[-2px\] focus-visible:outline-hec-ring";/.test(list)
+    && !/outline-offset-2/.test(list));
+  ok("N2: every row's li carries the list's inner corner on the first and last row (a group of one row: all four)",
+    /const ROW_ITEM = "first:rounded-t-\[calc\(var\(--hec-radius-lg\)_-_1px\)\] last:rounded-b-\[calc\(var\(--hec-radius-lg\)_-_1px\)\]";/.test(list)
+    && (list.match(/<li key=\{lesson\.id\} className=\{ROW_ITEM\}>/g) || []).length === 3 && !/<li key=\{lesson\.id\}>/.test(list));
+  // N3: the action gets its own column only where the list has room for the state word beside it.
+  ok("N3: each list is a size container; a row's action takes its own column only from 36rem of list, and sits under the text before",
+    (list.match(/<ul className=\{cn\(LIST_BOX, /g) || []).length === 3 && /const LIST_BOX = "\[container-type:inline-size\]";/.test(list)
+    && /const ROW_GRID =\s*"grid w-full grid-cols-\[4\.25rem_minmax\(0,1fr\)\] items-center gap-x-4 text-left sm:grid-cols-\[5\.5rem_minmax\(0,1fr\)\] \[@container\(min-width:36rem\)\]:grid-cols-\[5\.5rem_minmax\(0,1fr\)_auto\]";/.test(list)
+    && /"col-start-2 \[@container\(min-width:36rem\)\]:col-start-auto"/.test(list)
+    && /\? "w-full \[@container\(min-width:36rem\)\]:w-auto"/.test(list));
+
+  // N4: one window, a word on the unmarked chip, the small-class rule, the sentence's parts.
+  const k = (id, attendance, m) => ({ id, name: id, attendance, minutesSinceLast: m });
+  const chip = (c, quiet, into = 20) => LC.liveChip({ attendance: c.attendance, minutesSinceLast: c.minutesSinceLast, pointsToday: 1, running: true, minutesIntoLesson: into, quiet: quiet.has(c.id) });
+  eq("N4: one window: green through QUIET_MINUTES (the sentence's 'engaged'), plain after it",
+    [chipOf("Present", 7, 2, true).tone, chipOf("Present", LC.QUIET_MINUTES, 2, true).tone, chipOf("Present", LC.QUIET_MINUTES + 1, 2, true).tone], ["hot", "hot", "warm"]);
+  {
+    // R14's frame: points 2, 7 and 18 minutes ago, the rest of the children here none; one child not marked who took part.
+    const cls = [k("a", "Present", 2), k("b", "Present", 7), k("c", "Present", 18), k("d", "Present", null), k("e", "Late", null), k("u", null, 3)];
+    const quiet = LC.quietIds(cls, true, 20);
+    const here = cls.filter((c) => LC.isHere(c.attendance));
+    const engaged = here.filter((c) => c.minutesSinceLast !== null && c.minutesSinceLast <= LC.QUIET_MINUTES).length;
+    eq("N4: the green chips are the sentence's engaged count (the 7-minute child is green, the 18-minute one is not; the unmarked never)",
+      [cls.filter((c) => chip(c, quiet).tone === "hot").map((c) => c.id), engaged], [["a", "b"], 2]);
+    ok("N4: the HUD counts engaged with the same window", /const engagedCount = here\.filter\(\(s\) => s\.minutesSinceLast !== null && s\.minutesSinceLast <= QUIET_MINUTES\)\.length;/.test(hud));
+  }
+  eq("N4: a child not marked yet wears 'Not marked' on the chip while a lesson runs (its fuller words stay in the hint); between lessons no word",
+    [LC.liveChip({ attendance: null, minutesSinceLast: 3, pointsToday: 2, running: true, minutesIntoLesson: 20 }).mark,
+      LC.liveChip({ attendance: null, minutesSinceLast: 3, pointsToday: 2, running: true, minutesIntoLesson: 20 }).hint,
+      LC.liveChip({ attendance: null, minutesSinceLast: null, pointsToday: 0, running: false }).mark, LC.NOT_MARKED],
+    ["Not marked", "Not marked yet · last engaged 3 min ago", null, "Not marked"]);
+  ok("N4: the HUD draws that word with the register's dashed circle; a screen reader hears the fuller hint once instead",
+    /const MarkIcon = mark === "Absent" \? X : mark === "Excused" \? CircleMinus : CircleDashed;/.test(hud) && /aria-hidden=\{mark === NOT_MARKED \? true : undefined\}/.test(hud)
+    && /\{\(!mark \|\| mark === NOT_MARKED\) && <span className="sr-only">\{`, \$\{hint\}`\}<\/span>\}/.test(hud));
+  eq("N4: quietCap: a third of the children here, at least one", [1, 2, 3, 5, 6, 12, 13].map(LC.quietCap), [1, 1, 1, 1, 2, 4, 4]);
+  eq("N4 (small class): two here, one took part 2 minutes ago, the other none 20 minutes in: the other is amber",
+    [...LC.quietIds([k("x", "Present", 2), k("y", "Present", null)], true, 20)], ["y"]);
+  eq("N4 (small class): two here, both over QUIET_MINUTES, one longer: the longer one", [...LC.quietIds([k("x", "Present", 12), k("y", "Late", 25)], true, 30)], ["y"]);
+  eq("N4 (small class): two here who have waited alike: nobody singled out", LC.quietIds([k("x", "Present", null), k("y", "Late", null)], true, 20).size, 0);
+  eq("N4 (small class): one child here, no point all lesson: never amber (no class to be behind; the sentence says it)",
+    [LC.quietIds([k("x", "Present", null), k("u", null, null)], true, 40).size, LC.engagementSentence({ here: 1, engaged: 0, notYet: 1, unmarked: 1 })],
+    [0, "0 of 1 child here engaged in the last 10 minutes · 1 with no point yet this lesson · 1 not marked yet"]);
+  eq("N4 (small class): a child in time is never amber", LC.quietIds([k("x", "Present", 2), k("y", "Present", 9)], true, 20).size, 0);
+  eq("N4: the sentence as parts, joined by engagementSentence", [LC.engagementParts({ here: 4, engaged: 1, notYet: 2, unmarked: 10 }), LC.engagementParts({ here: 0, engaged: 0, notYet: 0, unmarked: 3 })],
+    [["1 of 4 children here engaged in the last 10 minutes", "2 with no point yet this lesson", "10 not marked yet"], ["No child is marked here yet."]]);
+  ok("N4: the HUD keeps each part after the first on one line with its ' · '",
+    /<span className=\{i > 0 \? "whitespace-nowrap" : undefined\}>\{i > 0 \? `· \$\{part\}` : part\}<\/span>/.test(hud));
+  ok("N4: the key says what green means, each swatch with its chip's dot",
+    /\{`Green: took part in the last \$\{QUIET_MINUTES\} minutes`\}/.test(hud) && /bg-hec-leaf-tint">\s*<span className="h-1\.5 w-1\.5 rounded-full bg-hec-leaf" \/>/.test(hud)
+    && /bg-hec-warn-tint">\s*<span className="h-1\.5 w-1\.5 rounded-full bg-hec-warn" \/>/.test(hud));
+
+  // N6: payroll's captions a line of their own.
+  ok("N6: the projection's and lost income's captions are a full-width line under label and figure, not inside the label",
+    (payroll.match(/<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1[^"]*">/g) || []).length === 2
+    && (payroll.match(/<dd className="basis-full text-pretty text-hec-small tabular-nums[^"]*">/g) || []).length === 2
+    && !/<span className="block text-hec-small tabular-nums/.test(payroll)
+    && /<dt className="min-w-0 text-hec-ink-soft">\{STATEMENT_LABEL\.projected\}<\/dt>/.test(payroll) && /<dt className="min-w-0">\{STATEMENT_LABEL\.lost\}<\/dt>/.test(payroll)
+    && (payroll.match(/<dd className="ml-auto shrink-0 whitespace-nowrap/g) || []).length === 4);
+
+  // N7: the invited journal, Assignments' filter, the grading filters, the grade dialog.
+  ok("N7: the invited journal of a child outside the teacher's classes is listed under the note, by the tab's own list read (RLS decides what shows)",
+    /<InvitationNote[\s\S]{0,400}\/>\s*<JournalList\s+key=\{refreshKey\}\s+studentId=\{linkStudentId \?\? undefined\}\s+onEdit=\{setEditingId\}\s+onView=\{setViewingEntry\}\s*\/>/.test(journal)
+    && (journal.match(/<JournalViewer /g) || []).length === 4 && !/kind="forbidden"/.test(journal));
+  const assignments = src("src/pages/TeacherAssignments.tsx");
+  const upload = src("src/components/teacher/AssignmentUpload.tsx");
+  ok("N7: on Create, 'Show class' sits with the list it filters (under the form), so the form's own Class is the first choice",
+    !/<ClassSelector value=\{selectedClassId\} onChange=\{changeClass\} className="max-w-sm" \/>\s*<AssignmentUpload/.test(assignments)
+    && /listFilter=\{<ClassSelector value=\{selectedClassId\} onChange=\{changeClass\} className="max-w-sm" \/>\}/.test(assignments)
+    && /listFilter\?: ReactNode;/.test(upload)
+    && upload.indexOf('title="Set new homework"') < upload.indexOf("{listFilter}") && upload.indexOf('title="Your homework"') < upload.indexOf("{listFilter}"));
+  ok("N7: the grading list's class picker takes its width from the filter row", /hideError=\{listFailed\}[\s\S]{0,200}className="w-full"\s*\/>/.test(assignments) && !/className="w-full sm:w-64"/.test(assignments)
+    && /<div className="w-full space-y-2">\s*<label htmlFor="grading-order"/.test(grading));
+  ok("N7: the grade dialog fades at its bottom edge while there is more below, and not at the end",
+    /<DialogContent ref=\{setGradeDialogEl\}/.test(grading) && /const check = \(\) => setMoreBelow\(el\.scrollHeight - el\.scrollTop - el\.clientHeight > 2\);/.test(grading)
+    && /data-grade-more-below=\{moreBelow \? "" : undefined\}/.test(grading) && /moreBelow \? "opacity-100" : "opacity-0"/.test(grading)
+    && /sticky bottom-0 -mx-6 -mt-4 h-0/.test(grading));
+}
 
 console.log(`\nteacher-pages-c1: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
