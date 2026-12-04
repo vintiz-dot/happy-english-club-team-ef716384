@@ -222,8 +222,9 @@ console.log("3. the running total's last step and the figures on a phone (R13-AD
 
   const chart = src("src/components/student/PointsBreakdownChart.tsx");
   ok("the chart's axis is chartDomain, its ticks dayTicks of the month and the last day drawn, today named \"Today\"",
-    /const domain = chartDomain\(selectedMonth\);/.test(chart) && /const ticks = dayTicks\(daysInMonth\(selectedMonth\), lastDay\);/.test(chart) &&
-      /domain=\{domain\}\s+ticks=\{ticks\}/.test(chart) && /const tickLabel = \(d: number\) => \(d === todayDay \? "Today" : monthDayLabel\(selectedMonth, d\)\);/.test(chart));
+    // C11 (R14-ADMIN Minor P13): chartAxis wraps chartDomain and dayTicks (the month's first half on a narrow frame).
+    /const axis = chartAxis\(selectedMonth, lastDay, frameWidth\);/.test(chart) && /return \{ domain: whole, ticks \};/.test(src("src/lib/pointsBreakdown.ts")) &&
+      /domain=\{axis\.domain\}\s+ticks=\{axis\.ticks\}/.test(chart) && /const tickLabel = \(d: number\) => \(d === todayDay \? "Today" : monthDayLabel\(selectedMonth, d\)\);/.test(chart));
   ok("the tooltip names the closing point as the last day drawn, never the day after",
     /labelFormatter=\{\(d\) => monthDayLabel\(selectedMonth, Math\.min\(Number\(d\), lastDay\)\)\}/.test(chart));
   ok("Total spans the row where the count is odd (literal classes, so Tailwind builds them)",
