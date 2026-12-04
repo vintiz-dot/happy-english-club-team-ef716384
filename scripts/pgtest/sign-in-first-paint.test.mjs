@@ -124,6 +124,7 @@ ok("the error screen is never hidden under it", /componentDidCatch\([^)]*\) \{\s
 ok("the offline screen is never hidden under it", /useLayoutEffect\(\(\) => \{\s*dropFirstPaint\(\);\s*\}, \[\]\)/.test(read("src/components/OfflineFallback.tsx")));
 const css = read("src/index.css");
 ok("index.css hides the layer by default", /#hec-first-paint \{\s*display: none;\s*\}/.test(css));
+ok("no tap reaches the copy even where `inert` is unknown (Safari before 15.5)", /html\[data-hec-first-paint\] #hec-first-paint \{[^}]*pointer-events: none;/.test(css));
 ok("and shows it over the app only while the mark is on <html>", /html\[data-hec-first-paint\] #hec-first-paint \{[^}]*display: block;[^}]*position: fixed;[^}]*inset: 0;[^}]*z-index: 2147483000;/.test(css));
 
 // ---------------------------------------------------------------- 5. startup work the sign-in page does not need

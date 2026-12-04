@@ -2243,6 +2243,9 @@ html[data-hec-first-paint] #hec-first-paint {
   z-index: 2147483000;
   overflow-y: auto;
   background-color: hsl(var(--hec-paper));
+  /* Safari before 15.5 ignores `inert`: no tap may reach the copy's fields there either. */
+  pointer-events: none;
+  user-select: none;
 }
 
 /* C10 lead (R13-TEACHER N5): the shell's section strip takes the page's content column, as the page measured it
