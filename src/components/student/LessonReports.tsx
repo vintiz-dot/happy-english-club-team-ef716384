@@ -27,10 +27,11 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { EmptyState, ErrorState, StatusBadge, Surface } from "@/components/aurelia";
+import { EmptyState, StatusBadge, Surface } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
+import { PageError } from "@/components/student/looking/PageError";
 import { FadeImage, TILE_RATIO } from "@/components/student/looking/Media";
 import { MediaLightbox } from "@/components/student/looking/Lightbox";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -459,7 +460,9 @@ export function LessonReports({ studentId, audience = "family" }: { studentId?: 
   if (q.isLoading) return <ReportsSkeleton label={en("lk.loading")} />;
   if (q.error) {
     return (
-      <ErrorState
+      // C11 STU (R14 2.4): Try again in both languages, like the title and body above it (PageError)
+      <PageError
+        always
         title={<BiText k="reports.error" always />}
         body={<LkText k="lk.loadFailedBody" always />}
         onRetry={() => { void q.refetch(); }}
