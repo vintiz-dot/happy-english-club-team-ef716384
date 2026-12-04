@@ -19,7 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChartFrame, EmptyState, Stat, StatRow, TextLink, chartTheme } from "@/components/aurelia";
+import { ChartFrame, EmptyState, ErrorState, Stat, StatRow, TextLink, chartTheme } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
 import { monthKey, todayKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -43,7 +43,6 @@ import {
   totalSpans,
   type PointRow,
 } from "@/lib/pointsBreakdown";
-import { PageError } from "@/components/student/looking/PageError";
 
 interface PointsBreakdownChartProps {
   studentId: string;
@@ -158,7 +157,7 @@ export function PointsBreakdownChart({ studentId, classId }: PointsBreakdownChar
     // A failed read is said, never shown as "0 points". C9 (P9): its Try again reads the months list again too, so one
     // failure has one retry (the months line is not shown beside it).
     body = (
-      <PageError
+      <ErrorState
         as="h4"
         title="The points could not be loaded"
         body={`No total is shown for ${month} until they load.`}
