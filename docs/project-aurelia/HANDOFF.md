@@ -21,66 +21,54 @@ Previous state (kept for history): **30 Nov 2026 (stopped at the usage limit) - 
 
 See `IMPLEMENTATION_LEDGER.md`. Unmerged agent branches: `git branch --list "aurelia/*" --no-merged`.
 
-## Decisions waiting on the owner (30 Nov 2026)
+## Migrations to paste: none (checked 4 Dec 2026)
 
-Work has continued on the default in the last column. Nothing here blocks the branch from being reviewed; several of them hold a score under its bar or leave a live problem in place.
+Every migration from `20261120090000` to `20261203140000` (69 files) is live in production. Checked read-only against
+the catalog: every table, column, function, policy, trigger and index they create exists (304 objects; the one absent,
+`zz_quiz_html`, is a helper its own migration drops); migrations that only replace functions by a line of the new body;
+data migrations by what they write (curriculum lessons 90 / 90 / 90 / 64, the October 2025 reversal legs 10, the
+`course-media` bucket and its two policies, the realtime policies, the 16 kHz floor 1500, no user foreign key left on
+NO ACTION, `class-recordings` 100 MB, all 9 review-quiz homeworks with text). The approval guard: `authenticated` has
+no EXECUTE on `approve_lesson_report`, and `approve_lesson_report_if_unchanged` raises PT409. Settled since 30 Nov by
+these: the early and check-in points are paid, teacher notes save, a family reads lessons of a class the child left,
+the admin home reads `admin_balances_to_check()`. Earlier settled (29 Nov): admin lands on the new home; claim password
+6 characters; a parent's Homework visit no longer counts.
 
-### Do first (live today, not waiting for this branch)
+## Open decisions (4 Dec 2026)
+
+### Truth and safety (live today)
 
 | # | What | Default in force |
 |---|---|---|
-| 1 | **The test-admin account.** The create-administrator form had a "Use Test Admin" button with a fixed e-mail and a password in the source, so the password is in the shipped site. An October 2025 migration refers to that account. Delete the account or change its password. | Button and credentials removed on the branch; the account is untouched |
-| 2 | **A child's lesson page shows a model's words and figures.** Text written by the analysis model was headed "Your teacher says", with a model-made level and machine-counted speaking figures. The school's rule is that a model-made level is staff-only until approved. Should a child see any of this? | Branch: level hidden, the rest under "the computer's notes, not checked by your teacher". The live site is unchanged |
-| 3 | **Bonuses promised and never paid.** "+5 XP" for early homework and the daily check-in point have never been recorded (live counts, 30 Nov: 12 early markers and 548 check-ins, 0 points rows). Pay them (needs a small server change) or drop them for good? | Branch promises neither; nothing is paid |
-| 4 | **The reception QR page** sends a signed-out visitor to sign-in on the live site. Ship that one fix now, ahead of the rest? | Fixed on the branch only |
-| 5 | **Recorder privacy wording.** Screens say audio "never leaves" the school laptop and is "kept 3 hours"; the server pipeline sends audio to transcription services and a migration keeps it up to 7 days. Which sentences are true? Every such sentence is listed with file and line in `reviews/R1-LESSON-INTELLIGENCE.md`, answer (h). | Not touched |
+| 1 | **The test-admin account** whose password was in the shipped source. Delete it or change its password. | Button and credentials removed from the source; the account untouched |
+| 2 | **A child's lesson page shows a model's words and figures** (A19). Should a child see them at all? If not, close the child's read of those rows (a policy). | Shown under "the computer's notes, not checked by your teacher"; level hidden |
+| 3 | **Recorder privacy wording.** Screens say audio is "secured end to end"; the pipeline sends audio to transcription services and keeps it until 3 hours after the report. Which sentences are true? List: `reviews/R1-LESSON-INTELLIGENCE.md`, answer (h). | As worded 29 Nov |
+| 4 | **A parent acting as the child**, in three places: the Journal (C11 shows a family only "About your child", read only, until you decide), hearts on classmates' videos sent with the child's id, and Homework's "Open" opening the child's answer box. One rule for all three; a Journal that writes for the child needs a server change. | C11's interim for the Journal; the other two unchanged |
+| 5 | **ARASAAC pictograms** (Language Support) are CC BY-NC-SA, non-commercial; the school charges tuition. Confirm the use before it reaches families. | Teachers only |
 
-### Product decisions that hold a score down
+### Product
 
 | # | What | Default in force |
 |---|---|---|
-| 6 | A parent opening Homework gives the child a check-in and a streak day. Some families share one login with the child. The family home now selects the first child, so a parent's first tap on Homework counts for that child without asking which. Should a family login's visit count? | Unchanged |
-| 7 | Where an admin lands after sign-in: Schedule (today) or the new admin home. | Schedule |
-| 8 | The whole-school position on a child's board ("38th of 40") and rank titles on classmates. | Branch: no titles; the school position only for the top ten |
-| 9 | The register's marking changed from tap-to-cycle to choosing Present / Absent / Excused directly (one tap for Excused instead of two). | New control on the branch |
-| 10 | The admin menu has seven headings (six were agreed earlier); the junior phone bar has five buttons (it had six). | As built |
-| 11 | Four teacher-or-admin pages are now in the admin menu and do not ask for the admin unlock prompt (they never did by address). Should they? | No prompt, as before |
-| 12 | Password length: 6 characters on sign-up, reset and change; 8 on claim. One rule? | Each screen states its own |
-| 13 | A family login is offered the assistant whatever its children's ages; a child in the youngest band never is. | As built |
-| 14 | Admins adding participation points (the button was hidden from them by a logic slip; restored as hidden). | Hidden |
-| 15 | The journal's "New entry" buttons, missing since the 16 Nov staff release, were restored. Was the removal deliberate? | Restored |
-| 16 | The old Voices header said "no voiceprint leaves the school laptop"; the rebuilt page does not say it. Restore, or say what is true? | Not shown |
-| 17 | The teacher profile's notes box saves nothing (it used to say "saved"). Build saving (needs a table) or remove the box? | The box says the truth |
+| 6 | A **next-lesson line** on the family home (a new read; R14 recommends it; the home is 94 against a bar of 95). | Not built |
+| 7 | A **departed child's class reports**: a way back for the family? (R11 Minor 1, `status/C8-FAM.md` section 6) | Only the bill is offered |
+| 8 | A child who left with a bill holding money is reached only from Tuition's "Children who have left" (A37). | As built |
+| 9 | The whole-school position on a child's board and rank titles on classmates. | No titles; the school position only for the top ten |
+| 10 | The register's marking: choosing Present / Absent / Excused directly (B3). | New control |
+| 11 | The admin menu's seven headings (six agreed earlier); the junior phone bar's five buttons (it had six) (B4). | As built |
+| 12 | Four teacher-or-admin pages in the admin menu without the admin unlock prompt. | No prompt, as before |
+| 13 | A family login is offered the assistant whatever its children's ages. | As built |
+| 14 | Admins adding participation points. | Hidden |
+| 15 | The journal's "New entry" buttons were restored: was their removal on 16 Nov deliberate? | Restored |
+| 16 | The Voices page's sentence about voiceprints not leaving the laptop (B5): restore, or say what is true? | Not shown |
+| 17 | The classroom-tools tab may cover a phone's last 12 px of text (B8): dodge text (a smaller target more often) or a wider phone gutter on staff pages. | As built |
 
-### Small server changes that would close a finding
-
-| # | What | Why |
-|---|---|---|
-| 18 | One server read for overdue balances on the admin home (spec in `status/ADM-HOME.md`, round 3). | The browser works it out from every past bill and ignores carried credit; a family in credit can read as overdue |
-| 19 | A dated policy so a family can read lessons of a class the child has left (condition in `status/FAM-HOME.md`). | The family register loses those lessons; the page can only say the list may be incomplete |
-| 20 | Close the child's read of the model's lesson rows, if the answer to 2 is "no". | The page hides them; the login can still read them |
-| 21 | A table for teacher notes, if the answer to 17 is "build it". | - |
-
-### People this needs
+### Access and people
 
 | # | What |
 |---|---|
-| 22 | A native reader for about 500 new Vietnamese lines (all marked as drafts in `src/lib/copy/`). |
-| 23 | Someone to use it on a real phone, including the Zalo in-app browser, and to watch the motion: nobody has. |
-| 24 | A screen-reader and keyboard-only pass (`ACCESSIBILITY_REPORT.md`). |
-
-### Shipping
-
-| # | What | Default in force |
-|---|---|---|
-| 25 | The Newsreader display serif, self-hosted (217 kB of font files, fetched as needed). | On the branch |
-| 26 | One release or by area (`ROLLBACK_PLAN.md` describes both). Every signed-in page is 10 to 15 % heavier in JavaScript than before (`PERFORMANCE_REPORT.md`). | Nothing ships until asked |
-
-## Paste these four migrations, in this order (29 Nov 2026; none is applied)
-
-1. `supabase/migrations/20261130090000_pay_early_and_checkin_points.sql`: pays +5 early bonus and +1 check-in (also the past ones). After it is live, restore the "+5 XP" line in `HowToEarnXP.tsx` and "+5 XP" in `streak.earlyBird` (studentPages.ts): they were removed because nothing paid them.
-2. `20261130100000_family_reads_lessons_of_left_classes.sql`: then `registerMayBeShort` and its caveat in the family home can go.
-3. `20261130110000_admin_balances_to_check.sql`: then wire the admin home's overdue rows to `admin_balances_to_check()` instead of reading every past bill.
-4. `20261130120000_teacher_admin_notes.sql`: the notes box on the teacher profile saves from then on (until pasted it shows "could not be loaded").
-
-Done and live 29 Nov 2026: admin lands on the new home; claim password 6 characters (page and `redeem-access-code` v6); recorder audio worded "secured end to end" (not verified end-to-end encrypted); a parent's Homework visit no longer counts. Not merged: the reset page's recovery-only gate (needs a real recovery link to prove the token claim).
+| 18 | A STAGING login (never production) for signed-in journeys, signed-in performance and INP, and the reset page's recovery-only gate (A31: needs a real recovery link). |
+| 19 | A native reader for the Vietnamese drafts (`draft: true` in `src/lib/copy/`). |
+| 20 | Someone on a real iPhone, in the Zalo in-app browser, watching motion at normal speed and 200 % zoom. |
+| 21 | A screen-reader and keyboard pass by a person (`ACCESSIBILITY_REPORT.md`). |
+| 22 | Housekeeping on this PC: remove the C: worktree `.claude/worktrees/aurelia-cont`; `npx wrangler login` (deploy listings). |
