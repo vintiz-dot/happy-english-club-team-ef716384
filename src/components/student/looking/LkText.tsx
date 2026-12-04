@@ -2,10 +2,11 @@
  * One line of the "looking" copy (the `lk.*` keys and any other key of src/lib/copy/student.ts): English, with the
  * Vietnamese beneath when the child's band or the device switch asks for it, or always (`always`) on a page that is
  * read by parents too, such as the class reports. Same rule as band/Bi, with the `always` switch that one lacks.
+ * C11 STU (R2 m12): drawn by the portal's one bilingual line, `BiLines` (band/Bi.tsx).
  */
 import { cn } from "@/lib/utils";
 import { fill, studentCopy, type StudentCopyKey } from "@/lib/copy/student";
-import { useAgeBand } from "@/hooks/useAgeBand";
+import { BiLines } from "@/components/student/band/Bi";
 
 export function LkText({
   k,
@@ -20,16 +21,14 @@ export function LkText({
   className?: string;
   viClassName?: string;
 }) {
-  const { viBeneath } = useAgeBand();
   const entry = studentCopy[k];
   return (
-    <span className={cn("inline-block min-w-0 break-words", className)}>
-      <span>{fill(entry.en, vars)}</span>
-      {(viBeneath || always) && (
-        <span lang="vi" className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>
-          {fill(entry.vi, vars)}
-        </span>
-      )}
-    </span>
+    <BiLines
+      en={fill(entry.en, vars)}
+      vi={fill(entry.vi, vars)}
+      always={always}
+      className={cn("inline-block min-w-0 break-words", className)}
+      viClassName={viClassName}
+    />
   );
 }
