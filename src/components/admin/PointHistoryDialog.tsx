@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Calendar, BookOpen, Users, TrendingUp, TrendingDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 interface PointHistoryDialogProps {
   studentId: string;
@@ -94,11 +94,11 @@ export function PointHistoryDialog({
     },
     onSuccess: () => {
       invalidateQueries();
-      toast({ title: "Point entry deleted", description: "The leaderboard has been updated." });
+      toast.success("Point entry deleted", { description: "The leaderboard has been updated." });
       setTransactionToDelete(null);
     },
     onError: (error) => {
-      toast({ title: "Failed to delete", description: error.message, variant: "destructive" });
+      toast.error("Failed to delete", { description: error.message });
     },
   });
 
@@ -112,15 +112,12 @@ export function PointHistoryDialog({
     },
     onSuccess: () => {
       invalidateQueries();
-      toast({ 
-        title: `${selectedIds.size} point entries deleted`, 
-        description: "The leaderboard has been updated." 
-      });
+      toast.success(`${selectedIds.size} point entries deleted`, { description: "The leaderboard has been updated." });
       setSelectedIds(new Set());
       setShowBulkDeleteConfirm(false);
     },
     onError: (error) => {
-      toast({ title: "Failed to delete", description: error.message, variant: "destructive" });
+      toast.error("Failed to delete", { description: error.message });
     },
   });
 
