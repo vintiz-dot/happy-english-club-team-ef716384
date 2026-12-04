@@ -23,6 +23,7 @@ import { FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { richTextPreview } from "@/lib/richText";
 import { cn } from "@/lib/utils";
+import type { StudentCopyKey } from "@/lib/copy/student";
 import { calmState, dateLine } from "./homeworkLook";
 import { BadgeWords, DateWords } from "./StateWords";
 import { FileOpenFailed } from "./FileOpen";
@@ -40,6 +41,18 @@ interface Props {
    * never "Start". The state, the date and the rest are the same.
    */
   forParent?: boolean;
+}
+
+/** "PDF" on the card's small button, and, for a screen reader, what it is in the child's words (C11 STU, R14 B6). */
+function PdfWord({ k }: { k: StudentCopyKey }) {
+  return (
+    <span>
+      <span aria-hidden="true">PDF</span>
+      <span className="sr-only">
+        <Bi k={k} />
+      </span>
+    </span>
+  );
 }
 
 export function HomeworkCard({ homework, onOpen, compact = false, index = 0, forParent = false }: Props) {
@@ -129,7 +142,14 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0, for
               homework={homework}
               className={className}
               variant="chunky"
-              child={{ failure: (retry) => <FileOpenFailed k="hwd.pdfFail" onRetry={retry} className="basis-full" /> }}
+              child={{
+                // C11 STU (R14 B6): the button's words in both languages. "PDF" stays the visible word (it is the
+                // same in both); a screen reader hears what it is ("Homework sheet (PDF)"), no longer English only
+                label: <PdfWord k="hwd.pdf" />,
+                making: <PdfWord k="hwd.pdfMaking" />,
+                open: <Bi k="hwd.pdfOpenCard" viClassName="text-hec-caption" />,
+                failure: (retry) => <FileOpenFailed k="hwd.pdfFail" onRetry={retry} className="basis-full" />,
+              }}
             />
           </div>
         )}
