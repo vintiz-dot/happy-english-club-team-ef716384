@@ -144,10 +144,13 @@ export default function StudentLessons() {
                       {l.classes?.name ? <p className="break-words text-hec-ink-soft">{l.classes.name}</p> : null}
                       {l.summary ? <p className="break-words text-hec-ink">{l.summary}</p> : null}
                       {materials.length > 0 ? (
+                        // C11 STU: the label on a line of its own (its Vietnamese beneath it for the young), then what was
+                        // used; the ": " used to follow the Vietnamese line ("Dùng trong lớp: Oxford ...")
                         <p className="break-words text-hec-caption text-hec-ink-soft">
-                          <LkText k="lk.lesson.materials" className="font-medium" />
-                          {": "}
-                          {materials.map((m: any) => `${m.name}${pageRef(m.pages) ? ` · ${pageRef(m.pages)}` : ""}`).join(", ")}
+                          <LkText k="lk.lesson.materials" className="block font-medium" />
+                          <span className="block">
+                            {materials.map((m: any) => `${m.name}${pageRef(m.pages) ? ` · ${pageRef(m.pages)}` : ""}`).join(", ")}
+                          </span>
                         </p>
                       ) : null}
                       {l.homework ? (
