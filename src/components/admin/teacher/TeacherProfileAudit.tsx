@@ -149,7 +149,7 @@ export function TeacherProfileAudit({ teacherId }: TeacherProfileAuditProps) {
                     {log.action}
                   </StatusBadge>
                 }
-                description={`Changed by ${actorText(log.actor_user_id, names)}`}
+                description={`Changed by: ${actorText(log.actor_user_id, names)}`}
                 fields={[{ label: "Changes", value: <Diff value={log.diff} /> }]}
               />
             ))}
