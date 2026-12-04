@@ -613,6 +613,9 @@ export const studentCopy = {
   "hwd.pdf": { en: "Homework sheet (PDF)", vi: "Phiếu bài tập (PDF)", draft: true },
   "hwd.pdfMaking": { en: "Making the sheet…", vi: "Đang tạo phiếu…", draft: true },
   "hwd.pdfOpen": { en: "Open homework sheet", vi: "Mở phiếu bài tập", draft: true },
+  // C11 STU (R14 B6): the homework card's small PDF button once the sheet is made (it said "Open", English only); short,
+  // so it sits beside the card's own button, and not the card's "Open" (a handed-in card's main button)
+  "hwd.pdfOpenCard": { en: "Open sheet", vi: "Mở phiếu", draft: true },
   "hwd.pdfFail": { en: "The homework sheet could not be made.", vi: "Chưa tạo được phiếu bài tập.", draft: true },
   "quiz.sendFailTitle": { en: "Your answers were not sent yet.", vi: "Câu trả lời của con chưa được gửi.", draft: true },
   "quiz.sendFailBody": {
