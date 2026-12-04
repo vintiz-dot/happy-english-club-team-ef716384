@@ -184,6 +184,33 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
   // After a save: what was saved and the next piece of work waiting (null = none left).
   const [saved, setSaved] = useState<{ id: string; name: string; title: string; next: any | null } | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  // C11 (R14 N7): the grade dialog scrolls (max 85dvh) and its last row ("More actions") was cut at the bottom edge with
+  // no cue. While there is more below what shows, a soft fade sits at its bottom edge; at the end it goes, so the last row
+  // is seen whole. Measured on scroll and whenever the dialog or its parts change size (the disclosure opening, the
+  // saved state). Presentation only.
+  const [gradeDialogEl, setGradeDialogEl] = useState<HTMLDivElement | null>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  useEffect(() => {
+    const el = gradeDialogEl;
+    if (!el) {
+      setMoreBelow(false);
+      return;
+    }
+    const check = () => setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    if (observer) {
+      observer.observe(el);
+      Array.from(el.children).forEach((child) => observer.observe(child));
+    }
+    return () => {
+      el.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+      observer?.disconnect();
+    };
+  }, [gradeDialogEl, saved, moreOpen, selectedSubmission?.id]);
   const [confirmReverse, setConfirmReverse] = useState(false);
   const [reverseError, setReverseError] = useState<string | null>(null);
   const [reverseDone, setReverseDone] = useState(false);
@@ -737,12 +764,21 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-hec-ink-soft", filtersOpen && "rotate-180")} aria-hidden="true" />
       </button>
-      {/* `contents` from sm: the pickers sit in the bar's row as they always did. On a phone they are shown only
-          while the button above is open. */}
-      <div id="grading-filters" className={cn(filtersOpen ? "contents" : "hidden", "sm:contents")}>
+      {/* On a phone the pickers are shown only while the button above is open (`contents`: the bar's own column).
+          C11 (R14 N7): from sm the class and the order share one row of their own (class, then a 10rem order), 27rem
+          wide: beside Search where the row has room (1280: one row, as before), under it where it has not. At 768 with
+          the sidebar the bar is 448 px wide, and Search, the class (16rem) and the order (12rem) stacked one under
+          another at three widths, pushing the work to grade below them. */}
+      <div
+        id="grading-filters"
+        className={cn(
+          filtersOpen ? "contents" : "hidden",
+          "sm:grid sm:w-[27rem] sm:max-w-full sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-start sm:gap-3",
+        )}
+      >
         {/* Only the class read is shared with the picker; its Retry below refreshes the picker too. */}
         {renderClassControl ? renderClassControl({ listFailed: classIdsQuery.isError }) : null}
-        <div className="w-full space-y-2 sm:w-48">
+        <div className="w-full space-y-2">
           <label htmlFor="grading-order" className="block text-hec-small font-medium text-hec-ink">Order</label>
           <Select value={filters.sort} onValueChange={(value) => setFilters({ sort: value as GradingSort })}>
             <SelectTrigger id="grading-order" className="min-h-hec-target w-full">
@@ -1065,7 +1101,7 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
       {body}
 
       <Dialog open={!!selectedSubmission} onOpenChange={(open) => { if (!open) closePanel(); }}>
-        <DialogContent className="max-h-[85dvh] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
+        <DialogContent ref={setGradeDialogEl} className="max-h-[85dvh] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
           {saved ? (
             /* ===== SAVED: offer the next piece of work ===== */
             <div className="space-y-6">
@@ -1364,6 +1400,18 @@ export function HomeworkGradingList({ classFilter = "all", onShowAllClasses, ren
               </form>
             </>
           ) : null}
+          {/* R14 N7: "there is more below". A zero-height anchor (-mt-4 takes back the grid's gap) held at the dialog's
+              bottom edge while content runs past it; its fade covers the last 48 px there. Hidden at the end. */}
+          <div
+            aria-hidden="true"
+            data-grade-more-below={moreBelow ? "" : undefined}
+            className={cn(
+              "pointer-events-none sticky bottom-0 -mx-6 -mt-4 h-0 transition-opacity duration-hec-hover ease-hec",
+              moreBelow ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <div className="absolute inset-x-0 bottom-0 h-12 rounded-b-hec-lg bg-gradient-to-t from-hec-raised" />
+          </div>
         </DialogContent>
       </Dialog>
 

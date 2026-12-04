@@ -30,7 +30,7 @@ import { ProofLock } from "@/components/attendance/ProofLock";
 import { nextStatus, refusedBatchText, refusedStudentIds, statusIsLockedOut } from "@/lib/attendanceProof";
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge, TextLink } from "@/components/aurelia";
 import { HELD_WORD, LESSON_WORDS, REGISTER_WORDS, SLOW_SENTENCE, changesNotSaved, savedAt } from "@/components/teacher/day/lessonState";
-import { REFUSED_SENTENCE, discardQuestion, failureLine, firstReadFailedText, readGotNoAnswer, refusedByServer, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
+import { discardQuestion, failureLine, firstReadFailedText, keptFromEarlier, readGotNoAnswer, refusedByServer, refusedSentence, rereadFailedNote, saveFailureOf } from "@/lib/copy/teacherDay";
 import { SLOW_SAVE_MS, draftCount, dropLegacyDrafts, makeDraft, readDraft, restoreDraft, sessionStore, setOutcome, writeDraft, type Marks } from "@/lib/registerDraft";
 import { schoolHm, useRegisterOutcome } from "@/components/teacher/day/RegisterNote";
 import {
@@ -835,6 +835,9 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
   const sentMarks = failure?.sent ?? null;
   const changedSinceRefusal = refusal && !!sentMarks && Object.keys(attendance).some((id) => attendance[id] !== sentMarks[id]);
   const refusedAsSent = refusal && !changedSinceRefusal;
+  // Marks put back from this device as the sheet opened, said in the footer's sentence (R14 N5: inside a refusal's
+  // sentence, after any other).
+  const keptClause = unsavedCount > 0 && !saving && restoredCount > 0 && !rereadFailed;
   // R12 N4: a register that is held, with nothing changed and nothing failed, has nothing to send: its Save is drawn
   // as an outline (still 44 px, still the same save), so the filled primary means "something to send" only. The badge
   // ("Lesson held") and the sentence say it is done; the sheet's Close is the way out.
@@ -1416,6 +1419,10 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
               {/* The honest line. While the note above the list says the register could not be read again (R11 N1), the
                   failure's "Your marks are still here…" and the "kept on this device from earlier" clause are not said
                   a second time here: the note says it once, above. */}
+              {/* R14 N5: marks put back from this device as the sheet opened. After a refusal their count is said inside
+                  the refusal's sentence, before "why is below" (refusedSentence), so that pointer is the last thing read
+                  above the alert; after anything else it follows the sentence (keptFromEarlier), its figure held to its
+                  noun by a no-break space. */}
               {!(failure && rereadFailed) && (
               <p
                 className={cn(
@@ -1430,7 +1437,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 ) : failure ? (
                   // R13 N2: after a refusal the server's own words (the alert right under this line) lead; this only says
                   // the marks are kept. After any other failure Try again is the thing to do, said in bold.
-                  refusal ? REFUSED_SENTENCE : <span className="font-medium text-hec-ink">Your marks are still here. Try again sends them again.</span>
+                  refusal ? refusedSentence(keptClause ? restoredCount : 0) : <span className="font-medium text-hec-ink">Your marks are still here. Try again sends them again.</span>
                 ) : isFutureSession ? (
                   // An admin before the lesson starts: the lesson cannot be held yet, so "saved" cannot be told.
                   unsavedCount > 0
@@ -1454,9 +1461,7 @@ const AttendanceDrawer = ({ session, onClose, confirm = "toast" }: AttendanceDra
                 ) : (
                   "No child is enrolled on this date, so there are no marks to record."
                 )}
-                {unsavedCount > 0 && !saving && restoredCount > 0 && !rereadFailed && (
-                  <span>{` ${restoredCount === 1 ? "One mark was" : `${restoredCount} marks were`} kept on this device from earlier.`}</span>
-                )}
+                {keptClause && !refusal && <span>{` ${keptFromEarlier(restoredCount)}`}</span>}
               </p>
               )}
               {/* R13 N2: a refusal's reason and next step, before the link and the button. */}

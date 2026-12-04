@@ -24,6 +24,12 @@
  * singles someone out; while a lesson runs the chips are in order of need (`chipOrder`), the sentence gives the counts
  * (`engagementSentence`), a key under the chips says what dot, ring and amber mean, and the meter has its own data
  * colour (`hec-chart-1` on `hec-chart-track`), not Absent's red.
+ *
+ * C11 (R14 N4): one window. A chip is green for a point in the last QUIET_MINUTES, the window the sentence counts as
+ * "engaged", so the green chips are the sentence's figure, and the key says what green means. A child not marked yet
+ * wears the register's word "Not marked" on the chip (with the register's dashed circle), as Absent and Excused wear
+ * theirs, so that group is visible and not told apart by a border's shade alone. Each " · " part of the sentence after
+ * the first stays on one line. The small-class rule (one or two children here) is liveChip's `quietIds`.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,10 +39,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
-import { ChevronDown, CircleMinus, X } from "lucide-react";
+import { ChevronDown, CircleDashed, CircleMinus, X } from "lucide-react";
 import { ErrorState, FOCUS, SkeletonCard, Surface } from "@/components/aurelia";
 import { dayjs, todayKey } from "@/lib/date";
-import { QUIET_MINUTES, chipOrder, engagementSentence, isHere, liveChip, pointsByChild, quietIds } from "./liveChip";
+import { NOT_MARKED, QUIET_MINUTES, chipOrder, engagementParts, isHere, liveChip, pointsByChild, quietIds } from "./liveChip";
 
 interface Props {
   classId: string;
@@ -258,9 +264,15 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
         {running ? (
           <>
             {/* The meter in words: colour is never the only carrier of the figure. R13 N6: with the counts a teacher acts
-                on (no point yet this lesson, not marked yet). */}
+                on (no point yet this lesson, not marked yet). R14 N4: each count after the first kept whole with its
+                " · " ("· 10" / "not marked yet" broke at 390); the first may wrap, it is the long one. */}
             <p className="text-pretty text-hec-small tabular-nums text-hec-ink-soft">
-              {engagementSentence({ here: here.length, engaged: engagedCount, notYet: notYetCount, unmarked: unmarkedCount })}
+              {engagementParts({ here: here.length, engaged: engagedCount, notYet: notYetCount, unmarked: unmarkedCount }).map((part, i) => (
+                <span key={i}>
+                  {i > 0 ? " " : null}
+                  <span className={i > 0 ? "whitespace-nowrap" : undefined}>{i > 0 ? `· ${part}` : part}</span>
+                </span>
+              ))}
             </p>
             {/* Engagement balance meter. R13 N6: one data colour of its own (the chart tokens), not a verdict: it was
                 danger red below 40 %, the red Absent wears two rows below. The figure is in the sentence above. */}
@@ -294,7 +306,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
               minutesIntoLesson,
               quiet: quiet.has(s.id),
             });
-            const MarkIcon = mark === "Absent" ? X : CircleMinus;
+            const MarkIcon = mark === "Absent" ? X : mark === "Excused" ? CircleMinus : CircleDashed;
             // the hint is a tooltip (hover, keyboard focus, and a tap on touch screens),
             // not a title= that only a mouse could ever show
             const chip = (
@@ -312,9 +324,10 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                       tone === "excused" && "border-hec-line bg-hec-sunken text-hec-ink hover:border-hec-line-strong",
                     )}
               >
-                {/* A filled dot: took part in this lesson (leaf within 5 minutes, amber for the class's quiet few, else
-                    soft). A ring: no point yet in this lesson (R12 N1), amber only for the quiet few (R13 N6), soft
-                    otherwise, and always soft for a child not marked yet (R13 N1). Shape, not only shade. */}
+                {/* A filled dot: took part in this lesson (leaf within QUIET_MINUTES, the sentence's window, R14 N4; amber
+                    for the class's quiet few, else soft). A ring: no point yet in this lesson (R12 N1), amber only for the
+                    quiet few (R13 N6), soft otherwise, and always soft for a child not marked yet (R13 N1). Shape, not
+                    only shade. */}
                 {dot && (
                   <span
                     aria-hidden="true"
@@ -328,15 +341,19 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
                   />
                 )}
                 <span className="min-w-0 whitespace-normal break-words hyphens-none">{s.name}</span>
-                {/* The chip's state in words, not colour alone: the register's word with its icon, else said to a screen reader. */}
+                {/* The chip's state in words, not colour alone: the register's word with its icon, else said to a screen reader.
+                    "Not marked" (R14 N4) is seen; a screen reader hears its fuller words (hint) instead, once. */}
                 {mark ? (
-                  <span className={cn("inline-flex shrink-0 items-center gap-1 text-hec-caption font-medium", mark === "Absent" ? "text-hec-danger" : "text-hec-ink-soft")}>
+                  <span
+                    aria-hidden={mark === NOT_MARKED ? true : undefined}
+                    data-chip-mark={mark}
+                    className={cn("inline-flex shrink-0 items-center gap-1 text-hec-caption font-medium", mark === "Absent" ? "text-hec-danger" : "text-hec-ink-soft")}
+                  >
                     <MarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
                     {mark}
                   </span>
-                ) : (
-                  <span className="sr-only">{`, ${hint}`}</span>
-                )}
+                ) : null}
+                {(!mark || mark === NOT_MARKED) && <span className="sr-only">{`, ${hint}`}</span>}
                 {s.pointsToday !== 0 && (
                   <span className={cn("font-semibold tabular-nums", s.pointsToday > 0 ? "text-hec-leaf" : "text-hec-danger")}>
                     {s.pointsToday > 0 ? `+${s.pointsToday}` : s.pointsToday}
@@ -364,6 +381,14 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
             and for screen readers only). Its swatches are the chips' own. */}
         {running && (
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-hec-caption text-hec-ink-soft" data-hud-key="">
+            {/* R14 N4: green is the sentence's "engaged", said here. Each swatch carries its chip's dot, so it reads in
+                the dark theme too (the tint alone was a dark block there). */}
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="inline-flex h-3 w-4 shrink-0 items-center justify-center rounded-hec-sm border border-hec-leaf/30 bg-hec-leaf-tint">
+                <span className="h-1.5 w-1.5 rounded-full bg-hec-leaf" />
+              </span>
+              {`Green: took part in the last ${QUIET_MINUTES} minutes`}
+            </span>
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-hec-ink-soft" />
               Took part this lesson
@@ -373,7 +398,9 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
               No point yet
             </span>
             <span className="inline-flex items-start gap-1.5">
-              <span aria-hidden="true" className="mt-0.5 h-3 w-4 shrink-0 rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint" />
+              <span aria-hidden="true" className="mt-0.5 inline-flex h-3 w-4 shrink-0 items-center justify-center rounded-hec-sm border border-hec-warn/30 bg-hec-warn-tint">
+                <span className="h-1.5 w-1.5 rounded-full bg-hec-warn" />
+              </span>
               <span className="text-pretty">{`Amber: no point for over ${QUIET_MINUTES} minutes, while most of the class has had one more recently`}</span>
             </span>
             <span>+N: points today</span>

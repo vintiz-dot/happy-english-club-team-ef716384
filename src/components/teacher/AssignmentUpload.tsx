@@ -46,6 +46,12 @@ interface AssignmentUploadProps {
    * same: it sends the class the form shows.
    */
   contextClassId?: string | null;
+  /**
+   * The list's own filter (the page's "Show class"), drawn at the top of "Your homework", the list it filters (C11 TCH,
+   * R14 N7). Above the form it read as the form's first field, 160 px over the form's own "Class (required)". Left out
+   * (the legacy hub), nothing is drawn there.
+   */
+  listFilter?: ReactNode;
 }
 
 // Single query to get teacher/TA data and classes — uses cached user from useAuth
@@ -135,7 +141,7 @@ async function fetchHomeworks(classIds: string[]) {
   return data as unknown as Homework[];
 }
 
-export function AssignmentUpload({ classFilter, contextClassId = null }: AssignmentUploadProps) {
+export function AssignmentUpload({ classFilter, contextClassId = null, listFilter }: AssignmentUploadProps) {
   const [formData, setFormData] = useState({
     class_id: "",
     title: "",
@@ -609,7 +615,14 @@ export function AssignmentUpload({ classFilter, contextClassId = null }: Assignm
 
       {/* Existing Assignments */}
       <Section size="md" title="Your homework" description="Newest first. Edit it, grade work handed in on paper, or review videos.">
-        {listBody}
+        {listFilter ? (
+          <div className="space-y-6">
+            {listFilter}
+            {listBody}
+          </div>
+        ) : (
+          listBody
+        )}
       </Section>
 
       <EditHomeworkDialog

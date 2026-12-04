@@ -12,7 +12,7 @@
  *                and cancelled lessons, one line each.
  *
  * Every row shares one grid: time (tabular, the left edge) | class and state |
- * action (the right edge from `sm`). Each row but a cancelled one is ONE
+ * action (the right edge once the list is 36rem wide; under the text before). Each row but a cancelled one is ONE
  * button (one thumb target; its action is a label inside it). A cancelled
  * lesson is visible, not a button, and says there is no register.
  *
@@ -50,12 +50,30 @@ import {
 
 type Dayjs = ReturnType<typeof dayjs>;
 
+/**
+ * C11 (R14 N2): the ring is drawn INSIDE the row (offset -2px, as the section strip's). The lists are
+ * `overflow-hidden rounded-hec-lg`, and a row is their full width: a ring outside the row was cut on three sides
+ * (a 2 px line under the row) and, in a group of one row, cut entirely. `rounded-[inherit]` takes the list's corner
+ * from the row's `li` (ROW_ITEM), so the ring follows the list's corners instead of being cut at them.
+ */
 const FOCUS =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring";
+  "rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring";
+
+/** The first and last row carry the list's inner corner (its radius less its 1 px border); a lone row carries all four. */
+const ROW_ITEM = "first:rounded-t-[calc(var(--hec-radius-lg)_-_1px)] last:rounded-b-[calc(var(--hec-radius-lg)_-_1px)]";
+
+/**
+ * Each list is a size container (LIST_BOX) and its rows ask IT how wide it is, not the window (C11, R14 N3). The
+ * action takes its own column only from 36rem of list: narrower (768 with the sidebar shown, about 29rem), the third
+ * column left the class and its state about 150 px and "Register not marked" broke inside its pill. There the action
+ * sits under the text, as on a phone, and the state keeps a line of its own width (about 320 px at 768). Written out
+ * in full for each cell: Tailwind reads class names from the source text.
+ */
+const LIST_BOX = "[container-type:inline-size]";
 
 /** The row grid, shared by every row so time, class, state and action line up down the page. */
 const ROW_GRID =
-  "grid w-full grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-x-4 text-left sm:grid-cols-[5.5rem_minmax(0,1fr)_auto]";
+  "grid w-full grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-x-4 text-left sm:grid-cols-[5.5rem_minmax(0,1fr)] [@container(min-width:36rem)]:grid-cols-[5.5rem_minmax(0,1fr)_auto]";
 
 /** A done lesson: the same edges, and the action stays on the right even on a phone (one line each). */
 const DONE_GRID =
@@ -138,7 +156,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
   const openNow = needs.length - late;
 
   const time = (lesson: T, compact: boolean) => (
-    <span className={cn("tabular-nums", compact ? "self-center" : "self-start pt-0.5 sm:self-center")}>
+    <span className={cn("tabular-nums", compact ? "self-center" : "self-start pt-0.5 [@container(min-width:36rem)]:self-center")}>
       <span className="block text-hec-body font-semibold text-hec-ink">{lesson.start_time.slice(0, 5)}</span>
       {!compact && <span className="block text-hec-small text-hec-ink-soft">to {lesson.end_time.slice(0, 5)}</span>}
     </span>
@@ -181,7 +199,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
     const sentence = sentenceFor(lesson, state);
     const current = !!openId && openId === lesson.id;
     return (
-      <li key={lesson.id}>
+      <li key={lesson.id} className={ROW_ITEM}>
         <button
           type="button"
           // Where focus goes back to when this lesson's register closes (the attendance page; R7: a register opened
@@ -216,8 +234,10 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
             aria-hidden="true"
             className={cn(
               PILL,
-              "col-start-2 sm:col-start-auto",
-              tone === "needs" ? "w-full sm:w-auto" : "justify-start px-0 sm:justify-center sm:px-4",
+              "col-start-2 [@container(min-width:36rem)]:col-start-auto",
+              tone === "needs"
+                ? "w-full [@container(min-width:36rem)]:w-auto"
+                : "justify-start px-0 [@container(min-width:36rem)]:justify-center [@container(min-width:36rem)]:px-4",
               filled
                 ? "bg-hec-action text-hec-on-action group-hover:bg-hec-action/90"
                 : tone === "needs"
@@ -250,7 +270,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
     );
     if (cancelled) {
       return (
-        <li key={lesson.id}>
+        <li key={lesson.id} className={ROW_ITEM}>
           <div className={cn(DONE_GRID, "min-h-hec-target gap-y-1 px-4 py-2 sm:px-5")}>
             {line}
             <span className="text-right text-hec-small text-hec-ink-soft">{REGISTER_WORDS.noRegister}</span>
@@ -260,7 +280,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
     }
     const action = actionFor(state, notes?.[lesson.id]);
     return (
-      <li key={lesson.id}>
+      <li key={lesson.id} className={ROW_ITEM}>
         <button
           type="button"
           data-register-row={lesson.id}
@@ -303,7 +323,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
                 .join(" · ")}
             </p>
           </div>
-          <ul className="divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line-strong bg-hec-surface shadow-hec-1">
+          <ul className={cn(LIST_BOX, "divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line-strong bg-hec-surface shadow-hec-1")}>
             {needs.map((r) => renderRow(r, "needs"))}
           </ul>
         </section>
@@ -313,7 +333,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
           <h3 id="registers-later" className={quietHeading}>
             Later today
           </h3>
-          <ul className="divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line bg-hec-surface">
+          <ul className={cn(LIST_BOX, "divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line bg-hec-surface")}>
             {later.map((r) => renderRow(r, "later"))}
           </ul>
         </section>
@@ -323,7 +343,7 @@ export function TodayRegisterList<T extends DayTimelineLesson>({
           <h3 id="registers-done" className={quietHeading}>
             Done today
           </h3>
-          <ul className="divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line">
+          <ul className={cn(LIST_BOX, "divide-y divide-hec-line overflow-hidden rounded-hec-lg border border-hec-line")}>
             {done.map(renderDone)}
           </ul>
         </section>

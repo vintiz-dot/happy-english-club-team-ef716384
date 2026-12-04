@@ -58,6 +58,21 @@
 //   c10-journal-outside-child  /teacher/journal?student=kid-c10-elsewhere  an invitation's child outside the teacher's
 //                                                                     classes: "Not in your classes" (R13 N7)
 //
+// C11 TCH (R14-TEACHER) adds, here too. The two focus screens set <html data-preview-plan>, then data-preview-ready once
+// the row holds the focus (data-preview-error with the reason if it never does), so a capture waits for the ring:
+//   c11-attendance-focus-later  /teacher/attendance                      the keyboard focus on "Later today"'s one row
+//                                                                     (Moonbeam Movers): the ring whole, inside the row,
+//                                                                     round at the list's four corners (R14 N2)
+//   c11-attendance-focus-needs  (same)                                the focus on the first "Needs you" row: the ring
+//                                                                     round at the list's top corners only (R14 N2)
+//   c11-hud-two-here    /teacher/classes/cls-c1-sun?tab=calendar  the second lesson 20 minutes in with two children
+//                                                                     marked here: Hoàng Gia Khánh green (a point 2 min
+//                                                                     ago), Phạm Đức Duy amber (none yet): the small-class
+//                                                                     rule; the other fourteen wear "Not marked" (R14 N4)
+//   c11-journal-invited-outside  /teacher/journal?student=kid-c10-elsewhere  the invitation's child outside the teacher's
+//                                                                     classes, with the journal entry the teacher was
+//                                                                     invited to listed under the note, Read on it (R14 N7)
+//
 // Parameters:
 //   &fail=network|server|refusal  (register screens) how the save fails: no answer at all (default; "the save did not
 //                                 go through: No answer came back from the server..."), the function's own sentence
@@ -224,6 +239,7 @@ function withoutEarned(part: DbPart): DbPart {
 
 const REGISTER = C1_TCH_DAY_SCREENS["c1-register"];
 const HOME = C1_TCH_DAY_SCREENS["c1-home"];
+const ATTENDANCE = C1_TCH_DAY_SCREENS["c1-attendance"];
 
 // ---- C8 TCH helpers -----------------------------------------------------------------------------------------------
 /** One child's mark in the open register: the radio with that word in the child's group ("<name>: mark"). */
@@ -341,6 +357,85 @@ const discardLink = (): HTMLElement | null => {
   return s ? buttonByText(s, /^Discard changes$/) : null;
 };
 
+// ---- C11 TCH helpers ----------------------------------------------------------------------------------------------
+/**
+ * Puts the keyboard focus on an element once the page has drawn it (found on two ticks in a row), as a teacher's Tab or
+ * a closed register's focus return would, and says so: <html data-preview-plan> from the start, data-preview-ready once
+ * the element holds the focus, data-preview-error with the reason if it never appears (25 s) or will not take it.
+ */
+let focused = false;
+function focusWhenDrawn(label: string, find: () => HTMLElement | null) {
+  if (focused || typeof window === "undefined") return;
+  focused = true;
+  const html = document.documentElement;
+  html.setAttribute("data-preview-plan", `focus:${label}`);
+  const started = Date.now();
+  let seen: HTMLElement | null = null;
+  const timer = window.setInterval(() => {
+    const el = find();
+    if (el && el === seen) {
+      window.clearInterval(timer);
+      el.scrollIntoView({ block: "center", inline: "nearest" });
+      el.focus({ preventScroll: true });
+      window.requestAnimationFrame(() =>
+        window.requestAnimationFrame(() => {
+          if (document.activeElement === el) html.setAttribute("data-preview-ready", "");
+          else html.setAttribute("data-preview-error", `c7tch: ${label} did not keep the focus`);
+        }),
+      );
+      return;
+    }
+    seen = el;
+    if (Date.now() - started > 25_000) {
+      window.clearInterval(timer);
+      html.setAttribute("data-preview-error", `c7tch: ${label} never appeared`);
+      console.error(`[preview:${label}] focus: the element never appeared`);
+    }
+  }, 300);
+}
+const attendanceRow = (id: string) => (): HTMLElement | null => document.querySelector<HTMLElement>(`[data-register-row="${id}"]`);
+
+/** R14 N4: the second lesson 20 minutes in with only two children marked here (the rest not marked yet). */
+function withSunTwoHere(part: DbPart): DbPart {
+  const p = withSunSecondLesson(part);
+  const t = p.tables ?? {};
+  const here = new Set(["kid-c1-08", "kid-c1-04"]); // Hoàng Gia Khánh (a point 2 min ago), Phạm Đức Duy (none yet)
+  return {
+    ...p,
+    tables: {
+      ...t,
+      attendance: (t.attendance ?? [])
+        .filter((a: any) => a.session_id !== SECOND_LESSON || here.has(a.student_id))
+        .map((a: any) => (a.session_id === SECOND_LESSON ? { ...a, status: "Present", marked_by: ME.userId } : a)),
+    },
+  };
+}
+
+/** R14 N7: a child's journal about a child outside the teacher's classes, to which the teacher was invited (viewer). */
+const OUTSIDE_KID = "kid-c10-elsewhere";
+function withInvitedJournal(part: DbPart): DbPart {
+  const t = part.tables ?? {};
+  const at = new Date(Date.now() - 26 * 3_600_000).toISOString();
+  return {
+    ...part,
+    tables: {
+      ...t,
+      journals: [
+        ...(t.journals ?? []),
+        {
+          id: "jr-c11-invited", type: "student", student_id: OUTSIDE_KID, class_id: null, owner_user_id: "user-c11-other-teacher",
+          title: "Reading at home: notes for the new teacher", is_deleted: false, created_at: at, updated_at: at,
+          content_rich: "<p>She reads every evening with her grandmother. Short chapter books work best; she likes to retell the story afterwards.</p>",
+        },
+      ],
+      journal_members: [
+        ...(t.journal_members ?? []),
+        { id: "jm-c11-invited", journal_id: "jr-c11-invited", user_id: ME.userId, role: "viewer", status: "active", invited_at: at, accepted_at: at },
+      ],
+    },
+  };
+}
+
 export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   "c7-register-failed": derive(REGISTER, { draft: "1" }, {}, withFailingSave, () => {
     mountAppToaster();
@@ -416,4 +511,20 @@ export const C7_TCH_SCREENS: Record<string, ScreenDef> = {
   // R13 N7: a journal invitation about a child outside this teacher's classes (`?student=` names a child the page does not
   // list): "Not in your classes", said why, in place of "Choose a student".
   "c10-journal-outside-child": { ...C1_TCH_PAGES_SCREENS["c1-journal-link"], query: { student: "kid-c10-elsewhere" } },
+
+  // ---- C11 TCH (R14-TEACHER) ----
+  // R14 N2: the keyboard focus on a row. "Later today" has one row (Moonbeam Movers): its ring was cut entirely.
+  "c11-attendance-focus-later": derive(ATTENDANCE, {}, {}, undefined, () => {
+    focusWhenDrawn("attendance-later-row", attendanceRow("ses-c1-soon"));
+  }),
+  // ...and the first of the two "Needs you" rows (the finished Sunflowers lesson).
+  "c11-attendance-focus-needs": derive(ATTENDANCE, {}, {}, undefined, () => {
+    focusWhenDrawn("attendance-needs-row", attendanceRow("ses-c1-done"));
+  }),
+  // R14 N4: two children marked here: one green, one amber (the small-class rule); the unmarked wear "Not marked".
+  "c11-hud-two-here": derive(REGISTER, {}, { path: `/teacher/classes/${CLASS_SUN}`, query: { tab: "calendar" } }, withSunTwoHere, () => {
+    if (param("autosave") !== "0") autopilot("c11-hud-two-here", [showChildren]);
+  }),
+  // R14 N7: the invitation's child outside the teacher's classes, with the journal the teacher was invited to listed.
+  "c11-journal-invited-outside": derive(C1_TCH_PAGES_SCREENS["c1-journal-link"], {}, { query: { student: OUTSIDE_KID } }, withInvitedJournal),
 };
