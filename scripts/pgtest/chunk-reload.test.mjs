@@ -82,7 +82,15 @@ console.log("=== the error page: one instruction, one filled button, no Back it 
     const en = (el) => el.querySelector("span.block")?.textContent.trim() ?? "";
     const filled = controls.filter((el) => /(^| )bg-hec-action( |$)/.test(el.className));
     const body = [...doc.querySelectorAll('[role="alert"] p')].map((p) => p.querySelector("span.block")?.textContent.trim() ?? "");
-    const out = { text: doc.body.textContent.replace(/\s+/g, " "), labels: controls.map(en), filled: filled.map(en), firstIsFilled: controls[0] ? filled.includes(controls[0]) : false, body };
+    // C11 (R14-LI-AUTH Minor 3): the actions in two rows by role, the screen centred, and which disc it wears.
+    const row = (name) => [...doc.querySelectorAll(`[data-error-actions="${name}"] > button, [data-error-actions="${name}"] > a`)].map(en);
+    const alert = doc.querySelector('[role="alert"]');
+    const out = { text: doc.body.textContent.replace(/\s+/g, " "), labels: controls.map(en), filled: filled.map(en), firstIsFilled: controls[0] ? filled.includes(controls[0]) : false, body,
+      first: row("first"), waysOut: row("ways-out"), icon: doc.querySelector("[data-error-icon]")?.getAttribute("data-error-icon") ?? null,
+      danger: !!doc.querySelector('[data-error-icon] .text-hec-danger, [data-error-icon].bg-hec-danger-tint'),
+      centred: !!alert && /(^| )min-h-screen( |$)/.test(alert.className) && /(^| )place-items-center( |$)/.test(alert.className),
+      // A stale chunk with nothing to hold it reloads the page once: its "Loading the new version" state instead.
+      reloadingCentred: [...doc.querySelectorAll('[role="status"]')].some((el) => /(^| )min-h-screen( |$)/.test(el.className) && /(^| )place-items-center( |$)/.test(el.className)) };
     w.close();
     return out;
   }
@@ -108,6 +116,26 @@ console.log("=== the error page: one instruction, one filled button, no Back it 
     const outer = await errorPage({ lark: true, idx: 2 });
     okx("Back is drawn when there is an in-app page to go back to (the route's boundary), and only then",
       withBack.labels.includes("Back") && !outer.labels.includes("Back") && withBack.filled.length === 1, `${JSON.stringify(withBack.labels)} | ${JSON.stringify(outer.labels)}`);
+    // C11 (R14-LI-AUTH Minor 3): the words say the buttons in their order; two rows by role; the update is not a crash.
+    okx("C11: plain: the words put Reload first, as the filled button is ('Reload the page, or try again.')",
+      plain.body.length === 1 && /^Reload the page, or try again\. /.test(plain.body[0]) && plain.labels[0] === "Reload this page", JSON.stringify(plain.body));
+    okx("C11: the actions in two rows by role: the filled button with its partner, then the ways out (none alone by accident)",
+      JSON.stringify(plain.first) === JSON.stringify(["Reload this page", "Try again"]) && JSON.stringify(plain.waysOut) === JSON.stringify(["Go to my home page"])
+        && JSON.stringify(lark.first) === JSON.stringify(["Try again", "Reload (pauses the Lark upload)"]) && lark.waysOut.length === 0
+        && JSON.stringify(withBack.first) === JSON.stringify(["Try again", "Reload (pauses the Lark upload)"]) && JSON.stringify(withBack.waysOut) === JSON.stringify(["Back"]),
+      JSON.stringify({ plain: [plain.first, plain.waysOut], lark: [lark.first, lark.waysOut], withBack: [withBack.first, withBack.waysOut] }));
+    const plainBack = await errorPage({ resetKey: "/teacher/recorder", idx: 2 });
+    okx("C11: with Back, Back and the home page share the second row; Reload and Try again the first",
+      JSON.stringify(plainBack.first) === JSON.stringify(["Reload this page", "Try again"]) && JSON.stringify(plainBack.waysOut) === JSON.stringify(["Back", "Go to my home page"]),
+      JSON.stringify([plainBack.first, plainBack.waysOut]));
+    // An update with a recording running is not reloaded by itself, so its error page shows (as with a Lark import).
+    const recUpdate = await errorPage({ recording: true, message: CHUNK });
+    okx("C11: after an update the disc is the neutral one (no danger red); a crash keeps the red alert",
+      recUpdate.icon === "update" && !recUpdate.danger && larkChunk.icon === "update" && !larkChunk.danger && plain.icon === "failure" && plain.danger,
+      JSON.stringify({ recUpdate: [recUpdate.icon, recUpdate.danger], larkChunk: [larkChunk.icon, larkChunk.danger], plain: [plain.icon, plain.danger] }));
+    const reloading = await errorPage({ message: CHUNK });
+    okx("C11: centred on the screen, as the loader and the offline screen (the error page and its reloading state)",
+      plain.centred && lark.centred && recUpdate.centred && reloading.reloadingCentred, JSON.stringify([plain.centred, lark.centred, recUpdate.centred, reloading.reloadingCentred]));
   } finally {
     console.error = errored;
   }

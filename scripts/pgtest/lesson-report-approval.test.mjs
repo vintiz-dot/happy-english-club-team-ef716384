@@ -179,10 +179,12 @@ ok("the body lists the questions and never an answer", /1. /.test(args.p_quiz.bo
 }
 
 // ---------------------------------------------------------------- sending it (Aurelia C8, R11 Major 1, the lead's addition)
-// The approval goes through approve_lesson_report_if_unchanged (migration 20261202130000, pasted by the owner) with the
-// approval time the page just read, exactly as PostgREST gave it. Without it (PGRST202), approve_lesson_report exactly as
-// before. Its refusal (40001, APPROVAL_CHANGED) is thrown and never retried; any other refusal too, with no fallback.
-console.log("=== sending the approval: guarded, the fallback, the refusals ===");
+// The approval goes through approve_lesson_report_if_unchanged (migrations 20261202130000 and 20261202160000, live since
+// 4 Dec 2026) with the approval time the page just read, exactly as PostgREST gave it. Its refusal (APPROVAL_CHANGED,
+// 40001 or PT409) is thrown and never retried; any other refusal too. C11 (R14-LI-AUTH Minor 1), an intended change: there
+// is no fallback any more. PGRST202 used to send approve_lesson_report; signed-in accounts can no longer run it, so the
+// page never calls it, whatever the guard answers.
+console.log("=== sending the approval: guarded only, no fallback, the refusals ===");
 {
   const AT = "2026-12-01T14:00:00.123456+00:00";
   const pgError = (code, message) => ({ code, message, details: null, hint: null });
@@ -198,20 +200,23 @@ console.log("=== sending the approval: guarded, the fallback, the refusals ===")
     const out = await A.sendApproval(f.rpc, args, AT);
     eq("guarded: one call, to approve_lesson_report_if_unchanged", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged"]);
     eq("guarded: the same arguments plus the approval time read, exactly as PostgREST gave it", f.calls[0][1], { ...sentArgs, p_expected_approved_at: AT });
-    eq("guarded: answers the report and its approval time", [out.report_id, out.approved_at, out.guarded], ["r1", "2026-12-01T15:30:00+00:00", true]);
+    eq("guarded: answers the report and its approval time", [out.report_id, out.approved_at], ["r1", "2026-12-01T15:30:00+00:00"]);
+    ok("guarded: the answer no longer says which function answered (there is only one)", !("guarded" in out));
     const g = fakeRpc([{ data: { report_id: "r1", homework_id: null, approved_at: AT }, error: null }]);
     await A.sendApproval(g.rpc, args, null);
     eq("guarded: a page that saw no approval says so (null)", g.calls[0][1].p_expected_approved_at, null);
   }
-  // 2. The guard is not pasted yet: approve_lesson_report exactly as before.
+  // 2. C11 (R14-LI-AUTH Minor 1): PostgREST says it has no such function (PGRST202, a schema cache being reloaded): the
+  // error is thrown as it came, and nothing else is called. approve_lesson_report is never asked for, so nothing can
+  // approve around the guard, even if the old function were callable again.
   {
-    const f = fakeRpc([{ data: null, error: pgError("PGRST202", "Could not find the function public.approve_lesson_report_if_unchanged in the schema cache") },
-      { data: { report_id: "r1", homework_id: "hw1" }, error: null }]);
-    const out = await A.sendApproval(f.rpc, args, AT);
-    eq("PGRST202: the guard first, then approve_lesson_report", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged", "approve_lesson_report"]);
-    eq("PGRST202: the fallback's arguments are exactly buildApproval's (nothing added)", f.calls[1][1], sentArgs);
-    ok("PGRST202: no expected-time argument reaches the old function", !("p_expected_approved_at" in f.calls[1][1]));
-    eq("PGRST202: its answer, marked unguarded", [out.report_id, out.homework_id, out.guarded], ["r1", "hw1", false]);
+    const missing = pgError("PGRST202", "Could not find the function public.approve_lesson_report_if_unchanged in the schema cache");
+    const f = fakeRpc([{ data: null, error: missing }, { data: { report_id: "r1", homework_id: "hw1" }, error: null }]);
+    let thrown = null;
+    try { await A.sendApproval(f.rpc, args, AT); } catch (e) { thrown = e; }
+    ok("PGRST202: thrown as it came, not taken for a changed approval", thrown === missing && !A.isApprovalChanged(thrown));
+    eq("PGRST202: one call only, to the guard; approve_lesson_report is never called (no fallback)", f.calls.map((c) => c[0]), ["approve_lesson_report_if_unchanged"]);
+    ok("no fallback is left in the module: no isMissingFunction, no APPROVE_RPC", !("isMissingFunction" in A) && !("APPROVE_RPC" in A));
   }
   // 3. Approved elsewhere since the page read it: thrown, nothing else called.
   {
@@ -239,19 +244,23 @@ console.log("=== sending the approval: guarded, the fallback, the refusals ===")
     try { await A.sendApproval(f.rpc, args, AT); } catch (e) { thrown = e; }
     ok("another refusal: thrown, not taken for a changed approval, no fallback", thrown === refusal && !A.isApprovalChanged(thrown) && f.calls.length === 1);
   }
-  eq("isApprovalChanged / isMissingFunction",
+  eq("isApprovalChanged",
     [A.isApprovalChanged({ code: "40001", message: "APPROVAL_CHANGED" }), A.isApprovalChanged({ message: "APPROVAL_CHANGED: x" }), A.isApprovalChanged({ code: "40001", message: "could not serialize access" }),
-      A.isApprovalChanged(null), A.isMissingFunction({ code: "PGRST202" }), A.isMissingFunction({ code: "42883" }), A.isMissingFunction(undefined)],
-    [true, true, false, false, true, false, false]);
+      A.isApprovalChanged(null), A.isApprovalChanged({ code: "PGRST202", message: "Could not find the function" })],
+    [true, true, false, false, false]);
   // Aurelia C9: PT409 with the words is the refusal; PT409 without them (another function's conflict) is not.
   eq("isApprovalChanged: PT409", [A.isApprovalChanged({ code: "PT409", message: "APPROVAL_CHANGED: x" }), A.isApprovalChanged({ code: "PT409", message: "conflict" })], [true, false]);
   const hook = readFileSync(resolve(repo, "src/hooks/useLessonReport.ts"), "utf8").replace(/\r\n/g, "\n");
-  // The callback writes both names out (scripts/pgtest/money-write-paths.test.mjs pins every rpc by its literal name);
-  // each name appears exactly once, inside the callback sendApproval receives, so nothing approves around the guard.
-  ok("the page's approval goes through sendApproval, as the caller",
-    /mutationFn: \(v: \{ args: ApprovalArgs; expectedApprovedAt: string \| null \}\) =>[\s\S]{0,200}?sendApproval\(\(fn, a\) => fn === "approve_lesson_report_if_unchanged"\s*\? db\.rpc\("approve_lesson_report_if_unchanged", a\)\s*: db\.rpc\("approve_lesson_report", a\), v\.args, v\.expectedApprovedAt\),/.test(hook)
-    && (hook.match(/db\.rpc\("approve_lesson_report"/g) ?? []).length === 1
-    && (hook.match(/db\.rpc\("approve_lesson_report_if_unchanged"/g) ?? []).length === 1);
+  // The callback writes the guarded name out (scripts/pgtest/money-write-paths.test.mjs pins every rpc by its literal
+  // name), once, inside the callback sendApproval receives. C11 (R14-LI-AUTH Minor 1), an intended change: the old name is
+  // gone from the hook and the module, so nothing approves around the guard.
+  const lib = readFileSync(resolve(repo, "src/lib/lessonReportApproval.ts"), "utf8").replace(/\r\n/g, "\n");
+  ok("the page's approval goes through sendApproval, as the caller, to the guarded function only",
+    /mutationFn: \(v: \{ args: ApprovalArgs; expectedApprovedAt: string \| null \}\) =>[\s\S]{0,300}?sendApproval\(\(_fn, a\) => db\.rpc\("approve_lesson_report_if_unchanged", a\), v\.args, v\.expectedApprovedAt\),/.test(hook)
+    && (hook.match(/db\.rpc\("approve_lesson_report_if_unchanged"/g) ?? []).length === 1
+    && !/["']approve_lesson_report["']/.test(hook) && !/["']approve_lesson_report["']/.test(lib)
+    && !/PGRST202/.test(lib.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
+  ok("no approval hook reads the approver's name on render any more (useApproverName is gone)", !/export function useApproverName\b/.test(hook));
 }
 
 console.log(`${pass} passed, ${fail} failed`);

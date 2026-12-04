@@ -18,7 +18,7 @@
 //   c9li-phone-rebuilt             rebuilt since the approval: "Rebuilt: approving replaces the approved report"; the bar's
 //                                  replace line (one short line under 740 px tall) and Approve again on the first screen.
 //   c9li-phone-refused             a first approval refused: "Not approved yet: refused", ONE See why (the bar's), Try again.
-//   c9li-phone-refused-again       approved earlier, edited, Approve again refused: "Not approved again: refused", See why,
+//   c9li-phone-refused-again       approved earlier, edited, Approve again refused: "Approving again was refused" (C11), See why,
 //                                  the replace line, Try again.
 //   c9li-phone-fix                 "2 to fix · first: ...", the bar's Show me.
 //   c9li-stale-replace             title edited, approved meanwhile by a co-teacher, Approve pressed: the replace dialog

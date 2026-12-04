@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { FOCUS, StatusBadge } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
 import { REPLACE_SHORT, fixBarWords, type ReportReadiness } from "@/lib/lessonWorkspace";
+import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 
 /**
  * Where a drafted lesson report stands, on the lesson report page (src/pages/TeacherLessonReportReview.tsx): the strip
@@ -173,13 +174,19 @@ const AT_ONCE = "transition-none [&_*]:transition-none";
  * Minor 7): on a desktop nothing else would tell a screen reader that the report was approved meanwhile and that the
  * Approve it was about to use has gone. The AI's text is labelled a draft until a teacher approves it, as the data says.
  */
-export function ReadinessStrip({ readiness, action, notice }: {
+export function ReadinessStrip({ readiness, action, notice, noticeDetail }: {
   readiness: ReportReadiness; action: ReactNode;
   /**
    * An approval made elsewhere while the page was open, in approvedMeanwhileWords' sentence (C8, R11 Major 1), and,
    * when the page's own approval stopped for it, that nothing was sent (C9, R12 Minor 2).
    */
   notice?: string | null;
+  /**
+   * C11 (R14-LI-AUTH, process note): when it was the database that refused the approval (the guard's APPROVAL_CHANGED),
+   * its own message, one press away behind "Details" as every server answer on this page is; nothing when the page's own
+   * check stopped it before anything was sent.
+   */
+  noticeDetail?: string | null;
 }) {
   const Icon = READINESS_ICON[readiness.kind];
   return (
@@ -206,6 +213,8 @@ export function ReadinessStrip({ readiness, action, notice }: {
           </p>
         ) : null}
       </div>
+      {/* Outside the live region, so the notice is still spoken whole and alone. */}
+      {noticeDetail ? <ServerDetails detail={noticeDetail} className="pl-5" /> : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <StatusBadge tone="warn" icon={Sparkles}>Draft written by the AI</StatusBadge>
         <span className="min-w-0 text-pretty text-hec-small text-hec-ink-soft"><Dated text={readiness.sub} /></span>

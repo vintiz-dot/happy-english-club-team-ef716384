@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { ErrorState, FOCUS, NAME, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { useAuth } from "@/hooks/useAuth";
 import { useSessionClassReport } from "@/hooks/useSessionClassReport";
-import { WORDING, duration, mmss } from "@/lib/lessonMonitor";
+import { FADED_LINE_CLASS, WORDING, duration, mmss } from "@/lib/lessonMonitor";
 import { RECORD_PART_SOURCES, RECORD_SOURCE_WORD, listWords, recordPartStates, type RecordPart, type RecordPartState } from "@/lib/lessonWorkspace";
 
 /**
@@ -248,9 +248,14 @@ export default function LessonRecord({ sessionId, classId, quietWhenEmpty = fals
               {d.transcript.kind === "monitor" && d.transcript.monitor && (
                 <ul className="space-y-1 text-hec-small text-hec-ink">
                   {(all ? d.transcript.monitor.lines : d.transcript.monitor.lines.slice(0, SHOWN)).map((l, i) => (
-                    <li key={i} className={cn("flex gap-2", l.faded ? "opacity-60" : l.uncertain ? "text-hec-ink-soft" : "")}>
-                      <span className="w-12 shrink-0 pt-0.5 text-hec-caption tabular-nums text-hec-ink-soft">{mmss(l.t)}</span>
-                      <span className="min-w-0 break-words">{l.teacher ? <b>T </b> : null}{l.text}</span>
+                    // C11 (the owner's review of checkpoint 13): a line that may not be speech in italics and the secondary
+                    // ink, with its words, as the Recording region's transcript says it; never faded by opacity (3.0:1).
+                    <li key={i} className={cn("flex gap-2", l.faded ? FADED_LINE_CLASS : l.uncertain ? "text-hec-ink-soft" : "")}>
+                      <span className="w-12 shrink-0 pt-0.5 text-hec-caption not-italic tabular-nums text-hec-ink-soft">{mmss(l.t)}</span>
+                      <span className="min-w-0 break-words">
+                        {l.teacher ? <b>T </b> : null}{l.text}
+                        {l.faded ? <span className="ml-1 text-hec-caption not-italic text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
+                      </span>
                     </li>
                   ))}
                 </ul>

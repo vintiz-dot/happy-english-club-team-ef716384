@@ -155,10 +155,10 @@ function lessonCase(): DbPart {
       approve_lesson_report: () => (param("approve") === "refuse"
         ? { __error: { message: "new row violates row-level security policy for table \"lesson_reports\"", code: "42501" } }
         : { report_id: "lr-preview-1", homework_id: null }),
-      // C8 LI (the lead's addition to R11 Major 1): the guarded approval (migration 20261202130000). The fake answers it
-      // only once preview/visual-ux/build-schema.mjs has read that migration; before, the page falls back to the one above
-      // (PGRST202), as the live app does until the owner pastes it. &approve=refuse refuses the same way; &guard=changed
-      // refuses as the guard does when the report was approved in between (screens/c8li.ts puts that approval in place).
+      // C8 LI (the lead's addition to R11 Major 1): the guarded approval (migration 20261202130000), which
+      // preview/visual-ux/build-schema.mjs has read. C11 (R14-LI-AUTH Minor 1): it is the only approval the page calls (no
+      // fallback to the one above any more). &approve=refuse refuses the same way; &guard=changed refuses as the guard
+      // does when the report was approved in between (screens/c8li.ts, c9li.ts, c11li.ts put that approval in place).
       approve_lesson_report_if_unchanged: () => (param("approve") === "refuse"
         ? { __error: { message: "new row violates row-level security policy for table \"lesson_reports\"", code: "42501" } }
         : param("guard") === "changed"

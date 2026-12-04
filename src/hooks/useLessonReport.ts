@@ -209,17 +209,9 @@ export function useReadWorkspaceAgain(sessionId: string) {
 /**
  * The name of the person who approved the report, to say who approved it while the page was open: a teacher's name
  * (staff may read every teacher), else their profile's display name (readable only for one's own account), else null.
- * Read only when the page asks (`enabled`); a failed read is null, and the page then says who could have approved it.
+ * Read through useReadApproverName (C11, R14-LI-AUTH Minor 1: the query hook that read it on render had no caller left
+ * and is gone).
  */
-export function useApproverName(sessionId: string, userId: string | null, enabled: boolean) {
-  return useQuery({
-    queryKey: key(sessionId, "approver", userId ?? ""),
-    enabled: enabled && !!userId,
-    staleTime: 5 * 60_000,
-    queryFn: () => readApproverName(userId!),
-  });
-}
-
 async function readApproverName(userId: string): Promise<string | null> {
   const [t, p] = await Promise.all([
     db.from("teachers").select("full_name").eq("user_id", userId).limit(1),
@@ -233,8 +225,9 @@ async function readApproverName(userId: string): Promise<string | null> {
 }
 
 /**
- * The approver's name, read before the approve dialog opens so its words are whole when it opens (they are fixed then).
- * Shares useApproverName's cache. Never rejects: a name that cannot be read in a few seconds is null.
+ * The approver's name, read before the approve dialog opens so its words are whole when it opens (they are fixed then),
+ * and before a stopped dialog closes. Cached per approver for five minutes. Never rejects: a name that cannot be read in
+ * a few seconds is null.
  */
 export function useReadApproverName(sessionId: string) {
   const qc = useQueryClient();
@@ -300,17 +293,17 @@ export function useBuildDraft(sessionId: string) {
 /**
  * Approve. Aurelia C8 (R11 Major 1, the lead's addition): through approve_lesson_report_if_unchanged with the approval time
  * the page read just before (`expectedApprovedAt`, exactly as PostgREST gave it), so the database itself refuses a page
- * that is out of date (APPROVAL_CHANGED, nothing written). Until that migration is pasted (PGRST202) the call is
- * approve_lesson_report with the same arguments as before (sendApproval, src/lib/lessonReportApproval.ts).
+ * that is out of date (APPROVAL_CHANGED, nothing written). The guarded function is live since 4 Dec 2026 and is the only
+ * one called (C11, R14-LI-AUTH Minor 1): approve_lesson_report is no longer executable by signed-in accounts, and the
+ * page's old fallback to it is gone (sendApproval, src/lib/lessonReportApproval.ts).
  */
 export function useApproveReport(sessionId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { args: ApprovalArgs; expectedApprovedAt: string | null }) =>
-      // The two names written out, so scripts/pgtest/money-write-paths.test.mjs sees both calls (no other name is sent).
-      sendApproval((fn, a) => fn === "approve_lesson_report_if_unchanged"
-        ? db.rpc("approve_lesson_report_if_unchanged", a)
-        : db.rpc("approve_lesson_report", a), v.args, v.expectedApprovedAt),
+      // The one name written out, so scripts/pgtest/money-write-paths.test.mjs sees the call: whatever sendApproval asks,
+      // only the guarded function is ever sent from here.
+      sendApproval((_fn, a) => db.rpc("approve_lesson_report_if_unchanged", a), v.args, v.expectedApprovedAt),
     onSettled: () => qc.invalidateQueries({ queryKey: key(sessionId) }),
   });
 }

@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, RefreshCw } from "lucide-react";
 import { isChunkLoadError, larkImportBusy, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
 import { shellCopy } from "@/lib/copy/shell";
 import type { CopyEntry } from "@/lib/copy/student";
@@ -76,7 +76,9 @@ export class ErrorBoundary extends Component<Props, State> {
       // Round 2: no spinner (it ignored the motion levels). The words and the loader's still brass hairline.
       const words = shellCopy["error.reloading"];
       return (
-        <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper p-4 text-hec-ink" role="status">
+        // C11 (R14-LI-AUTH Minor 3): placed as the loader and the offline screen are, in the middle of the screen. A failed
+        // route takes its own Layout with it, so this fills the screen anyway; half a screen put it at the top.
+        <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper p-4 text-hec-ink" role="status">
           <div className="flex flex-col items-center space-y-4 text-center">
             <p className="text-hec-body font-medium text-hec-ink">
               <span className="block">{words.en}</span>
@@ -130,17 +132,47 @@ export class ErrorBoundary extends Component<Props, State> {
         </span>
       </button>
     );
+    // C11 (R14-LI-AUTH Minor 3): the actions in two rows by role, so no button sits alone on a row by accident: the filled
+    // button with its partner (Reload and Try again, either way round), then the ways out (Back, the home page).
+    const waysOut = [
+      back ? (
+        <button key="back" type="button" className={SECONDARY} onClick={() => window.history.back()}>
+          <span>
+            <span className="block">{shellCopy["error.back"].en}</span>
+            <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.back"].vi}</span>
+          </span>
+        </button>
+      ) : null,
+      !busy && !lark ? (
+        <a key="home" href="/dashboard" className={SECONDARY}>
+          <span>
+            <span className="block">{shellCopy["error.home"].en}</span>
+            <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.home"].vi}</span>
+          </span>
+        </a>
+      ) : null,
+    ].filter(Boolean);
     return (
-      <div data-hec-theme="ivory" className="flex min-h-[50vh] items-center justify-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
+      // C11 (R14-LI-AUTH Minor 3): in the middle of the screen, as the loader and the offline screen (the same parts, placed
+      // one way); it sat at the top of a 1280 screen while they were centred.
+      <div data-hec-theme="ivory" className="grid min-h-screen place-items-center bg-hec-paper px-4 py-8 text-hec-ink" role="alert">
         <div className="w-full max-w-md space-y-6">
           {/* C1: the school's mark and name. A failed page took its own shell with it (pages render their Layout), so
               this is the only sign of whose app this is. */}
           <div className="border-b border-hec-line pb-6">
             <SchoolName size="sm" />
           </div>
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-danger/30 bg-hec-danger-tint">
-            <CircleAlert aria-hidden="true" className="h-6 w-6 text-hec-danger" />
-          </span>
+          {chunk ? (
+            // C11 (R14-LI-AUTH Minor 3): an update is routine and one Reload fixes it: the offline screen's neutral disc,
+            // never the red of a crash.
+            <span data-error-icon="update" className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-line bg-hec-sunken">
+              <RefreshCw aria-hidden="true" className="h-6 w-6 text-hec-ink-soft" />
+            </span>
+          ) : (
+            <span data-error-icon="failure" className="flex h-12 w-12 items-center justify-center rounded-full border border-hec-danger/30 bg-hec-danger-tint">
+              <CircleAlert aria-hidden="true" className="h-6 w-6 text-hec-danger" />
+            </span>
+          )}
           <div className="space-y-3">
             {/* The page that failed rendered nothing, so this is the page's one heading (h1). */}
             <h1 className="font-display text-hec-h1 font-medium text-hec-ink [text-wrap:balance]">
@@ -154,24 +186,15 @@ export class ErrorBoundary extends Component<Props, State> {
               </p>
             ))}
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            {/* The filled button first, then the others (one filled primary per page). */}
-            {retryFirst ? [retry, reload] : [reload, retry]}
-            {back ? (
-              <button type="button" className={SECONDARY} onClick={() => window.history.back()}>
-                <span>
-                  <span className="block">{shellCopy["error.back"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.back"].vi}</span>
-                </span>
-              </button>
-            ) : null}
-            {!busy && !lark ? (
-              <a href="/dashboard" className={SECONDARY}>
-                <span>
-                  <span className="block">{shellCopy["error.home"].en}</span>
-                  <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">{shellCopy["error.home"].vi}</span>
-                </span>
-              </a>
+          <div className="space-y-3">
+            {/* The filled button first, then its partner (one filled primary per page). */}
+            <div data-error-actions="first" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {retryFirst ? [retry, reload] : [reload, retry]}
+            </div>
+            {waysOut.length ? (
+              <div data-error-actions="ways-out" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                {waysOut}
+              </div>
             ) : null}
           </div>
         </div>

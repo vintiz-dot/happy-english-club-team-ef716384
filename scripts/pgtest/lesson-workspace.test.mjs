@@ -743,6 +743,46 @@ console.log("=== C2 Major 2: the four kinds apart in VISIBLE words on the chip =
   ok("untimed lines say '(may not be speech)' as timed rows do", (read2("src/components/lessonWorkspace/TranscriptPlayer.tsx").match(/\(may not be speech\)<span className="sr-only">/g) ?? []).length >= 2);
 }
 
+// C11 (the owner's independent review of checkpoint 13, Medium): a low-confidence line measured 4.39:1 (light) and its
+// "(may not be speech)" caption 2.97:1 light, 3.98:1 dark: opacity-60 on text. Every transcript (the Recording region,
+// What was recorded, the lesson monitor's reader) now draws low-confidence words in an ink token, never with opacity,
+// and each token reaches 4.5:1 on every surface a transcript sits on, in the light and the dark theme (the values read
+// from src/index.css, so a token change is measured here).
+console.log("=== C11: low-confidence transcript lines reach 4.5:1, light and dark ===");
+{
+  const css = read2("src/index.css");
+  const block = (start) => { const at = css.indexOf(start); return at < 0 ? "" : css.slice(at, css.indexOf("}", at)); };
+  const light = block('[data-hec-theme="ivory"],\n[data-hec-theme="ivory"] [data-hec-document]');
+  const dark = block('.dark[data-hec-theme="ivory"],\n.dark [data-hec-theme="ivory"] {');
+  const tok = (b, name) => { const m = new RegExp(`--hec-${name}:\\s*([\\d.]+)\\s+([\\d.]+)%\\s+([\\d.]+)%`).exec(b); return m ? m.slice(1).map(Number) : null; };
+  const rgb = ([h, s0, l0]) => { const s1 = s0 / 100, l1 = l0 / 100, a = s1 * Math.min(l1, 1 - l1); const f = (n) => { const k = (n + h / 30) % 12; return l1 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
+  const lum = (c) => { const [r, g, b2] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b2; };
+  const ratio = (fg, bg) => { const x = lum(rgb(fg)), y = lum(rgb(bg)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const inks = ["ink-soft", "ink-faint"], grounds = ["surface", "sunken", "paper", "raised"];
+  const worst = [];
+  let read = 0;
+  for (const [theme, b] of [["light", light], ["dark", dark]]) {
+    for (const ink of inks) for (const ground of grounds) {
+      const fg = tok(b, ink), bg = tok(b, ground);
+      if (fg && bg) { read++; const r = ratio(fg, bg); if (r < 4.5) worst.push(`${theme} ${ink} on ${ground} ${r.toFixed(2)}`); }
+    }
+  }
+  ok("the secondary and faint inks reach 4.5:1 on surface, sunken, paper and raised, light and dark (16 pairs read)", read === 16 && worst.length === 0, `${read} read; ${worst.join("; ")}`);
+  const monitor = read2("src/lib/lessonMonitor.ts");
+  ok("a line that may not be speech is drawn one way: italics in the secondary ink (FADED_LINE_CLASS)", /export const FADED_LINE_CLASS = "italic text-hec-ink-soft";/.test(monitor));
+  const files = ["src/components/lessonWorkspace/TranscriptPlayer.tsx", "src/components/lessonReports/LessonRecord.tsx", "src/pages/TeacherLessonReports.tsx"];
+  for (const f of files) {
+    const t = read2(f).replace(/\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "");
+    ok(`${f.split("/").pop()}: no opacity on a low-confidence line; FADED_LINE_CLASS for a line that may not be speech`,
+      !/(faded|uncertain)[^\n]{0,80}opacity-/.test(t) && /faded (?:&&|\?) FADED_LINE_CLASS/.test(t));
+    const captions = [...t.matchAll(/<span className="([^"]*)">\(may not be speech\)/g)].map((m) => m[1]);
+    ok(`${f.split("/").pop()}: its "(may not be speech)" caption is in the secondary ink, with the words for a screen reader`,
+      captions.length >= 1 && captions.every((c) => /\btext-hec-ink-soft\b/.test(c) && !/opacity/.test(c))
+        && (t.match(/\(may not be speech\)<span className="sr-only"> \{WORDING\.fadedLine\}<\/span>/g) ?? []).length === captions.length, JSON.stringify(captions));
+  }
+  ok("the transcript's legend names the new cue (italics), not a fade", /In italics and "\(may not be speech\)": \{WORDING\.fadedLine\}/.test(read2(files[0])));
+}
+
 console.log("=== C2 Major 1: the player follows its element across parts ===");
 {
   const F = (o = {}) => ({ paused: false, ended: false, readyState: 4, hasNext: true, switching: false, ...o });
@@ -905,7 +945,11 @@ console.log("=== C3 Major 1: the Report region's rules ===");
     && !/\$\{row\.error\}/.test(page) && !/e\?\.message/.test(page) && /<ServerDetails detail=\{row\.error\} \/>/.test(page));
   ok("the build call and its argument are unchanged", /const redo = !!approved\.data;/.test(page) && (page.match(/buildDraft\.mutateAsync\(/g) ?? []).length === 1 && /await buildDraft\.mutateAsync\(redo\);/.test(page));
   // C8 (R11 Major 1, the lead's addition), an intended change: the same arguments go with the approval time just read
-  // (sendApproval: the guarded function, or approve_lesson_report unchanged until it is pasted).
+  // (sendApproval: the guarded function only; C11, R14-LI-AUTH Minor 1, an intended change: the fallback to
+  // approve_lesson_report on PGRST202 is gone, and the page names no other approval).
+  ok("C11 Minor 1: no fallback: the page and its hook name only the guarded approval",
+    !/["']approve_lesson_report["']/.test(page) && !/PGRST202|isMissingFunction/.test(page)
+      && !/["']approve_lesson_report["']/.test(read2("src/hooks/useLessonReport.ts")) && !/useApproverName/.test(read2("src/hooks/useLessonReport.ts")));
   ok("the approval's arguments are built as before and sent once",
     /const args = buildApproval\(draft, review, \{\s*sessionId, enrolled: records\.data\.enrolled, workOwner: records\.data\.workOwner,\s*lessonPhotoIds: \(photos\.data \?\? \[\]\)\.map\(\(p\) => p\.id\), model: row\?\.model \?\? null,\s*\}\);\s*(?:\/\/[^\n]*\n\s*)*setApproving\(true\);\s*let sent: ApprovalSent;\s*try \{\s*sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(page)
     && (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
@@ -920,7 +964,7 @@ console.log("=== C3 Major 1: the Report region's rules ===");
   // C8 (R11 Major 1), an intended change: the strip also takes the line about an approval made meanwhile. C9 (R12 Minor
   // 2), an intended change: with "Nothing was sent." after it when the page's own approval stopped for it.
   ok("the AI's text is labelled a draft until approved", /Draft written by the AI/.test(readinessUi) && /No family sees any of it until you approve\./.test(src)
-    && /<ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\} \/>/.test(page));
+    && /<ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\}( noticeDetail=\{stoppedForApproval \? stopDetail : null\})? \/>/.test(page));
   ok("loading is shaped, building is said in words", /<SkeletonText heading lines=\{3\} label="Loading this lesson's draft"/.test(page) && /Building the draft from the lesson's transcript/.test(page));
   ok("on a phone the approval bar takes the teacher to the first problem", /sticky bottom-0[^"]*lg:hidden/.test(readinessUi) && /onShowMe=\{\(\) => jumpTo\(problems\[0\]\)\}/.test(page));
   ok("Build and Download stand only on the Report region", /const onReport = workspaceRegionOf\(params\.get\("view"\), params\.get\("t"\)\) === "report";/.test(page) && /actions=\{onReport && /.test(page));
@@ -1003,7 +1047,7 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
   // that nothing was sent, when the page's approval stopped for it).
   ok("with a draft the region opens with its state, then the draft, then the lesson's set-up",
     editorAt > 0 && strip > editorAt && fieldset > strip && setupAfter > fieldset
-      && /\{draft \? <ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\} \/> : setup\}/.test(page));
+      && /\{draft \? <ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\}( noticeDetail=\{stoppedForApproval \? stopDetail : null\})? \/> : setup\}/.test(page));
   const ui = read2("src/components/lessonReports/ReportReadiness.tsx");
   // C8 (R11 Minor 4), an intended change: the bar's short form goes through Dated (a date never breaks).
   ok("the strip and the phone bar say one decision (reportReadiness)", /const readiness = reportReadiness\(\{/.test(page)
@@ -1455,7 +1499,8 @@ console.log("=== C7 LI (R10-LI-AUTH): nothing new to approve, what Approve again
     "Families see the version approved on 29 Nov 2026, 17:42. Approving again replaces it with this version, your new changes included.");
   eq("Major 2: a refused Approve again keeps the replace line; a refused first approval has none",
     [rr({ approvedAt: AT, edited: true, refused: true }).replaces, rr({ refused: true }).replaces, rr({ approvedAt: AT, edited: true, refused: true }).short],
-    [W.REPLACE_WORDS.lost, null, "Not approved again: refused"]);
+    // C11 (R14-LI-AUTH Minor 4), an intended change: the short line was "Not approved again: refused".
+    [W.REPLACE_WORDS.lost, null, "Approving again was refused"]);
   eq("Major 2: …and the strip's sub-line says it too, lost or kept",
     [rr({ approvedAt: AT, edited: true, refused: true }).sub, rr({ approvedAt: AT, edited: true, refused: true, approvedHere: true }).sub],
     [`Families see the version approved on 29 Nov 2026, 17:42. Approving again replaces it. ${W.LOSS_WORDS}`,
@@ -1720,20 +1765,24 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
   // its first-time title and a button that could only stop again; the strip then names who approved it.
   ok("Major 1: the dialog's button reads once more and stops, before anything is sent, if the approval changed",
     confirmSrc.indexOf("await readApprovalNow()") > 0 && confirmSrc.indexOf("await readApprovalNow()") < confirmSrc.indexOf("approve.mutateAsync(")
-      && /const latestAt = latest\?\.approved_at \?\? null;\s*if \(!sameMoment\(latestAt, dialogFor\.approvedAt\)\) \{[^}]*?if \(!latestAt\) throw new Error\(WORDS\.approvalGoneInDialog\);\s*stopForApproval\(\{ at: latestAt, by: latest\?\.approved_by \?\? null \}\);\s*return;\s*\}/.test(confirmSrc)
+      && /const latestAt = latest\?\.approved_at \?\? null;\s*if \(!sameMoment\(latestAt, dialogFor\.approvedAt\)\) \{[^}]*?if \(!latestAt\) throw new Error\(WORDS\.approvalGoneInDialog\);\s*(await )?stopForApproval\(\{ at: latestAt, by: latest\?\.approved_by \?\? null \}\);\s*return;\s*\}/.test(confirmSrc)
       && confirmSrc.indexOf("stopForApproval({ at: latestAt") < confirmSrc.indexOf("approve.mutateAsync(")
       && /sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(confirmSrc));
   ok("C9 Minor 2: the database's APPROVAL_CHANGED closes the dialog too, after reading the approval again; never sent again",
-    /if \(isApprovalChanged\(e\)\) \{[\s\S]*?again = await readApprovalNow\(\);[\s\S]*?stopForApproval\(reread && againAt && !sameMoment\(againAt, latestAt\) \? \{ at: againAt, by: again\?\.approved_by \?\? null \} : null\);\s*return;\s*\}/.test(confirmSrc)
+    /if \(isApprovalChanged\(e\)\) \{[\s\S]*?again = await readApprovalNow\(\);[\s\S]*?stopForApproval\(reread && againAt && !sameMoment\(againAt, latestAt\) \? \{ at: againAt, by: again\?\.approved_by \?\? null \} : null, serverDetail\(e\)\);\s*return;\s*\}/.test(confirmSrc)
       && (confirmSrc.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
   // A stop always says something: who approved meanwhile, or (nothing newer to be seen) that the page could not check.
   // C10 (R13 Minor 4), an intended change: the notice is held while the dialog leaves (`stopping`) and appears once, whole,
   // with the approver's name read and "Nothing was sent." in the same change; the strip still takes focus once it has gone.
   const stopSrc = page.slice(page.indexOf("const stopForApproval = "), page.indexOf("const confirmApprove = async () => {"));
+  // C11 (R14-LI-AUTH Minor 5), an intended change: the approver's name is read while the dialog is still open (awaited by
+  // confirmApprove, so the dialog stays busy), and once it has gone the notice, "Nothing was sent." and the strip's state
+  // are one change, with focus after it (the rendered case I below holds the order).
   ok("C9 Minor 2: the strip is shown, and 'Nothing was sent.' said, only once the dialog has left the page",
     /nextIsOwn\.current = false;\s*(\/\/[^\n]*\n\s*)*setStopping\(true\);/.test(stopSrc)
-      && /if \(newer\) named = learnMeanwhile\(newer\);\s*else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}/.test(stopSrc)
-      && /afterDialogClosed\(\(\) => \{\s*showStrip\(\);\s*void named\.then\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopping\(false\);\s*\}\);\s*\}\);/.test(stopSrc)
+      && /if \(newer\) \{\s*(\/\/[^\n]*\n\s*)*learnMeanwhile\(newer, await nameOf\(newer\.by\)\);\s*\} else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}/.test(stopSrc)
+      && /afterDialogClosed\(\(\) => \{\s*(\/\/[^\n]*\n\s*)*flushSync\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopDetail\(detail\);\s*setStopping\(false\);\s*\}\);\s*showStrip\(\);\s*\}\);/.test(stopSrc)
+      && (page.match(/await stopForApproval\(/g) ?? []).length === 2 && !/[^t] stopForApproval\(/.test(page.replace(/const stopForApproval = /, ""))
       && /if \(!document\.querySelector\('\[role="alertdialog"\]'\) \|\| frames\+\+ > 60\) fn\(\);/.test(page)
       && /const stripNotice = meanwhileWords && stoppedForApproval \? `\$\{meanwhileWords\} \$\{WORDS\.nothingSent\}` : meanwhileWords;/.test(page));
   ok("C10 Minor 4: the notice is said only once the approver's name has settled, and not while a stopped dialog leaves",
@@ -1811,7 +1860,6 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         await new Promise((r) => setTimeout(r, window.__nameDelay ?? 0));
         return (window.__names ?? {})[id] ?? null;
       };
-      export const useApproverName = (_s, id, enabled) => ({ data: enabled ? (window.__names ?? {})[id] ?? null : null });
       export const useReadWorkspaceAgain = () => () => { window.__workspaceAgain = (window.__workspaceAgain ?? 0) + 1; };
       // The approval (sendApproval's answer): it records the approval time the page sent; window.__refuse makes the
       // database refuse as the guard does (APPROVAL_CHANGED) because that approval was made in between.
@@ -1835,7 +1883,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
           window.__next = undefined;
           emit();
           // The guard answers the same instant written the jsonb way.
-          return { report_id: "lr-1", homework_id: null, approved_at: "2026-12-01T15:30:00+00:00", guarded: true };
+          return { report_id: "lr-1", homework_id: null, approved_at: "2026-12-01T15:30:00+00:00" };
         },
       });
       export const useBuildDraft = () => ({ isPending: false, mutateAsync: async () => ({}) });
@@ -1936,6 +1984,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     {
       const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; });
       note("the page opens ready to approve (no approval read yet)", p.text().includes("Ready to approve") && p.buttons("Approve and share with families").length > 0);
+      const checkLineBefore = p.text().includes("The AI wrote this from the records. Check every line before approving.");
       p.w.__next = ELSEWHERE;
       await p.press("Approve and share with families");
       // C10 (R13 Minor 2), an intended change: the strip's title already says when, so the notice says who, without it.
@@ -1948,6 +1997,9 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         && p.buttons("Approve and share with families").length === 0 && p.buttons("Approve again").length === 0, p.text().slice(0, 400));
       note("A: the strip is brought into view with focus on it (the button pressed has gone)", p.w.__scrolled === "lr-readiness" && p.doc.activeElement?.id === "lr-readiness");
       note("A: nothing was sent; the workspace's own approval read is asked again", (p.w.__rpc ?? 0) === 0 && (p.w.__workspaceAgain ?? 0) >= 1);
+      // C11 (R14-LI-AUTH Minor 4): "Check every line before approving." only while the page can lead to an approval.
+      note("C11 Minor 4: A: 'Check every line before approving.' while there is something to approve; gone once nothing needs approving",
+        checkLineBefore && p.text().includes("The AI wrote this from the records.") && !p.text().includes("Check every line before approving"), p.text().slice(0, 300));
       p.w.close();
     }
     // B. The teacher edited; approved elsewhere meanwhile: the replace dialog, naming who and when, the loss stated.
@@ -2020,6 +2072,15 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         `reads ${p.w.__reads} rpc ${p.w.__rpc}`);
       note("E: it is not taken for a refusal of the report (no 'refused' state, no server error on the page)",
         p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "changed" && !/the last try was refused|The report was not approved/.test(p.text()));
+      // C11 (R14-LI-AUTH, process note): the database's refusal keeps its own words behind Details in the strip, outside the
+      // live region (so the notice is still spoken whole), and only on this path.
+      const stripEl = p.doc.querySelector('[aria-label="Where this report stands"]');
+      const details = [...(stripEl?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Details");
+      details?.click();
+      await new Promise((r) => setTimeout(r, 60));
+      note("C11: E: the strip keeps the database's own message behind Details, outside the notice's live region",
+        !!details && /APPROVAL_CHANGED: the report was approved again/.test(stripEl?.textContent ?? "")
+          && !/APPROVAL_CHANGED/.test(p.live()?.textContent ?? ""), (stripEl?.textContent ?? "").slice(0, 400));
       p.w.close();
     }
     // E2. C9 (R12 Minor 2): the database refuses and the newer approval cannot be read: the dialog closes all the same, and
@@ -2144,6 +2205,37 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       note("C10 Minor 4: H: after a stop the region says who and that nothing was sent, in one change; the strip has focus; nothing sent",
         seen.length === 1 && seen[0] === "While this page was open, Thầy Sơn approved this report. Nothing was sent."
           && p.doc.activeElement?.id === "lr-readiness" && (p.w.__rpc ?? 0) === 0, JSON.stringify(seen));
+      note("C11: H: the page's own check stopped it (nothing was sent to the database): no Details in the strip",
+        ![...(p.doc.querySelector('[aria-label="Where this report stands"]')?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Details"));
+      p.w.close();
+    }
+    // I. C11 (R14-LI-AUTH Minor 5): the same stop with a name that takes a second to read. The dialog stays open and busy
+    // ("Approving…") while it is read; the strip never has focus before its notice holds the name and "Nothing was sent."
+    // (it took focus as soon as the dialog had gone and said why up to 4 s later).
+    {
+      const p = await open((w) => { w.__names = { "teacher-2": "Thầy Sơn" }; });
+      const seen = p.watchLive();
+      await p.type("Title", " (edited)");
+      await p.press("Approve and share with families");
+      await until(() => p.dialog());
+      const atFocus = [];
+      p.doc.addEventListener("focus", (e) => {
+        if (e.target?.id === "lr-readiness") atFocus.push(p.live()?.textContent.replace(/\s+/g, " ").trim() ?? "");
+      }, true);
+      p.w.__nameDelay = 1000;
+      p.w.__next = { ...ELSEWHERE, approved_at: "2026-12-01T14:20:00Z", approved_by: "teacher-2" };
+      await p.press("Approve and share", '[role="alertdialog"]');
+      await new Promise((r) => setTimeout(r, 500));
+      const mid = { open: !!p.dialog(), busy: /Approving…/.test(p.dialog()?.textContent ?? ""), said: seen.slice(), focused: atFocus.length };
+      await until(() => !p.dialog());
+      await until(() => p.doc.activeElement?.id === "lr-readiness");
+      await new Promise((r) => setTimeout(r, 250));
+      note("C11 Minor 5: I: while the name is read the dialog stays open and busy, and nothing is said or focused under it",
+        mid.open && mid.busy && mid.said.length === 0 && mid.focused === 0, JSON.stringify(mid));
+      note("C11 Minor 5: I: the strip takes focus only once its notice holds the name and 'Nothing was sent.', said once; nothing sent",
+        atFocus.length >= 1 && atFocus[0] === "While this page was open, Thầy Sơn approved this report. Nothing was sent."
+          && seen.length === 1 && seen[0] === atFocus[0] && p.doc.activeElement?.id === "lr-readiness" && (p.w.__rpc ?? 0) === 0,
+        JSON.stringify({ atFocus, seen }));
       p.w.close();
     }
   } finally {
@@ -2151,8 +2243,8 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     console.error = errored;
   }
   for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
-  // C10: 27 before, and A's time said once (1), G (2), H (1).
-  ok("rendered: every case ran", results.length === 31, String(results.length));
+  // C10: 27 before, and A's time said once (1), G (2), H (1). C11: A's sources line (1), I (2), E's and H's Details (2).
+  ok("rendered: every case ran", results.length === 36, String(results.length));
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 

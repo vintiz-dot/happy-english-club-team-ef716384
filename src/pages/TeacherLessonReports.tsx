@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
-  MONITOR_PRIVACY, WORDING, chunkAt, duration, mmss, parseWords, reportsDeletedAfter, toReportView, transcriptItems, type ReportView,
+  FADED_LINE_CLASS, MONITOR_PRIVACY, WORDING, chunkAt, duration, mmss, parseWords, reportsDeletedAfter, toReportView, transcriptItems, type ReportView,
 } from "@/lib/lessonMonitor";
 import { useMonitorReportDays } from "@/hooks/useLessonWorkspace";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
@@ -22,6 +22,7 @@ import { groupHints, groupSpans, hasVoices, lineVoices, speakerOf } from "@/lib/
 import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 import { VOICE_GROUPS_TARGETS } from "@/components/lessonWorkspace/voiceGroupsFrame";
 import { DetailsDisclosure } from "@/components/shared/DetailsDisclosure";
+import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
 
 /**
  * /teacher/lesson-reports - the lesson monitor pilot (Option A, D-28). The
@@ -77,8 +78,13 @@ export default function TeacherLessonReports() {
 
   return (
     <Layout title="Lesson monitor">
-      <Page variant="reading" className="max-w-4xl" enter={false}>
+      {/* C11 (R14-TEACHER N1): the section's frame (`workspace`, as the Journal), so the section strip stands still between
+          its tabs; the reading width is an inner column from the frame's left edge (SECTION_READING_COLUMN). */}
+      <Page variant="workspace" enter={false}>
+        <div className={SECTION_READING_COLUMN}>
         <PageHeader
+          // The section's eyebrow, as the Journal and Exam reports say it, so the title stands where theirs does.
+          eyebrow="Class notes and reports"
           title="Lesson monitor"
           description="Review a recording, give feedback on the monitor, or set target words for an upcoming lesson."
           actions={<TextLink to="/teacher/class-reports" arrow>All lesson reports</TextLink>}
@@ -107,6 +113,7 @@ export default function TeacherLessonReports() {
             )}
           </>
         )}
+        </div>
       </Page>
     </Layout>
   );
@@ -331,7 +338,9 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
                   {mmss(it.band.t)}-{mmss(it.band.e)} · {WORDING.unwritten(duration(it.band.seconds))}
                 </li>
               ) : (
-                <li key={`l${i}`} className={cn("flex items-baseline gap-2 text-hec-small", it.line.uncertain ? "text-hec-ink-faint" : "text-hec-ink", it.line.faded && "opacity-60")}>
+                // C11 (the owner's review of checkpoint 13): no opacity on a line that may not be speech (its text fell
+                // under 4.5:1); italics in the secondary ink and its words instead, as the lesson report page says it.
+                <li key={`l${i}`} className={cn("flex items-baseline gap-2 text-hec-small", it.line.uncertain ? "text-hec-ink-faint" : "text-hec-ink")}>
                   {player.gone
                     ? <span className="shrink-0 tabular-nums text-hec-ink-soft min-w-[3.5rem]">{mmss(it.line.t)}</span>
                     : <button type="button" onClick={() => player.play(it.line.t)} aria-label={`Play ${mmss(it.line.t)}`}
@@ -351,7 +360,10 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
                       </span>
                     );
                   })()}
-                  <span>{it.line.text}{it.line.uncertain && <span className="sr-only"> ({WORDING.uncertainLine})</span>}</span>
+                  <span className={cn(it.line.faded && FADED_LINE_CLASS)}>
+                    {it.line.text}{it.line.uncertain && <span className="sr-only"> ({WORDING.uncertainLine})</span>}
+                    {it.line.faded ? <span className="ml-1 text-hec-caption not-italic text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
+                  </span>
                 </li>
               ))}
             </ol>

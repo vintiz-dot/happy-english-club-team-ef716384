@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUp, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
@@ -18,6 +19,7 @@ import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import { DownloadFailed, ReportStage, downloadBusyLabel, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
+import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
 import {
   APPROVE_SECTION_ID, ApprovalBar, ApproveButton, CheckAgainButton, Dated, QuietAction, READINESS_ID, ReadinessStrip, goToSection,
 } from "@/components/lessonReports/ReportReadiness";
@@ -101,7 +103,8 @@ import { useAuth } from "@/hooks/useAuth";
  *   button reads it once more before anything is sent and stops if it changed, then sends the approval through
  *   approve_lesson_report_if_unchanged with the approval time it just read (the lead's addition): the database itself
  *   refuses an out-of-date page (APPROVAL_CHANGED: the page reads again and says who approved; it never retries on its
- *   own). Until migration 20261202130000 is pasted (PGRST202) the call is approve_lesson_report as before.
+ *   own). C11 (R14-LI-AUTH Minor 1): the guarded function, live since 4 Dec 2026, is the only one called; signed-in
+ *   accounts can no longer run approve_lesson_report (20261202160000), and the page's fallback to it is gone.
  * - Minor 1: the phone bar is outside the fieldset, the last child of the block that starts at the strip, so it pins from
  *   the first phone screen in every state.
  * - Minor 2: approved with nothing new, Approve and share says a change starts again from the AI's draft, and offers
@@ -315,6 +318,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // C9 (R12 Minor 2): the page's approval stopped because the report was approved elsewhere while the dialog was open:
   // the strip says so after who approved it, until the next dialog opens or an approval goes through.
   const [stoppedForApproval, setStoppedForApproval] = useState(false);
+  // C11 (R14-LI-AUTH, process note): when the DATABASE refused it (the guard's APPROVAL_CHANGED), its own message, for
+  // "Details" under the notice while the stop is said; none when the page's own check stopped it before sending.
+  const [stopDetail, setStopDetail] = useState<string | null>(null);
 
   // C8 (R11 Major 1): whether the report was approved is read again before any approve dialog opens, and whenever the
   // page comes back into view (useApprovedReport). An approval made somewhere else while the page was open (an admin, a
@@ -334,7 +340,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // C10 (R13 Minor 4): the page's approval stopped for one made elsewhere and the dialog is still leaving: the notice
   // waits, to appear once with "Nothing was sent." (Radix hides the page from screen readers while the dialog is open).
   const [stopping, setStopping] = useState(false);
-  // This page's own approval time (the guarded function answers it; without the guard it is read right after), and,
+  // This page's own approval time (the guarded function answers it; should an answer lack it, it is read right after), and,
   // while an approval is under way, no new approval time is judged: it may be this page's own.
   const [ownAt, setOwnAt] = useState<string | null>(null);
   const ownAtRef = useRef<string | null>(null);
@@ -347,15 +353,21 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    * Remember an approval made elsewhere (who and when, for the strip, the dialog and onApprove at once) and read who made
    * it; the strip says it only once that read has settled (C10, R13 Minor 4: it said "another teacher of this class or an
    * admin", then a few hundred ms later the name, and the live region spoke both). The same approval already known keeps
-   * its name. Returns the name read.
+   * its name. Returns the name read. C11 (R14-LI-AUTH Minor 5): a stop passes the name it has already read (`named`), so
+   * the approval is remembered with its name in the same change.
    */
-  const learnMeanwhile = (next: { at: string; by: string | null }): Promise<string | null> => {
+  const learnMeanwhile = (next: { at: string; by: string | null }, named?: string | null): Promise<string | null> => {
     const same = (m: { at: string; by: string | null } | null) => !!m && sameMoment(m.at, next.at) && m.by === next.by;
     const known = !next.by || next.by === me;
-    setMeanwhile((m) => (same(m) ? m : { ...next, name: known ? null : undefined }));
-    const named = nameOf(next.by);
-    if (!known) void named.then((name) => setMeanwhile((m) => (m && same(m) && m.name === undefined ? { ...m, name } : m)));
-    return named;
+    const name = known ? null : named;
+    if (name !== undefined) {
+      setMeanwhile((m) => (same(m) ? (m!.name === undefined ? { ...m!, name } : m) : { ...next, name }));
+      return Promise.resolve(name);
+    }
+    setMeanwhile((m) => (same(m) ? m : { ...next, name: undefined }));
+    const read = nameOf(next.by);
+    void read.then((n) => setMeanwhile((m) => (m && same(m) && m.name === undefined ? { ...m, name: n } : m)));
+    return read;
   };
   // Counted from the first answer read while this page is open (a cached answer from an earlier visit is not one).
   const currentAt = approved.data === undefined || !approved.isFetchedAfterMount ? undefined : (approved.data?.approved_at ?? null);
@@ -555,22 +567,29 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    * `newer` is the approval read just now. It is never this page's (the page has sent nothing since the dialog opened),
    * so it is said as made elsewhere whatever the page was waiting for. Without one the page could not see what changed:
    * it says it could not check (nothing was sent), with Check again, so the dialog never closes on nothing said.
+   * Awaited by confirmApprove: the dialog stays open, busy ("Approving…"), until the approver's name is read.
    */
-  const stopForApproval = (newer: { at: string; by: string | null } | null) => {
+  const stopForApproval = async (newer: { at: string; by: string | null } | null, detail: string | null = null): Promise<void> => {
     nextIsOwn.current = false;
     // C10 (R13 Minor 4): the notice waits for the dialog to leave and for the approver's name, then appears once, whole,
     // with "Nothing was sent." (it used to appear under the open dialog, hidden from screen readers, and then gain only
-    // "Nothing was sent.", which an assistive technology could speak alone).
+    // "Nothing was sent.", which an assistive technology could speak alone). `stopping` holds it from here, also against
+    // the page's own reading of the new approval (its effect) while the dialog is open.
     setStopping(true);
-    let named: Promise<string | null> = Promise.resolve(null);
-    if (newer) named = learnMeanwhile(newer);
-    else { checkFailedAt.current = Date.now(); setCheckFailed(true); }
+    if (newer) {
+      // C11 (R14-LI-AUTH Minor 5): who approved is read while the dialog is still open and says "Approving…" (the same
+      // read as the dialog's own, at most about 4 s, then "another teacher of this class or an admin"), so the dialog
+      // closes onto the whole notice: the strip no longer took focus and then waited up to 4 s to say why.
+      learnMeanwhile(newer, await nameOf(newer.by));
+    } else { checkFailedAt.current = Date.now(); setCheckFailed(true); }
     afterDialogClosed(() => {
-      showStrip();
-      void named.then(() => {
+      // One change: who approved, "Nothing was sent." and the strip's state; focus only once that is on the page.
+      flushSync(() => {
         setStoppedForApproval(true);
+        setStopDetail(detail);
         setStopping(false);
       });
+      showStrip();
     });
   };
 
@@ -589,7 +608,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       // Nothing is sent. Approved again elsewhere: the dialog closes and the strip names who (the read above put the new
       // approval in the page's cache). No approval at all any more: nothing to name, so the dialog says it and stays.
       if (!latestAt) throw new Error(WORDS.approvalGoneInDialog);
-      stopForApproval({ at: latestAt, by: latest?.approved_by ?? null });
+      await stopForApproval({ at: latestAt, by: latest?.approved_by ?? null });
       return;
     }
     const args = buildApproval(draft, review, {
@@ -617,14 +636,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           reread = true;
         } catch { /* said below: could not check */ }
         const againAt = again?.approved_at ?? null;
-        stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null);
+        await stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null, serverDetail(e));
         return;
       }
       // The refusal is kept with the approval it was sent against (C9, R12 Minor 8).
       setApproveFailure({ detail: serverDetail(e), approvedAt: latestAt });
       throw new Error(WORDS.approveRefused);
     }
-    // This page's own approval time: the guard answers it; without the guard it is read now (else the next new one is).
+    // This page's own approval time: the guard answers it; an answer without it is read now (else the next new one is).
     let mine = sent?.approved_at ?? null;
     if (!mine) {
       try { mine = (await readApprovalNow())?.approved_at ?? null; } catch { mine = null; }
@@ -757,7 +776,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           screen of an approved, rebuilt or refused report its words and button were below the screen. Here it pins from
           the first screen in every state, and still settles at the draft's end (the block ends after Approve and share). */}
       <div className="space-y-8" data-approval-scope="">
-      {draft ? <ReadinessStrip readiness={readiness} action={readinessAction} notice={stripNotice} /> : setup}
+      {draft ? <ReadinessStrip readiness={readiness} action={readinessAction} notice={stripNotice} noticeDetail={stoppedForApproval ? stopDetail : null} /> : setup}
 
       {buildFailure && (
         <ErrorState title={WORDS.buildFailedTitle}
@@ -801,7 +820,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
       {draft && (
         <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
-          <Sources draft={draft} model={row?.model ?? null} />
+          <Sources draft={draft} model={row?.model ?? null} toApprove={canEdit && !nothingNew} />
 
           <EditorSection id={FIX_ID.lesson} title="The lesson">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1233,7 +1252,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
   return (
     <Layout title="Lesson report">
-      <Page variant="reading" className="max-w-4xl">
+      {/* C11 (R14-TEACHER N1): the section's frame (`workspace`, as the Journal), so the section strip stands still when a
+          teacher moves between this page and the section's tabs; the reading width is an inner column from the frame's
+          left edge (SECTION_READING_COLUMN). Back stands where the list pages' eyebrow does. */}
+      <Page variant="workspace">
+        <div className={SECTION_READING_COLUMN}>
         <div className="space-y-4">
           {/* Back to where the teacher came from: the list with its search, or the lesson monitor at its report
               (router state, Aurelia C1 LI); a link opened from anywhere else goes to the list. */}
@@ -1331,6 +1354,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           busyLabel="Approving…"
           onConfirm={confirmApprove}
         />
+        </div>
       </Page>
     </Layout>
   );
@@ -1341,7 +1365,12 @@ function HeaderActions({ compact, children }: { compact: boolean; children: Reac
   return compact ? <div className="flex flex-wrap items-center gap-2 sm:gap-3">{children}</div> : <>{children}</>;
 }
 
-function Sources({ draft, model }: { draft: Draft; model: string | null }) {
+/**
+ * What the draft was built from. "Check every line before approving." only while this page can lead to an approval
+ * (`toApprove`): approved with nothing new, or for someone who cannot approve, it said so under "Nothing here needs
+ * approving" (C11, R14-LI-AUTH Minor 4).
+ */
+function Sources({ draft, model, toApprove }: { draft: Draft; model: string | null; toApprove: boolean }) {
   const s = draft.sources as Record<string, unknown>;
   return (
     <div className="space-y-1 border-l-2 border-hec-line pl-3 text-hec-caption text-hec-ink-soft">
@@ -1353,7 +1382,7 @@ function Sources({ draft, model }: { draft: Draft; model: string | null }) {
         {model ? ` · ${model}` : ""}
       </p>
       {typeof s.transcript_note === "string" && <p>{s.transcript_note}</p>}
-      <p>The AI wrote this from the records. Check every line before approving.</p>
+      <p>{toApprove ? "The AI wrote this from the records. Check every line before approving." : "The AI wrote this from the records."}</p>
     </div>
   );
 }

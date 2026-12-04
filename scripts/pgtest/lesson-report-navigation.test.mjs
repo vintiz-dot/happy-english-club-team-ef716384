@@ -44,7 +44,6 @@ const fixtures = {
     // C8 LI (R11 Major 1): the check before Approve, the approver's name and the workspace's re-read. Unused here.
     export const useReadApprovalNow = () => async () => null;
     export const useReadApproverName = () => async () => null;
-    export const useApproverName = () => ({data: null});
     export const useReadWorkspaceAgain = () => () => {};
   `,
   // C8 LI: the page knows who is signed in (to say "you approved it on another page or device").

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { useMotionLevel } from "@/components/fx";
-import { WORDING, duration, mmss } from "@/lib/lessonMonitor";
+import { FADED_LINE_CLASS, WORDING, duration, mmss } from "@/lib/lessonMonitor";
 import {
   CLASS_WORD, SPEAKER_CLASSES, activeLineIndex, canAnswerLine, classCounts, speakerClassOf,
   type MonitorView, type SpeakerClass, type WorkspaceBand, type WorkspaceLine,
@@ -115,10 +115,13 @@ const Row = memo(function Row({
         <span className="min-w-[3.5rem] shrink-0 tabular-nums text-hec-ink-soft">{mmss(line.t)}</span>
       )}
       <SpeakerChip speaker={line.speaker} />
-      <span className={cn("min-w-0 flex-1 basis-48 break-words", line.faded && "opacity-60")}>
+      {/* C11 (owner's review of checkpoint 13): a line that may not be speech is set in italics in the secondary ink, never
+          faded by opacity (60 % took the line to 4.4:1 and its caption to 3.0:1); every low-confidence word reaches 4.5:1
+          in both themes (lesson-workspace holds the tokens). */}
+      <span className={cn("min-w-0 flex-1 basis-48 break-words", line.faded && FADED_LINE_CLASS)}>
         {line.text}
         {line.uncertain ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(unsure)<span className="sr-only"> {WORDING.uncertainLine}</span></span> : null}
-        {line.faded ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
+        {line.faded ? <span className="ml-1 text-hec-caption not-italic text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
       </span>
       {answerable && line.speaker.group ? (
         <button
@@ -322,7 +325,7 @@ export function TranscriptPlayer({
                 <div className="mt-2 space-y-3 border-l-2 border-hec-line pl-4">
                   <SpeakerClassLegend />
                   <p className="text-hec-caption text-hec-ink">
-                    Grey and "(unsure)": {WORDING.uncertainLine} "(may not be speech)": {WORDING.fadedLine}
+                    Grey and "(unsure)": {WORDING.uncertainLine} In italics and "(may not be speech)": {WORDING.fadedLine}
                   </p>
                 </div>
               </details>
@@ -400,10 +403,10 @@ export function TranscriptPlayer({
                   <li key={k} className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 px-2 py-1.5 text-hec-small", l.uncertain ? "text-hec-ink-faint" : "text-hec-ink")}>
                     <span className="min-w-[3.5rem] shrink-0 text-hec-caption text-hec-ink-soft">no time</span>
                     <SpeakerChip speaker={l.speaker} />
-                    <span className={cn("min-w-0 flex-1 basis-48 break-words", l.faded && "opacity-60")}>
+                    <span className={cn("min-w-0 flex-1 basis-48 break-words", l.faded && FADED_LINE_CLASS)}>
                       {l.text}
                       {l.uncertain ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(unsure)<span className="sr-only"> {WORDING.uncertainLine}</span></span> : null}
-                      {l.faded ? <span className="ml-1 text-hec-caption text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
+                      {l.faded ? <span className="ml-1 text-hec-caption not-italic text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
                     </span>
                   </li>
                 ))}
