@@ -86,7 +86,7 @@ The same tokens, different amounts.
 
 Off never hides information: every state an animation shows is also in text (an `aria-label`, an sr-only word, or the visible figure).
 
-The app's own Off reaches CSS too (C9): `html[data-hec-motion="off"]` sets every `--hec-motion-*` duration to zero, so a `duration-hec-*` transition (a chevron's turn) is instant, and stops anything `animate-spin` (a retry's icon), as the skeleton's pulse already stopped (`src/index.css`).
+The app's own Off reaches CSS too (C9): `html[data-hec-motion="off"]` sets every `--hec-motion-*` duration to 0.01 ms, so a `duration-hec-*` transition (a chevron's turn) is instant, and stops anything `animate-spin` (a retry's icon), as the skeleton's pulse already stopped. It also sets, on every element and its `::before` / `::after` (`html[data-hec-motion="off"] *`), `animation-duration` and `transition-duration` to 0.01 ms and `animation-iteration-count` to 1, so a CSS keyframe entrance (a dialog's, a toast's) and the shell's colour transitions land at once, as the device's reduced-motion request does; and the default button's press (`active:scale-[0.98]`) and hover scale stop at Off (`ui/button.tsx`). All in `src/index.css` unless named. JS-driven motion reads `useMotionLevel()` itself.
 
 ## 6. Performance rules
 
