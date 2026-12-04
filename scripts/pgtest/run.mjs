@@ -232,6 +232,7 @@ const SUITES = [
   { name: "schedule grid c8adm", file: "schedule-grid-c8adm.test.mjs", migrations: [] },
   { name: "schedule grid c9adm", file: "schedule-grid-c9adm.test.mjs", migrations: [] },
   { name: "schedule grid c10adm", file: "schedule-grid-c10adm.test.mjs", migrations: [] },
+  { name: "schedule grid c11adm", file: "schedule-grid-c11adm.test.mjs", migrations: [] },
   {
     name: "pay-rate history",
     file: "payhist.mjs",

@@ -121,11 +121,14 @@ export default function ProfileSwitcher() {
         className={ivory ? "flex h-auto min-h-hec-target max-w-full items-center gap-2 whitespace-normal py-2" : "flex items-center gap-2"}
       >
         <RotateCw aria-hidden="true" className={cn(ivory ? "h-4 w-4 shrink-0 text-hec-ink-soft" : "h-4 w-4", retrying && "motion-safe:animate-spin")} />
+        {/* C11 FAM (R14-FAMILY Minor 6): "Try again" never splits ("Try / again" at 1280); the English line holds at lg. */}
         <span className={cn(ivory && "whitespace-normal break-words text-left")}>
-          {familyCopy["switcher.failed"].en} · {retryWord.en}
+          <span className={cn(ivory && "lg:whitespace-nowrap")}>
+            {familyCopy["switcher.failed"].en} · <span className="whitespace-nowrap">{retryWord.en}</span>
+          </span>
           {ivory ? (
             <span lang="vi" className="block text-hec-caption font-normal text-hec-ink-soft">
-              {familyCopy["switcher.failed"].vi} · {retryWord.vi}
+              {familyCopy["switcher.failed"].vi} · <span className="whitespace-nowrap">{retryWord.vi}</span>
             </span>
           ) : null}
         </span>
