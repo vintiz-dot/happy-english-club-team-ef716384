@@ -48,12 +48,18 @@
 //                                  its time struck through with the cancelled glyph, and its name contains what it
 //                                  shows; its check fails otherwise
 //   (every Schedule screen)        the key's numbers run 1, 2, 3 with no gap when it lists the whole period (S23)
+//   c8adm-points-outside           c8adm-points with one more row filed under this month but dated the last day of the
+//                                  month before (P14): the line never runs backwards, and the quiet line under the
+//                                  chart says the entry is in the total; its check fails without that line
+//   c8adm-teacher-audit            the teacher profile's Audit tab, lifted to its rows (D4; R14's 390 frame ended at the
+//                                  tab strip): "Changed by" names the account; its check fails on an id's fragment
 // The capture pins the page's clock (Wed 2 Dec 2026, 15:00 Hanoi, c14-shoot.mjs SHOT_NOW); every date here is read from
 // `Date` (helpers.ts day / hanoiToday / hanoiMonth), so the screens follow it and agree with the suites' Wednesday.
 //
 // Registration (screens/index.ts): import { C8ADM_SCREENS } from "./c8adm"; ...C8ADM_SCREENS
 import { CLASSES } from "../adminFixtures";
-import { day, hanoiMonth, hanoiToday, params } from "../helpers";
+import { day, hanoiMonth, hanoiPrevMonth, hanoiToday, params } from "../helpers";
+import { ADMIN_SCREENS } from "./admin";
 import { C1_PROFILE_SCREENS } from "./c1profiles";
 import { C4ADM_SCREENS } from "./c4adm";
 import { C5ADM_SCREENS } from "./c5adm";
@@ -103,6 +109,14 @@ function pointsLoading(): HTMLElement | null {
   if (!section || !status) return null;
   const others = Array.from(section.querySelectorAll(".hec-skeleton")).filter((el) => !status.contains(el));
   return others.length === 0 ? section : null;
+}
+
+/** The teacher profile's audit log, its rows (a table from sm, a list on a phone) drawn and their names read. */
+function auditSection(): HTMLElement | null {
+  const section = byText(document, "h2, h3", /^Audit log$/)?.closest("section") ?? null;
+  if (!section || !settled(section) || !section.querySelector("tbody tr, li")) return null;
+  // The accounts' names arrive in a second read ("…" until then).
+  return /Changed by:? …/.test(section.textContent ?? "") ? null : section;
 }
 
 /** The raw log's table box, its rows drawn (Load pressed once). */
@@ -211,6 +225,20 @@ function cancelledCue(box: HTMLElement): string | null {
   return /\(cancelled\)/.test(name) ? null : `the ↓ cue's name does not say the lesson is cancelled ("${name}")`;
 }
 
+/** C11 (R14-ADMIN Minor P14): the row dated outside the month is said under the chart. */
+function outsideNoted(section: HTMLElement): string | null {
+  return /dated outside .* is in the total/.test(section.textContent ?? "")
+    ? null
+    : "no line under the chart says an entry is dated outside the month (the fixture files one under this month)";
+}
+
+/** C11 (R14-ADMIN Minor D4): the audit log names who changed the profile, never a fragment of an id. */
+function actorNamed(section: HTMLElement): string | null {
+  const text = section.textContent ?? "";
+  if (/user-pre|user-preview/.test(text)) return "the audit log shows an account's id, not its name";
+  return /Changed by/.test(text) ? null : "the audit log does not say who changed the profile";
+}
+
 /** The crowded week's check: the key covers the view, and it is the key of the days in view (C10, S19). */
 function crowdedKey(box: HTMLElement): string | null {
   const uncovered = keyUncovered(box);
@@ -230,6 +258,8 @@ const PLANS: Record<string, Plan> = {
   "c8adm-points-loading": { find: pointsLoading, lift: 16 },
   "c8adm-points-failed": { find: pointsDrawn, lift: 16 },
   "c8adm-points-empty": { find: pointsDrawn, lift: 16 },
+  "c8adm-points-outside": { find: pointsDrawn, lift: 16, check: outsideNoted },
+  "c8adm-teacher-audit": { find: auditSection, lift: 16, check: actorNamed },
   "c8adm-audit-log": { find: auditLogBox, lift: 16, boxScroll: 160 },
   "c8adm-family-add-child": { find: addChildBox, lift: 16, boxScroll: 160 },
 };
@@ -442,6 +472,26 @@ function longChildPoints(): any[] {
   }));
 }
 
+/**
+ * C11 (R14-ADMIN Minor P14): the month's points with one more row filed under this month (`month`) but dated the last
+ * day of the month before, as an award written beside a UTC date could be. Production's writers set `month` from the
+ * row's date; the chart must still never run backwards for such a row.
+ */
+function pointsWithOutside(): any[] {
+  const prev = hanoiPrevMonth();
+  const [y, m] = prev.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const date = `${prev}-${String(lastDay).padStart(2, "0")}`;
+  return [
+    {
+      id: "pt-c11-outside", student_id: LONG.id, class_id: CLASSES.movers.id, points: 6, type: "participation", date,
+      month: hanoiMonth(), notes: "Made up: dated in the month before", homework_id: null, homework_title: null, session_id: null,
+      created_at: `${date}T17:30:00Z`, created_by: "user-teacher-ha",
+    },
+    ...longChildPoints(),
+  ];
+}
+
 /** The profile world with this block's points: `rows` for the long-named child, the others' rows kept. */
 function withPoints(rows: any[], extra: Partial<DbPart> = {}): DbPart {
   const built = PROFILE.build();
@@ -560,6 +610,8 @@ export const C8ADM_SCREENS: Record<string, ScreenDef> = {
   "c8adm-points-loading": { ...PROFILE, build: () => withPoints(longChildPoints(), { pause: ["point_transactions"] }) },
   "c8adm-points-failed": { ...PROFILE, build: () => withPoints(longChildPoints(), { fail: ["point_transactions"] }) },
   "c8adm-points-empty": { ...PROFILE, build: () => withPoints([]) },
+  "c8adm-points-outside": { ...PROFILE, build: () => withPoints(pointsWithOutside()) },
+  "c8adm-teacher-audit": { ...ADMIN_SCREENS["admin-teacher"], query: { tab: "audit" } },
   "c8adm-audit-log": {
     role: "admin",
     path: "/admin",
