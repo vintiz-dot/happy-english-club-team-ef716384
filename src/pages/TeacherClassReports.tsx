@@ -7,6 +7,7 @@ import {
   EmptyState, ErrorState, FOCUS, FilterBar, Page, PageHeader, Section, SkeletonRows, StatusBadge, surfaceClass, type Tone,
 } from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
+import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
 import { MonitorStrip } from "@/components/lessonWorkspace/MonitorStrip";
 import { useRecordingRows } from "@/components/lessonWorkspace/recordingRows";
 import { supabase } from "@/integrations/supabase/client";
@@ -225,9 +226,16 @@ export default function TeacherClassReports() {
 
   return (
     <Layout title="Lesson reports">
-      {/* One width and one left edge with the lesson workspace and the lesson monitor (C3, R6 Minor 10). */}
-      <Page variant="reading" className="max-w-4xl">
+      {/* One width and one left edge with the lesson workspace and the lesson monitor (C3, R6 Minor 10). C11 (R14-TEACHER
+          N1): the section's frame is the Journal's (`workspace`), so the section strip, measured from the Page, stands
+          still between its tabs; the reading width (the old reading Page's column, 52rem) is an inner column that starts
+          at the frame's left edge, with the strip and the title. */}
+      <Page variant="workspace">
+        <div className={SECTION_READING_COLUMN}>
         <PageHeader
+          // A teacher's section eyebrow, as the Journal and Exam reports say it, so the title stands where theirs does
+          // between the strip's tabs (C11, R14-TEACHER N1). An admin reaches this page as one menu entry, with no strip.
+          eyebrow={isAdmin ? undefined : "Class notes and reports"}
           title="Lesson reports"
           // On a phone one line, so the first lesson to review starts in the first screen (C4, R7); the whole sentence
           // from sm up.
@@ -314,6 +322,7 @@ export default function TeacherClassReports() {
             ) : null}
           </>
         )}
+        </div>
       </Page>
     </Layout>
   );

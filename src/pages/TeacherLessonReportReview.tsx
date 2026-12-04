@@ -18,6 +18,7 @@ import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import { DownloadFailed, ReportStage, downloadBusyLabel, useClassReportDownload } from "@/components/lessonReports/ClassReportDownload";
+import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
 import {
   APPROVE_SECTION_ID, ApprovalBar, ApproveButton, CheckAgainButton, Dated, QuietAction, READINESS_ID, ReadinessStrip, goToSection,
 } from "@/components/lessonReports/ReportReadiness";
@@ -1234,7 +1235,11 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
   return (
     <Layout title="Lesson report">
-      <Page variant="reading" className="max-w-4xl">
+      {/* C11 (R14-TEACHER N1): the section's frame (`workspace`, as the Journal), so the section strip stands still when a
+          teacher moves between this page and the section's tabs; the reading width is an inner column from the frame's
+          left edge (SECTION_READING_COLUMN). Back stands where the list pages' eyebrow does. */}
+      <Page variant="workspace">
+        <div className={SECTION_READING_COLUMN}>
         <div className="space-y-4">
           {/* Back to where the teacher came from: the list with its search, or the lesson monitor at its report
               (router state, Aurelia C1 LI); a link opened from anywhere else goes to the list. */}
@@ -1332,6 +1337,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           busyLabel="Approving…"
           onConfirm={confirmApprove}
         />
+        </div>
       </Page>
     </Layout>
   );

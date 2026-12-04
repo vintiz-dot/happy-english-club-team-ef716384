@@ -22,6 +22,7 @@ import { groupHints, groupSpans, hasVoices, lineVoices, speakerOf } from "@/lib/
 import { VoiceGroups } from "@/components/lessonMonitor/VoiceGroups";
 import { VOICE_GROUPS_TARGETS } from "@/components/lessonWorkspace/voiceGroupsFrame";
 import { DetailsDisclosure } from "@/components/shared/DetailsDisclosure";
+import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
 
 /**
  * /teacher/lesson-reports - the lesson monitor pilot (Option A, D-28). The
@@ -77,8 +78,13 @@ export default function TeacherLessonReports() {
 
   return (
     <Layout title="Lesson monitor">
-      <Page variant="reading" className="max-w-4xl" enter={false}>
+      {/* C11 (R14-TEACHER N1): the section's frame (`workspace`, as the Journal), so the section strip stands still between
+          its tabs; the reading width is an inner column from the frame's left edge (SECTION_READING_COLUMN). */}
+      <Page variant="workspace" enter={false}>
+        <div className={SECTION_READING_COLUMN}>
         <PageHeader
+          // The section's eyebrow, as the Journal and Exam reports say it, so the title stands where theirs does.
+          eyebrow="Class notes and reports"
           title="Lesson monitor"
           description="Review a recording, give feedback on the monitor, or set target words for an upcoming lesson."
           actions={<TextLink to="/teacher/class-reports" arrow>All lesson reports</TextLink>}
@@ -107,6 +113,7 @@ export default function TeacherLessonReports() {
             )}
           </>
         )}
+        </div>
       </Page>
     </Layout>
   );
