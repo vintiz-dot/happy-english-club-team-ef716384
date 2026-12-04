@@ -158,7 +158,8 @@ const bundle = await build({
       export { VideoRecorder } from "@/components/video-homework/VideoRecorder";
       export * as momentLayout from "@/components/student/momentLayout";
       export { LevelGate } from "@/components/student/home/LevelGate";
-      export { FileOpenFailed } from "@/components/student/homework/FileOpen";`,
+      export { FileOpenFailed } from "@/components/student/homework/FileOpen";
+      export { PageError } from "@/components/student/looking/PageError";`,
     resolveDir: repo,
   },
   jsx: "automatic", packages: "external", bundle: true, write: false, format: "cjs", platform: "node",
@@ -178,7 +179,7 @@ writeFileSync(modulePath, bundle.outputFiles[0].contents);
 const {
   AgeBandProvider, Dialog, DialogContent, DialogTitle, DialogDescription, Sheet, SheetContent, SheetTitle, SheetDescription, HandInMoment,
   GradeMoment, AssistantLauncher, RealHomeworkDetailDialog, HomeworkView, groupHomework, VideoRecorder, momentLayout, LevelGate,
-  FileOpenFailed,
+  FileOpenFailed, PageError,
 } = require(modulePath);
 
 let pass = 0, fail = 0;
@@ -1302,6 +1303,69 @@ try {
     ok("Done: the same (Done 0 / Đã xong)", !!done && /^Done ?\d+$/.test(textOf(firstLine(done))) && /^Done ?\d+ ?Đã xong$/.test(textOf(done)), textOf(done));
     ok("no count of the strip's own beside the two-line label", !!todo && Array.from(todo.children).filter((c) => /^\d+$/.test(textOf(c))).length === 0);
     await React.act(async () => root.render(el("p", null, "Signed out")));
+  }
+  console.log("R14 2.4, 2.5 (C11 STU): a page that could not be read says Try again in the child's languages");
+  {
+    let retried = 0;
+    const errorPage = () => el(QueryClientProvider, { client },
+      el(MemoryRouter, { initialEntries: ["/student/lessons"] },
+        el(AgeBandProvider, null, el("main", null, el(PageError, { title: "We couldn't load your lessons.", body: "Check the internet.", onRetry: () => { retried += 1; } })))));
+    globalThis.bandPortalFixture.studentId = YOUNG.id;
+    await React.act(async () => root.render(errorPage()));
+    await settle();
+    let alert = document.querySelector('main [role="alert"]');
+    let again = buttonIn(alert, /^Try again/);
+    ok("a Grade 2 child: the alert's Try again carries Thử lại beneath (the student's own button, under the words)",
+      !!again && /Thử lại/.test(textOf(again)) && again.hasAttribute("data-hec-page-retry") && !!again.querySelector('[lang="vi"]'));
+    await React.act(async () => again?.click());
+    ok("and it is the page's refetch", retried === 1);
+    globalThis.bandPortalFixture.studentId = TEEN.id;
+    await React.act(async () => root.render(el("p", null, "nothing")));
+    await React.act(async () => root.render(errorPage()));
+    await settle();
+    alert = document.querySelector('main [role="alert"]');
+    again = buttonIn(alert, /^Try again/);
+    ok("a teenager: the primitive's own English Try again, as before (the band rule)",
+      !!again && !/Thử lại/.test(textOf(again)) && !again.hasAttribute("data-hec-page-retry"));
+    await React.act(async () => root.render(el("p", null, "nothing")));
+    globalThis.bandPortalFixture.studentId = YOUNG.id;
+    const pages = ["src/pages/StudentLessons.tsx", "src/pages/StudentLessonDetail.tsx", "src/pages/StudentRecord.tsx",
+      "src/components/student/ClassCatalog.tsx", "src/components/student/home/NextThing.tsx", "src/components/student/home/WeekStrip.tsx"];
+    ok("the lessons, a lesson, Record, the catalogue and the home's parts use it (no ErrorState of their own)",
+      pages.every((f) => /<PageError\b/.test(read(f)) && !/<ErrorState\b/.test(read(f))), pages.filter((f) => !/<PageError\b/.test(read(f))).join(", "));
+    ok("the class reports say it in both languages for every reader, as the rest of that page",
+      /<PageError\s*\n\s*always\b/.test(read("src/components/student/LessonReports.tsx")));
+  }
+
+  console.log("R14 2.4 (C11 STU): the lesson pages");
+  {
+    const listSrc = read("src/pages/StudentLessons.tsx");
+    const lessonSrc = read("src/pages/StudentLessonDetail.tsx");
+    ok("My lessons: every line by the band rule (no English-only line beside a bilingual title)",
+      !/studentLessonsCopy\["lessons\.(subtitle|reports|emptyHelp|homework)"\]\.en/.test(listSrc)
+        && /<BiText k=\{little \? "lessons\.subtitleShort" : "lessons\.subtitle"\} \/>/.test(listSrc));
+    ok("each lesson's day in the portal's one form, with its Vietnamese; the link to it in both languages",
+      /en=\{shortDate\(l\.lesson_date\)\}\s*\n\s*vi=\{shortDateVi\(l\.lesson_date\)\}/.test(listSrc) && /<BiText k="lessons\.open"/.test(listSrc) && !/label: "Open the lesson"/.test(listSrc));
+    ok("a lesson: its first two reads together, each bucket's picture links in one request, kept ten minutes (m14)",
+      /const \[studentRes, overviewRes\] = await Promise\.all\(/.test(lessonSrc) && /\.createSignedUrls\(resourcePaths, 3600\)/.test(lessonSrc)
+        && /fileStore\.signedUrls\("student-work", workPaths, 3600\)/.test(lessonSrc) && !/createSignedUrl\(r\.storage_path/.test(lessonSrc)
+        && !/fileStore\.signedUrl\(/.test(lessonSrc) && /staleTime: 10 \* 60_000/.test(lessonSrc));
+    ok("its day carries the Vietnamese beneath, and Team work is in both languages",
+      /<BiLines\s*\n\s*en=\{dateText\}\s*\n\s*vi=\{dateVi\}/.test(lessonSrc) && /<BiText k="lesson\.teamWork"/.test(lessonSrc) && !/>Team work</.test(lessonSrc));
+    const biSrc = read("src/components/student/band/Bi.tsx");
+    const drawers = ["src/components/student/band/BiText.tsx", "src/components/student/lessons/BiText.tsx",
+      "src/components/student/walls/BiText.tsx", "src/components/student/looking/LkText.tsx"];
+    ok("R2 m12: one bilingual line (BiLines) that Bi and the four lookups all draw through; none has its own lang=\"vi\" span",
+      /export function BiLines\(/.test(biSrc) && /<BiLines en=\{fill\(entry\.en, vars\)\}/.test(biSrc)
+        && drawers.every((f) => /<BiLines\b/.test(read(f)) && !/lang="vi"/.test(read(f)) && !/useAgeBand/.test(read(f))));
+  }
+
+  console.log("R14 2.1 (C11 STU): the teen and junior ring draws on the day's first arrival only");
+  {
+    const panel = read("src/components/student/home/ProgressPanel.tsx");
+    ok("the ring and the journey are inside DrawOncePerDay, per child, as the young ribbon's ring is",
+      /<DrawOncePerDay scope=\{`home-ring:\$\{data\.studentId\}`\} userId=\{data\.userId\}>\s*\n\s*<LivingRing/.test(panel)
+        && /<DrawOncePerDay scope=\{`home-journey:\$\{data\.studentId\}`\} userId=\{data\.userId\}>\s*\n\s*<JourneyPath/.test(panel));
   }
 } finally {
   await React.act(async () => root.unmount());
