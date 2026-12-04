@@ -123,7 +123,8 @@ export default function TeacherAssignments() {
                   value={selectedClassId}
                   onChange={changeClass}
                   hideError={listFailed}
-                  className="w-full sm:w-64"
+                  // R14 N7: the grading list's filter row sizes it (its class column), not a width of its own.
+                  className="w-full"
                 />
               )}
             />
