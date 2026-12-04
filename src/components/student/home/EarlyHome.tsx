@@ -12,7 +12,7 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { SkeletonCard } from "@/components/aurelia";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
 import { Video, Volume2 } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import { HomeGreeting } from "./HomeGreeting";
 import type { HomeData } from "./types";
+import { PageError } from "@/components/student/looking/PageError";
 
 function VideoDoor() {
   const { speak, supported } = useSpeech();
@@ -58,7 +59,7 @@ function Stars({ data }: { data: HomeData }) {
   const { en } = useCopy();
   if (data.levelError) {
     return (
-      <ErrorState
+      <PageError
         title={<Bi k="progress.error" />}
         body={<Bi k="progress.errorBody" />}
         onRetry={data.onRetryLevel}
