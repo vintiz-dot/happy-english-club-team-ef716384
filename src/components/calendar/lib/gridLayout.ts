@@ -342,6 +342,17 @@ export function phoneKeyEntries<T extends { days: ReadonlyArray<string> }>(
   return { entries: entries.filter((entry) => entry.days.some((day) => inView.has(day))), filtered: true };
 }
 
+/**
+ * The box's scroll after its key changed height by itself (C11, R14-ADMIN Minor S22): a phone's key of the days in
+ * view gains or loses a line when the days in view change. The key sits in the box's sticky header, in flow above the
+ * hours, so every lesson moved by that line while the finger was still moving sideways (and the box was fitted
+ * again). Moving the box's scroll by the same amount keeps every hour where it was on screen: a point of the hours at
+ * `p` px is drawn at header + p - scrollTop, unchanged when both grow by the same amount. Never above the top.
+ */
+export function keyChangeScroll(scrollTop: number, keyBefore: number, keyAfter: number): number {
+  return Math.max(0, scrollTop + (keyAfter - keyBefore));
+}
+
 /** The hours of the axis a box shows under its day row (and its cue line, when drawn), for the suites and the notes. */
 export function hoursInView(boxHeight: number, dayRow: number, cueLine: number, pxPerMin: number): number {
   return Math.max(0, boxHeight - dayRow - cueLine) / pxPerMin / 60;

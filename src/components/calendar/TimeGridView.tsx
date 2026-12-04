@@ -37,6 +37,7 @@ import {
   gridBoxHeight,
   growNumbers,
   hourLabelTop,
+  keyChangeScroll,
   openingPlan,
   phoneKeyEntries,
   rowFits,
@@ -973,8 +974,8 @@ export default function TimeGridView({
     keyAll.current = allKeySig;
     const el = scrollRef.current;
     if (el && sameEntries && opened.current?.touched) {
-      const change = keyBlockHeight() - keyHeight.current;
-      if (change !== 0) el.scrollTop = Math.max(0, el.scrollTop + change);
+      const next = keyChangeScroll(el.scrollTop, keyHeight.current, keyBlockHeight());
+      if (Math.abs(next - el.scrollTop) > 0.5) el.scrollTop = next;
       return;
     }
     fitRef.current(true);
