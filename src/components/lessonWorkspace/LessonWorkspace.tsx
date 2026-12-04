@@ -400,13 +400,18 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     { value: "processing", label: "Processing" },
   ];
 
+  // C11 (R14-LI-AUTH Minor 4): the sentence ends at its full stop and the link stands on its own line under it. Inside the
+  // paragraph the link's 44 px box stretched the line it sat on (33 px between the two lines, not about 22); its target
+  // stays 44 px.
   const pilotLink = showPilotLink ? (
-    <p className="mt-8 border-t border-hec-line pt-4 text-hec-small text-hec-ink-soft">
-      {visible
-        ? "Still only in the lesson monitor: pilot feedback on this report, deleting this report, target words for coming lessons, and stopping the monitor for a class."
-        : "Still only in the lesson monitor: target words for coming lessons, and stopping the monitor for a class."}{" "}
-      <TextLink to="/teacher/lesson-reports" arrow>Open the lesson monitor</TextLink>
-    </p>
+    <div data-pilot-pointer="" className="mt-8 border-t border-hec-line pt-4 text-hec-small text-hec-ink-soft">
+      <p>
+        {visible
+          ? "Still only in the lesson monitor: pilot feedback on this report, deleting this report, target words for coming lessons, and stopping the monitor for a class."
+          : "Still only in the lesson monitor: target words for coming lessons, and stopping the monitor for a class."}
+      </p>
+      <TextLink to="/teacher/lesson-reports" arrow className="mt-1">Open the lesson monitor</TextLink>
+    </div>
   ) : null;
 
   /** The region's body while the workspace read is loading or failed; null when ready. */
