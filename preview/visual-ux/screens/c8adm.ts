@@ -42,6 +42,15 @@
 //                                  lists whole (KEY_PHONE_ALL): the key names the classes numbered on the days in view,
 //                                  and says so ("Numbered boxes on the days in view:"); its check fails otherwise
 //
+// Added in C11 (R14-ADMIN Minors S21 and S23; here for the same reason):
+//   c8adm-schedule-cancelled-first the week as c8adm-schedule-week, with today's lessons that run taken out, so today's
+//                                  first lesson is the cancelled 17:30 one: the "↓" pill (390 x 844, 1024 x 768) draws
+//                                  its time struck through with the cancelled glyph, and its name contains what it
+//                                  shows; its check fails otherwise
+//   (every Schedule screen)        the key's numbers run 1, 2, 3 with no gap when it lists the whole period (S23)
+// The capture pins the page's clock (Wed 2 Dec 2026, 15:00 Hanoi, c14-shoot.mjs SHOT_NOW); every date here is read from
+// `Date` (helpers.ts day / hanoiToday / hanoiMonth), so the screens follow it and agree with the suites' Wednesday.
+//
 // Registration (screens/index.ts): import { C8ADM_SCREENS } from "./c8adm"; ...C8ADM_SCREENS
 import { CLASSES } from "../adminFixtures";
 import { day, hanoiMonth, hanoiToday, params } from "../helpers";
@@ -164,6 +173,13 @@ function keyUncovered(box: HTMLElement): string | null {
   key.querySelectorAll<HTMLElement>("li").forEach((li) => {
     entries.set((li.querySelector("[data-class-marker]")?.textContent ?? "").trim(), li);
   });
+  // C11 (R14-ADMIN Minor S23): a key that lists the whole period numbers its classes 1, 2, 3 with no gap ("1 ... 3"
+  // sent a reader looking for a 2 drawn nowhere). A phone's key of the days in view may skip, and says it is filtered.
+  if (!key.hasAttribute("data-key-filtered")) {
+    const listed = [...entries.keys()].map(Number);
+    const gap = listed.some((n, i) => n !== i + 1);
+    if (gap) return `the key's numbers read ${listed.join(", ")}: a number is skipped`;
+  }
   for (const n of [...drawn].sort()) {
     const li = entries.get(n);
     if (!li) return `the number ${n} is drawn in view and the key does not name it`;
@@ -176,6 +192,23 @@ function keyUncovered(box: HTMLElement): string | null {
     if (name && name.scrollWidth > name.clientWidth + 1) return `the key's entry ${n} runs past its line`;
   }
   return null;
+}
+
+/**
+ * C11 (R14-ADMIN Minor S21): today's first lesson is cancelled and nothing at its time runs: the "↓" pill is drawn as
+ * cancelled (its time struck through, the cancelled glyph), and its name contains what it shows (WCAG 2.5.3).
+ */
+function cancelledCue(box: HTMLElement): string | null {
+  const uncovered = keyUncovered(box);
+  if (uncovered) return uncovered;
+  const cue = box.querySelector<HTMLElement>("[data-below-cue]");
+  if (!cue) return "no ↓ cue is drawn: today's first lesson should be below the window at this size (390 x 844, 1024 x 768)";
+  const shown = (cue.textContent ?? "").replace(/\s+/g, " ").trim();
+  if (!cue.hasAttribute("data-cue-cancelled")) return `the ↓ cue ("${shown}") does not say its lesson is cancelled`;
+  if (!cue.querySelector(".line-through")) return `the ↓ cue's time ("${shown}") is not struck through`;
+  const name = cue.getAttribute("aria-label") ?? "";
+  if (!name.includes(shown)) return `the ↓ cue's name does not contain what it shows ("${shown}" in "${name}")`;
+  return /\(cancelled\)/.test(name) ? null : `the ↓ cue's name does not say the lesson is cancelled ("${name}")`;
 }
 
 /** The crowded week's check: the key covers the view, and it is the key of the days in view (C10, S19). */
@@ -192,6 +225,7 @@ const PLANS: Record<string, Plan> = {
   "c8adm-schedule-week-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
   "c8adm-schedule-phone-scrolled": { find: gridBox, lift: 0, realScroll: true, check: keyUncovered },
   "c8adm-schedule-phone-crowded": { find: gridBox, lift: 0, realScroll: true, check: crowdedKey },
+  "c8adm-schedule-cancelled-first": { find: gridBox, lift: null, check: cancelledCue },
   "c8adm-points": { find: pointsDrawn, lift: 16 },
   "c8adm-points-loading": { find: pointsLoading, lift: 16 },
   "c8adm-points-failed": { find: pointsDrawn, lift: 16 },
@@ -463,6 +497,19 @@ function crowdedWeek(): DbPart {
   return { ...base, tables };
 }
 
+/**
+ * C11 (R14-ADMIN Minor S21): the Schedule's week (c5adm's week 2) with today's lessons that run taken out, so today's
+ * first lesson is the long class's cancelled 17:30 one (c1classes' cancelledToday), alone at its time. Whatever today
+ * is: the lessons are dated from `Date`, as the grid reads today.
+ */
+function cancelledFirst(): DbPart {
+  const base = C5ADM_SCREENS["c5adm-schedule-week-2"].build();
+  const tables = { ...(base.tables ?? {}) } as Record<string, any[]>;
+  const today = day(0);
+  tables.sessions = (tables.sessions ?? []).filter((s: any) => s.date !== today || s.status === "Canceled");
+  return { ...base, tables };
+}
+
 /** 30 made-up raw log entries, newest first. */
 function auditLogs(): any[] {
   const actions = ["update", "insert", "update", "delete"];
@@ -508,6 +555,7 @@ export const C8ADM_SCREENS: Record<string, ScreenDef> = {
   "c8adm-schedule-week-scrolled": C5ADM_SCREENS["c5adm-schedule-week-2"],
   "c8adm-schedule-phone-scrolled": C5ADM_SCREENS["c5adm-schedule-week-2"],
   "c8adm-schedule-phone-crowded": { ...C5ADM_SCREENS["c5adm-schedule-week-2"], build: crowdedWeek },
+  "c8adm-schedule-cancelled-first": { ...C5ADM_SCREENS["c5adm-schedule-week-2"], build: cancelledFirst },
   "c8adm-points": { ...PROFILE, build: () => withPoints(longChildPoints()) },
   "c8adm-points-loading": { ...PROFILE, build: () => withPoints(longChildPoints(), { pause: ["point_transactions"] }) },
   "c8adm-points-failed": { ...PROFILE, build: () => withPoints(longChildPoints(), { fail: ["point_transactions"] }) },
