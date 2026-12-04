@@ -115,8 +115,8 @@ function pointsLoading(): HTMLElement | null {
 function auditSection(): HTMLElement | null {
   const section = byText(document, "h2, h3", /^Audit log$/)?.closest("section") ?? null;
   if (!section || !settled(section) || !section.querySelector("tbody tr, li")) return null;
-  // The accounts' names arrive in a second read ("…" until then).
-  return /Changed by:? …/.test(section.textContent ?? "") ? null : section;
+  // The accounts' names arrive in a second read ("…" in their cells until then).
+  return (section.textContent ?? "").includes("…") ? null : section;
 }
 
 /** The raw log's table box, its rows drawn (Load pressed once). */
