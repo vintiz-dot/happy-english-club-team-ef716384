@@ -4,6 +4,52 @@ Scores are structured judgments by independent reviewer agents (never the builde
 
 **No interface has reached its bar.** That is the honest headline. What the numbers do show is in the last section.
 
+## Round C10: R14 independent re-reviews (4 Dec 2026, of checkpoint 13 at `f20ac6f3`)
+
+Fresh reviewer agents (Opus), none of them a builder, from the r14 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r14`, 204 shots taken with the new capture tool `c14-shoot.mjs`: real time, fonts awaited, each screen's own ready / error marks honoured) beside r13 and r12, and the code at `f20ac6f3`. Files: `reviews/R14-*.md`. **No Blocker. Fourteen interfaces at their bars** (from twelve). Three Majors: one money-safety, one a family login acting as the child in the Journal, one in another session's new Reception card.
+
+| Interface | Bar | R13 | R14 | New Majors at R14 |
+|---|---|---|---|---|
+| Student home, teen and junior | 95 | 93.4 | 93.4 | - |
+| Student home, young and early | 95 | 90 | 91 | - |
+| Homework journey | 95 | 87.8 | 92.4 | - (A1 and A2 fixed and measured) |
+| Lessons and reports (student) | 90 | 79 | 79 | - |
+| Other student pages | 90 | 83 | 83 | - |
+| Family home | 95 | 88 | 94 | - (the next-lesson line, the owner's decision, is what is short) |
+| Child's portrait | 95 | 89 | 89 | - |
+| **Family tuition** | 90 | 92 | **92 (PASS)** | - |
+| **Class reports (family)** | 90 | 92.4 | **92.4 (PASS)** | - |
+| Family navigation | 90 | 93 | 86.4 | M1: the Journal, titled for the child, shows the parent's own notes and every class's, and "Collaborate" writes as the parent with no child; the More pages seen with a child for the first time |
+| **Teacher home** | 95 | 98.6 | **98.6 (PASS)** | - |
+| Attendance page | 95 | 91 | 92 | - |
+| **Register sheet** | 95 | 94 | **96 (PASS)** | - |
+| **Assignments and grading** | 90 | 90.4 | **92 (PASS)** | - |
+| **Class page, tools, materials** | 90 | 90.4 | **93.6 (PASS)** | - |
+| Teacher navigation | 90 | 86 | 87 | - (the section strip now jumps sideways between sibling pages of different widths) |
+| **Teacher payroll page** | 90 | 94 | **94 (PASS)** | - |
+| Admin home | 95 | 91 | 91 | - |
+| Directories and profiles | 90 | 89 | 89 | - |
+| **Class workspace and Schedule** | 90 | 88 | **91 (PASS)** | - (S19 fixed and seen) |
+| Reception, requests, approvals, data | 90 | 92 | 88 | R1: the new "Now on the TV" card (another session's `c40b8b10`, `NowOnTv.tsx`) is a polite live region whose "on for 12 s" changes every second |
+| **Admin navigation** | 90 | 92 | **92 (PASS)** | - |
+| Finance overview and tuition lists | 90 | 79 | 79 | - |
+| Payment dialogs and recorded payments | 90 | 83 | 86 | M1: after "the balance changed", nothing holds the family; Record stays the filled button with the old amount, so a second press records it (the R13 scenario's double) |
+| Admin payroll and the month lock | 90 | 79 | 75 | - (seen for the first time: a clipped close dialog at 1280) |
+| Teacher's payroll page (finance view) | 90 | 80 | 82 | - |
+| Reports and Checks | 90 | 80 | 82 | - |
+| **Lesson workspace** | 95 | 92.4 | **96.4 (PASS)** | - |
+| **Lesson reports list and pilot reader** | 90 | 92 | **96 (PASS)** | - |
+| **Voices admin** | 95 | 96 | **96 (PASS)** | - |
+| **Sign-in, reset, claim, the bare address** | 92 | 92.6 | **92.6 (PASS)** | - |
+| **System screens and feedback** | 92 | 90.4 | **94 (PASS)** | - |
+
+**Read plainly:**
+
+- Fourteen pass. Lesson Intelligence and sign-in pass in every interface; the teacher in five of seven.
+- New passes: the register sheet, the Schedule, the lesson workspace, the system screens. Lost: family navigation (the More pages with a child shown, seen for the first time) and Reception (another session's card).
+- The lesson report approval: no path approves over an approval the page did not just read; `20261202160000` is live (4 Dec, production's catalog).
+- Process: the capture tool now also pins the page's clock to Wed 2 Dec 2026 15:00 Hanoi (R14-ADMIN P-7) and reports a near-empty page or an uncaught exception (the family home's crash before `f20ac6f3` was shot blank and reported "ok").
+
 ## Round C9: R13 independent re-reviews (2 Dec 2026, of checkpoint 12 at `d8889138`)
 
 Fresh reviewer agents (Opus), none of them a builder, from the r13 screenshots (`E:\hec-work\aurelia-cont-scratch\aurelia-cont-shots\r13`, 172 shots of the C9 states) beside r12 and r11, and the code at `49a3cd82`. Files: `reviews/R13-*.md`. **No Blocker. Twelve interfaces now at their bars** (from eight). Four Majors, two of them new defects from this round's own fixes (the student camera box, the young grade moment on a short phone).
