@@ -12,7 +12,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { StartupGuard } from "./components/StartupGuard";
 import { OfflineFallback } from "./components/OfflineFallback";
 import { OfflineNotice, useOnline } from "./components/OfflineNotice";
-import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { lazyRetry } from "./lib/lazyRetry";
 import { hookPreloadErrors } from "./lib/chunkReload";
 import { AppLoader } from "./components/AppLoader";
@@ -37,6 +37,7 @@ function AfterSignIn({ children }: { children: ReactNode }) {
   return seen || user ? <>{children}</> : null;
 }
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { dropFirstPaint, isFirstPaintPath } from "@/lib/firstPaint";
 import { IvoryScope } from "@/components/theme/IvoryScope";
 import { VoiceAwardProvider, useVoiceAward } from "./contexts/VoiceAwardContext";
 
@@ -159,6 +160,7 @@ function AppContent() {
         <Sonner />
         <BrowserRouter>
           <AuthProvider>
+            <FirstPaintGuard />
             {/* Voice points ("HEC add 30 to Minh for writing"): staff only; the listener loads when switched on. */}
             <VoiceAwardProvider>
             <Suspense fallback={null}><StaffVoiceAwardOverlay /></Suspense>
@@ -278,6 +280,26 @@ function AppContent() {
       </TooltipProvider>
     </StudentProfileProvider>
   );
+}
+
+/**
+ * C12 (A41): sign-in's HTML first paint stands only for the sign-in page (and the bare address sent there), for a
+ * signed-out visitor. Any other page, or anyone signed in (the bare address then draws a home or "Your account is being
+ * set up", never the sign-in frame), removes it at once, before the browser paints; the sign-in frame removes it itself
+ * when it mounts. The layer is inert, so it must never outstay the page it stands for: 15 s after the app is running, it
+ * goes whatever is under it.
+ */
+function FirstPaintGuard() {
+  const { pathname } = useLocation();
+  const { user } = useAuth();
+  useLayoutEffect(() => {
+    if (user || !isFirstPaintPath(pathname)) dropFirstPaint();
+  }, [pathname, user]);
+  useEffect(() => {
+    const t = window.setTimeout(dropFirstPaint, 15_000);
+    return () => window.clearTimeout(t);
+  }, []);
+  return null;
 }
 
 const VoiceAwardOverlay = lazyRetry(() => import("./components/voiceAward/VoiceAwardOverlay").then((m) => ({ default: m.VoiceAwardOverlay })));

@@ -1,3 +1,4 @@
+import { dropFirstPaint } from "@/lib/firstPaint";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { isChunkLoadError, larkImportBusy, recorderBusy, reloadForNewVersion } from "@/lib/chunkReload";
@@ -47,6 +48,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    // C12 (A41): a failure is shown, never hidden under sign-in's HTML first paint.
+    dropFirstPaint();
     console.error("ErrorBoundary caught:", {
       error: error?.message,
       stack: error?.stack,

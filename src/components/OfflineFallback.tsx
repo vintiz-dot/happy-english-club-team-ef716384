@@ -11,7 +11,8 @@
  * It renders outside the router and the theme scope, so it carries the theme attribute itself and uses
  * plain elements (no router, no auth, no theme-aware primitives).
  */
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { dropFirstPaint } from "@/lib/firstPaint";
 import { WifiOff, RefreshCw } from "lucide-react";
 import { shellCopy } from "@/lib/copy/shell";
 // the one focus-ring recipe (round 3, R2-AUTH Minor 12); ivory.ts imports nothing, so this screen stays standalone
@@ -21,6 +22,10 @@ import { SchoolName } from "@/components/auth/SchoolMark";
 
 export function OfflineFallback() {
   const [stillOffline, setStillOffline] = useState(false);
+  // C12 (A41): the offline screen is shown, never hidden under sign-in's HTML first paint.
+  useLayoutEffect(() => {
+    dropFirstPaint();
+  }, []);
 
   const handleRetry = () => {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {

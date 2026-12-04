@@ -13,6 +13,12 @@
 // pinned once in public/_headers' script-src (preload-sign-in.test.mjs fails if they differ). The build's file
 // names, which change every build, travel in a <meta name="hec-sign-in-preload"> the script reads; a meta tag is
 // not a script and needs no hash.
+//
+// C12 (A41, the owner's review of checkpoint 13: LCP 2.93 s): the same script also marks the page
+// (`html[data-hec-first-paint]`) so the sign-in page's first screen, rendered to HTML at build time from the real page
+// (prerender-sign-in.mjs) and put into index.html, is shown before the app's JavaScript runs. The page removes it the
+// moment it mounts (src/lib/firstPaint.ts); index.css shows it only while the mark is there.
+import { firstPaintBlock, renderSignInHtml } from "./prerender-sign-in.mjs";
 
 /** The chunk a module ends up in, by the module's path ending (forward slashes). */
 function chunkOf(chunks, ending) {
@@ -60,6 +66,12 @@ export const SIGN_IN_PRELOAD_SCRIPT =
   "var p=location.pathname,signedIn=false;" +
   "try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&/^sb-.+-auth-token$/.test(k)){signedIn=true;break;}}}catch(e){}" +
   "if(!(p==='/auth'||p==='/auth/'||(p==='/'&&!signedIn)))return;" +
+  "try{if(!signedIn){var de=document.documentElement;de.setAttribute('data-hec-first-paint','');" +
+  // The first paint's theme, when index.html's boot script decided nothing (a first visit): what the page will choose
+  // a moment later (IvoryScope's next-themes: the stored active theme, else DEFAULT_THEME "system").
+  "if(!de.hasAttribute('data-hec-theme')){var t=null;try{t=localStorage.getItem('hec-theme-active');}catch(e){}" +
+  "if(t!=='light'&&t!=='dark')t='system';" +
+  "if(t==='dark'||(t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches))de.classList.add('dark');}}}catch(e){}" +
   "var m=document.querySelector('meta[name=\"" + "hec-sign-in-preload" + "\"]');if(!m)return;" +
   "var h=(m.getAttribute('content')||'').split(',');" +
   "for(var j=0;j<h.length;j++){if(!h[j])continue;var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h[j];document.head.appendChild(l);}" +
@@ -73,20 +85,35 @@ export function signInPreloadScript() {
 export function preloadSignIn(options = {}) {
   const page = options.page ?? "/src/pages/Auth.tsx";
   let base = "/";
+  let root = process.cwd();
   return {
     name: "hec-preload-sign-in",
     apply: "build",
     configResolved(config) {
       base = config.base || "/";
+      root = config.root || root;
     },
     transformIndexHtml: {
       order: "post",
-      handler(html, ctx) {
+      async handler(html, ctx) {
         const files = signInPreloads(ctx && ctx.bundle, page);
         if (!files.length) return html;
         // The meta first: the script reads it as soon as it runs.
         const tags = `${signInPreloadMeta(files, base)}\n    <script data-hec-preload="sign-in">${SIGN_IN_PRELOAD_SCRIPT}</script>`;
-        return html.replace("</head>", `  ${tags}\n  </head>`);
+        let out = html.replace("</head>", `  ${tags}\n  </head>`);
+        // The first paint (C12): the real page as HTML, before #root. A failure keeps the old behaviour.
+        if (options.firstPaint !== false && out.includes('<div id="root">')) {
+          try {
+            const quiet = console.error;
+            console.error = (...a) => { if (!String(a[0]).includes("useLayoutEffect does nothing on the server")) quiet(...a); };
+            let markup;
+            try { markup = await renderSignInHtml(root); } finally { console.error = quiet; }
+            out = out.replace('<div id="root">', `${firstPaintBlock(markup)}\n    <div id="root">`);
+          } catch (e) {
+            console.warn(`[hec-preload-sign-in] sign-in's first paint was not rendered: ${e && e.message ? e.message : e}`);
+          }
+        }
+        return out;
       },
     },
   };

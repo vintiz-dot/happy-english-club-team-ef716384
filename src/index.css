@@ -2230,6 +2230,21 @@ html[data-hec-motion="off"] *::after {
   transition-duration: var(--hec-motion-tab, 200ms), var(--hec-motion-tab, 200ms), 0s, var(--hec-motion-hover, 140ms);
 }
 
+/* C12 lead (A41): sign-in's first screen as HTML (index.html, rendered at build time from the real page), shown as a
+   layer over the app only while the head script's mark is on <html>; the page removes both when it mounts
+   (src/lib/firstPaint.ts). Inert and hidden from assistive technology: nothing on it can be used. */
+#hec-first-paint {
+  display: none;
+}
+html[data-hec-first-paint] #hec-first-paint {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow-y: auto;
+  background-color: hsl(var(--hec-paper));
+}
+
 /* C10 lead (R13-TEACHER N5): the shell's section strip takes the page's content column, as the page measured it
    (Page publishes --hec-strip-left / --hec-strip-width on <html> with data-hec-page-fit). */
 html[data-hec-page-fit] .hec-strip-col {

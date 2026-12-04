@@ -85,12 +85,12 @@ ok("the policy line stays under Cloudflare's 2,000 characters", policy.length < 
 // ---------------------------------------------------------------- 3. the plugin writes it into the page
 const plugin = preloadSignIn();
 const html = "<html><head><title>x</title></head><body></body></html>";
-const out = plugin.transformIndexHtml.handler(html, { bundle });
+const out = await plugin.transformIndexHtml.handler(html, { bundle });
 ok("the plugin is build-only and runs after Vite's own html work", plugin.apply === "build" && plugin.transformIndexHtml.order === "post");
 ok("the page gets one inline script in its head", (out.match(/data-hec-preload="sign-in"/g) ?? []).length === 1 && out.indexOf("data-hec-preload") < out.indexOf("</head>"));
 ok("the meta comes before the script, with this build's files", out.indexOf('name="hec-sign-in-preload"') > 0 && out.indexOf('name="hec-sign-in-preload"') < out.indexOf("data-hec-preload") && out.includes('content="/assets/Auth-A.js,'));
 ok("the script written into the page is exactly the hashed text", out.includes(`<script data-hec-preload="sign-in">${SIGN_IN_PRELOAD_SCRIPT}</script>`));
-ok("without a bundle the page is untouched", plugin.transformIndexHtml.handler(html, {}) === html);
+ok("without a bundle the page is untouched", (await plugin.transformIndexHtml.handler(html, {})) === html);
 ok("vite.config.ts uses it", /preloadSignIn\(\)/.test(read("vite.config.ts")) && /from "\.\/scripts\/vite\/preload-sign-in\.mjs"/.test(read("vite.config.ts")));
 
 // ---------------------------------------------------------------- 4. no animation library on the sign-in path

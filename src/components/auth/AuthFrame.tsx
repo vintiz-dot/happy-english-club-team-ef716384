@@ -11,7 +11,8 @@
  *
  * Presentational only: no data, no auth.
  */
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
+import { dropFirstPaint } from "@/lib/firstPaint";
 import { cn } from "@/lib/utils";
 import { AuthMark } from "./AuthMark";
 import { BiLine } from "./BiLine";
@@ -33,6 +34,10 @@ export function AuthFrame({
   className?: string;
 }) {
   const year = new Date().getFullYear();
+  // C12 (A41): the real page is here, so the HTML first paint goes, before the browser paints this one.
+  useLayoutEffect(() => {
+    dropFirstPaint();
+  }, []);
   return (
     <div className={cn("min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
       {/* ───── brand side (desktop) ───── */}
