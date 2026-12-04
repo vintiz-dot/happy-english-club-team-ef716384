@@ -33,7 +33,7 @@
  * many there are (R4 Minor 3).
  */
 import { flushSync } from "react-dom";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, ClipboardList, GraduationCap, NotebookPen, Receipt } from "lucide-react";
 import { ErrorState, EmptyState, Section, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
@@ -79,6 +79,22 @@ export interface PortraitChild {
 }
 
 // `lessonDay` was removed in round 5 (R4 Minor 9): no caller (grep of src/, scripts/, preview/).
+
+/**
+ * C10 FAM (R13 section 5): the class reports' code, fetched on demand (the same module App.tsx loads lazily, so the same
+ * chunk). Asked once per page load; a failure is forgotten so the next intent asks again (the route loads it anyway).
+ */
+let reportsCode: Promise<unknown> | null = null;
+function loadReportsCode(): Promise<unknown> {
+  if (!reportsCode) {
+    reportsCode = import("@/pages/StudentLessonReports").catch(() => {
+      reportsCode = null;
+    });
+  }
+  return reportsCode;
+}
+/** How long the reports row waits for that code before it opens the page anyway (a slow network never holds the tap). */
+const REPORTS_WAIT_MS = 1500;
 
 /** The initial a family uses: the given name's (the last word), not the family name's (R2 Minor 5). */
 function initials(name: string): string {
@@ -227,12 +243,17 @@ function PageRow({
   note?: FamilyCopyKey;
   noteVars?: BiVars;
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
+  /** C10 FAM: the parent is about to open it (a pointer over it or pressing it, or focus): fetch its page's code now */
+  onIntent?: () => void;
 }) {
   return (
     <li>
       <Link
         to={to}
         onClick={onClick}
+        onPointerEnter={onIntent}
+        onPointerDown={onIntent}
+        onFocus={onIntent}
         className={cn(
           "flex min-h-hec-target min-w-0 items-center gap-3 py-3 text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
           FOCUS,
@@ -300,15 +321,21 @@ export function ChildPortrait({
   alert?: ReactNode;
   /** the child's name is the page's display line; h2 under the page's h1 */
   headingLevel?: "h1" | "h2";
+  /**
+   * C10 FAM (R13 section 5, the Homework row carries the child): called as the Homework row is opened, so the page it
+   * opens is THIS child's (the home selects him through the app's one selection, as its tabs do). Homework reads no
+   * child from its address, so the row cannot carry him in the link as the reports and tuition rows do.
+   */
+  onOpenHomework?: () => void;
 }) {
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState(false);
+  // a second tap while the first one waits for the reports' code does not open the page twice
+  const opening = useRef(false);
   // C3 FAM (R6 Minor 2): the class reports are a lazy page (App.tsx) and Carry waits at most 300 ms for the new page,
-  // so on a cold chunk the first carry would land on nothing. The page's code is fetched once the portrait is on
-  // screen (the same module App.tsx loads, so the same chunk; a failure here changes nothing, the route loads it again).
-  useEffect(() => {
-    void import("@/pages/StudentLessonReports").catch(() => undefined);
-  }, []);
+  // so on a cold chunk the first carry would land on nothing. C10 FAM (R13 section 5, the reports chunk on demand): the
+  // page's code is no longer fetched on every visit to the home, only when the parent is about to open it (a pointer
+  // over the row, pressing it, or focus), and the carry waits for it (at most REPORTS_WAIT_MS), so it still lands.
   const lessons = byNewest(child.lessons);
   const latest = lessons[0] ?? null;
   const earlier = lessons.slice(1);
@@ -423,8 +450,11 @@ export function ChildPortrait({
         <div className="space-y-6">
           {latest.summary ? <LessonNote id={`note-${child.id}`} summary={latest.summary} /> : null}
           {latest.homework ? (
-            // set apart as something to do: a quiet well with the one brass rule on its edge
-            <div className="max-w-prose rounded-r-hec-md border-l-2 border-hec-brass bg-hec-sunken px-4 py-4 sm:px-6">
+            // set apart as something to do: a quiet card with the one brass rule on its edge. C10 FAM (R13 Minor 3): it was a
+            // sunken well, and `--hec-sunken` is darker than the paper in dark (about 1.05:1), so the box vanished and
+            // left loose text beside a bar. The card's surface and its hairline hold in both themes (light: a white card
+            // on the linen page; dark: one step above the paper, edged).
+            <div data-portrait-practice="" className="max-w-prose rounded-r-hec-md border border-l-2 border-hec-line border-l-hec-brass bg-hec-surface px-4 py-4 sm:px-6">
               <p className="flex items-center gap-2 text-hec-caption font-medium text-hec-ink-soft">
                 <NotebookPen className="h-4 w-4 shrink-0 text-hec-brass" aria-hidden />
                 <span className="uppercase tracking-wider">{familyCopy["sec.practice"].en}</span>
@@ -498,16 +528,39 @@ export function ChildPortrait({
       titleVi={familyCopy["sec.pagesTitle"].vi}
     >
       <ul className="divide-y divide-hec-line border-b border-hec-line">
-        <PageRow to="/student/assignments" icon={NotebookPen} label="links.homework" note="links.homeworkNote" />
+        {/* C10 FAM (R13 section 5): the Homework row names the child it opens and selects him as it opens (onOpenHomework),
+            so the homework shown is THIS child's, never the picker's question or another child's list. */}
+        <PageRow
+          to="/student/assignments"
+          icon={NotebookPen}
+          label="links.homework"
+          note="links.homeworkNoteNamed"
+          noteVars={{ en: { name: given }, vi: { name: given } }}
+          onClick={() => onOpenHomework?.()}
+        />
         <PageRow
           to={reportsTo}
           icon={ClipboardList}
           label="child.reports"
+          onIntent={() => {
+            void loadReportsCode();
+          }}
           onClick={(e) => {
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            flushSync(() => setCarrying(true));
-            carryNavigate(reportsTo);
+            if (opening.current) return;
+            opening.current = true;
+            // the carry once the page's code is here (fetched on the intent just before), or after REPORTS_WAIT_MS
+            let gone = false;
+            const go = () => {
+              if (gone) return;
+              gone = true;
+              opening.current = false;
+              flushSync(() => setCarrying(true));
+              carryNavigate(reportsTo);
+            };
+            void loadReportsCode().then(go, go);
+            window.setTimeout(go, REPORTS_WAIT_MS);
           }}
         />
         {/* C1 FAM: the tuition row names its period and opens THIS child's statement (?student=, the same name the

@@ -6,6 +6,7 @@
  */
 import { cn } from "@/lib/utils";
 import { useAgeBand, type Look } from "@/hooks/useAgeBand";
+import { useAuth } from "@/hooks/useAuth";
 import { Bi } from "@/components/student/band/Bi";
 import { FOCUS } from "@/components/student/nova/ivory";
 
@@ -31,8 +32,11 @@ function Switch({ checked, onChange, children }: { checked: boolean; onChange: (
 
 export function LookChoice() {
   const { look, setLook, natural, showPip, setShowPip, viSwitch, setViSwitch, band } = useAgeBand();
+  const { role } = useAuth();
   const canGrow = natural.band !== "teen"; // Classic is the next band up; a teenager's own page is already the oldest
-  const ageLocksLanguage = band === "early" || band === "young";
+  // C10 FAM (R13-FAMILY Minor 1): a family login always reads the Vietnamese beneath (useAgeBand), so the switch would
+  // change nothing it can see: it is left out for them, as for the bands whose age already sets the language.
+  const ageLocksLanguage = band === "early" || band === "young" || role === "family";
   return (
     <section aria-labelledby="look-title" className="space-y-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 sm:p-6">
       <div className="space-y-1">

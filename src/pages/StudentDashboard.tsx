@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { dayjs } from "@/lib/date";
 import Layout from "@/components/Layout";
 import { FileText } from "lucide-react";
@@ -33,7 +32,6 @@ import { GrownUps } from "@/components/student/home/GrownUps";
 import { BandHome, HOME_PAGE_FIT, MeLinksGate, MovingUpGate, useEnterOnce } from "@/components/student/home/BandHome";
 import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
-import { asksLeftChildren } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
@@ -65,13 +63,14 @@ import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function StudentDashboard() {
-  const { isHydrated } = useStudentProfile();
   // C8 FAM (R11-FAMILY Major 1): for a family login the remembered child is this page's child only once the shell's
   // list of children studying now holds him (useRememberedChildShown): a departed child's page (the Schedule, his exam
   // reports) is never read or drawn. Every read below takes this id, so none runs while it waits. A child's own login
   // and staff: the remembered child, as before.
-  const { studentId, shown: rememberedShown } = useRememberedChildShown();
-  const { user, role, loading: authLoading } = useAuth();
+  // C10 FAM (R13-FAMILY Minor 5): with no child, what to draw is the hook's `view` (childPageView), the one tested
+  // decision Homework and the More pages take too, not a copy of its conditions here.
+  const { studentId, view } = useRememberedChildShown();
+  const { user, role } = useAuth();
   const [searchParams] = useSearchParams();
   const currentMonth = dayjs().format("YYYY-MM");
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -405,7 +404,7 @@ export default function StudentDashboard() {
   };
 
   // New student-role user with no student record at all → show DemoDashboard
-  if (!studentId && isHydrated && role === "student") {
+  if (!studentId && view === "own" && role === "student") {
     const fallbackName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Student";
     return (
       <Layout title="Dashboard">
@@ -424,14 +423,13 @@ export default function StudentDashboard() {
   // C8 FAM (R11-FAMILY Major 1): a remembered child the list does not hold (every child has left, say) lands here too;
   // while it is not known yet whether the list holds him, the home's shape.
   if (!studentId) {
-    const familyView = !authLoading && asksLeftChildren(role, false);
     const tab = searchParams.get("tab");
     return (
       <Layout title="Dashboard">
         <div data-hec-theme="ivory">
-          {isHydrated && !authLoading && rememberedShown !== "wait" ? (
+          {view !== "wait" ? (
             <Page variant="reading" className={HOME_PAGE_FIT}>
-              {familyView ? (
+              {view === "family" ? (
                 <FamilyNoChildShown page={tab === "schedule" ? "schedule" : tab === "reports" ? "examReports" : "child"} />
               ) : (
                 <Surface padding="lg">

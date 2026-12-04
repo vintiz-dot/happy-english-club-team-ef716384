@@ -14,13 +14,16 @@ import { BiText } from "@/components/student/walls/BiText";
 import { Emoji } from "@/components/student/walls/Emoji";
 import { shortDate } from "@/components/student/homework/homeworkLook";
 import { wallsCopy } from "@/lib/copy/studentWalls";
+import { FamilyBi } from "@/components/family/FamilyBi";
+import type { FamilyCopyKey } from "@/lib/copy/family";
+import type { CopyEntry } from "@/lib/copy/student";
 
-/** Calm and specific: what the scores did, never "better and better", no emoji. */
-const TREND = {
-  up: { icon: TrendingUp, entry: wallsCopy["videos.trend.up"], tone: "text-hec-ink" },
-  steady: { icon: Minus, entry: wallsCopy["videos.trend.steady"], tone: "text-hec-ink-soft" },
-  down: { icon: TrendingDown, entry: wallsCopy["videos.trend.down"], tone: "text-hec-ink-soft" },
-} as const;
+/** Calm and specific: what the scores did, never "better and better", no emoji. `family`: the parent's words (C10 FAM). */
+const TREND: Record<"up" | "steady" | "down", { icon: typeof Minus; entry: CopyEntry; family: FamilyCopyKey; tone: string }> = {
+  up: { icon: TrendingUp, entry: wallsCopy["videos.trend.up"], family: "childPage.videos.trendUp", tone: "text-hec-ink" },
+  steady: { icon: Minus, entry: wallsCopy["videos.trend.steady"], family: "childPage.videos.trendSteady", tone: "text-hec-ink-soft" },
+  down: { icon: TrendingDown, entry: wallsCopy["videos.trend.down"], family: "childPage.videos.trendDown", tone: "text-hec-ink-soft" },
+};
 
 /** The grade word as a sentence-case label; the stored value is unchanged. "Needs Help" is shown as practice, not a verdict. */
 const GRADE_LABEL: Record<string, string> = {
@@ -34,7 +37,12 @@ const GRADE_LABEL: Record<string, string> = {
 
 const TYPE_EMOJI: Record<string, string> = { grammar: "🧩", vocabulary: "📚", pronunciation: "🗣️", syntax: "🧱", other: "✏️" };
 
-export function VideoProgressCard({ studentId }: { studentId: string }) {
+/**
+ * `forParent` (C10 FAM, R13-FAMILY Minor 1): a family login reads the child's journey as the parent, in both
+ * languages: "Speaking journey", "checked by a teacher", "The latest videos ...", never "My speaking journey" or "Your
+ * latest videos". A child's own login: as before.
+ */
+export function VideoProgressCard({ studentId, forParent = false }: { studentId: string; forParent?: boolean }) {
   const { data, isError, isLoading } = useQuery({
     queryKey: ["video-progress", studentId],
     queryFn: async () => {
@@ -47,12 +55,17 @@ export function VideoProgressCard({ studentId }: { studentId: string }) {
   });
   if (isLoading) return null;
   const shell = "space-y-4 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6";
+  const journey = forParent ? <FamilyBi k="childPage.videos.journey" viClassName="font-sans" /> : <BiText entry={wallsCopy["videos.journey"]} />;
   if (isError || !data || data.length === 0) {
     return (
       <section className={shell}>
-        <h2 className="break-words font-display text-hec-h3 font-medium text-hec-ink"><Emoji>🎥 </Emoji><BiText entry={wallsCopy["videos.journey"]} /></h2>
+        <h2 className="break-words font-display text-hec-h3 font-medium text-hec-ink"><Emoji>🎥 </Emoji>{journey}</h2>
         <p className="break-words text-hec-body text-hec-ink-soft">
-          <BiText entry={isError ? wallsCopy["videos.journeyError"] : wallsCopy["videos.journeyEmpty"]} />
+          {forParent ? (
+            <FamilyBi k={isError ? "childPage.videos.journeyError" : "childPage.videos.journeyEmpty"} />
+          ) : (
+            <BiText entry={isError ? wallsCopy["videos.journeyError"] : wallsCopy["videos.journeyEmpty"]} />
+          )}
         </p>
       </section>
     );
@@ -65,13 +78,19 @@ export function VideoProgressCard({ studentId }: { studentId: string }) {
   return (
     <section className={shell}>
       <div className="space-y-1">
-        <h2 className="break-words font-display text-hec-h3 font-medium text-hec-ink"><Emoji>🎥 </Emoji><BiText entry={wallsCopy["videos.journey"]} /></h2>
-        <p className="break-words text-hec-small text-hec-ink-soft">{p.count} video{p.count === 1 ? "" : "s"} checked by your teacher</p>
+        <h2 className="break-words font-display text-hec-h3 font-medium text-hec-ink"><Emoji>🎥 </Emoji>{journey}</h2>
+        <p className="break-words text-hec-small text-hec-ink-soft">
+          {forParent ? (
+            <FamilyBi k={p.count === 1 ? "childPage.videos.checkedOne" : "childPage.videos.checkedMany"} vars={{ n: p.count }} viClassName="text-hec-caption" />
+          ) : (
+            <>{p.count} video{p.count === 1 ? "" : "s"} checked by your teacher</>
+          )}
+        </p>
       </div>
       <div className="space-y-4">
         {trend && (
           <p className={`flex items-center gap-2 text-hec-body font-medium ${trend.tone}`}>
-            <trend.icon className="h-4 w-4 shrink-0" /> <span className="min-w-0 break-words"><BiText entry={trend.entry} /></span>
+            <trend.icon className="h-4 w-4 shrink-0" /> <span className="min-w-0 break-words">{forParent ? <FamilyBi k={trend.family} /> : <BiText entry={trend.entry} />}</span>
           </p>
         )}
 
@@ -90,7 +109,7 @@ export function VideoProgressCard({ studentId }: { studentId: string }) {
         {practise.length > 0 && (
           <div className="space-y-2 border-t border-hec-line pt-3">
             <p className="flex items-center gap-1.5 text-hec-small font-medium text-hec-ink-soft">
-              <Target className="h-3.5 w-3.5" /> Things to practise
+              <Target className="h-3.5 w-3.5" /> {forParent ? <FamilyBi k="childPage.videos.practise" inline /> : "Things to practise"}
             </p>
             {practise.map((g) => (
               <div key={g.topic} className="rounded-hec-md bg-hec-sunken p-3 text-hec-body text-hec-ink">

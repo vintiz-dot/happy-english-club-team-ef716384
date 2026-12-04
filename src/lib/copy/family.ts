@@ -89,6 +89,8 @@ export const familyCopy = {
   "links.title": { en: "Open for this child", vi: "Mở cho con", draft: true },
   "links.homework": { en: "Homework", vi: "Bài tập về nhà", draft: true },
   "links.homeworkNote": { en: "What is due and what was handed in", vi: "Bài cần nộp và bài đã nộp", draft: true },
+  // C10 FAM (R13 section 5, the Homework row carries the child): the row names whose homework it opens
+  "links.homeworkNoteNamed": { en: "What {name} has due and has handed in", vi: "Bài {name} cần nộp và đã nộp", draft: true },
 
   "assistant.title": { en: "Ask the assistant", vi: "Hỏi trợ lý", draft: true },
   "assistant.label": { en: "Written by the assistant (AI), not by a teacher", vi: "Do trợ lý (AI) viết, không phải giáo viên", draft: true },
@@ -326,7 +328,8 @@ export const familyCopy = {
   // "This page then shows {what} for that child.")
   "page.what.journal": { en: "the journal", vi: "nhật ký", draft: true },
   "page.what.videos": { en: "videos", vi: "video", draft: true },
-  "page.what.gallery": { en: "class work", vi: "bài làm của lớp", draft: true },
+  // C10 FAM (R13 Minor 5): "bài làm của lớp" made "bài làm của lớp của các con", two "của" in a row; "trong lớp" keeps one
+  "page.what.gallery": { en: "class work", vi: "bài làm chung trong lớp", draft: true },
   "page.what.resources": { en: "resources", vi: "tài liệu", draft: true },
   // the heading of /student/dashboard without a tab, for a family login with no child shown
   "page.child": { en: "Your child's page", vi: "Trang của con", draft: true },
@@ -339,6 +342,51 @@ export const familyCopy = {
   "noChild.chooseTopBody": { en: "This page then shows {what} for that child.", vi: "Trang sẽ hiển thị {what} của con bạn chọn.", draft: true },
   // R10 Minor 4: the class reports' lead, the menu's name for the page (was "Daily class reports"), on one line
   "reports.lead": { en: "Class reports", vi: "Báo cáo buổi học", draft: true },
+
+  // ---- C10 FAM (R13 Minor 1): a family login on the child's pages WITH a child shown (Homework and the More sheet's
+  // Journal, Videos, Class gallery, Resources). The child's own login keeps its own words (student.ts, studentWalls.ts,
+  // studentReading.ts); these speak to the parent about the child, never "your teacher" or "My videos" to the child.
+  // A title names the child ({name}: the given name, from the list the rule trusts); the *NoName title is the menu's
+  // name for the page, for the rare frame where the list holds no name. Sentences say "your child", never a guess.
+  // Homework: the title is studentPages.ts hw.titleFamily; the sentence under it is left out while the list is empty
+  // (the empty state says it).
+  "childPage.hw.emptyBody": { en: "When a teacher sets homework, it appears here.", vi: "Khi thầy cô giao bài tập, bài sẽ hiện ở đây.", draft: true },
+  "childPage.hw.waiting": { en: "Still to do", vi: "Chưa làm", draft: true },
+  "childPage.hw.doneBody": { en: "Homework that has been handed in appears here.", vi: "Bài tập đã nộp sẽ hiện ở đây.", draft: true },
+  "childPage.hw.errorTitle": { en: "The homework could not be loaded", vi: "Chưa tải được bài tập", draft: true },
+  "childPage.hw.errorBody": { en: "Nothing was changed. Check the connection and try again.", vi: "Không có gì bị thay đổi. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
+  "childPage.hw.loading": { en: "Loading the homework", vi: "Đang tải bài tập", draft: true },
+  "childPage.hw.label": { en: "Homework", vi: "Bài tập", draft: true },
+  // Journal
+  "childPage.journal.title": { en: "{name}'s journal", vi: "Nhật ký của {name}", draft: true },
+  "childPage.journal.titleNoName": { en: "Journal", vi: "Nhật ký", draft: true },
+  "childPage.journal.sub": { en: "Notes your child keeps, and the journals written with the teacher and the class.", vi: "Ghi chú riêng của con, và nhật ký viết cùng thầy cô và cả lớp.", draft: true },
+  "childPage.journal.aboutChild": { en: "About your child", vi: "Về con", draft: true },
+  // Videos
+  "childPage.videos.title": { en: "{name}'s videos", vi: "Video của {name}", draft: true },
+  "childPage.videos.titleNoName": { en: "Videos", vi: "Video", draft: true },
+  "childPage.videos.sub": { en: "How your child's speaking is growing, and the videos the class shared.", vi: "Kỹ năng nói của con tiến bộ ra sao, và các video cả lớp đã chia sẻ.", draft: true },
+  "childPage.videos.foot": { en: "Video homework is recorded on the Homework page. A teacher checks every video before anyone sees it.", vi: "Video bài tập được quay ở trang Bài tập. Thầy cô xem mọi video trước khi người khác nhìn thấy.", draft: true },
+  "childPage.videos.journey": { en: "Speaking journey", vi: "Hành trình nói", draft: true },
+  "childPage.videos.journeyEmpty": { en: "The speaking journey starts with the first video.", vi: "Hành trình nói bắt đầu từ video đầu tiên.", draft: true },
+  "childPage.videos.journeyError": { en: "The speaking journey could not be loaded. Try again in a little while.", vi: "Chưa tải được hành trình nói. Hãy thử lại sau một lát.", draft: true },
+  "childPage.videos.trendUp": { en: "The latest videos scored higher than the first ones.", vi: "Các video gần đây được điểm cao hơn những video đầu.", draft: true },
+  "childPage.videos.trendSteady": { en: "The latest videos scored about the same as the first ones.", vi: "Các video gần đây được điểm gần bằng những video đầu.", draft: true },
+  "childPage.videos.trendDown": { en: "The latest videos scored a little lower. More practice will help.", vi: "Các video gần đây được điểm thấp hơn một chút. Luyện thêm sẽ giúp con.", draft: true },
+  "childPage.videos.checkedOne": { en: "1 video checked by a teacher", vi: "1 video đã được thầy cô xem", draft: true },
+  "childPage.videos.checkedMany": { en: "{n} videos checked by a teacher", vi: "{n} video đã được thầy cô xem", draft: true },
+  "childPage.videos.practise": { en: "Things to practise", vi: "Những điều cần luyện tập", draft: true },
+  "childPage.videos.wallHelp":{ en: "Videos the class chose to share.", vi: "Các video cả lớp đã chọn chia sẻ.", draft: true },
+  "childPage.videos.wallError": { en: "The class videos could not be loaded. Try again in a little while.", vi: "Chưa tải được video của lớp. Hãy thử lại sau một lát.", draft: true },
+  // Class gallery (its title, "Class gallery", is the class's and stays)
+  "childPage.gallery.sub": { en: "Work from your child's class that classmates chose to share.", vi: "Bài làm trong lớp của con mà các bạn đã chọn chia sẻ.", draft: true },
+  "childPage.gallery.emptyBody": { en: "When a classmate shares and a teacher says yes, it will appear here.", vi: "Khi một bạn chia sẻ và thầy cô đồng ý, bài sẽ hiện ra ở đây.", draft: true },
+  // Resources
+  "childPage.res.title": { en: "{name}'s resources", vi: "Tài liệu của {name}", draft: true },
+  "childPage.res.titleNoName": { en: "Resources", vi: "Tài liệu", draft: true },
+  "childPage.res.emptyNone": { en: "Nothing here yet. The teachers add things here when they share them.", vi: "Chưa có gì ở đây. Thầy cô sẽ thêm tài liệu vào đây khi chia sẻ.", draft: true },
+  "childPage.res.emptyNoMatch": { en: "Nothing found. Try other words.", vi: "Không tìm thấy gì. Hãy thử từ khác.", draft: true },
+  "childPage.res.errorTitle": { en: "The resources could not be loaded", vi: "Chưa tải được tài liệu", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;

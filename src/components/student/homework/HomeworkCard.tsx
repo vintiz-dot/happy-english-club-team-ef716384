@@ -35,11 +35,17 @@ interface Props {
   index?: number;
   /** kept for the callers that pass it; the card no longer draws an emoji in any band */
   plain?: boolean;
+  /**
+   * C10 FAM (R13-FAMILY Minor 1): a family login reads the card, it does not do the homework: the action says "Open",
+   * never "Start". The state, the date and the rest are the same.
+   */
+  forParent?: boolean;
 }
 
-export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: Props) {
+export function HomeworkCard({ homework, onOpen, compact = false, index = 0, forParent = false }: Props) {
   const { en, beneath } = useCopy();
-  const state = calmState(homework);
+  const looked = calmState(homework);
+  const state = forParent && looked.cta === "hwl.cta.start" ? { ...looked, cta: "hwl.cta.open" as const } : looked;
   const line = dateLine(homework);
   const preview = compact ? "" : richTextPreview(homework.body, 140);
   const grade = state.kind === "graded" ? homework.submission?.grade : null;

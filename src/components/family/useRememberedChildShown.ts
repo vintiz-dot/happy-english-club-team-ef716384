@@ -29,7 +29,10 @@ export interface RememberedChild {
   /** The child the page draws: the remembered one when `shown` is "show", else undefined (no child's reads run). */
   studentId: string | undefined;
   shown: RememberedShown;
-  /** What a page about one child draws (childPageView). Homework and the Schedule decide by `shown` themselves. */
+  /**
+   * What a page about one child draws (childPageView). C10 FAM (R13-FAMILY Minor 5): all six pages decide by it
+   * (Homework, the Schedule and the More sheet's four), so one tested function decides for every one of them.
+   */
   view: ChildPageView;
 }
 
