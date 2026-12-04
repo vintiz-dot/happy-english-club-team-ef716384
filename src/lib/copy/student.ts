@@ -631,5 +631,11 @@ export const pipPools = {
 } as const satisfies Record<string, readonly StudentCopyKey[]>;
 
 
-/** Fills {name} style placeholders (its own module, so sign-in does not load this file). */
-export { fill } from "./fill";
+/**
+ * Fills {name} style placeholders. Sign-in uses the same three lines from `./fill` (C15 lead, A41) so it does not load
+ * this file; this one stays here because the suites import this file as it is (it imports nothing).
+ */
+export function fill(text: string, vars?: Record<string, string | number>): string {
+  if (!vars) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, k) => (k in vars ? String(vars[k]) : whole));
+}
