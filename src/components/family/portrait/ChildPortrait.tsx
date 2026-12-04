@@ -234,6 +234,7 @@ function PageRow({
   note,
   noteVars,
   onClick,
+  onIntent,
 }: {
   to: string;
   icon: typeof NotebookPen;
@@ -296,6 +297,7 @@ export function ChildPortrait({
   retrying,
   alert,
   headingLevel = "h2",
+  onOpenHomework,
 }: {
   child: PortraitChild;
   /** the signed-in parent, for the band's once-a-day Welcome */
