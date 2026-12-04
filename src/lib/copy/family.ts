@@ -413,6 +413,13 @@ export const familyCopy = {
   "childPage.journal.clearSearch": { en: "Clear the search", vi: "Xóa ô tìm kiếm", draft: true },
   "childPage.journal.read": { en: "Read", vi: "Đọc", draft: true },
   "childPage.journal.edited": { en: "edited", vi: "đã sửa", draft: true },
+  // C11 FAM (lead note, R14 Major 1: "name the author on every entry shown"). The list holds only who owns each note.
+  // A note about a child ("student" journal) can be saved only by a teacher's account or by the child's own linked
+  // sign-in (RLS student_journal_insert, 20251101045236; JournalEditor is the one writer): so a note owned by another
+  // account is a teacher's, and one owned by the account signed in now was written on it. The teacher's NAME needs a
+  // read this page does not make (status/C11-FAM.md).
+  "childPage.journal.byTeacher": { en: "Written by a teacher", vi: "Do thầy cô viết", draft: true },
+  "childPage.journal.byThisAccount": { en: "Written on this account", vi: "Viết từ tài khoản này", draft: true },
   // Videos (Minor 1): the grade words a parent reads beside each video (the stored value is unchanged), the times a
   // thing to practise came up (in how many of the last five videos), the play button, the journey loading
   "childPage.videos.grade.Superstar": { en: "Superstar", vi: "Xuất sắc", draft: true },

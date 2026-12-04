@@ -263,10 +263,17 @@ export function JournalList({
               <article key={entry.id} className="space-y-3 border-t border-hec-line pt-6 first:border-t-0 first:pt-0">
                 <header className="space-y-1">
                   {forParent ? (
-                    // the date in both forms (Hanoi's day), no kind word: every note on the parent's list is about the child
+                    // the date in both forms (Hanoi's day), who wrote it, no kind word: every note on the parent's list is
+                    // about the child. Who: a note about a child is saved only by a teacher's account or by the child's
+                    // own sign-in (RLS student_journal_insert), so another account's note is a teacher's (lead note, C11).
                     <p className="text-hec-caption text-hec-ink-soft tabular-nums">
                       <time dateTime={entry.created_at}>{longEn(entry.created_at)}</time>
                       <span lang="vi" className="text-hec-ink-faint"> · {longVi(entry.created_at)}</span>
+                      {" · "}
+                      <FamilyBi
+                        k={entry.owner_user_id === user?.id ? "childPage.journal.byThisAccount" : "childPage.journal.byTeacher"}
+                        inline
+                      />
                       {entry.updated_at !== entry.created_at ? (
                         <>
                           {" · "}

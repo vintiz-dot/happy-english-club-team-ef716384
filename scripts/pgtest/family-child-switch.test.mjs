@@ -1318,6 +1318,13 @@ check("the journal page's source: the family branch returns before the editor; t
   assert.ok(list.includes("{forParent ? null : isOwner[entry.id] ? ("), "no Delete or Leave for a parent");
   assert.ok(list.includes('if (!forParent) toast.error("Error loading entries"'), "the failure said once, in place");
   assert.ok(list.includes("longEn(entry.created_at)") && list.includes("longVi(entry.created_at)"), "the date in both forms");
+  // every note names who wrote it (lead note, C11): a teacher's account, or the account signed in now. Only those two
+  // can save a note about a child (RLS student_journal_insert: the owner, and a linked student or a teacher's role).
+  assert.ok(list.includes('k={entry.owner_user_id === user?.id ? "childPage.journal.byThisAccount" : "childPage.journal.byTeacher"}'));
+  const rls = readFileSync(join(REPO, "supabase/migrations/20251101045236_004626b2-c170-49ef-84f9-20b957389e14.sql"), "utf8");
+  const insert = rls.slice(rls.indexOf('CREATE POLICY "student_journal_insert"'), rls.indexOf('CREATE POLICY "class_journal_insert"'));
+  assert.ok(/owner_user_id = auth\.uid\(\)/.test(insert) && /linked_user_id = auth\.uid\(\)/.test(insert) && /has_role\(auth\.uid\(\), 'teacher'\)/.test(insert), "the rule the author line rests on");
+  for (const k of ["childPage.journal.byTeacher", "childPage.journal.byThisAccount"]) assert.ok(familyCopy[k].en && familyCopy[k].vi && familyCopy[k].draft, k);
   // the parent's words: what the page shows, never what the old tabs claimed
   assert.ok(!("childPage.journal.aboutChild" in familyCopy));
   assert.ok(!/keeps/.test(familyCopy["childPage.journal.sub"].en) && familyCopy["childPage.journal.subNamed"].en.includes("teachers"));
