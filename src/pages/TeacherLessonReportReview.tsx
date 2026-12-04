@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUp, Check, CheckCircle2, CircleAlert, Download, Hourglass, Lock, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, X,
@@ -349,15 +350,21 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    * Remember an approval made elsewhere (who and when, for the strip, the dialog and onApprove at once) and read who made
    * it; the strip says it only once that read has settled (C10, R13 Minor 4: it said "another teacher of this class or an
    * admin", then a few hundred ms later the name, and the live region spoke both). The same approval already known keeps
-   * its name. Returns the name read.
+   * its name. Returns the name read. C11 (R14-LI-AUTH Minor 5): a stop passes the name it has already read (`named`), so
+   * the approval is remembered with its name in the same change.
    */
-  const learnMeanwhile = (next: { at: string; by: string | null }): Promise<string | null> => {
+  const learnMeanwhile = (next: { at: string; by: string | null }, named?: string | null): Promise<string | null> => {
     const same = (m: { at: string; by: string | null } | null) => !!m && sameMoment(m.at, next.at) && m.by === next.by;
     const known = !next.by || next.by === me;
-    setMeanwhile((m) => (same(m) ? m : { ...next, name: known ? null : undefined }));
-    const named = nameOf(next.by);
-    if (!known) void named.then((name) => setMeanwhile((m) => (m && same(m) && m.name === undefined ? { ...m, name } : m)));
-    return named;
+    const name = known ? null : named;
+    if (name !== undefined) {
+      setMeanwhile((m) => (same(m) ? (m!.name === undefined ? { ...m!, name } : m) : { ...next, name }));
+      return Promise.resolve(name);
+    }
+    setMeanwhile((m) => (same(m) ? m : { ...next, name: undefined }));
+    const read = nameOf(next.by);
+    void read.then((n) => setMeanwhile((m) => (m && same(m) && m.name === undefined ? { ...m, name: n } : m)));
+    return read;
   };
   // Counted from the first answer read while this page is open (a cached answer from an earlier visit is not one).
   const currentAt = approved.data === undefined || !approved.isFetchedAfterMount ? undefined : (approved.data?.approved_at ?? null);
@@ -557,22 +564,28 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    * `newer` is the approval read just now. It is never this page's (the page has sent nothing since the dialog opened),
    * so it is said as made elsewhere whatever the page was waiting for. Without one the page could not see what changed:
    * it says it could not check (nothing was sent), with Check again, so the dialog never closes on nothing said.
+   * Awaited by confirmApprove: the dialog stays open, busy ("Approving…"), until the approver's name is read.
    */
-  const stopForApproval = (newer: { at: string; by: string | null } | null) => {
+  const stopForApproval = async (newer: { at: string; by: string | null } | null): Promise<void> => {
     nextIsOwn.current = false;
     // C10 (R13 Minor 4): the notice waits for the dialog to leave and for the approver's name, then appears once, whole,
     // with "Nothing was sent." (it used to appear under the open dialog, hidden from screen readers, and then gain only
-    // "Nothing was sent.", which an assistive technology could speak alone).
+    // "Nothing was sent.", which an assistive technology could speak alone). `stopping` holds it from here, also against
+    // the page's own reading of the new approval (its effect) while the dialog is open.
     setStopping(true);
-    let named: Promise<string | null> = Promise.resolve(null);
-    if (newer) named = learnMeanwhile(newer);
-    else { checkFailedAt.current = Date.now(); setCheckFailed(true); }
+    if (newer) {
+      // C11 (R14-LI-AUTH Minor 5): who approved is read while the dialog is still open and says "Approving…" (the same
+      // read as the dialog's own, at most about 4 s, then "another teacher of this class or an admin"), so the dialog
+      // closes onto the whole notice: the strip no longer took focus and then waited up to 4 s to say why.
+      learnMeanwhile(newer, await nameOf(newer.by));
+    } else { checkFailedAt.current = Date.now(); setCheckFailed(true); }
     afterDialogClosed(() => {
-      showStrip();
-      void named.then(() => {
+      // One change: who approved, "Nothing was sent." and the strip's state; focus only once that is on the page.
+      flushSync(() => {
         setStoppedForApproval(true);
         setStopping(false);
       });
+      showStrip();
     });
   };
 
@@ -591,7 +604,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       // Nothing is sent. Approved again elsewhere: the dialog closes and the strip names who (the read above put the new
       // approval in the page's cache). No approval at all any more: nothing to name, so the dialog says it and stays.
       if (!latestAt) throw new Error(WORDS.approvalGoneInDialog);
-      stopForApproval({ at: latestAt, by: latest?.approved_by ?? null });
+      await stopForApproval({ at: latestAt, by: latest?.approved_by ?? null });
       return;
     }
     const args = buildApproval(draft, review, {
@@ -619,7 +632,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           reread = true;
         } catch { /* said below: could not check */ }
         const againAt = again?.approved_at ?? null;
-        stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null);
+        await stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null);
         return;
       }
       // The refusal is kept with the approval it was sent against (C9, R12 Minor 8).
@@ -803,7 +816,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
 
       {draft && (
         <fieldset disabled={!canEdit || approve.isPending} aria-label="The lesson report draft" className="min-w-0 space-y-8">
-          <Sources draft={draft} model={row?.model ?? null} />
+          <Sources draft={draft} model={row?.model ?? null} toApprove={canEdit && !nothingNew} />
 
           <EditorSection id={FIX_ID.lesson} title="The lesson">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1348,7 +1361,12 @@ function HeaderActions({ compact, children }: { compact: boolean; children: Reac
   return compact ? <div className="flex flex-wrap items-center gap-2 sm:gap-3">{children}</div> : <>{children}</>;
 }
 
-function Sources({ draft, model }: { draft: Draft; model: string | null }) {
+/**
+ * What the draft was built from. "Check every line before approving." only while this page can lead to an approval
+ * (`toApprove`): approved with nothing new, or for someone who cannot approve, it said so under "Nothing here needs
+ * approving" (C11, R14-LI-AUTH Minor 4).
+ */
+function Sources({ draft, model, toApprove }: { draft: Draft; model: string | null; toApprove: boolean }) {
   const s = draft.sources as Record<string, unknown>;
   return (
     <div className="space-y-1 border-l-2 border-hec-line pl-3 text-hec-caption text-hec-ink-soft">
@@ -1360,7 +1378,7 @@ function Sources({ draft, model }: { draft: Draft; model: string | null }) {
         {model ? ` · ${model}` : ""}
       </p>
       {typeof s.transcript_note === "string" && <p>{s.transcript_note}</p>}
-      <p>The AI wrote this from the records. Check every line before approving.</p>
+      <p>{toApprove ? "The AI wrote this from the records. Check every line before approving." : "The AI wrote this from the records."}</p>
     </div>
   );
 }

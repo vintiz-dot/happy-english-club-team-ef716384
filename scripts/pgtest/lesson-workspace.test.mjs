@@ -1725,7 +1725,7 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
   // its first-time title and a button that could only stop again; the strip then names who approved it.
   ok("Major 1: the dialog's button reads once more and stops, before anything is sent, if the approval changed",
     confirmSrc.indexOf("await readApprovalNow()") > 0 && confirmSrc.indexOf("await readApprovalNow()") < confirmSrc.indexOf("approve.mutateAsync(")
-      && /const latestAt = latest\?\.approved_at \?\? null;\s*if \(!sameMoment\(latestAt, dialogFor\.approvedAt\)\) \{[^}]*?if \(!latestAt\) throw new Error\(WORDS\.approvalGoneInDialog\);\s*stopForApproval\(\{ at: latestAt, by: latest\?\.approved_by \?\? null \}\);\s*return;\s*\}/.test(confirmSrc)
+      && /const latestAt = latest\?\.approved_at \?\? null;\s*if \(!sameMoment\(latestAt, dialogFor\.approvedAt\)\) \{[^}]*?if \(!latestAt\) throw new Error\(WORDS\.approvalGoneInDialog\);\s*(await )?stopForApproval\(\{ at: latestAt, by: latest\?\.approved_by \?\? null \}\);\s*return;\s*\}/.test(confirmSrc)
       && confirmSrc.indexOf("stopForApproval({ at: latestAt") < confirmSrc.indexOf("approve.mutateAsync(")
       && /sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(confirmSrc));
   ok("C9 Minor 2: the database's APPROVAL_CHANGED closes the dialog too, after reading the approval again; never sent again",
@@ -1735,10 +1735,14 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
   // C10 (R13 Minor 4), an intended change: the notice is held while the dialog leaves (`stopping`) and appears once, whole,
   // with the approver's name read and "Nothing was sent." in the same change; the strip still takes focus once it has gone.
   const stopSrc = page.slice(page.indexOf("const stopForApproval = "), page.indexOf("const confirmApprove = async () => {"));
+  // C11 (R14-LI-AUTH Minor 5), an intended change: the approver's name is read while the dialog is still open (awaited by
+  // confirmApprove, so the dialog stays busy), and once it has gone the notice, "Nothing was sent." and the strip's state
+  // are one change, with focus after it (the rendered case I below holds the order).
   ok("C9 Minor 2: the strip is shown, and 'Nothing was sent.' said, only once the dialog has left the page",
     /nextIsOwn\.current = false;\s*(\/\/[^\n]*\n\s*)*setStopping\(true\);/.test(stopSrc)
-      && /if \(newer\) named = learnMeanwhile\(newer\);\s*else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}/.test(stopSrc)
-      && /afterDialogClosed\(\(\) => \{\s*showStrip\(\);\s*void named\.then\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopping\(false\);\s*\}\);\s*\}\);/.test(stopSrc)
+      && /if \(newer\) \{\s*(\/\/[^\n]*\n\s*)*learnMeanwhile\(newer, await nameOf\(newer\.by\)\);\s*\} else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}/.test(stopSrc)
+      && /afterDialogClosed\(\(\) => \{\s*(\/\/[^\n]*\n\s*)*flushSync\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopping\(false\);\s*\}\);\s*showStrip\(\);\s*\}\);/.test(stopSrc)
+      && (page.match(/await stopForApproval\(/g) ?? []).length === 2 && !/[^t] stopForApproval\(/.test(page.replace(/const stopForApproval = /, ""))
       && /if \(!document\.querySelector\('\[role="alertdialog"\]'\) \|\| frames\+\+ > 60\) fn\(\);/.test(page)
       && /const stripNotice = meanwhileWords && stoppedForApproval \? `\$\{meanwhileWords\} \$\{WORDS\.nothingSent\}` : meanwhileWords;/.test(page));
   ok("C10 Minor 4: the notice is said only once the approver's name has settled, and not while a stopped dialog leaves",
@@ -1940,6 +1944,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     {
       const p = await open((w) => { w.__names = { "admin-9": "Cô Lan" }; });
       note("the page opens ready to approve (no approval read yet)", p.text().includes("Ready to approve") && p.buttons("Approve and share with families").length > 0);
+      const checkLineBefore = p.text().includes("The AI wrote this from the records. Check every line before approving.");
       p.w.__next = ELSEWHERE;
       await p.press("Approve and share with families");
       // C10 (R13 Minor 2), an intended change: the strip's title already says when, so the notice says who, without it.
@@ -1952,6 +1957,9 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         && p.buttons("Approve and share with families").length === 0 && p.buttons("Approve again").length === 0, p.text().slice(0, 400));
       note("A: the strip is brought into view with focus on it (the button pressed has gone)", p.w.__scrolled === "lr-readiness" && p.doc.activeElement?.id === "lr-readiness");
       note("A: nothing was sent; the workspace's own approval read is asked again", (p.w.__rpc ?? 0) === 0 && (p.w.__workspaceAgain ?? 0) >= 1);
+      // C11 (R14-LI-AUTH Minor 4): "Check every line before approving." only while the page can lead to an approval.
+      note("C11 Minor 4: A: 'Check every line before approving.' while there is something to approve; gone once nothing needs approving",
+        checkLineBefore && p.text().includes("The AI wrote this from the records.") && !p.text().includes("Check every line before approving"), p.text().slice(0, 300));
       p.w.close();
     }
     // B. The teacher edited; approved elsewhere meanwhile: the replace dialog, naming who and when, the loss stated.
@@ -2150,13 +2158,42 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
           && p.doc.activeElement?.id === "lr-readiness" && (p.w.__rpc ?? 0) === 0, JSON.stringify(seen));
       p.w.close();
     }
+    // I. C11 (R14-LI-AUTH Minor 5): the same stop with a name that takes a second to read. The dialog stays open and busy
+    // ("Approving…") while it is read; the strip never has focus before its notice holds the name and "Nothing was sent."
+    // (it took focus as soon as the dialog had gone and said why up to 4 s later).
+    {
+      const p = await open((w) => { w.__names = { "teacher-2": "Thầy Sơn" }; });
+      const seen = p.watchLive();
+      await p.type("Title", " (edited)");
+      await p.press("Approve and share with families");
+      await until(() => p.dialog());
+      const atFocus = [];
+      p.doc.addEventListener("focus", (e) => {
+        if (e.target?.id === "lr-readiness") atFocus.push(p.live()?.textContent.replace(/\s+/g, " ").trim() ?? "");
+      }, true);
+      p.w.__nameDelay = 1000;
+      p.w.__next = { ...ELSEWHERE, approved_at: "2026-12-01T14:20:00Z", approved_by: "teacher-2" };
+      await p.press("Approve and share", '[role="alertdialog"]');
+      await new Promise((r) => setTimeout(r, 500));
+      const mid = { open: !!p.dialog(), busy: /Approving…/.test(p.dialog()?.textContent ?? ""), said: seen.slice(), focused: atFocus.length };
+      await until(() => !p.dialog());
+      await until(() => p.doc.activeElement?.id === "lr-readiness");
+      await new Promise((r) => setTimeout(r, 250));
+      note("C11 Minor 5: I: while the name is read the dialog stays open and busy, and nothing is said or focused under it",
+        mid.open && mid.busy && mid.said.length === 0 && mid.focused === 0, JSON.stringify(mid));
+      note("C11 Minor 5: I: the strip takes focus only once its notice holds the name and 'Nothing was sent.', said once; nothing sent",
+        atFocus.length >= 1 && atFocus[0] === "While this page was open, Thầy Sơn approved this report. Nothing was sent."
+          && seen.length === 1 && seen[0] === atFocus[0] && p.doc.activeElement?.id === "lr-readiness" && (p.w.__rpc ?? 0) === 0,
+        JSON.stringify({ atFocus, seen }));
+      p.w.close();
+    }
   } finally {
     console.log = logged;
     console.error = errored;
   }
   for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
-  // C10: 27 before, and A's time said once (1), G (2), H (1).
-  ok("rendered: every case ran", results.length === 31, String(results.length));
+  // C10: 27 before, and A's time said once (1), G (2), H (1). C11: A's sources line (1), I (2).
+  ok("rendered: every case ran", results.length === 34, String(results.length));
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 
