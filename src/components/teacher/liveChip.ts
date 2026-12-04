@@ -1,7 +1,8 @@
 /**
  * One child's chip in Live engagement (LiveEngagementHUD): its look and its words (C7 TCH, R10 N5 and N6), from the
  * child's mark in today's register, the minutes since their last point today, their points today, and whether a
- * lesson of the class is running now. Pure, imports nothing, so `scripts/pgtest/teacher-pages-c1.test.mjs` reads it.
+ * lesson of the class is running now. Pure; its one import is the register's words (`src/lib/copy/teacherDay.ts`, pure
+ * too, by a relative path), so `scripts/pgtest/teacher-pages-c1.test.mjs` bundles and reads it.
  *
  * - Absent and Excused are facts from the register, shown in both states with the register's own look and word
  *   (MarkChip): Absent in the danger tone with its ×, Excused neutral with its ⊖. Never struck through: Excused was
@@ -29,7 +30,20 @@
  *   since the lesson started) AND at most a third of the children here have gone as long: the few the class has moved on
  *   without. Ties are decided together, so two children who have waited alike never differ. While a lesson runs the
  *   chips are in order of need (`chipOrder`), and the sentence says the counts (`engagementSentence`).
+ * - One window (C11 TCH, R14 N4): a chip is green (`hot`) for a point in the last QUIET_MINUTES, the same window the
+ *   sentence counts as "engaged", so the green chips ARE the sentence's figure. Green was 5 minutes while the sentence
+ *   said 10: "2 of 14 engaged" stood over one green chip, and the 7- and 18-minute children were drawn alike.
+ * - A child not marked yet wears the register's word on the chip while a lesson runs ("Not marked", `mark`), as Absent
+ *   and Excused wear theirs: the group the sentence counts can be found on the panel, and a line's shade is no longer
+ *   the only thing between "here, took part a while ago" and "not marked yet, took part" (R14 N4).
+ * - The small-class rule (R14 N4): at most a third of the children here, and at least one, can be quiet, and never all
+ *   of them. With three or more here that is the third, as before. With two, a child who has gone over QUIET_MINUTES
+ *   without a point while the other has had one more recently is amber (before, nobody in a class of one or two could
+ *   ever be). A child alone in the room is never amber: there is no class to be behind, and the sentence says the
+ *   figures ("0 of 1 child here engaged ..."). Nor is anyone when every child here has waited alike: the class is quiet,
+ *   said in the sentence, not one child.
  */
+import { REGISTER_WORDS } from "../../lib/copy/teacherDay";
 
 /** A child with no point for longer than this, during a lesson, is quiet. */
 export const QUIET_MINUTES = 10;
@@ -40,6 +54,15 @@ export const QUIET_MINUTES = 10;
  * exactly a third.
  */
 export const QUIET_ONE_IN = 3;
+
+/**
+ * How many of `here` children may be quiet at once (R14 N4): a third, rounded down, and at least one, so a class of one
+ * or two can have its quiet child too. `quietIds` also never marks every child here (a lone child, or a class all
+ * alike, is not singled out).
+ */
+export function quietCap(here: number): number {
+  return Math.max(1, Math.floor(here / QUIET_ONE_IN));
+}
 
 /** Marked Present or Late: the children in the room, the only ones the meter counts and a chip judges (R13 N1). */
 export function isHere(attendance: string | null | undefined): boolean {
@@ -66,9 +89,9 @@ export interface ChildNow {
 
 /**
  * The ids of the children here who are QUIET right now (R13 N6): gone longer than QUIET_MINUTES without a point in the
- * running lesson, while at most one in QUIET_ONE_IN of the children here have gone as long (a child with no point yet and an
- * unknown lesson start counts as having gone at least as long as anyone). Nobody between lessons; nobody not marked
- * Present or Late (R13 N1).
+ * running lesson, while at most `quietCap` of the children here have gone as long (a child with no point yet and an
+ * unknown lesson start counts as having gone at least as long as anyone) and at least one child here has had a point
+ * more recently (R14 N4: the small-class rule). Nobody between lessons; nobody not marked Present or Late (R13 N1).
  */
 export function quietIds(children: ReadonlyArray<ChildNow>, running: boolean, minutesIntoLesson: number | null | undefined): Set<string> {
   const out = new Set<string>();
@@ -77,7 +100,8 @@ export function quietIds(children: ReadonlyArray<ChildNow>, running: boolean, mi
   for (const c of here) {
     if (c.waited === null || c.waited <= QUIET_MINUTES) continue;
     const asLong = here.filter((o) => o.waited === null || o.waited >= (c.waited as number)).length;
-    if (asLong * QUIET_ONE_IN <= here.length) out.add(c.id);
+    // With three or more here, `asLong <= quietCap` already leaves someone out; the second test is the small class's.
+    if (asLong <= quietCap(here.length) && asLong < here.length) out.add(c.id);
   }
   return out;
 }
@@ -100,15 +124,23 @@ export function chipOrder<T extends ChildNow & { name: string }>(children: Reado
 }
 
 /**
- * The meter's sentence while a lesson runs (R13 N6): the figure the meter draws, then the counts a teacher acts on.
- * "3 of 12 children here engaged in the last 10 minutes · 9 with no point yet this lesson · 2 not marked yet".
+ * The meter's sentence while a lesson runs (R13 N6) as its parts: the figure the meter draws, then the counts a teacher
+ * acts on. The HUD keeps each part after the first on one line with its " · " (R14 N4: "· 10" / "not marked yet" at 390).
  */
-export function engagementSentence(o: { here: number; engaged: number; notYet: number; unmarked: number }): string {
-  if (o.here === 0) return "No child is marked here yet.";
+export function engagementParts(o: { here: number; engaged: number; notYet: number; unmarked: number }): string[] {
+  if (o.here === 0) return ["No child is marked here yet."];
   const parts = [`${o.engaged} of ${o.here} ${o.here === 1 ? "child" : "children"} here engaged in the last ${QUIET_MINUTES} minutes`];
   if (o.notYet > 0) parts.push(`${o.notYet} with no point yet this lesson`);
   if (o.unmarked > 0) parts.push(`${o.unmarked} not marked yet`);
-  return parts.join(" · ");
+  return parts;
+}
+
+/**
+ * The same sentence in one string (a screen reader's, and the cases'):
+ * "3 of 12 children here engaged in the last 10 minutes · 9 with no point yet this lesson · 2 not marked yet".
+ */
+export function engagementSentence(o: { here: number; engaged: number; notYet: number; unmarked: number }): string {
+  return engagementParts(o).join(" · ");
 }
 
 /** One point row of today, as the HUD reads it (point_transactions: student_id, points, created_at). */
@@ -148,8 +180,11 @@ export type ChipTone = "hot" | "warm" | "cold" | "none" | "still" | "absent" | "
 
 export interface LiveChip {
   tone: ChipTone;
-  /** The register's word shown on the chip (with its icon), or null. */
-  mark: "Absent" | "Excused" | null;
+  /**
+   * The register's word shown on the chip (with its icon), or null. "Not marked" (R14 N4) only while a lesson runs, for
+   * a child with no mark in it yet; its fuller words stay in `hint`.
+   */
+  mark: "Absent" | "Excused" | typeof NOT_MARKED | null;
   /** The chip's state in words: its tooltip, and what a screen reader hears after the name. */
   hint: string;
   /** A recency dot: only while a lesson runs, only for a child who is not Absent or Excused. */
@@ -163,6 +198,9 @@ export const NO_POINTS_YET = "No points yet this lesson";
 
 /** Said before the rest of an unmarked child's words while a lesson runs (R13 N1): why the chip is not judged. */
 export const NOT_MARKED_YET = "Not marked yet";
+
+/** The register's own word for it (teacherDay's REGISTER_WORDS), worn on the chip of a child not marked yet (R14 N4). */
+export const NOT_MARKED = REGISTER_WORDS.notMarked;
 
 /** Added to a quiet child's words (R13 N6): amber now means "behind most of the class", so it is said, not only shown. */
 export const QUIETER_THAN_MOST = "quieter than most of the class";
@@ -199,7 +237,7 @@ export function liveChip(input: {
   if (!isHere(input.attendance)) {
     return {
       tone: "none",
-      mark: null,
+      mark: NOT_MARKED,
       hint: `${NOT_MARKED_YET} · ${m === null ? NO_POINTS_YET.toLowerCase() : `last engaged ${m} min ago`}`,
       dot: true,
       notYet: m === null,
@@ -210,10 +248,12 @@ export function liveChip(input: {
     return { tone: quiet ? "cold" : "none", mark: null, hint: quiet ? `${NO_POINTS_YET} · ${QUIETER_THAN_MOST}` : NO_POINTS_YET, dot: true, notYet: true };
   }
   const words = `Last engaged ${m} min ago · ${pointsTodayWords(input.pointsToday).toLowerCase()}`;
+  // R14 N4: green for the sentence's own window. A child within it is never quiet (quietIds needs over QUIET_MINUTES).
+  const engaged = m <= QUIET_MINUTES;
   return {
-    tone: m <= 5 ? "hot" : quiet ? "cold" : "warm",
+    tone: engaged ? "hot" : quiet ? "cold" : "warm",
     mark: null,
-    hint: quiet && m > 5 ? `${words} · ${QUIETER_THAN_MOST}` : words,
+    hint: quiet && !engaged ? `${words} · ${QUIETER_THAN_MOST}` : words,
     dot: true,
     notYet: false,
   };
