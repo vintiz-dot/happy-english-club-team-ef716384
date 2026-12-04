@@ -1459,7 +1459,8 @@ console.log("=== C7 LI (R10-LI-AUTH): nothing new to approve, what Approve again
     "Families see the version approved on 29 Nov 2026, 17:42. Approving again replaces it with this version, your new changes included.");
   eq("Major 2: a refused Approve again keeps the replace line; a refused first approval has none",
     [rr({ approvedAt: AT, edited: true, refused: true }).replaces, rr({ refused: true }).replaces, rr({ approvedAt: AT, edited: true, refused: true }).short],
-    [W.REPLACE_WORDS.lost, null, "Not approved again: refused"]);
+    // C11 (R14-LI-AUTH Minor 4), an intended change: the short line was "Not approved again: refused".
+    [W.REPLACE_WORDS.lost, null, "Approving again was refused"]);
   eq("Major 2: …and the strip's sub-line says it too, lost or kept",
     [rr({ approvedAt: AT, edited: true, refused: true }).sub, rr({ approvedAt: AT, edited: true, refused: true, approvedHere: true }).sub],
     [`Families see the version approved on 29 Nov 2026, 17:42. Approving again replaces it. ${W.LOSS_WORDS}`,

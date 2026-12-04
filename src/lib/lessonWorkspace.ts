@@ -1887,7 +1887,8 @@ export function reportReadiness(i: {
     // replaces what they see, as Approve again does. The bar says it was refused, with a way to why (C7, R10 Minor 2).
     return i.approvedAt
       ? {
-        kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Not approved again: refused",
+        // C11 (R14-LI-AUTH Minor 4): the bar's short line says what happened, not "Not approved again: refused".
+        kind: "refused", tone: "neutral", title: "Not approved again: the last try was refused", short: "Approving again was refused",
         // Its Try again replaces what families see: the strip says so too (C7, R10 Major 2), with the one loss sentence (C9).
         sub: replacing === "lost"
           ? `${seen}. Approving again replaces it. ${LOSS_WORDS}`
