@@ -102,10 +102,14 @@ export default function TeacherAssignments() {
           ]}
         >
           <UnderlineTabsContent value="create" className="space-y-8">
-            <ClassSelector value={selectedClassId} onChange={changeClass} className="max-w-sm" />
+            {/* C11 (R14 N7): "Show class" sits with the list it filters ("Your homework", under the form), so the form's
+                own "Class (required)" is the first choice on Create. Above the form it read as the form's first field,
+                two class pickers 160 px apart. It still fills in the form's Class while the teacher has not picked one
+                (said under that field), as before. */}
             <AssignmentUpload
               classFilter={selectedClassId}
               contextClassId={selectedClassId === "all" ? null : selectedClassId}
+              listFilter={<ClassSelector value={selectedClassId} onChange={changeClass} className="max-w-sm" />}
             />
           </UnderlineTabsContent>
 
