@@ -1,4 +1,4 @@
-Where I am / next step: done. Every R14-ADMIN item in the lead's C11 list is written and committed on `aurelia/c11-adm` (cut from main `acb2f5a6`); the diff was read hunk by hunk. Suites run here, all green: schedule-grid-c11adm 60/60 (new), -c10adm 66/66, -c9adm 81/81, -c8adm 75/75, -c7adm 43/43, -c6adm 63/63, -c5adm 38/38, navigation-reachability 120/120, admin-balances 60/60, money-write-paths 20/20, school-month-stamps 40/40, approvals-lib 50/50, aurelia-thead-sticky 7/7; the parse check passes on every changed file; the app type-check is at the foot of this note. Nothing built or rendered (shared PC). Next: the lead registers the new suite in `run.mjs` (line below), shoots the list below with `c14-shoot.mjs` and integrates.
+Where I am / next step: done. Every R14-ADMIN item in the lead's C11 list is written and committed on `aurelia/c11-adm` (cut from main `acb2f5a6`); the diff was read hunk by hunk. Suites run here, all green: schedule-grid-c11adm 60/60 (new), -c10adm 66/66, -c9adm 81/81, -c8adm 75/75, -c7adm 43/43, -c6adm 63/63, -c5adm 38/38, navigation-reachability 120/120, admin-balances 60/60, money-write-paths 20/20, school-month-stamps 40/40, approvals-lib 50/50, aurelia-thead-sticky 7/7; the parse check passes on every changed file; the app type-check is clean (foot of this note). Nothing built or rendered (shared PC). Next: the lead registers the new suite in `run.mjs` (line below), shoots the list below with `c14-shoot.mjs` and integrates.
 
 # C11 ADM: the administrator portal, corrective round 11
 
@@ -115,4 +115,4 @@ C11 changed shapes that older suites read as source text; their checks now follo
 
 ## Type-check
 
-Pending (running when this note was written).
+`node E:/hec-work/node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json`, run once from this folder after the last source change but a comment's wrap: exit 0, no diagnostics; `--listFilesOnly` shows it loaded 1549 files under `src/`. The preview files (`preview/visual-ux/**`) are not in that project; they passed the parse check.
