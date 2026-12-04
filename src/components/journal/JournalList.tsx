@@ -246,6 +246,7 @@ export function JournalList({
         <EmptyState
           kind="filtered"
           title={forParent ? <FamilyBi k="childPage.journal.noMatch" viClassName="font-sans text-hec-small" /> : "No entry matches"}
+          body={forParent ? <FamilyBi k="childPage.journal.noMatchBody" viClassName="text-hec-caption" /> : undefined}
           action={
             <Button variant="outline" className="min-h-hec-target" onClick={() => setSearchQuery("")}>
               {forParent ? <FamilyBi k="childPage.journal.clearSearch" inline /> : "Clear the search"}

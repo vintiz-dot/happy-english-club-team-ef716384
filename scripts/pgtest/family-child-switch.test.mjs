@@ -1317,6 +1317,9 @@ check("the journal page's source: the family branch returns before the editor; t
   assert.ok(list.includes("{!forParent && onEdit && isOwner[entry.id] && ("), "no Edit for a parent");
   assert.ok(list.includes("{forParent ? null : isOwner[entry.id] ? ("), "no Delete or Leave for a parent");
   assert.ok(list.includes('if (!forParent) toast.error("Error loading entries"'), "the failure said once, in place");
+  // the parent's states each carry their own sentence (else EmptyState adds its English default)
+  assert.ok(list.includes('body={forParent ? <FamilyBi k="childPage.journal.noMatchBody"'), "the filtered state's sentence");
+  assert.ok(list.includes("<EmptyState kind=\"none\" title={emptyTitle} body={emptyBody} action={emptyAction} compact />"));
   assert.ok(list.includes("longEn(entry.created_at)") && list.includes("longVi(entry.created_at)"), "the date in both forms");
   // every note names who wrote it (lead note, C11): a teacher's account, or the account signed in now. Only those two
   // can save a note about a child (RLS student_journal_insert: the owner, and a linked student or a teacher's role).

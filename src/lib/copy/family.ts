@@ -410,6 +410,8 @@ export const familyCopy = {
   "childPage.journal.countOne": { en: "1 note", vi: "1 ghi chép", draft: true },
   "childPage.journal.countMany": { en: "{n} notes", vi: "{n} ghi chép", draft: true },
   "childPage.journal.noMatch": { en: "No note matches", vi: "Không có ghi chép nào khớp", draft: true },
+  // its one sentence (without it the primitive adds its English default)
+  "childPage.journal.noMatchBody": { en: "Clear the search to see every note again.", vi: "Xóa ô tìm kiếm để xem lại tất cả ghi chép.", draft: true },
   "childPage.journal.clearSearch": { en: "Clear the search", vi: "Xóa ô tìm kiếm", draft: true },
   "childPage.journal.read": { en: "Read", vi: "Đọc", draft: true },
   "childPage.journal.edited": { en: "edited", vi: "đã sửa", draft: true },
