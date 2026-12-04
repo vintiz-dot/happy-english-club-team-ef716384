@@ -17,7 +17,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { asksLeftChildren } from "@/components/family/childSelection";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
-import { FamilyBi } from "@/components/family/FamilyBi";
+import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { useChildAudience } from "@/components/student/familyAudience";
 
 /**
@@ -30,12 +30,16 @@ import { useChildAudience } from "@/components/student/familyAudience";
  * runs for it: that lookup has no "studying now" test, so it opened a departed child's resources for a family reached
  * through that link even after the shell had forgotten him. The rule decides for a family; a child's own login keeps
  * the lookup, once the sign-in has said whose login it is.
+ * C11 FAM (R14-FAMILY Minors 1, 3): for a family login, with nothing shared the page says so once (no "0 things to
+ * explore" over a search box that can find nothing; the empty state is a title and one sentence, not a two-sentence
+ * title with the primitive's English default under it), and the search, its count, its reset, the class filter's name
+ * and Try again are in both languages. A child's own login: as before.
  */
 export default function StudentResources() {
   const { user, role, loading: authLoading } = useAuth();
   const { studentId, view } = useRememberedChildShown();
   const t = useReadingCopy();
-  const { en } = useCopy();
+  const { en, vi } = useCopy();
   // C10 FAM (R13-FAMILY Minor 1): a family login reads the page as the parent: "Khôi's resources" (the menu's
   // "Resources" until the list names him), "The teachers add things here ...", both languages; never "My resources",
   // "Your teacher will add things soon" or the child's "Con thử từ khác nhé". A child's own login: as before.
@@ -99,6 +103,10 @@ export default function StudentResources() {
   const { paged, totalPages, currentPage, totalItems } = usePagination(searched, page);
 
   const filtered = query.trim() !== "" || classFilter !== null;
+  // C11 FAM (R14 Minor 3): a parent is told once that nothing is shared: no count of 0 and nothing to search or filter
+  // while the list holds nothing (loading, failed or empty: the state below says which)
+  const parentNothing = family && resources.length === 0;
+  const both = (a: string, b: string) => `${a} · ${b}`;
   const reset = () => { setQuery(""); setClassFilter(null); setPage(1); };
 
   // C9 FAM: a family login with no child shown: what is true, in the parent's words (nothing of a child is read).
@@ -136,25 +144,35 @@ export default function StudentResources() {
               readingLine(t.en("res.title"), t.vi("res.title"), t.beneath)
             )
           }
-          description={readingLine(
-            t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
-            t.vi(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
-            t.beneath,
-          )}
+          description={
+            parentNothing
+              ? undefined
+              : readingLine(
+                  t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
+                  t.vi(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
+                  t.beneath,
+                )
+          }
         />
 
         <FilterBar
+          hidden={parentNothing}
           query={query}
           onQueryChange={(v) => { setQuery(v); setPage(1); }}
-          searchLabel={t.en("res.search")}
-          placeholder={t.en("res.search")}
+          searchLabel={family ? both(t.en("res.search"), t.vi("res.search")) : t.en("res.search")}
+          placeholder={family ? undefined : t.en("res.search")}
           resultCount={filtered && !isLoading && !isError ? totalItems : undefined}
-          formatResultCount={(n) => t.en(n === 1 ? "res.countOne" : "res.countMany", { n })}
+          formatResultCount={(n) =>
+            family
+              ? both(t.en(n === 1 ? "res.countOne" : "res.countMany", { n }), t.vi(n === 1 ? "res.countOne" : "res.countMany", { n }))
+              : t.en(n === 1 ? "res.countOne" : "res.countMany", { n })
+          }
           onReset={filtered ? reset : undefined}
-          resetLabel={en("lk.res.clear")}
+          resetLabel={family ? both(en("lk.res.clear"), vi("lk.res.clear")) : en("lk.res.clear")}
+          {...(family ? { clearLabel: both(en("lk.res.clear"), vi("lk.res.clear")) } : {})}
         >
           {enrolledClasses.length > 1 && (
-            <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
+            <div role="group" aria-label={family ? biText("childPage.res.classes") : "Class"} className="flex flex-wrap gap-2">
               <button
                 type="button"
                 aria-pressed={!classFilter}
@@ -186,17 +204,19 @@ export default function StudentResources() {
             body={<LkText k="lk.loadFailedBody" />}
             onRetry={() => { void refetch(); }}
             retrying={isFetching}
+            {...(family ? { retryLabel: biText("home.retry"), retryingLabel: biText("home.retrying") } : {})}
           />
         ) : paged.length === 0 ? (
           resources.length === 0 ? (
-            <EmptyState
-              kind="none"
-              title={
-                family
-                  ? <FamilyBi k="childPage.res.emptyNone" viClassName="font-sans text-hec-small" />
-                  : readingLine(t.en("res.emptyNone"), t.vi("res.emptyNone"), t.beneath)
-              }
-            />
+            family ? (
+              <EmptyState
+                kind="none"
+                title={<FamilyBi k="childPage.res.emptyNoneTitle" viClassName="font-sans text-hec-small" />}
+                body={<FamilyBi k="childPage.res.emptyNoneBody" viClassName="text-hec-caption" />}
+              />
+            ) : (
+              <EmptyState kind="none" title={readingLine(t.en("res.emptyNone"), t.vi("res.emptyNone"), t.beneath)} />
+            )
           ) : (
             <EmptyState
               kind="filtered"
