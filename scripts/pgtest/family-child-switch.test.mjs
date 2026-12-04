@@ -19,8 +19,13 @@
 // Aurelia C9 FAM (R12): the More sheet's four pages (Journal, Videos, Class gallery, Resources) follow the same rule
 // (childPageView; Minor 2), the family title names the child from the list the rule trusts (rosterChildName; Minor 3),
 // and the has-left and choose-a-child states are the shared EmptyState with its icon (Minor 4).
+// Aurelia C11 FAM (R14): a family login's Journal shows only the notes about the child shown and offers no write
+// (Major 1: RENDERED here, the page's data parts stubbed, for a family login and a child's own); the More pages' last
+// English-only lines, the emoji on the parent's Videos, Resources' empty state said once, the portrait's reports row.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -61,6 +66,7 @@ import { familyTuitionCopy } from "../../src/lib/copy/familyTuition.ts";
 import { navCopy } from "../../src/lib/copy/navigation.ts";
 import { fill, studentCopy } from "../../src/lib/copy/student.ts";
 import { wallsCopy } from "../../src/lib/copy/studentWalls.ts";
+import { VIDEO_GRADE_BANDS } from "../../src/lib/videoHomework.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -1075,7 +1081,7 @@ check("Homework with a child shown speaks to the parent: the family branch only 
 
 check("the More sheet's pages with a child shown name him and speak to the parent (R13 Minor 1)", () => {
   const journal = read("src/components/student/StudentJournal.tsx");
-  assert.ok(journal.includes("useChildAudience()") && journal.includes('"childPage.journal.title"') && journal.includes('"childPage.journal.aboutChild"'));
+  assert.ok(journal.includes("useChildAudience()") && journal.includes('"childPage.journal.title"') && journal.includes('"childPage.journal.subNamed"'));
   assert.ok(journal.includes('"lk.journal.title"'), "the child's own title stays the child's");
   const videos = read("src/pages/StudentVideos.tsx");
   assert.ok(videos.includes("useChildAudience()") && videos.includes('"childPage.videos.title"') && videos.includes('"childPage.videos.foot"'));
@@ -1089,7 +1095,7 @@ check("the More sheet's pages with a child shown name him and speak to the paren
   assert.ok(gallery.includes('"childPage.gallery.sub"') && gallery.includes("forParent={family}"));
   assert.ok(read("src/components/student/ClassWorkGallery.tsx").includes('"childPage.gallery.emptyBody"'));
   const res = read("src/pages/StudentResources.tsx");
-  for (const k of ["childPage.res.title", "childPage.res.emptyNone", "childPage.res.emptyNoMatch", "childPage.res.errorTitle"]) assert.ok(res.includes(`"${k}"`), k);
+  for (const k of ["childPage.res.title", "childPage.res.emptyNoneTitle", "childPage.res.emptyNoneBody", "childPage.res.emptyNoMatch", "childPage.res.errorTitle"]) assert.ok(res.includes(`"${k}"`), k);
   // the page hooks stay above every early return (React #310): the audience is read before the family state returns
   for (const path of ["src/pages/StudentVideos.tsx", "src/pages/StudentClassGallery.tsx", "src/pages/StudentResources.tsx"]) {
     const text = read(path);
@@ -1150,11 +1156,14 @@ check("the home's Homework row names and selects its child; the reports' code is
   assert.ok(familyCopy["links.homeworkNoteNamed"].en.includes("{name}") && familyCopy["links.homeworkNoteNamed"].vi.includes("{name}"));
   const home = read("src/pages/FamilyDashboard.tsx");
   assert.ok(/onOpenHomework=\{\(\) => \{\s*if \(studentId !== kid\.id\) setStudentId\(kid\.id\);\s*\}\}/.test(home), "the app's one selection, as the tabs set it");
-  // not on every visit: no fetch on mount, only on the intent (pointer, press, focus) and before the carry
-  assert.ok(!portrait.includes("useEffect("), "nothing fetched when the portrait mounts");
+  // not on every visit: no fetch on mount, only on the intent (pointer, press, focus) and before the carry. C11 FAM:
+  // the portrait's one effect only calls off a pending wait (R14 Minor 5); it fetches nothing.
+  const effects = [...portrait.matchAll(/useEffect\(([\s\S]*?)\n  \);/g)].map((m) => m[1]);
+  assert.equal(effects.length, 1, "one effect: the reports row's clean-up");
+  assert.ok(!/loadReportsCode|import\(|supabase|fetch/.test(effects[0]), "nothing fetched when the portrait mounts");
   assert.equal((portrait.match(/import\("@\/pages\/StudentLessonReports"\)/g) ?? []).length, 1);
   assert.ok(portrait.includes("onPointerEnter={onIntent}") && portrait.includes("onPointerDown={onIntent}") && portrait.includes("onFocus={onIntent}"));
-  assert.ok(portrait.includes("void loadReportsCode().then(go, go);") && portrait.includes("window.setTimeout(go, REPORTS_WAIT_MS);"));
+  assert.ok(portrait.includes("void loadReportsCode().then(go, go);") && portrait.includes("p.timer = window.setTimeout(go, REPORTS_WAIT_MS);"));
 });
 
 check("the two preview fixtures show what they are named for, or say they do not (R13 Minor 5)", () => {
@@ -1173,6 +1182,188 @@ check("the two preview fixtures show what they are named for, or say they do not
   // main.tsx's `*` route sends an unknown address straight back to the screen's own
   const main = readFileSync(join(REPO, "preview/visual-ux/main.tsx"), "utf8");
   assert.ok(main.includes('<Route path="*" element={screen === "not-found" ? <NotFound /> : <Navigate to={path + window.location.search} replace />} />'));
+});
+
+// ---- Aurelia C11 FAM (R14-FAMILY) --------------------------------------------------------------------------------
+
+/**
+ * The journal page RENDERED (react-dom/server) for a family login and for a child's own login. Its data parts are
+ * stubbed: who is signed in (useChildAudience), the band's language rule (useAgeBand), and the journal package's list,
+ * editor and viewer (the list draws which journal it reads, for whom, whether for a parent and whether it may edit, and
+ * the parent's empty state it was given). Everything else is the app's own code: PageHeader, the tabs, Button, FamilyBi,
+ * the copy.
+ */
+async function renderJournal() {
+  const requireFromRepo = createRequire(join(REPO, "package.json"));
+  const { build } = requireFromRepo("esbuild");
+  const STUBS = {
+    "@/components/student/familyAudience": "export const useChildAudience = () => globalThis.__c11Audience;",
+    "@/hooks/useAgeBand": 'export const useAgeBand = () => ({ viBeneath: !!(globalThis.__c11Audience && globalThis.__c11Audience.family), band: "junior" });',
+    "@/components/journal/JournalList": `import { createElement } from "react";
+      export function JournalList(p) {
+        return createElement("section", { "data-list": p.type ?? "", "data-student": p.studentId ?? "", "data-parent": p.forParent ? "1" : "", "data-edit": p.onEdit ? "1" : "" },
+          p.emptyTitle ?? null, p.emptyBody ?? null, p.emptyAction ?? null);
+      }`,
+    "@/components/journal/JournalEditor": 'export function JournalEditor() { return "EDITOR"; }',
+    "@/components/journal/JournalViewer": "export function JournalViewer() { return null; }",
+  };
+  const out = await build({
+    absWorkingDir: REPO,
+    stdin: {
+      contents: `
+        import { createElement } from "react";
+        import { renderToStaticMarkup } from "react-dom/server";
+        import { MemoryRouter } from "react-router-dom";
+        import { StudentJournal } from "@/components/student/StudentJournal";
+        export function render(audience, studentId) {
+          globalThis.__c11Audience = audience;
+          return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(StudentJournal, { studentId })));
+        }`,
+      resolveDir: REPO,
+      loader: "tsx",
+    },
+    bundle: true, write: false, format: "cjs", platform: "node", packages: "external", logLevel: "silent", jsx: "automatic",
+    define: { "import.meta.env": "{}" },
+    plugins: [{ name: "c11-journal-stubs", setup(b) {
+      b.onResolve({ filter: /^@\// }, (a) =>
+        a.path in STUBS ? { path: a.path, namespace: "c11-stub" } : b.resolve(resolve(REPO, "src", a.path.slice(2)), { resolveDir: a.resolveDir, kind: "import-statement" }));
+      b.onLoad({ filter: /.*/, namespace: "c11-stub" }, (a) => ({ contents: STUBS[a.path], loader: "js", resolveDir: REPO }));
+    } }],
+  });
+  const dir = mkdtempSync(join(REPO, "node_modules", ".family-child-switch-journal-"));
+  const file = join(dir, "journal.cjs");
+  writeFileSync(file, out.outputFiles[0].contents);
+  let mod;
+  try {
+    mod = requireFromRepo(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // react-dom/server says useLayoutEffect does nothing on the server (the router, the tabs): expected here, not a fault
+  const quiet = console.error;
+  console.error = (...a) => { if (!String(a[0]).includes("useLayoutEffect does nothing on the server")) quiet(...a); };
+  try {
+    return {
+      familyNamed: mod.render({ family: true, childName: "Khôi" }, "kid-khoi"),
+      familyOther: mod.render({ family: true, childName: "Châu" }, "kid-chau"),
+      familyNoName: mod.render({ family: true, childName: null }, "kid-khoi"),
+      child: mod.render({ family: false, childName: null }, "kid-khoi"),
+    };
+  } finally {
+    console.error = quiet;
+  }
+}
+const journalHtml = await renderJournal();
+/** the visible words left once every English line with its Vietnamese beneath is taken out, and every tag */
+const unpaired = (html) =>
+  html
+    .replace(/<svg[\s\S]*?<\/svg>/g, "")
+    .replace(/<span>[^<]+<\/span><span lang="vi"[^>]*>[^<]+<\/span>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;|&amp;|&quot;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+check("a family login's journal is ONE list, the notes about the child shown, and offers no write (R14 Major 1, rendered)", () => {
+  const html = journalHtml.familyNamed;
+  // one list: the "student" journals of the child shown, read for a parent, nothing to edit
+  const lists = [...html.matchAll(/<section data-list="([^"]*)" data-student="([^"]*)" data-parent="([^"]*)" data-edit="([^"]*)"/g)];
+  assert.deepEqual(lists.map((m) => m.slice(1)), [["student", "kid-khoi", "1", ""]]);
+  // no tabs (Personal was the parent's own notes, Class every class's), no button at all: no "+ Personal", no "Collaborate"
+  assert.ok(!html.includes('role="tablist"') && !html.includes("<button"), "no tabs and no write");
+  assert.ok(!html.includes("EDITOR"));
+  for (const word of ["Personal", "Collaborate", "Class Journals", "Notes your child keeps", "About Me"]) assert.ok(!html.includes(word), word);
+  // what the page shows, said, in both languages; the title names the child
+  assert.ok(html.includes("<span>Khôi&#x27;s journal</span><span lang=\"vi\""));
+  assert.ok(html.includes("<span>What the teachers write about Khôi.</span><span lang=\"vi\""));
+  // the parent's empty state: what is not shown (never "none exists"), and where the teachers' word on each lesson is
+  assert.ok(html.includes("<span>No notes to show about Khôi yet</span>"));
+  assert.ok(html.includes('href="/student/lesson-reports?student=kid-khoi"'), "the class reports of THIS child");
+  // every visible line is English with its Vietnamese beneath: nothing left once the pairs are taken out
+  assert.equal(unpaired(html), "");
+});
+
+check("each child's journal page is that child's: another child, another list, another name (R14 Major 1)", () => {
+  const html = journalHtml.familyOther;
+  assert.ok(html.includes('data-list="student" data-student="kid-chau" data-parent="1"'));
+  assert.ok(html.includes("<span>Châu&#x27;s journal</span>") && html.includes("<span>No notes to show about Châu yet</span>"));
+  assert.ok(!html.includes("Khôi") && !html.includes("kid-khoi"));
+  assert.ok(html.includes('href="/student/lesson-reports?student=kid-chau"'));
+  assert.equal(unpaired(html), "");
+  // the list has not named him yet: the menu's name and "your child", never an empty name
+  const bare = journalHtml.familyNoName;
+  assert.ok(bare.includes("<span>Journal</span>") && bare.includes("<span>What the teachers write about your child.</span>"));
+  assert.ok(bare.includes("<span>No notes to show about your child yet</span>") && !bare.includes("{name}"));
+  assert.equal(unpaired(bare), "");
+});
+
+check("a child's own login keeps its journals: three tabs, '+ Personal' and 'Collaborate', its own words (R14 Major 1)", () => {
+  const html = journalHtml.child;
+  assert.ok(html.includes('role="tablist"') && html.includes('aria-label="Which journals"'));
+  for (const word of ["My journals", "Personal", "About Me", "Class Journals", "Collaborate"]) assert.ok(html.includes(`<span>${word}</span>`), word);
+  assert.equal((html.match(/<button[^>]*class="inline-flex/g) ?? []).length, 2, "the two writes");
+  assert.ok(html.includes('data-list="personal" data-student="" data-parent="" data-edit="1"'), "the first tab, as before");
+  assert.ok(!html.includes('lang="vi"') && !html.includes("What the teachers write"));
+});
+
+check("the journal page's source: the family branch returns before the editor; the list's parent branch writes nothing (R14 Major 1)", () => {
+  const journal = read("src/components/student/StudentJournal.tsx");
+  const familyBranch = journal.slice(journal.indexOf("if (family) {"), journal.indexOf("if (isCreating || editingId)"));
+  assert.ok(familyBranch.length > 200 && journal.indexOf("if (family) {") < journal.indexOf("if (isCreating || editingId)"));
+  assert.ok(!/setIsCreating|setEditingId|onEdit=|JournalEditor|UnderlineTabs/.test(familyBranch), "no write, no tabs for a family login");
+  assert.equal((familyBranch.match(/<JournalList\b/g) ?? []).length, 1);
+  assert.ok(/type="student"\s+studentId=\{studentId\}/.test(familyBranch) && familyBranch.includes("forParent"));
+  const list = read("src/components/journal/JournalList.tsx");
+  assert.ok(list.includes("{!forParent && onEdit && isOwner[entry.id] && ("), "no Edit for a parent");
+  assert.ok(list.includes("{forParent ? null : isOwner[entry.id] ? ("), "no Delete or Leave for a parent");
+  assert.ok(list.includes('if (!forParent) toast.error("Error loading entries"'), "the failure said once, in place");
+  assert.ok(list.includes("longEn(entry.created_at)") && list.includes("longVi(entry.created_at)"), "the date in both forms");
+  // the parent's words: what the page shows, never what the old tabs claimed
+  assert.ok(!("childPage.journal.aboutChild" in familyCopy));
+  assert.ok(!/keeps/.test(familyCopy["childPage.journal.sub"].en) && familyCopy["childPage.journal.subNamed"].en.includes("teachers"));
+  for (const k of ["childPage.journal.emptyTitle", "childPage.journal.emptyTitleNoName"]) assert.ok(familyCopy[k].en.includes("to show"), k);
+});
+
+check("the parent's Videos: grades, dates and counts in both languages, no emoji, loading and Try again (R14 Minors 1, 2, 7)", () => {
+  const progress = read("src/components/video-homework/VideoProgressCard.tsx");
+  // every grade the scores can give has the parent's words
+  const keys = [...progress.matchAll(/^\s+"?([A-Za-z ]+)"?: "(childPage\.videos\.grade\.[A-Za-z]+)",$/gm)].map((m) => [m[1], m[2]]);
+  for (const band of VIDEO_GRADE_BANDS) {
+    const k = keys.find(([value]) => value === band.value)?.[1];
+    assert.ok(k && familyCopy[k]?.vi, `${band.value}: a family grade with its Vietnamese`);
+  }
+  assert.ok(progress.includes("dayEn(s.date)") && progress.includes("dayVi(s.date)"), "the family's date form");
+  assert.ok(progress.includes('"childPage.videos.inVideos"') && fill(familyCopy["childPage.videos.inVideos"].en, { n: 2 }) === "In 2 videos");
+  // no emoji for a parent: each Emoji of the card is behind forParent
+  assert.equal((progress.match(/<Emoji>/g) ?? []).length, 2);
+  assert.equal((progress.match(/forParent \? null : <Emoji>/g) ?? []).length, 2);
+  assert.ok(progress.includes("forParent ? <SkeletonCard") && progress.includes("if (isError && forParent)") && progress.includes("onRetry={() => void refetch()}"));
+  const wall = read("src/components/video-homework/ClassVideoWall.tsx");
+  assert.ok(wall.includes("{forParent ? null : <Emoji>🌟 </Emoji>}"));
+  assert.ok(wall.includes('biText("childPage.videos.play", { name: v.student_name })') && wall.includes("dayEn(v.submitted_at)"));
+  // the hearts are the owner's decision: untouched (still sent with the child's id)
+  assert.ok(wall.includes('videoDb.rpc("toggle_video_heart", { p_video: id, p_student: studentId })'));
+});
+
+check("Resources for a parent says once that nothing is shared: no count of 0, no search, a title and one sentence (R14 Minor 3)", () => {
+  const res = read("src/pages/StudentResources.tsx");
+  assert.ok(res.includes("const parentNothing = family && resources.length === 0;"));
+  assert.ok(/description=\{\s*parentNothing\s*\?\s*undefined/.test(res), "no '0 things to explore'");
+  assert.ok(res.includes("hidden={parentNothing}"), "no search box that can find nothing");
+  assert.ok(/title=\{<FamilyBi k="childPage\.res\.emptyNoneTitle"[^}]*\}\s*body=\{<FamilyBi k="childPage\.res\.emptyNoneBody"/.test(res), "a title and its sentence");
+  assert.ok(!/[.!?] \S/.test(familyCopy["childPage.res.emptyNoneTitle"].en), "the title is one phrase, not a paragraph");
+  assert.ok(!/[.!?] \S/.test(familyCopy["childPage.res.emptyNoMatch"].en));
+  assert.ok(res.includes('retryLabel: biText("home.retry")'), "Try again in both languages");
+});
+
+check("the portrait's reports row: busy while it waits, at once when the code is here, the wait called off when the parent leaves (R14 Minor 5)", () => {
+  const portrait = read("src/components/family/portrait/ChildPortrait.tsx");
+  assert.ok(portrait.includes("busy={openingReports}") && portrait.includes("aria-busy={busy || undefined}"));
+  assert.ok(portrait.includes('<RotateCw className="h-5 w-5 shrink-0 text-hec-ink-soft motion-safe:animate-spin" aria-hidden />'));
+  assert.ok(/if \(reportsReady\) \{\s*carryNow\(\);\s*return;\s*\}/.test(portrait), "the code is here: carry at once");
+  // the clean-up: the timer cleared and the wait cancelled when the address or the child changes, or the portrait goes
+  assert.ok(/window\.clearTimeout\(p\.timer\);\s*pendingReports\.current = null;\s*\}\s*setOpeningReports\(false\);\s*\},\s*\[locationKey, child\.id\],/.test(portrait));
+  assert.ok(portrait.includes("if (p.cancelled || pendingReports.current !== p) return;"), "a late answer never carries");
 });
 
 console.log(`PASS ${pass} cases: the address names the child, only this family's children, late answers never paint`);

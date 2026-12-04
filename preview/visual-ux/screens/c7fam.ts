@@ -245,6 +245,13 @@ function scheduleJournalCheck() {
   }, 200);
 }
 
+/** c7fam-journal: the families above, and the frame's own check when a child is shown (C11 FAM). */
+function journalScreen(): DbPart {
+  const part = allLeft();
+  scheduleJournalCheck();
+  return part;
+}
+
 /**
  * C10 FAM (R13 Minor 5): one child's homework, as get_student_homeworks answers it. With &remember= the departed child's
  * list must never be asked for (the device remembers him, the rule must not draw him): if it is, the frame says so
@@ -335,17 +342,8 @@ export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
   "c7fam-homework": { role: "family", path: "/student/assignments", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-schedule": { role: "family", path: "/student/dashboard", query: { tab: "schedule" }, name: "Phụ huynh Lê", build: allLeft },
   // C9 FAM (R12-FAMILY Minor 2): the More sheet's four pages
-  "c7fam-journal": {
-    role: "family",
-    path: "/student/journal",
-    name: "Phụ huynh Lê",
-    // C11 FAM (R14 Major 1): with a child shown, the frame checks it holds only that child's notes and no write
-    build: () => {
-      const part = allLeft();
-      scheduleJournalCheck();
-      return part;
-    },
-  },
+  // C11 FAM (R14 Major 1): with a child shown, the frame checks it holds only that child's notes and no write
+  "c7fam-journal": { role: "family", path: "/student/journal", name: "Phụ huynh Lê", build: journalScreen },
   "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-gallery": { role: "family", path: "/student/class-gallery", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: allLeft },
