@@ -9,7 +9,7 @@
  *   teen    the full table
  */
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ErrorState, SkeletonCard } from "@/components/aurelia";
+import { SkeletonCard } from "@/components/aurelia";
 import { useCopy } from "@/lib/copy/useCopy";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
@@ -18,6 +18,7 @@ import { givenName } from "@/lib/givenName";
 import { cn } from "@/lib/utils";
 import type { Classmate, useClassmates } from "./useClassmates";
 import type { AgeBand } from "@/lib/ageBand";
+import { PageError } from "@/components/student/looking/PageError";
 
 type ClassData = ReturnType<typeof useClassmates>;
 
@@ -62,7 +63,7 @@ export function Classmates({ band, data, heading }: { band: AgeBand; data: Class
     return (
       <section className={cn(CARD, "space-y-3")}>
         {heading && <h2 className={CARD_TITLE}>{heading}</h2>}
-        <ErrorState
+        <PageError
           title={<Bi k="class.error" />}
           onRetry={data.retry}
           retrying={data.retrying}
