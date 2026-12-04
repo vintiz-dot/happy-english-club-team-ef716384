@@ -18,16 +18,41 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { studentCopy } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 
-type PageErrorProps = Pick<ErrorStateProps, "title" | "body" | "onRetry" | "retrying" | "as" | "className"> & {
+type PageErrorProps = Pick<
+  ErrorStateProps,
+  "title" | "body" | "onRetry" | "retrying" | "retryLabel" | "retryingLabel" | "as" | "className"
+> & {
   /** the Vietnamese beneath whatever the band (a page every reader gets in both languages) */
   always?: boolean;
 };
 
-export function PageError({ title, body, onRetry, retrying = false, as, className, always = false }: PageErrorProps) {
+export function PageError({
+  title,
+  body,
+  onRetry,
+  retrying = false,
+  retryLabel,
+  retryingLabel,
+  as,
+  className,
+  always = false,
+}: PageErrorProps) {
   const { beneath } = useCopy();
   const words = studentCopy[retrying ? "next.retrying" : "hwd.retry"];
   if (!(beneath || always) || !onRetry) {
-    return <ErrorState title={title} body={body} onRetry={onRetry} retrying={retrying} as={as} className={className} />;
+    // (English only: the primitive, with the caller's own words for its button when it gave them)
+    return (
+      <ErrorState
+        title={title}
+        body={body}
+        onRetry={onRetry}
+        retrying={retrying}
+        retryLabel={retryLabel}
+        retryingLabel={retryingLabel}
+        as={as}
+        className={className}
+      />
+    );
   }
   return (
     <ErrorState
