@@ -19,18 +19,19 @@
  * answered with no level row = "after your first points"; ready.
  */
 import { CountTo, JourneyPath, LivingRing, type JourneyStep } from "@/components/fx";
-import { EmptyState, ErrorState, SkeletonCard } from "@/components/aurelia";
+import { EmptyState, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { levelNameFor, levelTitleFor } from "@/components/student/levelTitle";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
 import type { HomeData } from "./types";
+import { PageError } from "@/components/student/looking/PageError";
 
 export function ProgressRing({ data, band = "junior" }: { data: HomeData; band?: AgeBand }) {
   const { en } = useCopy();
   if (data.levelError) {
     return (
-      <ErrorState
+      <PageError
         title={<Bi k="progress.error" />}
         body={<Bi k="progress.errorBody" />}
         onRetry={data.onRetryLevel}
