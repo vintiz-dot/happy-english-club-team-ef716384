@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import { Pencil, Trash2, Eye, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, FilterBar, SkeletonRows, NAME } from "@/components/aurelia";
 import { cn } from "@/lib/utils";
+import { FamilyBi, biText } from "@/components/family/FamilyBi";
+import { longEn, longVi } from "@/components/family/familyDates";
 
 type JournalType = "personal" | "student" | "class" | "collab_student_teacher";
 
@@ -30,6 +32,17 @@ interface JournalListProps {
   classId?: string;
   onEdit?: (id: string) => void;
   onView?: (entry: JournalEntry) => void;
+  /**
+   * C11 FAM (R14-FAMILY Major 1): a family login reads the notes about the child as the parent: every word in English
+   * with the Vietnamese beneath (copy/family.ts), the date in both forms, no kind word (every note here is about the
+   * child), no failure toast beside the failure in place, and nothing to edit, delete or leave. A child's own login and
+   * staff: as before.
+   */
+  forParent?: boolean;
+  /** the parent's empty state: what is (not) shown, and where to go instead (forParent only) */
+  emptyTitle?: ReactNode;
+  emptyBody?: ReactNode;
+  emptyAction?: ReactNode;
 }
 
 const KIND_WORDS: Record<JournalType, string> = {
@@ -39,7 +52,17 @@ const KIND_WORDS: Record<JournalType, string> = {
   collab_student_teacher: "Shared with a teacher",
 };
 
-export function JournalList({ type, studentId, classId, onEdit, onView }: JournalListProps) {
+export function JournalList({
+  type,
+  studentId,
+  classId,
+  onEdit,
+  onView,
+  forParent = false,
+  emptyTitle,
+  emptyBody,
+  emptyAction,
+}: JournalListProps) {
   const { user, role } = useAuth();
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,7 +136,8 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
       setIsMember(membershipMap);
     } catch (error: any) {
       setLoadFailed(true);
-      toast.error("Error loading entries", { description: error.message });
+      // the parent reads the failure in place (below), in both languages; one saying, not a second English toast
+      if (!forParent) toast.error("Error loading entries", { description: error.message });
     } finally {
       setLoading(false);
     }
@@ -164,10 +188,21 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
   const toDelete = deleteId ? entries.find((e) => e.id === deleteId) : null;
 
   if (loading) {
-    return <SkeletonRows rows={3} figure={false} label="Loading journal entries" />;
+    return <SkeletonRows rows={3} figure={false} label={forParent ? biText("childPage.journal.loading") : "Loading journal entries"} />;
   }
 
   if (loadFailed) {
+    if (forParent) {
+      return (
+        <ErrorState
+          title={<FamilyBi k="childPage.journal.errorTitle" viClassName="font-sans text-hec-small" />}
+          body={<FamilyBi k="childPage.journal.errorBody" viClassName="text-hec-caption" />}
+          retryLabel={biText("home.retry")}
+          retryingLabel={biText("home.retrying")}
+          onRetry={() => void loadEntries()}
+        />
+      );
+    }
     return (
       <ErrorState
         title="The journal entries could not be loaded"
@@ -183,26 +218,39 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
         <FilterBar
           query={searchQuery}
           onQueryChange={setSearchQuery}
-          searchLabel="Search entries by title"
-          placeholder="Title"
+          searchLabel={forParent ? biText("childPage.journal.search") : "Search entries by title"}
+          placeholder={forParent ? biText("childPage.journal.searchHint") : "Title"}
           resultCount={filteredEntries.length}
-          formatResultCount={(n) => (n === 1 ? "1 entry" : `${n} entries`)}
+          formatResultCount={(n) =>
+            forParent
+              ? biText(n === 1 ? "childPage.journal.countOne" : "childPage.journal.countMany", { n })
+              : n === 1 ? "1 entry" : `${n} entries`
+          }
           onReset={searchQuery ? () => setSearchQuery("") : undefined}
+          {...(forParent ? { resetLabel: biText("childPage.journal.clearSearch"), clearLabel: biText("childPage.journal.clearSearch") } : {})}
         />
       ) : null}
 
       {entries.length === 0 ? (
-        <EmptyState
-          kind="none"
-          title="No journal entries yet"
-          body="Entries you write here are listed newest first."
-          compact
-        />
+        forParent ? (
+          <EmptyState kind="none" title={emptyTitle} body={emptyBody} action={emptyAction} compact />
+        ) : (
+          <EmptyState
+            kind="none"
+            title="No journal entries yet"
+            body="Entries you write here are listed newest first."
+            compact
+          />
+        )
       ) : filteredEntries.length === 0 ? (
         <EmptyState
           kind="filtered"
-          title="No entry matches"
-          action={<Button variant="outline" className="min-h-hec-target" onClick={() => setSearchQuery("")}>Clear the search</Button>}
+          title={forParent ? <FamilyBi k="childPage.journal.noMatch" viClassName="font-sans text-hec-small" /> : "No entry matches"}
+          action={
+            <Button variant="outline" className="min-h-hec-target" onClick={() => setSearchQuery("")}>
+              {forParent ? <FamilyBi k="childPage.journal.clearSearch" inline /> : "Clear the search"}
+            </Button>
+          }
           compact
         />
       ) : (
@@ -214,12 +262,26 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
             return (
               <article key={entry.id} className="space-y-3 border-t border-hec-line pt-6 first:border-t-0 first:pt-0">
                 <header className="space-y-1">
-                  <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                    <time dateTime={entry.created_at}>{format(new Date(entry.created_at), "EEEE d MMMM yyyy")}</time>
-                    {" · "}
-                    {KIND_WORDS[entry.type] ?? entry.type.replace(/_/g, " ")}
-                    {entry.updated_at !== entry.created_at ? " · edited" : ""}
-                  </p>
+                  {forParent ? (
+                    // the date in both forms (Hanoi's day), no kind word: every note on the parent's list is about the child
+                    <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                      <time dateTime={entry.created_at}>{longEn(entry.created_at)}</time>
+                      <span lang="vi" className="text-hec-ink-faint"> · {longVi(entry.created_at)}</span>
+                      {entry.updated_at !== entry.created_at ? (
+                        <>
+                          {" · "}
+                          <FamilyBi k="childPage.journal.edited" inline />
+                        </>
+                      ) : null}
+                    </p>
+                  ) : (
+                    <p className="text-hec-caption text-hec-ink-soft tabular-nums">
+                      <time dateTime={entry.created_at}>{format(new Date(entry.created_at), "EEEE d MMMM yyyy")}</time>
+                      {" · "}
+                      {KIND_WORDS[entry.type] ?? entry.type.replace(/_/g, " ")}
+                      {entry.updated_at !== entry.created_at ? " · edited" : ""}
+                    </p>
+                  )}
                   <h3 className={cn(NAME, "font-display text-hec-h2 font-medium text-hec-ink")}>{entry.title}</h3>
                 </header>
                 {truncatedContent ? (
@@ -235,13 +297,13 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
                       size="sm"
                       onClick={() => onView(entry)}
                       className="min-h-hec-target flex-1 sm:flex-none"
-                      aria-label={`Read ${entry.title}`}
+                      aria-label={forParent ? `${biText("childPage.journal.read")}: ${entry.title}` : `Read ${entry.title}`}
                     >
                       <Eye className="h-4 w-4 mr-2" aria-hidden={true} />
-                      Read
+                      {forParent ? <FamilyBi k="childPage.journal.read" inline /> : "Read"}
                     </Button>
                   )}
-                  {onEdit && isOwner[entry.id] && (
+                  {!forParent && onEdit && isOwner[entry.id] && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -253,7 +315,7 @@ export function JournalList({ type, studentId, classId, onEdit, onView }: Journa
                       Edit
                     </Button>
                   )}
-                  {isOwner[entry.id] ? (
+                  {forParent ? null : isOwner[entry.id] ? (
                     <Button
                       variant="destructive-quiet"
                       size="sm"
