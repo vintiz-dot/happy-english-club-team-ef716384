@@ -82,6 +82,16 @@ const BUTTON_HEIGHT: Record<AgeBand, string> = {
   teen: "min-h-hec-target",
 };
 
+/**
+ * R14-STUDENT B2: a bar label is never broken. At 320 px a cell is 64 px (the bar holds five at most), and "Quay video"
+ * at the 13 px caption needs about 64 px, so it split ("Quay / video") and lifted its icon above its neighbours'. Each
+ * line stays whole (`whitespace-nowrap`; "Grown-ups" is not broken at its hyphen either); below 370 px the cell's side
+ * padding goes (`max-[369px]:px-0` on the button) and the Vietnamese line takes 12 px, the widest ("Quay video") then
+ * about 59 px of the 64.
+ */
+const BAR_LABEL = "whitespace-nowrap text-center leading-tight";
+const BAR_VI = "whitespace-nowrap text-hec-caption max-[369px]:text-[0.75rem]";
+
 /** A navigation word (navCopy), English with the Vietnamese beneath when the band reads it (as Bi does). */
 function NavBi({ k, viClassName }: { k: NavCopyKey; viClassName?: string }) {
   const { viBeneath } = useAgeBand();
@@ -266,15 +276,17 @@ export function StudentNavBar() {
                   onClick={() => go(item)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative flex min-w-0 flex-col items-center justify-center gap-1 px-1 pb-2 pt-3 text-hec-caption text-hec-ink-soft transition-colors duration-hec-1 ease-hec",
-                    small ? "min-h-hec-target flex-[0.8]" : cn(BUTTON_HEIGHT[band], "flex-1"),
+                    // R14 B2: the icons start on one line whatever the label below holds (justify-start), and below
+                    // 370 px the cell's side padding goes so a label is never broken (BAR_LABEL)
+                    "relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-3 text-hec-caption text-hec-ink-soft transition-colors duration-hec-1 ease-hec max-[369px]:px-0",
+                    small ? "min-h-hec-target flex-[0.8] justify-center" : cn(BUTTON_HEIGHT[band], "flex-1 justify-start"),
                     "aria-[current=page]:font-medium aria-[current=page]:text-hec-ink",
                     IVORY_FOCUS,
                   )}
                 >
                   {active && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
-                  <Icon className={early && !small ? "h-8 w-8" : "h-5 w-5"} aria-hidden />
-                  <span className="text-center leading-tight"><Bi k={item.copy} viClassName="text-hec-caption" /></span>
+                  <Icon className={cn("shrink-0", early && !small ? "h-8 w-8" : "h-5 w-5")} aria-hidden />
+                  <span className={BAR_LABEL}><Bi k={item.copy} viClassName={BAR_VI} /></span>
                 </button>
               );
             })}
@@ -286,15 +298,15 @@ export function StudentNavBar() {
                 aria-haspopup="dialog"
                 aria-current={isMoreActive ? "page" : undefined}
                 className={cn(
-                  "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 pb-2 pt-3 text-hec-caption transition-colors duration-hec-1 ease-hec",
+                  "relative flex min-w-0 flex-1 flex-col items-center justify-start gap-1 px-1 pb-2 pt-3 text-hec-caption transition-colors duration-hec-1 ease-hec max-[369px]:px-0",
                   BUTTON_HEIGHT[band],
                   isMoreActive || moreOpen ? "font-medium text-hec-ink" : "text-hec-ink-soft",
                   IVORY_FOCUS,
                 )}
               >
                 {isMoreActive && <span aria-hidden className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-hec-brass" />}
-                <MoreHorizontal className="h-5 w-5" aria-hidden />
-                <span className="text-center leading-tight"><Bi k="nav.more" viClassName="text-hec-caption" /></span>
+                <MoreHorizontal className="h-5 w-5 shrink-0" aria-hidden />
+                <span className={BAR_LABEL}><Bi k="nav.more" viClassName={BAR_VI} /></span>
               </button>
             )}
           </div>
