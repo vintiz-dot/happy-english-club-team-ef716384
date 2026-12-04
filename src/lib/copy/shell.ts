@@ -20,10 +20,11 @@ export const shellCopy = {
   },
 
   "error.title": { en: "Something went wrong on this page", vi: "Trang này gặp lỗi", draft: true },
-  // C1: the next step when Try again and Reload do not help (the home link is the button beside it)
+  // C1: the next step when Try again and Reload do not help (the home link is the button beside it). C11 (R14-LI-AUTH
+  // Minor 3): in the order of the buttons under it, the filled Reload first, then Try again.
   "error.body": {
-    en: "Try again, or reload the page. You stay on this page. If it keeps happening, go to your home page and open it again from there.",
-    vi: "Hãy thử lại, hoặc tải lại trang. Bạn vẫn ở trang này. Nếu lỗi vẫn còn, hãy về trang chính rồi mở lại trang này từ đó.",
+    en: "Reload the page, or try again. You stay on this page. If it keeps happening, go to your home page and open it again from there.",
+    vi: "Hãy tải lại trang, hoặc thử lại. Bạn vẫn ở trang này. Nếu lỗi vẫn còn, hãy về trang chính rồi mở lại trang này từ đó.",
     draft: true,
   },
   "error.chunkTitle": {
