@@ -3,7 +3,7 @@
 ## Where I am / next step
 Done: N2, N3, N4, N5, N6, N7 (all of it that the page can do; the exact-entry route is the lead's, line 2 below), each committed on `aurelia/c11-tch` (cut from main `acb2f5a6`). Diff self-reviewed hunk by hunk; parse check clean on every changed .ts/.tsx/.mjs; suites pass: `register-draft` 207 (201 at C10; section 13 and one rendered case new), `teacher-pages-c1` 187 (165 at C10; the C11 block new, eight C10 cases moved with the rules they hold), `teacher-payroll-totals` 20, `navigation-reachability` 120, `attendance-proof` 268 (with `20261123100000_attendance_proof.sql`), `journal-invitation` 16 (with `20261202130100_journal_invitation_names_its_journal.sql`). Nothing was run in a browser (no dev server by rule). Next step: the lead integrates, shoots the lines below and takes the lead-only lines.
 
-App type-check (`tsc --noEmit -p tsconfig.app.json`, run once at the end): TSC_RESULT
+App type-check (`tsc --noEmit -p tsconfig.app.json`, run once at the end, on the final code): clean, no output, exit 0. (`preview/` is outside that project; `c7tch.ts` is parse-checked only.)
 
 ## R14-TEACHER findings
 | Id | State | What |
