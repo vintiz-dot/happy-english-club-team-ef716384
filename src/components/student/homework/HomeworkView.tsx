@@ -69,6 +69,28 @@ function Heading({ k, label, count, viClassName }: { k: StudentCopyKey; label?: 
 }
 
 /**
+ * A tab's words with its count after the ENGLISH word, on the first line, and the Vietnamese beneath (as Bi draws it).
+ * C11 STU (R14-STUDENT B7): given to UnderlineTabs as its own `count`, the number was centred beside the two-line label,
+ * halfway between "To do" and "Cần làm", belonging to neither. Same quiet figure as the strip's own.
+ */
+function TabWords({ k, count }: { k: StudentCopyKey; count?: number }) {
+  const { en, vi, beneath } = useCopy();
+  return (
+    <span className="inline-block">
+      <span>
+        {en(k)}
+        {count !== undefined && <span className="ml-2 tabular-nums text-hec-ink-faint">{count.toLocaleString("en-US")}</span>}
+      </span>
+      {beneath && (
+        <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
+          {vi(k)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * `lead`: this list holds the first homework on the screen, which gets the one brass button (DS s.15).
  * `forParent` (C10 FAM): a family login opens a homework to read it ("Open"), never "Start".
  */
@@ -229,8 +251,9 @@ export function HomeworkView(p: HomeworkViewProps) {
         label={forParent ? biText("childPage.hw.label") : en("hw.title")}
         defaultValue={todoCount > 0 ? "todo" : "done"}
         items={[
-          { value: "todo", label: <Bi k="hw.tab.todo" />, count: todoCount },
-          { value: "done", label: <Bi k="hw.tab.done" />, count: groups.done.length },
+          // B7 (C11): the count after the English word, not between the label's two lines
+          { value: "todo", label: <TabWords k="hw.tab.todo" count={todoCount} /> },
+          { value: "done", label: <TabWords k="hw.tab.done" count={groups.done.length} /> },
           { value: "calendar", label: <Bi k="hw.tab.calendar" /> },
         ]}
       >
