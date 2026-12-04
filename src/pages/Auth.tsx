@@ -18,6 +18,7 @@ import { describeAuthError } from "@/components/auth/authErrors";
 import { readClaimArrival } from "@/components/auth/claimArrival";
 import { authCopy } from "@/lib/copy/auth";
 import { LINK_BUTTON } from "@/components/auth/recipes";
+import { takeFirstPaintTyping } from "@/lib/firstPaint";
 
 // What a visitor may say they are when they join. It is a note for the school
 // and nothing more: the database gives every self-made account the student
@@ -273,6 +274,29 @@ const Auth = () => {
   // framer-motion (checkpoint 9, KNOWN_ISSUES A41): the library sat on sign-in's critical path for this one fade.
   const formBox = useRef<HTMLFormElement>(null);
   const headingBox = useRef<HTMLDivElement>(null);
+
+  // C17 (A41): the HTML copy of this page (index.html) can be typed in before the app's code arrives. The frame took it
+  // away in its own layout effect, which runs before this one, and moved the cursor to the same field here; this puts
+  // what was typed into the fields in the same commit, before the browser paints. A press of Sign in (or Enter) made on
+  // the copy sends the form once, as the person's own press would, with its checks.
+  const [sendTyped, setSendTyped] = useState(false);
+  useLayoutEffect(() => {
+    const t = takeFirstPaintTyping();
+    if (!t) return;
+    if (t.values.email) setEmail(t.values.email);
+    if (t.values.password && mode !== "forgot") setPassword(t.values.password);
+    if (t.submit && mode === "login") setSendTyped(true);
+    // once, on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!sendTyped) return;
+    setSendTyped(false);
+    const form = formBox.current;
+    if (!form) return;
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+  }, [sendTyped]);
   useLayoutEffect(() => {
     if (!switched.current || level === "off") return;
     for (const el of [formBox.current, headingBox.current]) {

@@ -286,8 +286,8 @@ function AppContent() {
  * C12 (A41): sign-in's HTML first paint stands only for the sign-in page (and the bare address sent there), for a
  * signed-out visitor. Any other page, or anyone signed in (the bare address then draws a home or "Your account is being
  * set up", never the sign-in frame), removes it at once, before the browser paints; the sign-in frame removes it itself
- * when it mounts. The layer is inert, so it must never outstay the page it stands for: 15 s after the app is running, it
- * goes whatever is under it.
+ * when it mounts. Only its fields and Sign in work (C17), so it must never outstay the page it stands for: 15 s after
+ * the app is running, it goes whatever is under it, keeping what was typed for the sign-in page when that arrives.
  */
 function FirstPaintGuard() {
   const { pathname } = useLocation();
@@ -296,7 +296,7 @@ function FirstPaintGuard() {
     if (user || !isFirstPaintPath(pathname)) dropFirstPaint();
   }, [pathname, user]);
   useEffect(() => {
-    const t = window.setTimeout(dropFirstPaint, 15_000);
+    const t = window.setTimeout(() => dropFirstPaint(true), 15_000);
     return () => window.clearTimeout(t);
   }, []);
   return null;

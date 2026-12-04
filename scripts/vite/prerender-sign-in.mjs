@@ -102,10 +102,25 @@ export async function renderSignInHtml(root) {
 export const FIRST_PAINT_ID = "hec-first-paint";
 
 /**
- * The container: a layer over the app (index.css), inert and hidden from assistive technology (the real page takes
- * its place before anyone could use it), in the Ivory scope so its tokens apply before the app sets the theme.
+ * The container: a layer over the app (index.css), in the Ivory scope so its tokens apply before the app sets the theme.
+ *
+ * C17 (A41): its fields can be typed in. Since checkpoint 15 the app's code starts only once this is on screen, so on a
+ * slow line it stands alone for a few seconds; the real page takes what was typed (src/lib/firstPaint.ts). So:
+ * - the form is a plain block: with no JavaScript, Enter in a form would reload the page and lose what was typed;
+ * - the Sign in button is marked `data-hec-submit`: the entry remembers a press and the real page sends the form;
+ * - every other button does nothing until the app is there, so it is out of the tab order and says it is unavailable
+ *   (index.css lets no tap reach it). Links are real links and work.
  */
 export function firstPaintBlock(html) {
   if (/<script/i.test(html)) throw new Error("a script in the first paint");
-  return `<div id="${FIRST_PAINT_ID}" data-hec-theme="ivory" inert aria-hidden="true">${html}</div>`;
+  const usable = html
+    .replace(/<form\b([^>]*)>/g, "<div$1>")
+    .replace(/<\/form>/g, "</div>")
+    .replace(/<button\b([^>]*)>/g, (_, attrs) =>
+      /\btype="submit"/.test(attrs)
+        ? `<button data-hec-submit${attrs}>`
+        : `<button tabindex="-1" aria-disabled="true"${attrs.replace(/\s+(?:tabindex|aria-disabled)="[^"]*"/gi, "")}>`,
+    );
+  if ((usable.match(/data-hec-submit/g) ?? []).length !== 1) throw new Error("the first paint needs exactly one Sign in button");
+  return `<div id="${FIRST_PAINT_ID}" data-hec-theme="ivory">${usable}</div>`;
 }

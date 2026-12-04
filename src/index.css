@@ -2232,7 +2232,8 @@ html[data-hec-motion="off"] *::after {
 
 /* C12 lead (A41): sign-in's first screen as HTML (index.html, rendered at build time from the real page), shown as a
    layer over the app only while the head script's mark is on <html>; the page removes both when it mounts
-   (src/lib/firstPaint.ts). Inert and hidden from assistive technology: nothing on it can be used. */
+   (src/lib/firstPaint.ts). C17: its fields, labels, links and Sign in work before the app does (what is typed carries
+   into the real page, a press of Sign in is sent once it is there); no tap reaches its other buttons. */
 #hec-first-paint {
   display: none;
 }
@@ -2243,9 +2244,24 @@ html[data-hec-first-paint] #hec-first-paint {
   z-index: 2147483000;
   overflow-y: auto;
   background-color: hsl(var(--hec-paper));
-  /* Safari before 15.5 ignores `inert`: no tap may reach the copy's fields there either. */
   pointer-events: none;
   user-select: none;
+}
+html[data-hec-first-paint] #hec-first-paint input,
+html[data-hec-first-paint] #hec-first-paint label,
+html[data-hec-first-paint] #hec-first-paint a[href],
+html[data-hec-first-paint] #hec-first-paint [data-hec-submit] {
+  pointer-events: auto;
+}
+/* An input inside a user-select: none box cannot be typed in on older iOS Safari. */
+html[data-hec-first-paint] #hec-first-paint input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* A press of Sign in on the copy is remembered (firstPaint.ts); the button looks as the real one does while it works. */
+html[data-hec-first-paint] #hec-first-paint [data-hec-submit][aria-busy="true"] {
+  opacity: 0.5;
+  cursor: progress;
 }
 
 /* C10 lead (R13-TEACHER N5): the shell's section strip takes the page's content column, as the page measured it

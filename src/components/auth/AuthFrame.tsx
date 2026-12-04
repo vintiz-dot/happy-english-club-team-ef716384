@@ -34,9 +34,10 @@ export function AuthFrame({
   className?: string;
 }) {
   const year = new Date().getFullYear();
-  // C12 (A41): the real page is here, so the HTML first paint goes, before the browser paints this one.
+  // C12 (A41): the real page is here, so the HTML first paint goes, before the browser paints this one. C17: what was
+  // typed on it, the cursor and a press of Sign in carry over (the page takes them in its own layout effect, after this).
   useLayoutEffect(() => {
-    dropFirstPaint();
+    dropFirstPaint(true);
   }, []);
   return (
     <div className={cn("min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
