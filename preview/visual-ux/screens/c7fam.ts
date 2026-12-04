@@ -57,11 +57,17 @@
 // none. So &current=two&remember=kid-left&picker=1 proves "never his homework": a page that drew Huy's list would show
 // his quiz behind the dialog (before, nothing was planted there and the frame was the same file as the one without him);
 // and with &remember= the fixture sets data-preview-error if the departed child's homework is ever asked for.
+// C11 FAM (R14-FAMILY Major 1): c7fam-journal with a child shown (&current=one, or &current=two&remember=kid-khoi |
+// kid-chau) holds one teacher's note about Khôi and three journals that are NOT his: the parent's own personal note, a
+// class journal and one the parent wrote "with the teacher". The family page reads only the notes about the child shown,
+// so Khôi's page lists his note and Châu's says none is shown. The frame checks itself (data-preview-plan, then -ready,
+// or -error when a journal that is not the child's, or a write button, is on the page, or the list never draws).
 import { hanoiMonth, param } from "../helpers";
 import { ME, buildDb } from "../fixtures";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
 import { confirmedRosterKey } from "@/components/family/useFamilyRoster";
 import { familyCopy } from "@/lib/copy/family";
+import { studentCopy } from "@/lib/copy/student";
 import { FAMILY_CHILD_ID, FAMILY_ID, FAMILY_SCREENS, LEFT_CHILD_ID, SECOND_CHILD_ID, familyShell } from "./family";
 import type { DbPart, ScreenDef } from "./types";
 
@@ -129,6 +135,9 @@ const allLeft = (): DbPart => {
       ],
       invoices: l === "nobills" ? [] : leftBills().filter((b) => shown.includes(b.student_id)),
       enrollments: [],
+      // C11 FAM (R14 Major 1): the journals (see the top); none without a child studying now
+      journals: studyingIds.length > 0 ? journalRows() : [],
+      journal_members: [],
     },
     keep: ["families", "students"],
     ...(fail.length ? { fail } : {}),
@@ -172,6 +181,69 @@ const allLeft = (): DbPart => {
     },
   };
 };
+
+/** C11 FAM (R14 Major 1): the planted journals' titles; only the first is about a child (Khôi). */
+const JOURNAL = {
+  khoi: "Khôi's week: speaking in full sentences",
+  parentOwn: "Parent's own note (about no child)",
+  classJournal: "Class journal: Starters Stars",
+  collab: "Written with the teacher (no child attached)",
+};
+
+/** One teacher's note about Khôi; the parent's own note, a class journal and a "Collaborate" one, none of them his. */
+const journalRows = () => {
+  const at = (day: string) => `${monthBack(0)}-${day}T09:30:00+00:00`;
+  const row = (id: string, type: string, title: string, owner: string, extra: { student_id?: string | null; class_id?: string | null }, day: string) => ({
+    id, type, title, owner_user_id: owner, student_id: extra.student_id ?? null, class_id: extra.class_id ?? null,
+    content_rich: "<p>Made-up note for the preview.</p>", created_at: at(day), updated_at: at(day), is_deleted: false,
+  });
+  return [
+    row("c11-j-khoi", "student", JOURNAL.khoi, "teacher-preview-ha", { student_id: FAMILY_CHILD_ID }, "01"),
+    row("c11-j-parent", "personal", JOURNAL.parentOwn, ME.userId, {}, "02"),
+    row("c11-j-class", "class", JOURNAL.classJournal, "teacher-preview-ha", { class_id: "cls-khoi" }, "02"),
+    row("c11-j-collab", "collab_student_teacher", JOURNAL.collab, ME.userId, {}, "02"),
+  ];
+};
+
+/**
+ * C11 FAM (R14 Major 1): c7fam-journal checks its own frame when a child is shown: Khôi's page lists his note, Châu's
+ * says no note is shown, and neither shows a journal that is not the child's or a write button ("+ Personal",
+ * "Collaborate"). data-preview-ready when that holds, else data-preview-error with the reason.
+ */
+let journalCheckScheduled = false;
+function scheduleJournalCheck() {
+  if (journalCheckScheduled || typeof window === "undefined") return;
+  const cur = param("current");
+  const remembered = param("remember");
+  const shownChild =
+    cur === "one" ? FAMILY_CHILD_ID : cur === "two" && (remembered === FAMILY_CHILD_ID || remembered === SECOND_CHILD_ID) ? remembered : null;
+  if (!shownChild) return;
+  journalCheckScheduled = true;
+  const html = document.documentElement;
+  html.setAttribute("data-preview-plan", "journal: only the notes about the child shown, no write");
+  const emptyStart = familyCopy["childPage.journal.emptyTitle"].en.split("{name}")[0];
+  const writes = [studentCopy["lk.journal.collab"].en, `${studentCopy["lk.journal.personal"].en}`];
+  const started = Date.now();
+  const timer = window.setInterval(() => {
+    const text = document.body?.textContent ?? "";
+    const drawn = shownChild === FAMILY_CHILD_ID ? text.includes(JOURNAL.khoi) : text.includes(emptyStart);
+    const foreign = [JOURNAL.parentOwn, JOURNAL.classJournal, JOURNAL.collab, ...(shownChild === FAMILY_CHILD_ID ? [] : [JOURNAL.khoi])].find((t) =>
+      text.includes(t),
+    );
+    const buttons = [...document.querySelectorAll("main button, main a")].map((b) => (b.textContent ?? "").trim());
+    const write = buttons.find((b) => writes.some((w) => b === w || b.startsWith(`${w}`)));
+    if (foreign || write) {
+      window.clearInterval(timer);
+      html.setAttribute("data-preview-error", foreign ? `the family journal shows a journal that is not the child's: "${foreign}"` : `the family journal offers a write: "${write}"`);
+    } else if (drawn) {
+      window.clearInterval(timer);
+      html.setAttribute("data-preview-ready", "");
+    } else if (Date.now() - started > 15_000) {
+      window.clearInterval(timer);
+      html.setAttribute("data-preview-error", "the family journal never drew the child's list (his note, or 'No notes to show about ...')");
+    }
+  }, 200);
+}
 
 /**
  * C10 FAM (R13 Minor 5): one child's homework, as get_student_homeworks answers it. With &remember= the departed child's
@@ -263,7 +335,17 @@ export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
   "c7fam-homework": { role: "family", path: "/student/assignments", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-schedule": { role: "family", path: "/student/dashboard", query: { tab: "schedule" }, name: "Phụ huynh Lê", build: allLeft },
   // C9 FAM (R12-FAMILY Minor 2): the More sheet's four pages
-  "c7fam-journal": { role: "family", path: "/student/journal", name: "Phụ huynh Lê", build: allLeft },
+  "c7fam-journal": {
+    role: "family",
+    path: "/student/journal",
+    name: "Phụ huynh Lê",
+    // C11 FAM (R14 Major 1): with a child shown, the frame checks it holds only that child's notes and no write
+    build: () => {
+      const part = allLeft();
+      scheduleJournalCheck();
+      return part;
+    },
+  },
   "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-gallery": { role: "family", path: "/student/class-gallery", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: allLeft },
