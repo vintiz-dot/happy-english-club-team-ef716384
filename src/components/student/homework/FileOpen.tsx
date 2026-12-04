@@ -19,6 +19,7 @@ import { files } from "@/lib/files";
 import { Bi } from "@/components/student/band/Bi";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { pressClass } from "@/components/fx/Pressable";
+import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 
 /** How long the page keeps the file's link after handing it over (Safari reads it after the click returns). */
@@ -81,18 +82,30 @@ export function FileOpening({ className }: { className?: string }) {
 
 /**
  * The line under a file that did not open: what happened and Try again, in place (never a toast over the sheet).
- * The sentence says to try again; the button does it.
+ * C10 STU (R13 A5): the sentence says only what happened ("The file could not be opened."); the button beside it is
+ * the Try again (the old sentence ended "Try again." beside a Try again button, and left "again." alone on a line).
+ * Also the homework sheet's PDF that could not be made (A4: `k="hwd.pdfFail"`, in place of a toast).
  */
-export function FileOpenFailed({ onRetry, className }: { onRetry: () => void; className?: string }) {
+export function FileOpenFailed({
+  onRetry,
+  className,
+  k = "hwd.openFail",
+}: {
+  onRetry: () => void;
+  className?: string;
+  /** what happened (default: a file that could not be opened) */
+  k?: StudentCopyKey;
+}) {
   return (
     <div role="alert" className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-hec-small text-hec-ink", className)}>
       <span className="flex min-w-0 flex-1 basis-48 items-start gap-2">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
-        <Bi k="hwd.downloadFail" className="min-w-0" viClassName="text-hec-caption" />
+        <Bi k={k} className="min-w-0 text-pretty" viClassName="text-hec-caption" />
       </span>
       <button type="button" onClick={onRetry} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small")}>
         <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
-        <Bi k="hwd.retry" viClassName="text-hec-caption" />
+        {/* (its two lines on one edge: a button centres them, which set the Vietnamese to the right of the English) */}
+        <Bi k="hwd.retry" viClassName="text-hec-caption" className="text-left" />
       </button>
     </div>
   );

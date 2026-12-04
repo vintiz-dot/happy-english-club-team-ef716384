@@ -472,10 +472,12 @@ export function VideoRecorder({
   /**
    * English on top; the Vietnamese under it, smaller, when the child reads it (the one rule, `showVi`). Centred under
    * each other, or both on the right edge (`end`, R10 X7: the pinned secondary, whose words end on the content's edge).
+   * C10 STU (R13 A5): balanced, so a label that wraps in the foot's narrow column never leaves one word alone ("Try
+   * the camera / again" is now "Try the / camera again").
    */
   const label = (k: StudentCopyKey, vars?: Vars, viClass?: string, align: "center" | "end" = "center"): ReactNode =>
     showVi ? (
-      <span className={cn("flex flex-col leading-tight", align === "end" ? "items-end text-right" : "items-center")}>
+      <span className={cn("flex flex-col leading-tight text-balance", align === "end" ? "items-end text-right" : "items-center")}>
         <span>{t(k, vars)}</span>
         <span lang="vi" className={viClass ?? (ivory ? "text-hec-caption font-normal" : "text-xs font-normal opacity-80")}>{tv(k, vars)}</span>
       </span>
@@ -559,7 +561,7 @@ export function VideoRecorder({
       : null;
   const SecondaryIcon = secondary?.icon;
   const pinnedSecondary = secondary && SecondaryIcon ? (
-    <button type="button" onClick={secondary.onClick} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small leading-tight")}>
+    <button type="button" onClick={secondary.onClick} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small leading-tight text-balance")}>
       <SecondaryIcon className="h-4 w-4 shrink-0" aria-hidden />
       {label(secondary.k, undefined, "text-hec-caption font-normal text-hec-ink-soft", "end")}
     </button>
@@ -633,17 +635,23 @@ export function VideoRecorder({
         </div>
       )}
 
-      {/* Z3: before the camera is on, the box is a row holding its words in flow and does not clip, so it grows to
-          them (the 16:9 is then its least height, not its only one); once the camera is on it clips, as the video needs */}
+      {/* Z3: before the camera is on, the box is a row holding its words in flow and does not clip; once the camera is
+          on it is 16:9 and clips, as the video needs.
+          A1 (R13): an aspect-ratio box did NOT grow to its words in the pictures (exactly 16:9 at 320 and 375, its mark
+          drawn over the panel above and its last line past its edge). So while idle the box has no aspect ratio at all:
+          a zero-width floor (`data-hec-camera-floor`, its bottom padding 56.25 % of the box's width) keeps it at least
+          16:9, and the words beside it are in flow, so the box is as tall as the taller of the two. Plain block layout,
+          the same in every engine; nothing is centred in a fixed frame, so nothing can spill above or below it */}
       <div
         ref={boxRef}
         data-hec-camera-box=""
         className={
           ivory
-            ? cn("relative aspect-video scroll-m-4 rounded-hec-lg bg-hec-action", phase === "idle" ? "flex" : "overflow-hidden")
-            : cn("relative rounded-2xl bg-black aspect-video", phase === "idle" ? "flex" : "overflow-hidden")
+            ? cn("relative scroll-m-4 rounded-hec-lg bg-hec-action", phase === "idle" ? "flex" : "aspect-video overflow-hidden")
+            : cn("relative rounded-2xl bg-black", phase === "idle" ? "flex" : "aspect-video overflow-hidden")
         }
       >
+        {phase === "idle" && <span aria-hidden data-hec-camera-floor="" className="block w-0 shrink-0 pb-[56.25%]" />}
         <video
           ref={liveRef}
           className={`h-full w-full object-cover ${facing === "user" ? "-scale-x-100" : ""} ${phase === "review" || phase === "idle" ? "hidden" : ""}`}

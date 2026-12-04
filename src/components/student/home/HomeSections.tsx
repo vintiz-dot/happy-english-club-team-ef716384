@@ -13,7 +13,8 @@ import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
-import { dueKind, shortDay, viShortDate } from "./dueWords";
+import { dueKind, viShortDate } from "./dueWords";
+import { dayLine } from "@/components/student/homework/homeworkLook";
 import { dayjs } from "@/lib/date";
 import { useCopy } from "@/lib/copy/useCopy";
 import { FROM_HOME, homeworkHref } from "@/lib/studentHomework";
@@ -31,10 +32,9 @@ function OpenRow({ hw }: { hw: any }) {
   const due = hw.due_date ? String(hw.due_date) : null;
   const kind = dueKind(due);
   const soon = kind === "today" || kind === "tomorrow";
-  const dateText =
-    due && (kind === "later" || kind === "past")
-      ? { en: en("next.due", { date: shortDay(due) }), vi: vi("next.due", { date: viShortDate(due) }) }
-      : null;
+  // C10 STU (R13 A6): the one day line, as the list and the sheet write it ("Due Thu 3 Dec", "Hạn nộp 3/12")
+  const dueLine = due && (kind === "later" || kind === "past") ? dayLine("next.due", due) : null;
+  const dateText = dueLine ? { en: en(dueLine.key, dueLine.vars), vi: vi(dueLine.key, dueLine.viVars) } : null;
   const title = hw.title || en("path.homework");
   // C1 STU-HW: a real link to this exact homework on the homework page (?homework=<id> is its open dialog there);
   // FROM_HOME (C2 STU, R5 m1) lets the sheet's way back say "Back to Home"

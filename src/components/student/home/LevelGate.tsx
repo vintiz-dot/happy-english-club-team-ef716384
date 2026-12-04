@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { RewardMoment } from "@/components/student/RewardMoment";
 import { Bi } from "@/components/student/band/Bi";
 import { useAgeBand } from "@/hooks/useAgeBand";
-import { levelTitleFor } from "@/components/student/levelTitle";
+import { levelTitleFor, levelTitleViFor } from "@/components/student/levelTitle";
 import { useCopy } from "@/lib/copy/useCopy";
 import { claimMoment, markMomentShown, momentShown } from "@/lib/momentGate";
 import { soundManager } from "@/lib/soundManager";
@@ -45,9 +45,12 @@ function writeLevel(studentId: string, level: number) {
 
 function LevelMoment({ level, onClose }: { level: number; onClose: () => void }) {
   const { band } = useAgeBand();
-  const { en } = useCopy();
+  const { en, beneath } = useCopy();
   // the one rule (levelTitle.ts): a teen's moment says "You reached Level N" and nothing else (R2 finding 3)
   const title = levelTitleFor(level, band);
+  // C10 STU (R13 A3): the title's Vietnamese beneath it where the band reads Vietnamese (always for the young and
+  // early bands, the device's switch for the others), as the home's ribbon prints it ("Quiz Warrior / Chiến binh đố vui")
+  const titleVi = beneath ? levelTitleViFor(level, band) : null;
   useEffect(() => {
     soundManager.play("levelUp");
   }, []);
@@ -59,7 +62,16 @@ function LevelMoment({ level, onClose }: { level: number; onClose: () => void })
       <p className="mt-2 break-words font-display text-hec-h1 font-medium text-hec-ink">
         <Bi k="level.reached" vars={{ level }} />
       </p>
-      {title ? <p className="mt-1 break-words text-hec-small text-hec-ink-soft">{title}</p> : null}
+      {title ? (
+        <p className="mt-1 break-words text-balance text-hec-small text-hec-ink-soft">
+          <span className="block">{title}</span>
+          {titleVi ? (
+            <span lang="vi" className="block text-hec-caption">
+              {titleVi}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
     </RewardMoment>
   );
 }

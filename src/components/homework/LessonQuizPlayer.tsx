@@ -2,11 +2,16 @@
  * A child's lesson review quiz: one question at a time, big buttons, English
  * with Vietnamese under it. The database marks it; this only collects answers
  * and shows the result (right answers, explanations, points) afterwards.
+ *
+ * C10 STU (R13-STUDENT A4, 2 Dec 2026): it is shown only inside the child's homework sheet (HomeworkSubmission), so
+ * a send that failed is said under the buttons, in the child's words (FailPanel), not in a toast: toasts sit at the top,
+ * on the sheet's close button, and this one showed the server's own message in English. The answers stay; "Check my
+ * answers" sends them again. The send itself is unchanged.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Check, X, RotateCcw } from "lucide-react";
+import { FailPanel } from "@/components/student/homework/FailPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -55,7 +60,7 @@ export default function LessonQuizPlayer({
       qc.invalidateQueries({ queryKey: ["student-assignments", studentId] });
       onSuccess?.();
     },
-    onError: (e: any) => toast.error(e?.message || "Could not send your answers. Please try again."),
+    // A4 (C10 STU): the failure is said in place, under the buttons (`send.isError`), never in a toast over the sheet
   });
 
   const setOrder = (question: QuizQuestion, next: number[]) => {
@@ -198,6 +203,8 @@ export default function LessonQuizPlayer({
           {left} question{left === 1 ? "" : "s"} not answered yet. They count as wrong. / Còn {left} câu chưa trả lời.
         </p>
       )}
+      {/* A4 (C10 STU): a send that failed, in the child's words (no button of its own: "Check my answers" sends again) */}
+      {last && send.isError && !send.isPending && <FailPanel title="quiz.sendFailTitle" body="quiz.sendFailBody" />}
     </div>
   );
 }

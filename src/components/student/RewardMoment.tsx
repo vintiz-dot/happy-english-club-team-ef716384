@@ -42,9 +42,18 @@
  *   - Z8: when the words scroll on a short screen, or the foot has grown past 30 % of the card (200 % text), "See it"
  *     moves to the end of the words, where it scrolls with them, and Close stays alone in the foot (decided once per
  *     showing, for the same reason). The scrolling words are a named region while they are in the focus ring.
+ *
+ * C10 STU (R13-STUDENT A2, 2 Dec 2026): the first frame is already the right one. What depended on a measurement
+ * after the first paint now follows from what is known when the moment is created (momentLayout.ts): on a short
+ * screen (740 px or less) or at 150 % text or more, "See it" starts at the end of the words with Close alone in the
+ * foot, and the foot is drawn as an edge (the strong hairline) from the start; the caller's `compact` (the grade
+ * moment: a folded comment, or any phone in the young and early bands) makes Pip small from the start. The measurement
+ * is kept as a correction only, and is taken again one frame after the moment appears and once the page's fonts have
+ * arrived (a late Vietnamese letter set changes the words' height), applied before that frame is painted (flushSync),
+ * so a late change is not painted in the old state first.
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { motion } from "framer-motion";
 import { Seal } from "@/components/fx/Seal";
 import { PipImage, type PipPose } from "@/components/fx/PipImage";
@@ -55,6 +64,7 @@ import { BUTTON, BUTTON_SECONDARY, FOCUS } from "@/components/student/nova/ivory
 import { cn } from "@/lib/utils";
 import { hidePagePip } from "@/lib/momentGate";
 import { markMomentOnBody } from "@/lib/momentOnBody";
+import { PHONE_SCREEN, SHORT_SCREEN, rewardMomentStart, textScaleOf, type MomentScreen } from "@/components/student/momentLayout";
 
 // Paper pieces: fixed positions and colours (no randomness: the same every time), brass and leaf only.
 const PIECES = Array.from({ length: 24 }, (_, i) => ({
@@ -65,9 +75,8 @@ const PIECES = Array.from({ length: 24 }, (_, i) => ({
   tone: i % 3 === 0 ? "bg-hec-leaf" : "bg-hec-brass",
 }));
 
-/** Y1: a screen this short (or shorter) draws Pip small, so the grade and the teacher's words keep their room. */
-const SHORT_SCREEN = "(max-height: 740px)";
-/** Pip's size on a short screen (else 168 px for the early band, 112 px for the young). */
+/** Pip's size on a short screen (else 168 px for the early band, 112 px for the young). Y1: a screen 740 px tall or
+ * less (momentLayout's SHORT_SCREEN) draws him small, so the grade and the teacher's words keep their room. */
 const PIP_SHORT = 88;
 
 /** Z8: a foot taller than this share of the card (200 % text) sends "See it" into the words when they scroll. */
@@ -85,32 +94,85 @@ export function MomentHero({ children }: { children: ReactNode }) {
   return beside ? null : <>{children}</>;
 }
 
-/** Is the screen short? Follows the window as it changes (a phone turned, browser bars in and out). */
-function useShortScreen(): boolean {
-  const query = () => {
-    try {
-      return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(SHORT_SCREEN).matches;
-    } catch {
-      return false;
-    }
-  };
-  const [short, setShort] = useState(query);
+/** Does the screen match this media query now? False where it cannot be asked (a server, a test without matchMedia). */
+function screenMatches(query: string): boolean {
+  try {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Does the screen match `query`? Known at the first render (C10 STU, R13 A2: the first frame decides from it), then
+ * follows the window as it changes (a phone turned, browser bars in and out).
+ */
+export function useScreenQuery(query: string): boolean {
+  const [on, setOn] = useState(() => screenMatches(query));
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
     let found: MediaQueryList | null = null;
     try {
-      found = window.matchMedia(SHORT_SCREEN);
+      found = window.matchMedia(query);
     } catch {
       found = null;
     }
     if (!found) return undefined;
     const list = found;
-    const update = () => setShort(list.matches);
+    const update = () => setOn(list.matches);
     update();
     list.addEventListener?.("change", update);
     return () => list.removeEventListener?.("change", update);
-  }, []);
-  return short;
+  }, [query]);
+  return on;
+}
+
+/** The text scale now: the root's computed font size against 16 px (200 % text = 2); 1 when it cannot be read. */
+export function readTextScale(): number {
+  try {
+    if (typeof window === "undefined" || typeof document === "undefined") return 1;
+    return textScaleOf(window.getComputedStyle(document.documentElement).fontSize);
+  } catch {
+    return 1;
+  }
+}
+
+/** C10 STU (R13 A2): what is known about the screen as a moment is created (the first frame is laid out from it). */
+export function readMomentScreen(): MomentScreen {
+  return { short: screenMatches(SHORT_SCREEN), phone: screenMatches(PHONE_SCREEN), textScale: readTextScale() };
+}
+
+/**
+ * C10 STU (R13 A2): runs `measure` one frame after the moment appears and once the page's fonts are ready, until the
+ * returned function is called. Either can change the words' height after the first paint (a late Vietnamese letter
+ * set, the bars); `measure` is told to apply its answer before that frame is painted.
+ */
+export function remeasureAfterFirstPaint(measure: () => void): () => void {
+  let gone = false;
+  let frame = 0;
+  const run = () => {
+    if (!gone) measure();
+  };
+  try {
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") frame = window.requestAnimationFrame(run);
+  } catch {
+    frame = 0;
+  }
+  try {
+    const ready: Promise<unknown> | undefined =
+      typeof document !== "undefined" ? (document as { fonts?: { ready?: Promise<unknown> } }).fonts?.ready : undefined;
+    ready?.then(run, () => undefined);
+  } catch {
+    /* no font loading API: the frame above and the observer are enough */
+  }
+  return () => {
+    gone = true;
+    try {
+      if (frame && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(frame);
+    } catch {
+      /* nothing to cancel */
+    }
+  };
 }
 
 /** Was this event made before `since` (performance.now() at the moment's arrival)? Old browsers stamp epoch ms. */
@@ -155,9 +217,16 @@ export function RewardMoment({
   const [more, setMore] = useState(false);
   /** Z1: the words were seen to scroll during this showing: Pip stays small from then on (no flipping back) */
   const [crowded, setCrowded] = useState(false);
+  /**
+   * A2 (C10): the first frame's layout, from what is known as the moment is created (a short screen, 150 % text or
+   * more): "See it" in the words and the foot an edge from the start. Kept for the showing.
+   */
+  const [start] = useState(() => rewardMomentStart(readMomentScreen()));
+  /** Z8: a measurement later found the foot too tall while the words scroll: "See it" joins the words (kept) */
+  const [seeMeasured, setSeeMeasured] = useState(false);
   /** Z8: "See it" sits at the end of the words, and Close alone in the foot (decided once per showing) */
-  const [seeInWords, setSeeInWords] = useState(false);
-  const short = useShortScreen();
+  const seeInWords = start.seeInWords || seeMeasured;
+  const short = useScreenQuery(SHORT_SCREEN);
   const shortRef = useRef(short);
   shortRef.current = short;
   const full = level === "full";
@@ -206,6 +275,9 @@ export function RewardMoment({
   // on the frame it first paints and again whenever the card or the words change size ("Read all", a turned phone).
   // Z1: and is more of them below what is in view (the fade); the first time they scroll, Pip is drawn small for the
   // rest of this showing. Z8: and, on a short screen or with a foot past 30 % of the card, "See it" joins the words.
+  // A2 (C10): the measurement is a correction of the first frame's layout (above), not its source. It runs before the
+  // first paint, on every size change, one frame after the moment appears and when the fonts arrive; the last two
+  // apply their answer at once (flushSync), so a late font is never painted in the old layout first.
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return undefined;
@@ -218,15 +290,25 @@ export function RewardMoment({
       const foot = footRef.current;
       const card = cardRef.current;
       const footTall = !!foot && !!card && card.offsetHeight > 0 && foot.offsetHeight > card.offsetHeight * FOOT_SHARE;
-      if (shortRef.current || footTall) setSeeInWords(true);
+      if (shortRef.current || footTall) setSeeMeasured(true);
     };
     recheck.current = check;
     check();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const watch = new ResizeObserver(check);
+    const stopLater = remeasureAfterFirstPaint(() => {
+      try {
+        flushSync(check);
+      } catch {
+        check();
+      }
+    });
+    if (typeof ResizeObserver === "undefined") return stopLater;
+    const watch = new ResizeObserver(() => check());
     watch.observe(body);
     if (wordsRef.current) watch.observe(wordsRef.current);
-    return () => watch.disconnect();
+    return () => {
+      stopLater();
+      watch.disconnect();
+    };
   }, []);
 
   /** Z1: the fade over the words' foot goes once the child has scrolled to their end, and comes back above it */
@@ -253,8 +335,12 @@ export function RewardMoment({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Z1: small whenever the words are crowded (the caller's fold, seen to scroll, or a short screen)
+  // Z1: small whenever the words are crowded (the caller's fold, seen to scroll, or a short screen). A2 (C10): the
+  // grade moment's `compact` is decided at its first render (a folded comment, or a phone in the young and early bands)
   const small = short || compact || crowded;
+  /** A2 (C10): the foot is an edge (the strong hairline) while the words scroll, and on a short screen or at 150 % text
+   *  from the first frame (momentLayout `rewardMomentStart`), whatever a measurement says yet */
+  const edge = scrolls || short || start.edge;
 
   // Z1: a smaller Pip or "See it" moved changes what scrolls: measured again before that frame is painted (the
   // observer's own call would come a frame later, after a paint with the old hairline and fade)
@@ -375,13 +461,15 @@ export function RewardMoment({
 
         {/* Y1: the foot never scrolls, so Close (and "See it") are always on the screen; its hairline shows while the
             words above it scroll (the border is always 1 px, only its colour changes, so nothing moves). Z1: the strong
-            line (3:1), so it reads as an edge */}
+            line (3:1), so it reads as an edge. A2 (C10): on a short screen, or at 150 % text or more, it is an edge from
+            the first frame (not a state a measurement turns on) */}
         <div
           ref={footRef}
           data-moment-foot=""
+          data-moment-edge={edge ? "" : undefined}
           className={cn(
             "shrink-0 border-t px-6 pb-6 pt-3 sm:px-8 sm:pb-8",
-            scrolls ? "border-hec-line-strong" : "border-transparent",
+            edge ? "border-hec-line-strong" : "border-transparent",
           )}
         >
           {!seeInWords && seeButton}

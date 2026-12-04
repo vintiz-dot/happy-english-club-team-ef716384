@@ -24,7 +24,8 @@ import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 import { dayjs } from "@/lib/date";
 import type { AgeBand } from "@/lib/ageBand";
-import { dueKind, shortDay, viLongDate, viShortDate } from "./dueWords";
+import { dueKind, viLongDate } from "./dueWords";
+import { shortDate, shortDateVi } from "@/components/student/homework/homeworkLook";
 import type { HomeData } from "./types";
 
 function greetingKey(hour: number): StudentCopyKey {
@@ -58,9 +59,10 @@ function useStatusLine(data: HomeData): Pair | null {
       : kind === "tomorrow"
         ? pair("status.dueTomorrow")
         : kind === "later" && hw.next?.due_date
-          ? {
-              en: en("status.dueOn", { date: shortDay(String(hw.next.due_date)) }),
-              vi: vi("status.dueOn", { date: viShortDate(String(hw.next.due_date)) }),
+          ? // C10 STU (R13 A6): the day as the list and the sheet write it ("Thu 3 Dec", "3/12")
+            {
+              en: en("status.dueOn", { date: shortDate(String(hw.next.due_date)) }),
+              vi: vi("status.dueOn", { date: shortDateVi(String(hw.next.due_date)) }),
             }
           : null;
   return due ? { en: `${open.en} ${due.en}`, vi: `${open.vi} ${due.vi}` } : open;

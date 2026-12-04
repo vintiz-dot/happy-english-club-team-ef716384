@@ -45,6 +45,19 @@ export function shortDateVi(value: string | Date | dayjs.Dayjs): string {
   return d.format(d.year() === dayjs().year() ? "D/M" : "D/M/YYYY");
 }
 
+/**
+ * C10 STU (R13-STUDENT A6): ONE way to write a day on a line, wherever a child reads it: the home, the list, the
+ * sheet's header. "Due Thu 3 Dec" with "Hạn nộp 3/12" beneath; "Set Thu 26 Nov" with "Giao ngày 26/11". (The home
+ * said "Hạn nộp T2 30/11" while the list and the sheet said "Hạn nộp 2/12", and the sheet's "Set 26 Nov" had no
+ * weekday beside "Due Thu 3 Dec".) Null when there is no day, or it cannot be read.
+ */
+export function dayLine(key: StudentCopyKey, value: string | Date | dayjs.Dayjs | null | undefined): LineSpec | null {
+  if (!value) return null;
+  const d = dayjs(value);
+  if (!d.isValid()) return null;
+  return { key, vars: { date: shortDate(d) }, viVars: { date: shortDateVi(d) } };
+}
+
 /** Whole calendar days from today to a due date (negative = past); null when undated. Same counting as dueWords. */
 export function daysUntil(dueDate: string | null | undefined): number | null {
   if (!dueDate) return null;
@@ -85,16 +98,12 @@ export function dateLine(
   submission?: { status?: string | null; graded_at?: string | null; submitted_at?: string | null } | null,
 ): LineSpec | null {
   const sub = submission === undefined ? homework?.submission : submission;
-  const on = (key: StudentCopyKey, value: string): LineSpec => ({
-    key,
-    vars: { date: shortDate(value) },
-    viVars: { date: shortDateVi(value) },
-  });
-  if (sub?.status === "graded" && sub.graded_at) return on("hwl.gradedOn", sub.graded_at);
+  // C10 STU (A6): through the one day line (dayLine), as the home and the sheet's "Set" line now are too
+  if (sub?.status === "graded" && sub.graded_at) return dayLine("hwl.gradedOn", sub.graded_at);
   if ((sub?.status === "graded" || sub?.status === "submitted") && sub.submitted_at) {
-    return on("hwl.handedOn", sub.submitted_at);
+    return dayLine("hwl.handedOn", sub.submitted_at);
   }
   const due = homework?.due_date;
   if (!due) return null;
-  return on("next.due", due);
+  return dayLine("next.due", due);
 }

@@ -9,6 +9,10 @@
  *
  * C8 STU (R11-STUDENT Y4): for the bands that read Vietnamese, the state badge and the date line carry it beneath, as
  * the homework sheet's header does (StateWords.tsx).
+ *
+ * C10 STU (R13-STUDENT A4, A5): the class name is balanced, so "Starters Stars (Mon/Wed)" never leaves "(Mon/Wed)"
+ * alone on a line; the PDF button raises no toast (the child's screen), and a sheet that could not be made is said on
+ * a row of its own under the card's action, in the child's words, with Try again.
  */
 import { CalendarDays, ChevronRight, Clock, Paperclip, Star } from "lucide-react";
 import { StatusBadge, surfaceClass } from "@/components/aurelia";
@@ -21,6 +25,7 @@ import { richTextPreview } from "@/lib/richText";
 import { cn } from "@/lib/utils";
 import { calmState, dateLine } from "./homeworkLook";
 import { BadgeWords, DateWords } from "./StateWords";
+import { FileOpenFailed } from "./FileOpen";
 
 interface Props {
   homework: any;
@@ -48,7 +53,7 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
     <article className={cn(surfaceClass("plain", "sm"), "flex flex-col gap-3", pressable)}>
       {/* Row 1: class + state, the state in words */}
       <div className="flex min-w-0 items-start justify-between gap-2">
-        <span className="min-w-0 whitespace-normal break-words text-hec-small text-hec-ink-soft">{className}</span>
+        <span className="min-w-0 whitespace-normal break-words text-balance text-hec-small text-hec-ink-soft">{className}</span>
         {/* STU-PAGES-R3 (m6, R1 #21): "Due today / tomorrow" carries a clock, not the warning triangle */}
         {/* R11 Y4: its Vietnamese beneath for the bands that read it; each line kept whole, as the short label was */}
         <StatusBadge tone={state.tone} icon={state.tone === "warn" ? Clock : undefined} nowrap>
@@ -95,8 +100,8 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
         </div>
       )}
 
-      {/* Row 5: one clear thing to do */}
-      <div className="relative z-10 flex items-center gap-2">
+      {/* Row 5: one clear thing to do. A4 (C10): it wraps only for the PDF's failure line, which takes a row of its own */}
+      <div className="relative z-10 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onOpen}
@@ -112,8 +117,14 @@ export function HomeworkCard({ homework, onOpen, compact = false, index = 0 }: P
           <ChevronRight className="h-5 w-5 shrink-0" aria-hidden />
         </button>
         {!compact && homework.body && (
-          <div className="shrink-0">
-            <HomeworkPdfDownload homework={homework} className={className} variant="chunky" />
+          // (`contents`: the button and, after a failure, its line are the row's own items; the button never shrinks)
+          <div className="contents [&>button]:shrink-0">
+            <HomeworkPdfDownload
+              homework={homework}
+              className={className}
+              variant="chunky"
+              child={{ failure: (retry) => <FileOpenFailed k="hwd.pdfFail" onRetry={retry} className="basis-full" /> }}
+            />
           </div>
         )}
       </div>

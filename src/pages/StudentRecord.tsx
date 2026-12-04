@@ -10,12 +10,13 @@ import { fetchStudentHomework } from "@/lib/studentHomework";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import VideoHomeworkSubmission from "@/components/video-homework/VideoHomeworkSubmission";
 import { videoDb } from "@/lib/video/recorder";
-import { dayjs } from "@/lib/date";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
 import { BiText } from "@/components/student/walls/BiText";
 import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy } from "@/lib/copy/studentWalls";
+import { dayLine } from "@/components/student/homework/homeworkLook";
+import { DateWords } from "@/components/student/homework/StateWords";
 import { cn } from "@/lib/utils";
 
 interface Task {
@@ -169,8 +170,9 @@ export default function StudentRecord() {
 }
 
 function TaskRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
-  const { en } = useCopy();
   const done = task.status === "sent" || task.status === "approved";
+  // C10 STU (R13 A6): the one day line the home, the list and the sheet use ("Due Thu 3 Dec" over "Hạn nộp 3/12")
+  const recordDue = task.due ? dayLine("next.due", task.due) : null;
   const Icon = task.status === "returned" ? RotateCcw : done ? CheckCircle2 : Video;
   return (
     <Surface
@@ -198,9 +200,9 @@ function TaskRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
           {task.status === "todo" && !task.due && (
             <span className="text-hec-small text-hec-ink-soft"><BiText entry={wallsCopy["record.ready"]} /></span>
           )}
-          {/* a due date is a plain date, past or not */}
-          {!done && task.due && (
-            <span className="text-hec-small tabular-nums text-hec-ink-soft">{en("next.due", { date: dayjs(task.due).format("ddd D MMM") })}</span>
+          {/* a due date is a plain date, past or not; its Vietnamese beneath for the bands that read it (A6) */}
+          {!done && recordDue && (
+            <span className="text-hec-small tabular-nums text-hec-ink-soft"><DateWords line={recordDue} /></span>
           )}
         </span>
       </span>

@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { Download, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { logPdfEvent, newExportId } from "@/lib/pdfExportLog";
 import { cleanRichHtml } from "@/lib/richText";
@@ -21,6 +22,20 @@ interface HomeworkPdfDownloadProps {
   className?: string;
   teacherName?: string;
   variant?: "icon" | "button" | "pill" | "pill-compact" | "chunky";
+  /**
+   * C10 STU (R13-STUDENT A4): the button on a CHILD's screen (the homework sheet, the homework card). No toast is
+   * raised: toasts sit at the top of the screen, on an open sheet's close button, and these were English only, the
+   * failure a staff sentence ("check Teacher Profile -> PDF Diagnostics"). The button itself says the file is ready
+   * ("Open"); a failure is said by `failure`, in the child's words, under the button, with Try again. `label`,
+   * `making` and `open` are the pill-compact button's words in the child's copy (English with Vietnamese beneath by
+   * the band's rule). Staff screens leave it out and are unchanged.
+   */
+  child?: {
+    label?: ReactNode;
+    making?: ReactNode;
+    open?: ReactNode;
+    failure: (retry: () => void) => ReactNode;
+  };
 }
 
 // A4 in mm
@@ -54,8 +69,12 @@ function pickRenderScale(measuredHpx: number, isMobile: boolean): number {
   return Math.max(0.6, base * Math.sqrt(budget / projected));
 }
 
-export function HomeworkPdfDownload({ homework, className: classNameProp, teacherName, variant = "button" }: HomeworkPdfDownloadProps) {
+export function HomeworkPdfDownload({ homework, className: classNameProp, teacherName, variant = "button", child }: HomeworkPdfDownloadProps) {
   const [generating, setGenerating] = useState(false);
+  /** A4 (C10 STU): on a child's screen no toast is raised (see `child`) */
+  const quiet = !!child;
+  /** A4: the last try failed (a child's screen says so under the button, with Try again) */
+  const [failed, setFailed] = useState(false);
   // Only the button's height follows the design system (44 px target); the
   // dialog that uses it is also opened from a teacher tool, which keeps 40 px.
   const ivory = useIvory();
@@ -108,6 +127,7 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
 
   const generate = async () => {
     setGenerating(true);
+    setFailed(false);
     const exportId = newExportId();
     const t0 = performance.now();
     const log = (level: "info" | "warn" | "error", step: string, data?: any) =>
@@ -357,7 +377,9 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
     } catch (err: any) {
       console.error("PDF generation error:", err);
       log("error", "export.fatal", { message: err?.message, stack: err?.stack });
-      toast.error("Failed to generate PDF — check Teacher Profile → PDF Diagnostics for details");
+      // A4 (C10 STU): a child's screen says it under the button, in the child's words (never this staff sentence)
+      if (quiet) setFailed(true);
+      else toast.error("Failed to generate PDF — check Teacher Profile → PDF Diagnostics for details");
     } finally {
       if (container && container.parentNode) document.body.removeChild(container);
       setGenerating(false);
@@ -374,10 +396,11 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
           pageIndex = merged.pages;
         }
         if (merged.appended.length || merged.skipped.length) log("info", "attachments.appended", merged.appended.length ? { appended: merged.appended, skipped: merged.skipped } : { skipped: merged.skipped });
-        if (merged.skipped.length) toast.warning(`Could not add ${merged.skipped.join(", ")} to the PDF`);
+        // (A4: on a child's screen the sheet lists the attached files itself, each with its own Open: no toast)
+        if (merged.skipped.length && !quiet) toast.warning(`Could not add ${merged.skipped.join(", ")} to the PDF`);
       } catch (e: any) {
         log("warn", "attachments.failed", { message: e?.message });
-        toast.warning("Could not add the attached PDFs to this file");
+        if (!quiet) toast.warning("Could not add the attached PDFs to this file");
       }
       const mobile = isMobileWebKit();
       const blobUrl = URL.createObjectURL(blob);
@@ -390,7 +413,8 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
         // the child on a PDF with no way back.
         if (readyRef.current) URL.revokeObjectURL(readyRef.current.url);
         setReady({ url: blobUrl, blob, fileName });
-        toast.success(`PDF ready (${pageIndex} ${pageIndex === 1 ? "page" : "pages"}) - tap Open PDF`);
+        // (A4: on a child's screen the button's own "Open" says it is ready)
+        if (!quiet) toast.success(`PDF ready (${pageIndex} ${pageIndex === 1 ? "page" : "pages"}) - tap Open PDF`);
         // Forget it after a while so the memory is freed.
         setTimeout(() => {
           if (readyRef.current?.url === blobUrl) {
@@ -406,12 +430,15 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1_000);
-        toast.success(`PDF downloaded (${pageIndex} ${pageIndex === 1 ? "page" : "pages"})`);
+        // (A4: on a child's screen the browser's own download is the answer)
+        if (!quiet) toast.success(`PDF downloaded (${pageIndex} ${pageIndex === 1 ? "page" : "pages"})`);
       }
     }
   };
 
   const onPress = ready ? openReady : generate;
+  /** A4 (C10 STU): on a child's screen, the caller's failure line under the button after a try that failed */
+  const failure = child && failed && !generating ? child.failure(() => void generate()) : null;
 
   if (variant === "icon") {
     return (
@@ -422,21 +449,25 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
   }
 
   if (variant === "chunky") {
-    // Sits beside a student card's main button: same height, quieter colour.
+    // Sits beside a student card's main button: same height, quieter colour. A4 (C10 STU): the failure line follows
+    // it (the card lays it out on a row of its own)
     return (
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); onPress(); }}
-        disabled={generating}
-        aria-label={ready ? "Open PDF" : "Download as PDF"}
-        className={ivory
-          // Ivory: the same quiet outline as the card's Start button beside it (DS s.15), no 3D edge.
-          ? "flex min-h-hec-target min-w-hec-target items-center justify-center gap-1.5 rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring disabled:opacity-60"
-          : "flex h-12 min-w-[3rem] items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-border bg-card px-3 text-sm font-extrabold text-foreground active:translate-y-[2px] active:border-b-2 transition-[transform] duration-100 disabled:opacity-60"}
-      >
-        {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
-        <span>{ready ? "Open" : "PDF"}</span>
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onPress(); }}
+          disabled={generating}
+          aria-label={ready ? "Open PDF" : "Download as PDF"}
+          className={ivory
+            // Ivory: the same quiet outline as the card's Start button beside it (DS s.15), no 3D edge.
+            ? "flex min-h-hec-target min-w-hec-target items-center justify-center gap-1.5 rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring disabled:opacity-60"
+            : "flex h-12 min-w-[3rem] items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-border bg-card px-3 text-sm font-extrabold text-foreground active:translate-y-[2px] active:border-b-2 transition-[transform] duration-100 disabled:opacity-60"}
+        >
+          {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
+          <span>{ready ? "Open" : "PDF"}</span>
+        </button>
+        {failure}
+      </>
     );
   }
 
@@ -444,18 +475,28 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
     return (
       // Staff lists only (assignments, grading): a quiet 44 px outline button, so the PDF never
       // competes with the row's own primary action (DESIGN_SYSTEM s.11, s.15).
-      <Button
-        onClick={onPress}
-        disabled={generating}
-        size="sm"
-        variant="outline"
-        aria-label={ready ? "Open the homework sheet (PDF)" : "Download the homework sheet as a PDF"}
-        className="min-h-hec-target gap-1.5 px-3"
-      >
-        {generating ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-        {/* "Homework sheet", so it is not taken for the child's own work (R1 m8). */}
-        {generating ? "Making PDF..." : ready ? "Open homework sheet" : "Homework sheet (PDF)"}
-      </Button>
+      // A4 (C10 STU): also the child's homework sheet, in the child's words (`child`), its failure under it.
+      <>
+        <Button
+          onClick={onPress}
+          disabled={generating}
+          size="sm"
+          variant="outline"
+          // a child's button is named by its own words (English with the Vietnamese beneath)
+          aria-label={child ? undefined : ready ? "Open the homework sheet (PDF)" : "Download the homework sheet as a PDF"}
+          aria-busy={child && generating ? true : undefined}
+          className={cn("min-h-hec-target gap-1.5 px-3", child && "h-auto py-1.5 text-left")}
+        >
+          {generating ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+          {/* "Homework sheet", so it is not taken for the child's own work (R1 m8). */}
+          {generating
+            ? (child?.making ?? "Making PDF...")
+            : ready
+              ? (child?.open ?? "Open homework sheet")
+              : (child?.label ?? "Homework sheet (PDF)")}
+        </Button>
+        {failure}
+      </>
     );
   }
 
