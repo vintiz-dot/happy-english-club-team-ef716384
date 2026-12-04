@@ -70,7 +70,8 @@
 // read (its failure with Try again) / never answers (its skeleton).
 // C11 FAM (R14 Minors 1, 3): c7fam-resources with a child shown says once that nothing is shared (no count of 0, no
 // search). &res=some gives Khôi's class two shared resources (an enrolment of this screen only): the count, the search's
-// label, its count and reset in both languages.
+// label, its count and reset in both languages. &res=fail: the shared list cannot be read (the parent's failure, Try
+// again in both languages, and no count or search over it).
 import { hanoiMonth, param } from "../helpers";
 import { ME, buildDb } from "../fixtures";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
@@ -308,7 +309,8 @@ function videosScreen(): DbPart {
 /** c7fam-resources (C11 FAM, R14 Minors 1, 3): &res=some with a child shown: two resources shared with Khôi's class. */
 function resourcesScreen(): DbPart {
   const part = allLeft();
-  if (param("res") !== "some" || shownChildOnThePage() !== FAMILY_CHILD_ID) return part;
+  const flag = param("res");
+  if ((flag !== "some" && flag !== "fail") || shownChildOnThePage() !== FAMILY_CHILD_ID) return part;
   const cls = { id: "cls-khoi", name: "Starters Stars (Mon/Wed)" };
   const at = `${monthBack(0)}-01T08:00:00+00:00`;
   const res = (id: string, title: string, description: string, file_name: string | null, file_type: string | null) => ({
@@ -325,6 +327,7 @@ function resourcesScreen(): DbPart {
       res("c11-r-2", "Weather song", "A short song to practise the weather words at home.", null, null),
     ],
   };
+  if (flag === "fail") part.fail = [...(part.fail ?? []), "resource_class_access"];
   return part;
 }
 
