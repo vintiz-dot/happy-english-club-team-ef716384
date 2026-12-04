@@ -81,6 +81,12 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Table head sticky rule | `aurelia-thead-sticky.test.mjs` (new, jsdom) | 2 Dec | `74891fa2` | 7 pass; 2 fail with the box rule removed |
 | Lead's rendered checks | Chrome over CDP (`c13-cdp-measure.mjs`): Install 44 px, strip and h1 at one x, Motion Off durations, a toast's 200 ms, the dark disc | 2 Dec | lead commits | as stated in each commit |
 | Deployed content | GitHub check-runs + every chunk from the entry | 2 Dec | `d8889138` | https://2aff4651.happy-class-mate.pages.dev; "Keep my changes", "Rebuilt: approving replaces the approved report", "waiting payments again", "No points yet this lesson", the Motion Off CSS rule |
+| **R13 reviews + round C10 (checkpoint 13)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 4 Dec | `161de724` | 37,072 / 183 suites; 1 failed (`app typecheck`, the portrait's two props), fixed in `f20ac6f3` |
+| App type-check | `tsc -p tsconfig.app.json` | 4 Dec | `f20ac6f3` | exit 0 |
+| Live migration check | production catalog, read only | 4 Dec | - | `20261202160000` live: no EXECUTE for `authenticated` on the unguarded approval; PT409 in the guard |
+| Capture tool | `c14-shoot.mjs` (CDP): ready marks, fonts, error bands, blank and exception checks | 4 Dec | r14 | 204 frames; 5 blank frames found and re-shot after the portrait fix |
+| Deployed content | GitHub check-runs + every chunk from the entry | 4 Dec | `f20ac6f3` | https://c59d6481.happy-class-mate.pages.dev; "Not in your classes", "Asked to wait", "Read the balances again", "Numbered boxes on the days in view" |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

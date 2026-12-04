@@ -1,6 +1,56 @@
-Aurelia final review ready: integrated candidate `d8889138` (2 Dec 2026, https://2aff4651.happy-class-mate.pages.dev), checkpoint 12 = the R12 reviews, corrective round C9 and the lead's R12 fixes. Earlier candidates below for history.
+Aurelia final review ready: integrated candidate `f20ac6f3` (4 Dec 2026, https://c59d6481.happy-class-mate.pages.dev), checkpoint 13 = the R13 reviews, corrective round C10 and the lead's R13 fixes. Earlier candidates below for history.
 
-## Aurelia final review ready: the integrated candidate `d8889138` (2 Dec 2026), checkpoint 12 = R12 reviews + round C9
+## Aurelia final review ready: the integrated candidate `f20ac6f3` (4 Dec 2026), checkpoint 13 = R13 reviews + round C10
+
+- **Base SHA** `d038e267` (the R13 reviews on main). **Implementation SHA** `f20ac6f3` on main, deployed at **https://c59d6481.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: 4 of 4 success). https://happy-class-mate.pages.dev serves the same entry (`index-Cus7yKaz.js`).
+- **Deployed content checks** (all 410 chunks reachable from the entry read): "Not in your classes" in `TeacherJournal-By7kTFt_.js`; "Asked to wait" and "Read the balances again" in `SmartFamilyPaymentModal-Ey188Xug.js`; "Numbered boxes on the days in view" in `GlobalCalendar-CmGqEnv0.js`; the Motion Off rule in `index-CiUzJGXC.css`. A control string never shipped was not found.
+- **No edge function and no migration of this round** (the two server files since `d038e267` are another session's Reception TV commit `c40b8b10`, already on main). The lesson report migration `20261202160000` is **live** (checked 4 Dec 2026 in production's catalog: `approve_lesson_report` is not executable by `authenticated`; the guard answers PT409).
+- **Paused and resumed:** the owner paused the session on 2 Dec with the student and family builders stopped; on 4 Dec the student builder's uncommitted status file was committed, both branches' suites run green on their own, then merged.
+
+### The R13 Majors, one by one
+
+| Interface | R13 Major | What changed | Evidence |
+|---|---|---|---|
+| Payment dialogs (money) | Record a family payment sent against the balance read when the family was chosen, so a partial payment recorded in another tab could be recorded twice | the press re-reads the family's children and balances with the same reads (no new call); one await, then the stop, the holds and `familyBalanceSince` all synchronous; anything but "same" sends nothing, keeps the typed amount and shows then / now with the Recorded link; the payload is built after the check from the press's values; a second press is refused while the read runs | `family-payment-guard` 641 (section 54 counts the awaits; 7 of its 8 checks fail on the old file); money gate told |
+| Homework journey | A1: the idle camera box kept 16:9 without its clip, so its mark and words spilled out at 375 and 320 | the box grows to its content while idle; the mark and every word inside at 320 and at 200 % text | `student-band-portals` 192 |
+| Homework journey | A2: the young grade moment depended on a measurement after first paint | fold and Pip size decided from what is known at first render (`momentLayout.ts`: window height, text scale, band, comment length); the measurement only corrects | same suite; R13's 667 frame was the old capture tool's |
+| Class workspace and Schedule | S19: on a phone the key of numbered boxes showed only its first entry | the phone key wraps like the desktop one, counted in the box's header; with more than 3 numbered classes it names only those on the days in view | `schedule-grid-c10adm` 66 |
+
+### The Minors (all six reviews) and the lead's fixes
+
+- **Teacher:** the discard question cannot re-arm (N3); a refusal leads with the server's step and Try again is not the filled button (N2); one rule for who counts in the live chips and amber relative to the class (N1, N6); the selected tab never under the fade (N4); "Not in your classes" for a journal invitation about another class's child (N7); one tab strip style (N8, with the lead's `SectionTabs`); payroll's figures on one line (N9). `register-draft` 201, `teacher-pages-c1` 165.
+- **Admin:** P11 running total, H10 Today's long names, P12 a title kept with its name (`personTitle.ts`), S20 the cue's name skips cancelled lessons, D2/D3 audit times and named "View"s; every preview screen reports `data-preview-error` when its state is not in place.
+- **Family:** with a child shown, a family's Homework and More pages speak to the parent in both languages; the picker opens with nothing ringed and a real way out (lead's `ProfilePicker.tsx`); the portrait's box holds in dark; Tuition's no-lessons month kept whole; one rule (`childPageView`) for all six pages. `family-child-switch` 73, `family-week-sentence` 13 (new).
+- **Lesson reports and system screens:** the approval time said once per strip; the check failing over an approval on record says what is true; the live region atomic with the approver's name; one tablet bar line; the talk-time and playhead sentences; the error page with one filled action per case. `lesson-workspace` 817.
+- **Finance Minors:** a "Not sent by this run" tile; one filled button; every wait says when it ends; "may" for a balance moved for another reason; the clock-moved run's release time named.
+- **Student Minors:** the level-up title in Vietnamese; the PDF button's child words and no toast over Close; one due-date form.
+- **Lead:** the section strip takes the page's measured column (`Page.tsx` publishes it; measured: tab and h1 at x 331 on Lesson reports at 1280, 541 at 1700); the strip's fade follows its labels and fonts; the crumb centred on touch; dialogs on 280 ms, toasts' height at once; no press shrink at Motion Off (kit and student buttons); a fix after merge in `ChildPortrait.tsx` (two props declared and never read: the family home threw at render; found by the full run's type-check).
+- **Process:** a new capture tool (`aurelia-cont-scratch/c14-shoot.mjs`, CDP): real time, fonts awaited, a screen's `data-preview-plan` / `-ready` / `-error` honoured, a failed check drawn as a red band, and (C15) a near-empty page or an uncaught exception reported, never a quiet "ok".
+
+### Click-through (preview: `node ../node_modules/vite/bin/vite.js --config preview/visual-ux/vite.config.ts --port 8094` from the repo; the deploy signed out only)
+
+1. `?screen=fin-periods&sub=summary&month=2026-11&open=family&balance=moved`: Record finds the balance moved, sends nothing, shows then / now and "Read the balances again".
+2. Phone frame `screen=c8adm-schedule-phone-crowded` (390): every numbered box in view named by the key, no sideways scroll.
+3. Phone frame `screen=c7stu-no-recorder-young` at 320 x 640: the camera box holds its mark and words.
+4. `?screen=c7fam-homework&current=two&picker=1` (390): "Who is this for?" with no child ringed, the way out a bordered button.
+5. `?screen=c10-attendance-refused`: the server's reason first, Try again not filled.
+6. `?screen=c9li-list` at 1280: the section strip and the h1 on one left edge.
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `node scripts/pgtest/run.mjs` (full) | `161de724` (all merges and main) | 37,072 assertions across 183 suites; 1 failed: `app typecheck` (TS2304 x4 in `ChildPortrait.tsx`), fixed in `f20ac6f3` |
+| `tsc --noEmit -p tsconfig.app.json` | `f20ac6f3` | exit 0 |
+| `family-child-switch` after the fix | `f20ac6f3` | 73 pass |
+| `design-tokens-check.mjs` | `7fbfc57a` | PASS |
+| Cloudflare + GitHub checks | `f20ac6f3` | success (4 of 4) |
+
+- **Waiting on the owner:** two decisions from the family round: a next-lesson line on the family home (a new read; the home's path to its bar) and whether a parent signed in as the family may write in the child's journal (it saves as the parent today). B8 (the tools tab over a phone's last 12 px).
+- **Still unverified:** authenticated journeys on the deploy (no staging login), authenticated performance, a screen reader and keyboard pass by a person, a native Vietnamese reader, motion at normal speed, a real iPhone. The R14 screenshots (204, `aurelia-cont-shots/r14`) are for the R14 reviews.
+- **Rollback:** Cloudflare Pages "Rollback" to https://2aff4651.happy-class-mate.pages.dev (`d8889138`), or `git revert -m 1` of the six `aurelia/c10-*` merges and the lead's commits. Nothing server side to roll back.
+
+## (superseded by checkpoint 13) Aurelia final review ready: the integrated candidate `d8889138` (2 Dec 2026), checkpoint 12 = R12 reviews + round C9
 
 - **Base SHA** `ac9a0740` (after checkpoint 11 and the second migration file). **Implementation SHA** `d8889138` on main, deployed at **https://2aff4651.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: 4 of 4 success). https://happy-class-mate.pages.dev serves the same entry (`index-XAfxWeqn.js`).
 - **Deployed content checks** (all 409 chunks reachable from the entry read): "Keep my changes" in `AttendanceDrawer-DDE6lhmL.js`; "Rebuilt: approving replaces the approved report" in `lessonWorkspace-DkDF45N0.js`; "waiting payments again" in `SmartFamilyPaymentModal-DmQOAWjq.js`; "No points yet this lesson" in `TeacherClassDetail-ZZ827udy.js`; the Motion Off spinner rule in `index-B9dW-O_a.css`. A control string never shipped was not found.
