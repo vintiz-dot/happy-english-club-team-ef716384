@@ -62,6 +62,12 @@
 // class journal and one the parent wrote "with the teacher". The family page reads only the notes about the child shown,
 // so Khôi's page lists his note and Châu's says none is shown. The frame checks itself (data-preview-plan, then -ready,
 // or -error when a journal that is not the child's, or a write button, is on the page, or the list never draws).
+//   &journal=fail|pending  (c7fam-journal with a child shown) the notes cannot be read / never answer: the parent's
+//                    failure with Try again in both languages, or the list's skeleton.
+// C11 FAM (R14-FAMILY Minors 1, 2, 7): c7fam-videos with a child shown also has Khôi's class and its video wall (his
+// own video and a classmate's), so the wall is drawn for a parent (no emoji, the Vietnamese date); the frame checks that
+// neither heading carries an emoji. &at=wall scrolls to the wall. &journey=fail|pending: the speaking journey cannot be
+// read (its failure with Try again) / never answers (its skeleton).
 import { hanoiMonth, param } from "../helpers";
 import { ME, buildDb } from "../fixtures";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
@@ -211,12 +217,18 @@ const journalRows = () => {
  * "Collaborate"). data-preview-ready when that holds, else data-preview-error with the reason.
  */
 let journalCheckScheduled = false;
-function scheduleJournalCheck() {
-  if (journalCheckScheduled || typeof window === "undefined") return;
+/** The child a family page draws with &current= (one child, or two with one of them remembered); else none. */
+function shownChildOnThePage(): string | null {
   const cur = param("current");
   const remembered = param("remember");
-  const shownChild =
-    cur === "one" ? FAMILY_CHILD_ID : cur === "two" && (remembered === FAMILY_CHILD_ID || remembered === SECOND_CHILD_ID) ? remembered : null;
+  if (cur === "one") return FAMILY_CHILD_ID;
+  if (cur === "two" && (remembered === FAMILY_CHILD_ID || remembered === SECOND_CHILD_ID)) return remembered;
+  return null;
+}
+
+function scheduleJournalCheck() {
+  if (journalCheckScheduled || typeof window === "undefined") return;
+  const shownChild = shownChildOnThePage();
   if (!shownChild) return;
   journalCheckScheduled = true;
   const html = document.documentElement;
@@ -226,7 +238,12 @@ function scheduleJournalCheck() {
   const started = Date.now();
   const timer = window.setInterval(() => {
     const text = document.body?.textContent ?? "";
-    const drawn = shownChild === FAMILY_CHILD_ID ? text.includes(JOURNAL.khoi) : text.includes(emptyStart);
+    const drawn =
+      param("journal") === "fail"
+        ? text.includes(familyCopy["childPage.journal.errorTitle"].en)
+        : shownChild === FAMILY_CHILD_ID
+          ? text.includes(JOURNAL.khoi)
+          : text.includes(emptyStart);
     const foreign = [JOURNAL.parentOwn, JOURNAL.classJournal, JOURNAL.collab, ...(shownChild === FAMILY_CHILD_ID ? [] : [JOURNAL.khoi])].find((t) =>
       text.includes(t),
     );
@@ -248,8 +265,76 @@ function scheduleJournalCheck() {
 /** c7fam-journal: the families above, and the frame's own check when a child is shown (C11 FAM). */
 function journalScreen(): DbPart {
   const part = allLeft();
-  scheduleJournalCheck();
+  const j = param("journal");
+  if (j === "fail") part.fail = [...(part.fail ?? []), "journals"];
+  if (j === "pending") part.pause = [...(part.pause ?? []), "journals"];
+  else scheduleJournalCheck();
   return part;
+}
+
+/**
+ * c7fam-videos (C11 FAM, R14 Minors 1, 2, 7): with a child shown, Khôi's class (an enrolment of this screen only, so the
+ * other c7fam screens keep none) and its video wall: his own video and a classmate's. &journey=fail|pending for the
+ * speaking journey's failure and skeleton; &at=wall scrolls to the wall. The frame checks no heading carries an emoji.
+ */
+function videosScreen(): DbPart {
+  const part = allLeft();
+  const cur = param("current");
+  if (cur !== "one" && cur !== "two") return part;
+  const cls = { id: "cls-khoi", name: "Starters Stars (Mon/Wed)" };
+  part.tables = { ...(part.tables ?? {}), enrollments: [{ id: "c11-enr-khoi", student_id: FAMILY_CHILD_ID, class_id: cls.id, end_date: null, classes: cls }] };
+  const at = (day: string) => `${monthBack(0)}-${day}T08:15:00+00:00`;
+  part.rpcs = {
+    ...(part.rpcs ?? {}),
+    get_class_video_wall: (args: any) =>
+      args?.p_viewer_student === FAMILY_CHILD_ID
+        ? [
+            { id: "c11-wall-khoi", student_name: "Khôi", homework_title: "My street", video_path: "videos/c11-khoi.mp4", poster_path: null, submitted_at: at("03"), hearts: 2, hearted: false, mine: true },
+            { id: "c11-wall-an", student_name: "An", homework_title: "My street", video_path: "videos/c11-an.mp4", poster_path: null, submitted_at: at("02"), hearts: 1, hearted: false, mine: false },
+          ]
+        : [],
+  };
+  const jy = param("journey");
+  if (jy === "fail") part.fail = [...(part.fail ?? []), "rpc:get_video_progress"];
+  if (jy === "pending") part.pause = [...(part.pause ?? []), "rpc:get_video_progress"];
+  // the check only where Khôi's page is drawn (one child studying, or two with him remembered): his class has the wall
+  else if (shownChildOnThePage() === FAMILY_CHILD_ID) scheduleVideosCheck(param("at") === "wall");
+  return part;
+}
+
+/** The parent's Videos with a child shown: the wall drawn, no emoji in its heading or the journey's (C11 FAM). */
+let videosCheckScheduled = false;
+function scheduleVideosCheck(scroll: boolean) {
+  if (videosCheckScheduled || typeof window === "undefined") return;
+  videosCheckScheduled = true;
+  const html = document.documentElement;
+  html.setAttribute("data-preview-plan", "videos: the parent's journey and class wall, no emoji");
+  const started = Date.now();
+  const EMOJI = /\p{Extended_Pictographic}/u;
+  const timer = window.setInterval(() => {
+    const wall = document.querySelector<HTMLElement>('main section[aria-label*="Starters Stars"]');
+    const headings = [...document.querySelectorAll("main h2")].map((h) => h.textContent ?? "");
+    const journeyDrawn = headings.some((h) => h.includes(familyCopy["childPage.videos.journey"].en));
+    if (wall && journeyDrawn) {
+      window.clearInterval(timer);
+      const withEmoji = headings.find((h) => EMOJI.test(h));
+      if (withEmoji) {
+        html.setAttribute("data-preview-error", `a heading on the parent's Videos carries an emoji: "${withEmoji}"`);
+        return;
+      }
+      if (scroll) {
+        wall.style.scrollMarginTop = "96px";
+        wall.scrollIntoView({ block: "start", behavior: "auto" });
+        window.setTimeout(() => {
+          wall.scrollIntoView({ block: "start", behavior: "auto" });
+          html.setAttribute("data-preview-ready", "");
+        }, 500);
+      } else html.setAttribute("data-preview-ready", "");
+    } else if (Date.now() - started > 15_000) {
+      window.clearInterval(timer);
+      html.setAttribute("data-preview-error", "the parent's Videos never drew both the speaking journey and Khôi's class wall");
+    }
+  }, 200);
 }
 
 /**
@@ -344,7 +429,8 @@ export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
   // C9 FAM (R12-FAMILY Minor 2): the More sheet's four pages
   // C11 FAM (R14 Major 1): with a child shown, the frame checks it holds only that child's notes and no write
   "c7fam-journal": { role: "family", path: "/student/journal", name: "Phụ huynh Lê", build: journalScreen },
-  "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: allLeft },
+  // C11 FAM (R14 Minors 1, 2, 7): with a child shown, his class wall too, and the frame's own check
+  "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: videosScreen },
   "c7fam-gallery": { role: "family", path: "/student/class-gallery", name: "Phụ huynh Lê", build: allLeft },
   "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: allLeft },
   // C10 FAM (R13 Minor 3): the family home (family-portrait, same flags) scrolled to the portrait's "To do at home" box
