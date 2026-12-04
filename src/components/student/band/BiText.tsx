@@ -2,10 +2,11 @@
  * <Bi> for a copy entry that lives outside src/lib/copy/student.ts: a page area's own dictionary
  * (src/lib/copy/student<Area>.ts) passes the entry itself. English first, the Vietnamese beneath it in the small
  * type when the child's band (or the device switch) asks for it. docs/EXPERIENCE_DESIGN_BRIEF.md J2.
+ * C11 STU (R2 m12): drawn by the portal's one bilingual line, `BiLines` (band/Bi.tsx).
  */
 import { cn } from "@/lib/utils";
 import { fill, type CopyEntry } from "@/lib/copy/student";
-import { useAgeBand } from "@/hooks/useAgeBand";
+import { BiLines } from "@/components/student/band/Bi";
 
 export function BiText({
   entry,
@@ -18,15 +19,7 @@ export function BiText({
   className?: string;
   viClassName?: string;
 }) {
-  const { viBeneath } = useAgeBand();
   return (
-    <span className={cn("inline-block", className)}>
-      <span>{fill(entry.en, vars)}</span>
-      {viBeneath && (
-        <span lang="vi" className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>
-          {fill(entry.vi, vars)}
-        </span>
-      )}
-    </span>
+    <BiLines en={fill(entry.en, vars)} vi={fill(entry.vi, vars)} className={cn("inline-block", className)} viClassName={viClassName} />
   );
 }
