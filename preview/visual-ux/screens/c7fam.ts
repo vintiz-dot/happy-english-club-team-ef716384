@@ -68,6 +68,9 @@
 // own video and a classmate's), so the wall is drawn for a parent (no emoji, the Vietnamese date); the frame checks that
 // neither heading carries an emoji. &at=wall scrolls to the wall. &journey=fail|pending: the speaking journey cannot be
 // read (its failure with Try again) / never answers (its skeleton).
+// C11 FAM (R14 Minors 1, 3): c7fam-resources with a child shown says once that nothing is shared (no count of 0, no
+// search). &res=some gives Khôi's class two shared resources (an enrolment of this screen only): the count, the search's
+// label, its count and reset in both languages.
 import { hanoiMonth, param } from "../helpers";
 import { ME, buildDb } from "../fixtures";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
@@ -302,6 +305,29 @@ function videosScreen(): DbPart {
   return part;
 }
 
+/** c7fam-resources (C11 FAM, R14 Minors 1, 3): &res=some with a child shown: two resources shared with Khôi's class. */
+function resourcesScreen(): DbPart {
+  const part = allLeft();
+  if (param("res") !== "some" || shownChildOnThePage() !== FAMILY_CHILD_ID) return part;
+  const cls = { id: "cls-khoi", name: "Starters Stars (Mon/Wed)" };
+  const at = `${monthBack(0)}-01T08:00:00+00:00`;
+  const res = (id: string, title: string, description: string, file_name: string | null, file_type: string | null) => ({
+    id, title, description, file_name, file_size: file_name ? 240_000 : null, file_type, storage_key: file_name ? "resources/" + file_name : null,
+    external_url: file_name ? null : "https://example.com/games", thumbnail_url: null, visibility: "shared", blooms_levels: [], pyp_themes: [],
+    vocab_tags: [], uploaded_by: "teacher-preview-ha", created_at: at, updated_at: at,
+  });
+  part.tables = {
+    ...(part.tables ?? {}),
+    enrollments: [{ id: "c11-enr-khoi-res", student_id: FAMILY_CHILD_ID, class_id: cls.id, end_date: null, classes: cls }],
+    resource_class_access: [{ resource_id: "c11-r-1", class_id: cls.id }, { resource_id: "c11-r-2", class_id: cls.id }],
+    resources: [
+      res("c11-r-1", "Weather word cards", "Printable cards with this unit's weather words.", "weather-cards.pdf", "application/pdf"),
+      res("c11-r-2", "Weather song", "A short song to practise the weather words at home.", null, null),
+    ],
+  };
+  return part;
+}
+
 /** The parent's Videos with a child shown: the wall drawn, no emoji in its heading or the journey's (C11 FAM). */
 let videosCheckScheduled = false;
 function scheduleVideosCheck(scroll: boolean) {
@@ -432,7 +458,8 @@ export const C7_FAM_SCREENS: Record<string, ScreenDef> = {
   // C11 FAM (R14 Minors 1, 2, 7): with a child shown, his class wall too, and the frame's own check
   "c7fam-videos": { role: "family", path: "/student/videos", name: "Phụ huynh Lê", build: videosScreen },
   "c7fam-gallery": { role: "family", path: "/student/class-gallery", name: "Phụ huynh Lê", build: allLeft },
-  "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: allLeft },
+  // C11 FAM (R14 Minors 1, 3): &res=some for a list with something in it
+  "c7fam-resources": { role: "family", path: "/student/resources", name: "Phụ huynh Lê", build: resourcesScreen },
   // C10 FAM (R13 Minor 3): the family home (family-portrait, same flags) scrolled to the portrait's "To do at home" box
   // (&at=practice), so a dark frame shows the whole card, not the top 12 px behind the bar. Without &at=: from the top.
   "c10fam-home": {
