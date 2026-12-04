@@ -41,6 +41,7 @@ import { C7LI_SCREENS } from "./c7li";
 import { C8LI_SCREENS } from "./c8li";
 import { C9LI_SCREENS } from "./c9li";
 import { C10LI_SCREENS } from "./c10li";
+import { C11LI_SCREENS } from "./c11li";
 import { CLASS_HIGHLIGHT_SCREENS } from "./classHighlights";
 import type { ScreenDef } from "./types";
 
@@ -88,5 +89,6 @@ export const SCREENS: Record<string, ScreenDef> = {
   ...C8LI_SCREENS, // C8 LI: R11's states, and the stale approval (approved elsewhere while the page was open)
   ...C9LI_SCREENS, // C9 LI: R12's states; folds that hold (no wait for a dialog to leave), the 375 x 667 and 768 x 1024 bars
   ...C10LI_SCREENS, // C10 LI: a failed check over an approval on record; the loader, offline and error screens (R13)
+  ...C11LI_SCREENS, // C11 LI: What was recorded opened; the database's own refusal with its Details (R14)
   ...CLASS_HIGHLIGHT_SCREENS, // class highlights (1 Dec 2026): clips upload in the background
 };
