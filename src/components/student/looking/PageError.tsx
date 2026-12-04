@@ -6,21 +6,27 @@
  * "Try again" was English only, under a title and body that carry their Vietnamese beneath. Where the band reads
  * Vietnamese (young, early, or the device switch) this draws the button itself, under the words: "Try again / Thử
  * lại", the student FailPanel's own button (the secondary, 44 px or the young scale's 56, the arrow turning while it
- * reads, its two lines on one edge). Elsewhere it is the primitive, unchanged. Same refetch, same alert.
+ * reads, its two lines on one edge). Elsewhere it is the primitive, unchanged. Same refetch, same alert. `always`: on
+ * a page every reader gets in both languages (the class reports), whatever the band.
  */
 import { RotateCw } from "lucide-react";
 import { ErrorState, type ErrorStateProps } from "@/components/aurelia";
-import { Bi } from "@/components/student/band/Bi";
+import { BiLines } from "@/components/student/band/Bi";
 import { BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 import { pressClass } from "@/components/fx/Pressable";
 import { useCopy } from "@/lib/copy/useCopy";
+import { studentCopy } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 
-type PageErrorProps = Pick<ErrorStateProps, "title" | "body" | "onRetry" | "retrying" | "as" | "className">;
+type PageErrorProps = Pick<ErrorStateProps, "title" | "body" | "onRetry" | "retrying" | "as" | "className"> & {
+  /** the Vietnamese beneath whatever the band (a page every reader gets in both languages) */
+  always?: boolean;
+};
 
-export function PageError({ title, body, onRetry, retrying = false, as, className }: PageErrorProps) {
+export function PageError({ title, body, onRetry, retrying = false, as, className, always = false }: PageErrorProps) {
   const { beneath } = useCopy();
-  if (!beneath || !onRetry) {
+  const words = studentCopy[retrying ? "next.retrying" : "hwd.retry"];
+  if (!(beneath || always) || !onRetry) {
     return <ErrorState title={title} body={body} onRetry={onRetry} retrying={retrying} as={as} className={className} />;
   }
   return (
@@ -40,7 +46,7 @@ export function PageError({ title, body, onRetry, retrying = false, as, classNam
             className={cn(BUTTON_SECONDARY, pressClass, "max-w-full shrink-0 justify-start px-4 text-hec-small")}
           >
             <RotateCw className={cn("h-4 w-4 shrink-0", retrying && "motion-safe:animate-spin")} aria-hidden />
-            <Bi k={retrying ? "next.retrying" : "hwd.retry"} viClassName="text-hec-caption" className="text-left" />
+            <BiLines en={words.en} vi={words.vi} always={always} className="inline-block text-left" viClassName="text-hec-caption" />
           </button>
         </span>
       }
