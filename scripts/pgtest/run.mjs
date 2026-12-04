@@ -306,6 +306,7 @@ const SUITES = [
   { name: "family learning navigation", file: "family-learning-navigation.test.mjs", migrations: [] },
   // Aurelia C1 FAM (30 Nov 2026): ?student= resolved against the family's own children; a late answer never paints.
   { name: "family child switch", file: "family-child-switch.test.mjs", migrations: [] },
+  { name: "family week sentence", file: "family-week-sentence.test.mjs", migrations: [] },
   // Aurelia C1 TCH-DAY (30 Nov 2026): unsaved register marks kept and restored only onto a good read; one set of words.
   { name: "register draft", file: "register-draft.test.mjs", migrations: [] },
   // Aurelia C1 AUTH-HOME (30 Nov 2026): the admin home's balances from admin_balances_to_check(), shown as returned.

@@ -13,6 +13,7 @@ import { keepRememberedChild } from "@/lib/rememberedChild";
 import { givenName } from "@/components/family/weekSentence";
 import { CHILD_PARAM, addressesChild, drawsOwnChildControl, normalizeChildId, searchWithChild } from "@/components/family/childSelection";
 import { ageLine } from "@/components/family/SiblingLinks";
+import { ArrowLeft } from "lucide-react";
 
 function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
   return (
@@ -32,6 +33,7 @@ export default function ProfilePicker() {
   const [students, setStudents] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
   const hasAutoSelectedRef = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -138,8 +140,8 @@ export default function ProfilePicker() {
   const leave = () => navigate("/family/dashboard");
 
   // A calm dialog, only where a page is about one child and none is chosen. The same choice is stored the same way
-  // (setStudentId); no date of birth is shown. Radix focuses the first child on open (the way out comes after the
-  // list) and keeps focus inside.
+  // (setStudentId); no date of birth is shown. Focus opens on the question (C10 FAM, R13 Minor 2); Tab reaches the first
+  // child, then the way out; focus stays inside.
   return (
     <DialogPrimitive.Root open onOpenChange={() => { /* closed only by choosing a child or by leaving (family) */ }}>
       <DialogPortal>
@@ -150,10 +152,18 @@ export default function ProfilePicker() {
             if (canLeave) leave();
           }}
           onInteractOutside={(e) => e.preventDefault()}
+          // C10 FAM (R13-FAMILY Minor 2): open with nothing ringed. Radix focused the first child's card, and its focus ring
+          // read as "chosen" before the parent chose (a family arriving from Zalo or the home-screen icon has had no
+          // pointer input, so Chrome draws :focus-visible). Focus goes to the question itself (a screen reader reads it);
+          // Tab reaches the first child as before, its ring then plainly a focus ring.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            titleRef.current?.focus();
+          }}
           className="fixed left-[50%] top-[50%] z-[100] grid w-[calc(100%-2rem)] max-w-md max-h-[85dvh] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-hec-lg border border-hec-line bg-hec-raised p-6 text-hec-ink shadow-hec-3 data-[state=open]:animate-hec-in data-[state=closed]:animate-hec-out"
         >
           <div className="space-y-1">
-            <DialogPrimitive.Title className="font-display text-hec-h2 font-medium text-hec-ink">
+            <DialogPrimitive.Title ref={titleRef} tabIndex={-1} className="font-display text-hec-h2 font-medium text-hec-ink outline-none">
               <PickerWords entry={shellCopy["picker.title"]} viClassName="font-sans text-hec-body" />
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="text-hec-small text-hec-ink-soft">
@@ -206,13 +216,18 @@ export default function ProfilePicker() {
             })}
           </ul>
           {canLeave && (
-            <button
-              type="button"
-              onClick={leave}
-              className="inline-flex min-h-hec-target items-center justify-self-start rounded-hec-sm px-1 text-left text-hec-small text-hec-ink-soft underline-offset-4 transition-colors duration-hec-1 ease-hec hover:text-hec-ink hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-            >
-              <PickerWords entry={shellCopy["picker.back"]} viClassName="text-hec-caption text-hec-ink-faint" />
-            </button>
+            // C10 FAM (R13-FAMILY Minor 2): the one way out is an action, not a caption: a bordered secondary button with
+            // its arrow, set apart from the children by a hairline, full width on a phone.
+            <div className="border-t border-hec-line pt-4">
+              <button
+                type="button"
+                onClick={leave}
+                className="inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-surface px-4 py-2 text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring sm:w-auto"
+              >
+                <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden />
+                <PickerWords entry={shellCopy["picker.back"]} viClassName="text-hec-caption text-hec-ink-soft" />
+              </button>
+            </div>
           )}
         </DialogPrimitive.Content>
       </DialogPortal>
