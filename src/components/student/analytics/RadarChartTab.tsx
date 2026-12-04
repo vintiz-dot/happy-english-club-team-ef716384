@@ -4,10 +4,11 @@ import { motion } from "framer-motion";
 import { Book, Pencil, Headphones, MessageSquare, Users, Shield, Trophy, Crown, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from "recharts";
 import { dayjs } from "@/lib/date";
-import { ChartFrame, EmptyState, ErrorState, SkeletonRows, chartTheme } from "@/components/aurelia";
+import { ChartFrame, EmptyState, SkeletonRows, chartTheme } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
 import { fetchClassSkillFigures } from "@/lib/classSkillPoints";
 import { useAuth } from "@/hooks/useAuth";
+import { PageError } from "@/components/student/looking/PageError";
 
 // A skill's mark colour comes from the chart tokens (a category, not good or bad: the icon and the name say which).
 const SKILL_COLORS: Record<string, string> = {
@@ -222,7 +223,7 @@ export function RadarChartTab({ studentId, classId, selectedMonth }: RadarChartT
   if (loadingSkills) return <SkeletonRows rows={4} figure={false} label="Loading the skills" />;
   if (skillsFailed) {
     return (
-      <ErrorState
+      <PageError
         title="The skills could not be loaded."
         body="Nothing was changed. Check the connection and try again."
         onRetry={() => { void refetchSkills(); }}
