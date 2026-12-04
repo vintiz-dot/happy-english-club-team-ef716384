@@ -13,8 +13,9 @@
  * Imports nothing: scripts/pgtest/lesson-report-approval.test.mjs runs it.
  *
  * Aurelia C8 (R11 Major 1): sendApproval sends it through the guarded function with the approval time the page read just
- * before, so a page that is out of date cannot replace an approval made meanwhile; until the owner pastes the guard, the
- * call is approve_lesson_report as before.
+ * before, so a page that is out of date cannot replace an approval made meanwhile. C11 (R14-LI-AUTH Minor 1): the guarded
+ * function is the only one called, live since 4 Dec 2026 (20261202160000 took approve_lesson_report away from signed-in
+ * accounts); there is no fallback to the old function.
  */
 
 export const CLASS_PART_SCHEMA = "hec-lesson-report/1";
@@ -306,24 +307,18 @@ export function buildApproval(d: Draft, r: Review, rec: ApprovalRecords): Approv
 // ------------------------------------------------------------------ sending it (Aurelia C8, R11 Major 1)
 
 /**
- * The guarded approval (migration 20261202130000_lesson_report_approval_guard.sql, pasted by the owner): the same
- * arguments as approve_lesson_report plus `p_expected_approved_at`, the approval time the page read just before (null:
- * it saw none). When the report's approval is no longer that one it writes nothing and raises 40001 "APPROVAL_CHANGED";
- * otherwise it answers approve_lesson_report's answer plus `approved_at`.
+ * The guarded approval (migrations 20261202130000 and 20261202160000, live since 4 Dec 2026): approve_lesson_report's
+ * arguments plus `p_expected_approved_at`, the approval time the page read just before (null: it saw none). When the
+ * report's approval is no longer that one it writes nothing and refuses with APPROVAL_CHANGED (PT409, an HTTP 409);
+ * otherwise it answers the report, its review homework and `approved_at`. It is the only approval a signed-in account can
+ * call: 20261202160000 took approve_lesson_report away from them, so the page has no other way to approve.
  */
 export const GUARDED_APPROVE_RPC = "approve_lesson_report_if_unchanged";
-export const APPROVE_RPC = "approve_lesson_report";
-
-/** PostgREST's answer for a function it does not have (PGRST202): the guard is not pasted yet. */
-export function isMissingFunction(e: unknown): boolean {
-  return !!e && typeof e === "object" && (e as { code?: unknown }).code === "PGRST202";
-}
 
 /**
  * The guard's refusal: the report was approved again since the page read it, and nothing was written. Read from its
- * message, so both of its codes are one refusal: 40001 (20261202130000) and PT409, an HTTP 409, once
- * 20261202160000_lesson_report_approval_closes_the_old_door.sql is pasted (Aurelia C9). A real serialization failure
- * (40001 without the words) is not this.
+ * message, so both of its codes are one refusal: 40001 (20261202130000) and PT409, an HTTP 409 (20261202160000). A real
+ * serialization failure (40001 without the words) is not this.
  */
 export function isApprovalChanged(e: unknown): boolean {
   if (!e || typeof e !== "object") return false;
@@ -332,23 +327,20 @@ export function isApprovalChanged(e: unknown): boolean {
   return /^APPROVAL_CHANGED/.test(words) || (code === "40001" && words.includes("APPROVAL_CHANGED"));
 }
 
-/** What an approval answers: the report, its review homework, and (from the guard) when it was approved. */
-export interface ApprovalSent { report_id: string; homework_id: string | null; approved_at?: string | null; guarded: boolean }
+/** What an approval answers: the report, its review homework, and when it was approved. */
+export interface ApprovalSent { report_id: string; homework_id: string | null; approved_at?: string | null }
 
 /** A PostgREST call as the caller (supabase.rpc), as this module needs it. */
 export type ApprovalRpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 
 /**
- * Send the approval: the guarded function first, with the approval time the page just read, exactly as PostgREST gave it.
- * Its refusal is thrown as it came and is never retried here. Only when the guard is not installed (PGRST202) is the
- * approval sent as it always was: approve_lesson_report, the same arguments, nothing added.
+ * Send the approval: the guarded function, with the approval time the page just read, exactly as PostgREST gave it. Any
+ * error, its refusal included, is thrown as it came and is never retried, and nothing else is called (C11, R14-LI-AUTH
+ * Minor 1: the old fallback to approve_lesson_report on PGRST202 is gone with the old function's grant).
  */
 export async function sendApproval(rpc: ApprovalRpc, args: ApprovalArgs, expectedApprovedAt: string | null): Promise<ApprovalSent> {
-  // The names are written out (not the constants above) so scripts/pgtest/money-write-paths.test.mjs sees both calls.
+  // The name is written out (not the constant above) so scripts/pgtest/money-write-paths.test.mjs sees the call.
   const guarded = await rpc("approve_lesson_report_if_unchanged", { ...args, p_expected_approved_at: expectedApprovedAt });
-  if (!guarded.error) return { ...(guarded.data as Omit<ApprovalSent, "guarded">), guarded: true };
-  if (!isMissingFunction(guarded.error)) throw guarded.error;
-  const plain = await rpc("approve_lesson_report", args as unknown as Record<string, unknown>);
-  if (plain.error) throw plain.error;
-  return { ...(plain.data as Omit<ApprovalSent, "guarded">), guarded: false };
+  if (guarded.error) throw guarded.error;
+  return { ...(guarded.data as ApprovalSent) };
 }

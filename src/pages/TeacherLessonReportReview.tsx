@@ -101,7 +101,8 @@ import { useAuth } from "@/hooks/useAuth";
  *   button reads it once more before anything is sent and stops if it changed, then sends the approval through
  *   approve_lesson_report_if_unchanged with the approval time it just read (the lead's addition): the database itself
  *   refuses an out-of-date page (APPROVAL_CHANGED: the page reads again and says who approved; it never retries on its
- *   own). Until migration 20261202130000 is pasted (PGRST202) the call is approve_lesson_report as before.
+ *   own). C11 (R14-LI-AUTH Minor 1): the guarded function, live since 4 Dec 2026, is the only one called; signed-in
+ *   accounts can no longer run approve_lesson_report (20261202160000), and the page's fallback to it is gone.
  * - Minor 1: the phone bar is outside the fieldset, the last child of the block that starts at the strip, so it pins from
  *   the first phone screen in every state.
  * - Minor 2: approved with nothing new, Approve and share says a change starts again from the AI's draft, and offers
@@ -334,7 +335,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // C10 (R13 Minor 4): the page's approval stopped for one made elsewhere and the dialog is still leaving: the notice
   // waits, to appear once with "Nothing was sent." (Radix hides the page from screen readers while the dialog is open).
   const [stopping, setStopping] = useState(false);
-  // This page's own approval time (the guarded function answers it; without the guard it is read right after), and,
+  // This page's own approval time (the guarded function answers it; should an answer lack it, it is read right after), and,
   // while an approval is under way, no new approval time is judged: it may be this page's own.
   const [ownAt, setOwnAt] = useState<string | null>(null);
   const ownAtRef = useRef<string | null>(null);
@@ -624,7 +625,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       setApproveFailure({ detail: serverDetail(e), approvedAt: latestAt });
       throw new Error(WORDS.approveRefused);
     }
-    // This page's own approval time: the guard answers it; without the guard it is read now (else the next new one is).
+    // This page's own approval time: the guard answers it; an answer without it is read now (else the next new one is).
     let mine = sent?.approved_at ?? null;
     if (!mine) {
       try { mine = (await readApprovalNow())?.approved_at ?? null; } catch { mine = null; }

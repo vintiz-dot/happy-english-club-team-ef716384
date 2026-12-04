@@ -229,7 +229,10 @@ console.log('\n2. every RPC called is pinned');
     attendance_evidence_gaps: 'read (admin; 20261123100000)',
     attendance_apply_evidence: 'register: marks Present where proof exists and no mark does, dry run first; never changes a mark a person made (admin / cron; 20261123100000)',
     // Not money:
-    approve_cefr_draft: 'no', discard_cefr_draft: 'no', approve_lesson_report: 'no', approve_transcript_analysis: 'no',
+    // C11 (R14-LI-AUTH Minor 1): approve_lesson_report unpinned, 4 Dec 2026. The lesson report page was its only caller (a
+    // fallback for before the guard was pasted); 20261202160000 took it away from signed-in accounts and the page now calls
+    // only approve_lesson_report_if_unchanged (below). Should a caller come back, it fails here as a new RPC to be read.
+    approve_cefr_draft: 'no', discard_cefr_draft: 'no', approve_transcript_analysis: 'no',
     withdraw_transcript_approval: 'no', can_view_student: 'read', class_work_gallery: 'read', decide_work_share: 'no',
     request_work_share: 'no', withdraw_work_share: 'no', work_share_file: 'read', get_lesson_reports_for_student: 'read',
     get_lesson_review_quiz: 'read', submit_lesson_review: 'points', leaderboard_board: 'read', leaderboard_centre: 'read',

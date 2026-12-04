@@ -905,7 +905,11 @@ console.log("=== C3 Major 1: the Report region's rules ===");
     && !/\$\{row\.error\}/.test(page) && !/e\?\.message/.test(page) && /<ServerDetails detail=\{row\.error\} \/>/.test(page));
   ok("the build call and its argument are unchanged", /const redo = !!approved\.data;/.test(page) && (page.match(/buildDraft\.mutateAsync\(/g) ?? []).length === 1 && /await buildDraft\.mutateAsync\(redo\);/.test(page));
   // C8 (R11 Major 1, the lead's addition), an intended change: the same arguments go with the approval time just read
-  // (sendApproval: the guarded function, or approve_lesson_report unchanged until it is pasted).
+  // (sendApproval: the guarded function only; C11, R14-LI-AUTH Minor 1, an intended change: the fallback to
+  // approve_lesson_report on PGRST202 is gone, and the page names no other approval).
+  ok("C11 Minor 1: no fallback: the page and its hook name only the guarded approval",
+    !/["']approve_lesson_report["']/.test(page) && !/PGRST202|isMissingFunction/.test(page)
+      && !/["']approve_lesson_report["']/.test(read2("src/hooks/useLessonReport.ts")) && !/useApproverName/.test(read2("src/hooks/useLessonReport.ts")));
   ok("the approval's arguments are built as before and sent once",
     /const args = buildApproval\(draft, review, \{\s*sessionId, enrolled: records\.data\.enrolled, workOwner: records\.data\.workOwner,\s*lessonPhotoIds: \(photos\.data \?\? \[\]\)\.map\(\(p\) => p\.id\), model: row\?\.model \?\? null,\s*\}\);\s*(?:\/\/[^\n]*\n\s*)*setApproving\(true\);\s*let sent: ApprovalSent;\s*try \{\s*sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(page)
     && (page.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
@@ -1811,7 +1815,6 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         await new Promise((r) => setTimeout(r, window.__nameDelay ?? 0));
         return (window.__names ?? {})[id] ?? null;
       };
-      export const useApproverName = (_s, id, enabled) => ({ data: enabled ? (window.__names ?? {})[id] ?? null : null });
       export const useReadWorkspaceAgain = () => () => { window.__workspaceAgain = (window.__workspaceAgain ?? 0) + 1; };
       // The approval (sendApproval's answer): it records the approval time the page sent; window.__refuse makes the
       // database refuse as the guard does (APPROVAL_CHANGED) because that approval was made in between.
@@ -1835,7 +1838,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
           window.__next = undefined;
           emit();
           // The guard answers the same instant written the jsonb way.
-          return { report_id: "lr-1", homework_id: null, approved_at: "2026-12-01T15:30:00+00:00", guarded: true };
+          return { report_id: "lr-1", homework_id: null, approved_at: "2026-12-01T15:30:00+00:00" };
         },
       });
       export const useBuildDraft = () => ({ isPending: false, mutateAsync: async () => ({}) });
