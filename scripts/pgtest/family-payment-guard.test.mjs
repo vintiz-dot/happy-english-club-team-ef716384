@@ -1992,7 +1992,8 @@ console.log("\n56. Batch's Results: every outcome has a tile, one filled primary
   const results = batchC10.slice(batchC10.indexOf("{/* STEP 4: RESULTS */}"), batchC10.indexOf("{noAnswerCount > 0 && ("));
   ok("a tile for the families 'Not sent by this run', only when there is one (the tiles said '0 Not recorded' above such a family)",
     /\.\.\.\(leftOut\.length > 0 \? \[\{ label: FAMILY_BATCH_RUN\.notSentTile, count: leftOut\.length, tone: "text-hec-warn" \}\] : \[\]\)/.test(results)
-      && /const tileCount = 3 \+ \(waitCount > 0 \? 1 : 0\) \+ \(leftOut\.length > 0 \? 1 : 0\);/.test(batchC10) && F.notSentTile === "Not sent by this run");
+      // C11 (changed on purpose, R14-FINANCE Minor 6): the tile is "Not sent" ("Not sent by this / run" broke); each row says the rest.
+      && /const tileCount = 3 \+ \(waitCount > 0 \? 1 : 0\) \+ \(leftOut\.length > 0 \? 1 : 0\);/.test(batchC10) && F.notSentTile === "Not sent" && F.notSentByRun === "Not sent by this run.");
   ok("  the wait tile is 'Asked to wait' (not a softer 'Not recorded'); 'No answer' the strongest: its icon and a tinted card",
     F.waitingTile === "Asked to wait" && /\{ label: "No answer", count: noAnswerCount, tone: "text-hec-warn", icon: CircleHelp, strong: true \}/.test(results)
       && /tile\.strong && tile\.count > 0 \? "border-hec-warn\/40 bg-hec-warn-tint" : undefined/.test(results)
@@ -2037,7 +2038,8 @@ console.log("\n58. Every state C10 changed has an address of its own");
 {
   const fixture = read("preview/visual-ux/screens/c4fin.ts");
   ok("&open=family&balance=moved: Trần chosen and read, Settle All, another tab's 500.000 ₫, then Record: the box in view",
-    /const balanceMovesHere = param\("balance"\) === "moved" && !pressRecord;/.test(fixture) && /balanceMovesHere \? "tran" : null/.test(fixture)
+    // C11 (changed on purpose): &balance=exact and &balance=rose take the same path (R14-FINANCE Major 1's states).
+    /const balanceMode = !pressRecord && \["moved", "exact", "rose"\]\.includes\(param\("balance"\) \?\? ""\) \? param\("balance"\) : null;\s*const balanceMovesHere = balanceMode !== null;/.test(fixture) && /balanceMovesHere \? "tran" : null/.test(fixture)
       && /run: \(el\) => \{ movedBeforeRecord = true; el\.click\(\); \}/.test(fixture)
       && /\(balanceMoved \|\| movedBeforeRecord\) && studentId === "stu-c4-tran-a" \? 500_000 : 0/.test(fixture)
       && /document\.querySelector<HTMLElement>\("\[data-family-balance-moved\]"\)/.test(fixture));
@@ -2200,6 +2202,31 @@ console.log("\n60. No figure on a button that cannot be pressed; a wait's end sa
     /const waitWasRecord = useRef\(false\);\s*if \(submitError\?\.until !== undefined\) waitWasRecord\.current = submitError\.wait === true;/.test(singleC11)
       && /waitWasRecord\.current \? FAMILY_PAYMENT_WAIT_WHEN\.ended : FAMILY_PAYMENT_RETRY\.retryNow/.test(singleC11));
   ok("'has it in it' said plainly", !/has it in it/.test(g.FAMILY_PAYMENT_PENDING.holdsRecordRunUnsure("Gia đình Trần", "November 2026")));
+}
+
+console.log("\n61. Every state C11 changed has an address, and the captures press what the screen really says (R14 Minor 3)");
+{
+  const fixture = read("preview/visual-ux/screens/c4fin.ts");
+  ok("Batch's Retry is pressed by its hook, never by its words (the button holds 'Retry 3 with no answer' and the long label)",
+    (fixture.match(/hooked\("\[data-batch-retry\]"\)/g) || []).length === 2
+      && !/\^Retry the /.test(fixture.slice(fixture.indexOf('} else if (open === "batch")'), fixture.indexOf('} else if (open === "close")')))
+      && /data-batch-retry=""/.test(batchC11) && /data-batch-send-waiting=""/.test(batchC11));
+  // What the old matcher saw: the button's text is both spans, the phone label first.
+  const batchRetryText = g.FAMILY_PAYMENT_RETRY.batchButtonShort(3) + g.FAMILY_PAYMENT_RETRY.batchButton(3);
+  ok("  why: /^Retry the / never matched Batch's button (its text starts with the phone label), and still matches Record's own Retry",
+    !/^Retry the /.test(batchRetryText) && /^Retry the /.test(g.FAMILY_PAYMENT_RETRY.button("1.000.000 ₫")));
+  ok("the fixture's other matchers against the real labels: Record, Settle All, I have checked the new balance, Close without recording",
+    /^Record \d/.test("Record 1.300.000 ₫") && singleC11.includes("`Record ${formatVND(paymentAmount)}`")
+      && /\bSettle All\b/.test(singleC11) && /data-family-balance-looked=""/.test(singleC11) && /Close without recording/.test(singleC11)
+      && /hooked\("\[data-family-balance-looked\]"\)/.test(fixture));
+  ok("Record a family payment's moved states each from its address: fell (moved), exactly the amount (exact), rose (rose, looked), reopened (reopen)",
+    /if \(balanceMode === "exact"\) steps\.push\(setValue\("#smart-family-amount", "500000"\)\);/.test(fixture)
+      && /run: \(el\) => \{ roseBeforeRecord = true; el\.click\(\); \}/.test(fixture)
+      && /\+ \(roseBeforeRecord && studentId === "stu-c4-tran-b" \? 300_000 : 0\)/.test(fixture)
+      && /balanceMode === "rose" && param\("looked"\) === "1"/.test(fixture) && /balanceMode === "moved" && param\("reopen"\) === "1"/.test(fixture));
+  ok("Batch: the left-out family in view (balance moved, mid-run), so their 390 frames differ; the no-answer block and the retry note in view",
+    /\(param\("balance"\) === "moved" \|\| param\("midrun"\) === "1"\) && param\("paylimit"\) !== "hard"/.test(fixture)
+      && /document\.querySelector<HTMLElement>\("\[data-batch-left-out\]"\)/.test(fixture) && /\[data-batch-retry-when\]/.test(fixture));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

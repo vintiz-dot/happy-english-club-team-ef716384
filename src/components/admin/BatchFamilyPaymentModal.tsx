@@ -1243,8 +1243,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
   return (
     <Dialog open={open} onOpenChange={() => { if (!processing) handleClose(); }}>
+      {/* C11 (R14-FINANCE Minor 6): on a phone the dialog scrolls as a whole (max-sm:overflow-y-auto, and the steps' area takes
+          its natural height): the header, the steps, Record's reasons and the stacked footer left the scrolled area about
+          200 px, so a kept run's panel showed two rows at a time. From `sm` up as before: the area scrolls, the footer stays. */}
       <DialogContent
-        className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)]"
+        className="max-w-2xl max-h-[90vh] overflow-hidden flex flex-col grid-cols-[minmax(0,1fr)] max-sm:overflow-y-auto"
         onOpenAutoFocus={warningFocus.onOpenAutoFocus}
         data-step={step}
       >
@@ -1278,7 +1281,7 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
 
         {/* No scroll anchoring in the scrolled part (C6, R9 Major 1): a warning inserted at the top must
             not push the view down to keep a field below in place. */}
-        <ScrollArea className="flex-1 pr-4 [&>[data-radix-scroll-area-viewport]]:[overflow-anchor:none]" style={{ minHeight: 0 }}>
+        <ScrollArea className="flex-1 pr-4 [&>[data-radix-scroll-area-viewport]]:[overflow-anchor:none] max-sm:flex-none max-sm:pr-0" style={{ minHeight: 0 }}>
           {/* A run started by an earlier opening of this dialog is still finishing in this tab (C5,
               R8 Major 2): no new run until it ends. Its heading takes the first focus (C6, R9 Major 1). */}
           {(step === "select" || step === "configure") && earlierRunGoing && tabRun && (
@@ -1766,6 +1769,8 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                     disabled={retrying || retryWaitSeconds > 0}
                     aria-describedby={retryNote && retryNoteUntil > 0 ? "batch-family-retry-when" : undefined}
                     className="min-h-hec-target whitespace-normal text-center"
+                    // C11 (R14-FINANCE Minor 3): a hook the captures press by (the label holds the phone and desktop words).
+                    data-batch-retry=""
                   >
                     {retrying && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
                     {retrying ? FAMILY_PAYMENT_RETRY.busy : (
@@ -1829,9 +1834,11 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                           below keep the row's width (beside it, they were a 150-px column). */}
                       <span className="block whitespace-nowrap text-hec-small font-medium text-hec-ink tabular-nums sm:hidden">{formatVND(r.amount)}</span>
                       {r.outcome === "recorded" ? (
+                        // C11 (R14-FINANCE Minor 6): the amount once per row (beside the name, or under it on a phone); the
+                        // sentence printed it a second time.
                         <p className="text-hec-caption text-hec-ink-soft tabular-nums">
-                          Recorded: <span className="whitespace-nowrap">{formatVND(r.amount)}</span> applied to {r.allocationsCount} children
-                          {r.repeat ? `. ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""}
+                          {FAMILY_BATCH_RUN.recordedRow(r.allocationsCount)}
+                          {r.repeat ? ` ${FAMILY_PAYMENT_RETRY.recordedOnce}` : ""}
                         </p>
                       ) : r.outcome === "refused" ? (
                         <>

@@ -385,8 +385,13 @@ export const FAMILY_BATCH_RUN = {
    */
   // C10 (R13-FINANCE Minor 2): "Not recorded yet" beside the red "Not recorded" read as a softer refusal; a wait is a wait.
   waitingTile: "Asked to wait",
-  /** C10 (R13-FINANCE Minor 2): families the run reached and did not send have a tile of their own (only when there is one). */
-  notSentTile: "Not sent by this run",
+  /**
+   * C10 (R13-FINANCE Minor 2): families the run reached and did not send have a tile of their own (only when there is one).
+   * C11 (R14-FINANCE Minor 6): "Not sent" (the tile broke "Not sent by this / run"); each row says "Not sent by this run.".
+   */
+  notSentTile: "Not sent",
+  /** C11 (R14-FINANCE Minor 6): a recorded row, without its amount (the row shows it once, beside or under the name). */
+  recordedRow: (children: number) => `Recorded on ${children === 1 ? "1 child's bill" : `${children} children's bills`}.`,
   /** A waiting row's own lead under the block that explains it (C10, R13-FINANCE Minor 5: the block's sentences were repeated on every row). */
   waitingRow: "Asked to wait.",
   waitingLead: (count: number) =>
@@ -473,7 +478,8 @@ export const FAMILY_BATCH_RUN_VI = {
   balanceMovedRow: "Số dư của các con trong gia đình này đã thay đổi sau khi danh sách được đọc, nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác, một thay đổi về buổi học hoặc về giảm giá đã làm thay đổi số dư. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.",
   balanceUnreadRow: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc đọc danh sách hay không, và đợt này không gửi gì cho gia đình này. Muốn gửi, hãy mở lại Thanh toán hàng loạt.",
   waitingTile: "Được yêu cầu chờ",
-  notSentTile: "Đợt này không gửi",
+  notSentTile: "Không gửi",
+  recordedRow: (children: number) => `Đã ghi vào hóa đơn của ${children} học sinh.`,
   waitingRow: "Được yêu cầu chờ.",
   waitingLead: (count: number) => `${count} khoản chưa được ghi: máy chủ yêu cầu chờ.`,
   waitingHow: (_count: number, why: "limit" | "calculating" | "both" = "limit") =>
