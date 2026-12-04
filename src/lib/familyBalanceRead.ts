@@ -219,6 +219,11 @@ export async function mapBounded<T, R>(
 export interface ReadPause {
   until: number;
   onChange?: (until: number) => void;
+  /**
+   * C11 (R14-FINANCE Minor 9): how many times a read through this pause was told to wait, so a caller can tell that some of
+   * its figures were read before a wait and some after (they may be up to minutes apart) and read them all again.
+   */
+  waits?: number;
 }
 
 export const newReadPause = (onChange?: (until: number) => void): ReadPause => ({ until: 0, onChange });
@@ -247,6 +252,7 @@ export async function readWithPause<A>(
     const seconds = await waitFor(answer);
     if (seconds === null || waited >= maxWaits) return { answer, waited };
     waited += 1;
+    pause.waits = (pause.waits ?? 0) + 1;
     const until = clock.now() + seconds * 1000;
     if (until > pause.until) {
       pause.until = until;

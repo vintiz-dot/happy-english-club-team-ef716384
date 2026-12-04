@@ -614,11 +614,16 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
    * just before the run sends that family. Null when the children could not be read. Never throws.
    */
   const readFamilyAgain = async (familyId: string, month: string): Promise<{ id: string; read: BalanceRead | null }[] | null> => {
+    // C11 (R14-FINANCE Minor 9): the waits the shared pause had taken before this read (see below).
+    const waitsBefore = pauseRef.current.waits ?? 0;
     try {
       const children = await readChildren(familyId);
       if (!children) return null;
       const reads = await readChildBalances(children.map((c) => c.id), month, pauseRef.current);
-      return children.map((c, i) => ({ id: c.id, read: reads[i] ?? null }));
+      // C11 (R14-FINANCE Minor 9): a read that had to wait left the children read before it up to minutes older than the
+      // others; every child is read once more, so the figures compared date from the same few seconds (once only).
+      const settled = (pauseRef.current.waits ?? 0) > waitsBefore ? await readChildBalances(children.map((c) => c.id), month, pauseRef.current) : reads;
+      return children.map((c, i) => ({ id: c.id, read: settled[i] ?? null }));
     } catch {
       return null;
     }

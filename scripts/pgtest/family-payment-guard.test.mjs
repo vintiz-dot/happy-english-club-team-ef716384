@@ -2269,5 +2269,27 @@ console.log("\n62. Payroll's close dialog fits at 1280, and Close for the month 
     /eyebrow="Money"/.test(tab) && /eyebrow="Money"/.test(read("src/components/admin/tabs/FinanceTab.tsx")) && /eyebrow="Money"/.test(read("src/components/admin/tabs/ReportsTab.tsx")));
 }
 
+console.log("\n63. A balance read that waited is read again, so the figures compared date from the same few seconds (R14 Minor 9)");
+{
+  let now = 5_000_000;
+  const clock = { now: () => now, sleep: async (ms) => { now += ms; } };
+  const pause = br.newReadPause();
+  let calls = 0;
+  await br.readWithPause(pause, async () => (calls++ === 0 ? { status: 429 } : { status: 200 }), async (a) => (a.status === 429 ? 40 : null), clock);
+  await br.readWithPause(pause, async () => ({ status: 200 }), async () => null, clock);
+  eq("the shared pause counts every wait a read through it was told to take (none for a read that did not wait)", pause.waits, 1);
+  const reader = (src, open) => src.slice(src.indexOf("const readFamilyAgain = async"), src.indexOf(open));
+  for (const [name, src, open, ids] of [
+    ["Record a family payment", singleC11, "// Every child's balance read (C4)", "data.map((s) => s.id)"],
+    ["Batch Payment", batchC11, "// Computed totals", "children.map((c) => c.id)"],
+  ]) {
+    const r = reader(src, open);
+    ok(`${name}: the press's read notes the waits before it and, when any was taken, reads every child once more (and compares that)`,
+      /const waitsBefore = pauseRef\.current\.waits \?\? 0;\s*try \{/.test(r)
+        && r.includes(`const settled = (pauseRef.current.waits ?? 0) > waitsBefore ? await readChildBalances(${ids}, month, pauseRef.current) : reads;`)
+        && /read: settled\[i\] \?\? null/.test(r) && !/read: reads\[i\]/.test(r));
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

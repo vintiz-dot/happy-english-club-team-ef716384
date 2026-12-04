@@ -431,6 +431,8 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
    * same read, no new call), just before Record sends. Null when the children could not be read. Never throws.
    */
   const readFamilyAgain = async (familyId: string, month: string): Promise<SiblingBalance[] | null> => {
+    // C11 (R14-FINANCE Minor 9): the waits the shared pause had taken before this read (see below).
+    const waitsBefore = pauseRef.current.waits ?? 0;
     try {
       const { data, error } = await supabase
         .from("students")
@@ -440,7 +442,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
         .order("full_name");
       if (error || !data) return null;
       const reads = await readChildBalances(data.map((s) => s.id), month, pauseRef.current);
-      return data.map((s, i) => ({ id: s.id, name: s.full_name, read: reads[i] ?? null }));
+      // C11 (R14-FINANCE Minor 9): a read that had to wait (calculate-tuition's 30 a minute) left the children read before the
+      // wait up to minutes older than the others, and a payment recorded for one of them in between was not seen. Read every
+      // child once more, so the figures compared date from the same few seconds. Once only: a second wait is the server's to close.
+      const settled = (pauseRef.current.waits ?? 0) > waitsBefore ? await readChildBalances(data.map((s) => s.id), month, pauseRef.current) : reads;
+      return data.map((s, i) => ({ id: s.id, name: s.full_name, read: settled[i] ?? null }));
     } catch {
       return null;
     }
