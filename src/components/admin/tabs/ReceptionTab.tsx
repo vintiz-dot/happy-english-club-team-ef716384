@@ -45,6 +45,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import HighlightsReview from "@/components/admin/reception/HighlightsReview";
 import ReceptionMusic from "@/components/admin/reception/ReceptionMusic";
+import NowOnTv from "@/components/admin/reception/NowOnTv";
 
 // The tables are newer than the generated types.
 const db = supabase as any;
@@ -1072,7 +1073,10 @@ function ScreenPanel({ settings, onChange }: { settings: Settings; onChange: () 
   });
   const [showToken, setShowToken] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
+  // The full-screen link runs the display itself; the preview here follows the TV (#follow=1): it shows the scene
+  // the TV last reported, not a loop of its own (owner, 3 Dec 2026: the preview was not what the TV showed).
   const previewUrl = `/reception-tv/index.html#token=${settings.display_token}`;
+  const followUrl = `/reception-tv/index.html#token=${settings.display_token}&follow=1`;
 
   const save = useMutation({
     mutationFn: async (patch: Record<string, unknown>) => {
@@ -1134,15 +1138,16 @@ function ScreenPanel({ settings, onChange }: { settings: Settings; onChange: () 
         </div>
 
         <div className="space-y-3">
+          <NowOnTv />
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-hec-h3 text-hec-ink">Preview</h3>
-              <p className="text-hec-small text-hec-ink-soft">Exactly what the TV shows, live. Any browser can also show it full screen.</p>
+              <h3 className="text-hec-h3 text-hec-ink">The TV's screen</h3>
+              <p className="text-hec-small text-hec-ink-soft">Follows the TV: it changes when the TV changes scene. "Open full screen" runs the display in this browser instead.</p>
             </div>
             <Button variant="outline" asChild><a href={previewUrl} target="_blank" rel="noreferrer"><MonitorPlay className="h-4 w-4 mr-1" aria-hidden /> Open full screen</a></Button>
           </div>
           <div className="relative w-full overflow-hidden rounded-hec-md border border-hec-line bg-hec-ink" style={{ aspectRatio: "16 / 9" }}>
-            <iframe key={previewKey} title="Reception preview" src={previewUrl} className="absolute inset-0 h-full w-full" />
+            <iframe key={previewKey} title="What the reception TV is showing" src={followUrl} className="absolute inset-0 h-full w-full" />
           </div>
         </div>
       </div>

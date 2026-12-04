@@ -24,6 +24,8 @@
   })();
   var DEMO = /[?&]demo=1/.test(location.search);
   var HOLD = (location.search.match(/[?&]scene=(\d+)/) || [])[1]; // previews: stay on one scene
+  // Admin > Reception > Screen: show what the TV reports it is showing, not a loop of its own.
+  var FOLLOW = !DEMO && !HOLD && /[#&?]follow=1/.test(location.search + location.hash);
   var REFRESH_MS = 3 * 60 * 1000;
   var RELOAD_MS = 6 * 60 * 60 * 1000; // a fresh page every 6h keeps a 2016 TV's memory in check
   var CACHE_KEY = "hec-reception-feed-v1";
@@ -211,7 +213,8 @@
       feed = data;
       scenes = build(feed);
       ticker(feed);
-      if (first) next();
+      if (first && FOLLOW) { followTick(); setInterval(followTick, 4000); }
+      else if (first) next();
     });
   }
 
@@ -481,19 +484,20 @@
       '<div class="bigqr col center rise d2"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div></div>';
   }
   // A teacher's clip from a lesson, approved by an admin. Muted: reception.
-  function highlightScene(h) {
-    var sc = videoScene({ video_url: h.video_url, sound: false, play_seconds: null,
+  function highlightScene(h, at) {
+    var sc = videoScene({ video_url: h.video_url, sound: false, play_seconds: null, at: at || 0,
       title_vi: h.caption_vi || h.title || ("Khoảnh khắc lớp " + h.class_name), title_en: h.caption_en || (h.caption_vi ? "" : "Moments from " + h.class_name),
       badge: "#HECmoments · " + h.class_name + (h.lesson_date ? " · " + h.lesson_date.split("-").reverse().slice(0, 2).join("/") : "") });
     sc.t = ["Class highlights · " + h.class_name, "Khoảnh khắc lớp " + h.class_name];
     sc.maxMs = ((h.duration_seconds || 90) + 30) * 1000;
+    sc.k = "h:" + h.id; sc.kind = "highlight";
     return sc;
   }
 
   function build(f) {
     var fc = currentFocus(f);
     focusNow = fc; focusKeyNow = FOCUS ? FOCUS.focusKey(fc) : "";
-    if (fc.length) { var fl = buildFocus(f, fc); if (fl.length) return fl; }
+    if (fc.length) { var fl = buildFocus(f, fc); if (fl.length) return keyScenes(fl); }
     var list = [];
     var items = f.items || [];
     var ofKind = function (k) { return filter(items, function (i) { return i.kind === k; }); };
@@ -603,6 +607,19 @@
       list = out;
     }
     if (!list.length) list.push({ t: ["Welcome", "Chào mừng"], html: welcome(f) });
+    return keyScenes(list);
+  }
+
+  // Every scene gets a key the admin screen can follow: a clip, video or
+  // album by its id, any other scene by its title and how many of that title
+  // came before it ("Class Stars#2").
+  function keyScenes(list) {
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var sc = list[i];
+      if (!sc.k) { var n = seen[sc.t[0]] = (seen[sc.t[0]] || 0) + 1; sc.k = sc.t[0] + "#" + n; }
+      if (!sc.kind) sc.kind = "scene";
+    }
     return list;
   }
 
@@ -873,7 +890,7 @@
     var html = function () { return '<div class="album">' + slides.replace("></div>", ">" + slide(0) + "</div>") + "</div>"; };
     var t;
     return {
-      t: ["Life at HEC", "Cuộc sống tại HEC"], html: html, maxMs: (pics.length * 7 + 6) * 1000,
+      t: ["Life at HEC", "Cuộc sống tại HEC"], html: html, maxMs: (pics.length * 7 + 6) * 1000, k: "a:" + a.id, kind: "album",
       play: function (el, done) {
         albumOffset[a.id] = nextStart; // the next pass shows the next pictures
         var k = 0, slidesEl = el.getElementsByClassName("slide");
@@ -911,28 +928,41 @@
       (v.badge ? '<div class="vbadge">' + esc(v.badge) + "</div>" : "") +
       ((v.title_en || v.title_vi) ? '<div class="cap">' + (v.title_vi ? '<div class="t-vi">' + esc(v.title_vi) + "</div>" : "") +
         (v.title_en ? '<div class="b-en">' + esc(v.title_en) + "</div>" : "") + "</div>" : "") + "</div>";
-    var cut, stall, vid;
+    var cut, stall, frozen, vid;
     return {
-      t: ["Life at HEC", "Cuộc sống tại HEC"], html: html,
+      t: ["Life at HEC", "Cuộc sống tại HEC"], html: html, k: v.id ? "v:" + v.id : null, kind: "video",
       maxMs: (v.play_seconds ? v.play_seconds + 30 : 20 * 60) * 1000,
       play: function (el, done) {
         vid = el.getElementsByTagName("video")[0];
         keepAwake(false); // one decoder for the real video
-        var finished = false;
-        var end = function () { if (finished) return; finished = true; clearTimeout(cut); clearTimeout(stall); done(); };
+        var finished = false, lastT = -1, still = 0;
+        var end = function (why) {
+          if (finished) return; finished = true; clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
+          if (why) report(why); done();
+        };
         vid.muted = !v.sound;
-        vid.onended = end;
-        vid.onerror = function () { setTimeout(end, 1500); };
+        if (FOLLOW && v.at > 2) vid.onloadedmetadata = function () { try { if (v.at < vid.duration) vid.currentTime = v.at; } catch (e) {} };
+        vid.onended = function () { end(); };
+        vid.onerror = function () { setTimeout(function () { end("failed"); }, 1500); };
         vid.onplaying = function () {
           clearTimeout(stall);
-          if (v.play_seconds) { clearTimeout(cut); cut = setTimeout(end, v.play_seconds * 1000); }
+          report("playing");
+          if (v.play_seconds) { clearTimeout(cut); cut = setTimeout(function () { end(); }, v.play_seconds * 1000); }
         };
-        stall = setTimeout(end, 30000); // never started (network, codec): move on
+        // Never started (network, a format this TV cannot play): move on
+        // after 15 s rather than leave a black screen.
+        stall = setTimeout(function () { end("failed"); }, 15000);
+        // Started but stopped moving (the network could not keep up) for 12 s: move on.
+        frozen = setInterval(function () {
+          if (!vid || vid.paused || vid.readyState === 0) return;
+          if (vid.currentTime === lastT) { if (++still >= 4) end("stalled"); } else still = 0;
+          lastT = vid.currentTime;
+        }, 3000);
         try { var pr = vid.play(); if (pr && pr["catch"]) pr["catch"](function () {}); } catch (e) {}
       },
       stop: function () {
-        clearTimeout(cut); clearTimeout(stall);
-        if (vid) { vid.onended = null; vid.onerror = null; vid.onplaying = null; }
+        clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
+        if (vid) { vid.onended = null; vid.onerror = null; vid.onplaying = null; vid.onloadedmetadata = null; }
         keepAwake(true);
       }
     };
@@ -1026,7 +1056,7 @@
     playing = null;
   }
   function next() {
-    if (!scenes.length) return;
+    if (!scenes.length || FOLLOW) return;
     stopPlaying();
     if (!HOLD && feed && FOCUS && FOCUS.focusKey(currentFocus(feed)) !== focusKeyNow) {
       // a class's drop-off or pick-up window opened or closed: start its playlist
@@ -1039,7 +1069,13 @@
       idx = -1;
     }
     idx = HOLD ? Math.min(scenes.length, +HOLD) - 1 : (idx + 1) % scenes.length;
-    var sc = scenes[idx];
+    show(scenes[idx]);
+  }
+
+  // Put one scene on screen. The display's own loop (next) and the admin
+  // preview following the TV (followTick) both come through here.
+  var shown = null, shownAt = 0;
+  function show(sc) {
     var back = front === "scene-a" ? "scene-b" : "scene-a";
     var el = $(back), old = $(front);
     releaseMedia(old);
@@ -1051,16 +1087,123 @@
     setTimeout(function () { if (old.className === "scene") old.innerHTML = ""; }, 1200);
     front = back;
     dots();
+    shown = sc; shownAt = Date.now();
+    report(sc.kind === "video" || sc.kind === "highlight" ? "loading" : "");
     var base = ((feed && feed.settings && feed.settings.scene_seconds) || 14) * 1000;
     clearTimeout(timer);
-    var mine = idx;
+    var mine = idx, own = !HOLD && !FOLLOW;
     if (sc.play) {
       playing = sc;
-      sc.play(el, function () { if (idx === mine && !HOLD) { clearTimeout(timer); next(); } });
-      if (!HOLD) timer = setTimeout(next, sc.maxMs || 20 * 60 * 1000);
-    } else if (!HOLD) {
+      sc.play(el, function () { if (idx === mine && own && shown === sc) { clearTimeout(timer); next(); } });
+      if (own) timer = setTimeout(next, sc.maxMs || 20 * 60 * 1000);
+    } else if (own) {
       timer = setTimeout(next, Math.round(base * (sc.secs || 1)));
     }
+  }
+
+  // ------------------------------------------------------------ what is on now
+  // The packaged TV app tells reception-feed what it is showing each time the
+  // scene changes (and when a video starts or fails), so Admin > Reception >
+  // Screen can say what the TV is showing and its preview can follow it
+  // (owner, 3 Dec 2026). Only the TV reports; a browser showing the page does not.
+  var lastVideo = "";
+  function post(body, cb) {
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", CFG.feedUrl, true);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      if (CFG.apiKey) { xhr.setRequestHeader("apikey", CFG.apiKey); xhr.setRequestHeader("Authorization", "Bearer " + CFG.apiKey); }
+      xhr.timeout = 15000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4 || !cb) return;
+        var data = null;
+        if (xhr.status === 200) { try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; } }
+        cb(data);
+      };
+      body.token = CFG.token || "";
+      body.screen = CFG.screen || "browser";
+      xhr.send(JSON.stringify(body));
+    } catch (e) { if (cb) cb(null); }
+  }
+  // video: "" = not a video, else "loading" | "playing" | "failed" | "stalled".
+  function report(video) {
+    if (CFG.screen !== "tv" || DEMO || !shown) return;
+    lastVideo = video;
+    var list = [], i, f = [];
+    for (i = 0; i < scenes.length && i < 100; i++) list.push([scenes[i].k, scenes[i].t[0]]);
+    for (i = 0; i < focusNow.length; i++) f.push({ c: focusNow[i].class_name, m: focusNow[i].mode });
+    post({ op: "now", now: { k: shown.k, i: idx, n: scenes.length, t: shown.t, kind: shown.kind || "scene", video: lastVideo || null,
+      started: new Date(shownAt).toISOString(), build: CFG.build || null, focus: f, list: list } });
+  }
+
+  // Admin preview (#follow=1): no loop of its own. Every 4 s it asks what the
+  // TV reported and shows that scene; a video is started where the TV is in it.
+  var followSeen = "";
+  function followTick() {
+    post({ op: "now-get" }, function (d) {
+      var now = d && d.now, at = d && d.at ? Date.parse(d.at) : 0;
+      var server = d && d.server ? Date.parse(d.server) : Date.now();
+      if (!now || !now.k || server - at > 3 * 60 * 1000) { followIdle(at); return; }
+      var sig = now.k + "|" + now.started;
+      if (sig === followSeen) return;
+      followSeen = sig;
+      var sc = followFind(now);
+      if (!sc) {
+        scenes = build(feed); // the TV may be in a class's window this page has not rebuilt for
+        sc = followFind(now);
+      }
+      if (!sc) sc = { t: now.t || ["On the TV", "Trên TV"], k: now.k, html: '<div class="col center" style="height:100%;text-align:center">' +
+        '<div class="h-md">' + esc((now.t || [])[1] || "") + '</div><div class="lead" style="margin-top:16px">' + esc((now.t || [])[0] || "") + "</div></div>" };
+      if (sc.play && now.started) {
+        var into = (server - Date.parse(now.started)) / 1000;
+        if (into > 2) sc = followAt(sc, into);
+      }
+      stopPlaying();
+      for (var i = 0; i < scenes.length; i++) if (scenes[i] === sc) idx = i;
+      show(sc);
+    });
+  }
+  function followFind(now) {
+    var i, m = /^(h|v|a):(.+)$/.exec(now.k);
+    for (i = 0; i < scenes.length; i++) if (scenes[i].k === now.k) return scenes[i];
+    if (!m || !feed) return null;
+    // A clip, video or album this page's rotation has not reached: make it.
+    if (m[1] === "h") { var hs = highlightsOf(feed, null); for (i = 0; i < hs.length; i++) if (hs[i].id === m[2]) return highlightScene(hs[i]); }
+    var items = feed.items || [];
+    for (i = 0; i < items.length; i++) {
+      if (items[i].id !== m[2]) continue;
+      if (m[1] === "v" && items[i].video_url) return videoScene(items[i]);
+      if (m[1] === "a" && items[i].images && items[i].images.length) return albumScene(items[i]);
+    }
+    return null;
+  }
+  // A video joined part-way: the same scene, started `into` seconds in.
+  function followAt(sc, into) {
+    var m = /^(h|v):(.+)$/.exec(sc.k || ""), i;
+    if (!m) return sc;
+    if (m[1] === "h") {
+      var hs = highlightsOf(feed, null);
+      for (i = 0; i < hs.length; i++) if (hs[i].id === m[2]) return highlightScene(hs[i], into);
+    } else {
+      var items = feed.items || [];
+      for (i = 0; i < items.length; i++) {
+        if (items[i].id !== m[2]) continue;
+        var v = {}, key;
+        for (key in items[i]) if (items[i].hasOwnProperty(key)) v[key] = items[i][key];
+        v.at = into;
+        return videoScene(v);
+      }
+    }
+    return sc;
+  }
+  function followIdle(at) {
+    if (followSeen === "idle") return;
+    followSeen = "idle";
+    stopPlaying();
+    var when = at ? new Date(at + 7 * 3600 * 1000).toISOString().slice(11, 16) : "";
+    show({ t: ["The TV is not reporting", "TV chưa báo"], k: "idle", html: '<div class="col center" style="height:100%;text-align:center">' +
+      '<div class="h-md">The TV is off or not reporting</div><div class="lead" style="margin-top:16px">' +
+      (when ? "Last report at " + when + " (Hanoi)." : "It has not reported yet: it needs the latest app installed.") + "</div></div>" });
   }
 
   // Free a video's decoder: a 2016 TV has few, and a paused video keeps one.
@@ -1087,14 +1230,24 @@
   // developer app the call that would refuse it. It does not start one while a
   // video plays, so a 2-second black clip loops invisibly in a corner. It
   // pauses while a real video plays (the TV may have one video decoder).
-  var awakeWanted = true, awakeLastT = -1, awakeStuck = 0;
+  // While a real video plays, the black clip lets go of its decoder entirely
+  // (no src), not just pauses: on this TV a paused video keeps the one
+  // decoder, and every class highlight stayed black behind it (found on the
+  // TV 3 Dec 2026: with the clip paused no highlight got a picture; with its
+  // src taken away they all played).
+  var awakeWanted = true, awakeLastT = -1, awakeStuck = 0, awakeSrc = null;
   function keepAwake(on) {
     var k = $("keepawake");
     awakeWanted = on;
     if (!k) return;
+    if (awakeSrc === null) awakeSrc = k.getAttribute("src") || "assets/keepawake.mp4";
     try {
-      if (on) { var pr = k.play(); if (pr && pr["catch"]) pr["catch"](function () {}); }
-      else k.pause();
+      if (on) {
+        if (!k.getAttribute("src")) { k.setAttribute("src", awakeSrc); k.load(); }
+        var pr = k.play(); if (pr && pr["catch"]) pr["catch"](function () {});
+      } else {
+        k.pause(); k.removeAttribute("src"); k.load();
+      }
     } catch (e) {}
   }
   // Watchdog (owner, 29 Nov 2026: the screensaver still came on). Every 15 s:
