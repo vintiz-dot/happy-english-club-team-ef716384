@@ -357,11 +357,13 @@ export const familyCopy = {
   "childPage.hw.errorBody": { en: "Nothing was changed. Check the connection and try again.", vi: "Không có gì bị thay đổi. Hãy kiểm tra kết nối mạng và thử lại.", draft: true },
   "childPage.hw.loading": { en: "Loading the homework", vi: "Đang tải bài tập", draft: true },
   "childPage.hw.label": { en: "Homework", vi: "Bài tập", draft: true },
-  // Journal
+  // Journal. C11 FAM (R14-FAMILY Major 1): a family login reads ONE list, the notes about the child shown (the only list
+  // filtered by the child), and writes nothing here until the owner decides whether a parent may write as the child.
+  // So the page says what it shows, never "Notes your child keeps" (the old Personal tab was the parent's own notes).
   "childPage.journal.title": { en: "{name}'s journal", vi: "Nhật ký của {name}", draft: true },
   "childPage.journal.titleNoName": { en: "Journal", vi: "Nhật ký", draft: true },
-  "childPage.journal.sub": { en: "Notes your child keeps, and the journals written with the teacher and the class.", vi: "Ghi chú riêng của con, và nhật ký viết cùng thầy cô và cả lớp.", draft: true },
-  "childPage.journal.aboutChild": { en: "About your child", vi: "Về con", draft: true },
+  "childPage.journal.sub": { en: "What the teachers write about your child.", vi: "Những gì thầy cô viết về con.", draft: true },
+  "childPage.journal.subNamed": { en: "What the teachers write about {name}.", vi: "Những gì thầy cô viết về {name}.", draft: true },
   // Videos
   "childPage.videos.title": { en: "{name}'s videos", vi: "Video của {name}", draft: true },
   "childPage.videos.titleNoName": { en: "Videos", vi: "Video", draft: true },
@@ -384,9 +386,43 @@ export const familyCopy = {
   // Resources
   "childPage.res.title": { en: "{name}'s resources", vi: "Tài liệu của {name}", draft: true },
   "childPage.res.titleNoName": { en: "Resources", vi: "Tài liệu", draft: true },
-  "childPage.res.emptyNone": { en: "Nothing here yet. The teachers add things here when they share them.", vi: "Chưa có gì ở đây. Thầy cô sẽ thêm tài liệu vào đây khi chia sẻ.", draft: true },
-  "childPage.res.emptyNoMatch": { en: "Nothing found. Try other words.", vi: "Không tìm thấy gì. Hãy thử từ khác.", draft: true },
+  // C11 FAM (R14 Minor 3): the empty state is a title and one sentence (was one two-sentence title, with the primitive's
+  // English default sentence under it); a filter that matched nothing is a title, its sentence is the child page's own.
+  "childPage.res.emptyNoneTitle": { en: "Nothing shared yet", vi: "Chưa có tài liệu nào", draft: true },
+  "childPage.res.emptyNoneBody": { en: "The teachers add things here when they share them.", vi: "Thầy cô sẽ thêm tài liệu vào đây khi chia sẻ.", draft: true },
+  "childPage.res.emptyNoMatch": { en: "Nothing found", vi: "Không tìm thấy gì", draft: true },
   "childPage.res.errorTitle": { en: "The resources could not be loaded", vi: "Chưa tải được tài liệu", draft: true },
+  "childPage.res.classes": { en: "Classes", vi: "Lớp", draft: true },
+
+  // ---- C11 FAM (R14-FAMILY): the rest of the family login's lines on Journal and Videos, in both languages
+  // Journal (Major 1): the one list, about the child shown. "to show": the page can only say what it can read.
+  "childPage.journal.emptyTitle": { en: "No notes to show about {name} yet", vi: "Chưa có ghi chép nào về {name} để hiển thị", draft: true },
+  "childPage.journal.emptyTitleNoName": { en: "No notes to show about your child yet", vi: "Chưa có ghi chép nào về con để hiển thị", draft: true },
+  // where the teachers' word on each lesson is, with the way there (the empty state's one action)
+  "childPage.journal.emptyBody": { en: "The teachers' report on each lesson is on the Class reports page.", vi: "Báo cáo của thầy cô về từng buổi học ở trang Báo cáo buổi học.", draft: true },
+  "childPage.journal.openReports": { en: "Open the class reports", vi: "Mở báo cáo buổi học", draft: true },
+  "childPage.journal.loading": { en: "Loading the notes", vi: "Đang tải ghi chép", draft: true },
+  "childPage.journal.errorTitle": { en: "The notes could not be loaded", vi: "Chưa tải được ghi chép", draft: true },
+  "childPage.journal.errorBody": { en: "Nothing was changed. This is not the same as having no notes.", vi: "Không có gì bị thay đổi. Điều này không có nghĩa là chưa có ghi chép nào.", draft: true },
+  "childPage.journal.search": { en: "Search notes by title", vi: "Tìm ghi chép theo tiêu đề", draft: true },
+  "childPage.journal.searchHint": { en: "Title", vi: "Tiêu đề", draft: true },
+  "childPage.journal.countOne": { en: "1 note", vi: "1 ghi chép", draft: true },
+  "childPage.journal.countMany": { en: "{n} notes", vi: "{n} ghi chép", draft: true },
+  "childPage.journal.noMatch": { en: "No note matches", vi: "Không có ghi chép nào khớp", draft: true },
+  "childPage.journal.clearSearch": { en: "Clear the search", vi: "Xóa ô tìm kiếm", draft: true },
+  "childPage.journal.read": { en: "Read", vi: "Đọc", draft: true },
+  "childPage.journal.edited": { en: "edited", vi: "đã sửa", draft: true },
+  // Videos (Minor 1): the grade words a parent reads beside each video (the stored value is unchanged), the times a
+  // thing to practise came up (in how many of the last five videos), the play button, the journey loading
+  "childPage.videos.grade.Superstar": { en: "Superstar", vi: "Xuất sắc", draft: true },
+  "childPage.videos.grade.Amazing": { en: "Amazing", vi: "Tuyệt vời", draft: true },
+  "childPage.videos.grade.GreatJob": { en: "Great job", vi: "Làm rất tốt", draft: true },
+  "childPage.videos.grade.GoodTry": { en: "Good try", vi: "Đã cố gắng tốt", draft: true },
+  "childPage.videos.grade.KeepTrying": { en: "Keep trying", vi: "Cố gắng thêm", draft: true },
+  "childPage.videos.grade.NeedsHelp": { en: "More practice", vi: "Cần luyện thêm", draft: true },
+  "childPage.videos.inVideos": { en: "In {n} videos", vi: "Trong {n} video", draft: true },
+  "childPage.videos.play": { en: "Play {name}'s video", vi: "Xem video của {name}", draft: true },
+  "childPage.videos.journeyLoading": { en: "Loading the speaking journey", vi: "Đang tải hành trình nói", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;
