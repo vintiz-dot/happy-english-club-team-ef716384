@@ -378,7 +378,9 @@ export function CloseMonthDialog({ open, month, onClose }: CloseMonthDialogProps
               {/* The same set the sentence above names (R2 m12); the count is unchanged. */}
               <Row label="Billed students" value={totalTargets} />
               {/* Front-desk words (C7, R10 Minor 7): what the admin does, not a setting being "enabled". */}
-              <Row label="Already closed" value={alreadyClosedCount} hint="Left as they are unless you tick Re-close" />
+              {/* C11 (R14-FINANCE Minor 7): the hint only when there is something already closed, naming the tick as it reads
+                  below ("Re-close anyway", which is drawn only then); it named a control that was not there. */}
+              <Row label="Already closed" value={alreadyClosedCount} hint={alreadyClosedCount > 0 ? "Left as they are unless you tick Re-close anyway below" : undefined} />
               {/* Front-desk words (C6, R9 Minor 7): the closing copy, not "snapshot". C8 (R11-FINANCE Minor 3): while
                   closing is unavailable, no bold figure the dialog will not save (it counted the very child that
                   cannot be priced); it says quietly why nothing is saved. The count is unchanged once Close is offered. */}

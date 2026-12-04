@@ -1284,8 +1284,9 @@ console.log("\n39. Words in the front desk's voice (R10 Minor 7)");
   ok("the ownerless entry, in plain words", g.FAMILY_PAYMENT_PENDING.ownerless("30 minutes").startsWith("Sent from this browser before payments were kept per admin, so Send again is not offered.")
     && !/in flight/.test(g.FAMILY_PAYMENT_PENDING.ownerless("30 minutes")));
   const close = read("src/components/admin/CloseMonthDialog.tsx");
-  ok("the Close dialog: 'Left as they are unless you tick Re-close'; the blocked Re-close option quiet, no warning sign",
-    /hint="Left as they are unless you tick Re-close"/.test(close) && !/re-close is enabled/.test(close)
+  // C11 (changed on purpose, R14-FINANCE Minor 7): the hint only when something is already closed, naming the tick as it reads.
+  ok("the Close dialog: 'Left as they are unless you tick Re-close anyway below', only with something closed; the blocked Re-close option quiet, no warning sign",
+    /hint=\{alreadyClosedCount > 0 \? "Left as they are unless you tick Re-close anyway below" : undefined\}/.test(close) && !/re-close is enabled/.test(close)
       && /\{closeBlocked \? null : <AlertTriangle/.test(close) && /closeBlocked \? "cursor-not-allowed text-hec-ink-soft" : "cursor-pointer text-hec-ink"/.test(close));
   ok("  'is not in the month's closing copy', never 'no row'", !/no row in/.test(copyFin) && !/has no row for/.test(copyFin) && /not in the month's closing copy/.test(copyFin));
 }
@@ -2227,6 +2228,45 @@ console.log("\n61. Every state C11 changed has an address, and the captures pres
   ok("Batch: the left-out family in view (balance moved, mid-run), so their 390 frames differ; the no-answer block and the retry note in view",
     /\(param\("balance"\) === "moved" \|\| param\("midrun"\) === "1"\) && param\("paylimit"\) !== "hard"/.test(fixture)
       && /document\.querySelector<HTMLElement>\("\[data-batch-left-out\]"\)/.test(fixture) && /\[data-batch-retry-when\]/.test(fixture));
+}
+
+console.log("\n62. Payroll's close dialog fits at 1280, and Close for the month still running says so (R14 Minors 4, 7, 8)");
+{
+  const dialog = read("src/components/admin/payroll/ClosePayrollMonthDialog.tsx");
+  const lock = read("src/components/admin/payroll/PayrollMonthLock.tsx");
+  const tab = read("src/components/admin/tabs/PayrollTab.tsx");
+  const prSrc = read("src/lib/copy/payrollReports.ts");
+  const tmpPr = resolve(tmpdir(), `payrollReports.c11.${process.pid}.mjs`);
+  writeFileSync(tmpPr, (await transform(prSrc, { loader: "ts", format: "esm" })).code);
+  const pr = await import(pathToFileURL(tmpPr).href);
+  const L = pr.PAYROLL_LOCK;
+  ok("the dialog is wider from sm, its one column cannot outgrow it, and the footer wraps (the buttons were wider than the 400-px column)",
+    /<AlertDialogContent className="grid-cols-\[minmax\(0,1fr\)\] sm:max-w-lg">/.test(dialog) && /<AlertDialogFooter className="sm:flex-wrap">/.test(dialog)
+      && (dialog.match(/whitespace-normal text-center/g) || []).length === 2 && /\{PAYROLL_LOCK\.keepOpen\}/.test(dialog) && L.keepOpen === "Keep it open");
+  ok("  'member' / 'members', never 'member(s)'; the amount kept whole",
+    L.closing("6.600.000 ₫", 1).includes("1 member of staff") && L.closing("6.600.000 ₫", 3).includes("3 members of staff") && !/member\(s\)/.test(dialog)
+      && dialog.includes('const keepWhole = (amount: string) => amount.replace(" ", "' + String.fromCharCode(92) + 'u00A0");'));
+  ok("the month still running: said in the dialog with the lessons still scheduled and their amount, and the button reads 'early'",
+    /\{notEnded && \(/.test(dialog) && /PAYROLL_LOCK\.closeButton\(monthLabel, notEnded\)/.test(dialog)
+      && L.closeButton("December 2026", true) === "Close December 2026 early" && L.closeButton("November 2026", false) === "Close November 2026"
+      && L.notEnded(2, "3.820.000 ₫", "January 2027") === "2 lessons are still scheduled (3.820.000 ₫) and not in this figure. Each one held after you close shows as a difference to carry into January 2027."
+      && /carry into January 2027\.$/.test(L.notEnded(null, null, "January 2027")) && /carry into January 2027\.$/.test(L.notEnded(0, "0 ₫", "January 2027")));
+  ok("  decided from Hanoi's month (monthKey) and payroll's own Scheduled and Projected; the close itself unchanged",
+    /const notEnded = month >= currentMonth;/.test(lock) && /const currentMonth = monthKey\(\);/.test(lock)
+      && /notEnded=\{notEnded\}/.test(lock) && /stillScheduled=\{stillScheduled \? \{ lessons: stillScheduled\.lessons, amountText: vnd\(stillScheduled\.amount\) \} : null\}/.test(lock)
+      && /n \+ \(Number\.isFinite\(p\.scheduledSessions\) \? p\.scheduledSessions : 0\)/.test(tab) && /n \+ \(Number\.isFinite\(p\.projectedEarnings\) \? p\.projectedEarnings : 0\)/.test(tab)
+      && /act\.mutateAsync\(\{ action: "close" \}\)/.test(lock) && /body: \{ month, action: vars\.action, reason: vars\.reason \}/.test(lock));
+  ok("the words: no 'is paid in' before anything is carried; the current month named; an example placeholder; an en dash; sentence case",
+    L.carryTo("January 2027") === "Carry it to pay the difference in January 2027." && !lock.includes("The difference is paid in{") && lock.includes("{PAYROLL_LOCK.keeps(label)}")
+      && /for the current month \(December 2026\) and the five before it/.test(L.readOnly("May 2026", "December 2026"))
+      && /for the current month \(December 2026\)/.test(pr.payrollActionsNote({ loading: false, failed: false, refetching: false, periodKnown: true, periodFailed: false, closed: false, anyEarned: true, outsideWindow: true, currentMonth: "December 2026" }))
+      && /placeholder=\{PAYROLL_LOCK\.reopenExample\}/.test(lock) && L.reopenExample === "e.g. Closed the wrong month"
+      && pr.PAYROLL_PERIOD.open === "Open – figures can still change" && pr.PAYROLL_PERIOD.closed("2 Nov 2026") === "Closed on 2 Nov 2026" && pr.PAYROLL_TOTALS.description("closed", "x") === ""
+      && /label="Total earned \(held lessons\)"/.test(tab) && /label="Total projected \(held and scheduled\)"/.test(tab) && !/>\s*Add to Expenditures\s*</.test(tab)
+      && /"Held Sessions", "Scheduled Sessions", "Earned", "Projected", "Total Projected"/.test(tab)
+      && Object.keys(pr.PAYROLL_LOCK_VI).every((k) => k in L));
+  ok("one eyebrow on the Money pages (Finance, Payroll, Reports), as the menu files them",
+    /eyebrow="Money"/.test(tab) && /eyebrow="Money"/.test(read("src/components/admin/tabs/FinanceTab.tsx")) && /eyebrow="Money"/.test(read("src/components/admin/tabs/ReportsTab.tsx")));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

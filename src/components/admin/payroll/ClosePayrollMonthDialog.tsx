@@ -8,6 +8,14 @@
  * the design system asks for: a refused close stays open and says why
  * inside the dialog (close-payroll-month's refusals name people and what to
  * do), instead of closing behind a toast.
+ *
+ * C11 (R14-FINANCE Minors 4 and 8): wider from `sm` with one column that cannot
+ * outgrow it, and a footer that wraps (at 1280 the two buttons were wider than
+ * the 400-px column, so the text, the red box and the button were cut at the
+ * right edge); "Keep it open"; "member" / "members". The month still running
+ * is said plainly, with the lessons still scheduled and their amount when
+ * payroll sent them, and the button reads "Close <Month> early". What closing
+ * does is unchanged.
  */
 import {
   AlertDialog,
@@ -19,6 +27,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { PAYROLL_LOCK } from "@/lib/copy/payrollReports";
+
+/** An amount inside a sentence, never broken between its digits and ₫ (money is never cut). */
+const keepWhole = (amount: string) => amount.replace(" ", "\u00A0");
 
 export interface ClosePayrollMonthDialogProps {
   open: boolean;
@@ -31,6 +43,10 @@ export interface ClosePayrollMonthDialogProps {
   staffCount: number;
   /** "December 2026": where a correction found after the close is paid. */
   correctionMonthLabel: string;
+  /** C11: the month has not ended in Hanoi (it is the current month): said, and the button reads "early". */
+  notEnded?: boolean;
+  /** C11: the lessons still scheduled in it and their amount, as payroll sent them (formatted); null when not known. */
+  stillScheduled?: { lessons: number; amountText: string } | null;
   /** True while close-payroll-month is running. */
   busy: boolean;
   /** The refusal, in words, from the last attempt; null when there is none. */
@@ -45,6 +61,8 @@ export function ClosePayrollMonthDialog({
   amountText,
   staffCount,
   correctionMonthLabel,
+  notEnded = false,
+  stillScheduled = null,
   busy,
   error,
   onConfirm,
@@ -52,13 +70,22 @@ export function ClosePayrollMonthDialog({
   return (
     // Escape and the scrim keep the month open; neither works while it runs.
     <AlertDialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
-      <AlertDialogContent>
+      <AlertDialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">Close payroll for {monthLabel}?</AlertDialogTitle>
           <AlertDialogDescription className="break-words tabular-nums">
-            Closing records {amountText} against {staffCount} member(s) of staff and books it to expenditures once.
+            {PAYROLL_LOCK.closing(keepWhole(amountText), staffCount)}
           </AlertDialogDescription>
         </AlertDialogHeader>
+
+        {notEnded && (
+          <div role="note" className="rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-4 text-hec-small text-hec-ink" data-payroll-not-ended="">
+            <p className="font-medium text-hec-warn">{PAYROLL_LOCK.notEndedTitle(monthLabel)}</p>
+            <p className="mt-1 break-words tabular-nums">
+              {PAYROLL_LOCK.notEnded(stillScheduled?.lessons ?? null, stillScheduled ? keepWhole(stillScheduled.amountText) : null, correctionMonthLabel)}
+            </p>
+          </div>
+        )}
 
         <div className="rounded-hec-md border border-hec-danger/30 bg-hec-danger-tint p-4 text-hec-small text-hec-ink">
           <p className="font-medium text-hec-danger">What will change</p>
@@ -75,12 +102,12 @@ export function ClosePayrollMonthDialog({
           </p>
         )}
 
-        <AlertDialogFooter>
+        <AlertDialogFooter className="sm:flex-wrap">
           {/* First in the markup, so it has focus when the dialog opens and
               sits under the thumb at 375 px (the footer stacks reversed). */}
-          <AlertDialogCancel disabled={busy}>Keep {monthLabel} open</AlertDialogCancel>
-          <Button variant="destructive" className="w-full sm:w-auto" disabled={busy} onClick={onConfirm}>
-            {busy ? "Closing…" : `Close ${monthLabel}`}
+          <AlertDialogCancel disabled={busy} className="min-h-hec-target whitespace-normal text-center">{PAYROLL_LOCK.keepOpen}</AlertDialogCancel>
+          <Button variant="destructive" className="min-h-hec-target w-full whitespace-normal text-center sm:w-auto" disabled={busy} onClick={onConfirm}>
+            {busy ? "Closing…" : PAYROLL_LOCK.closeButton(monthLabel, notEnded)}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
