@@ -34,6 +34,7 @@ import { HomeworkCard } from "@/components/student/homework/HomeworkCard";
 import { EarlyHomework } from "@/components/student/homework/EarlyHomework";
 import { Bi } from "@/components/student/band/Bi";
 import { BiText } from "@/components/student/walls/BiText";
+import { PageError } from "@/components/student/looking/PageError";
 import { useChildAudience } from "@/components/student/familyAudience";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
@@ -210,7 +211,8 @@ export function HomeworkView(p: HomeworkViewProps) {
       retryingLabel={biText("home.retrying")}
     />
   ) : (
-    <ErrorState
+    // C11 STU (R14 2.3): the child's Try again in the child's languages (PageError), as the title and body above it
+    <PageError
       as="h2"
       title={<Bi k="next.error" />}
       body={<Bi k="hwl.error.body" />}
