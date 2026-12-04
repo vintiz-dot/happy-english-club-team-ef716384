@@ -157,7 +157,8 @@ const bundle = await build({
       export { groupHomework } from "@/lib/studentHomework";
       export { VideoRecorder } from "@/components/video-homework/VideoRecorder";
       export * as momentLayout from "@/components/student/momentLayout";
-      export { LevelGate } from "@/components/student/home/LevelGate";`,
+      export { LevelGate } from "@/components/student/home/LevelGate";
+      export { FileOpenFailed } from "@/components/student/homework/FileOpen";`,
     resolveDir: repo,
   },
   jsx: "automatic", packages: "external", bundle: true, write: false, format: "cjs", platform: "node",
@@ -177,6 +178,7 @@ writeFileSync(modulePath, bundle.outputFiles[0].contents);
 const {
   AgeBandProvider, Dialog, DialogContent, DialogTitle, DialogDescription, Sheet, SheetContent, SheetTitle, SheetDescription, HandInMoment,
   GradeMoment, AssistantLauncher, RealHomeworkDetailDialog, HomeworkView, groupHomework, VideoRecorder, momentLayout, LevelGate,
+  FileOpenFailed,
 } = require(modulePath);
 
 let pass = 0, fail = 0;
@@ -289,8 +291,11 @@ try {
   const lines = Array.from(layer?.querySelectorAll("p") ?? []).map((p) => p.textContent ?? "");
   ok("the title and the class are one line, the separator kept with the title (a no-break space before it)",
     lines.some((t) => t.includes("\u201cUnit 6 speaking card\u201d\u00a0\u00b7 Starters Stars (Mon/Wed)")) && !lines.some((t) => /Graded/.test(t) && /Starters/.test(t)));
-  ok("the date is a line of its own: Graded 1 Dec, with its Vietnamese (1/12) beneath for a young child",
-    lines.some((t) => t.trim().startsWith("Graded 1 Dec") && t.includes("1/12") && !t.includes("Unit 6")));
+  // R14 B6 (C11 STU): in the list card's form, "Graded Tue 1 Dec" (the year only when it is not this year), not "1 Dec"
+  const gradedEn = new Date().getFullYear() === 2026 ? "Graded Tue 1 Dec" : "Graded 1 Dec 2026";
+  const gradedVi = new Date().getFullYear() === 2026 ? "1/12" : "1/12/2026";
+  ok(`the date is a line of its own: ${gradedEn}, with its Vietnamese (${gradedVi}) beneath for a young child`,
+    lines.some((t) => t.trim().startsWith(gradedEn) && t.includes(gradedVi) && !t.includes("Unit 6")));
   ok("the teacher's words are headed as the sheet heads them (Your teacher says), not wrote",
     lines.some((t) => t.startsWith("Your teacher says")) && !/Your teacher wrote/.test(layer?.textContent ?? ""));
 
@@ -1146,7 +1151,7 @@ try {
   ok("the sheet passes the child's words and FileOpenFailed with hwd.pdfFail",
     /variant="pill-compact"\s*\n\s*child=\{\{/.test(sheetSrc) && /<Bi k="hwd\.pdf" /.test(sheetSrc) && /<FileOpenFailed k="hwd\.pdfFail"/.test(sheetSrc));
   ok("so does the homework card (its line on a row of its own), and the class name is balanced (R13 A5)",
-    /variant="chunky"\s*\n\s*child=\{\{ failure: \(retry\) => <FileOpenFailed k="hwd\.pdfFail"/.test(cardSrc) && /flex flex-wrap items-center gap-2/.test(cardSrc)
+    /variant="chunky"\s*\n\s*child=\{\{[\s\S]{0,600}?failure: \(retry\) => <FileOpenFailed k="hwd\.pdfFail"/.test(cardSrc) && /flex flex-wrap items-center gap-2/.test(cardSrc)
       && /break-words text-balance text-hec-small text-hec-ink-soft">\{className\}/.test(cardSrc));
   ok("the lesson quiz (only in the child's sheet) raises no toast: its send failure is a FailPanel under the buttons",
     !/from "sonner"/.test(quizSrc) && !/toast\./.test(quizSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\/|^\s*\*.*$/gm, ""))
@@ -1161,6 +1166,143 @@ try {
   ok("they use the sheet's own day line (dayLine) or its two forms (shortDate over shortDateVi)",
     dueWritten.every(([, s]) => /dayLine\("next\.due"|shortDateVi\(/.test(s)));
   ok("the sheet's Set line goes through the same day line (no date-fns form of its own)", /const setOn: LineSpec \| null = dayLine\("hwd\.set", homework\.created_at\)/.test(sheetSrc));
+
+  // ---- R14-STUDENT (C11 STU): B1-B7 ---------------------------------------------------------------------------------
+  console.log("R14 B1: the Record page in a browser that cannot record: Choose a video is the primary");
+  {
+    const filled = (b) => /bg-hec-action|bg-primary(\s|$)/.test(b?.className ?? "") && !/glass-sm|bg-hec-sunken|bg-secondary/.test(b?.className ?? "");
+    const hadMR = "MediaRecorder" in globalThis;
+    const realMR = globalThis.MediaRecorder;
+    try {
+      delete globalThis.MediaRecorder;
+      await React.act(async () => root.render(el("p", null, "nothing")));
+      await React.act(async () => root.render(el(VideoRecorder, { maxSeconds: 60, onUse() {}, kid: true, viBeneath: true })));
+      const buttons = Array.from(document.querySelectorAll("button")).filter((b) => !/^Listen/.test(textOf(b)));
+      const choose = buttons.find((b) => /^Choose a video/.test(textOf(b))) ?? null;
+      ok("no recorder: the page's only way on is Choose a video / Chọn video, and no Open camera",
+        !!choose && /Chọn video/.test(textOf(choose)) && !buttons.some((b) => /^Open camera/.test(textOf(b))));
+      ok("and it is the FILLED primary (the way that works), as in the sheet's foot, not the soft secondary", filled(choose), choose?.className);
+      ok("at the young size (h-16, as Open camera is)", classes(choose).includes("h-16"));
+      // beside a working camera it stays the soft second
+      globalThis.MediaRecorder = class { static isTypeSupported() { return true; } };
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { throw new DOMException("fixture", "NotAllowedError"); } } });
+      await React.act(async () => root.render(el("p", null, "nothing")));
+      await React.act(async () => root.render(el(VideoRecorder, { maxSeconds: 60, onUse() {}, kid: true, viBeneath: true })));
+      const open = buttonIn(document, /^Open camera/);
+      const chooseSoft = buttonIn(document, /^Choose a video/);
+      ok("with a recorder: Open camera is the primary and Choose a video the soft second (one primary)",
+        filled(open) && !!chooseSoft && !filled(chooseSoft), `${open?.className} || ${chooseSoft?.className}`);
+    } finally {
+      if (hadMR) globalThis.MediaRecorder = realMR;
+      else delete globalThis.MediaRecorder;
+      delete navigator.mediaDevices;
+      await React.act(async () => root.render(el("p", null, "nothing")));
+    }
+  }
+
+  console.log("R14 B2: the young bottom bar at 320: icons on one line, labels never broken");
+  {
+    const navSrc = read("src/components/student/StudentNavBar.tsx");
+    ok("bar items start at the top (justify-start), so a two-line label cannot lift an icon above its neighbours",
+      /"relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2 pt-3 [^"]*max-\[369px\]:px-0"/.test(navSrc) && /"flex-1 justify-start"/.test(navSrc)
+        && /flex min-w-0 flex-1 flex-col items-center justify-start gap-1/.test(navSrc) && !/flex-col items-center justify-center gap-1 px-1 pb-2 pt-3/.test(navSrc));
+    ok("each label line is kept whole (no \"Trang / chủ\", \"Quay / video\", \"Grown- / ups\")",
+      /const BAR_LABEL = "whitespace-nowrap text-center leading-tight";/.test(navSrc) && /const BAR_VI = "whitespace-nowrap text-hec-caption max-\[369px\]:text-\[0\.75rem\]";/.test(navSrc)
+        && (navSrc.match(/<span className=\{BAR_LABEL\}><Bi k=(\{[^}]+\}|"[^"]+") viClassName=\{BAR_VI\} \/><\/span>/g) ?? []).length === 2);
+    ok("below 370 px the cells lose their side padding (the widest label, Quay video at 12 px, is about 59 of a 64 px cell)",
+      (navSrc.match(/max-\[369px\]:px-0/g) ?? []).length >= 2);
+  }
+
+  console.log("R14 B3: the homework sheet at 200 % text: the way back ends the page, the foot holds the primary");
+  {
+    const realGCS3 = dom.window.getComputedStyle;
+    const backPage = (hw) =>
+      el(QueryClientProvider, { client },
+        el(MemoryRouter, { initialEntries: ["/student/assignments"] },
+          el(AgeBandProvider, null,
+            el("main", { id: "page" }, "The homework list"),
+            hw ? el(RealHomeworkDetailDialog, { homework: hw, studentId: "kid-young", onClose() {}, live: true, homeHref: "/student/dashboard", backTo: "list" }) : null)));
+    const wayBack = () => sheetEl()?.querySelector("[data-hec-way-back]") ?? null;
+    const scrollerOf = (n) => n?.closest(".overflow-y-auto") ?? null;
+    globalThis.bandPortalFixture.studentId = YOUNG.id;
+    globalThis.answerPhase = "form";
+    try {
+      await React.act(async () => root.render(backPage(hwA)));
+      await settle();
+      ok("100 % text: Back to my homework / Về danh sách bài tập is in the foot, under the page (as before)",
+        wayBack()?.getAttribute("data-hec-way-back") === "foot" && /^Back to my homework/.test(textOf(wayBack())) && !scrollerOf(wayBack()));
+      await React.act(async () => root.render(backPage(null)));
+      await settle();
+      dom.window.getComputedStyle = (node, pseudo) =>
+        node === document.documentElement ? { fontSize: "32px", lineHeight: "normal", getPropertyValue: () => "" } : realGCS3.call(dom.window, node, pseudo);
+      await React.act(async () => root.render(backPage(hwA)));
+      await settle();
+      const back = wayBack();
+      ok("200 % text: the way back is the LAST thing on the scrolling page, after the answer box",
+        back?.getAttribute("data-hec-way-back") === "page" && !!scrollerOf(back)
+          && sheetEl()?.querySelector("[data-answer-box]")?.compareDocumentPosition(back) === dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+      ok("as wide as its words on the content's edge, its Vietnamese balanced (\"bài tập\" kept together)",
+        classes(back).includes("self-start") && classes(back).includes("-ml-3") && !!back?.querySelector('[lang="vi"].text-balance'));
+      const foot = Array.from(sheetEl()?.children ?? []).find((c) => classes(c).includes("border-t") && classes(c).includes("shrink-0")) ?? null;
+      ok("the foot is still there for the one primary (its slot), with no way back in it",
+        !!foot && !scrollerOf(foot) && classes(foot).includes("border-t") && !foot.querySelector("[data-hec-way-back]"));
+    } finally {
+      dom.window.getComputedStyle = realGCS3;
+      globalThis.answerPhase = null;
+      await React.act(async () => root.render(backPage(null)));
+      await settle();
+    }
+  }
+
+  console.log("R14 B4, B5: the rubric toggle balanced; a wrapped Try again on its line's columns");
+  {
+    const vhwSrc = read("src/components/video-homework/VideoHomeworkSubmission.tsx");
+    ok("B4: \"What your teacher looks for\" is balanced in both languages (no \"for\" alone at 320)",
+      /<Bi k="vhw\.lookingForToggle" className="min-w-0 text-balance" viClassName="text-hec-caption text-balance" \/>/.test(vhwSrc));
+    await React.act(async () => root.render(el(QueryClientProvider, { client },
+      el(MemoryRouter, { initialEntries: ["/student/assignments"] }, el(AgeBandProvider, null, el(FileOpenFailed, { onRetry() {} }))))));
+    const line = document.querySelector('[role="alert"]');
+    const again = buttonIn(line, /^Try again/);
+    ok("B5: the file line's Try again takes back its own 12 px (-ml-3), so wrapped it starts on the icon's column",
+      !!again && classes(again).includes("-ml-3") && classes(again).includes("-my-1") && classes(again).includes("px-3") && classes(again).includes("shrink-0"));
+    ok("and beside the sentence its padding is the gap (the row's gap is 12 px, as FailPanel's quiet note)",
+      classes(line).includes("gap-x-3") && !classes(line).includes("gap-x-2"));
+    await React.act(async () => root.render(el("p", null, "nothing")));
+  }
+
+  console.log("R14 B6: one form for a graded day; the card's PDF button in both languages");
+  {
+    const momentSrc = read("src/components/student/GradeMoment.tsx");
+    const answerSrc = read("src/components/student/HomeworkSubmission.tsx");
+    ok("the grade moment writes the day with the list's pair (shortDate / shortDateVi), no date-fns form of its own",
+      /\{ en: shortDate\(d\), vi: shortDateVi\(d\) \}/.test(momentSrc) && !/from "date-fns"/.test(momentSrc));
+    ok("so does the sheet's result box (Graded Tue 1 Dec / Đã chấm 1/12)",
+      /\{ en: shortDate\(gradedAt\), vi: shortDateVi\(gradedAt\) \}/.test(answerSrc) && !/format\(gradedAt/.test(answerSrc));
+    ok("the card's PDF button: Open sheet / Mở phiếu once made, and what it is for a screen reader before",
+      /open: <Bi k="hwd\.pdfOpenCard"/.test(cardSrc) && /label: <PdfWord k="hwd\.pdf" \/>/.test(cardSrc) && /making: <PdfWord k="hwd\.pdfMaking" \/>/.test(cardSrc)
+        && /<span aria-hidden="true">PDF<\/span>\s*<span className="sr-only">/.test(cardSrc));
+    ok("the chunky button drops its English-only names on a child's card (named by its words) and says them",
+      /aria-label=\{child \? undefined : ready \? "Open PDF" : "Download as PDF"\}/.test(pdfSrc)
+        && /\{generating \? \(child\.making \?\? "PDF"\) : ready \? \(child\.open \?\? "Open"\) : \(child\.label \?\? "PDF"\)\}/.test(pdfSrc));
+    const copySrc = read("src/lib/copy/student.ts");
+    ok("its words are in the copy, Vietnamese a draft", /"hwd\.pdfOpenCard": \{ en: "Open sheet", vi: "Mở phiếu", draft: true \}/.test(copySrc));
+  }
+
+  console.log("R14 B7: the list's tab counts sit after the English word, not between the two lines");
+  {
+    globalThis.bandPortalFixture.studentId = YOUNG.id;
+    await React.act(async () => root.render(view(false)));
+    await settle();
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    const todo = tabs.find((t) => /^To do/.test(textOf(t))) ?? null;
+    const done = tabs.find((t) => /^Done/.test(textOf(t))) ?? null;
+    const firstLine = (t) => t?.querySelector(":scope > span > span > span:first-child") ?? null;
+    ok("To do: the count is on the English line (To do 1), the Vietnamese beneath (Cần làm)",
+      !!todo && /^To do ?\d+$/.test(textOf(firstLine(todo))) && /^To do ?\d+ ?Cần làm$/.test(textOf(todo)), textOf(todo));
+    ok("Done: the same (Done 0 / Đã xong)", !!done && /^Done ?\d+$/.test(textOf(firstLine(done))) && /^Done ?\d+ ?Đã xong$/.test(textOf(done)), textOf(done));
+    ok("no count of the strip's own beside the two-line label", !!todo && Array.from(todo.children).filter((c) => /^\d+$/.test(textOf(c))).length === 0);
+    await React.act(async () => root.render(el("p", null, "Signed out")));
+  }
 } finally {
   await React.act(async () => root.unmount());
   client.clear();
