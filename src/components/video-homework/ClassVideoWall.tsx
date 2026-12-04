@@ -8,6 +8,10 @@
  * year and no emoji for a teenager. An empty wall and a failed read each say one calm sentence.
  * C4 STU (R6/R7): every band reads the app's own date ("Sat 28 Nov", the year only when it is not this year), the
  * day of the school's clock (Hanoi), as the hand-in's saved result says it.
+ * C11 FAM (R14-FAMILY Minors 1, 2): for a family login (forParent) no emoji before the wall's title (DESIGN_SYSTEM s.16;
+ * on the two-line title it sat beside the Vietnamese), the title's Vietnamese in the sans as under every family title,
+ * the wall's and each play button's spoken name and each video's date in both languages, a shaped skeleton while the
+ * wall loads. The hearts are as before (whether a parent may send one as the child is the owner's decision).
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,12 +19,15 @@ import { Heart, Play } from "lucide-react";
 import { dayjs } from "@/lib/date";
 import { signedVideoUrl, videoDb } from "@/lib/video/recorder";
 import { SignedVideo } from "./SignedVideo";
+import { SkeletonCard } from "@/components/aurelia";
 import { PaperCard, PaperMedia } from "@/components/student/walls/PaperCard";
 import { BiText } from "@/components/student/walls/BiText";
 import { Emoji } from "@/components/student/walls/Emoji";
 import { shortDate } from "@/components/student/homework/homeworkLook";
 import { wallsCopy } from "@/lib/copy/studentWalls";
-import { FamilyBi } from "@/components/family/FamilyBi";
+import { FamilyBi, biText } from "@/components/family/FamilyBi";
+import { dayEn, dayVi } from "@/components/family/familyDates";
+import { fill } from "@/lib/copy/student";
 
 interface WallItem {
   id: string;
@@ -89,14 +96,26 @@ export function ClassVideoWall({
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
 
-  if (isLoading) return null;
+  if (isLoading) return forParent ? <SkeletonCard figure lines={1} label={biText("videos.loading")} /> : null;
+
+  // the wall's name in one language (the section's spoken name for a parent is both)
+  const wallName = (lang: "en" | "vi") =>
+    className ? fill(wallsCopy["videos.wallTitle"][lang], { name: className }) : wallsCopy["videos.wallTitleBare"][lang];
+  const titleVi = forParent ? "font-sans" : undefined;
 
   return (
-    <section className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6" aria-label={className ? `${className} videos` : "Class videos"}>
+    <section
+      className="space-y-3 rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1 sm:p-6"
+      aria-label={forParent ? `${wallName("en")} · ${wallName("vi")}` : className ? `${className} videos` : "Class videos"}
+    >
       <div className="space-y-1">
         <h2 className="break-words font-display text-hec-h3 font-medium text-hec-ink">
-          <Emoji>🌟 </Emoji>
-          {className ? <BiText entry={wallsCopy["videos.wallTitle"]} vars={{ name: className }} /> : <BiText entry={wallsCopy["videos.wallTitleBare"]} />}
+          {forParent ? null : <Emoji>🌟 </Emoji>}
+          {className ? (
+            <BiText entry={wallsCopy["videos.wallTitle"]} vars={{ name: className }} viClassName={titleVi} />
+          ) : (
+            <BiText entry={wallsCopy["videos.wallTitleBare"]} viClassName={titleVi} />
+          )}
         </h2>
         {!isError && data.length > 0 && (
           <p className="break-words text-hec-small text-hec-ink-soft">
@@ -119,7 +138,7 @@ export function ClassVideoWall({
                 {playing === v.id ? (
                   <SignedVideo path={v.video_path} autoPlay className="h-full w-full object-contain" />
                 ) : (
-                  <button type="button" onClick={() => setPlaying(v.id)} className="absolute inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring" aria-label={`Play ${v.student_name}'s video`}>
+                  <button type="button" onClick={() => setPlaying(v.id)} className="absolute inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-hec-ring" aria-label={forParent ? biText("childPage.videos.play", { name: v.student_name }) : `Play ${v.student_name}'s video`}>
                     <Poster path={v.poster_path} />
                     <span className="absolute inset-0 flex items-center justify-center">
                       <span className="rounded-full bg-hec-action/80 p-3"><Play className="h-6 w-6 fill-current text-hec-on-action" /></span>
@@ -130,7 +149,17 @@ export function ClassVideoWall({
               <div className="flex items-start justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="whitespace-normal break-words hyphens-none text-balance text-hec-body font-medium text-hec-ink">{v.mine && !forParent ? <BiText entry={wallsCopy["videos.you"]} /> : v.student_name}</p>
-                  <p className="break-words text-hec-small text-hec-ink-soft">{v.homework_title} · {shortDate(dayjs(v.submitted_at).tz())}</p>
+                  <p className="break-words text-hec-small text-hec-ink-soft">
+                    {v.homework_title} ·{" "}
+                    {forParent ? (
+                      <>
+                        {dayEn(v.submitted_at)}
+                        <span lang="vi" className="text-hec-ink-faint"> · {dayVi(v.submitted_at)}</span>
+                      </>
+                    ) : (
+                      shortDate(dayjs(v.submitted_at).tz())
+                    )}
+                  </p>
                 </div>
                 <button
                   type="button"
