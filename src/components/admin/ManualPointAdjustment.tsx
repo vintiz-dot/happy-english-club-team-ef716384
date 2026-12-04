@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Plus, Minus } from "lucide-react";
@@ -27,7 +27,6 @@ export function ManualPointAdjustment() {
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   // Fetch active students
@@ -67,41 +66,25 @@ export function ManualPointAdjustment() {
 
   const handleSubmit = async () => {
     if (!selectedStudent || !selectedClass || !points) {
-      toast({
-        title: "Missing information",
-        description: "Please fill in student, class, and points",
-        variant: "destructive",
-      });
+      toast.error("Missing information", { description: "Please fill in student, class, and points" });
       return;
     }
 
     if (category === "skill" || category === "behavior") {
       if (!selectedSkill) {
-        toast({
-          title: "Missing skill",
-          description: "Please select a skill or behavior",
-          variant: "destructive",
-        });
+        toast.error("Missing skill", { description: "Please select a skill or behavior" });
         return;
       }
     }
 
     if (category === "correction" && !selectedCorrection) {
-      toast({
-        title: "Missing reason",
-        description: "Please select a correction reason",
-        variant: "destructive",
-      });
+      toast.error("Missing reason", { description: "Please select a correction reason" });
       return;
     }
 
     const pointsValue = Number(points);
     if (!Number.isFinite(pointsValue) || pointsValue < -500 || pointsValue > 500) {
-      toast({
-        title: "Invalid points",
-        description: "Points must be between -500 and 500",
-        variant: "destructive",
-      });
+      toast.error("Invalid points", { description: "Points must be between -500 and 500" });
       return;
     }
 
@@ -137,8 +120,7 @@ export function ManualPointAdjustment() {
 
       soundManager.play(pointsValue > 0 ? "success" : "error", { classroom: true });
 
-      toast({
-        title: "Success",
+      toast.success("Success", {
         description: `${pointsValue > 0 ? "Added" : "Deducted"} ${Math.abs(pointsValue)} points`,
       });
 
@@ -152,11 +134,7 @@ export function ManualPointAdjustment() {
       setPoints("");
       setReason("");
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message });
     } finally {
       setIsSubmitting(false);
     }
@@ -169,7 +147,7 @@ export function ManualPointAdjustment() {
   const handleCategoryChange = (newCategory: CategoryType) => {
     if (newCategory === "reading_theory") {
       if (!selectedClass) {
-        toast({ title: "Select a class first", variant: "destructive" });
+        toast.error("Select a class first");
         return;
       }
       setReadingTheoryOpen(true);
