@@ -1,4 +1,4 @@
-Where I am / next step: R14-FINANCE Major 1 and Minors 2-9 (and the accessibility nit) are done and committed on `aurelia/c11-fin` (base `acb2f5a6`), with guard suite sections 59-63 and the old-file check below. Every named suite passes; every changed .ts/.tsx parses; the app type-check result is at the end. Not rendered (brief). Next: the lead renders the shot lines below and sends "For the money gate" to the gate before pushing.
+Where I am / next step: R14-FINANCE Major 1 and Minors 2-9 (and the accessibility nit) are done and committed on `aurelia/c11-fin` (base `acb2f5a6`), with guard suite sections 59-63 and the old-file check below. Every named suite passes; every changed .ts/.tsx parses; the app type-check is clean (exit 0). Not rendered (brief). Next: the lead renders the shot lines below and sends "For the money gate" to the gate before pushing.
 
 # C11-FIN status (finance: corrective round 11, R14-FINANCE)
 
@@ -100,7 +100,7 @@ Two C10 sentences corrected: "What remains is a payment recorded in the second b
 
 `family-payment-guard` 684 passed (C10: 641; sections 59-63 new; every earlier assertion this round changes is marked "C11 (changed on purpose)": section 1's describedby, 54's second press, box and words, 55's disabled, 56's tile, 57's sentences, 58's fixture, the C7 Close hint); `family-payment-retry-key` 81; `family-payment-tx` 26; `money-write-paths` 20; `money-format` 40; `school-month-stamps` 40; `teacher-payroll-totals` 20; `owing-month` 53; `month-roster` 42; `approvals-lib` 50; `payroll-rows` 79; `node --test scripts/finance-reception-navigation.test.mjs` 2 passed. Every changed .ts/.tsx passes `c10-parse-check`. Not run (brief): vite, bun (`scripts/functionError.test.ts` reads both dialogs' invoke lines, unchanged), `run.mjs`.
 
-App type-check (`tsc --noEmit -p tsconfig.app.json`): see the last line.
+App type-check (`node E:/hec-work/node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json`, run once at 141bae39): no error, exit 0.
 
 ## Needs the lead
 
