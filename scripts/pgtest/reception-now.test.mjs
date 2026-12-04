@@ -16,7 +16,7 @@ async function load(rel, name) {
   writeFileSync(out, (await transform(src, { loader: "ts", format: "esm" })).code);
   return import(pathToFileURL(out).href);
 }
-const { describeTvNow, shortDuration, STALE_AFTER_SECONDS } = await load("src/lib/receptionNow.ts", "now.mjs");
+const { describeTvNow, shortDuration, STALE_AFTER_SECONDS, announceTvNow } = await load("src/lib/receptionNow.ts", "now.mjs");
 const { isFragmentedMp4, TV_MAX_BITS_PER_SECOND } = await load("src/lib/video/shrinkForTv.ts", "shrink.mjs");
 
 let pass = 0, fail = 0;
@@ -73,6 +73,28 @@ eq("a moof box", await isFragmentedMp4(moofOnly), true);
 eq("the letters mvex inside data", await isFragmentedMp4(mvexInData), false);
 eq("an empty file", await isFragmentedMp4(new Blob([])), false);
 eq("bitrate ceiling is 8 Mbit/s", TV_MAX_BITS_PER_SECOND, 8_000_000);
+
+// C11 lead (R14-ADMIN R1, R2): one sentence per change of state, never a counter; a failed read is the admin's own.
+{
+  const row = { tv_now: report, tv_now_at: "2026-12-03T10:39:55Z" };
+  const a1 = announceTvNow(describeTvNow(row, T0));
+  const a2 = announceTvNow(describeTvNow(row, T0 + 1_000));
+  eq("R1: a live report is announced as such", a1, "The TV is reporting.");
+  eq("R1: two reads a second apart in one scene announce the same sentence", a1, a2);
+  eq("R1: ...and it holds no number", /\d/.test(a1), false);
+  eq("R1: a video the TV could not play is announced once", announceTvNow(describeTvNow({ tv_now: { ...report, video: "failed" }, tv_now_at: "2026-12-03T10:39:55Z" }, T0)), "A video did not play on the TV, so it moved on.");
+  eq("R1: a stale report is announced once, without minutes", announceTvNow(describeTvNow(row, T0 + (STALE_AFTER_SECONDS + 600) * 1000)), "The TV has stopped reporting.");
+  eq("R1: ...the same sentence a minute later", announceTvNow(describeTvNow(row, T0 + (STALE_AFTER_SECONDS + 660) * 1000)), "The TV has stopped reporting.");
+  const unread = describeTvNow(row, T0 + 3_600_000, { failed: true, lastReadMs: T0 });
+  eq("R2: a failed read is 'unread', never stale", unread.state, "unread");
+  eq("R2: ...and keeps when the last report was read", unread.lastReadMs, T0);
+  eq("R2: ...announced as the admin's own read", announceTvNow(unread), "Could not read the TV's report.");
+  const card = readFileSync(resolve(here, "..", "..", "src/components/admin/reception/NowOnTv.tsx"), "utf8");
+  eq("R1: the card is not a live region", /aria-live/.test(card), false);
+  eq("R1: one status sentence, from announceTvNow", /role="status"[^>]*>\{said\}/.test(card) && /announceTvNow\(v\)/.test(card), true);
+  eq("R2: English first, the Vietnamese beneath", /\{v\.titleEn \|\| v\.titleVi\}/.test(card), true);
+  eq("R2: the build time on Hanoi's clock", /dateTimeText\(v\.build\)/.test(card) && !/replace\("Z"/.test(card), true);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -22,6 +22,9 @@ export type TvNow = {
 
 export type TvNowView =
   | { state: "unavailable" } // the columns are not there yet (migration not pasted)
+  // C11 lead (R14-ADMIN R2): the admin's own read of the report failed. Says nothing about the TV: the last report it
+  // did read, if any, is shown as of when it was read, never turned into "the TV is off".
+  | { state: "unread"; lastReadMs: number | null }
   | { state: "none"; lastSeenMs: number | null } // the TV has never reported (an older app)
   | {
       state: "live" | "stale";
@@ -49,7 +52,10 @@ const VIDEO: Record<string, { tone: "ok" | "wait" | "bad"; words: string }> = {
 export function describeTvNow(
   row: { tv_now?: TvNow | null; tv_now_at?: string | null; last_seen_at?: string | null } | null | undefined,
   nowMs: number,
+  /** C11 lead (R14-ADMIN R2): the latest read failed (`failed`), and when the shown row was read. */
+  read?: { failed: boolean; lastReadMs?: number | null },
 ): TvNowView {
+  if (read?.failed) return { state: "unread", lastReadMs: read.lastReadMs ?? null };
   if (!row || !("tv_now" in row)) return { state: "unavailable" };
   const now = row.tv_now;
   const at = row.tv_now_at ? Date.parse(row.tv_now_at) : NaN;
@@ -85,6 +91,27 @@ export function describeTvNow(
     upNext,
     build: now.build ?? null,
   };
+}
+
+/**
+ * C11 lead (R14-ADMIN R1): the one sentence a screen reader hears, from the state and the video's tone only, never a
+ * time or a counter, so two reads in the same scene (or a second later) give the same sentence and nothing is said again.
+ * The card's visible lines (the scene, "on for 12 s") sit outside any live region.
+ */
+export function announceTvNow(view: TvNowView | null): string {
+  if (!view) return "";
+  switch (view.state) {
+    case "unread":
+      return "Could not read the TV's report.";
+    case "unavailable":
+      return "The TV report is not set up yet.";
+    case "none":
+      return "The TV has not reported a scene yet.";
+    case "stale":
+      return "The TV has stopped reporting.";
+    default:
+      return view.video?.tone === "bad" ? "A video did not play on the TV, so it moved on." : "The TV is reporting.";
+  }
 }
 
 /** "45 s", "3 min", "2 h 5 min". */

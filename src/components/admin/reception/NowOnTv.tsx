@@ -1,11 +1,21 @@
 /**
  * Admin > Reception > Screen: what the reception TV says it is showing now,
  * read again every 5 seconds. The words are src/lib/receptionNow.ts.
+ *
+ * C11 lead (R14-ADMIN R1, R2):
+ * - The card is NOT a live region: its counter ("on for 12 s") changed every second and a screen reader read it out
+ *   every second. One visually hidden status sentence (announceTvNow) changes only with the state or the video's tone.
+ * - A failed read of the report is said as the admin's own failure, with Try again, and is never turned into "the TV is
+ *   off" (state "unread").
+ * - English first, the Vietnamese title beneath; the TV app's build time on Hanoi's clock (schoolDateTime).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { RotateCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { describeTvNow, shortDuration, type TvNow } from "@/lib/receptionNow";
+import { Button } from "@/components/ui/button";
+import { announceTvNow, describeTvNow, shortDuration, type TvNow } from "@/lib/receptionNow";
+import { dateTimeText } from "@/lib/schoolDateTime";
 
 const db = supabase as any;
 
@@ -21,20 +31,39 @@ export default function NowOnTv() {
       return data as { tv_now?: TvNow | null; tv_now_at?: string | null; last_seen_at?: string | null } | null;
     },
   });
-  // tick each second so "on for 12 s" counts between reads
+  // tick each second so "on for 12 s" counts between reads (outside any live region)
   const [nowMs, setNowMs] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
 
-  const v = read.data !== undefined ? describeTvNow(read.data, nowMs) : null;
+  const v =
+    read.isError
+      ? describeTvNow(read.data, nowMs, { failed: true, lastReadMs: read.dataUpdatedAt || null })
+      : read.data !== undefined
+        ? describeTvNow(read.data, nowMs)
+        : null;
+  const said = announceTvNow(v);
 
   return (
-    <div className="rounded-hec-md border border-hec-line bg-hec-sunken p-4" aria-live="polite">
+    <div className="rounded-hec-md border border-hec-line bg-hec-sunken p-4">
       <h3 className="text-hec-h3 text-hec-ink">Now on the TV</h3>
+      <p role="status" className="sr-only">{said}</p>
       {!v ? (
-        <p className="text-hec-small text-hec-ink-soft">{read.isError ? "Could not read what the TV is showing." : "Reading..."}</p>
+        <p className="text-hec-small text-hec-ink-soft">Reading the TV's report…</p>
+      ) : v.state === "unread" ? (
+        <div className="mt-2 space-y-2">
+          <p className="text-hec-small text-hec-ink">
+            Could not read the TV's report. Trying again every 5 seconds.
+            {v.lastReadMs ? ` The last report was read at ${dateTimeText(v.lastReadMs)}.` : ""}
+          </p>
+          <p className="text-hec-small text-hec-ink-soft">This is this computer's read, not a sign that the TV is off.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void read.refetch()} disabled={read.isFetching}>
+            <RotateCw aria-hidden="true" className="h-4 w-4" />
+            {read.isFetching ? "Trying again…" : "Try again"}
+          </Button>
+        </div>
       ) : v.state === "unavailable" ? (
         <p className="text-hec-small text-hec-ink-soft">
           Not set up yet: the database change <span className="font-mono">20261203140000_reception_tv_now.sql</span> has to be pasted first.
@@ -46,8 +75,10 @@ export default function NowOnTv() {
       ) : (
         <div className="mt-2 space-y-2">
           <div>
-            <p className="text-hec-body font-medium text-hec-ink">{v.titleVi || v.titleEn}</p>
-            {v.titleVi && v.titleEn && v.titleEn !== v.titleVi && <p className="text-hec-small text-hec-ink-soft">{v.titleEn}</p>}
+            <p className="text-hec-body font-medium text-hec-ink">{v.titleEn || v.titleVi}</p>
+            {v.titleEn && v.titleVi && v.titleVi !== v.titleEn && (
+              <p lang="vi" className="text-hec-small text-hec-ink-soft">{v.titleVi}</p>
+            )}
           </div>
           {v.state === "stale" ? (
             <p className="text-hec-small font-medium text-hec-warn">
@@ -67,7 +98,7 @@ export default function NowOnTv() {
               {v.upNext.length > 0 && <li>Next: {v.upNext.join(" → ")}</li>}
             </ul>
           )}
-          {v.build && <p className="text-hec-small text-hec-ink-soft">TV app built {v.build.replace("T", " ").replace("Z", " UTC")}</p>}
+          {v.build && <p className="text-hec-small text-hec-ink-soft">TV app built {dateTimeText(v.build)}</p>}
         </div>
       )}
     </div>
