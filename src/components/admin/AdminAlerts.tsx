@@ -911,6 +911,12 @@ export const GROUP_CAPTION =
  *   fixed tabular column | where to act (a fixed column from sm, a chevron on a phone).
  * A row without a figure or an action keeps the empty cell. Cells sit on the
  * title's first baseline; the icon is centred on that first line.
+ * The detail line is the grid's second row, spanning the words, figure and
+ * action columns (C11, R14 H11): the figure and the action stand beside the
+ * title only. In the title's cell a detail had about 280 px at 1280 and broke
+ * as "waiting for a / person" beside two empty cells. Every cell is placed
+ * explicitly, so the detail keeps its place in the reading order (after the
+ * title) while it is drawn under the figure and the action.
  */
 const ROW_GRID =
   "grid min-h-hec-target min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_2.75rem_1rem] items-baseline gap-x-3 py-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_3rem_8.5rem]";
@@ -925,25 +931,29 @@ function RowBody({ row }: { row: DecisionRow }) {
   const Icon = row.icon;
   return (
     <>
-      <Icon aria-hidden className={cn("mt-0.5 h-5 w-5 self-start", row.iconClass)} />
-      <span className="min-w-0">
+      <Icon aria-hidden className={cn("col-start-1 row-start-1 mt-0.5 h-5 w-5 self-start", row.iconClass)} />
+      <span className="col-start-2 row-start-1 min-w-0">
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <span className={cn(NAME, "text-hec-body font-medium", row.muted || row.info ? "text-hec-ink-soft" : "text-hec-ink")}>
             {row.title}
           </span>
           {row.badge}
         </span>
-        {row.detail ? (
-          <span className="mt-0.5 block break-words text-hec-small tabular-nums text-hec-ink-soft">{row.detail}</span>
-        ) : null}
       </span>
+      {/* The detail: the second row, from the words' column to the row's end (H11); `text-pretty` keeps a last word
+          from standing alone on its line. */}
+      {row.detail ? (
+        <span className="col-start-2 col-end-5 row-start-2 mt-0.5 block min-w-0 break-words text-pretty text-hec-small tabular-nums text-hec-ink-soft">
+          {row.detail}
+        </span>
+      ) : null}
       {/* The figure column: right-aligned tabular digits in a fixed width, empty on an informing line and on a row
           about one record (C2: a "1" beside a balance read as a month count). */}
-      <span className="whitespace-nowrap text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
+      <span className="col-start-3 row-start-1 whitespace-nowrap text-right text-hec-h3 font-semibold tabular-nums text-hec-brass">
         {row.figure !== undefined && !row.single ? row.figure : null}
       </span>
       {/* The action column: the verb from sm, a chevron alone on a phone; right-aligned in a fixed width. */}
-      <span className="flex justify-end">
+      <span className="col-start-4 row-start-1 flex justify-end">
         {row.action ? (
           <span className="inline-flex items-center gap-1 whitespace-nowrap text-hec-small font-medium text-hec-brass">
             <span className="hidden sm:inline">{row.action}</span>
