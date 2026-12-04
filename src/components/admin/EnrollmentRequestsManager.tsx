@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Check, X } from "lucide-react";
 import {
   EmptyState,
@@ -88,7 +88,6 @@ function RecentlyDecided() {
 }
 
 export function EnrollmentRequestsManager() {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
@@ -118,8 +117,7 @@ export function EnrollmentRequestsManager() {
     if (error) throw error;
   };
   const announce = (action: "approved" | "declined") => {
-    toast({
-      title: action === "approved" ? "Student enrolled" : "Request declined",
+    toast.success(action === "approved" ? "Student enrolled" : "Request declined", {
       description: action === "approved"
         ? "The student has been enrolled in the class."
         : "The request has been declined.",
@@ -146,7 +144,7 @@ export function EnrollmentRequestsManager() {
       await markResolved(requestId, "approved");
       announce("approved");
     } catch (err: any) {
-      toast({ title: "Enrolled, but the request is still listed", description: err.message, variant: "destructive" });
+      toast.error("Enrolled, but the request is still listed", { description: err.message });
     }
   });
 
@@ -179,7 +177,7 @@ export function EnrollmentRequestsManager() {
       if (state === "done") announce(vars.action);
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast.error("Error", { description: err.message });
     },
   });
 
