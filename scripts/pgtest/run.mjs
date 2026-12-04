@@ -221,6 +221,7 @@ const SUITES = [
   { name: "teacher payroll totals", file: "teacher-payroll-totals.test.mjs", migrations: [] },
   { name: "school month stamps", file: "school-month-stamps.test.mjs", migrations: [] },
   { name: "preload sign in", file: "preload-sign-in.test.mjs", migrations: [] },
+  { name: "sign in first paint", file: "sign-in-first-paint.test.mjs", migrations: [] },
   { name: "public paths", file: "public-paths.test.mjs", migrations: [] },
   { name: "remembered child", file: "remembered-child.test.mjs", migrations: [] },
   { name: "aurelia thead sticky", file: "aurelia-thead-sticky.test.mjs", migrations: [] },
