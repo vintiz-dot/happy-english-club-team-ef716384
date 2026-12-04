@@ -29,7 +29,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { shellStudentsKey } from "@/hooks/useShellQueries";
 import { ageProfile, type AgeBand, type AgeProfile } from "@/lib/ageBand";
-import { dayjs } from "@/lib/date";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 
 export type Look = "playful" | "classic";
@@ -132,8 +131,11 @@ function useAgeBandValue(): AgeBandState {
   const dobKnown = !!fromShell || (home.data !== undefined && home.data !== null);
   const dob = fromShell?.date_of_birth ?? home.data?.date_of_birth ?? null;
 
-  const hanoi = dayjs().tz();
-  const today = { year: hanoi.year(), month: hanoi.month() + 1 };
+  // Hanoi is UTC+7 all year (no daylight saving), so today's year and month need no time-zone lookup. C12 (A41): the
+  // dayjs `.tz()` call this replaces made the browser load its time-zone data on the first render of every page,
+  // about 130 ms of main thread on a slowed phone, the signed-out sign-in page included.
+  const hanoi = new Date(Date.now() + 7 * 3_600_000);
+  const today = { year: hanoi.getUTCFullYear(), month: hanoi.getUTCMonth() + 1 };
   const schoolYear = today.month >= 9 ? today.year : today.year - 1;
   const computed = ageProfile(dob, today);
 

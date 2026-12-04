@@ -126,5 +126,20 @@ const css = read("src/index.css");
 ok("index.css hides the layer by default", /#hec-first-paint \{\s*display: none;\s*\}/.test(css));
 ok("and shows it over the app only while the mark is on <html>", /html\[data-hec-first-paint\] #hec-first-paint \{[^}]*display: block;[^}]*position: fixed;[^}]*inset: 0;[^}]*z-index: 2147483000;/.test(css));
 
+// ---------------------------------------------------------------- 5. startup work the sign-in page does not need
+// Found by a CPU profile of /auth at 4x CPU (C12): both ran in the app's entry on every first paint.
+const sound = read("src/lib/soundManager.ts");
+const ctor = (sound.match(/constructor\(\) \{[\s\S]*?\r?\n  \}/) ?? [""])[0];
+ok("soundManager makes no audio context when it loads (about 250 ms on a slowed phone)", ctor.length > 0 && !/AudioContext|ensureContext|initContext/.test(ctor));
+ok("it makes one on the first sound, which only plays after a tap", /private ensureContext\(\): AudioContext \| null/.test(sound) && (sound.match(/this\.ensureContext\(\)/g) ?? []).length === 3 && /if \(!this\.tapped\) return;/.test(sound));
+const band = read("src/hooks/useAgeBand.tsx");
+const bandCode = band.split(/\r?\n/).filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+ok("the age band reads Hanoi's date without a time-zone lookup (about 130 ms on a slowed phone)", !/\.tz\(/.test(bandCode) && /new Date\(Date\.now\(\) \+ 7 \* 3_600_000\)/.test(band) && /getUTCFullYear\(\)/.test(band));
+const mark = read("src/components/auth/SchoolMark.tsx");
+const markFile = (mark.match(/export const SCHOOL_MARK_SRC = "([^"]+)";/) ?? [])[1] ?? "";
+const markBytes = (() => { try { return readFileSync(join(ROOT, "public", markFile)); } catch { return null; } })();
+ok("the school mark on the screens is the small WebP copy", markFile === "/images/hec-mark-gold-180.webp" && !!markBytes && markBytes.slice(8, 12).toString() === "WEBP", markFile);
+ok("and it stays small (under 20 KB; the full PNG was 60 KB)", !!markBytes && markBytes.length < 20_000, String(markBytes && markBytes.length));
+
 console.log(`\nsign-in-first-paint: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

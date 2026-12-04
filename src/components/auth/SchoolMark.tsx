@@ -16,8 +16,13 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
-/** The gold HEC logo, 480 x 424, transparent. */
-export const SCHOOL_MARK_SRC = "/images/hec-mark-gold.png";
+/**
+ * The gold HEC logo, transparent. C12 (A41, ledger "the school mark is 60 KB"): the screens use a 180 x 159 WebP copy
+ * (about 15 KB), enough for the largest size here (64 px tall) on a 2.5x screen and for 48 px at 3x; the 480 x 424
+ * PNG (60 KB) stays in public/images for anything that needs the full size. A browser that cannot read WebP (Safari
+ * before macOS 11) leaves the mark's place empty, as for a failed load, and the name still says whose screen it is.
+ */
+export const SCHOOL_MARK_SRC = "/images/hec-mark-gold-180.webp";
 const RATIO = 480 / 424;
 
 const HEIGHT = { sm: 40, md: 48, lg: 64 } as const;

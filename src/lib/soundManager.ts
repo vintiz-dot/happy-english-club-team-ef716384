@@ -43,7 +43,7 @@ class SoundManager {
 
       // Nothing plays before a tap on this visit. The module may be loaded lazily, after the tap that caused the
       // sound, so the browser own record of a past tap counts too.
-      const activation = (navigator as any).userActivation;
+      const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
       if (activation && activation.hasBeenActive) this.tapped = true;
       const markTapped = () => {
         this.tapped = true;
@@ -57,18 +57,23 @@ class SoundManager {
       }
     }
 
-    this.initContext();
+    // C12 (A41): the audio context is made on the first sound, not here. This module is in the app's entry (the
+    // account menu, the voice-award context and the login challenge import it), and creating a Web Audio context
+    // cost about 250 ms of main thread on a slowed phone on every first paint, the sign-in page included. Nothing
+    // plays before a tap anyway (play() checks `tapped`), so the context is never needed earlier.
     this.setupSounds();
   }
 
-  private initContext() {
+  /** The audio context, made on first use; null where Web Audio is missing. */
+  private ensureContext(): AudioContext | null {
     if (typeof window !== 'undefined' && !this.context) {
       try {
-        this.context = new (window.AudioContext || (window as any).webkitAudioContext)();
+        this.context = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
       } catch (e) {
         console.warn('Web Audio API not supported');
       }
     }
+    return this.context;
   }
 
   private setupSounds() {
@@ -85,23 +90,25 @@ class SoundManager {
   }
 
   private playTone(frequency: number, duration: number, type: OscillatorType = 'sine') {
-    if (!this.isAudible() || !this.context) return;
+    if (!this.isAudible()) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
 
     try {
-      if (this.context.state === 'suspended') {
-        this.context.resume();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
       }
 
-      const oscillator = this.context.createOscillator();
-      const gainNode = this.context.createGain();
+      const oscillator = ctx.createOscillator();
+      const gainNode = ctx.createGain();
 
       oscillator.connect(gainNode);
-      gainNode.connect(this.context.destination);
+      gainNode.connect(ctx.destination);
 
       oscillator.frequency.value = frequency;
       oscillator.type = type;
 
-      const now = this.context.currentTime;
+      const now = ctx.currentTime;
       gainNode.gain.setValueAtTime(0, now);
       gainNode.gain.linearRampToValueAtTime(this.volume * 0.3, now + 0.005);
       gainNode.gain.exponentialRampToValueAtTime(0.01, now + duration);
@@ -114,7 +121,7 @@ class SoundManager {
   }
 
   private playChord(frequencies: number[], duration: number) {
-    if (!this.isAudible() || !this.context) return;
+    if (!this.isAudible() || !this.ensureContext()) return;
 
     frequencies.forEach((freq, index) => {
       setTimeout(() => this.playTone(freq, duration * 0.8, 'sine'), index * 50);
@@ -122,7 +129,7 @@ class SoundManager {
   }
 
   private playArpeggio(frequencies: number[], duration: number) {
-    if (!this.isAudible() || !this.context) return;
+    if (!this.isAudible() || !this.ensureContext()) return;
 
     frequencies.forEach((freq, index) => {
       setTimeout(() => this.playTone(freq, duration, 'sine'), index * 100);
