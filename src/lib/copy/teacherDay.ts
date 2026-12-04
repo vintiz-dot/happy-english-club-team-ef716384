@@ -124,6 +124,27 @@ export function refusedByServer(status: unknown): boolean {
 export const REFUSED_SENTENCE = "The server did not take these marks. They are still here; why is below.";
 
 /**
+ * The same sentence when marks of this register were put back from this device as the sheet opened (C11 TCH, R14 N5):
+ * their count is said INSIDE it, before "why is below", so the pointer is the sentence's last words and lands on the
+ * alert under it. Said after it ("…why is below. 2 marks were kept on this device from earlier."), "below" pointed at
+ * the count. The figure is held to its words by a no-break space. `kept` 0 (or less): REFUSED_SENTENCE as it was.
+ */
+export function refusedSentence(kept = 0): string {
+  if (!(kept > 0)) return REFUSED_SENTENCE;
+  const which = kept === 1 ? "one of them" : `${kept}\u00a0of them`;
+  return `The server did not take these marks. They are still here, ${which} kept on this device from earlier; why is below.`;
+}
+
+/**
+ * "2 marks were kept on this device from earlier.": said after any other footer sentence when marks were put back from
+ * this device as the sheet opened. A no-break space holds the figure to "marks" (R14 N5: "again. 2" / "marks were kept…"
+ * at 375, "below. 2" / "marks were" at 768).
+ */
+export function keptFromEarlier(n: number): string {
+  return n === 1 ? "One mark was kept on this device from earlier." : `${n}\u00a0marks were kept on this device from earlier.`;
+}
+
+/**
  * The register's failure line under Try again: "At 14:32 the server said: …" only for the server's own words,
  * else "At 14:32 the save did not go through: …" (the rows' words for the same failure). A message's own full stop
  * is not doubled.
