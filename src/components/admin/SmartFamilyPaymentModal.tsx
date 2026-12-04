@@ -18,8 +18,8 @@ import { dayjs, monthKey, todayKey } from "@/lib/date";
 import { useTuitionMonthConfirmation } from "./TuitionMonthConfirmation";
 import { showSeal } from "@/components/fx/showSeal";
 import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
-import { FAMILY_BALANCES, FAMILY_PAYMENT_BALANCE, joinNames } from "@/lib/copy/finance";
-import { familyBalanceSince, newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyBalanceRead";
+import { FAMILY_BALANCES, FAMILY_BATCH_RUN, FAMILY_PAYMENT_BALANCE, joinNames } from "@/lib/copy/finance";
+import { familyBalanceMove, familyBalanceSince, newReadPause, retryAfterSeconds, type BalanceRead } from "@/lib/familyBalanceRead";
 import { readChildBalance, readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -80,6 +80,10 @@ const nbspVND = (n: number) => formatVND(n).replace(" ", "\u00A0");
 /**
  * What the balance read again at Record came to, when it was not the balance shown (C10, R13-FINANCE Major 1): nothing was
  * sent. `was` / `now` are the family's debt as shown then and as read now (display only). Kept for its family and month.
+ * C11 (R14-FINANCE Major 1): `way` is which way it moved (familyBalanceMove; null when that cannot be told): a fall holds the
+ * family and month in this tab's guard until Recorded payments is checked; a rise or a change keeps Record off until the
+ * person says they have checked the new balance (the box's button clears this). `by` is how much less the family owes now
+ * and `amount` the amount the press was for (display only: "fell by exactly this payment's amount").
  */
 interface BalanceCheck {
   familyId: string;
@@ -87,6 +91,9 @@ interface BalanceCheck {
   verdict: "changed" | "unread";
   was: number | null;
   now: number | null;
+  way: "fell" | "rose" | "moved" | null;
+  by: number | null;
+  amount: number;
 }
 
 interface SmartFamilyPaymentModalProps {
@@ -155,11 +162,16 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // server's own time; Record or Retry waits for it and the box counts down to it.
   const [submitError, setSubmitError] = useState<{ message: string; month: string; outcome: Exclude<FamilyPaymentOutcome, "recorded">; wait?: boolean; gone?: boolean; until?: number } | null>(null);
   const waitAgainSeconds = useSecondsUntil(submitError?.until ?? 0);
+  // Which wait the last countdown was for: Record's (a 429 on the payment) or Retry's (its key lookup). C11 (R14-FINANCE,
+  // the accessibility nit): kept past the moment the error is cleared (closing the dialog clears it), so the end of
+  // Record's wait is never said in Retry's words.
+  const waitWasRecord = useRef(false);
+  if (submitError?.until !== undefined) waitWasRecord.current = submitError.wait === true;
   // Said once when such a wait starts and once when it ends (the countdown itself is drawn aria-hidden).
   const waitAgainSaid = useWaitAnnouncement(
     waitAgainSeconds > 0,
-    submitError?.wait ? FAMILY_PAYMENT_WAIT_WHEN.started : FAMILY_PAYMENT_RETRY.retryWaitStarted,
-    submitError?.wait ? FAMILY_PAYMENT_WAIT_WHEN.ended : FAMILY_PAYMENT_RETRY.retryNow,
+    waitWasRecord.current ? FAMILY_PAYMENT_WAIT_WHEN.started : FAMILY_PAYMENT_RETRY.retryWaitStarted,
+    waitWasRecord.current ? FAMILY_PAYMENT_WAIT_WHEN.ended : FAMILY_PAYMENT_RETRY.retryNow,
   );
   // C10 (R13-FINANCE Major 1): the balance read again at Record was not the one shown (or could not be read): nothing was sent.
   const [balanceCheck, setBalanceCheck] = useState<BalanceCheck | null>(null);
@@ -509,12 +521,23 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
   // for Retry after its key lookup was asked to wait (Retry is off until then).
   const recordWaiting = submitError?.wait === true && waitAgainSeconds > 0;
   const retryWaiting = submitError?.outcome === "unknown" && submitError.until !== undefined && waitAgainSeconds > 0;
+  // C11 (R14-FINANCE Major 1): what the last press found about this family and month's balance (nothing was sent), if anything.
+  const balanceHere = balanceCheck && balanceCheck.familyId === selectedFamilyId && balanceCheck.month === formData.month ? balanceCheck : null;
+  // It fell: the family and month are held for it in this tab's guard, and Record stays off while this is shown even if
+  // something else lifts that hold (a payment listed above settling): only the box's Recorded link, which closes the
+  // dialog, ends it. The box under the form says why, so the held box under the Family select is not drawn a second time.
+  const balanceFell = balanceHere !== null && balanceHere.way === "fell";
+  // It rose, or the children changed: Record stays off until the person says they have checked the new balance (the box's
+  // button). Their next press reads the balance again, against the figures now shown.
+  const balanceLook = balanceHere !== null && balanceHere.verdict === "changed" && balanceHere.way !== "fell";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // C10 (R13-FINANCE Major 1): one press at a time; the balance is read again before the send (below).
     if (pressing.current) return;
     if (!tuitionMonth.confirmed) { toast.error("Confirm the tuition month before recording a payment"); return; }
+    // C11 (R14-FINANCE Major 1): the balance fell at the last press: nothing is sent (the button is off too, Enter included).
+    if (balanceFell) { toast.warning(FAMILY_PAYMENT_BALANCE.toastFell(selectedFamilyName, formMonthLabel)); return; }
     // Held: nothing is sent, also when Enter is pressed in a field (the button is off too).
     if (heldNow) { toast.warning(FAMILY_PAYMENT_HOLD.recordOff(selectedFamilyName, formMonthLabel)); return; }
 
@@ -532,6 +555,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
     }
     // C10 (R13-FINANCE Minor 5): the server's wait is not over yet: nothing is sent (Record is off too, Enter included).
     if (recordWaiting) { toast.warning(FAMILY_PAYMENT_WAIT_WHEN.recordIn(waitAgainSeconds)); return; }
+    // C11 (R14-FINANCE Major 1): the balance went up or the children changed at the last press: nothing is sent until the
+    // person says they have checked the new balance (Record is off too, Enter included).
+    if (balanceLook) { toast.warning(FAMILY_PAYMENT_BALANCE.lookFirst); return; }
 
     // Read the store again just before sending (C5, R8 Major 1): a payment for this family and
     // month kept since the dialog opened (another tab, or another admin at this desk, C6) holds it
@@ -589,11 +615,25 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
       // The balance read again against the one shown (familyBalanceSince, Batch's rule): anything but the same children,
       // each with the same debt and credit, sends nothing. The amount typed and the payload are never changed here; the
       // balances shown become the ones just read, and the box below says what moved.
+      // C11 (R14-FINANCE Major 1): and the next press must not simply send it. Which way it moved (familyBalanceMove): a FALL
+      // (the family or any child owes less, or holds more credit: what a payment recorded elsewhere does) HOLDS the family
+      // and month in this tab's guard exactly as a press with no answer does, until Recorded payments is checked (the box's
+      // link); the holds kept in storage are added in, never dropped. A rise or a change of children: Record stays off until
+      // the person says they have checked the new balance (balanceLook); their next press reads the balance again.
       const since = familyBalanceSince(shown, fresh);
       if (since.verdict !== "same") {
-        if (fresh && fresh.length > 0) setSiblings(sortSiblings(fresh));
-        setBalanceCheck({ familyId: selectedFamilyId, month: formData.month, verdict: since.verdict === "unread" ? "unread" : "changed", was: since.was, now: since.now });
-        toast.warning(since.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.toastUnread : FAMILY_PAYMENT_BALANCE.toast(selectedFamilyName, formMonthLabel));
+        const move = familyBalanceMove(shown, fresh);
+        if (move?.way === "fell") setHolds((prev) => holdFamily(new Set([...prev, ...readGuard(sessionGuardStorage())]), selectedFamilyId, formData.month));
+        // The balances shown become the ones just read when every child was read (or it fell: Record is off whatever is
+        // shown). Not when one could not be read: the shown ones stay what the next press compares against, so a fall in a
+        // child read only later is still found then.
+        if (fresh && fresh.length > 0 && (since.verdict === "changed" || move?.way === "fell")) setSiblings(sortSiblings(fresh));
+        setBalanceCheck({ familyId: selectedFamilyId, month: formData.month, verdict: since.verdict === "unread" ? "unread" : "changed", was: since.was, now: since.now, way: move?.way ?? null, by: move?.by ?? null, amount: paymentAmount });
+        toast.warning(
+          move?.way === "fell"
+            ? (move.by === paymentAmount ? FAMILY_PAYMENT_BALANCE.toastExact(selectedFamilyName, formMonthLabel) : FAMILY_PAYMENT_BALANCE.toastFell(selectedFamilyName, formMonthLabel))
+            : since.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.toastUnread : FAMILY_PAYMENT_BALANCE.toastLook(selectedFamilyName),
+        );
         return;
       }
 
@@ -857,8 +897,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 amount stays on screen; Record stays off. A family held by something listed at the
                 top says who sent it (R9 Minor 4). C7 (R10 Minor 3): straight under the Family select,
                 before the two month fields, so it is in the first screen at 1280 under the panel
-                (C6 put it under the month confirmation, still below the fold). It names the month. */}
-            {heldNow && !loading && (
+                (C6 put it under the month confirmation, still below the fold). It names the month.
+                C11 (R14-FINANCE Major 1): a fall found at the last press holds the family too; then the balance box under the
+                form says it, with the link, and this one is not drawn. A hold this dialog did not see made (a press before it was
+                last closed, or Batch Payment) may be either kind, so its words name both (heldEither). */}
+            {heldNow && !loading && !balanceFell && (
               <div id="smart-family-held-reason" role="status" data-family-held="" className="space-y-1 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small">
                 {heldOnlyByPending ? (
                   <p className="font-medium text-hec-warn">
@@ -866,7 +909,11 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                   </p>
                 ) : (
                   <>
-                    <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(formMonthLabel)}</p>
+                    <p className="font-medium text-hec-warn">
+                      {canRetry || (submitError !== null && submitError.outcome !== "refused" && submitError.month === formData.month)
+                        ? FAMILY_PAYMENT_HOLD.held(formMonthLabel)
+                        : FAMILY_PAYMENT_BALANCE.heldEither(formMonthLabel)}
+                    </p>
                     {/* C9 (R12-FINANCE Minor 5): a Retry refused because another tab checked and forgot the payment says what
                         happened (below) and the link; "It cannot be sent again from here until you have checked Recorded
                         payments" would be the second "check Recorded" in this box. */}
@@ -1179,8 +1226,9 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
                 </Card>
               )}
 
-              {/* Leftover Handling */}
-              {leftoverAmount > 0 && (
+              {/* Leftover Handling. C11 (R14-FINANCE Minor 2): not beside the box that says the balance fell (that box says what
+                  would become credit, and Record is off): two warnings of different weights stacked. */}
+              {leftoverAmount > 0 && !balanceFell && (
                 <Alert className={"rounded-hec-md border-hec-warn/30 bg-hec-warn-tint text-hec-ink [&>svg]:text-hec-warn"}>
                   <AlertCircle className="h-4 w-4" aria-hidden="true" />
                   <AlertDescription>
@@ -1211,32 +1259,64 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
           )}
 
           {/* C10 (R13-FINANCE Major 1): the balance read again at Record was not the one shown, or could not be read: nothing
-              was sent. What moved (then / now, never cut from ₫), what may have moved it, the Recorded link, and Read again.
-              The amount typed stays; the balances above are the ones just read. */}
-          {balanceCheck && !loading && balanceCheck.familyId === selectedFamilyId && balanceCheck.month === formData.month && (
-            <div role="alert" className="space-y-2 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small" data-family-balance-moved="">
-              <p className="font-medium text-hec-warn">
-                {balanceCheck.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.unreadTitle : FAMILY_PAYMENT_BALANCE.changedTitle}
-              </p>
-              <p className="text-hec-ink">
-                {balanceCheck.verdict === "unread"
-                  ? FAMILY_PAYMENT_BALANCE.unread
-                  : balanceCheck.was !== null && balanceCheck.now !== null && balanceCheck.was !== balanceCheck.now
-                    ? FAMILY_PAYMENT_BALANCE.changed(nbspVND(balanceCheck.was), nbspVND(balanceCheck.now))
-                    : FAMILY_PAYMENT_BALANCE.moved}
-              </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
-                  {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
-                  <span className="sr-only"> ({selectedFamilyName})</span>
-                </TextLink>
-                <Button type="button" variant="outline" size="sm" className="min-h-hec-target gap-2" onClick={() => void loadSiblingBalances()} disabled={loadingBalances}>
-                  <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  {FAMILY_PAYMENT_BALANCE.readAgain}
-                </Button>
+              was sent. What moved (then / now, never cut from ₫), what may have moved it. The amount typed stays; the balances
+              above are the ones just read.
+              C11 (R14-FINANCE Major 1): by which way it moved. A fall: Record is off (the family and month are held) until
+              Recorded payments is checked from the link here; a fall by exactly the amount pressed says first that it is very
+              likely already recorded; a leftover the fall made is said here (the leftover box above is not drawn beside it). A
+              rise or a change of children: the new balance with the amount as typed, and "I have checked the new balance",
+              which turns Record back on (its next press reads the balance again, against the figures now shown). Could not be
+              read again: the Recorded link, and the balances shown stay as they were at the press, so that Record's next press
+              (which reads them again first) compares against them; C10's "Read the balances again" put a fresh read in their
+              place, so a fall it brought in was never compared and the next press sent. Nothing here changes the amount. */}
+          {balanceHere && !loading && (() => {
+            const fell = balanceHere.way === "fell";
+            const exact = fell && balanceHere.by !== null && balanceHere.amount > 0 && balanceHere.by === balanceHere.amount;
+            const fellBetween = fell && balanceHere.was !== null && balanceHere.now !== null && balanceHere.now < balanceHere.was;
+            const creditThen = balanceHere.was === null ? 0 : Math.max(0, balanceHere.amount - balanceHere.was);
+            const creditNow = totalFamilyDebt === null ? 0 : Math.max(0, balanceHere.amount - totalFamilyDebt);
+            const title = fell
+              ? (exact ? FAMILY_PAYMENT_BALANCE.exactTitle : FAMILY_PAYMENT_BALANCE.fellTitle)
+              : balanceHere.verdict === "unread"
+                ? FAMILY_PAYMENT_BALANCE.unreadTitle
+                : balanceHere.way === "rose" ? FAMILY_PAYMENT_BALANCE.roseTitle : FAMILY_PAYMENT_BALANCE.movedTitle;
+            const body = fell
+              ? (exact
+                ? FAMILY_PAYMENT_BALANCE.exact(nbspVND(balanceHere.amount), formMonthLabel)
+                : fellBetween
+                  ? FAMILY_PAYMENT_BALANCE.fell(nbspVND(balanceHere.was ?? 0), nbspVND(balanceHere.now ?? 0), formMonthLabel)
+                  : FAMILY_PAYMENT_BALANCE.fellChild(formMonthLabel))
+              : balanceHere.verdict === "unread"
+                ? FAMILY_PAYMENT_BALANCE.unread
+                : balanceHere.way === "rose" && balanceHere.was !== null && balanceHere.now !== null
+                  ? FAMILY_PAYMENT_BALANCE.rose(nbspVND(balanceHere.was), nbspVND(balanceHere.now), nbspVND(balanceHere.amount))
+                  : FAMILY_PAYMENT_BALANCE.moved(nbspVND(balanceHere.amount));
+            return (
+              <div
+                id="smart-family-balance-moved"
+                role="alert"
+                className="space-y-2 break-words rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-3 text-hec-small"
+                data-family-balance-moved=""
+                data-family-balance-way={balanceHere.way ?? "unread"}
+              >
+                <p className="font-medium text-hec-warn">{title}</p>
+                <p className="text-hec-ink">{body}</p>
+                {fell && creditNow > creditThen ? <p className="text-hec-ink">{FAMILY_PAYMENT_BALANCE.creditNow(nbspVND(creditNow))}</p> : null}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {balanceLook ? (
+                    <Button type="button" variant="outline" size="sm" className="min-h-hec-target whitespace-normal text-center" onClick={() => setBalanceCheck(null)} data-family-balance-looked="">
+                      {FAMILY_PAYMENT_BALANCE.looked}
+                    </Button>
+                  ) : (
+                    <TextLink to={recordedHref(formData.month)} onClick={() => checkRecorded(formData.month)} arrow>
+                      {FAMILY_PAYMENT_HOLD.link(formMonthLabel)}
+                      <span className="sr-only"> ({selectedFamilyName})</span>
+                    </TextLink>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Only asked to wait (429, C6 R9 Minor 8): nothing was recorded; amber, not a fault. C9 (R12-FINANCE Minor 1): the
               limiter's raw "Rate limit exceeded. Please try again later." in front-desk words (waitSentence). */}
@@ -1291,18 +1371,29 @@ export function SmartFamilyPaymentModal({ open, onClose }: SmartFamilyPaymentMod
             {!canRetry && (
               <Button
                 type="submit"
-                disabled={loading || siblings.length === 0 || !allRead || paymentAmount <= 0 || heldNow || recordWaiting}
-                aria-describedby={heldNow ? "smart-family-held-reason" : failedSiblings.length > 0 ? "smart-family-unread-reason" : recordWaiting ? "smart-family-wait-when" : undefined}
+                disabled={loading || siblings.length === 0 || !allRead || paymentAmount <= 0 || heldNow || recordWaiting || balanceFell || balanceLook}
+                aria-describedby={balanceFell || balanceLook ? "smart-family-balance-moved" : heldNow ? "smart-family-held-reason" : failedSiblings.length > 0 ? "smart-family-unread-reason" : recordWaiting ? "smart-family-wait-when" : undefined}
                 className="min-h-hec-target whitespace-normal text-center"
               >
                 {loading && <Loader2 className="h-4 w-4 mr-2 motion-safe:animate-spin" aria-hidden="true" />}
+                {/* C11 (R14-FINANCE Minor 5): no figure on a button that cannot be pressed (the house rule since C7): the
+                    amount shows only while Record can send it. Each "off" says what turns it back on. */}
                 {loading
                   // C10 (R13-FINANCE Major 1): first the balance is read again (nothing is sent yet), then the payment goes.
                   ? (checkingBalance ? FAMILY_PAYMENT_BALANCE.checking : "Recording...")
-                  : heldNow
-                    // By cause (C6, R9 Minor 1): Recorded lifts this tab's hold; a payment listed above is settled there.
-                    ? (pendingHere ? FAMILY_PAYMENT_HOLD.recordOffListed : FAMILY_PAYMENT_HOLD.recordOffButton)
-                    : paymentAmount > 0 ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
+                  // C11 (R14-FINANCE Major 1): the balance fell at the last press: the box's Recorded link is the way on.
+                  : balanceFell
+                    ? FAMILY_PAYMENT_HOLD.recordOffButton
+                    : heldNow
+                      // By cause (C6, R9 Minor 1): Recorded lifts this tab's hold; a payment listed above is settled there.
+                      ? (pendingHere ? FAMILY_PAYMENT_HOLD.recordOffListed : FAMILY_PAYMENT_HOLD.recordOffButton)
+                      : balanceLook
+                        ? FAMILY_PAYMENT_BALANCE.recordOffLook
+                        : recordWaiting
+                          ? FAMILY_PAYMENT_WAIT_WHEN.button
+                          : failedSiblings.length > 0
+                            ? FAMILY_BATCH_RUN.recordOff
+                            : paymentAmount > 0 && allRead ? `Record ${formatVND(paymentAmount)}` : "Record payment"}
               </Button>
             )}
           </DialogFooter>

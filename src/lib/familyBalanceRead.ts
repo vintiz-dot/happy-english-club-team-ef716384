@@ -120,6 +120,51 @@ export function familyBalanceSince(shown: readonly ChildBalanceRead[], fresh: re
 }
 
 /**
+ * C11 (R14-FINANCE Major 1): which way a family's balance moved between the read shown and the read again, when
+ * familyBalanceSince did not say "same". Record a family payment holds the family on a fall and asks the person to look at
+ * the new balance on anything else; it never changes the amount or what is sent.
+ */
+export interface FamilyBalanceMove {
+  /**
+   * fell: the family owes less (debt less credit) than shown, in all or for any one child read both times, or a child who
+   * owed something is no longer listed: what a payment recorded elsewhere does. rose: every child was read both times, the
+   * family owes more in all and no child owes less. moved: every child was read both times and it owes the same in all
+   * (a child more or fewer with nothing owed, say).
+   */
+  way: "fell" | "rose" | "moved";
+  /** How much less the family owes now than shown (debt less credit, in đồng; negative when it owes more). Null unless every child was read both times. */
+  by: number | null;
+}
+
+/** What one child owes once their credit is set against their debt, or null when their balance was not read. */
+const owedOf = (read: BalanceRead | null | undefined): number | null => (read?.ok === true ? read.debt - read.credit : null);
+
+/**
+ * C11 (R14-FINANCE Major 1): `fresh` against `shown` (familyBalanceSince's two sides). A fall is looked for child by child
+ * among the children read both times, so a payment recorded for one child is found even when another child's balance
+ * could not be read again, or rose by as much; and in credit as well as debt, so a payment made in advance (every debt 0,
+ * a credit grows) is found too. Null when the children could not be read again, or when nothing fell and not every child
+ * was read both times. Prices nothing; reads only the figures the function answered.
+ */
+export function familyBalanceMove(shown: readonly ChildBalanceRead[], fresh: readonly ChildBalanceRead[] | null): FamilyBalanceMove | null {
+  if (!fresh || fresh.length === 0 || shown.length === 0) return null;
+  const then = new Map(shown.map((c) => [c.id, owedOf(c.read)]));
+  const childFell = fresh.some((c) => {
+    const a = then.get(c.id);
+    const b = owedOf(c.read);
+    return a !== undefined && a !== null && b !== null && b < a;
+  });
+  const listedNow = new Set(fresh.map((c) => c.id));
+  const goneOwing = shown.some((c) => !listedNow.has(c.id) && (owedOf(c.read) ?? 0) > 0);
+  const allRead = shown.every((c) => c.read?.ok === true) && fresh.every((c) => c.read?.ok === true);
+  const owedIn = (list: readonly ChildBalanceRead[]) => list.reduce((sum, c) => sum + (owedOf(c.read) ?? 0), 0);
+  const by = allRead ? owedIn(shown) - owedIn(fresh) : null;
+  if (childFell || goneOwing || (by !== null && by > 0)) return { way: "fell", by };
+  if (by === null) return null;
+  return { way: by < 0 ? "rose" : "moved", by };
+}
+
+/**
  * How long a "too many requests" answer asks to wait, in seconds (1-120), or null when the
  * answer is not one. Read from the body's `retryAfter` (rate-limit.ts sends it) or the
  * Retry-After header; a 429 that says neither waits 30 seconds.

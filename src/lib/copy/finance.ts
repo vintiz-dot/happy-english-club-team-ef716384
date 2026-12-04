@@ -332,9 +332,12 @@ export const FAMILY_BATCH_RUN = {
    * "Record is off" was said three times, twice in the reasons and once on the button).
    */
   recordOffLead: "Record is off:",
-  /** Why Record is off: families this tab holds (their rows link to Recorded). */
+  /**
+   * Why Record is off: families this tab holds (their rows link to Recorded). C11 (R14-FINANCE Major 1): a hold is also made
+   * when Record a family payment finds the family's balance fell before it sent, so the words are true of both causes.
+   */
   recordOffHeld: (names: string, count: number, month: string) =>
-    `${names} ${count === 1 ? "has" : "have"} a payment for ${month} that got no clear answer. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
+    `${names} ${count === 1 ? "has" : "have"} a payment for ${month} that may already be recorded. Check Recorded payments from the link on ${count === 1 ? "its row" : "their rows"}, or set ${count === 1 ? "its amount" : "their amounts"} to 0.`,
   /**
    * Why Record is off: families with a payment listed at the top (kept in flight, or sent by a run
    * whose results were not seen). C6 (R9 Minor 1): no promise that checking Recorded lifts it.
@@ -369,11 +372,11 @@ export const FAMILY_BATCH_RUN = {
    * may have been recorded for it elsewhere since (another tab, another browser). `was` and `now` arrive formatted.
    */
   // C10 (R13-FINANCE Minor 4): a payment is one cause of several (a lesson excused or cancelled, a discount decided, the
-  // hourly bill refresh), so the words say "may" and name the others.
+  // hourly bill refresh), so the words say "may" and name the others. C11 (R14-FINANCE Minor 2): as one sentence.
   balanceChangedRow: (was: string, now: string) =>
-    `Its balance changed after this list was read (${was} then, ${now} now), so this run sent nothing for it. A payment recorded elsewhere may have changed it, or a lesson or discount change. To send it, open Batch Payment again: it reads the balance as it is now.`,
+    `Its balance changed after this list was read (${was} then, ${now} now), so this run sent nothing for it. A payment recorded elsewhere, a lesson change or a discount change may have moved it. To send it, open Batch Payment again: it reads the balance as it is now.`,
   /** The same when the family's total is unchanged but a child's balance (or a child) is not. */
-  balanceMovedRow: "Its children's balances changed after this list was read, so this run sent nothing for it. A payment recorded elsewhere may have changed them, or a lesson or discount change. To send it, open Batch Payment again: it reads the balances as they are now.",
+  balanceMovedRow: "Its children's balances changed after this list was read, so this run sent nothing for it. A payment recorded elsewhere, a lesson change or a discount change may have moved them. To send it, open Batch Payment again: it reads the balances as they are now.",
   /** Its balance could not be read again just before the send: nothing could be confirmed. */
   balanceUnreadRow: "Its balance could not be read again just before sending, so whether it changed since this list was read is not known, and this run sent nothing for it. To send it, open Batch Payment again.",
   /**
@@ -453,7 +456,7 @@ export const FAMILY_BATCH_RUN_VI = {
     "Hãy giữ trang này mở cho đến khi mọi gia đình có câu trả lời. Số dư của mỗi gia đình được đọc lại ngay trước khi gửi, và gia đình nào có số dư đã thay đổi sẽ không được gửi. Mỗi khoản được lưu trong trình duyệt này trước khi gửi, nên khoản nào bị cắt ngang sẽ được hỏi lại lần sau khi mở hộp thoại thanh toán gia đình. Đóng hoặc rời hộp thoại này sẽ dừng đợt gửi trước gia đình tiếp theo.",
   recordOffLead: "Chưa thể ghi:",
   recordOffHeld: (names: string, _count: number, month: string) =>
-    `${names} có một khoản cho ${month} chưa có câu trả lời rõ ràng. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
+    `${names} có một khoản cho ${month} có thể đã được ghi. Hãy kiểm tra Khoản đã ghi từ đường dẫn ở dòng của gia đình đó, hoặc đặt số tiền về 0.`,
   recordOffPending: (names: string, _count: number, month: string) =>
     `${names} có một khoản cho ${month} được liệt kê ở đầu hộp thoại. Những gì có thể làm được nói ở đó; hoặc đặt số tiền về 0.`,
   recordOffRecordedByRun: (names: string, _count: number, month: string) =>
@@ -466,8 +469,8 @@ export const FAMILY_BATCH_RUN_VI = {
   pausedMidRunRow: "Trang này bị tạm dừng khoảng 2 phút, nên đợt này dừng trước gia đình này; một thẻ khác có thể đã ghi cho gia đình này trong lúc đó. Đợt này không ghi gì cho gia đình này.",
   clearedMidRunRow: "Danh sách của đợt này đã bị xóa ở một thẻ khác trong lúc đợt chạy, nên đợt này dừng trước gia đình này; một thẻ khác có thể đã ghi cho gia đình này sau đó. Đợt này không ghi gì cho gia đình này.",
   balanceChangedRow: (was: string, now: string) =>
-    `Số dư của gia đình này đã thay đổi sau khi danh sách được đọc (lúc đó ${was}, bây giờ ${now}), nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.`,
-  balanceMovedRow: "Số dư của các con trong gia đình này đã thay đổi sau khi danh sách được đọc, nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.",
+    `Số dư của gia đình này đã thay đổi sau khi danh sách được đọc (lúc đó ${was}, bây giờ ${now}), nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác, một thay đổi về buổi học hoặc về giảm giá đã làm thay đổi số dư. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.`,
+  balanceMovedRow: "Số dư của các con trong gia đình này đã thay đổi sau khi danh sách được đọc, nên đợt này không gửi gì cho gia đình này. Có thể một khoản được ghi ở nơi khác, một thay đổi về buổi học hoặc về giảm giá đã làm thay đổi số dư. Muốn gửi, hãy mở lại Thanh toán hàng loạt: số dư sẽ được đọc như hiện tại.",
   balanceUnreadRow: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc đọc danh sách hay không, và đợt này không gửi gì cho gia đình này. Muốn gửi, hãy mở lại Thanh toán hàng loạt.",
   waitingTile: "Được yêu cầu chờ",
   notSentTile: "Đợt này không gửi",
@@ -552,42 +555,99 @@ export const FAMILY_BALANCES_VI = {
 /**
  * Record a family payment reads the family's balance again just before it sends (C10, R13-FINANCE Major 1: it sent
  * against the balance read when the family was chosen, so a payment recorded and answered meanwhile in another tab or
- * browser could be recorded twice). Anything but the same balance: nothing is sent, and these say so. `was` / `now`
- * arrive formatted (never cut from ₫); `month` in words. The Recorded link sits under the box, so the sentences do not
- * say "check Recorded" (R12 Minor 5); the toast, which has no link, says it once.
+ * browser could be recorded twice). Anything but the same balance: nothing is sent, and these say so. `was` / `now` /
+ * `amount` arrive formatted (never cut from ₫); `month` in words. The Recorded link sits under the box, so the sentences do
+ * not say "check Recorded" twice (R12 Minor 5); the toast, which has no link, says it once.
+ *
+ * C11 (R14-FINANCE Major 1): the check was one press deep (the next press sent the same amount). Now a FALL (the family, or
+ * any child, owes less, or holds more credit: what a payment recorded elsewhere does) holds the family and month exactly as a
+ * press with no answer does, until Recorded payments is checked; a fall by exactly the amount typed says first that the
+ * payment is very likely already recorded. A RISE or a change of children keeps Record off until the person says they have
+ * checked the new balance; the next press then reads the balance again. The amount typed is never changed for the person.
+ * R14 Minor 2: "the balances above" (the box sits under them), and one sentence for the causes.
  */
 export const FAMILY_PAYMENT_BALANCE = {
   /** The Record button while the balance is read again (nothing is sent yet). */
   checking: "Reading the balance again…",
-  changedTitle: "Nothing was sent: the balance changed",
-  changed: (was: string, now: string) =>
-    `The family's balance changed after it was chosen (${was} then, ${now} now). A payment recorded elsewhere may have changed it, or a lesson or discount change; the balances below are as they are now. If this payment is already in Recorded payments, do not record it again.`,
-  /** The family's total is the same, but a child's balance (or a child) is not. */
-  moved: "A child's balance changed after the family was chosen, though the family's total did not. A payment recorded elsewhere may have changed it, or a lesson or discount change; the balances below are as they are now. If this payment is already in Recorded payments, do not record it again.",
+  /** The family owes less by exactly the amount typed. */
+  exactTitle: "Nothing was sent: this payment looks already recorded",
+  exact: (amount: string, month: string) =>
+    `The family's balance fell by exactly this payment's amount (${amount}) after it was chosen, so it is very likely already recorded, in another tab or by another admin. Record is off for ${month} until you have checked Recorded payments.`,
+  fellTitle: "Nothing was sent: the balance fell",
+  fell: (was: string, now: string, month: string) =>
+    `The family's balance fell after it was chosen (${was} then, ${now} now). A payment recorded elsewhere, a lesson change or a discount change may have lowered it. Record is off for ${month} until you have checked Recorded payments: if this payment is there, do not record it again.`,
+  /** A child owes less, or holds more credit, though the family's debt in all did not fall (or a child's could not be read again). */
+  fellChild: (month: string) =>
+    `A child's balance fell, or a credit grew, after the family was chosen. A payment recorded elsewhere, a lesson change or a discount change may have done it. Record is off for ${month} until you have checked Recorded payments: if this payment is there, do not record it again.`,
+  /** Under a fall, when the leftover the preview shows is there (or larger) only because the balance fell. */
+  creditNow: (leftover: string) => `With the balance as it is now, ${leftover} of this payment would become credit.`,
+  roseTitle: "Nothing was sent: the balance went up",
+  rose: (was: string, now: string, amount: string) =>
+    `The family's balance went up after it was chosen (${was} then, ${now} now). A lesson change or a discount change may have raised it. The balances above are as they are now; your amount, ${amount}, is as you typed it.`,
+  movedTitle: "Nothing was sent: the balance changed",
+  /** Every child read both times, nothing owed less, the same in all: the children changed. */
+  moved: (amount: string) =>
+    `The children or their balances changed after the family was chosen, though what the family owes in all did not. The balances above are as they are now; your amount, ${amount}, is as you typed it.`,
+  /** The box's button after a rise or a change: Record comes back on, and its next press reads the balance again. */
+  looked: "I have checked the new balance",
+  /** The Record button until then (no figure on a button that cannot be pressed). */
+  recordOffLook: "Record is off until the new balance is checked",
+  /** A press (Enter in a field) before then. */
+  lookFirst: "Nothing was sent: check the new balance first, then press \"I have checked the new balance\".",
   unreadTitle: "Nothing was sent: the balance could not be read again",
-  unread: "The balance could not be read again just before sending, so whether it changed since the family was chosen is not known. Read it again, then press Record again.",
-  toast: (family: string, month: string) =>
-    `Nothing was sent: ${family}'s balance changed after it was chosen. Check Recorded payments for ${month} before pressing Record again.`,
-  toastUnread: "Nothing was sent: the balance could not be read again just before sending. Read it again, then press Record again.",
-  readAgain: "Read the balances again",
+  /** C11: the balances shown stay as they were at the press, and the next press reads them again and compares (no "Read the balances again": it took a fresh read in without comparing it). */
+  unread: "The balance could not be read again just before sending, so whether it changed since the family was chosen is not known. Press Record again: it reads the balance again first, and sends only if nothing changed.",
+  /** The toasts (no link in a toast, so they name Recorded payments once). */
+  toastExact: (family: string, month: string) =>
+    `Nothing was sent: ${family}'s balance fell by exactly this payment's amount, so it is very likely already recorded. Check Recorded payments for ${month}.`,
+  toastFell: (family: string, month: string) =>
+    `Nothing was sent: ${family}'s balance fell after it was chosen, so this payment may already be recorded. Check Recorded payments for ${month}.`,
+  toastLook: (family: string) =>
+    `Nothing was sent: ${family}'s balance changed after it was chosen. Check the new balance before recording.`,
+  toastUnread: "Nothing was sent: the balance could not be read again just before sending. Press Record again to read it again.",
   /** The family, the month or the payment was changed while its balance was read: the press is dropped. */
   changedWhileReading: "Nothing was sent: the family, the month or the payment was changed while the balance was read. Press Record again.",
+  /**
+   * The held box when this dialog does not know what held the family: a hold outlives the dialog and reaches Batch Payment,
+   * and since C11 a fall holds it as a press with no answer does.
+   */
+  heldEither: (month: string) =>
+    `A payment for this family for ${month} may already be recorded: an earlier press got no clear answer, or the family's balance fell while a payment was being entered.`,
 } as const;
 
 /** Vietnamese drafts of FAMILY_PAYMENT_BALANCE, for review. */
 export const FAMILY_PAYMENT_BALANCE_VI = {
   checking: "Đang đọc lại số dư…",
-  changedTitle: "Chưa gửi gì: số dư đã thay đổi",
-  changed: (was: string, now: string) =>
-    `Số dư của gia đình đã thay đổi sau khi được chọn (lúc đó ${was}, bây giờ ${now}). Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá; số dư bên dưới là số dư hiện tại. Nếu khoản này đã có trong Khoản đã ghi, đừng ghi lại.`,
-  moved: "Số dư của một học sinh đã thay đổi sau khi gia đình được chọn, dù tổng của gia đình không đổi. Có thể một khoản được ghi ở nơi khác đã làm thay đổi số dư, hoặc một thay đổi về buổi học hay giảm giá; số dư bên dưới là số dư hiện tại. Nếu khoản này đã có trong Khoản đã ghi, đừng ghi lại.",
+  exactTitle: "Chưa gửi gì: khoản này có vẻ đã được ghi",
+  exact: (amount: string, month: string) =>
+    `Số dư của gia đình đã giảm đúng bằng số tiền của khoản này (${amount}) sau khi được chọn, nên rất có thể khoản này đã được ghi, ở một thẻ khác hoặc bởi một quản trị viên khác. Chưa thể ghi cho ${month} cho đến khi bạn kiểm tra Khoản đã ghi.`,
+  fellTitle: "Chưa gửi gì: số dư đã giảm",
+  fell: (was: string, now: string, month: string) =>
+    `Số dư của gia đình đã giảm sau khi được chọn (lúc đó ${was}, bây giờ ${now}). Có thể một khoản được ghi ở nơi khác, một thay đổi về buổi học hoặc về giảm giá đã làm giảm số dư. Chưa thể ghi cho ${month} cho đến khi bạn kiểm tra Khoản đã ghi: nếu khoản này đã có ở đó, đừng ghi lại.`,
+  fellChild: (month: string) =>
+    `Số dư của một học sinh đã giảm, hoặc một khoản dư đã tăng, sau khi gia đình được chọn. Có thể một khoản được ghi ở nơi khác, một thay đổi về buổi học hoặc về giảm giá đã gây ra điều đó. Chưa thể ghi cho ${month} cho đến khi bạn kiểm tra Khoản đã ghi: nếu khoản này đã có ở đó, đừng ghi lại.`,
+  creditNow: (leftover: string) => `Với số dư hiện tại, ${leftover} của khoản này sẽ thành khoản dư.`,
+  roseTitle: "Chưa gửi gì: số dư đã tăng",
+  rose: (was: string, now: string, amount: string) =>
+    `Số dư của gia đình đã tăng sau khi được chọn (lúc đó ${was}, bây giờ ${now}). Có thể một thay đổi về buổi học hoặc về giảm giá đã làm tăng số dư. Số dư ở trên là số dư hiện tại; số tiền của bạn, ${amount}, vẫn như bạn đã nhập.`,
+  movedTitle: "Chưa gửi gì: số dư đã thay đổi",
+  moved: (amount: string) =>
+    `Các con hoặc số dư của các con đã thay đổi sau khi gia đình được chọn, dù tổng số gia đình còn nợ không đổi. Số dư ở trên là số dư hiện tại; số tiền của bạn, ${amount}, vẫn như bạn đã nhập.`,
+  looked: "Tôi đã xem số dư mới",
+  recordOffLook: "Chưa thể ghi cho đến khi xem số dư mới",
+  lookFirst: "Chưa gửi gì: hãy xem số dư mới trước, rồi bấm \"Tôi đã xem số dư mới\".",
   unreadTitle: "Chưa gửi gì: không đọc lại được số dư",
-  unread: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc chọn gia đình hay không. Hãy đọc lại rồi bấm Ghi lại.",
-  toast: (family: string, month: string) =>
-    `Chưa gửi gì: số dư của ${family} đã thay đổi sau khi được chọn. Hãy kiểm tra Khoản đã ghi của ${month} trước khi bấm Ghi lại.`,
-  toastUnread: "Chưa gửi gì: không đọc lại được số dư ngay trước khi gửi. Hãy đọc lại rồi bấm Ghi lại.",
-  readAgain: "Đọc lại số dư",
+  unread: "Không đọc lại được số dư ngay trước khi gửi, nên không biết số dư có thay đổi từ lúc chọn gia đình hay không. Hãy bấm Ghi lại: số dư sẽ được đọc lại trước, và chỉ gửi nếu không có gì thay đổi.",
+  toastExact: (family: string, month: string) =>
+    `Chưa gửi gì: số dư của ${family} đã giảm đúng bằng số tiền của khoản này, nên rất có thể khoản này đã được ghi. Hãy kiểm tra Khoản đã ghi của ${month}.`,
+  toastFell: (family: string, month: string) =>
+    `Chưa gửi gì: số dư của ${family} đã giảm sau khi được chọn, nên khoản này có thể đã được ghi. Hãy kiểm tra Khoản đã ghi của ${month}.`,
+  toastLook: (family: string) =>
+    `Chưa gửi gì: số dư của ${family} đã thay đổi sau khi được chọn. Hãy xem số dư mới trước khi ghi.`,
+  toastUnread: "Chưa gửi gì: không đọc lại được số dư ngay trước khi gửi. Hãy bấm Ghi lại để đọc lại.",
   changedWhileReading: "Chưa gửi gì: gia đình, tháng hoặc khoản thanh toán đã bị thay đổi trong lúc đọc số dư. Hãy bấm Ghi lại.",
+  heldEither: (month: string) =>
+    `Một khoản cho gia đình này cho ${month} có thể đã được ghi: một lần bấm trước đó không có câu trả lời rõ ràng, hoặc số dư của gia đình đã giảm trong lúc đang nhập một khoản.`,
 } as const;
 
 /** Join names for a sentence: "A", "A and B", "A, B and C". */

@@ -28,7 +28,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { showSeal } from "@/components/fx/showSeal";
-import { FAMILY_BALANCES, FAMILY_BATCH_RUN, FINANCE_ACTIONS, joinNames } from "@/lib/copy/finance";
+import { FAMILY_BALANCES, FAMILY_BATCH_RUN, FAMILY_PAYMENT_BALANCE, FINANCE_ACTIONS, joinNames } from "@/lib/copy/finance";
 import { familyBalanceSince, newReadPause, retryAfterSeconds, type BalanceRead, type FamilyBalanceSince } from "@/lib/familyBalanceRead";
 import { readChildBalances, useSecondsUntil, useWaitAnnouncement } from "./readFamilyBalances";
 import {
@@ -1530,10 +1530,12 @@ export function BatchFamilyPaymentModal({ open, onClose }: BatchFamilyPaymentMod
                           )}
 
                           {/* An earlier press for this family and month (here or in Record a family
-                              payment) got no clear answer (C2, R5 Major 5; C3 shared guard). */}
+                              payment) got no clear answer (C2, R5 Major 5; C3 shared guard). C11 (R14-FINANCE Major 1): or
+                              Record a family payment found its balance fell before sending (it holds it the same way), so
+                              the words name both. */}
                           {heldHere && (
                             <div role="status" className="space-y-1 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint p-2 text-hec-caption">
-                              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_HOLD.held(monthLabel)}</p>
+                              <p className="font-medium text-hec-warn">{FAMILY_PAYMENT_BALANCE.heldEither(monthLabel)}</p>
                               <p className="text-hec-ink-soft">{FAMILY_PAYMENT_HOLD.heldHow(monthLabel)}</p>
                               <TextLink
                                 to={recordedHref(sharedSettings.month)}
