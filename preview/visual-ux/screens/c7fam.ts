@@ -293,8 +293,8 @@ function videosScreen(): DbPart {
     get_class_video_wall: (args: any) =>
       args?.p_viewer_student === FAMILY_CHILD_ID
         ? [
-            { id: "c11-wall-khoi", student_name: "Khôi", homework_title: "My street", video_path: "videos/c11-khoi.mp4", poster_path: null, submitted_at: at("03"), hearts: 2, hearted: false, mine: true },
-            { id: "c11-wall-an", student_name: "An", homework_title: "My street", video_path: "videos/c11-an.mp4", poster_path: null, submitted_at: at("02"), hearts: 1, hearted: false, mine: false },
+            { id: "c11-wall-khoi", student_name: "Khôi", homework_title: "My street", video_path: "videos/c11-khoi.mp4", poster_path: null, submitted_at: at("02"), hearts: 2, hearted: false, mine: true },
+            { id: "c11-wall-an", student_name: "An", homework_title: "My street", video_path: "videos/c11-an.mp4", poster_path: null, submitted_at: at("01"), hearts: 1, hearted: false, mine: false },
           ]
         : [],
   };
