@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ChartFrame, chartTheme, EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { ChartFrame, chartTheme, EmptyState, SkeletonRows } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx/DataReveal";
 import { PeriodPicker, THIS_MONTH } from "@/components/leaderboard/PeriodPicker";
 import { BOARD_KEY_OF, periodKey, type PeriodChoice, type ServerCategory } from "@/lib/leaderboard/board";
@@ -41,6 +41,7 @@ import { dayEn, dayVi, longEn, longVi, shortVi } from "@/components/family/famil
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 import { fill } from "@/lib/copy/student";
 import { dayjs } from "@/lib/date";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface HistoryRow {
   id: string;
@@ -249,7 +250,7 @@ export function PointsHistoryDialog({
         {isLoading ? (
           <SkeletonRows rows={5} label={biText("points.loading")} />
         ) : error ? (
-          <ErrorState
+          <PageError
             title={<FamilyBi k="points.failed" viClassName="text-hec-caption" />}
             body={<FamilyBi k="err.nothingChanged" viClassName="text-hec-caption" />}
             onRetry={() => refetch()}
