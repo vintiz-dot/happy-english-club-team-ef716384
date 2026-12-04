@@ -32,7 +32,6 @@ import { toast } from "sonner";
 import { motion } from "framer-motion";
 import {
   EmptyState,
-  ErrorState,
   Page,
   PageHeader,
   Section,
@@ -56,6 +55,7 @@ import { studentDefendCopy, type StudentDefendKey } from "@/lib/copy/studentDefe
 import { DefensePortfolio, type PortfolioData } from "@/components/cefr/DefensePortfolio";
 import { cn } from "@/lib/utils";
 import { Loader2, ShieldCheck, PenLine, ArrowRight } from "lucide-react";
+import { PageError } from "@/components/student/looking/PageError";
 
 /** The shell's <main> already carries the gutters and the top padding (as the home's Pages do). */
 const FIT = "px-0 pt-0 sm:px-0 lg:px-0 lg:pt-2";
@@ -443,7 +443,7 @@ export default function StudentDefendLevel() {
             <SkeletonCard lines={3} label={en("next.loading")} />
           </div>
         ) : isError ? (
-          <ErrorState
+          <PageError
             as="h2"
             title={<Bi k="dfn.error" />}
             body={<Bi k="rec.errorBody" />}
@@ -603,7 +603,7 @@ export default function StudentDefendLevel() {
 
                     {/* A send that failed says so in words; the answers are still here and the button sends again. */}
                     {submitMutation.isError && !submitMutation.isPending && (
-                      <ErrorState
+                      <PageError
                         as="h3"
                         title={en("hwd.failTitle")}
                         body={failBody(submitMutation.error)}
@@ -702,7 +702,7 @@ export default function StudentDefendLevel() {
                       <ViBeneath k="defend.openHelp" show={viBeneath} />
                     </p>
                     {startMutation.isError && !startMutation.isPending && (
-                      <ErrorState
+                      <PageError
                         as="h3"
                         title={en("hwd.failTitle")}
                         body={failBody(startMutation.error)}
