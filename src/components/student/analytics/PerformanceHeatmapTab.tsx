@@ -8,9 +8,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SKILL_ICONS } from "@/lib/skillConfig";
-import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, SkeletonRows } from "@/components/aurelia";
 import { fetchClassSkillFigures } from "@/lib/classSkillPoints";
 import { useAuth } from "@/hooks/useAuth";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface PerformanceHeatmapTabProps {
   studentId: string;
@@ -280,7 +281,7 @@ export function PerformanceHeatmapTab({
 
   if (sessionsFailed) {
     return (
-      <ErrorState
+      <PageError
         title="The performance figures could not be loaded."
         body="Nothing was changed. Check the connection and try again."
         onRetry={() => { void refetchSessions(); }}

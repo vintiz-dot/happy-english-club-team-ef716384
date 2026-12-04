@@ -36,6 +36,14 @@
 //   c10stu-record-no-recorder-young      c4stu-record (&record=no)     A1 on the Record page: the box with no recorder
 //
 // A3 (the level moment's title with its Vietnamese) is c9stu-level-up-young / -early, now with &show=moment.
+//
+// C11 STU (R14-STUDENT): c11stu.ts is imported FIRST here, so its flags are written before `show` is read below; its ids
+// are listed with these. New &show= targets:
+//   &show=pagehead        the page's title (nothing to scroll: the page is at its top), ready once it and the fonts are in
+//   &show=wayback         the homework sheet's way back at the END of the page (200 % text, R14 B3), in the middle
+//   &show=pageerror       a page's failure (role="alert" in <main>) with its Try again, in the middle
+//   &show=camerafail      the sheet's line under the camera box after the device could not open the camera
+import { C11_STU_SCREENS } from "./c11stu";
 import { params } from "../helpers";
 import { SCREENS } from "./index";
 import type { DbPart, ScreenDef } from "./types";
@@ -145,6 +153,11 @@ function targetFor(what: string): Target | null {
     };
   }
   if (what === "camerabox") return { find: () => document.querySelector<HTMLElement>("[data-hec-camera-box]"), block: "center" };
+  // C11 STU
+  if (what === "pagehead") return { find: () => document.querySelector<HTMLElement>("main h1"), block: "none" };
+  if (what === "wayback") return { find: () => inDialog('[data-hec-way-back="page"]')[0] ?? null, block: "center" };
+  if (what === "pageerror") return { find: () => document.querySelector<HTMLElement>('main [role="alert"]'), block: "center" };
+  if (what === "camerafail") return { find: () => alertWith('[role="dialog"]', /couldn't open the camera/), block: "center" };
   if (what === "moment") return { find: () => document.querySelector<HTMLElement>("[data-hec-moment-card]"), block: "none" };
   if (what === "readall") {
     return {
@@ -217,4 +230,5 @@ export const C10_STU_SCREENS: Record<string, ScreenDef> = {
   "c10stu-list-young-graded": page("/student/assignments", "c9stu-list-young"),
   "c10stu-no-recorder-box-young": page("/student/assignments", "c4stu-video", { homework: "hw-video" }),
   "c10stu-record-no-recorder-young": page("/student/record", "c4stu-record"),
+  ...C11_STU_SCREENS, // C11 STU (R14-STUDENT): c11stu.ts
 };

@@ -35,7 +35,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { EmptyState, ErrorState, SkeletonCard, Surface } from "@/components/aurelia";
+import { EmptyState, SkeletonCard, Surface } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
 import { FailPanel } from "@/components/student/homework/FailPanel";
@@ -44,6 +44,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import { cn } from "@/lib/utils";
 import { CalendarDays, CheckCircle2, Clock, Send, User } from "lucide-react";
+import { PageError } from "@/components/student/looking/PageError";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** The Vietnamese short day names, as the rest of the student pages write them (dueWords.ts). */
@@ -192,7 +193,7 @@ export function ClassCatalog({ studentId }: ClassCatalogProps) {
 
   if (isError) {
     return (
-      <ErrorState
+      <PageError
         title={<Bi k="cat.errorTitle" />}
         body={<Bi k="cat.errorBody" />}
         onRetry={() => {

@@ -450,21 +450,31 @@ export function HomeworkPdfDownload({ homework, className: classNameProp, teache
 
   if (variant === "chunky") {
     // Sits beside a student card's main button: same height, quieter colour. A4 (C10 STU): the failure line follows
-    // it (the card lays it out on a row of its own)
+    // it (the card lays it out on a row of its own). C11 STU (R14 B6): on a child's card (`child`) the button says the
+    // caller's words in both languages, and is named by them (no English-only aria-label), as the pill is
     return (
       <>
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onPress(); }}
           disabled={generating}
-          aria-label={ready ? "Open PDF" : "Download as PDF"}
+          aria-label={child ? undefined : ready ? "Open PDF" : "Download as PDF"}
+          aria-busy={child && generating ? true : undefined}
           className={ivory
             // Ivory: the same quiet outline as the card's Start button beside it (DS s.15), no 3D edge.
             ? "flex min-h-hec-target min-w-hec-target items-center justify-center gap-1.5 rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-small font-medium text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring disabled:opacity-60"
             : "flex h-12 min-w-[3rem] items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-border bg-card px-3 text-sm font-extrabold text-foreground active:translate-y-[2px] active:border-b-2 transition-[transform] duration-100 disabled:opacity-60"}
         >
-          {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
-          <span>{ready ? "Open" : "PDF"}</span>
+          {generating ? (
+            <Loader2 className="h-5 w-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <Download className="h-5 w-5 shrink-0" aria-hidden="true" />
+          )}
+          {child ? (
+            <span className="text-left">{generating ? (child.making ?? "PDF") : ready ? (child.open ?? "Open") : (child.label ?? "PDF")}</span>
+          ) : (
+            <span>{ready ? "Open" : "PDF"}</span>
+          )}
         </button>
         {failure}
       </>

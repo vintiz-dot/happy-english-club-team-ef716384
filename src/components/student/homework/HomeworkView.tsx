@@ -34,6 +34,7 @@ import { HomeworkCard } from "@/components/student/homework/HomeworkCard";
 import { EarlyHomework } from "@/components/student/homework/EarlyHomework";
 import { Bi } from "@/components/student/band/Bi";
 import { BiText } from "@/components/student/walls/BiText";
+import { PageError } from "@/components/student/looking/PageError";
 import { useChildAudience } from "@/components/student/familyAudience";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
@@ -64,6 +65,28 @@ function Heading({ k, label, count, viClassName }: { k: StudentCopyKey; label?: 
     <span className="inline-flex flex-wrap items-baseline gap-x-3">
       {label ?? <Bi k={k} viClassName={viClassName} />}
       {count !== undefined && <span className="font-sans text-hec-body font-normal tabular-nums text-hec-ink-soft">{count}</span>}
+    </span>
+  );
+}
+
+/**
+ * A tab's words with its count after the ENGLISH word, on the first line, and the Vietnamese beneath (as Bi draws it).
+ * C11 STU (R14-STUDENT B7): given to UnderlineTabs as its own `count`, the number was centred beside the two-line label,
+ * halfway between "To do" and "Cần làm", belonging to neither. Same quiet figure as the strip's own.
+ */
+function TabWords({ k, count }: { k: StudentCopyKey; count?: number }) {
+  const { en, vi, beneath } = useCopy();
+  return (
+    <span className="inline-block">
+      <span>
+        {en(k)}
+        {count !== undefined && <span className="ml-2 tabular-nums text-hec-ink-faint">{count.toLocaleString("en-US")}</span>}
+      </span>
+      {beneath && (
+        <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">
+          {vi(k)}
+        </span>
+      )}
     </span>
   );
 }
@@ -188,7 +211,8 @@ export function HomeworkView(p: HomeworkViewProps) {
       retryingLabel={biText("home.retrying")}
     />
   ) : (
-    <ErrorState
+    // C11 STU (R14 2.3): the child's Try again in the child's languages (PageError), as the title and body above it
+    <PageError
       as="h2"
       title={<Bi k="next.error" />}
       body={<Bi k="hwl.error.body" />}
@@ -229,8 +253,9 @@ export function HomeworkView(p: HomeworkViewProps) {
         label={forParent ? biText("childPage.hw.label") : en("hw.title")}
         defaultValue={todoCount > 0 ? "todo" : "done"}
         items={[
-          { value: "todo", label: <Bi k="hw.tab.todo" />, count: todoCount },
-          { value: "done", label: <Bi k="hw.tab.done" />, count: groups.done.length },
+          // B7 (C11): the count after the English word, not between the label's two lines
+          { value: "todo", label: <TabWords k="hw.tab.todo" count={todoCount} /> },
+          { value: "done", label: <TabWords k="hw.tab.done" count={groups.done.length} /> },
           { value: "calendar", label: <Bi k="hw.tab.calendar" /> },
         ]}
       >

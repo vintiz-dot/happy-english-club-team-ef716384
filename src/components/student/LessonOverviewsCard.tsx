@@ -18,11 +18,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import dayjs from "dayjs";
 import { ChevronDown, NotebookPen } from "lucide-react";
-import { ErrorState, Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
+import { Section, SkeletonRows, StatusBadge } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { LkText } from "@/components/student/looking/LkText";
 import { pageRef } from "@/components/student/looking/pageRef";
 import { useCopy } from "@/lib/copy/useCopy";
+import { PageError } from "@/components/student/looking/PageError";
 
 export function LessonOverviewsCard({ studentId }: { studentId: string }) {
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function LessonOverviewsCard({ studentId }: { studentId: string }) {
   if (isError) {
     return (
       <Section title={title} as="h2" size="md">
-        <ErrorState
+        <PageError
           title={<LkText k="lk.loadFailed" />}
           body={<LkText k="lk.loadFailedBody" />}
           onRetry={() => { void refetch(); }}

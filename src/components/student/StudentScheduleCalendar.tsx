@@ -53,7 +53,7 @@ import {
   Star,
   type LucideIcon,
 } from "lucide-react";
-import { ChartFrame, ErrorState, PageHeader, SkeletonText, Split, StatusBadge, chartTheme, type Tone } from "@/components/aurelia";
+import { ChartFrame, PageHeader, SkeletonText, Split, StatusBadge, chartTheme, type Tone } from "@/components/aurelia";
 import { DataReveal } from "@/components/fx";
 import { LkText } from "@/components/student/looking/LkText";
 import { BiText } from "@/components/student/walls/BiText";
@@ -64,6 +64,7 @@ import { studentPagesCopy as P } from "@/lib/copy/studentPages";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { viShortDate } from "@/components/student/home/dueWords";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface StudentScheduleCalendarProps {
   studentId: string;
@@ -459,7 +460,7 @@ export function StudentScheduleCalendar({ studentId, withHeader = false }: Stude
     return (
       <div className="space-y-6">
         {header}
-        <ErrorState
+        <PageError
           title={<LkText k="lk.schedule.errorTitle" />}
           body={<LkText k="lk.loadFailedBody" />}
           onRetry={() => { void refetch(); }}

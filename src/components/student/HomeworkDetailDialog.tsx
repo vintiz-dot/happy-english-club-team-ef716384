@@ -61,6 +61,10 @@
  *   Z6  a teacher's attached file opens through FileOpen (read, then handed over as a download: no pop-up for iPhone
  *       Safari to block); its row says "Opening…" while it is read, and a failure is a line under the row with Try
  *       again, where it used to reach only the console.
+ *
+ * C11 STU (R14-STUDENT B3): at 150 % text or more the way back is the last thing on the scrolling page, so the foot
+ * holds the one primary alone (at 200 % it was half the sheet). The read-only view's "Handed in" day is the day line's
+ * form ("Fri 4 Dec, 10:35 AM").
  */
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -84,7 +88,8 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 import { speak, stopSpeaking } from "@/lib/video/kidVideo";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
-import { calmState, dateLine, dayLine, type LineSpec } from "./homework/homeworkLook";
+import { calmState, dateLine, dayLine, shortDate, type LineSpec } from "./homework/homeworkLook";
+import { BIG_TEXT, textScaleOf } from "./momentLayout";
 import { BadgeWords, DateWords } from "./homework/StateWords";
 import { FileOpenFailed, FileOpening, useFileOpen } from "./homework/FileOpen";
 import type { SubmissionPhase } from "./HomeworkSubmission";
@@ -138,6 +143,24 @@ const BACK = cn(
   pressClass,
   "-ml-3 self-start whitespace-normal px-3 text-left text-hec-small leading-tight sm:ml-0 sm:min-w-0 sm:max-w-[48%] sm:shrink sm:self-auto",
 );
+
+/**
+ * C11 STU (R14-STUDENT B3): at large text (150 % or more) the way back is the last thing on the scrolling page, not in
+ * the foot. At 200 % the foot was half the sheet (the way back over two rows, "bài tập" split, above the primary) and
+ * the task was read through a 236 px slot; now the foot holds the one primary alone, as the grade moment's does at
+ * large text (momentLayout `BIG_TEXT`). As wide as its words, on the content's edge, its Vietnamese balanced.
+ */
+const BACK_IN_PAGE = cn(BUTTON_QUIET, pressClass, "-ml-3 self-start whitespace-normal px-3 text-left text-hec-small leading-tight");
+
+/** The page's text scale (the root's font size against 16 px), read once as the sheet opens. 1 when it cannot be read. */
+function readSheetTextScale(): number {
+  try {
+    if (typeof window === "undefined" || typeof document === "undefined") return 1;
+    return textScaleOf(window.getComputedStyle(document.documentElement).fontSize);
+  } catch {
+    return 1;
+  }
+}
 
 /**
  * The foot's one primary (C3 STU, R6 N1): the full width of its own row on a phone, so no label is ever broken over
@@ -215,6 +238,8 @@ export default function HomeworkDetailDialog({
   // the title takes focus when the sheet opens and when "Next homework" swaps the item (R5 m2, m3)
   const titleRef = useRef<HTMLHeadingElement>(null);
   const motionLevel = useMotionLevel();
+  // B3 (C11): large text sends the way back into the page, so the foot holds the primary alone
+  const [bigText] = useState(() => readSheetTextScale() >= BIG_TEXT);
   const overlayTime = motionLevel === "off" ? OVERLAY_NOW : OVERLAY_TIME;
   const focusTitle = (e: Event) => {
     e.preventDefault();
@@ -479,7 +504,8 @@ export default function HomeworkDetailDialog({
                   </p>
                   {submission.submitted_at && (
                     <p className="text-hec-small text-hec-ink-soft">
-                      {en("hwl.handedOn", { date: format(new Date(submission.submitted_at), "d MMM 'at' h:mm a") })}
+                      {/* C11 STU (R14 nit): the day in the one day line's form ("Fri 4 Dec"), the time kept for the teacher */}
+                      {en("hwl.handedOn", { date: `${shortDate(new Date(submission.submitted_at))}, ${format(new Date(submission.submitted_at), "h:mm a")}` })}
                     </p>
                   )}
                 </>
@@ -540,22 +566,29 @@ export default function HomeworkDetailDialog({
   // The quiet way back (a student only). From Home: "Back to Home", except when the primary is already "See what's
   // next" (which goes Home: not said twice). Otherwise: "Back to my homework", which closes this and shows the list.
   const goesHome = !!homeHref && backTo === "home";
-  const homeLink = !homeHref
+  // B3 (C11): at large text the same link, at the end of the page (BACK_IN_PAGE), with its Vietnamese balanced
+  const backClass = bigText ? BACK_IN_PAGE : BACK;
+  const backVi = bigText ? "text-hec-caption text-balance" : "text-hec-caption";
+  const backLink = !homeHref
     ? null
     : goesHome
       ? !(onSavedResult && !(nextHomework && onOpenNext))
         ? (
-          <Link to={homeHref} className={BACK}>
-            <Bi k="hwd.home" viClassName="text-hec-caption" />
+          <Link to={homeHref} className={backClass} data-hec-way-back={bigText ? "page" : "foot"}>
+            <Bi k="hwd.home" viClassName={backVi} />
           </Link>
         )
         : null
       : (
-        <button type="button" onClick={closeAndRefresh} className={BACK}>
-          <Bi k="hwd.backList" viClassName="text-hec-caption" />
+        <button type="button" onClick={closeAndRefresh} className={backClass} data-hec-way-back={bigText ? "page" : "foot"}>
+          <Bi k="hwd.backList" viClassName={backVi} />
         </button>
       );
+  const homeLink = bigText ? null : backLink;
+  const backInPage = !isReadOnly && bigText ? backLink : null;
   const showFoot = !isReadOnly && (phase === "form" || !!nextAction || !!homeLink);
+  /** B3 (C11): the way back at the end of the scrolling page, at large text */
+  const pageEnd = backInPage ? <div className="flex min-w-0 flex-col px-4 pb-2 sm:px-6">{backInPage}</div> : null;
   // C3 STU (R6 N1): on a phone the foot is two rows, the way back (sized to its words) above the one primary (the
   // whole width, in thumb reach), so neither label is ever broken over two lines in any state: writing ("Write my
   // answer"), ready ("Send to my teacher" / "Send again"), sending ("Sending…"), the saved result ("Next homework",
@@ -612,6 +645,7 @@ export default function HomeworkDetailDialog({
           >
             {header}
             {body}
+            {pageEnd}
           </div>
           {foot}
         </SheetContent>
@@ -629,7 +663,10 @@ export default function HomeworkDetailDialog({
         )}
       >
         {header}
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">{body}</div>
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          {body}
+          {pageEnd}
+        </div>
         {foot}
       </DialogContent>
     </Dialog>

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Video } from "lucide-react";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, Surface } from "@/components/aurelia";
+import { EmptyState, Page, PageHeader, Section, SkeletonRows, Surface } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchStudentHomework } from "@/lib/studentHomework";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
@@ -18,6 +18,7 @@ import { wallsCopy } from "@/lib/copy/studentWalls";
 import { dayLine } from "@/components/student/homework/homeworkLook";
 import { DateWords } from "@/components/student/homework/StateWords";
 import { cn } from "@/lib/utils";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface Task {
   id: string;
@@ -119,7 +120,7 @@ export default function StudentRecord() {
             <VideoHomeworkSubmission homeworkId={open.id} studentId={studentId} />
           </div>
         ) : isError ? (
-          <ErrorState
+          <PageError
             as="h2"
             title={<Bi k="rec.error" />}
             body={<Bi k="rec.errorBody" />}

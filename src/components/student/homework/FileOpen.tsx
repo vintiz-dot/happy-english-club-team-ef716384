@@ -97,12 +97,15 @@ export function FileOpenFailed({
   k?: StudentCopyKey;
 }) {
   return (
-    <div role="alert" className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-hec-small text-hec-ink", className)}>
+    <div role="alert" className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-hec-small text-hec-ink", className)}>
       <span className="flex min-w-0 flex-1 basis-48 items-start gap-2">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-hec-danger" aria-hidden />
         <Bi k={k} className="min-w-0 text-pretty" viClassName="text-hec-caption" />
       </span>
-      <button type="button" onClick={onRetry} className={cn(BUTTON_QUIET, pressClass, "px-3 text-hec-small")}>
+      {/* R14 B5: when it wraps under its sentence, Try again's icon and words start on the line's own columns (the
+          button's 12 px padding pulled back, as FailPanel's quiet note does); beside the sentence its padding is the
+          gap */}
+      <button type="button" onClick={onRetry} className={cn(BUTTON_QUIET, pressClass, "-my-1 -ml-3 shrink-0 px-3 text-hec-small")}>
         <RotateCw className="h-4 w-4 shrink-0" aria-hidden />
         {/* (its two lines on one edge: a button centres them, which set the Vietnamese to the right of the English) */}
         <Bi k="hwd.retry" viClassName="text-hec-caption" className="text-left" />

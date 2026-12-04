@@ -3,8 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { format, parseISO } from "date-fns";
 import { BookOpen, Zap, Star, Clock, Award, GraduationCap } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, SkeletonRows } from "@/components/aurelia";
 import { useCopy } from "@/lib/copy/useCopy";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface PointHistoryTabProps {
   studentId: string;
@@ -44,7 +45,7 @@ export function PointHistoryTab({ studentId, classId, selectedMonth }: PointHist
 
   if (isError) {
     return (
-      <ErrorState
+      <PageError
         title="The point history could not be loaded."
         body="Nothing was changed. Check the connection and try again."
         onRetry={() => { void refetch(); }}

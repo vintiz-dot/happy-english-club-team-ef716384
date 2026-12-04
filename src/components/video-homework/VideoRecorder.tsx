@@ -758,7 +758,14 @@ export function VideoRecorder({
                   <Camera className="h-5 w-5 mr-2" /> {label(opening ? "vrec.opening" : "vrec.openCamera")}
                 </Button>
               )}
-              <Button size="lg" variant={ivory ? "secondary" : "outline"} className={`h-12 flex-1 ${big}`} onClick={chooseFile}>
+              {/* R14 B1: the way that works is the primary. Beside a working Record button choosing a video is the soft
+                  second; where nothing can record it is the page's only way on, so it is the primary, as in the sheet */}
+              <Button
+                size="lg"
+                variant={canRecord ? (ivory ? "secondary" : "outline") : undefined}
+                className={`h-12 flex-1 ${canRecord ? "" : "text-base"} ${big}`}
+                onClick={chooseFile}
+              >
                 <Upload className="h-5 w-5 mr-2" /> {label("vrec.choose")}
               </Button>
             </>

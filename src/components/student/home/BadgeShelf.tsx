@@ -8,12 +8,12 @@
  * The heading is drawn in every state, so the Achievements tab keeps its h1 when a read fails.
  */
 import { createElement } from "react";
-import { ErrorState } from "@/components/aurelia";
 import { AchievementBadges } from "@/components/student/AchievementBadges";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD_TITLE, FOCUS } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
+import { PageError } from "@/components/student/looking/PageError";
 
 export interface BadgeShelfProps {
   /** both reads answered: the figures below are the server's */
@@ -94,7 +94,7 @@ export function BadgeShelf({
     <div className="space-y-5">
       <ShelfHeading as={headingAs} />
       {failed ? (
-        <ErrorState
+        <PageError
           title={<Bi k="badges.error" />}
           body={<Bi k="badges.errorBody" />}
           onRetry={onRetry}

@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import { Trophy } from "lucide-react";
-import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
+import { EmptyState, SkeletonRows } from "@/components/aurelia";
 import { LkText } from "@/components/student/looking/LkText";
 import { StudentAnalyticsModal } from "@/components/student/StudentAnalyticsModal";
 import { type BoardEntry } from "@/components/shared/PodiumBoard";
@@ -24,6 +24,7 @@ import { hanoiToday, SERVER_KEY_OF, shownPoints, type PeriodChoice } from "@/lib
 import type { BoardCategory } from "@/components/leaderboard/types";
 import { BiText } from "@/components/student/band/BiText";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface StudentClassLeaderboardProps {
   classId: string;
@@ -125,7 +126,7 @@ export function StudentClassLeaderboard({
           ) : error instanceof BeforeJoinedError ? (
             <EmptyState kind="none" compact title="This board is from before you joined the class." />
           ) : (
-            <ErrorState
+            <PageError
               title={<LkText k="lk.loadFailed" />}
               body="This board could not be loaded right now."
               onRetry={() => { void refetch(); }}

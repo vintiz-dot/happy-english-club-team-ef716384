@@ -15,11 +15,11 @@
  */
 import { useId, type ReactNode } from "react";
 import { Star } from "lucide-react";
-import { ErrorState } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { CARD, CARD_TITLE } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/lib/copy/useCopy";
+import { PageError } from "@/components/student/looking/PageError";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -76,7 +76,7 @@ export function WeekStrip({
         <Bi k="week.title" />
       </h2>
       {failed ? (
-        <ErrorState
+        <PageError
           title={<Bi k="week.error" />}
           body={<Bi k="week.errorBody" />}
           onRetry={onRetry}

@@ -17,7 +17,7 @@
  * catalogue as the one action beside "what you can still open", rows of equal height, Surface instead of Card.
  * Nothing is read or written differently; the entrance is the Page's own, which follows the motion level.
  */
-import { Page, PageHeader, Section, Split, Surface, SurfaceLink, ErrorState, SkeletonCard } from "@/components/aurelia";
+import { Page, PageHeader, Section, Split, Surface, SurfaceLink, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { ClassCatalog } from "./ClassCatalog";
 import { LevelProgressRing } from "./LevelProgressRing";
@@ -28,6 +28,7 @@ import type { StudentCopyKey } from "@/lib/copy/student";
 import { useStudentPointsSummary } from "@/hooks/useClassBoard";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import { BookOpen, Trophy, Zap, FileText, Wallet, GraduationCap, type LucideIcon } from "lucide-react";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface InactiveStudentLandingProps {
   student: {
@@ -104,7 +105,7 @@ export function InactiveStudentLanding({ student, isReturning, studentId }: Inac
         ) : !answered && !pointsError ? (
           <SkeletonCard figure lines={1} label={en("progress.loading")} />
         ) : pointsError ? (
-          <ErrorState
+          <PageError
             title={<Bi k="progress.error" />}
             onRetry={() => {
               void refetch();

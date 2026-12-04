@@ -5,9 +5,10 @@ import { format, isPast, parse, startOfMonth, endOfMonth } from "date-fns";
 import { CheckCircle, Clock, BookOpen, Calendar, Target, ChevronRight, NotebookPen } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import HomeworkDetailDialog from "@/components/student/HomeworkDetailDialog";
-import { ErrorState, SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
+import { SkeletonRows, SkeletonText, StatusBadge } from "@/components/aurelia";
 import { BiText } from "@/components/student/band/BiText";
 import { studentPagesCopy as P } from "@/lib/copy/studentPages";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface QuestLogTabProps {
   studentId: string;
@@ -177,7 +178,7 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
           {loadingAttendance ? (
             <SkeletonText lines={2} label="Loading attendance" />
           ) : attendanceFailed || !attendance ? (
-            <ErrorState
+            <PageError
               title="Attendance could not be loaded."
               body="Nothing was changed. Check the connection and try again."
               onRetry={() => { void refetchAttendance(); }}
@@ -211,7 +212,7 @@ export function QuestLogTab({ studentId, classId, selectedMonth, viewerStudentId
         {loadingMissions ? (
           <SkeletonRows rows={3} figure={false} label="Loading the homework list" />
         ) : missionsFailed ? (
-          <ErrorState
+          <PageError
             title="The homework list could not be loaded."
             body="Nothing was changed. Check the connection and try again."
             onRetry={() => { void refetchMissions(); }}

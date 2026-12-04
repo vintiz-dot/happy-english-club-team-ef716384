@@ -584,7 +584,8 @@ export default function VideoHomeworkSubmission({
             >
               <span className="flex min-w-0 items-start gap-2">
                 <Star className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-                <Bi k="vhw.lookingForToggle" viClassName="text-hec-caption" />
+                {/* R14 B4: balanced, so at 320 it reads "What your teacher / looks for", never "for" alone */}
+                <Bi k="vhw.lookingForToggle" className="min-w-0 text-balance" viClassName="text-hec-caption text-balance" />
               </span>
               <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0", showCriteria && "rotate-180")} />
             </button>

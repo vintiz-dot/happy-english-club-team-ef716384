@@ -20,6 +20,10 @@
  *
  * Not shown, because the row carries neither: "From <teacher>, <date>" (lesson_overviews has no teacher and no
  * published date: status file, "Needs backend"). Nothing is made up in its place.
+ *
+ * C11 STU (R14-STUDENT 2.4): the lesson's day carries its Vietnamese beneath for the bands that read it ("2/12/2026"),
+ * the team-work label is in both languages, a failed read says Try again in the child's languages (PageError), and the
+ * reads are quicker (m14: the first two together, each bucket's picture links in one request, kept ten minutes).
  */
 import type * as React from "react";
 import { useParams } from "react-router-dom";
@@ -30,7 +34,7 @@ import { files as fileStore } from "@/lib/files";
 import { useAuth } from "@/hooks/useAuth";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink,
+  EmptyState, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink,
 } from "@/components/aurelia";
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
 import { pageRef } from "@/components/student/looking/pageRef";
@@ -39,6 +43,8 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
+import { PageError } from "@/components/student/looking/PageError";
+import { BiLines } from "@/components/student/band/Bi";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { PictureGrid, type PictureItem } from "@/components/student/looking/PictureGrid";
 import { dayjs } from "@/lib/date";
@@ -52,20 +58,26 @@ export default function StudentLessonDetail() {
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-lesson-detail", id, user?.id],
     enabled: !!id && !!user?.id,
+    // C11 STU (m14): a published lesson does not change while it is read, and its picture links last an hour; a tab
+    // brought back to the front within ten minutes keeps them instead of signing every picture again
+    staleTime: 10 * 60_000,
     queryFn: async () => {
       // Aurelia STU-PAGES-R2 (ruling 3): every read stops on its error, so a failed read shows the ErrorState
       // with Retry instead of "this lesson isn't available" or an empty section. Tables, filters and columns
       // are as they were.
-      const { data: student, error: studentError } = await supabase
-        .from("students").select("id, full_name").eq("linked_user_id", user!.id).maybeSingle();
+      // C11 STU (R14, m14): the two first reads do not depend on each other, so they run together (the same reads)
+      const [studentRes, overviewRes] = await Promise.all([
+        supabase.from("students").select("id, full_name").eq("linked_user_id", user!.id).maybeSingle(),
+        (supabase as any)
+          .from("lesson_overviews")
+          .select("*, classes(name)")
+          .eq("id", id)
+          .maybeSingle(),
+      ]);
+      const { data: student, error: studentError } = studentRes;
       if (studentError) throw studentError;
       if (!student) return null;
-
-      const { data: overview, error: overviewError } = await (supabase as any)
-        .from("lesson_overviews")
-        .select("*, classes(name)")
-        .eq("id", id)
-        .maybeSingle();
+      const { data: overview, error: overviewError } = overviewRes as { data: any; error: unknown };
       if (overviewError) throw overviewError;
       if (!overview) return { student, overview: null };
 
@@ -112,24 +124,30 @@ export default function StudentLessonDetail() {
         if (res?.error) throw res.error;
       }
 
-      // Signed URLs for the resource images the teacher attached.
-      const resources = await Promise.all(
-        (((resourcesRes as any).data as any[]) || []).map(async (r) => {
-          const { data: signed } = await supabase.storage
-            .from("lesson-resources").createSignedUrl(r.storage_path, 3600);
-          return { ...r, url: signed?.signedUrl ?? null };
-        }),
-      );
-
-      // Signed URLs for any photo artifacts.
+      // C11 STU (R14, m14): each bucket's links are asked for ONCE, for all of its paths together (they were one
+      // request per picture), and the two buckets at the same time. Same paths, same hour; a picture whose link could
+      // not be made shows without one, as before; a failed student-work read still fails the page, as before.
+      const resourceRows = (((resourcesRes as any).data as any[]) || []);
       const workRows = (workRes.data as any[]) || [];
-      const work = await Promise.all(
-        workRows.map(async (w) => {
-          if (!w.storage_path) return { ...w, url: null };
-          const signed = { signedUrl: await fileStore.signedUrl("student-work", w.storage_path, 3600) };
-          return { ...w, url: signed?.signedUrl ?? null };
-        }),
-      );
+      const resourcePaths = [...new Set(resourceRows.map((r) => r.storage_path).filter(Boolean))] as string[];
+      const workPaths = [...new Set(workRows.map((w) => w.storage_path).filter(Boolean))] as string[];
+      const [resourceUrls, workUrls] = await Promise.all([
+        resourcePaths.length
+          ? supabase.storage
+              .from("lesson-resources")
+              .createSignedUrls(resourcePaths, 3600)
+              .then(({ data: signedList }) => {
+                const out: Record<string, string> = {};
+                for (const d of signedList ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
+                return out;
+              })
+          : Promise.resolve({} as Record<string, string>),
+        workPaths.length ? fileStore.signedUrls("student-work", workPaths, 3600) : Promise.resolve({} as Record<string, string>),
+      ]);
+      // Signed URLs for the resource images the teacher attached.
+      const resources = resourceRows.map((r) => ({ ...r, url: (r.storage_path && resourceUrls[r.storage_path]) || null }));
+      // Signed URLs for any photo artifacts.
+      const work = workRows.map((w) => ({ ...w, url: (w.storage_path && workUrls[w.storage_path]) || null }));
 
       return {
         student,
@@ -166,7 +184,7 @@ export default function StudentLessonDetail() {
         <Page variant="reading" className={LOOK_FIT}>
           {back}
           {isError ? (
-            <ErrorState
+            <PageError
               title={<BiText k="lesson.error" />}
               body={<LkText k="lk.loadFailedBody" />}
               onRetry={() => { void refetch(); }}
@@ -192,7 +210,10 @@ export default function StudentLessonDetail() {
   const calmTone = band === "early";
   const materials: any[] = Array.isArray(overview.materials) ? overview.materials : [];
   const hasWhatWeDid = !!overview.summary || materials.length > 0 || !!overview.homework;
-  const dateText = overview.lesson_date ? dayjs(overview.lesson_date).format("dddd D MMMM YYYY") : "";
+  const lessonDay = overview.lesson_date ? dayjs(overview.lesson_date) : null;
+  const dateText = lessonDay?.isValid() ? lessonDay.format("dddd D MMMM YYYY") : "";
+  /** C11 STU: the same day for the Vietnamese line beneath, in the portal's form (2/12/2026) */
+  const dateVi = lessonDay?.isValid() ? lessonDay.format("D/M/YYYY") : "";
   const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
   const resourceItems: PictureItem[] = ((data?.resources as any[]) || []).map((r: any) => ({
@@ -212,7 +233,7 @@ export default function StudentLessonDetail() {
       alt: `Your work${w.workflow ? `, ${w.workflow}` : ""}`,
       caption: (w.is_teamwork || w.teacher_notes) ? (
         <span className="space-y-1">
-          {w.is_teamwork ? <span className="block"><StatusBadge tone="neutral">Team work</StatusBadge></span> : null}
+          {w.is_teamwork ? <span className="block"><StatusBadge tone="neutral"><BiText k="lesson.teamWork" viClassName="text-hec-caption" /></StatusBadge></span> : null}
           {w.teacher_notes ? <span className="block">{w.teacher_notes}</span> : null}
         </span>
       ) : undefined,
@@ -230,7 +251,14 @@ export default function StudentLessonDetail() {
             overview.classes?.name || dateText ? (
               <>
                 {overview.classes?.name ? <span className="block break-words normal-case tracking-normal">{overview.classes.name}</span> : null}
-                {dateText ? <span className="block normal-case tracking-normal tabular-nums">{dateText}</span> : null}
+                {dateText ? (
+                  <BiLines
+                    en={dateText}
+                    vi={dateVi}
+                    className="block normal-case tracking-normal tabular-nums"
+                    viClassName="text-hec-caption font-medium"
+                  />
+                ) : null}
               </>
             ) : undefined
           }

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { Lightbulb, RotateCcw, Volume2 } from "lucide-react";
-import { EmptyState, ErrorState, SkeletonCard, StatusBadge, Surface } from "@/components/aurelia";
+import { EmptyState, SkeletonCard, StatusBadge, Surface } from "@/components/aurelia";
 import { InkCheck } from "@/components/fx/InkCheck";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 import { pressClass } from "@/components/fx/Pressable";
@@ -32,6 +32,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { fill } from "@/lib/copy/student";
 import { studentVocabCopy, type VocabCopyKey } from "@/lib/copy/studentVocab";
 import { cn } from "@/lib/utils";
+import { PageError } from "@/components/student/looking/PageError";
 
 interface SrsCard {
   id: string;
@@ -211,7 +212,7 @@ export function SrsReviewDeck() {
     const title = words("vocab.loadFail.title");
     const body = words("vocab.loadFail.body");
     return frame(null, (
-      <ErrorState
+      <PageError
         as="h3"
         title={<>{title.en}{viBeneath ? <span lang="vi" className="block text-hec-small font-normal text-hec-ink-soft">{title.vi}</span> : null}</>}
         body={<>{body.en}{viBeneath ? <span lang="vi" className="block">{body.vi}</span> : null}</>}

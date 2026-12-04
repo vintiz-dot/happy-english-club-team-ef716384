@@ -1,24 +1,25 @@
 /**
  * One line from studentLessons.ts: English, with the Vietnamese beneath in the small type when the child's band
  * (or the device switch) asks for it. Same rule as band/Bi, for this page's own dictionary.
+ * C11 STU (R2 m12): drawn by the portal's one bilingual line, `BiLines` (band/Bi.tsx).
  */
 import { cn } from "@/lib/utils";
-import { useAgeBand } from "@/hooks/useAgeBand";
+import { BiLines } from "@/components/student/band/Bi";
 import { studentLessonsCopy, type StudentLessonsKey } from "@/lib/copy/studentLessons";
 
 export function BiText({ k, className, viClassName, always }: {
   k: StudentLessonsKey; className?: string; viClassName?: string;
-  /** show the Vietnamese whatever the band (the reports page is bilingual for everyone today) */
+  /** show the Vietnamese whatever the band (a page every reader gets in both languages) */
   always?: boolean;
 }) {
-  const { viBeneath } = useAgeBand();
   const entry = studentLessonsCopy[k];
   return (
-    <span className={cn("inline-block min-w-0 break-words", className)}>
-      <span>{entry.en}</span>
-      {(viBeneath || always) && (
-        <span lang="vi" className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>{entry.vi}</span>
-      )}
-    </span>
+    <BiLines
+      en={entry.en}
+      vi={entry.vi}
+      always={always}
+      className={cn("inline-block min-w-0 break-words", className)}
+      viClassName={viClassName}
+    />
   );
 }

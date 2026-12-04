@@ -81,7 +81,6 @@ import { files } from "@/lib/files";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Upload, FileText, Heart, CheckCircle2, RotateCw, ImageOff, PencilLine, AlertCircle, Star } from "lucide-react";
-import { format } from "date-fns";
 import { RichTextEditor } from "@/components/rich-text";
 import { RichText } from "@/components/homework/RichText";
 import { soundManager } from "@/lib/soundManager";
@@ -99,7 +98,7 @@ import { hasAnswerText, useHomeworkDraft, useInitialDraft } from "@/lib/homework
 import { handedWhen } from "@/components/student/homework/handedWhen";
 import { FailPanel } from "@/components/student/homework/FailPanel";
 import { FileOpenFailed, FileOpening, useFileOpen } from "@/components/student/homework/FileOpen";
-import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
+import { CAPTION_VI, shortDate, shortDateVi } from "@/components/student/homework/homeworkLook";
 import VideoHomeworkSubmission, { useVideoHomework, type VideoHandInPhase } from "@/components/video-homework/VideoHomeworkSubmission";
 import LessonQuizPlayer, { useLessonQuiz } from "@/components/homework/LessonQuizPlayer";
 
@@ -699,9 +698,12 @@ function WrittenHomeworkSubmission({
   ) : null;
 
   const when = handedWhen(existingSubmission?.submitted_at);
-  /** when it was marked: "1 Dec" as before, and "1/12" beneath for the bands that read Vietnamese (R9 W5) */
+  /**
+   * when it was marked: "Tue 1 Dec", and "1/12" beneath for the bands that read Vietnamese (R9 W5). C11 STU (R14 B6):
+   * the one day line (homeworkLook `shortDate` / `shortDateVi`), the list card's "Graded Tue 1 Dec"; it was "1 Dec".
+   */
   const gradedAt = existingSubmission?.graded_at ? new Date(existingSubmission.graded_at) : null;
-  const gradedOn = gradedAt && !Number.isNaN(gradedAt.getTime()) ? { en: format(gradedAt, "d MMM"), vi: format(gradedAt, "d/M") } : null;
+  const gradedOn = gradedAt && !Number.isNaN(gradedAt.getTime()) ? { en: shortDate(gradedAt), vi: shortDateVi(gradedAt) } : null;
   const thankedNow = !!existingReaction || thanked;
 
   if (isGraded) {

@@ -14,23 +14,29 @@
  * Every figure is the points summary's (student_points_summary): nothing is computed here but the difference the
  * page always showed. The ring and the line draw once to their real values (LivingRing / JourneyPath remember per id
  * for the page load); the ring is never brass, because a level in progress is not complete.
+ * C11 STU (R14 2.1, carried since R5: "the teen ring per page load"): the ring and the journey's line draw on the day's
+ * FIRST arrival only, per signed-in person and child, as the young ribbon's ring does (DrawOncePerDay, the fx kit's
+ * first-arrival record); every later visit that day, a reload included, shows them drawn. A ring that grows while the
+ * page is open still moves.
  *
  * States: loading = a skeleton shaped like the ring and its lines; failed = ErrorState with the query's own retry;
  * answered with no level row = "after your first points"; ready.
  */
 import { CountTo, JourneyPath, LivingRing, type JourneyStep } from "@/components/fx";
-import { EmptyState, ErrorState, SkeletonCard } from "@/components/aurelia";
+import { EmptyState, SkeletonCard } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { levelNameFor, levelTitleFor } from "@/components/student/levelTitle";
 import { useCopy } from "@/lib/copy/useCopy";
 import type { AgeBand } from "@/lib/ageBand";
 import type { HomeData } from "./types";
+import { PageError } from "@/components/student/looking/PageError";
+import { DrawOncePerDay } from "./DrawOncePerDay";
 
 export function ProgressRing({ data, band = "junior" }: { data: HomeData; band?: AgeBand }) {
   const { en } = useCopy();
   if (data.levelError) {
     return (
-      <ErrorState
+      <PageError
         title={<Bi k="progress.error" />}
         body={<Bi k="progress.errorBody" />}
         onRetry={data.onRetryLevel}
@@ -59,18 +65,20 @@ export function ProgressRing({ data, band = "junior" }: { data: HomeData; band?:
   const levelWord = en("level.label", { n: "" }).trim();
   return (
     <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:gap-5 sm:text-left lg:flex-col lg:gap-3 lg:text-center">
-      <LivingRing
-        id={`home-level-${data.studentId}`}
-        value={current}
-        max={next}
-        size={144}
-        label={en("progress.ring", { level: data.level, current, next })}
-      >
-        <span className="flex flex-col items-center leading-tight">
-          <span className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{levelWord}</span>
-          <span className="text-hec-figure font-semibold tabular-nums text-hec-ink">{data.level}</span>
-        </span>
-      </LivingRing>
+      <DrawOncePerDay scope={`home-ring:${data.studentId}`} userId={data.userId}>
+        <LivingRing
+          id={`home-level-${data.studentId}`}
+          value={current}
+          max={next}
+          size={144}
+          label={en("progress.ring", { level: data.level, current, next })}
+        >
+          <span className="flex flex-col items-center leading-tight">
+            <span className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{levelWord}</span>
+            <span className="text-hec-figure font-semibold tabular-nums text-hec-ink">{data.level}</span>
+          </span>
+        </LivingRing>
+      </DrawOncePerDay>
       {/* the XP inside this level; the distance to the next is the journey's goal line, said there once */}
       <p className="text-hec-body font-semibold tabular-nums text-hec-ink">
         <CountTo id={`home-xp-${data.studentId}`} kind="points" value={current} />
@@ -137,17 +145,19 @@ export function LevelJourney({ data, band = "junior" }: { data: HomeData; band?:
   steps.push(step(level + 1, "next"));
   steps.push(step(level + 2, "later"));
   return (
-    <JourneyPath
-      id={`home-journey-${data.studentId}`}
-      label={en("journey.title")}
-      orientation="vertical"
-      steps={steps}
-      stateWords={{
-        done: en("journey.stateDone"),
-        current: en("journey.here"),
-        next: en("journey.stateNext"),
-        later: en("journey.stateLater"),
-      }}
-    />
+    <DrawOncePerDay scope={`home-journey:${data.studentId}`} userId={data.userId}>
+      <JourneyPath
+        id={`home-journey-${data.studentId}`}
+        label={en("journey.title")}
+        orientation="vertical"
+        steps={steps}
+        stateWords={{
+          done: en("journey.stateDone"),
+          current: en("journey.here"),
+          next: en("journey.stateNext"),
+          later: en("journey.stateLater"),
+        }}
+      />
+    </DrawOncePerDay>
   );
 }
