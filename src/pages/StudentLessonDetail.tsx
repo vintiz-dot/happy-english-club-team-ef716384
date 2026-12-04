@@ -52,20 +52,26 @@ export default function StudentLessonDetail() {
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["student-lesson-detail", id, user?.id],
     enabled: !!id && !!user?.id,
+    // C11 STU (m14): a published lesson does not change while it is read, and its picture links last an hour; a tab
+    // brought back to the front within ten minutes keeps them instead of signing every picture again
+    staleTime: 10 * 60_000,
     queryFn: async () => {
       // Aurelia STU-PAGES-R2 (ruling 3): every read stops on its error, so a failed read shows the ErrorState
       // with Retry instead of "this lesson isn't available" or an empty section. Tables, filters and columns
       // are as they were.
-      const { data: student, error: studentError } = await supabase
-        .from("students").select("id, full_name").eq("linked_user_id", user!.id).maybeSingle();
+      // C11 STU (R14, m14): the two first reads do not depend on each other, so they run together (the same reads)
+      const [studentRes, overviewRes] = await Promise.all([
+        supabase.from("students").select("id, full_name").eq("linked_user_id", user!.id).maybeSingle(),
+        (supabase as any)
+          .from("lesson_overviews")
+          .select("*, classes(name)")
+          .eq("id", id)
+          .maybeSingle(),
+      ]);
+      const { data: student, error: studentError } = studentRes;
       if (studentError) throw studentError;
       if (!student) return null;
-
-      const { data: overview, error: overviewError } = await (supabase as any)
-        .from("lesson_overviews")
-        .select("*, classes(name)")
-        .eq("id", id)
-        .maybeSingle();
+      const { data: overview, error: overviewError } = overviewRes as { data: any; error: unknown };
       if (overviewError) throw overviewError;
       if (!overview) return { student, overview: null };
 
@@ -112,24 +118,30 @@ export default function StudentLessonDetail() {
         if (res?.error) throw res.error;
       }
 
-      // Signed URLs for the resource images the teacher attached.
-      const resources = await Promise.all(
-        (((resourcesRes as any).data as any[]) || []).map(async (r) => {
-          const { data: signed } = await supabase.storage
-            .from("lesson-resources").createSignedUrl(r.storage_path, 3600);
-          return { ...r, url: signed?.signedUrl ?? null };
-        }),
-      );
-
-      // Signed URLs for any photo artifacts.
+      // C11 STU (R14, m14): each bucket's links are asked for ONCE, for all of its paths together (they were one
+      // request per picture), and the two buckets at the same time. Same paths, same hour; a picture whose link could
+      // not be made shows without one, as before; a failed student-work read still fails the page, as before.
+      const resourceRows = (((resourcesRes as any).data as any[]) || []);
       const workRows = (workRes.data as any[]) || [];
-      const work = await Promise.all(
-        workRows.map(async (w) => {
-          if (!w.storage_path) return { ...w, url: null };
-          const signed = { signedUrl: await fileStore.signedUrl("student-work", w.storage_path, 3600) };
-          return { ...w, url: signed?.signedUrl ?? null };
-        }),
-      );
+      const resourcePaths = [...new Set(resourceRows.map((r) => r.storage_path).filter(Boolean))] as string[];
+      const workPaths = [...new Set(workRows.map((w) => w.storage_path).filter(Boolean))] as string[];
+      const [resourceUrls, workUrls] = await Promise.all([
+        resourcePaths.length
+          ? supabase.storage
+              .from("lesson-resources")
+              .createSignedUrls(resourcePaths, 3600)
+              .then(({ data: signedList }) => {
+                const out: Record<string, string> = {};
+                for (const d of signedList ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
+                return out;
+              })
+          : Promise.resolve({} as Record<string, string>),
+        workPaths.length ? fileStore.signedUrls("student-work", workPaths, 3600) : Promise.resolve({} as Record<string, string>),
+      ]);
+      // Signed URLs for the resource images the teacher attached.
+      const resources = resourceRows.map((r) => ({ ...r, url: (r.storage_path && resourceUrls[r.storage_path]) || null }));
+      // Signed URLs for any photo artifacts.
+      const work = workRows.map((w) => ({ ...w, url: (w.storage_path && workUrls[w.storage_path]) || null }));
 
       return {
         student,
