@@ -666,9 +666,10 @@ export default function TimeGridView({
   // instead; the key above the grid gives each number its class's full name. C5 (R8-ADMIN Minor S8): every class of
   // the period has its number, in the order of its first lesson, whether or not its box is short at this width, so a
   // class's number no longer changes with the window; the key lists only the classes whose boxes show their number.
-  // (C11 keeps the second rule and changes the first.) C11 (R14-ADMIN Minor S23): only the classes with a numbered box are numbered, 1, 2, 3 in the order of their first
-  // lesson (classNumbers' order), kept for the mounted period (growNumbers): the key read "1 ... 3" because a class whose
-  // boxes always had room for its name took the number 2 and never drew it.
+  // C11 (R14-ADMIN Minor S23) keeps the second rule and changes the first: only the classes with a numbered box are
+  // numbered, 1, 2, 3 in the order of their first lesson (classNumbers' order), kept for the mounted period
+  // (growNumbers). The key read "1 ... 3": a class whose boxes always had room for its name took the number 2 and
+  // never drew it.
   const classOrder = useMemo(
     () => [...classNumbers(events.map((e) => ({ key: colorKeyFor(e), date: e.date, start: toMinutes(e.start_time) }))).keys()],
     [events],
