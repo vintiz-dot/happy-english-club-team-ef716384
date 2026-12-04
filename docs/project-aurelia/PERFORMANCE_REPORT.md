@@ -145,3 +145,103 @@ Read plainly:
 - **Likely:** the bare address paints its largest element about 0.7 to 1 s sooner. Sign-in's largest paint is no worse and once far better; the runs disagree by more than the change, so no figure is claimed.
 - **Not met:** both gates (Lighthouse 90, LCP 2.5 s on a phone). The first paint itself (about 3.2 to 3.7 s here) waits for the entry (657 kB raw, about 200 kB compressed) to download and run on a slowed CPU; no preload changes that. The remaining step is the one A41 names: a sign-in that paints before the app's JavaScript (the form prerendered into `index.html` and replaced on load, held to the same copy by a test), or a much smaller entry. The entry grew from 626 to 657 kB raw since checkpoint 8 with other sessions' app-wide providers (voice points).
 - **Not measured:** the deployed site with Lighthouse (no Lighthouse on this machine), a real phone.
+
+### 6.4 Checkpoint 14: sign-in paints before the app's JavaScript (4 Dec 2026)
+
+Why: the owner's review of checkpoint 13 measured mobile sign-in on the deployed revision at a median Lighthouse 84 and LCP 2.93 s (gates 90 and 2.5 s).
+
+What changed (`KNOWN_ISSUES.md` A41):
+
+- **The sign-in page is in `index.html` as HTML.** At build time `scripts/vite/prerender-sign-in.mjs` renders the real page (`src/pages/Auth.tsx`, signed out, in the Ivory scope, nothing fetched) with React's server renderer, so the first paint is the same markup, classes and words as the page. `preload-sign-in.mjs` puts it before `#root` as an inert, `aria-hidden` layer. The head script shows it only for a signed-out visitor on `/auth` or `/`, in the theme the page will choose (the stored choice, else System). The sign-in frame removes it in a layout effect, before the real page paints, so the two never show together; any other page, anyone signed in, the error and offline screens, and a 15-second safety timer also remove it. A render failure leaves the build as it was. CSP hash updated.
+- **Less work at startup.** A CPU profile of `/auth` at 4x CPU found two costs in the entry that sign-in never needs: `soundManager` created a Web Audio context when it loaded (about 250 ms; now on the first sound, which only plays after a tap) and `useAgeBand` asked dayjs for Hanoi's date with `.tz()`, which loads the time-zone data (about 130 ms; Hanoi is UTC+7 all year, so it is the clock plus seven hours).
+- **The school mark** on the front door and system screens is a 180 x 159 WebP (15 KB) instead of the 480 x 424 PNG (60 KB) fetched before the first paint.
+
+`scripts/pgtest/sign-in-first-paint.test.mjs` (48) holds the render, the layer, the script's rule and theme, the removal, and the three startup items.
+
+Visual check (`aurelia-cont-scratch/c15-shell-shot.mjs`: the HTML layer alone with every script blocked, then the real page): identical at 390 x 844 light and dark, and at 1280 x 800, where the wide panel's mascot box is empty in both until Pip's own chunk arrives.
+
+Measured locally (production builds of `c1858bff` before and `852eac7b` after, `vite preview`, 127.0.0.1, the two builds alternated, the full regression suite running on the same PC):
+
+| Build | Page | FCP ms | LCP ms | CLS | TBT ms |
+|---|---|---|---|---|---|
+| before, run 1 | `/auth` | 1,184 | 2,204 | 0.000 | 995 |
+| after, run 1 | `/auth` | 1,284 | 1,284 | 0.000 | 555 |
+| before, run 2 | `/auth` | 1,544 | 2,604 | 0.000 | 1,056 |
+| after, run 2 | `/auth` | 908 | 908 | 0.000 | 523 |
+| before, run 1 | `/` signed out | 1,288 | 2,588 | 0.000 | 1,115 |
+| after, run 1 | `/` signed out | 784 | 992 | 0.000 | 748 |
+| before, run 2 | `/` signed out | 1,068 | 2,108 | 0.000 | 923 |
+| after, run 2 | `/` signed out | 708 | 904 | 0.000 | 599 |
+
+(Same profile as 6.3: 390 x 844, DPR 3, CPU 4x, 150 ms RTT, 1.6 Mb/s; medians of three loads per row. These absolute figures are lower than 6.3's because the PC was less loaded; read the rows in pairs.)
+
+Lighthouse 12.8.2, mobile, default simulated throttling, performance only, same two local builds alternated (3 runs each): before 60 / 57 / 59, after 82 / 82 / 82. TBT 1,044-1,207 ms before, 75-106 ms after. The simulated FCP and LCP stay near 3.1 and 3.8 s on this local server although the first paint is observed at 331 ms: Lighthouse's model counts every request that started before the first paint (the entry and sign-in's 20 preloaded chunks), and `vite preview` speaks HTTP/1.1, which it models as six connections with a round trip each. The deployed site speaks HTTP/2, so the gate is judged on the deployed revision below.
+
+Deployed `5a2b1c8b` (https://e1305c9d.happy-class-mate.pages.dev/auth; Lighthouse 12.8.2 mobile, signed out, alternated with the revision live before it, `0da176e1`, on the same PC):
+
+| Revision | Runs: score (LCP ms) | Median score | Median LCP |
+|---|---|---|---|
+| `0da176e1` (checkpoint 13) | 56 (4,131), 46 (5,711), 63 (3,555) | 56 | 4,131 ms |
+| `5a2b1c8b` (checkpoint 14) | 80 (3,939), 90 (2,803), 89 (2,789), 100 (1,464), 79 (4,013) | 89 | 2,803 ms |
+
+Read plainly:
+
+- **Certain:** the first paint no longer waits for the app's JavaScript (observed 331 ms on the local server; the HTML layer alone is the whole sign-in page). No layout shift. The audio context and the time-zone lookup are gone from startup (CPU profile).
+- **Not met:** the gates, on this PC (median 89, LCP 2.80 s). This PC also scores the revision the owner measured at 84 / 2.93 s as 56 / 4.13 s, so it is the harsher of the two. Section 6.5 is the next step.
+- **Not certain:** a person who taps the form in the second or two before the app has run gets no response (the layer is inert); the real page takes its place the moment the app is running. Decision 23 in `HANDOFF.md`. (Checkpoint 15, 6.5: the copy can be typed in, and a press of Sign in is kept.)
+- **Not measured:** a real phone; signed-in pages (no staging login).
+
+### 6.5 Checkpoint 15: the app's code starts once the sign-in screen is on screen (4 Dec 2026)
+
+Why the deployed runs of 6.4 spread from 1.46 to 4.01 s: Lighthouse's model (Lantern) estimates LCP from every request that FINISHED before the largest paint it observed in its own fast load, whatever the request's priority. In the runs where the app's entry (200 kB compressed) and sign-in's 20 chunks finished before the HTML layer was painted, the estimate waited for all of them (about 4 s); where the paint came first, it scored 100. A low fetch priority on the entry and the preloads (tried first) made no difference locally (83 to 85), for that reason.
+
+What changed (`KNOWN_ISSUES.md` A41):
+
+- **The entry is 4 kB.** `src/main.tsx` keeps only the stylesheet (so index.html links it and the layer is styled before any JavaScript) and imports the app itself; the app is `src/boot.tsx` (what the entry did before).
+- **On the sign-in screen the app waits for it to be on screen.** `afterFirstPaint` (`src/lib/firstPaint.ts`) waits for the browser's own first-contentful-paint report (it comes once the frame is presented; a frame callback came about 100 ms too early and the files still finished first), then preloads the app's file, then sign-in's chunks (on the bare address also its Index page), and imports the app. Without paint timing: the next frame. A tab in the background: a 1-second timer.
+- **The sign-in screen can be typed in before the app is there.** Measured first without this (the "first version" rows below): the screen painted 0.3 s sooner but the form worked 1.4 s later on the slowed profile, because the app's 200 kB file started last, behind sign-in's 20 small chunks and the icons. So the HTML copy is no longer inert: its fields, labels, links and Sign in take taps (`index.css`); its form is a plain block (with no JavaScript, Enter in a form would reload the page and lose what was typed); its other buttons are out of the tab order and marked unavailable (`prerender-sign-in.mjs`). The entry remembers a press of Sign in, or Enter in a field (not while an input method composes a word), and shows the button busy. When the real page mounts, the cursor moves to the same field, what was typed fills its fields in the same commit, and a remembered press sends the form once, through its own submit and its checks. Every other way the copy goes (another page, anyone signed in, the error and offline screens) keeps nothing. And the app's file is now preloaded before sign-in's chunks.
+- **Everywhere else nothing waits.** The head script, now placed before the entry and the stylesheet (after a stylesheet a browser runs an inline script only once the sheet has arrived), preloads the app at once (`hec-app-preload`), as the old entry's own tag fetched it; on `/auth` with a saved session also sign-in's chunks. CSP hash updated.
+- **The service worker** is registered on the load event as before; when the app arrives after that event (the sign-in screen), 5 seconds later, because its install downloads about 200 kB (the shell's icons and `index.html`) and on a 1.6 Mb/s line that slowed the bare address by about a second.
+
+`sign-in-first-paint.test.mjs` (98; the typing cases run the real module against the real copy in jsdom) and `preload-sign-in.test.mjs` (53) hold the entry, the wait (paint report, frame, background tab, already painted), the order of the preloads, which parts of the copy work, what carries over and when, the lists the build writes and the script's rule for every address.
+
+Lighthouse 12.8.2 mobile on local production builds (`vite preview`, 5 runs each):
+
+| Build | Scores | Median | LCP ms (range) | TBT ms (range) |
+|---|---|---|---|---|
+| checkpoint 14 + the low-priority hint | 85, 83, 84 | 84 | 3,676 to 3,803 | about 50 |
+| first version (`561ea11c`: the app after the paint) | 91, 92, 91, 98, 96 | 92 | 2,189 to 2,232 | 77 to 321 |
+| this change (the copy can be typed in, the app's file first) | 98, 97, 95, 98, 97 | 97 | 2,171 to 2,245 | 72 to 179 |
+
+The cost Lighthouse sees: the app's start-up work now runs after the first paint, so it counts as blocking time (it ran before the paint, uncounted, before).
+
+A slowed phone profile (390 x 844, DPR 3, CPU 4x, 150 ms RTT, 1.6 Mb/s; one load per build, alternated, so both see the same load on the PC; medians of 5 loads). "Screen" is the first contentful paint; "app" is the moment the real page has replaced the copy. Before this change a field took typing only at "app"; now it does at "screen".
+
+| Address | Build | Screen (FCP) ms | Real page ms | LCP ms |
+|---|---|---|---|---|
+| `/auth` | checkpoint 14 + the low-priority hint | 1,124 | 3,438 | 1,308 |
+| `/auth` | this change | 1,180 | 5,110 | 1,180 |
+| `/` signed out | checkpoint 14 + the low-priority hint | 1,328 | 3,670 | 1,328 |
+| `/` signed out | this change | 1,032 | 4,471 | 1,032 |
+
+(Local builds, measured 10 s after the load event; one load of `/` with this change had not been replaced by then and is counted as the longest.)
+
+The same profile on Cloudflare, the bare address `/` signed out, alternated with checkpoint 14 (15 loads each, a timeline every 250 ms, 25 s after the load event; `c17-diag4.mjs`): every load of both builds reached sign-in. Median first paint 1,268 ms (checkpoint 14: 1,428); median real page 4,690 ms (checkpoint 14: 4,118). Three loads of each build took 12 to 18 s: in each, the connection to Cloudflare stalled for 11 to 14 s (with this change the app's file or every file waited; with checkpoint 14 its 200 kB entry, or an icon while its start-up check waited). An earlier probe that stopped 10 s after the load event read two such loads as "never replaced"; with 25 s they finish. The 15 s guard (the copy is taken away, keeping what was typed) is unchanged.
+
+Typing on the copy, driven in headless Chrome on the same profile (`aurelia-cont-scratch/c17-typing.mjs`; every supabase.co request answered on the PC, so nothing reached the school's sign-in): the copy painted at 1.27 s; the email and password were typed into it by 1.34 s and Sign in pressed at 1.38 s (the button showed busy, the address stayed /auth); the real page arrived at 3.97 s with both fields filled, sent exactly one sign-in with them, and showed the wrong-password message with both fields kept. Enter instead of the press: the same, with the cursor kept in the password field. Typed with no press: both fields carried, the cursor in the password field, nothing sent.
+
+Deployed `e8309358` (https://35a5d4ae.happy-class-mate.pages.dev, 4 Dec 2026; Lighthouse 12.8.2 mobile, default simulated throttling, performance only, signed out, each run alternated with checkpoint 14 `5a2b1c8b` on the same PC):
+
+| Address | Revision | Runs: score (LCP ms) | Median score | Median LCP |
+|---|---|---|---|---|
+| `/auth` | `5a2b1c8b` (checkpoint 14) | 75 (3,913), 73 (4,202), 78 (4,189), 90 (2,777), 87 (2,823) | 78 | 3,913 ms |
+| `/auth` | `e8309358` (checkpoint 15) | 96 (1,742), 93 (2,409), 96 (2,113), 89 (2,457), 93 (2,454) | **93** | **2,409 ms** |
+| `/` signed out | `5a2b1c8b` | 74 (4,324), 75 (4,311), 79 (4,149) | 75 | 4,311 ms |
+| `/` signed out | `e8309358` | 96 (1,471), 83 (2,590), 94 (2,279) | 94 | 2,279 ms |
+
+Read plainly:
+
+- **Met on the deploy:** the sign-in page, median 93 and LCP 2.41 s (every run 2.46 s or less; one run scored 89). The bare address: median 94, LCP 2.28 s (3 runs; one 83 / 2.59 s, with 500 ms of blocking time).
+- **Compared at the same hour:** checkpoint 14 scored a median 78, LCP 3.91 s (89 / 2.80 s when measured alone on its own day), so this PC was harsher today and the pairs are the comparison.
+- **The cost:** on a slow line the real page replaces the copy later than before (the table above); meanwhile the copy takes typing, the cursor and a press of Sign in.
+- **Not measured:** a real phone; the owner's own Lighthouse; signed-in pages (no staging login).

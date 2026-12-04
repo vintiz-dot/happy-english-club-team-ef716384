@@ -87,6 +87,18 @@ Only results of commands that were actually run are recorded here. All runs are 
 | Live migration check | production catalog, read only | 4 Dec | - | `20261202160000` live: no EXECUTE for `authenticated` on the unguarded approval; PT409 in the guard |
 | Capture tool | `c14-shoot.mjs` (CDP): ready marks, fonts, error bands, blank and exception checks | 4 Dec | r14 | 204 frames; 5 blank frames found and re-shot after the portrait fix |
 | Deployed content | GitHub check-runs + every chunk from the entry | 4 Dec | `f20ac6f3` | https://c59d6481.happy-class-mate.pages.dev; "Not in your classes", "Asked to wait", "Read the balances again", "Numbered boxes on the days in view" |
+| **The owner's checkpoint 13 review, R14 reviews, round C11 and sign-in's first paint (checkpoints 14 and 15)** | | | | |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 4 Dec | `c1858bff` | 37,249 / 184 suites, 0 failed |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 4 Dec | `6343b067` | 37,249 / 185 suites, 0 failed (`sign-in-first-paint` new) |
+| Unit suites | `node scripts/run-bun-tests.mjs` | 4 Dec | `6343b067` | 309 pass, 0 fail |
+| Regression suites, full | `node scripts/pgtest/run.mjs` | 4 Dec | `e8309358` | **37,249 / 185 suites, 0 failed**; `sign-in-first-paint` 98, `preload-sign-in` 53, `family-payment-guard` 684, `family-child-switch` 80, `lesson-workspace` 832 |
+| eslint, changed source files | eslint | 4 Dec | `e8309358` | no new problem (`Auth.tsx`'s 3 `no-explicit-any` errors and 2 warnings are as at `5a2b1c8b`) |
+| Typing on sign-in's copy | `c17-typing.mjs` (headless Chrome, slowed phone profile, every supabase.co request answered on the PC) | 4 Dec | `e8309358` | press: typed by 1.34 s, pressed 1.38 s, real page 3.97 s, one grant with the typed fields; Enter: the same; no press: fields and cursor carried, nothing sent |
+| Lighthouse, local builds | Lighthouse 12.8.2 mobile x5 | 4 Dec | `e8309358` | median 97 (95 to 98), LCP 2,171 to 2,245 ms |
+| Bare address on the CDN | `c17-diag4.mjs`, 15 loads each alternated with checkpoint 14 | 4 Dec | preview of `e8309358` | 30 of 30 reached sign-in; 3 slow loads per build from a stalled connection |
+| CSP, live | sha256 of the served inline scripts vs the live header (`c17-csp-live.mjs`) | 4 Dec | `e8309358` | both allowed, on the deploy and on happy-class-mate.pages.dev |
+| Deployed content | GitHub check-runs + every chunk from the entry | 4 Dec | `e8309358` | https://35a5d4ae.happy-class-mate.pages.dev; 413 chunks from the entry read: checkpoint 14's strings, checkpoint 15's press listener (`data-hec-submit`, `isComposing`) in the entry (6 kB as built, 3 kB as sent) and `requestSubmit` in `Auth`; the copy in `/auth` without `inert`, no form, one press target; a control string not found |
+| Deployed Lighthouse | Lighthouse 12.8.2 mobile, alternated with checkpoint 14 | 4 Dec | `e8309358` | `/auth` median 93 (89 to 96), LCP 1,742 to 2,457 ms; `/` median 94 (83 to 96); checkpoint 14 alternated: 78 and 75 |
 
 Earlier note, superseded (it described the branch before the continuation): the type-check, regression run, unit run and build on the final commit are the C3 rows above; eslint and the rollout inventory were run per checkpoint (`IMPLEMENTATION_LEDGER.md`).
 

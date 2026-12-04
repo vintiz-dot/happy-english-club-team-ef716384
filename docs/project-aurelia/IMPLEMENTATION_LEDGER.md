@@ -1,6 +1,78 @@
-Aurelia final review ready: integrated candidate `f20ac6f3` (4 Dec 2026, https://c59d6481.happy-class-mate.pages.dev), checkpoint 13 = the R13 reviews, corrective round C10 and the lead's R13 fixes. Earlier candidates below for history.
+Aurelia final review ready: integrated candidate `e8309358` (4 Dec 2026, https://35a5d4ae.happy-class-mate.pages.dev), checkpoint 15 = the owner's checkpoint 13 review, the R14 reviews, round C11 and sign-in's first paint (checkpoints 14 and 15). Earlier candidates below for history.
 
-## Aurelia final review ready: the integrated candidate `f20ac6f3` (4 Dec 2026), checkpoint 13 = R13 reviews + round C10
+## Aurelia final review ready: the integrated candidate `e8309358` (4 Dec 2026), checkpoint 15 = the owner's checkpoint 13 review + R14 reviews + round C11 + sign-in's first paint (checkpoint 14, `5a2b1c8b`) + the app's code after the sign-in screen
+
+- **Base SHA** `85d896b2` (main: checkpoint 13 and the Now on the TV fix). Checkpoint 14 (`5a2b1c8b`, https://e1305c9d.happy-class-mate.pages.dev) went live on the way and had no ledger entry of its own; this entry covers both. **Implementation SHA** `e8309358` on main, deployed at **https://35a5d4ae.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: 4 of 4 success). https://happy-class-mate.pages.dev serves the same entry (`index-uTSe24Ks.js`).
+- **Deployed content checks** (all 413 chunks reachable from the entry read): "I have checked the new balance" in `SmartFamilyPaymentModal-CuDLK82b.js`; "Approving again was refused" in `lessonWorkspace-DeuCqbGz.js`; "You stay on this page." in `boot-NJEvSHoE.js`; "Unknown account" in `TeacherProfile-DaZ0dNNO.js`; "took part in the last" in `TeacherClassDetail-zC75F8bd.js`; "Bài làm nhóm" in `BiText-DSRQ0RVM.js`; the copy's press listener (`data-hec-submit`, `isComposing`) in the entry (6 kB as built, 3 kB as sent) `index-uTSe24Ks.js` and `requestSubmit` in `Auth-DTv0Q27w.js`; `/auth`'s HTML holds the copy without `inert`, with no form, one Sign in that takes a press and its 5 other buttons out of the tab order, and the three preload lists; the mark is `image/webp`, 14,816 bytes; the Motion Off rule in `index-B0ZFObDt.css`. A control string never shipped was not found.
+- **No edge function and no migration** (`git diff 85d896b2 e8309358 -- supabase/` is empty). Nothing to paste.
+- **The owner's production permission check, read again (4 Dec 2026, read-only catalog query):** `authenticated` has no EXECUTE on `approve_lesson_report`; `approve_lesson_report_if_unchanged` raises PT409 when the approval moved. The browser now calls only the guarded function (C11-LI item 2).
+
+### The owner's review of checkpoint 13, one by one
+
+| Severity | Finding | What changed | Evidence |
+|---|---|---|---|
+| High (money) | After "Nothing was sent: the balance changed", a second Record press sent the same amount | At the press, `familyBalanceMove(shown, fresh)` (pure) says which way the balance moved. **Fell** (the family, or any one child, owes less; what a payment recorded elsewhere does): nothing is sent, the family and month are held exactly as after a press with no answer, and Record reads "Record is off until Recorded is checked" until the box's Recorded link is used (it lifts the hold and closes the dialog); when the fall equals the amount pressed, the box says the payment is very likely already recorded. **Rose, or the children changed:** nothing is sent and Record stays off until "I have checked the new balance"; the next press reads the balance again. A balance that did not move sends as before. No rpc, payload, amount or key changed; the only changes are new refusals and a new hold. | `family-payment-guard` 684 (sections 59-63 new; every earlier assertion changed on purpose is marked); preview step 1 below |
+| Major | A family's journal showed lists that were not the child's, said "Notes your child keeps", and its filled "Collaborate" wrote as the parent | Interim (R14's fix), for a family login only: one list, the shown child's journal, under "What the teachers write about Khôi. / Những gì thầy cô viết về Khôi."; every note names its author ("Written by a teacher" or "Written on this account"); no Personal or Class tab, no "+ Personal", no "Collaborate", no Edit / Delete / Leave, and the editor cannot open for a family login. The same query as before. The child's own login is unchanged. A family's primary login reads no notes there (RLS), so the empty state says "to show". Whether a parent may ever write there is decision 4. | `family-child-switch` 80 (the page is rendered for a family login and fails on a list that is not the child's or on a write button); preview step 2 |
+| Medium | Transcript lines that may not be speech at 4.39:1, their caption 2.97:1 light / 3.98:1 dark | No opacity on any transcript line (Recording region, What was recorded, the pilot reader): the uncertain line is italic in `text-hec-ink-soft` (`FADED_LINE_CLASS`), its caption the same colour. 16 pairs measured in both themes, lowest 5.14:1. | `lesson-workspace` 832; preview step 3 |
+| Medium | Mobile sign-in: median Lighthouse 84, LCP 2.93 s | Checkpoint 14: the sign-in page is in `index.html` as HTML rendered at build time from the real page, shown before the app's JavaScript and replaced by the page when it mounts; the audio context and a time-zone lookup are gone from startup; the school mark is a 15 KB WebP (was 60 KB). Deployed it measured a median 89, LCP 2.80 s on this PC (runs 1.46 to 4.01 s): Lighthouse estimates LCP from every file that finished before the paint it saw, and the 200 kB entry often finished first. Checkpoint 15: the entry is 4 kB; on the sign-in screen it waits for the browser's first-contentful-paint report, then preloads sign-in's chunks and imports the app (`src/boot.tsx`); every other page preloads the app at once from the head, as before; the service worker's install waits 5 s when the app arrives after the load event. Because the real page now arrives later on a slow line, the copy can be typed in: its fields, labels, links and Sign in work, what is typed and the cursor carry into the real page, and a press of Sign in made on the copy is sent once the page is there (the button shows busy meanwhile); the app's file is fetched before sign-in's chunks. | Deployed Lighthouse below; `PERFORMANCE_REPORT.md` 6.4 and 6.5; `sign-in-first-paint` 98 (the typing cases run the real module on the real copy in jsdom), `preload-sign-in` 53; typing driven in headless Chrome (below) |
+
+Deployed Lighthouse (12.8.2, mobile, default simulated throttling, performance only, signed out, on this PC; it scores the revision the owner measured at 84 / 2.93 s as 56 / 4.13 s, so it is the harsher of the two): alternated with checkpoint 14 on the same PC within the same half hour.
+
+| Address | Revision | Runs: score (LCP ms) | Median score | Median LCP |
+|---|---|---|---|---|
+| `/auth` | `5a2b1c8b` (checkpoint 14) | 75 (3,913), 73 (4,202), 78 (4,189), 90 (2,777), 87 (2,823) | 78 | 3,913 ms |
+| `/auth` | `e8309358` (checkpoint 15) | 96 (1,742), 93 (2,409), 96 (2,113), 89 (2,457), 93 (2,454) | **93** | **2,409 ms** |
+| `/` signed out | `5a2b1c8b` | 74 (4,324), 75 (4,311), 79 (4,149) | 75 | 4,311 ms |
+| `/` signed out | `e8309358` | 96 (1,471), 83 (2,590), 94 (2,279) | 94 | 2,279 ms |
+
+Blocking time 165 to 313 ms on `/auth` (500 ms in the one `/` run that scored 83); no layout shift; the LCP element is the access-card line in every run. Checkpoint 14 measured 89 / 2.80 s alone on its own day and 78 / 3.91 s here, so the PC was harsher today: the alternated pairs are the comparison.
+
+On the slowed phone profile (CPU 4x, 1.6 Mb/s, alternated with checkpoint 14): local builds, 5 loads each: the screen at 1.18 s on `/auth` and 1.03 s on `/` (checkpoint 14: 1.12 and 1.33 s), the real page at 5.11 and 4.47 s (3.44 and 3.67 s); until then the copy takes typing. On Cloudflare, `/` signed out, 15 loads each alternated: every load of both builds reached sign-in; median first paint 1.27 s (1.43 s), real page 4.69 s (4.12 s); three loads of each build took 12 to 18 s while the connection to Cloudflare stalled for 11 to 14 s (`PERFORMANCE_REPORT.md` 6.5).
+
+Typing on the copy in headless Chrome on that profile (every supabase.co request answered on the PC): typed into the copy by 1.34 s, Sign in pressed at 1.38 s (busy, still /auth); the real page arrived at 3.97 s with both fields, sent exactly one sign-in with them and showed the wrong-password message. Enter: the same. No press: fields and cursor carried, nothing sent.
+
+### R14 findings (six reviews), by area
+
+- **Finance (R14 Major 1 is the High above):** the box's words; Batch's Retry fixture presses it; the payroll close dialog whole at 1280 ("Keep it open"); a dead Record shows no figure; Batch on a phone scrolls as a whole; the tuition Close hint only when something is closed; a month not yet ended says so with its scheduled lessons; the re-read reads every child again after a wait.
+- **Family:** the journal (above); bilingual Journal, Videos and Resources lines for a parent, no emoji on the parent's headings; Resources says "Nothing shared yet" once; family dates as one unit (no "Wed / 2 Dec."); the reports row busy while it waits; the speaking journey's loading and failure states; the header's "Try again" kept whole (lead).
+- **Lesson reports and system screens:** Lesson reports, the Lesson monitor and a report share one workspace frame; the dead PGRST202 fallback removed; the error page centred with its actions by role; "Check every line before approving." only where an approval can follow; the approver's name read before the stopped dialog closes; the database's refusal behind "Details".
+- **Admin:** a decision row's detail on its own row; the Ended table's class column; the phone chart's half-month axis; the month's line drawn from rows in the month; a "↓" pill to a cancelled lesson struck through; the key takes the days in view only after a swipe stops; numbers only for numbered classes, 1, 2, 3 with no gap; the audit's "Changed by" names the account; the house toast on 20 admin files.
+- **Teacher:** the register list's focus ring inside its row; the row's action under the text below 36rem; one 10-minute window for the live chips and the small-class amber rule; the refusal counts the marks kept; payroll captions under their figures; "Not in your classes" with the entries the teacher may read; "Show class" at the top of the list it filters; grading filters in two rows at 768; the grade dialog's fade.
+- **Student:** "Choose a video" filled where nothing can record; the young bar's labels on one line at 320; the way back last at 200 % text; one form for a graded day; tab counts on the first line; the lesson page's reads together and one link request per bucket; one bilingual renderer; a bilingual Try again on every page; the teen ring once a day.
+
+### Click-through (preview: `node ../node_modules/vite/bin/vite.js --config preview/visual-ux/vite.config.ts --port 8094` from the repo; on the deploy only the sign-in page, signed out)
+
+1. `?screen=fin-periods&sub=summary&month=2026-11&open=family&balance=moved`: press Record; the balance fell, nothing is sent, "Record is off until Recorded is checked"; pressing Record again sends nothing; the Recorded link lifts the hold. With `&balance=exact` the box says the payment is very likely already recorded.
+2. `?screen=c7fam-journal` (as a family, a child shown): one list under "What the teachers write about Khôi.", each note with its author; no "+ Personal" or "Collaborate" (the screen marks itself failed if a journal that is not the child's, or a write button, is on the page).
+3. `?screen=c11li-transcript-low&theme=dark` (and without `&theme=dark`): the lines that may not be speech in italic, readable, none faded.
+4. On the deploy, a phone in a private window: https://35a5d4ae.happy-class-mate.pages.dev/auth : the sign-in form appears at once; type your email and password straight away and press Sign in (it shows busy); when the real page is there, nothing moves and it signs you in. Reload and type without pressing: the fields keep what you typed and the cursor stays where it was. Then Lighthouse (mobile) on the same address. Then https://35a5d4ae.happy-class-mate.pages.dev/ (signed out): the same form, then the address becomes /auth.
+5. `?screen=c11stu-lessons-fail-young` at 375: the page's failure says Try again / Thử lại.
+6. `?screen=c8adm-schedule-phone-crowded` at 390: the key numbers 1, 2 with no gap.
+
+### Commands
+
+| Command | Commit | Result |
+|---|---|---|
+| `node scripts/pgtest/run.mjs` (full) | `c1858bff` (C11 merged) | 37,249 assertions across 184 suites, 0 failed |
+| `node scripts/pgtest/run.mjs` (full) | `6343b067` (+ sign-in first paint) | 37,249 assertions across 185 suites, 0 failed |
+| `node scripts/run-bun-tests.mjs` | `6343b067` | 309 pass, 0 fail |
+| `tsc --noEmit -p tsconfig.app.json` | `6343b067` | exit 0 |
+| `design-tokens-check.mjs` | `6343b067` | PASS, 80 pairs x 2 themes |
+| `design-rollout-inventory.mjs` vs `85d896b2` | `6343b067` | no file rose; totals equal (palette 709, hex 139, rgb 51, `dark:` 205, cuts 55) |
+| `vite build` | `852eac7b` | built (the after-build measured in `PERFORMANCE_REPORT.md` 6.4) |
+| `node scripts/pgtest/run.mjs` (full) | `e8309358` | 37,249 assertions across 185 suites, 0 failed (the app type-check included) |
+| eslint on the six changed source files | `e8309358` | no new problem: `Auth.tsx` keeps the 3 `no-explicit-any` errors and 2 hook warnings it had at `5a2b1c8b`; the other five clean |
+| `vite build` + Lighthouse x5 on the local build | `561ea11c` (the app after the paint) | entry 4.9 kB; 91, 92, 91, 98, 96 (median 92), LCP 2,189 to 2,232 ms |
+| `vite build` + Lighthouse x5 on the local build | `e8309358` | 98, 97, 95, 98, 97 (median 97), LCP 2,171 to 2,245 ms (`PERFORMANCE_REPORT.md` 6.5) |
+| Typing on the copy (`c17-typing.mjs`, headless Chrome, slowed profile, Supabase answered locally) | `e8309358` | press, Enter, no press: as above |
+| Cloudflare + GitHub checks | `e8309358` | 4 of 4 success; https://35a5d4ae.happy-class-mate.pages.dev and https://happy-class-mate.pages.dev serve `index-uTSe24Ks.js`; both inline scripts' sha256 are in the live CSP header |
+
+- **Waiting on the owner:** `HANDOFF.md` "Open decisions" (24 items; 23 reworded: the sign-in form shows first and takes typing; 24 new: the icons, A44).
+- **Edge functions and migrations:** none in this candidate. Migrations to paste: none (checked 4 Dec 2026).
+- **Still unverified:** signed-in journeys on the deploy (no staging login), signed-in performance and field INP, a keyboard and screen-reader pass by a person, a native Vietnamese reader, a real iPhone (motion, 200 % zoom, the Zalo browser).
+- **Rollback:** the speed change alone: Cloudflare Pages "Rollback" to https://e1305c9d.happy-class-mate.pages.dev (`5a2b1c8b`), or `git revert e8309358`. All of checkpoints 14 and 15: https://0da176e1.happy-class-mate.pages.dev (`85d896b2`), or `git revert -m 1` of the six `aurelia/c11-*` merges and the lead's commits. Nothing server side to roll back.
+
+## (superseded by checkpoint 15) Aurelia final review ready: the integrated candidate `f20ac6f3` (4 Dec 2026), checkpoint 13 = R13 reviews + round C10
 
 - **Base SHA** `d038e267` (the R13 reviews on main). **Implementation SHA** `f20ac6f3` on main, deployed at **https://c59d6481.happy-class-mate.pages.dev** (Cloudflare Production; GitHub `Cloudflare Pages`, `build`, `deploy`, `report-build-status`: 4 of 4 success). https://happy-class-mate.pages.dev serves the same entry (`index-Cus7yKaz.js`).
 - **Deployed content checks** (all 410 chunks reachable from the entry read): "Not in your classes" in `TeacherJournal-By7kTFt_.js`; "Asked to wait" and "Read the balances again" in `SmartFamilyPaymentModal-Ey188Xug.js`; "Numbered boxes on the days in view" in `GlobalCalendar-CmGqEnv0.js`; the Motion Off rule in `index-CiUzJGXC.css`. A control string never shipped was not found.
