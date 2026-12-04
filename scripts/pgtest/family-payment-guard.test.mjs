@@ -209,7 +209,11 @@ ok("Record a family payment: Record is off while the chosen family and month is 
   && /type="submit"\s+disabled=\{[^}]*heldNow[^}]*\}/.test(single));
 ok("Record a family payment: a submit while held sends nothing (Enter in a field included)",
   /if \(heldNow\) \{[^}]*return; \}/.test(single.slice(single.indexOf("const handleSubmit"), single.indexOf("sendSmartFamilyPayment(payload)"))));
-ok("Record a family payment: the button says why it is off", /aria-describedby=\{heldNow \? "smart-family-held-reason"/.test(single) && /id="smart-family-held-reason"/.test(single));
+// C11 (changed on purpose, R14-FINANCE Major 1): a fall found at the press holds the family too, and then the balance box (not the
+// held box) says why, so Record is described by that box first.
+ok("Record a family payment: the button says why it is off",
+  /aria-describedby=\{balanceFell \|\| balanceLook \? "smart-family-balance-moved" : heldNow \? "smart-family-held-reason"/.test(single)
+    && /id="smart-family-held-reason"/.test(single) && /id="smart-family-balance-moved"/.test(single));
 ok("Record a family payment: an unclear answer is never a red toast", !/toast\.error\(error\.message/.test(single) && /toast\.warning\(outcome === "already"/.test(single));
 ok("Record a family payment: holds the family and month after an unclear answer", /if \(holdsAfter\(outcome\)\) setHolds\(\(prev\) => holdFamily\(prev, selectedFamilyId, sentFor\)\)/.test(single));
 // C5 (changed on purpose): Record is also off while an earlier run still finishes in this tab.
@@ -1856,7 +1860,9 @@ function recordReadsBalanceAgain(src) {
         && at("const since = familyBalanceSince(shown, fresh);") < at("const payload = {") && at("const payload = {") < at("rememberInFlight(")],
     ["  anything but 'same' sends nothing: it returns before the payload, and never touches the amount, the form or the payment",
       /^if \(since\.verdict !== "same"\) \{[^]*return;\s*\}\s*$/.test(branch.trim()) && !/setFormData|rememberInFlight|sendSmartFamilyPayment|payload/.test(branch)
-        && /setSiblings\(sortSiblings\(fresh\)\)/.test(branch) && /setBalanceCheck\(\{ familyId: selectedFamilyId, month: formData\.month, verdict: since\.verdict === "unread" \? "unread" : "changed", was: since\.was, now: since\.now \}\);/.test(branch)],
+        && /setSiblings\(sortSiblings\(fresh\)\)/.test(branch)
+        // C11 (changed on purpose, R14-FINANCE Major 1): the box also keeps which way it moved, by how much, and the amount pressed.
+        && /setBalanceCheck\(\{ familyId: selectedFamilyId, month: formData\.month, verdict: since\.verdict === "unread" \? "unread" : "changed", was: since\.was, now: since\.now, way: move\?\.way \?\? null, by: move\?\.by \?\? null, amount: paymentAmount \}\);/.test(branch)],
     ["  the read never reaches what is sent ('fresh' and 'since' are not in the payload)", payload.length > 0 && !/fresh|since/.test(payload)],
     ["  the read is the one the dialog already makes (its children, then calculate-tuition with the shared pause): no new call",
       /const \{ data, error \} = await supabase\s*\.from\("students"\)\s*\.select\("id, full_name"\)\s*\.eq\("family_id", familyId\)\s*\.eq\("is_active", true\)\s*\.order\("full_name"\);\s*if \(error \|\| !data\) return null;\s*const reads = await readChildBalances\(data\.map\(\(s\) => s\.id\), month, pauseRef\.current\);/.test(reader)
@@ -1880,10 +1886,19 @@ console.log("\n54. Record a family payment reads the family's balance again just
   const shownAtChoice = [{ id: "a", name: "Trần Đức Minh", read: ok1(1_600_000) }, { id: "b", name: "Trần Ngọc Hà", read: ok1(1_000_000) }];
   const sentSlips = [];
   // A press as the dialog makes it: the fresh read, then familyBalanceSince; the shown balances become the fresh ones when not same.
+  // C11 (changed on purpose, R14-FINANCE Major 1): R14 found this check one press deep: the second press below sent A's slip, and
+  // this case asserted it. Now a fall (familyBalanceMove) holds the family and month in the guard, as a press with no answer does,
+  // and a held family sends nothing until Recorded payments is checked.
+  let holds54 = new Set();
+  const FAM54 = "fam-tran";
   const press = (shown) => {
+    if (g.isHeld(holds54, FAM54, "2026-11")) return { sent: false, held: true, shownNow: shown };
     const fresh = [{ id: "a", name: "Trần Đức Minh", read: ok1(server.a) }, { id: "b", name: "Trần Ngọc Hà", read: ok1(server.b) }];
     const since = br.familyBalanceSince(shown, fresh);
-    if (since.verdict !== "same") return { sent: false, since, shownNow: fresh };
+    if (since.verdict !== "same") {
+      if (br.familyBalanceMove(shown, fresh)?.way === "fell") holds54 = g.holdFamily(holds54, FAM54, "2026-11");
+      return { sent: false, since, shownNow: fresh };
+    }
     sentSlips.push(1_000_000);
     return { sent: true, since, shownNow: shown };
   };
@@ -1892,8 +1907,10 @@ console.log("\n54. Record a family payment reads the family's balance again just
   eq("A's press after B recorded the same slip elsewhere: nothing is sent (2.600.000 ₫ then, 1.600.000 ₫ now)",
     [first.sent, first.since, sentSlips], [false, { verdict: "changed", was: 2_600_000, now: 1_600_000 }, []]);
   const second = press(first.shownNow);
-  eq("  a second press, a person's choice after the words, goes against the balance now shown (Batch's rule: reopen reads it as it is)",
-    [second.sent, sentSlips], [true, [1_000_000]]);
+  eq("  C11 (changed on purpose): a second press sends nothing either: the family and month are held until Recorded is checked",
+    [second.sent, second.held, sentSlips], [false, true, []]);
+  holds54 = g.releaseMonth(holds54, "2026-11"); // the box's Recorded link (checkRecorded), which also closes the dialog
+  eq("  only the Recorded link lifts it (and it closes the dialog: a new press starts from a fresh choice)", g.isHeld(holds54, FAM54, "2026-11"), false);
   eq("  the same rule as Batch (familyBalanceSince): a balance that cannot be read again sends nothing either",
     br.familyBalanceSince(shownAtChoice, null).verdict, "unread");
 
@@ -1903,28 +1920,32 @@ console.log("\n54. Record a family payment reads the family's balance again just
   ok("  the check fails on a press that sends without reading the balance again (the dialog as it was)",
     recordReadsBalanceAgain(asItWas).slice(0, 4).every(([, p]) => !p));
 
-  const box = singleC10.slice(singleC10.indexOf("{balanceCheck && !loading"), singleC10.indexOf("{/* Only asked to wait (429, C6 R9 Minor 8)"));
-  ok("the dialog says what moved: then and now (never cut from ₫), what may have moved it, the Recorded link and Read the balances again",
-    /data-family-balance-moved=""/.test(box) && /FAMILY_PAYMENT_BALANCE\.changed\(nbspVND\(balanceCheck\.was\), nbspVND\(balanceCheck\.now\)\)/.test(box)
+  // C11 (changed on purpose, R14-FINANCE Major 1 and Minor 2): the box words by which way it moved; "Read the balances again" is
+  // gone (it put a fresh read in place of the balances the next press compares against, so a fall it brought in was never seen).
+  const box = singleC10.slice(singleC10.indexOf("{balanceHere && !loading && (() => {"), singleC10.indexOf("{/* Only asked to wait (429, C6 R9 Minor 8)"));
+  ok("the dialog says what moved: then and now (never cut from ₫), what may have moved it, and the Recorded link",
+    /data-family-balance-moved=""/.test(box) && /FAMILY_PAYMENT_BALANCE\.fell\(nbspVND\(balanceHere\.was \?\? 0\), nbspVND\(balanceHere\.now \?\? 0\), formMonthLabel\)/.test(box)
+      && /FAMILY_PAYMENT_BALANCE\.rose\(nbspVND\(balanceHere\.was\), nbspVND\(balanceHere\.now\), nbspVND\(balanceHere\.amount\)\)/.test(box)
       && /<TextLink to=\{recordedHref\(formData\.month\)\} onClick=\{\(\) => checkRecorded\(formData\.month\)\} arrow>/.test(box)
-      && /onClick=\{\(\) => void loadSiblingBalances\(\)\}/.test(box) && /\{FAMILY_PAYMENT_BALANCE\.readAgain\}/.test(box)
+      && !/loadSiblingBalances|FAMILY_PAYMENT_BALANCE\.readAgain/.test(box)
       && /role="alert"/.test(box) && /min-h-hec-target/.test(box)
       && singleC10.includes('const nbspVND = (n: number) => formatVND(n).replace(" ", "\\u00A0");'));
   ok("  only for the family and month it was found for; gone with a change of either, and with the dialog",
-    /balanceCheck\.familyId === selectedFamilyId && balanceCheck\.month === formData\.month/.test(box)
+    /const balanceHere = balanceCheck && balanceCheck\.familyId === selectedFamilyId && balanceCheck\.month === formData\.month \? balanceCheck : null;/.test(singleC10)
       && /useEffect\(\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*setBalanceCheck\(null\);\s*if \(selectedFamilyId\) \{/.test(singleC10)
       && /const handleClose = \(\) => \{\s*resetForm\(\);\s*setSubmitError\(null\);\s*setBalanceCheck\(null\);/.test(singleC10));
   ok("  Record says it reads the balance first ('Reading the balance again…'), then 'Recording...'",
     /\? \(checkingBalance \? FAMILY_PAYMENT_BALANCE\.checking : "Recording\.\.\."\)/.test(singleC10) && fc10.FAMILY_PAYMENT_BALANCE.checking === "Reading the balance again…");
   const NB = String.fromCharCode(160);
-  const words = fc10.FAMILY_PAYMENT_BALANCE.changed(`2.600.000${NB}₫`, `1.600.000${NB}₫`);
+  // C11 (changed on purpose, R14-FINANCE Minor 2): the causes in one sentence; a fall's words (fell) replace C10's "changed".
+  const words = fc10.FAMILY_PAYMENT_BALANCE.fell(`2.600.000${NB}₫`, `1.600.000${NB}₫`, "November 2026");
   ok("its words: then and now, 'may', the other causes, and what to do; one 'Recorded' (the link under it is the other); Vietnamese drafts",
-    words.includes(`(2.600.000${NB}₫ then, 1.600.000${NB}₫ now)`) && /may have changed it, or a lesson or discount change/.test(words)
+    words.includes(`(2.600.000${NB}₫ then, 1.600.000${NB}₫ now)`) && /A payment recorded elsewhere, a lesson change or a discount change may have lowered it\./.test(words)
       && /do not record it again/.test(words) && (words.match(/Recorded/g) || []).length === 1
-      && /lesson or discount change/.test(fc10.FAMILY_PAYMENT_BALANCE.moved) && /could not be read again/.test(fc10.FAMILY_PAYMENT_BALANCE.unread)
-      && /Check Recorded payments for November 2026/.test(fc10.FAMILY_PAYMENT_BALANCE.toast("Gia đình Trần", "November 2026"))
+      && /lesson change or a discount change/.test(fc10.FAMILY_PAYMENT_BALANCE.rose("a", "b", "c")) && /could not be read again/.test(fc10.FAMILY_PAYMENT_BALANCE.unread)
+      && /Check Recorded payments for November 2026/.test(fc10.FAMILY_PAYMENT_BALANCE.toastFell("Gia đình Trần", "November 2026"))
       && Object.keys(fc10.FAMILY_PAYMENT_BALANCE).every((k) => k in fc10.FAMILY_PAYMENT_BALANCE_VI)
-      && typeof fc10.FAMILY_PAYMENT_BALANCE_VI.changed("a", "b") === "string");
+      && typeof fc10.FAMILY_PAYMENT_BALANCE_VI.fell("a", "b", "c") === "string");
 }
 
 console.log("\n55. Every wait says when it ends: Record a family payment, both Retries (R13 Minor 5)");
@@ -1935,7 +1956,8 @@ console.log("\n55. Every wait says when it ends: Record a family payment, both R
   ok("  a 429 keeps the server's own time; the box counts down to it; Record (and Enter) waits for it; said once at its start and end",
     /setSubmitError\(\{ message, month: sentFor, outcome, wait, \.\.\.\(wait \? \{ until: Date\.now\(\) \+ \(retryAfterSeconds\(429, error\?\.body \?\? null\) \?\? 30\) \* 1000 \} : \{\}\) \}\);/.test(singleC10)
       && /const recordWaiting = submitError\?\.wait === true && waitAgainSeconds > 0;/.test(singleC10)
-      && /disabled=\{loading \|\| siblings\.length === 0 \|\| !allRead \|\| paymentAmount <= 0 \|\| heldNow \|\| recordWaiting\}/.test(singleC10)
+      // C11 (changed on purpose, R14-FINANCE Major 1): also off after a fall (held) and until a new balance is checked.
+      && /disabled=\{loading \|\| siblings\.length === 0 \|\| !allRead \|\| paymentAmount <= 0 \|\| heldNow \|\| recordWaiting \|\| balanceFell \|\| balanceLook\}/.test(singleC10)
       && /if \(recordWaiting\) \{ toast\.warning\(FAMILY_PAYMENT_WAIT_WHEN\.recordIn\(waitAgainSeconds\)\); return; \}/.test(singleC10)
       && /<span aria-hidden="true">\{waitAgainSeconds > 0 \? FAMILY_PAYMENT_WAIT_WHEN\.recordIn\(waitAgainSeconds\) : FAMILY_PAYMENT_WAIT_WHEN\.recordNow\}<\/span>/.test(singleC10)
       && /<p role="status" className="sr-only">\{waitAgainSaid\}<\/p>/.test(singleC10));
@@ -2003,11 +2025,12 @@ console.log("\n57. A balance that moved is not blamed on a payment alone (R13 Mi
 {
   const F = fc10.FAMILY_BATCH_RUN;
   const NB = String.fromCharCode(160);
+  // C11 (changed on purpose, R14-FINANCE Minor 2): the causes as one sentence ("..., or a lesson or discount change" was not one).
   ok("Batch's left-out rows: 'may', and the other causes (a lesson or discount change); never 'a payment may have been recorded' alone",
-    /A payment recorded elsewhere may have changed it, or a lesson or discount change\./.test(F.balanceChangedRow(`1.300.000${NB}₫`, `800.000${NB}₫`))
-      && /may have changed them, or a lesson or discount change\./.test(F.balanceMovedRow)
+    /A payment recorded elsewhere, a lesson change or a discount change may have moved it\./.test(F.balanceChangedRow(`1.300.000${NB}₫`, `800.000${NB}₫`))
+      && /A payment recorded elsewhere, a lesson change or a discount change may have moved them\./.test(F.balanceMovedRow)
       && !/: a payment may have been recorded for it elsewhere/.test(F.balanceChangedRow("a", "b") + F.balanceMovedRow)
-      && /buổi học hay giảm giá/.test(fc10.FAMILY_BATCH_RUN_VI.balanceChangedRow("a", "b")) && /buổi học hay giảm giá/.test(fc10.FAMILY_BATCH_RUN_VI.balanceMovedRow));
+      && /buổi học hoặc về giảm giá/.test(fc10.FAMILY_BATCH_RUN_VI.balanceChangedRow("a", "b")) && /buổi học hoặc về giảm giá/.test(fc10.FAMILY_BATCH_RUN_VI.balanceMovedRow));
 }
 
 console.log("\n58. Every state C10 changed has an address of its own");
@@ -2025,6 +2048,158 @@ console.log("\n58. Every state C10 changed has an address of its own");
       && /open === "close" \? \(t: string\) => \/\^Close \[A-Z\]\[a-z\]\+ \\d\{4\}…\$\/\.test\(t\)/.test(pay) && /build: \(\) => \{\s*pressPayrollFromAddress\(\);/.test(pay));
   ok("the screens carry the hooks the captures wait for", /data-family-wait-when=""/.test(singleC10) && /data-family-retry-when=""/.test(singleC10)
     && /data-batch-retry-when=""/.test(batchC10) && /data-batch-no-answer=""/.test(batchC10) && /data-batch-tiles=""/.test(batchC10));
+}
+
+// ---------------------------------------------------------------------------------------------
+// C11 (R14-FINANCE): Major 1 (the balance check was one press deep) and the Minors, money first.
+const singleC11 = read("src/components/admin/SmartFamilyPaymentModal.tsx");
+const batchC11 = read("src/components/admin/BatchFamilyPaymentModal.tsx");
+
+// <c11-record-hold-check> (pure over the dialog's text, so it can also be run against an older copy of the file)
+function recordHoldsAfterMove(src) {
+  const submit = src.slice(src.indexOf("const handleSubmit = async"), src.indexOf("const showRecorded = "));
+  const branchAt = submit.indexOf('if (since.verdict !== "same") {');
+  const branch = branchAt >= 0 ? submit.slice(branchAt, submit.indexOf("const payload = {")) : "";
+  const before = submit.slice(0, Math.max(0, submit.indexOf("pressing.current = true;")));
+  const footer = src.slice(src.indexOf("{!canRetry && ("), src.indexOf("</DialogFooter>"));
+  const box = src.slice(src.indexOf("{balanceHere && !loading && (() => {"), src.indexOf("{/* Only asked to wait (429, C6 R9 Minor 8)"));
+  return [
+    ["a balance that FELL at the press holds the family and month in this tab's guard, exactly as a press with no answer does",
+      /const move = familyBalanceMove\(shown, fresh\);/.test(branch)
+        && /if \(move\?\.way === "fell"\) setHolds\(\(prev\) => holdFamily\(new Set\(\[\.\.\.prev, \.\.\.readGuard\(sessionGuardStorage\(\)\)\]\), selectedFamilyId, formData\.month\)\);/.test(branch)],
+    ["  and Record stays off for it while the box is shown, whatever else lifts the guard's hold: only the box's Recorded link (which closes the dialog) ends it",
+      /const balanceFell = balanceHere !== null && balanceHere\.way === "fell";/.test(src)
+        && /type="submit"\s+disabled=\{[^}]*\bbalanceFell\b[^}]*\}/.test(footer)
+        && /if \(balanceFell\) \{ toast\.warning\(FAMILY_PAYMENT_BALANCE\.toastFell\(selectedFamilyName, formMonthLabel\)\); return; \}/.test(before)
+        && /: balanceFell\s*\? FAMILY_PAYMENT_HOLD\.recordOffButton/.test(footer)],
+    ["a balance that ROSE, or children that changed: Record is off until the person says they have checked the new balance (a deliberate second press)",
+      /const balanceLook = balanceHere !== null && balanceHere\.verdict === "changed" && balanceHere\.way !== "fell";/.test(src)
+        && /type="submit"\s+disabled=\{[^}]*\bbalanceLook\b[^}]*\}/.test(footer)
+        && /if \(balanceLook\) \{ toast\.warning\(FAMILY_PAYMENT_BALANCE\.lookFirst\); return; \}/.test(before)
+        && /: balanceLook\s*\? FAMILY_PAYMENT_BALANCE\.recordOffLook/.test(footer)
+        && /\{balanceLook \? \(\s*<Button type="button" variant="outline" size="sm" className="min-h-hec-target whitespace-normal text-center" onClick=\{\(\) => setBalanceCheck\(null\)\} data-family-balance-looked="">/.test(box)],
+    ["  'I have checked the new balance' only turns Record back on: it changes no amount and sends nothing (its next press reads the balance again)",
+      (box.match(/onClick=\{\(\) => setBalanceCheck\(null\)\}/g) || []).length === 1 && !/setFormData|sendSmartFamilyPayment|handleSubmit/.test(box)],
+    ["a fall by exactly the amount pressed is said first: very likely already recorded",
+      /const exact = fell && balanceHere\.by !== null && balanceHere\.amount > 0 && balanceHere\.by === balanceHere\.amount;/.test(box)
+        && /\? \(exact \? FAMILY_PAYMENT_BALANCE\.exactTitle : FAMILY_PAYMENT_BALANCE\.fellTitle\)/.test(box)
+        && /FAMILY_PAYMENT_BALANCE\.exact\(nbspVND\(balanceHere\.amount\), formMonthLabel\)/.test(box)],
+    ["a balance that could not be read again keeps the balances shown at the press, so the next press compares against them",
+      /if \(fresh && fresh\.length > 0 && \(since\.verdict === "changed" \|\| move\?\.way === "fell"\)\) setSiblings\(sortSiblings\(fresh\)\);/.test(branch)
+        && !/loadSiblingBalances/.test(box)],
+  ];
+}
+// </c11-record-hold-check>
+
+console.log("\n59. After 'Nothing was sent: the balance changed', the next press cannot simply send it (R14 Major 1)");
+{
+  const ok1 = (debt, credit = 0) => ({ ok: true, debt, credit, baseAmount: null, totalDiscount: null, totalAmount: null, discounts: [] });
+  const fail1 = { ok: false, reason: "error", detail: null };
+  const move = br.familyBalanceMove;
+  const shown = [{ id: "a", read: ok1(1_600_000) }, { id: "b", read: ok1(1_000_000) }];
+  ok("familyBalanceMove lives in the pure balance reader (imports nothing)", typeof move === "function" && !/^\s*import\s/m.test(read("src/lib/familyBalanceRead.ts")));
+  eq("R13's double: another tab recorded the same 1.000.000 ₫: fell, by 1.000.000 ₫ (exactly the slip)",
+    move(shown, [{ id: "a", read: ok1(600_000) }, { id: "b", read: ok1(1_000_000) }]), { way: "fell", by: 1_000_000 });
+  eq("  the fixture's 500.000 ₫ recorded elsewhere against a 1.300.000 ₫ press: fell by 500.000 ₫ (not exactly the amount)",
+    move([{ id: "t1", read: ok1(900_000) }, { id: "t2", read: ok1(400_000) }], [{ id: "t1", read: ok1(400_000) }, { id: "t2", read: ok1(400_000) }]), { way: "fell", by: 500_000 });
+  eq("  a payment made in advance (every debt 0, a credit grows by the payment): fell, by the payment (familyBalanceSince's 'was' and 'now' both 0)",
+    move([{ id: "a", read: ok1(0) }, { id: "b", read: ok1(0) }], [{ id: "a", read: ok1(0, 1_000_000) }, { id: "b", read: ok1(0) }]), { way: "fell", by: 1_000_000 });
+  eq("  a payment on one child while another's balance rose by as much (the family's total the same): fell, by 0",
+    move(shown, [{ id: "a", read: ok1(600_000) }, { id: "b", read: ok1(2_000_000) }]), { way: "fell", by: 0 });
+  eq("  one child's balance not read again, another's lower: fell (found child by child), by unknown",
+    move(shown, [{ id: "a", read: ok1(600_000) }, { id: "b", read: fail1 }]), { way: "fell", by: null });
+  eq("  a child who owed something no longer listed: fell", move(shown, [shown[0]]).way, "fell");
+  eq("a lesson added (the family owes more, no child less): rose, by -300.000 ₫",
+    move(shown, [{ id: "a", read: ok1(1_900_000) }, { id: "b", read: ok1(1_000_000) }]), { way: "rose", by: -300_000 });
+  eq("  a child more with nothing owed: moved (the same in all)", move(shown, [...shown, { id: "c", read: ok1(0) }]), { way: "moved", by: 0 });
+  eq("  nothing can be told: the children not read again, or nothing lower and a child not read again",
+    [move(shown, null), move(shown, []), move(shown, [{ id: "a", read: ok1(1_900_000) }, { id: "b", read: fail1 }])], [null, null, null]);
+
+  // The dialog's presses, modelled on its rule, against a server whose balance moves between them.
+  const run = (start, change, amount) => {
+    const server = Object.fromEntries(start.map((c) => [c.id, c.read.debt]));
+    let shownNow = start, holds = new Set(), look = false;
+    const sent = [];
+    const press = () => {
+      if (g.isHeld(holds, "fam", "2026-11")) return "held";
+      if (look) return "look";
+      const fresh = shownNow.map((c) => ({ id: c.id, read: ok1(server[c.id]) }));
+      const since = br.familyBalanceSince(shownNow, fresh);
+      if (since.verdict !== "same") {
+        const m = move(shownNow, fresh);
+        if (m?.way === "fell") holds = g.holdFamily(holds, "fam", "2026-11"); else look = true;
+        shownNow = fresh;
+        return m?.way === "fell" && m.by === amount ? "held, very likely already recorded" : m?.way ?? "unread";
+      }
+      sent.push(amount);
+      return "sent";
+    };
+    change(server);
+    const first = press();
+    const second = press();
+    look = false; // "I have checked the new balance"
+    const afterLook = press();
+    return { first, second, afterLook, sent };
+  };
+  const tran = [{ id: "t1", read: ok1(900_000) }, { id: "t2", read: ok1(400_000) }];
+  eq("the debt fell by exactly the typed amount (R13's slip): held, with those words; the second press is held too; nothing sent",
+    run(shown, (s) => { s.a -= 1_000_000; }, 1_000_000), { first: "held, very likely already recorded", second: "held", afterLook: "held", sent: [] });
+  eq("  the debt fell by less than the amount (the fixture: 500.000 ₫ against 1.300.000 ₫): held; nothing sent",
+    run(tran, (s) => { s.t1 -= 500_000; }, 1_300_000), { first: "fell", second: "held", afterLook: "held", sent: [] });
+  eq("the debt rose: nothing sent; Record waits for 'I have checked the new balance', then a deliberate press goes against the new figures",
+    run(tran, (s) => { s.t2 += 300_000; }, 1_300_000), { first: "rose", second: "look", afterLook: "sent", sent: [1_300_000] });
+  eq("  the amount pressed is the amount sent: never changed for the person", run(tran, (s) => { s.t2 += 300_000; }, 1_000_000).sent, [1_000_000]);
+
+  for (const [name, pass1] of recordHoldsAfterMove(singleC11)) ok(name, pass1);
+  // The same check over C10's press (acb2f5a6): its branch held nothing and Record read nothing of it. Rebuilt from the file
+  // as it is by putting C10's branch and footer back; the status file records the same check run on acb2f5a6's own file.
+  const c10Branch = `if (since.verdict !== "same") {
+        if (fresh && fresh.length > 0) setSiblings(sortSiblings(fresh));
+        setBalanceCheck({ familyId: selectedFamilyId, month: formData.month, verdict: since.verdict === "unread" ? "unread" : "changed", was: since.was, now: since.now });
+        toast.warning(since.verdict === "unread" ? FAMILY_PAYMENT_BALANCE.toastUnread : FAMILY_PAYMENT_BALANCE.toast(selectedFamilyName, formMonthLabel));
+        return;
+      }
+
+      `;
+  const asC10 = singleC11
+    .replace(/if \(since\.verdict !== "same"\) \{[^]*?(?=const payload = \{)/, c10Branch)
+    .replace(/ \|\| balanceFell \|\| balanceLook\}/, "}")
+    .replace(/const balanceFell = [^\n]*\n/, "").replace(/const balanceLook = [^\n]*\n/, "");
+  ok("  the check fails on C10's press (it held nothing after a fall, and Record was live at the next press)",
+    recordHoldsAfterMove(asC10).slice(0, 3).every(([, p]) => !p));
+
+  const B = fc10.FAMILY_PAYMENT_BALANCE;
+  const NB = String.fromCharCode(160);
+  const exact = B.exact(`1.000.000${NB}₫`, "November 2026");
+  ok("the words: an exact fall says 'very likely already recorded' with the amount; a fall says Record is off until Recorded is checked",
+    /fell by exactly this payment's amount \(1\.000\.000\u00A0₫\)/.test(exact) && /very likely already recorded/.test(exact) && /Record is off for November 2026/.test(exact)
+      && /Record is off for November 2026 until you have checked Recorded payments/.test(B.fell("a", "b", "November 2026"))
+      && /Record is off for November 2026/.test(B.fellChild("November 2026")) && /a credit grew/.test(B.fellChild("November 2026"))
+      && B.creditNow(`500.000${NB}₫`) === `With the balance as it is now, 500.000${NB}₫ of this payment would become credit.`
+      && /went up/.test(B.rose("a", "b", "c")) && /your amount, c, is as you typed it/.test(B.rose("a", "b", "c")) && /The balances above/.test(B.moved("c"))
+      && B.looked === "I have checked the new balance" && B.recordOffLook === "Record is off until the new balance is checked"
+      && Object.keys(B).every((k) => k in fc10.FAMILY_PAYMENT_BALANCE_VI));
+  ok("  'the balances above' (the box sits under them), never 'below'", !/balances below/.test(JSON.stringify(Object.values(B).map((v) => (typeof v === "function" ? v("a", "b", "c") : v)))));
+  ok("  the hold's words are true of both causes where the dialog cannot tell which made it (a reopened dialog, Batch Payment)",
+    /an earlier press got no clear answer, or the family's balance fell/.test(B.heldEither("November 2026"))
+      && /FAMILY_PAYMENT_BALANCE\.heldEither\(formMonthLabel\)/.test(singleC11) && /FAMILY_PAYMENT_BALANCE\.heldEither\(monthLabel\)/.test(batchC11)
+      && /may already be recorded/.test(g.FAMILY_PAYMENT_HOLD.recordOff("Gia đình Trần", "November 2026")) && !/no clear answer/.test(g.FAMILY_PAYMENT_HOLD.recordOff("x", "y"))
+      && /may already be recorded/.test(fc10.FAMILY_BATCH_RUN.recordOffHeld("Gia đình Trần", 1, "November 2026")));
+  ok("  the fall's box is the one place (the held box under the Family select is not drawn beside it; the leftover box neither)",
+    /\{heldNow && !loading && !balanceFell && \(/.test(singleC11) && /\{leftoverAmount > 0 && !balanceFell && \(/.test(singleC11));
+}
+
+console.log("\n60. No figure on a button that cannot be pressed; a wait's end said in its own words (R14 Minor 5, the accessibility nit)");
+{
+  const footer = singleC11.slice(singleC11.indexOf("{!canRetry && ("), singleC11.indexOf("</DialogFooter>"));
+  ok("Record shows its amount only while it can send it: waiting, a balance not read, a hold or a moved balance each say 'off'",
+    /: recordWaiting\s*\? FAMILY_PAYMENT_WAIT_WHEN\.button/.test(footer) && /: failedSiblings\.length > 0\s*\? FAMILY_BATCH_RUN\.recordOff/.test(footer)
+      && /: paymentAmount > 0 && allRead \? `Record \$\{formatVND\(paymentAmount\)\}` : "Record payment"\}/.test(footer)
+      && g.FAMILY_PAYMENT_WAIT_WHEN.button === "Record waits" && typeof g.FAMILY_PAYMENT_WAIT_WHEN_VI.button === "string");
+  ok("closing the dialog during Record's wait no longer says Retry's 'You can retry now.' (the kind of wait is kept)",
+    /const waitWasRecord = useRef\(false\);\s*if \(submitError\?\.until !== undefined\) waitWasRecord\.current = submitError\.wait === true;/.test(singleC11)
+      && /waitWasRecord\.current \? FAMILY_PAYMENT_WAIT_WHEN\.ended : FAMILY_PAYMENT_RETRY\.retryNow/.test(singleC11));
+  ok("'has it in it' said plainly", !/has it in it/.test(g.FAMILY_PAYMENT_PENDING.holdsRecordRunUnsure("Gia đình Trần", "November 2026")));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
