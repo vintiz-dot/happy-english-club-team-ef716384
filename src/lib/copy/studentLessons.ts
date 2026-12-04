@@ -18,6 +18,8 @@ export const studentLessonsCopy = {
   "lessons.emptyHelp": { en: "After each class, your teacher's lesson summary and your personal breakdown will appear here.", vi: "Sau mỗi buổi học, phần tóm tắt của cô/thầy và nhận xét riêng cho con sẽ hiện ở đây.", draft: true },
   "lessons.emptyShort": { en: "Your lessons will show up here after class.", vi: "Các bài học của con sẽ hiện ở đây sau giờ học.", draft: true },
   "lessons.error": { en: "We couldn't load your lessons. Please try again in a moment.", vi: "Không tải được bài học. Con thử lại sau một lát nhé.", draft: true },
+  // C11 STU (R14 2.4): the list's one link per lesson, and the lesson page's team-work label, in both languages
+  "lessons.open": { en: "Open the lesson", vi: "Mở bài học", draft: true },
 
   "lesson.back": { en: "All lessons", vi: "Tất cả bài học", draft: true },
   "lesson.backToList": { en: "Back to lessons", vi: "Về danh sách bài học", draft: true },
@@ -34,6 +36,7 @@ export const studentLessonsCopy = {
   "lesson.practiceHelp": { en: "Small fixes from this lesson. They are also on your Fix-It flashcards.", vi: "Vài chỗ nhỏ cần sửa từ buổi học này. Chúng cũng có trong thẻ Sửa lỗi của con.", draft: true },
   "lesson.yourWork": { en: "Your work from this lesson", vi: "Bài làm của con buổi này", draft: true },
   "lesson.openLink": { en: "Open the link", vi: "Mở đường link", draft: true },
+  "lesson.teamWork": { en: "Team work", vi: "Bài làm nhóm", draft: true },
   "lesson.machine.title": { en: "Notes from the lesson recording", vi: "Ghi chú từ bản ghi âm buổi học", draft: true },
   "lesson.machine.body": { en: "A computer listened to the recording of the lesson and wrote these notes. Your teacher has not checked them, so some of it may be wrong.", vi: "Máy tính đã nghe bản ghi âm buổi học và viết những ghi chú này. Cô/thầy chưa kiểm tra, nên có thể có chỗ chưa đúng.", draft: true },
   "lesson.machine.titleChecked": { en: "Notes your teacher edited", vi: "Ghi chú cô/thầy đã chỉnh sửa", draft: true },
