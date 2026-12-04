@@ -8,10 +8,11 @@ import { PictureStrip } from "@/components/language-support/PictureStrip";
 import { ATTRIBUTION } from "@/lib/languageSupport/strip";
 import { speak } from "@/lib/video/kidVideo";
 import { pressable } from "@/components/fx/PaperPress";
-import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows, Surface } from "@/components/aurelia";
+import { EmptyState, Page, PageHeader, SkeletonRows, Surface } from "@/components/aurelia";
 import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { readingLine, useReadingCopy } from "@/lib/copy/studentReading";
+import { PageError } from "@/components/student/looking/PageError";
 
 /**
  * "Picture Reader": the sets a teacher has switched on for the child's
@@ -45,7 +46,7 @@ export default function StudentPictureReader() {
         ) : isLoading ? (
           <SkeletonRows rows={3} figure={false} label={`${t.en("pr.loading")}…`} />
         ) : isError ? (
-          <ErrorState
+          <PageError
             title={<LkText k="lk.loadFailed" />}
             body={<LkText k="lk.loadFailedBody" />}
             onRetry={() => { void refetch(); }}
