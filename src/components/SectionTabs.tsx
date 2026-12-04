@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useIvory } from "@/hooks/useIvory";
 import { cn } from "@/lib/utils";
 import { navProgress } from "@/lib/navProgress";
@@ -30,8 +31,10 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
       setMore({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
     // The current tab into view without moving the page vertically.
     const tab = current.current;
-    if (tab && (tab.offsetLeft < el.scrollLeft || tab.offsetLeft + tab.offsetWidth > el.scrollLeft + el.clientWidth)) {
-      el.scrollLeft = Math.max(0, tab.offsetLeft - 16);
+    // C11 lead (R14-LI-AUTH Minor 2): the current tab clears the edge cue too (48 px each side), never sits dimmed under it.
+    const CUE = 48;
+    if (tab && (tab.offsetLeft < el.scrollLeft + CUE || tab.offsetLeft + tab.offsetWidth > el.scrollLeft + el.clientWidth - CUE)) {
+      el.scrollLeft = Math.max(0, tab.offsetLeft - CUE);
     }
     update();
     el.addEventListener("scroll", update, { passive: true });
@@ -91,8 +94,18 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
         </ul>
       </div>
       {/* The scroll cue: a fade over the clipped edge, only while there is more that way. */}
-      {more.left && <div aria-hidden className={cn("pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r to-transparent", fade)} />}
-      {more.right && <div aria-hidden className={cn("pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l to-transparent", fade)} />}
+      {/* C11 lead (R14-LI-AUTH Minor 2): the fade alone could fall on the 24 px gap between two labels and show nothing; a
+          chevron in the fade says "more this way" wherever the cut falls. Decorative: every tab is a link the keyboard reaches. */}
+      {more.left && (
+        <div aria-hidden className={cn("pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-start bg-gradient-to-r to-transparent", fade)}>
+          <ChevronLeft className={cn("h-4 w-4", ivory ? "text-hec-ink-soft" : "text-muted-foreground")} />
+        </div>
+      )}
+      {more.right && (
+        <div aria-hidden className={cn("pointer-events-none absolute inset-y-0 right-0 flex w-12 items-center justify-end bg-gradient-to-l from-50% to-transparent", fade)}>
+          <ChevronRight className={cn("h-4 w-4", ivory ? "text-hec-ink-soft" : "text-muted-foreground")} />
+        </div>
+      )}
     </nav>
   );
 }
