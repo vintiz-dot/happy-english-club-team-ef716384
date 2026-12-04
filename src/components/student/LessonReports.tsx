@@ -187,7 +187,9 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
   const askTitle = kid ? P["rep.child.familyAsks"] : { en: "Ask your child", vi: "Hỏi con" };
   const workAlt = kid ? P["rep.child.work"].en : "Your child's work";
   const bodyId = `report-${v.reportId}`;
-  const when = v.date ? dayjs(v.date).format("ddd D MMM YYYY") : "";
+  // C11 STU (R14 2.4): the portal's one day line ("Thu 3 Dec", the year only when it is not this year), as the lessons
+  // list, the homework and the home write a day
+  const when = v.date && dayjs(v.date).isValid() ? shortDate(v.date) : "";
   return (
     <article className="min-w-0 border-t border-hec-line py-6 first:border-t-0 first:pt-0">
       <h2>
