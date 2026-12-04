@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { UserPlus, UserMinus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
@@ -64,7 +64,6 @@ export function AdminUsersManager() {
   const [grantBusy, setGrantBusy] = useState(false);
   const [grantMsg, setGrantMsg] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const { toast } = useToast();
 
   const loadUsers = async () => {
     setLoading(true);
@@ -89,11 +88,7 @@ export function AdminUsersManager() {
       setUsers(data.users || []);
     } catch (error: any) {
       setLoadFailed(true);
-      toast({
-        title: "Error loading users",
-        description: error.message || "Failed to load users",
-        variant: "destructive",
-      });
+      toast.error("Error loading users", { description: error.message || "Failed to load users" });
     } finally {
       setLoading(false);
     }
@@ -107,20 +102,12 @@ export function AdminUsersManager() {
     e.preventDefault();
 
     if (password !== confirmPassword) {
-      toast({
-        title: "Password mismatch",
-        description: "Passwords do not match",
-        variant: "destructive",
-      });
+      toast.error("Password mismatch", { description: "Passwords do not match" });
       return;
     }
 
     if (password.length < 6) {
-      toast({
-        title: "Password too short",
-        description: "Password must be at least 6 characters",
-        variant: "destructive",
-      });
+      toast.error("Password too short", { description: "Password must be at least 6 characters" });
       return;
     }
 
@@ -132,10 +119,7 @@ export function AdminUsersManager() {
 
       if (error || data?.error) throw new Error((await invokeError(error, data)).message);
 
-      toast({
-        title: "Admin created",
-        description: `Admin user ${email} created successfully`,
-      });
+      toast.success("Admin created", { description: `Admin user ${email} created successfully` });
 
       setEmail("");
       setPassword("");
@@ -143,11 +127,7 @@ export function AdminUsersManager() {
       setCreateOpen(false);
       loadUsers();
     } catch (error: any) {
-      toast({
-        title: "Error creating admin",
-        description: error.message || "Failed to create admin user",
-        variant: "destructive",
-      });
+      toast.error("Error creating admin", { description: error.message || "Failed to create admin user" });
     } finally {
       setCreateLoading(false);
     }
@@ -171,18 +151,11 @@ export function AdminUsersManager() {
         throw new Error(e.message);
       }
 
-      toast({
-        title: "User promoted",
-        description: "User promoted to admin successfully",
-      });
+      toast.success("User promoted", { description: "User promoted to admin successfully" });
 
       loadUsers();
     } catch (error: any) {
-      toast({
-        title: "Error promoting user",
-        description: error.message || "Failed to promote user",
-        variant: "destructive",
-      });
+      toast.error("Error promoting user", { description: error.message || "Failed to promote user" });
     }
   };
 
@@ -195,7 +168,9 @@ export function AdminUsersManager() {
       setGrantMsg(approvalErrorText(r.error.code, r.error.detail));
       return;
     }
-    toast({ title: "Sent for approval", description: `${grantFor.email} becomes an administrator once another administrator approves it in Automation, Approvals.` });
+    toast.success("Sent for approval", {
+      description: `${grantFor.email} becomes an administrator once another administrator approves it in Automation, Approvals.`,
+    });
     setGrantFor(null);
   };
 
@@ -210,20 +185,13 @@ export function AdminUsersManager() {
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      toast({
-        title: "Admin revoked",
-        description: "Admin role revoked successfully",
-      });
+      toast.success("Admin revoked", { description: "Admin role revoked successfully" });
 
       loadUsers();
       setRevokeDialogOpen(false);
       setSelectedUser(null);
     } catch (error: any) {
-      toast({
-        title: "Error revoking admin",
-        description: error.message || "Failed to revoke admin role",
-        variant: "destructive",
-      });
+      toast.error("Error revoking admin", { description: error.message || "Failed to revoke admin role" });
     }
   };
 
