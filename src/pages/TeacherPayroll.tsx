@@ -453,48 +453,49 @@ export default function TeacherPayroll() {
                         {/* R13 N9: kept on one line (`shrink-0 whitespace-nowrap`, the label gives way instead), as the
                             projection's below, so the two unavailable figures are drawn one way at every width. */}
                         {earnedText === FIGURE_UNAVAILABLE ? (
-                          <dd className="shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                          <dd className="ml-auto shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
                         ) : (
                           <dd className="shrink-0 whitespace-nowrap text-hec-h1 font-semibold tabular-nums">{earnedText}</dd>
                         )}
                       </div>
                     </dl>
 
+                    {/* C11 (R14 N6): the projection's and lost income's captions are a line of their own under the label and
+                        the figure, the card's full width (`basis-full` in a wrapping row). Inside the label, beside a figure
+                        kept on one line (R13 N9), they were squeezed into a 120 px column at 375: "Projected for the" /
+                        "month" / "2 lessons still" / … six lines. The label keeps its line too: when label and figure do not
+                        fit side by side, the figure takes the next line at the right edge (`ml-auto`), still one line. */}
                     <dl className="mt-6 space-y-3 border-t border-hec-line pt-4 text-hec-body text-hec-ink">
-                      <div className="flex items-baseline justify-between gap-4">
-                        <dt className="min-w-0 text-hec-ink-soft">
-                          {STATEMENT_LABEL.projected}
-                          <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                            {projectedEarnings === null ? (
-                              stillToComeUnavailable
-                            ) : (
-                              <><span className="whitespace-nowrap">{`+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}</>
-                            )}
-                          </span>
-                        </dt>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <dt className="min-w-0 text-hec-ink-soft">{STATEMENT_LABEL.projected}</dt>
                         {/* An unavailable figure is drawn as Earned's is: quiet, body size, soft ink (R11 N3). Before, the
                             same words were soft under Earned and full ink like a figure here. */}
                         {/* R13 N9: one line at 768 too ("Figure" / "unavailable" broke beside the two-line caption). */}
                         {projectedText === FIGURE_UNAVAILABLE ? (
-                          <dd className="shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
+                          <dd className="ml-auto shrink-0 whitespace-nowrap text-right text-hec-body font-normal text-hec-ink-soft">{FIGURE_UNAVAILABLE}</dd>
                         ) : (
-                          <dd className="shrink-0 whitespace-nowrap tabular-nums">{projectedText}</dd>
+                          <dd className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{projectedText}</dd>
                         )}
+                        <dd className="basis-full text-pretty text-hec-small tabular-nums text-hec-ink-soft">
+                          {projectedEarnings === null ? (
+                            stillToComeUnavailable
+                          ) : (
+                            <><span className="whitespace-nowrap">{`+${formatVND(projectedEarnings)}`}</span> from {scheduledSessionsCount} scheduled {scheduledSessionsCount === 1 ? "lesson" : "lessons"}</>
+                          )}
+                        </dd>
                       </div>
                       {/* Money that is not pay: a plain row under a hairline, ink-soft, with its caption. It was a
                           warn-tinted card inside the card, the most coloured thing on the statement (R10 N11); Earned
                           is the statement's one emphasis. */}
-                      <div className="flex items-baseline justify-between gap-4 border-t border-hec-line pt-3 text-hec-ink-soft">
-                        <dt className="min-w-0">
-                          {STATEMENT_LABEL.lost}
-                          <span className="block text-hec-small tabular-nums">
-                            {lostIncome
-                              // C8 (R11 Minor 6): no made-up "0 h" when payroll sent no hours for them: the bracket is left out.
-                              ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled${lostIncome.quantityLabel ? ` (${lostIncome.quantityLabel})` : ""}, not part of your pay`
-                              : FIGURE_UNAVAILABLE}
-                          </span>
-                        </dt>
-                        <dd className="shrink-0 whitespace-nowrap tabular-nums">{vnd(lostIncome?.amount ?? null)}</dd>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-hec-line pt-3 text-hec-ink-soft">
+                        <dt className="min-w-0">{STATEMENT_LABEL.lost}</dt>
+                        <dd className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{vnd(lostIncome?.amount ?? null)}</dd>
+                        <dd className="basis-full text-pretty text-hec-small tabular-nums">
+                          {lostIncome
+                            // C8 (R11 Minor 6): no made-up "0 h" when payroll sent no hours for them: the bracket is left out.
+                            ? `${lostIncome.sessions} ${lostIncome.sessions === 1 ? "lesson" : "lessons"} cancelled${lostIncome.quantityLabel ? ` (${lostIncome.quantityLabel})` : ""}, not part of your pay`
+                            : FIGURE_UNAVAILABLE}
+                        </dd>
                       </div>
                     </dl>
                     <div className="mt-4">
