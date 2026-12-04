@@ -743,6 +743,46 @@ console.log("=== C2 Major 2: the four kinds apart in VISIBLE words on the chip =
   ok("untimed lines say '(may not be speech)' as timed rows do", (read2("src/components/lessonWorkspace/TranscriptPlayer.tsx").match(/\(may not be speech\)<span className="sr-only">/g) ?? []).length >= 2);
 }
 
+// C11 (the owner's independent review of checkpoint 13, Medium): a low-confidence line measured 4.39:1 (light) and its
+// "(may not be speech)" caption 2.97:1 light, 3.98:1 dark: opacity-60 on text. Every transcript (the Recording region,
+// What was recorded, the lesson monitor's reader) now draws low-confidence words in an ink token, never with opacity,
+// and each token reaches 4.5:1 on every surface a transcript sits on, in the light and the dark theme (the values read
+// from src/index.css, so a token change is measured here).
+console.log("=== C11: low-confidence transcript lines reach 4.5:1, light and dark ===");
+{
+  const css = read2("src/index.css");
+  const block = (start) => { const at = css.indexOf(start); return at < 0 ? "" : css.slice(at, css.indexOf("}", at)); };
+  const light = block('[data-hec-theme="ivory"],\n[data-hec-theme="ivory"] [data-hec-document]');
+  const dark = block('.dark[data-hec-theme="ivory"],\n.dark [data-hec-theme="ivory"] {');
+  const tok = (b, name) => { const m = new RegExp(`--hec-${name}:\\s*([\\d.]+)\\s+([\\d.]+)%\\s+([\\d.]+)%`).exec(b); return m ? m.slice(1).map(Number) : null; };
+  const rgb = ([h, s0, l0]) => { const s1 = s0 / 100, l1 = l0 / 100, a = s1 * Math.min(l1, 1 - l1); const f = (n) => { const k = (n + h / 30) % 12; return l1 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
+  const lum = (c) => { const [r, g, b2] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b2; };
+  const ratio = (fg, bg) => { const x = lum(rgb(fg)), y = lum(rgb(bg)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const inks = ["ink-soft", "ink-faint"], grounds = ["surface", "sunken", "paper", "raised"];
+  const worst = [];
+  let read = 0;
+  for (const [theme, b] of [["light", light], ["dark", dark]]) {
+    for (const ink of inks) for (const ground of grounds) {
+      const fg = tok(b, ink), bg = tok(b, ground);
+      if (fg && bg) { read++; const r = ratio(fg, bg); if (r < 4.5) worst.push(`${theme} ${ink} on ${ground} ${r.toFixed(2)}`); }
+    }
+  }
+  ok("the secondary and faint inks reach 4.5:1 on surface, sunken, paper and raised, light and dark (16 pairs read)", read === 16 && worst.length === 0, `${read} read; ${worst.join("; ")}`);
+  const monitor = read2("src/lib/lessonMonitor.ts");
+  ok("a line that may not be speech is drawn one way: italics in the secondary ink (FADED_LINE_CLASS)", /export const FADED_LINE_CLASS = "italic text-hec-ink-soft";/.test(monitor));
+  const files = ["src/components/lessonWorkspace/TranscriptPlayer.tsx", "src/components/lessonReports/LessonRecord.tsx", "src/pages/TeacherLessonReports.tsx"];
+  for (const f of files) {
+    const t = read2(f).replace(/\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/g, "");
+    ok(`${f.split("/").pop()}: no opacity on a low-confidence line; FADED_LINE_CLASS for a line that may not be speech`,
+      !/(faded|uncertain)[^\n]{0,80}opacity-/.test(t) && /faded (?:&&|\?) FADED_LINE_CLASS/.test(t));
+    const captions = [...t.matchAll(/<span className="([^"]*)">\(may not be speech\)/g)].map((m) => m[1]);
+    ok(`${f.split("/").pop()}: its "(may not be speech)" caption is in the secondary ink, with the words for a screen reader`,
+      captions.length >= 1 && captions.every((c) => /\btext-hec-ink-soft\b/.test(c) && !/opacity/.test(c))
+        && (t.match(/\(may not be speech\)<span className="sr-only"> \{WORDING\.fadedLine\}<\/span>/g) ?? []).length === captions.length, JSON.stringify(captions));
+  }
+  ok("the transcript's legend names the new cue (italics), not a fade", /In italics and "\(may not be speech\)": \{WORDING\.fadedLine\}/.test(read2(files[0])));
+}
+
 console.log("=== C2 Major 1: the player follows its element across parts ===");
 {
   const F = (o = {}) => ({ paused: false, ended: false, readyState: 4, hasNext: true, switching: false, ...o });

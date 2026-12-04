@@ -53,6 +53,14 @@ export function reportsDeletedAfter(days: number | null | undefined): string | n
     : null;
 }
 
+/**
+ * How a transcript line that may not be speech is drawn, wherever a transcript is shown (the Recording region, What was
+ * recorded, the lesson monitor's reader): italics in the secondary ink, beside its "(may not be speech)" caption. C11
+ * (the owner's review of checkpoint 13): never opacity on text; 60 % of the ink measured 4.39:1 and the caption inside
+ * it 2.97:1 light, 3.98:1 dark. The secondary ink reaches 4.5:1 on every surface a transcript sits on, in both themes.
+ */
+export const FADED_LINE_CLASS = "italic text-hec-ink-soft";
+
 /** The design's wording (s.2, s.10), in one place so the screen and the tests agree. */
 export const WORDING = {
   uncertainLine: "Words may be wrong or missing.",

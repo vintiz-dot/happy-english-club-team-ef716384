@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
-  MONITOR_PRIVACY, WORDING, chunkAt, duration, mmss, parseWords, reportsDeletedAfter, toReportView, transcriptItems, type ReportView,
+  FADED_LINE_CLASS, MONITOR_PRIVACY, WORDING, chunkAt, duration, mmss, parseWords, reportsDeletedAfter, toReportView, transcriptItems, type ReportView,
 } from "@/lib/lessonMonitor";
 import { useMonitorReportDays } from "@/hooks/useLessonWorkspace";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
@@ -338,7 +338,9 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
                   {mmss(it.band.t)}-{mmss(it.band.e)} · {WORDING.unwritten(duration(it.band.seconds))}
                 </li>
               ) : (
-                <li key={`l${i}`} className={cn("flex items-baseline gap-2 text-hec-small", it.line.uncertain ? "text-hec-ink-faint" : "text-hec-ink", it.line.faded && "opacity-60")}>
+                // C11 (the owner's review of checkpoint 13): no opacity on a line that may not be speech (its text fell
+                // under 4.5:1); italics in the secondary ink and its words instead, as the lesson report page says it.
+                <li key={`l${i}`} className={cn("flex items-baseline gap-2 text-hec-small", it.line.uncertain ? "text-hec-ink-faint" : "text-hec-ink")}>
                   {player.gone
                     ? <span className="shrink-0 tabular-nums text-hec-ink-soft min-w-[3.5rem]">{mmss(it.line.t)}</span>
                     : <button type="button" onClick={() => player.play(it.line.t)} aria-label={`Play ${mmss(it.line.t)}`}
@@ -358,7 +360,10 @@ function ReportDetail({ id, onBack }: { id: string; onBack: () => void }) {
                       </span>
                     );
                   })()}
-                  <span>{it.line.text}{it.line.uncertain && <span className="sr-only"> ({WORDING.uncertainLine})</span>}</span>
+                  <span className={cn(it.line.faded && FADED_LINE_CLASS)}>
+                    {it.line.text}{it.line.uncertain && <span className="sr-only"> ({WORDING.uncertainLine})</span>}
+                    {it.line.faded ? <span className="ml-1 text-hec-caption not-italic text-hec-ink-soft">(may not be speech)<span className="sr-only"> {WORDING.fadedLine}</span></span> : null}
+                  </span>
                 </li>
               ))}
             </ol>

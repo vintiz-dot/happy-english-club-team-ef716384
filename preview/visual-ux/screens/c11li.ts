@@ -1,5 +1,6 @@
-// Aurelia C11 LI (R14-LI-AUTH): the two captures R14 could not judge, each showing its own state from the URL alone (a
-// fold, never a scroll). Built on the c1li screens: the same made-up school, teacher, lesson and children; nobody here
+// Aurelia C11 LI (R14-LI-AUTH and the owner's review of checkpoint 13): the captures R14 could not judge, and a
+// low-confidence transcript line, each showing its own state from the URL alone (a fold, and at most a scroll inside the
+// transcript's own box; never the window's). Built on the c1li screens: the same made-up school, teacher, lesson and children; nobody here
 // is real. Every other C11 state is drawn by an earlier round's screen (status/C11-LI.md lists the shot lines).
 //
 // When everything is in place the page sets <html data-preview-ready>; a step that cannot be done within 25 s sets
@@ -14,6 +15,10 @@
 //                           "Nothing was sent.", and its Details, opened, hold the database's own message. Only this path
 //                           has that message, so the shot is no longer the same picture as c9li-stale-stopped (the
 //                           dialog's own check), which R14 found byte-identical.
+//   c11li-transcript-low    the Recording region folded to its Transcript, the list scrolled inside its own box to the
+//                           low-confidence lines: "mm the elephant" (unsure, the faint ink) and "(sound)" with "(may not be
+//                           speech)" (italics, the secondary ink; no opacity). Light, and &theme=dark. The owner's review of
+//                           checkpoint 13 measured 4.39:1 and 2.97:1 here; every word must now reach 4.5:1.
 import { params } from "../helpers";
 import { buildDb } from "../fixtures";
 import { C1LI_SCREENS } from "./c1li";
@@ -26,6 +31,7 @@ const SCREEN = params.get("screen") ?? "";
 const PRESETS: Record<string, Record<string, string>> = {
   "c11li-record-what": { case: "audio" },
   "c11li-stale-db-refused": { report: "ready", guard: "changed" },
+  "c11li-transcript-low": { case: "audio" },
 };
 for (const [k, v] of Object.entries(PRESETS[SCREEN] ?? {})) if (!params.has(k)) params.set(k, v);
 
@@ -55,6 +61,7 @@ if (SCREEN === "c11li-stale-db-refused" && typeof globalThis !== "undefined") {
 export const C11LI_SCREENS: Record<string, ScreenDef> = {
   "c11li-record-what": lessonScreen("recording"),
   "c11li-stale-db-refused": lessonScreen("report"),
+  "c11li-transcript-low": lessonScreen("recording"),
 };
 
 // ---- the presses a state needs, then the fold (the method of screens/c9li.ts) ----------------------------------------
@@ -66,6 +73,8 @@ type Step =
   | { waitFor: string }
   | { pause: number }
   | { top: true }
+  /** Act as the browser would, or bring something into view inside its own box (true when done). */
+  | { run: () => boolean }
   /** Fold what comes before the section whose heading says `text`, inside `within`. */
   | { foldText: string; within: string };
 
@@ -73,6 +82,19 @@ const DIALOG = '[role="alertdialog"]';
 const REGION = '[role="tabpanel"][data-state="active"]';
 const STRIP = '[aria-label="Where this report stands"]';
 const WHAT = "#lesson-what-was-recorded";
+
+/**
+ * Scroll the transcript's own box (never the window) so the line that may not be speech stands a few rows down, with the
+ * unsure line above it in view.
+ */
+function showLowConfidence(): boolean {
+  const row = Array.from(document.querySelectorAll<HTMLElement>(`${REGION} li`)).find((li) => li.textContent?.includes("(may not be speech)"));
+  if (!row) return false;
+  let box: HTMLElement | null = row.parentElement;
+  while (box && box !== document.body && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (box && box !== document.body) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 120;
+  return true;
+}
 
 const PLANS: Record<string, Step[]> = {
   "c11li-record-what": [
@@ -85,6 +107,10 @@ const PLANS: Record<string, Step[]> = {
     { press: "Approve and share with families" }, { waitFor: DIALOG }, { press: "Approve and share", within: DIALOG },
     { waitText: "Nothing was sent.", within: STRIP }, { pause: 600 }, { press: "Details", within: STRIP },
     { waitText: "APPROVAL_CHANGED", within: STRIP }, { top: true }, { pause: 300 },
+  ],
+  "c11li-transcript-low": [
+    { waitText: "(may not be speech)", within: REGION }, { foldText: "Transcript", within: REGION }, { top: true },
+    { pause: 300 }, { run: showLowConfidence }, { pause: 400 },
   ],
 };
 
@@ -134,6 +160,7 @@ function act(step: Step): boolean {
     return root?.textContent?.includes(step.waitText) ?? false;
   }
   if ("waitFor" in step) return !!document.querySelector(step.waitFor);
+  if ("run" in step) return step.run();
   if ("foldText" in step) return foldText(step.foldText, step.within);
   if ("top" in step) { window.scrollTo(0, 0); return true; }
   return true; // pause: timed by the runner
