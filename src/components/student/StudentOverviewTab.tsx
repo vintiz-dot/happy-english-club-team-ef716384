@@ -454,7 +454,10 @@ export function StudentOverviewTab({
                       <Tbody>
                         {otherEnrollments.map((enrollment: any) => (
                           <Tr key={enrollment.id}>
-                            <Td>{enrollment.class?.name}</Td>
+                            {/* C11 (R14-ADMIN Minor P13): the class's name is given 8rem and balanced lines, as the
+                                teacher's beside it ("Summer / Camp / 2026" stood one word per line while Discount held
+                                "None" in its header's width; the session rate's column gives the room). */}
+                            <Td className="min-w-[8rem] text-balance">{enrollment.class?.name}</Td>
                             {/* C10 (R13-ADMIN Minor P12): the teacher's title stays with the next word, and the lines
                                 are balanced ("Thầy / Hoàng / Minh Tuấn" left the honorific alone on a line). */}
                             <Td className="text-balance">{keepTitleWithName(enrollment.class?.default_teacher?.full_name) || "Not set"}</Td>
