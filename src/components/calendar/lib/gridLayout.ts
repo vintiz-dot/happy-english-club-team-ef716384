@@ -258,13 +258,37 @@ export function belowCueChoice<T extends { cancelled: boolean }>(lessons: Readon
  * Starters Stars (Mon/Wed)"; "lessons" for two or more, joined with "and"; "(cancelled)" after each cancelled one (named
  * only when no lesson at that time runs, belowCueChoice). `day` is null for today, else the day's own words ("Thursday
  * 4 December").
+ * C11 (R14-ADMIN Minor S21): with `word`, the pill's own words ("Today", "Thu"), the name STARTS with what the pill
+ * shows, "Today 17:30: show today's first lesson, below the window: Starters Stars (Mon/Wed)", so a speech user's
+ * "click Today 17:30" (or "click 17:30", when the pill drops its word) matches it (WCAG 2.5.3). The grid passes it.
  */
-export function belowCueLabel({ day, time, lessons }: { day: string | null; time: string; lessons: ReadonlyArray<CueLesson> }): string {
+export function belowCueLabel({
+  day,
+  time,
+  lessons,
+  word,
+}: {
+  day: string | null;
+  time: string;
+  lessons: ReadonlyArray<CueLesson>;
+  word?: string;
+}): string {
   const names = lessons.map((lesson) => `${lesson.name}${lesson.cancelled ? " (cancelled)" : ""}`);
   const list = names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const noun = lessons.length > 1 ? "first lessons" : "first lesson";
   const which = day === null ? `today's ${noun}` : `the ${noun} on ${day}`;
+  if (word !== undefined) return `${word ? `${word} ` : ""}${time}: show ${which}, below the window${list ? `: ${list}` : ""}`;
   return `Show ${which}, below the window: ${time}${list ? `, ${list}` : ""}`;
+}
+
+/**
+ * Whether the "↓" cue's pill draws its time as cancelled (C11, R14-ADMIN Minor S21): when every lesson it points at is
+ * cancelled (belowCueChoice keeps a cancelled one only when nothing at that time runs). On a day whose only early
+ * lesson was cancelled the pill read "↓ Today 17:30", as if it were the day's work; now the time is struck through with
+ * the cancelled glyph the box itself carries.
+ */
+export function belowCueCancelled(lessons: ReadonlyArray<{ cancelled: boolean }>): boolean {
+  return lessons.length > 0 && lessons.every((lesson) => lesson.cancelled);
 }
 
 /**
@@ -474,6 +498,30 @@ export function classNumbers(lessons: ReadonlyArray<{ key: string; date: string;
   );
   const out = new Map<string, number>();
   for (const lesson of sorted) if (!out.has(lesson.key)) out.set(lesson.key, out.size + 1);
+  return out;
+}
+
+/**
+ * The numbers the boxes and the key show (C11, R14-ADMIN Minor S23). classNumbers numbered every class of the period,
+ * so a class whose boxes always had room for its name still took a number, never drawn: the key read "1 Starters
+ * Stars, 3 Tiếng Anh ..." and a reader looked for a "2" that was nowhere. Now only the classes with a numbered box
+ * (`numbered`) get one, in the order of their first lesson (`order`, classNumbers' order), 1, 2, 3 with no gap.
+ * Grow-only for the mounted period (`previous`): a class keeps its number while the window changes (a narrower window
+ * numbers a new class after the others, a wider one never takes a number back), so "1" stays the same class within a
+ * visit (R8-ADMIN Minor S8). Returns `previous` itself when nothing is new, so a caller can keep its state.
+ */
+export function growNumbers(
+  previous: ReadonlyMap<string, number> | null,
+  order: ReadonlyArray<string>,
+  numbered: ReadonlySet<string>,
+): ReadonlyMap<string, number> {
+  const base = previous ?? new Map<string, number>();
+  const fresh = order.filter((key, i) => numbered.has(key) && !base.has(key) && order.indexOf(key) === i);
+  if (fresh.length === 0 && previous) return previous;
+  const out = new Map(base);
+  let next = 0;
+  for (const n of base.values()) next = Math.max(next, n);
+  for (const key of fresh) out.set(key, ++next);
   return out;
 }
 
