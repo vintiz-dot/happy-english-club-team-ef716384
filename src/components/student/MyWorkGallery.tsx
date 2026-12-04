@@ -22,7 +22,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { files as fileStore } from "@/lib/files";
 import { useAuth } from "@/hooks/useAuth";
 import { FileImage, MessageSquareHeart, Link2, Users, ExternalLink, Share2, Check, Clock } from "lucide-react";
-import { EmptyState, ErrorState, Section, StatusBadge } from "@/components/aurelia";
+import { EmptyState, Section, StatusBadge } from "@/components/aurelia";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { dayjs } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,7 @@ import { MediaLightbox, type LightboxItem } from "@/components/student/looking/L
 import { useCopy } from "@/lib/copy/useCopy";
 import { wallsCopy, type WallsCopyKey } from "@/lib/copy/studentWalls";
 import type { CopyEntry } from "@/lib/copy/student";
+import { PageError } from "@/components/student/looking/PageError";
 
 type Share = { id: string; source: string; source_id: string; status: "pending" | "approved" | "declined" };
 
@@ -307,7 +308,7 @@ export function MyWorkGallery() {
 
   if (isError) {
     return (
-      <ErrorState
+      <PageError
         title={<LkText k="lk.myWork.errorTitle" />}
         body={<LkText k="lk.loadFailedBody" />}
         onRetry={() => { void refetch(); }}
