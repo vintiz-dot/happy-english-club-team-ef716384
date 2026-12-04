@@ -33,9 +33,9 @@
  * many there are (R4 Minor 3).
  */
 import { flushSync } from "react-dom";
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { ChevronRight, ClipboardList, GraduationCap, NotebookPen, Receipt } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ChevronRight, ClipboardList, GraduationCap, NotebookPen, Receipt, RotateCw } from "lucide-react";
 import { ErrorState, EmptyState, Section, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -85,11 +85,18 @@ export interface PortraitChild {
  * chunk). Asked once per page load; a failure is forgotten so the next intent asks again (the route loads it anyway).
  */
 let reportsCode: Promise<unknown> | null = null;
+/** C11 FAM (R14 Minor 5): the code is here, so a tap carries at once instead of waiting. */
+let reportsReady = false;
 function loadReportsCode(): Promise<unknown> {
   if (!reportsCode) {
-    reportsCode = import("@/pages/StudentLessonReports").catch(() => {
-      reportsCode = null;
-    });
+    reportsCode = import("@/pages/StudentLessonReports").then(
+      () => {
+        reportsReady = true;
+      },
+      () => {
+        reportsCode = null;
+      },
+    );
   }
   return reportsCode;
 }
@@ -235,6 +242,7 @@ function PageRow({
   noteVars,
   onClick,
   onIntent,
+  busy = false,
 }: {
   to: string;
   icon: typeof NotebookPen;
@@ -246,6 +254,8 @@ function PageRow({
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
   /** C10 FAM: the parent is about to open it (a pointer over it or pressing it, or focus): fetch its page's code now */
   onIntent?: () => void;
+  /** C11 FAM (R14 Minor 5): the tap was taken and the page is on its way: the row says so (pressed, turning arrow) */
+  busy?: boolean;
 }) {
   return (
     <li>
@@ -255,8 +265,10 @@ function PageRow({
         onPointerEnter={onIntent}
         onPointerDown={onIntent}
         onFocus={onIntent}
+        aria-busy={busy || undefined}
         className={cn(
           "flex min-h-hec-target min-w-0 items-center gap-3 py-3 text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken",
+          busy && "bg-hec-sunken",
           FOCUS,
         )}
       >
@@ -276,7 +288,11 @@ function PageRow({
             </span>
           ) : null}
         </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-faint" aria-hidden />
+        {busy ? (
+          <RotateCw className="h-5 w-5 shrink-0 text-hec-ink-soft motion-safe:animate-spin" aria-hidden />
+        ) : (
+          <ChevronRight className="h-5 w-5 shrink-0 text-hec-ink-faint" aria-hidden />
+        )}
       </Link>
     </li>
   );
@@ -332,12 +348,30 @@ export function ChildPortrait({
 }) {
   const carryNavigate = useCarryNavigate();
   const [carrying, setCarrying] = useState(false);
-  // a second tap while the first one waits for the reports' code does not open the page twice
-  const opening = useRef(false);
+  // C11 FAM (R14 Minor 5): a tap on the reports row that waits for the page's code: the row says so while it waits
+  // (openingReports), a second tap does nothing, and the wait never outlives the place it was made from. Its timer is
+  // kept and cleared, and the wait is called off, when the portrait goes, the address changes (the parent tapped
+  // somewhere else) or the child shown changes, so a late answer never carries the parent to the reports afterwards.
+  const [openingReports, setOpeningReports] = useState(false);
+  const pendingReports = useRef<{ timer: number; cancelled: boolean } | null>(null);
+  const { key: locationKey } = useLocation();
+  useEffect(
+    () => () => {
+      const p = pendingReports.current;
+      if (p) {
+        p.cancelled = true;
+        window.clearTimeout(p.timer);
+        pendingReports.current = null;
+      }
+      setOpeningReports(false);
+    },
+    [locationKey, child.id],
+  );
   // C3 FAM (R6 Minor 2): the class reports are a lazy page (App.tsx) and Carry waits at most 300 ms for the new page,
   // so on a cold chunk the first carry would land on nothing. C10 FAM (R13 section 5, the reports chunk on demand): the
   // page's code is no longer fetched on every visit to the home, only when the parent is about to open it (a pointer
   // over the row, pressing it, or focus), and the carry waits for it (at most REPORTS_WAIT_MS), so it still lands.
+  // C11 FAM (R14 Minor 5): when the code is already here the carry is at once; while it waits the row is drawn busy.
   const lessons = byNewest(child.lessons);
   const latest = lessons[0] ?? null;
   const earlier = lessons.slice(1);
@@ -544,25 +578,38 @@ export function ChildPortrait({
           to={reportsTo}
           icon={ClipboardList}
           label="child.reports"
+          busy={openingReports}
           onIntent={() => {
             void loadReportsCode();
           }}
           onClick={(e) => {
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            if (opening.current) return;
-            opening.current = true;
-            // the carry once the page's code is here (fetched on the intent just before), or after REPORTS_WAIT_MS
-            let gone = false;
-            const go = () => {
-              if (gone) return;
-              gone = true;
-              opening.current = false;
+            // a second tap while the first one waits does not open the page twice
+            if (pendingReports.current) return;
+            const carryNow = () => {
               flushSync(() => setCarrying(true));
               carryNavigate(reportsTo);
             };
+            // the page's code is already here (fetched on the intent before): carry at once
+            if (reportsReady) {
+              carryNow();
+              return;
+            }
+            // else the row says it is opening, and the carry waits for the code, at most REPORTS_WAIT_MS; called off
+            // (cancelled, timer cleared) by the effect above if the parent leaves first
+            const p = { timer: 0, cancelled: false };
+            const go = () => {
+              if (p.cancelled || pendingReports.current !== p) return;
+              window.clearTimeout(p.timer);
+              pendingReports.current = null;
+              setOpeningReports(false);
+              carryNow();
+            };
+            pendingReports.current = p;
+            setOpeningReports(true);
+            p.timer = window.setTimeout(go, REPORTS_WAIT_MS);
             void loadReportsCode().then(go, go);
-            window.setTimeout(go, REPORTS_WAIT_MS);
           }}
         />
         {/* C1 FAM: the tuition row names its period and opens THIS child's statement (?student=, the same name the
