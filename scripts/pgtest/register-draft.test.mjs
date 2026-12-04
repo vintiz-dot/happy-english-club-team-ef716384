@@ -369,7 +369,9 @@ ok("the note names the Save bar's button by the label it shows (one value for bo
 ok("C7's full-sheet 'Not saved, and the register could not be read again' (and its 'then Save the register') is gone",
   !/saveFailedNow/.test(drawer) && !/then Save the register sends your marks again/.test(drawer) && !/could not be read again"/.test(drawer));
 ok("the footer does not say the kept marks a second time while the note is up",
-  /\{!\(failure && rereadFailed\) && \(\s*<p/.test(sheetJsx) && /restoredCount > 0 && !rereadFailed && \(/.test(sheetJsx));
+  /\{!\(failure && rereadFailed\) && \(\s*<p/.test(sheetJsx)
+  // C11 (R14 N5): the kept count's condition is one constant, read inside a refusal's sentence and after any other.
+  && /const keptClause = unsavedCount > 0 && !saving && restoredCount > 0 && !rereadFailed;/.test(drawer) && /\{keptClause && !refusal && /.test(sheetJsx));
 ok("R11 N5: 'Discard changes' is its own line after the sentence, never inside it (R12 N6: it asks first)",
   /\{unsavedCount > 0 && !saving && \(\s*<div className="flex pb-2 sm:pb-0">\s*<TextLink\s+onClick=\{\(\) => askDiscard\(unsavedCount\)\}/.test(sheetJsx)
   && !/<p[^>]*>(?:(?!<\/p>)[\s\S])*<TextLink[^>]*askDiscard/.test(sheetJsx));
@@ -456,6 +458,23 @@ ok("N2: Try again is an outline while the marks on screen are the refused ones (
 ok("N3: the discard question is open exactly while confirmDiscard is; an effect clears it when nothing is left to discard",
   /<Dialog\s+open=\{confirmDiscard\}\s+onOpenChange=/.test(sheetJsx) && !/open=\{confirmDiscard && unsavedCount > 0\}/.test(drawer)
   && /if \(!confirmDiscard \|\| unsavedCount > 0\) return;\s*discardedRef\.current = true;\s*setConfirmDiscard\(false\);/.test(drawer));
+// ---------------------------------------------------------------- 13. C11 TCH (R14 N5)
+console.log("13. C11 TCH: after a refusal 'why is below' points at the alert; a kept count never breaks from its noun");
+const NB = "\u00a0";
+eq("N5: no kept marks: the refusal's sentence as it was", W.refusedSentence(0), W.REFUSED_SENTENCE);
+eq("N5: marks put back from earlier: their count inside the sentence, before 'why is below'",
+  [W.refusedSentence(2), W.refusedSentence(1)],
+  [`The server did not take these marks. They are still here, 2${NB}of them kept on this device from earlier; why is below.`,
+    "The server did not take these marks. They are still here, one of them kept on this device from earlier; why is below."]);
+ok("N5: every refusal sentence ends with its pointer, and promises no retry", [0, 1, 2, 7].every((n) => W.refusedSentence(n).endsWith("why is below.") && !/try again/i.test(W.refusedSentence(n))));
+eq("N5: the kept count after any other sentence, its figure held to 'marks' by a no-break space",
+  [W.keptFromEarlier(1), W.keptFromEarlier(2)], ["One mark was kept on this device from earlier.", `2${NB}marks were kept on this device from earlier.`]);
+ok("N5: the footer says the kept count inside a refusal's sentence and after any other, never both",
+  /const keptClause = unsavedCount > 0 && !saving && restoredCount > 0 && !rereadFailed;/.test(drawer)
+  && /refusal \? refusedSentence\(keptClause \? restoredCount : 0\)/.test(sheetJsx)
+  && /\{keptClause && !refusal && <span>\{` \$\{keptFromEarlier\(restoredCount\)\}`\}<\/span>\}/.test(sheetJsx)
+  && !/marks were` kept on this device from earlier/.test(drawer) && !/REFUSED_SENTENCE/.test(drawer));
+
 
 // (c) The sheet itself, rendered (jsdom), over a fake client whose connection the test drops: the save AND the reads
 // after it get no answer. Checked on the DOM, not the source: the rows, the marks, the search and the Save bar stay.
@@ -794,7 +813,9 @@ ok("N3: the discard question is open exactly while confirmDiscard is; an effect 
   await tick(60);
   ok("(rendered) R13 N2: opened again: the refused mark is back, the alert above Try again, Try again an outline",
     absent("Trần Gia Bảo")?.getAttribute("aria-checked") === "true" && saveBar()?.getAttribute("data-register-send") === "refused"
-    && before(q$('[role="alert"]')[0], saveBar()));
+    && before(q$('[role="alert"]')[0], saveBar()));  ok("(rendered) R14 N5: opened again: the kept mark is counted inside the refusal's sentence, which ends 'why is below.' before the alert",
+    text().includes(W.refusedSentence(1)) && !text().includes(W.keptFromEarlier(1)) && !text().includes(W.REFUSED_SENTENCE));
+
   await act(() => absent("Lê Minh Châu").click());
   ok("(rendered) R13 N2: a mark changed since the refusal: Try again is the filled primary again (a new try with other marks)",
     saveBar()?.getAttribute("data-register-send") === "send" && /bg-hec-action/.test(saveBar()?.className ?? ""));
