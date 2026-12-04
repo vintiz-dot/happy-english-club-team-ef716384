@@ -11,7 +11,7 @@
  */
 import { Link } from "react-router-dom";
 import { ChevronRight, Clock, Volume2 } from "lucide-react";
-import { ErrorState, StatusBadge, TextLink, EYEBROW } from "@/components/aurelia";
+import { StatusBadge, TextLink, EYEBROW } from "@/components/aurelia";
 import { pressClass } from "@/components/fx/Pressable";
 import { Bi } from "@/components/student/band/Bi";
 import { FinishState } from "@/components/student/home/FinishState";
@@ -25,6 +25,7 @@ import { FROM_HOME, homeworkHref } from "@/lib/studentHomework";
 import { dayLine } from "@/components/student/homework/homeworkLook";
 import { dueKind } from "./dueWords";
 import type { HomeData } from "./types";
+import { PageError } from "@/components/student/looking/PageError";
 
 function ListenButton({ text, wide }: { text: string; wide?: boolean }) {
   const { speak, supported } = useSpeech();
@@ -87,7 +88,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
   // finish line below is reached ONLY when the read succeeded with data (R1 finding 2, round 2).
   if (hw.error) {
     return (
-      <ErrorState
+      <PageError
         as="h2"
         title={<Bi k="next.error" />}
         body={<Bi k="next.errorBody" />}
