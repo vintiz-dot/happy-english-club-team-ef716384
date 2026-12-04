@@ -1,4 +1,4 @@
-Where I am / next step: done and committed on `aurelia/c11-stu` (base `acb2f5a6`). B1-B7 fixed; the lesson pages (m14, one band rule, bilingual day / link / Try again, one bilingual renderer for the five components) and the other pages (a bilingual page-level Try again, PageError) raised; the teen and junior ring now draws once a day. Suites run directly, all green; app type-check run once (result in "Checks" below); parse check clean on every changed file. Next, for the lead: shoot the lines below with `c14-shoot.mjs`, add the PREVIEW_SCREENS row, take the lead-only lines (S9 above all), integrate.
+Where I am / next step: done and committed on `aurelia/c11-stu` (base `acb2f5a6`). B1-B7 fixed; the lesson pages (m14, one band rule, bilingual day / link / Try again, one bilingual renderer for the five components) and the other pages (a bilingual page-level Try again, PageError) raised; the teen and junior ring now draws once a day. Suites run directly, all green; app type-check clean (exit 0); parse check clean on every changed file. Next, for the lead: shoot the lines below with `c14-shoot.mjs`, add the PREVIEW_SCREENS row, take the lead-only lines (S9 above all), integrate.
 
 # C11 STU: the student portal, corrective round 11 (brief: R14-STUDENT.md)
 
@@ -121,7 +121,7 @@ New `&show=` targets (c10stu.ts): `pagehead` (the page's h1, nothing scrolled), 
 ## Checks
 
 - Suites (run directly from this folder): `student-band-portals` 225/225 (192 at C10; 33 new: B1-B7, PageError young and teen, the lesson pages, one bilingual line, the ring once a day; two C10 cases updated for B6), `student-homework` 57/57, `student-homework-journey` 29/29 (with its two migrations), `family-learning-navigation` PASS, `family-child-switch` 73 PASS, `navigation-reachability` 120/120, `nav-sections` 39/39, `lesson-report-navigation` 4/4, `lesson-workspace` 817/817, `lesson-monitor-view` 49/49, `lesson-monitor-voices-view` 28/28, `csp-headers` 12/12, `schedule-grid-c6adm` 63/63, `-c8adm` 75/75 (it reads PointsBreakdownChart's ErrorState: that file is back as it was), `-c9adm` 81/81, `-c10adm` 66/66, `language-support-lib` 49/49, `finance-reception-navigation` 2/2 (`node --test`).
-- App type-check (`tsc --noEmit -p tsconfig.app.json`, once): see the last line of this section.
+- App type-check (`node E:/hec-work/node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json`, once, on the final code): exit 0, no errors. `student-band-portals`, `family-learning-navigation` and `family-child-switch` rerun after the last change (the homework list's PageError): 225/225, PASS, 73 PASS.
 - Parse check (`c10-parse-check.mjs`) clean on every changed .ts/.tsx/.mjs.
 
 ## Files
