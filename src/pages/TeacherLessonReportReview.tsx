@@ -318,6 +318,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   // C9 (R12 Minor 2): the page's approval stopped because the report was approved elsewhere while the dialog was open:
   // the strip says so after who approved it, until the next dialog opens or an approval goes through.
   const [stoppedForApproval, setStoppedForApproval] = useState(false);
+  // C11 (R14-LI-AUTH, process note): when the DATABASE refused it (the guard's APPROVAL_CHANGED), its own message, for
+  // "Details" under the notice while the stop is said; none when the page's own check stopped it before sending.
+  const [stopDetail, setStopDetail] = useState<string | null>(null);
 
   // C8 (R11 Major 1): whether the report was approved is read again before any approve dialog opens, and whenever the
   // page comes back into view (useApprovedReport). An approval made somewhere else while the page was open (an admin, a
@@ -566,7 +569,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
    * it says it could not check (nothing was sent), with Check again, so the dialog never closes on nothing said.
    * Awaited by confirmApprove: the dialog stays open, busy ("Approving…"), until the approver's name is read.
    */
-  const stopForApproval = async (newer: { at: string; by: string | null } | null): Promise<void> => {
+  const stopForApproval = async (newer: { at: string; by: string | null } | null, detail: string | null = null): Promise<void> => {
     nextIsOwn.current = false;
     // C10 (R13 Minor 4): the notice waits for the dialog to leave and for the approver's name, then appears once, whole,
     // with "Nothing was sent." (it used to appear under the open dialog, hidden from screen readers, and then gain only
@@ -583,6 +586,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
       // One change: who approved, "Nothing was sent." and the strip's state; focus only once that is on the page.
       flushSync(() => {
         setStoppedForApproval(true);
+        setStopDetail(detail);
         setStopping(false);
       });
       showStrip();
@@ -632,7 +636,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           reread = true;
         } catch { /* said below: could not check */ }
         const againAt = again?.approved_at ?? null;
-        await stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null);
+        await stopForApproval(reread && againAt && !sameMoment(againAt, latestAt) ? { at: againAt, by: again?.approved_by ?? null } : null, serverDetail(e));
         return;
       }
       // The refusal is kept with the approval it was sent against (C9, R12 Minor 8).
@@ -772,7 +776,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           screen of an approved, rebuilt or refused report its words and button were below the screen. Here it pins from
           the first screen in every state, and still settles at the draft's end (the block ends after Approve and share). */}
       <div className="space-y-8" data-approval-scope="">
-      {draft ? <ReadinessStrip readiness={readiness} action={readinessAction} notice={stripNotice} /> : setup}
+      {draft ? <ReadinessStrip readiness={readiness} action={readinessAction} notice={stripNotice} noticeDetail={stoppedForApproval ? stopDetail : null} /> : setup}
 
       {buildFailure && (
         <ErrorState title={WORDS.buildFailedTitle}

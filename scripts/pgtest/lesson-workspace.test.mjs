@@ -924,7 +924,7 @@ console.log("=== C3 Major 1: the Report region's rules ===");
   // C8 (R11 Major 1), an intended change: the strip also takes the line about an approval made meanwhile. C9 (R12 Minor
   // 2), an intended change: with "Nothing was sent." after it when the page's own approval stopped for it.
   ok("the AI's text is labelled a draft until approved", /Draft written by the AI/.test(readinessUi) && /No family sees any of it until you approve\./.test(src)
-    && /<ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\} \/>/.test(page));
+    && /<ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\}( noticeDetail=\{stoppedForApproval \? stopDetail : null\})? \/>/.test(page));
   ok("loading is shaped, building is said in words", /<SkeletonText heading lines=\{3\} label="Loading this lesson's draft"/.test(page) && /Building the draft from the lesson's transcript/.test(page));
   ok("on a phone the approval bar takes the teacher to the first problem", /sticky bottom-0[^"]*lg:hidden/.test(readinessUi) && /onShowMe=\{\(\) => jumpTo\(problems\[0\]\)\}/.test(page));
   ok("Build and Download stand only on the Report region", /const onReport = workspaceRegionOf\(params\.get\("view"\), params\.get\("t"\)\) === "report";/.test(page) && /actions=\{onReport && /.test(page));
@@ -1007,7 +1007,7 @@ console.log("=== C5 LI (R8 Major 1, Minors 2 and 4): the report's one state; a s
   // that nothing was sent, when the page's approval stopped for it).
   ok("with a draft the region opens with its state, then the draft, then the lesson's set-up",
     editorAt > 0 && strip > editorAt && fieldset > strip && setupAfter > fieldset
-      && /\{draft \? <ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\} \/> : setup\}/.test(page));
+      && /\{draft \? <ReadinessStrip readiness=\{readiness\} action=\{readinessAction\} notice=\{stripNotice\}( noticeDetail=\{stoppedForApproval \? stopDetail : null\})? \/> : setup\}/.test(page));
   const ui = read2("src/components/lessonReports/ReportReadiness.tsx");
   // C8 (R11 Minor 4), an intended change: the bar's short form goes through Dated (a date never breaks).
   ok("the strip and the phone bar say one decision (reportReadiness)", /const readiness = reportReadiness\(\{/.test(page)
@@ -1729,7 +1729,7 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
       && confirmSrc.indexOf("stopForApproval({ at: latestAt") < confirmSrc.indexOf("approve.mutateAsync(")
       && /sent = await approve\.mutateAsync\(\{ args, expectedApprovedAt: latest\?\.approved_at \?\? null \}\);/.test(confirmSrc));
   ok("C9 Minor 2: the database's APPROVAL_CHANGED closes the dialog too, after reading the approval again; never sent again",
-    /if \(isApprovalChanged\(e\)\) \{[\s\S]*?again = await readApprovalNow\(\);[\s\S]*?stopForApproval\(reread && againAt && !sameMoment\(againAt, latestAt\) \? \{ at: againAt, by: again\?\.approved_by \?\? null \} : null\);\s*return;\s*\}/.test(confirmSrc)
+    /if \(isApprovalChanged\(e\)\) \{[\s\S]*?again = await readApprovalNow\(\);[\s\S]*?stopForApproval\(reread && againAt && !sameMoment\(againAt, latestAt\) \? \{ at: againAt, by: again\?\.approved_by \?\? null \} : null, serverDetail\(e\)\);\s*return;\s*\}/.test(confirmSrc)
       && (confirmSrc.match(/approve\.mutateAsync\(/g) ?? []).length === 1);
   // A stop always says something: who approved meanwhile, or (nothing newer to be seen) that the page could not check.
   // C10 (R13 Minor 4), an intended change: the notice is held while the dialog leaves (`stopping`) and appears once, whole,
@@ -1741,7 +1741,7 @@ console.log("=== C8 LI (R11-LI-AUTH): the approval read again before Approve, wh
   ok("C9 Minor 2: the strip is shown, and 'Nothing was sent.' said, only once the dialog has left the page",
     /nextIsOwn\.current = false;\s*(\/\/[^\n]*\n\s*)*setStopping\(true\);/.test(stopSrc)
       && /if \(newer\) \{\s*(\/\/[^\n]*\n\s*)*learnMeanwhile\(newer, await nameOf\(newer\.by\)\);\s*\} else \{ checkFailedAt\.current = Date\.now\(\); setCheckFailed\(true\); \}/.test(stopSrc)
-      && /afterDialogClosed\(\(\) => \{\s*(\/\/[^\n]*\n\s*)*flushSync\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopping\(false\);\s*\}\);\s*showStrip\(\);\s*\}\);/.test(stopSrc)
+      && /afterDialogClosed\(\(\) => \{\s*(\/\/[^\n]*\n\s*)*flushSync\(\(\) => \{\s*setStoppedForApproval\(true\);\s*setStopDetail\(detail\);\s*setStopping\(false\);\s*\}\);\s*showStrip\(\);\s*\}\);/.test(stopSrc)
       && (page.match(/await stopForApproval\(/g) ?? []).length === 2 && !/[^t] stopForApproval\(/.test(page.replace(/const stopForApproval = /, ""))
       && /if \(!document\.querySelector\('\[role="alertdialog"\]'\) \|\| frames\+\+ > 60\) fn\(\);/.test(page)
       && /const stripNotice = meanwhileWords && stoppedForApproval \? `\$\{meanwhileWords\} \$\{WORDS\.nothingSent\}` : meanwhileWords;/.test(page));
@@ -2032,6 +2032,15 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         `reads ${p.w.__reads} rpc ${p.w.__rpc}`);
       note("E: it is not taken for a refusal of the report (no 'refused' state, no server error on the page)",
         p.doc.querySelector('[data-readiness]')?.getAttribute("data-readiness") === "changed" && !/the last try was refused|The report was not approved/.test(p.text()));
+      // C11 (R14-LI-AUTH, process note): the database's refusal keeps its own words behind Details in the strip, outside the
+      // live region (so the notice is still spoken whole), and only on this path.
+      const stripEl = p.doc.querySelector('[aria-label="Where this report stands"]');
+      const details = [...(stripEl?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Details");
+      details?.click();
+      await new Promise((r) => setTimeout(r, 60));
+      note("C11: E: the strip keeps the database's own message behind Details, outside the notice's live region",
+        !!details && /APPROVAL_CHANGED: the report was approved again/.test(stripEl?.textContent ?? "")
+          && !/APPROVAL_CHANGED/.test(p.live()?.textContent ?? ""), (stripEl?.textContent ?? "").slice(0, 400));
       p.w.close();
     }
     // E2. C9 (R12 Minor 2): the database refuses and the newer approval cannot be read: the dialog closes all the same, and
@@ -2156,6 +2165,8 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
       note("C10 Minor 4: H: after a stop the region says who and that nothing was sent, in one change; the strip has focus; nothing sent",
         seen.length === 1 && seen[0] === "While this page was open, Thầy Sơn approved this report. Nothing was sent."
           && p.doc.activeElement?.id === "lr-readiness" && (p.w.__rpc ?? 0) === 0, JSON.stringify(seen));
+      note("C11: H: the page's own check stopped it (nothing was sent to the database): no Details in the strip",
+        ![...(p.doc.querySelector('[aria-label="Where this report stands"]')?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Details"));
       p.w.close();
     }
     // I. C11 (R14-LI-AUTH Minor 5): the same stop with a name that takes a second to read. The dialog stays open and busy
@@ -2192,8 +2203,8 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     console.error = errored;
   }
   for (const [n, c, x] of results) ok(`rendered: ${n}`, c, c ? "" : x);
-  // C10: 27 before, and A's time said once (1), G (2), H (1). C11: A's sources line (1), I (2).
-  ok("rendered: every case ran", results.length === 34, String(results.length));
+  // C10: 27 before, and A's time said once (1), G (2), H (1). C11: A's sources line (1), I (2), E's and H's Details (2).
+  ok("rendered: every case ran", results.length === 36, String(results.length));
   ok("rendered: no page threw (no React error logged in any case)", !renderErrors.length, renderErrors.slice(0, 2).join(" | "));
 }
 
