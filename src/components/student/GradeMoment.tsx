@@ -33,7 +33,6 @@
  */
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { format } from "date-fns";
 import { ChevronDown } from "lucide-react";
 import {
   MomentHero,
@@ -44,7 +43,7 @@ import {
 } from "@/components/student/RewardMoment";
 import { FOLD_LINES_YOUNG, PHONE_SCREEN, SHORT_SCREEN, gradeMomentStart, pipBand, pipSmallOn } from "@/components/student/momentLayout";
 import { Bi } from "@/components/student/band/Bi";
-import { CAPTION_VI } from "@/components/student/homework/homeworkLook";
+import { CAPTION_VI, shortDate, shortDateVi } from "@/components/student/homework/homeworkLook";
 import { BUTTON_QUIET } from "@/components/student/nova/ivory";
 import { useMotionLevel } from "@/components/fx/motion";
 import { useAgeBand } from "@/hooks/useAgeBand";
@@ -71,11 +70,15 @@ export interface GradeMomentProps {
 // momentLayout.ts's (C10 STU, R13 A2: decided at the first render, with the text scale); the fold is measured once
 // drawn, and a comment that fits loses the button.
 
-/** "1 Dec", and "1/12" for the Vietnamese beneath: the sheet's own form of the date (HomeworkSubmission). */
+/**
+ * "Fri 4 Dec", and "4/12" for the Vietnamese beneath: the one day line of the list card, the sheet and the home
+ * (homeworkLook `shortDate` / `shortDateVi`). C11 STU (R14 B6): it was "4 Dec" (date-fns, no weekday) here and in the
+ * sheet's result box while the card said "Graded Fri 4 Dec".
+ */
 function markedDate(iso?: string | null): { en: string; vi: string } | null {
   if (!iso) return null;
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : { en: format(d, "d MMM"), vi: format(d, "d/M") };
+  return Number.isNaN(d.getTime()) ? null : { en: shortDate(d), vi: shortDateVi(d) };
 }
 
 export function GradeMoment({ grade, title, className, feedback, gradedAt, more, onClose, onSee }: GradeMomentProps) {
