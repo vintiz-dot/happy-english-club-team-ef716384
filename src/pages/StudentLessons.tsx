@@ -12,6 +12,12 @@
  *
  * Not on the page, because the row does not carry it: the teacher's name and the date a lesson was published
  * (lesson_overviews has neither: see the status file, "Needs backend").
+ *
+ * C11 STU (R14-STUDENT 2.4): every line follows the ONE band rule (BiText: the Vietnamese beneath when the band or the
+ * device switch reads it). The young and early bands still get the shorter words, but a junior or teen with the switch
+ * on no longer reads the title in two languages over an English-only sentence, link and badge. Each lesson's day is
+ * the portal's one day line ("Wed 2 Dec", the year only when it is not this year; "2/12" beneath), its link "Open the
+ * lesson / Mở bài học", and a failed read says Try again in the child's languages (PageError).
  */
 import { useState } from "react";
 import { flushSync } from "react-dom";
@@ -22,12 +28,15 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAgeBand } from "@/hooks/useAgeBand";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, Page, PageHeader, SkeletonRows, StatusBadge, TextLink, Timeline, TimelineItem,
+  EmptyState, Page, PageHeader, SkeletonRows, StatusBadge, TextLink, Timeline, TimelineItem,
 } from "@/components/aurelia";
 import { carry, useCarryNavigate } from "@/components/fx/Carry";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { BiText } from "@/components/student/lessons/BiText";
+import { BiLines } from "@/components/student/band/Bi";
 import { LkText } from "@/components/student/looking/LkText";
+import { PageError } from "@/components/student/looking/PageError";
+import { shortDate, shortDateVi } from "@/components/student/homework/homeworkLook";
 import { LOOK_FIT } from "@/components/student/looking/frame";
 import { pageRef } from "@/components/student/looking/pageRef";
 import { studentLessonsCopy } from "@/lib/copy/studentLessons";
@@ -82,10 +91,10 @@ export default function StudentLessons() {
       <Page variant="reading" className={LOOK_FIT}>
         <PageHeader
           title={<BiText k="lessons.title" />}
-          description={little ? <BiText k="lessons.subtitleShort" /> : studentLessonsCopy["lessons.subtitle"].en}
+          description={<BiText k={little ? "lessons.subtitleShort" : "lessons.subtitle"} />}
           actions={
             <TextLink to="/student/lesson-reports" arrow>
-              {little ? <BiText k="lessons.reportsShort" /> : studentLessonsCopy["lessons.reports"].en}
+              <BiText k={little ? "lessons.reportsShort" : "lessons.reports"} viClassName="text-hec-caption" />
             </TextLink>
           }
         />
@@ -93,7 +102,7 @@ export default function StudentLessons() {
         {isLoading ? (
           <SkeletonRows rows={5} figure={false} label="Loading your lessons" />
         ) : isError ? (
-          <ErrorState
+          <PageError
             title={<BiText k="lessons.error" />}
             body={<LkText k="lk.loadFailedBody" />}
             onRetry={() => { void refetch(); }}
@@ -105,7 +114,7 @@ export default function StudentLessons() {
             <EmptyState
               kind="none"
               title={<BiText k="lessons.empty" />}
-              body={little ? <BiText k="lessons.emptyShort" /> : studentLessonsCopy["lessons.emptyHelp"].en}
+              body={<BiText k={little ? "lessons.emptyShort" : "lessons.emptyHelp"} />}
             />
           </div>
         ) : (
@@ -116,7 +125,14 @@ export default function StudentLessons() {
                 <TimelineItem
                   key={l.id}
                   as="h2"
-                  date={l.lesson_date ? dayjs(l.lesson_date).format("ddd D MMM YYYY") : ""}
+                  date={l.lesson_date && dayjs(l.lesson_date).isValid() ? (
+                    <BiLines
+                      en={shortDate(l.lesson_date)}
+                      vi={shortDateVi(l.lesson_date)}
+                      className="inline-block"
+                      viClassName="text-hec-caption font-medium"
+                    />
+                  ) : ""}
                   dateTime={l.lesson_date || undefined}
                   title={
                     <span style={carrying === l.id ? { viewTransitionName: carry(`lesson-${l.id}`) } : undefined}>
@@ -136,12 +152,16 @@ export default function StudentLessons() {
                       ) : null}
                       {l.homework ? (
                         <StatusBadge tone="neutral" icon={NotebookPen}>
-                          {little ? <BiText k="lessons.homework" /> : studentLessonsCopy["lessons.homework"].en}
+                          <BiText k="lessons.homework" viClassName="text-hec-caption" />
                         </StatusBadge>
                       ) : null}
                     </div>
                   }
-                  action={{ label: "Open the lesson", onClick: () => openLesson(l.id) }}
+                  action={
+                    <TextLink onClick={() => openLesson(l.id)} arrow>
+                      <BiText k="lessons.open" viClassName="text-hec-caption" />
+                    </TextLink>
+                  }
                 />
               );
             })}
