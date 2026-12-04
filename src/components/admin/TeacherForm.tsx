@@ -6,13 +6,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FormShell } from "@/components/admin/people/FormShell";
 import { useCreateDialogLock } from "@/components/admin/people/CreateDialog";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { UserPlus } from "lucide-react";
 import { PayRateFields } from "@/components/admin/staff/PayRateFields";
 import { payRateError, type PayRateType } from "@/lib/payRate";
 
 export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () => void; embedded?: boolean }) {
-  const { toast } = useToast();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -33,18 +32,14 @@ export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () =>
     if (!fullName || !email) {
       setNameError(fullName ? null : "Enter the teacher's name.");
       setEmailError(email ? null : "Enter the teacher's email.");
-      toast({
-        title: "Missing Information",
-        description: "Please fill in name and email",
-        variant: "destructive",
-      });
+      toast.error("Missing Information", { description: "Please fill in name and email" });
       return;
     }
 
     const rateError = payRateError(payRateType, hourlyRate);
     setRateFieldError(rateError || null);
     if (rateError) {
-      toast({ title: "Check the pay rate", description: rateError, variant: "destructive" });
+      toast.error("Check the pay rate", { description: rateError });
       return;
     }
 
@@ -64,9 +59,12 @@ export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () =>
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      toast({
-        title: "Success",
+      // C11 (R14-ADMIN Minor D5): the house toast, kept until "Done" is pressed: the temporary password is shown only
+      // here, and the old toast's 5 seconds (sonner's 4) were too short to copy it.
+      toast.success("Success", {
         description: `Teacher created. Temp password: ${data.tempPassword}`,
+        duration: Infinity,
+        cancel: { label: "Done", onClick: () => {} },
       });
 
       // Reset form
@@ -77,11 +75,7 @@ export function TeacherForm({ onSuccess, embedded = false }: { onSuccess?: () =>
       setBio("");
       onSuccess?.();
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to create teacher",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: error.message || "Failed to create teacher" });
     } finally {
       setIsSubmitting(false);
     }
