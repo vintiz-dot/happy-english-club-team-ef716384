@@ -205,7 +205,7 @@ console.log("3. what a box leaves for its text at 1024 (R9-ADMIN Minors S3b and 
   ok("step 3 measures each part of the row against the content edge (rowFits)", /rowFits\(Array\.from\(row\.children, \(part\) => part\.getBoundingClientRect\(\)\.right\), contentRight\(el\)\)/.test(grid));
   ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));
   ok("a box is measured again for a new marker number and when a font finishes loading",
-    /\/\/ C6: the marker's number[^\n]*\n\s*marker \?\? "",/.test(grid) && /addEventListener\?\.\("loadingdone", again\)/.test(grid));
+    /\/\/ C6: the marker's number[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*marker === null \? 1 : String\(marker\)\.length,/.test(grid) /* C11 (S23): its digits */ && /addEventListener\?\.\("loadingdone", again\)/.test(grid));
   // C5's rules, kept (C6 code review: their checks were exact class strings; here as sets of classes, in any order).
   const classesOf = (re) => (re.exec(grid)?.[1] ?? "").split(/\s+/).filter(Boolean);
   const button = classesOf(/"(absolute flex[^"]*overflow-hidden[^"]*)"/);
