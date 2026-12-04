@@ -6,7 +6,7 @@
  * Use `authEn(key)` where only one language fits (an aria-label, a placeholder).
  */
 import { cn } from "@/lib/utils";
-import { fill } from "@/lib/copy/student";
+import { fill } from "@/lib/copy/fill";
 import { authCopy, type AuthCopyKey } from "@/lib/copy/auth";
 
 export interface BiText {
