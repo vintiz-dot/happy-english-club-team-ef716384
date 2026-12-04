@@ -90,7 +90,10 @@ const grid = src("src/components/calendar/TimeGridView.tsx");
 // C6 (R9-ADMIN, code quality): the exact class-string checks that were here failed on a harmless reorder; the S4, S5
 // and float rules are now checked by their classes as a set, in any order (schedule-grid-c6adm.test.mjs section 3).
 ok("the grid opens with openingPlan (not 30 minutes above the lesson)", /openingPlan\(\s*planLessons,\s*first,/.test(grid) && !/first - 30 - startMin/.test(grid));
-ok("the numbers come from classNumbers over every lesson shown, not from which boxes are short", /classNumbers\(events\.map\(/.test(grid) && /markerOf\.get\(colorKeyFor\(p\.event\)\)/.test(grid));
+// C11 (R14-ADMIN Minor S23) changed this rule: classNumbers gives the ORDER (first lesson), and only the classes whose
+// boxes are short are numbered, grow-only for the period (growNumbers; schedule-grid-c11adm section 4).
+ok("the numbers follow classNumbers' order over every lesson shown, given to the classes with a numbered box (C11)",
+  /classNumbers\(events\.map\(/.test(grid) && /growNumbers\(base, classOrder, numbered\)/.test(grid) && /markerOf\.get\(colorKeyFor\(p\.event\)\)/.test(grid));
 ok("at step 4 one glyph (tightGlyph)", /tightGlyph\(\{ cancelled: statusKey === "canceled"/.test(grid));
 ok("names are never cut: no truncate, line-clamp or ellipsis in the grid", !/\btruncate\b|line-clamp|text-ellipsis/.test(grid));
 ok("the day count is two parts, each kept whole while it fits", /countParts\.lessons/.test(grid) && /<span className="inline-block">\{countParts\.off\}<\/span>/.test(grid));
@@ -99,7 +102,9 @@ ok("'2 marked' never starts a line with its dot", !/`· \$\{event\.enrolled_coun
 ok("the box is never shorter than 240 px (the old 288 ran past a 768 px window)",
   /export const MIN_BOX = 240;/.test(src("src/components/calendar/lib/gridLayout.ts")) &&
     G.gridBoxHeight({ viewport: 300, docTop: 0, stickyTop: 200, dayRow: 64, pxPerMin: PX }).height === 240);
-ok("the key's arrival re-fits the box in the same commit", /useLayoutEffect\(\(\) => \{\s*fitRef\.current\(true\);\s*\}, \[keySig\]\);/.test(grid));
+// C11 (R14-ADMIN Minor S22): the effect also knows the period's entries; a phone's key that changed only with the days
+// in view, after a touch, keeps the box (schedule-grid-c11adm section 3). Every other change of the key re-fits it.
+ok("the key's arrival re-fits the box in the same commit", /fitRef\.current\(true\);\s*\}, \[keySig, allKeySig\]\);/.test(grid));
 const cal = src("src/components/calendar/PremiumCalendar.tsx");
 ok("the boxes say a wrong length only where the chip is offered (R7-TEACHER N6)", /showVariance=\{showVarianceChip\}/.test(cal) && /timeBeforeTeacher=\{singleClass\}/.test(cal));
 ok("below 1280 the view buttons are narrower and the dates a size smaller, so they share a row at 1024",
