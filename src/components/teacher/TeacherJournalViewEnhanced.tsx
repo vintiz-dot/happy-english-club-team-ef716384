@@ -11,7 +11,7 @@ import { JournalEditor } from "@/components/journal/JournalEditor";
 import { JournalList } from "@/components/journal/JournalList";
 import { JournalViewer } from "@/components/journal/JournalViewer";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { MailOpen, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { EmptyState, ErrorState, StatusBadge, UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia";
 
@@ -99,6 +99,10 @@ export function TeacherJournalViewEnhanced() {
   // teacher's own classes. When the invitation's child is not one of them, nothing could be selected and the tab said a
   // bare "Choose a student" with the id left in the address: it says why instead, once the pickers have loaded (a failed
   // read is said by its own error, never as "not in your classes").
+  // C11 (R14 N7): and the journal the teacher was invited to is opened there, under that sentence. The list is the
+  // same read the tab makes for any child (JournalList by `student_id`, through the teacher's own client): RLS returns
+  // only the entries this teacher may read about that child (the ones they were invited to, and any they wrote), so the
+  // id in the address shows nothing more than the database allows. No new read, no write.
   const linkStudentOutside =
     !!linkStudentId && !pickersLoading && !pickersFailed && !selectedStudentId && !students.some((s) => s.id === linkStudentId);
   const pickStudent = (id: string) => {
@@ -287,13 +291,22 @@ export function TeacherJournalViewEnhanced() {
             </>
           ) : linkStudentOutside ? (
             // R13 N7: the invitation's child is outside this teacher's classes: said, in place of "Choose a student".
-            <EmptyState
-              id="journal-student-outside"
-              kind="forbidden"
-              title="Not in your classes"
-              body="This invitation is about a child who is not in your classes, so their journal is not listed here. Pick one of your students to read theirs."
-              compact
-            />
+            // R14 N7: and the entries about that child this teacher may read are listed under it, the invited one
+            // among them, each with Read (RLS decides which; see linkStudentOutside).
+            <>
+              <InvitationNote
+                id="journal-student-outside"
+                title="Not in your classes"
+                body="The child this invitation is about is not in your classes, so they are not in the Student list. Below are the journal entries about them that you can read: the ones you were invited to, and any you wrote."
+              />
+              <JournalList
+                key={refreshKey}
+                studentId={linkStudentId ?? undefined}
+                onEdit={setEditingId}
+                onView={setViewingEntry}
+              />
+              <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
+            </>
           ) : (
             <EmptyState
               kind="none"
@@ -374,6 +387,23 @@ export function TeacherJournalViewEnhanced() {
           <JournalViewer entry={viewingEntry} onClose={() => setViewingEntry(null)} />
         </UnderlineTabsContent>
       </UnderlineTabs>
+    </div>
+  );
+}
+
+/**
+ * R14 N7: the invitation's child is outside the teacher's classes. Said once above the entries the teacher may read about
+ * that child (a note, not an empty state: there may be entries under it). Quiet, as the page's other notes; its id is what
+ * the student picker is described by.
+ */
+function InvitationNote({ id, title, body }: { id: string; title: string; body: string }) {
+  return (
+    <div id={id} className="flex min-w-0 items-start gap-3 rounded-hec-md border border-hec-line bg-hec-sunken px-4 py-3">
+      <MailOpen className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
+      <div className="min-w-0 space-y-1">
+        <p className="text-hec-small font-semibold text-hec-ink">{title}</p>
+        <p className="text-pretty text-hec-small text-hec-ink-soft">{body}</p>
+      </div>
     </div>
   );
 }
