@@ -7,6 +7,7 @@ import pytest
 import align
 from lark_synth import hiss, on_mic_clock, place, three_claps, voice
 
+CLAPS_ON = dict(align.SETTINGS, use_claps=True)  # older lessons only: claps are off by default since 5 Dec 2026
 SR = 8000  # the engine runs at 16 kHz; 8 kHz keeps the tests quick and changes nothing in the method
 
 
@@ -53,7 +54,7 @@ def test_claps_found_and_matched():
     room, mic = room_and_mic(12.5, 30.0)
     rc = align.find_claps(room, SR)
     assert len(align.clap_triples(rc)) == 2
-    f = align.align_track("mic2", room, mic, SR)
+    f = align.align_track("mic2", room, mic, SR, s=CLAPS_ON)
     assert f.method == "claps+gcc"
     assert f.claps["matched_triples"] == 2
     assert f.claps["worst_ms"] < 5
@@ -108,8 +109,34 @@ def test_end_claps_off_the_line_reject():
     c_start[int(300 * SR):] = 0
     at_mic = 0.5 * t_ + 1.0 * k1 + 0.1 * k2 + c_start
     mic = on_mic_clock(at_mic, SR, 10.0, 0.0, 615) + hiss(615 * SR, 0.004, 10) + cl[: 615 * SR]
-    f = align.align_track("mic1", room, mic, SR)
+    f = align.align_track("mic1", room, mic, SR, s=CLAPS_ON)
     assert not f.ok and f.reason == "claps_off_the_line"
+    # by default the claps are not looked for: the same files line up from the room track
+    f = align.align_track("mic1", room, mic, SR)
+    assert f.ok and f.method == "envelope+gcc" and not f.claps, f
+    assert abs(f.offset_s - 10.0) < 0.002
+
+
+def test_claps_are_not_needed_by_default():
+    """5 Dec 2026: a lesson with the claps lines up the same way as one without; the claps are not looked for."""
+    room, mic = room_and_mic(12.5, 30.0)
+    f = align.align_track("mic2", room, mic, SR)
+    assert f.ok and f.method == "envelope+gcc" and f.claps == {}
+    assert abs(f.offset_s - 12.5) < 0.002 and abs(f.drift_ppm - 30.0) < 3.0
+
+
+def test_transmitter_switched_on_long_before_the_room_recording():
+    """No set start: the transmitter recorded 4 minutes before the recorder started (it records once switched on)."""
+    room, mic = room_and_mic(240.0, -25.0, claps=False, seconds=600)
+    f = align.align_track("mic3", room, mic, SR)
+    assert f.ok and abs(f.offset_s - 240.0) < 0.002, f
+
+
+def test_transmitter_switched_on_after_the_room_recording():
+    """...or 90 s after it: the mic's time is then earlier than the room's (a negative offset)."""
+    room, mic = room_and_mic(-90.0, 15.0, claps=False, seconds=600, mic_len=500)
+    f = align.align_track("mic4", room, mic, SR)
+    assert f.ok and abs(f.offset_s + 90.0) < 0.002, f
 
 
 def test_apply_puts_mic_on_room_time():

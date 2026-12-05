@@ -12,6 +12,9 @@ four files up with the room, works out who spoke when, and the report shows talk
    - Internal recording: **ON**, format **32-bit float**.
    - Noise cancelling: **OFF** (it removes quiet children).
    - Low-cut: **OFF**.
+   - **Auto Record: ON**, so a transmitter starts recording by itself as soon as it is switched on (5 Dec 2026;
+     the setting is named in reviews of the LARK MAX 2, not yet checked on our own units: if your app has no
+     such setting, press each transmitter's record button once after switching it on, at any moment).
    - Timecode: **ON** (if your app version offers it).
    - Set the transmitters' clock from the phone if the app offers it (a correct clock helps the first guess).
 3. Paste the migration `supabase/migrations/20261128180000_lesson_monitor_report_mics_part.sql` in the Supabase SQL
@@ -28,17 +31,20 @@ four files up with the room, works out who spoke when, and the report shows talk
    not touching the table edge (knocks are loud).
 3. Fill in the **mic board** in the app: which child sits at mic 1, 2, 3, 4. If a child moves, move them on the board
    (it is a hint; the server also notices when a child's voice keeps coming from another mic and suggests a fix).
-4. Start the in-app recorder as usual, then **start recording on all 4 transmitters**.
-5. **Clap 3 times, sharply, in the middle of the room** (about one clap a half second: clap - clap - clap).
-6. Teach.
-7. At the end, **the same 3 claps** in the middle of the room, BEFORE stopping anything.
-8. Stop the 4 transmitters, then the in-app recorder.
-9. **Import after class**: on the Lark import page, upload each transmitter's files under its sticker number. The
+4. **Switch the 4 transmitters on** (they start recording by themselves) and start the in-app recorder as usual,
+   in any order and at any moment: they do not need to start together.
+5. Teach. **No claps** (5 Dec 2026): the server lines each transmitter up with the room microphone on its own.
+6. At the end, stop the in-app recorder and switch the transmitters off, in any order. Anything a transmitter
+   recorded before or after the room recording is simply left out ("Deleting it is not needed").
+7. **Import after class**: on the Lark import page, upload each transmitter's files under its sticker number. The
    server waits for the import (up to 6 hours after the lesson when the mic board was filled in) before it starts.
 
-The claps let the server line the files up to the millisecond and check the transmitters' clocks did not slip.
-If they are forgotten it still tries (from the teacher's voice, heard on every mic), and says in the report's
-settings if a mic could not be lined up; that mic is then left out.
+Lining up needs nothing from you: the teacher's voice reaches every mic and the room microphone, and the server
+matches the two. In every real Lark lesson up to 1 Dec 2026 the claps were never what lined a mic up, and every mic
+lined up without them. **You are only told when it fails**: the lesson's Microphones section then shows a warning
+naming the mic, why it could not be lined up, and what to check (usually: files from another lesson, or files added
+under the wrong mic number). That mic is left out of the report until the right files are added and the lesson is
+transcribed again with the mics.
 
 ## Voices: how the server learns each child
 

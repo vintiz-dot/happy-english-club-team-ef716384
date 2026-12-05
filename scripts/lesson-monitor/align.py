@@ -8,9 +8,9 @@ mapped onto it with
     mic_time = offset_s + (1 + drift_ppm * 1e-6) * room_time
 
 found in three steps:
-  1. a first guess: the transmitter's own start time / timecode when the import gives one, else the three sharp claps
-     the teacher makes at the start (a broadband spike, three in a row; the same three at the end check the fit), else
-     the cross-correlation of the two tracks' loudness envelopes;
+  1. a first guess: the transmitter's own start time / timecode when the import gives one, else the cross-correlation
+     of the two tracks' loudness envelopes over the whole lesson (the room mic hears everything the transmitters
+     hear, so this needs nothing from the teacher: no claps, no starting the transmitters at a set moment);
   2. GCC-PHAT (speech band, 200-4000 Hz) on many 20-second windows of shared sound around that guess: the teacher's
      voice reaches every mic, so most windows find the true lag;
   3. a robust straight-line fit (RANSAC) of those lags: offset + drift, the residual in ms, and the windows it kept.
@@ -18,6 +18,12 @@ found in three steps:
 A track whose fit is bad is REJECTED with a short reason code (the report's settings carry it) and left out of the
 lesson: a mic on the wrong time would put a child's words on the wrong line. Sound travels about 3 ms a metre, so a
 residual of a few ms is the room, not an error: attribution works on 100 ms frames.
+
+Claps (owner, 5 Dec 2026): teachers no longer clap. In every real Lark lesson up to 1 Dec 2026 no clap triple was ever
+matched between room and mic (matched_triples 0 on all 19 mic tracks) and every track lined up from the loudness
+envelope, so the clap step cost the teacher time and gave nothing. A class's own clapping (games, "swap at the clap")
+could match by chance and then either seed a wrong guess or reject a good fit as claps_off_the_line, so the clap
+search is OFF by default (SETTINGS["use_claps"]); it is kept, switched on, for replaying an older lesson by hand.
 """
 from __future__ import annotations
 
@@ -36,7 +42,8 @@ SETTINGS = {
     "min_inlier_frac": 0.35,
     "max_residual_ms": 12.0,  # rms of the kept windows around the line; worse = rejected
     "max_drift_ppm": 300.0,   # crystals are tens of ppm; more is a wrong fit
-    "clap_check_ms": 25.0,    # the end claps must sit this close to the fitted line
+    "use_claps": False,       # look for the teacher's three claps (off since 5 Dec 2026: see the module notes)
+    "clap_check_ms": 25.0,    # the end claps must sit this close to the fitted line (only when use_claps)
     "ransac_iters": 400,
     # Piecewise fit, tried only when no straight line fits (owner's pilot, 28 Nov 2026): the ROOM track is the
     # browser's, and a browser can drop a little audio under load. That lesson's lag sat flat for 30 min, crept
@@ -331,11 +338,12 @@ def align_track(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, meta_offse
     tries only those (a cheap retry with shifted guesses)."""
     if len(sig) < s["win_s"] * sr * 2:
         return Fit(name, False, reason="track_too_short")
-    claps = {}
-    rc, mc = find_claps(ref, sr), find_claps(sig, sr)
-    pairs = _match_triples(clap_triples(rc), clap_triples(mc))
-    anchors = [(float(np.mean(r)), float(np.mean(np.array(m) - np.array(r)))) for r, m in pairs]
-    claps = {"room": len(rc), "mic": len(mc), "matched_triples": len(pairs)}
+    claps, anchors = {}, []
+    if s.get("use_claps"):
+        rc, mc = find_claps(ref, sr), find_claps(sig, sr)
+        pairs = _match_triples(clap_triples(rc), clap_triples(mc))
+        anchors = [(float(np.mean(r)), float(np.mean(np.array(m) - np.array(r)))) for r, m in pairs]
+        claps = {"room": len(rc), "mic": len(mc), "matched_triples": len(pairs)}
 
     method, guesses = "", list(first_guesses or [])
     if not own_guesses:

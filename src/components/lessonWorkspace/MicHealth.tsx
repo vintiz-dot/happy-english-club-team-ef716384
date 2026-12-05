@@ -1,6 +1,6 @@
 import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { mmss } from "@/lib/lessonMonitor";
-import { alignReasonWord, fitFigures, micLabel, type MonitorView } from "@/lib/lessonWorkspace";
+import { alignReasonWord, fitFigures, micAlignmentWarning, micLabel, type MonitorView } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 import { MonitorNotice, seconds } from "./speakerKinds";
 
@@ -48,6 +48,7 @@ export function MicHealth({ view, access, nameOf, title = "Microphones", heading
   const micFlags = view.flags.filter((f) => MIC_FLAG.test(f.kind));
   const fitted = new Set(m?.fits.map((f) => f.track) ?? []);
   const rejectedOnly = Object.entries(m?.rejected ?? {}).filter(([k]) => !fitted.has(k));
+  const warning = micAlignmentWarning(m);
 
   return (
     <Section title={title} as={headingAs} size="md" divided={divided} className={className}
@@ -56,6 +57,17 @@ export function MicHealth({ view, access, nameOf, title = "Microphones", heading
         <EmptyState compact kind="none" title="No microphone details" body="This report has no microphone part (an older report, or a lesson without the Lark mics)." />
       ) : (
         <div className="space-y-5">
+          {warning ? (
+            <div role="alert" className="space-y-2 rounded-hec-md border border-hec-warn/40 bg-hec-warn-tint p-3 text-hec-small text-hec-warn">
+              <p className="font-semibold">{warning.title}</p>
+              <ul className="space-y-1">
+                {warning.mics.map((w) => (
+                  <li key={w.track}><span className="font-medium">{w.label}:</span> {w.why}. {w.check}</li>
+                ))}
+              </ul>
+              <p>{warning.after}</p>
+            </div>
+          ) : null}
           {m ? (
             <div className="space-y-1 text-hec-small text-hec-ink">
               <p>

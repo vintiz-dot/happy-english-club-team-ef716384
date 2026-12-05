@@ -2002,6 +2002,48 @@ export function alignReasonWord(code: string | null | undefined): string {
 }
 
 /**
+ * The one warning a teacher sees about lining up the Lark mics (5 Dec 2026). Teachers no longer clap or start the
+ * transmitters at a set moment: the server lines every mic up with the room microphone by itself. So nothing is
+ * said while that works, and when a mic could NOT be lined up this says which mic, why in plain words, and what to
+ * check. null when every mic lined up (or the report has no mics part).
+ */
+export interface MicAlignmentWarning {
+  title: string;
+  mics: { track: string; label: string; why: string; check: string }[];
+  after: string;
+}
+
+const NOT_ITS_FILES = new Set(["no_first_guess", "too_few_shared_windows", "too_few_windows", "no_line", "windows_disagree",
+  "residual_too_large", "drift_implausible", "claps_off_the_line", "no_file_matches", "outside_the_lesson"]);
+
+function alignCheck(code: string | null | undefined): string {
+  if (code === "track_too_short") return "Check the transmitter was switched on, and recording, for the whole lesson.";
+  if (code && NOT_ITS_FILES.has(code)) {
+    return "Check its files are from this lesson and were added under the right mic number (the number sticker on the transmitter).";
+  }
+  return "Check the transmitter was on during the lesson and its files were added under the right mic number.";
+}
+
+export function micAlignmentWarning(m: MicsPart | null | undefined): MicAlignmentWarning | null {
+  if (!m) return null;
+  const fitted = new Set(m.fits.map((f) => f.track));
+  const failed = [
+    ...m.fits.filter((f) => f.ok === false).map((f) => ({ track: f.track, code: f.reason ?? m.rejected[f.track] ?? null })),
+    ...Object.entries(m.rejected).filter(([k]) => !fitted.has(k)).map(([k, why]) => ({ track: k, code: why })),
+  ].sort((a, b) => a.track.localeCompare(b.track));
+  if (!failed.length) return null;
+  const one = failed.length === 1;
+  const label = (t: string) => { const l = micLabel(t); return l.charAt(0).toUpperCase() + l.slice(1); };
+  return {
+    title: one
+      ? `${label(failed[0].track)} could not be lined up with the room microphone, so this report was made without it.`
+      : `${failed.length} Lark mics could not be lined up with the room microphone, so this report was made without them.`,
+    mics: failed.map((f) => ({ track: f.track, label: label(f.track), why: alignReasonWord(f.code), check: alignCheck(f.code) })),
+    after: 'To try again: Record & transcripts > Recorded in class, press "Add Lark mics" on this lesson, add the right files, then press "Transcribe again with the mics".',
+  };
+}
+
+/**
  * align.py's method, in words a teacher reads (R1 finding 13, R2 finding 10). align.py stores the first guess
  * and the refinement joined by "+" ("claps+gcc", "envelope+gcc-piecewise", "timecode+gcc").
  */
