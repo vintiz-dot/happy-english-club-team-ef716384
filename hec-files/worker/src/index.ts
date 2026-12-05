@@ -274,18 +274,8 @@ async function ownRow(env: Env, token: string, bucket: string, path: string): Pr
 const mimeOf = (type: unknown) =>
   typeof type === "string" && type.length <= 255 && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : "application/octet-stream";
 
-/**
- * 5 Dec 2026: the Worker also answers under /hec-files on the school site's own address
- * (user.hanoienglish.com/hec-files/..., a route in wrangler.toml). Measured from the school laptop that evening: one
- * connection to this Worker's workers.dev address carried 0.22 Mbit/s (20 % of pings to it lost), one to the site's
- * own address 14 Mbit/s. Same code, same links; the links a sign request gets back point at the address it came in by.
- */
-export const MOUNT = "/hec-files";
-const mountOf = (u: URL) => (u.pathname === MOUNT || u.pathname.startsWith(`${MOUNT}/`) ? MOUNT : "");
-
 async function handleSign(req: Request, env: Env, now: number, h: Record<string, string>): Promise<Response> {
-  const came = new URL(req.url);
-  const origin = came.origin + mountOf(came);
+  const origin = new URL(req.url).origin;
   const serverKey = req.headers.get("x-hec-server-key");
   let asServer = !!env.SERVER_KEY && !!serverKey && equalStrings(serverKey, env.SERVER_KEY);
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -421,6 +411,10 @@ async function handleGet(req: Request, env: Env, url: URL, now: number, h: Recor
  * Cloudflare site that took it. Shown beside the upload speed on the Lark panel; nothing about the person.
  */
 function via(req: Request): { proto: string | null; colo: string | null } {
+  // Through the site's /hec-files address (functions/hec-files) the Worker only sees the site's function: it says
+  // how the browser reached Cloudflare in x-hec-edge. Only shown to the teacher, never trusted for anything.
+  const said = (req.headers.get("x-hec-edge") ?? "").match(/^([\w/. -]{1,20});([A-Z]{3})$/);
+  if (said) return { proto: said[1], colo: said[2] };
   const cf = (req as unknown as { cf?: { httpProtocol?: unknown; colo?: unknown } }).cf;
   return { proto: typeof cf?.httpProtocol === "string" ? cf.httpProtocol : null, colo: typeof cf?.colo === "string" ? cf.colo : null };
 }
@@ -504,8 +498,6 @@ async function handleComplete(req: Request, env: Env, url: URL, now: number, h: 
 
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
-  const at = mountOf(url);
-  if (at) url.pathname = url.pathname.slice(at.length) || "/";
   const h = cors(req, env);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (!env.LINK_SECRET || env.LINK_SECRET.length < 32) return json({ error: "Worker not set up (LINK_SECRET)" }, 500, h);

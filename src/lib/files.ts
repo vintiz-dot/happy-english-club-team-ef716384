@@ -55,12 +55,13 @@ async function timeWorker(base: string): Promise<number | null> {
   }
 }
 
-// On the school site the page uses whichever of the file service's two addresses is quicker from where it is
-// (fileHost.ts: 60 times apart on the school's line, 5 Dec 2026). A build with VITE_HEC_FILES_URL keeps that address.
+// On the school site the page uses the file service's own address unless one of its other two is clearly quicker
+// from where it is (fileHost.ts: 15 to 60 times apart on the school laptop's connection, 5 Dec 2026). A build with
+// VITE_HEC_FILES_URL keeps that address.
 const WORKER: string | (() => Promise<string>) = SET_WORKER ?? makeWorkerPicker({
   origin: typeof location !== "undefined" ? location.origin : "",
   hostname: typeof location !== "undefined" ? location.hostname : "",
-  fallback: DEFAULT_WORKER,
+  direct: DEFAULT_WORKER,
   probe: timeWorker,
   onPick: (base, ms) => console.info("[files] using", base, ms),
 });

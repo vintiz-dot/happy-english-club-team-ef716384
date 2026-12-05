@@ -1,69 +1,144 @@
-// Which address the browser uses for the file service (src/lib/fileHost.ts, 5 Dec 2026).
-import { makeWorkerPicker, quicker, OWN_MOUNT } from "../../src/lib/fileHost.ts";
+// Which address the browser uses for the file service (src/lib/fileHost.ts), and the site's function that hands
+// requests on to the file Worker (functions/hec-files/[[path]].js). 5 Dec 2026.
+import { makeWorkerPicker, choose, addresses, OWN_MOUNT, PAGES_ADDRESS } from "../../src/lib/fileHost.ts";
+import { onRequest, WORKER } from "../../functions/hec-files/[[path]].js";
+import { handle } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
 const ok = (name, c, extra = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${name}${c ? "" : ` :: ${extra}`}`); c ? pass++ : fail++; };
 const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+const tick = () => new Promise((r) => setTimeout(r, 5));
 
-const SITE = "https://user.hanoienglish.com", OWN = `${SITE}${OWN_MOUNT}`, DEV = "https://hec-files.x.workers.dev";
-const picker = (times, extra = {}) => {
+const SITE = "https://user.hanoienglish.com", OWN = `${SITE}${OWN_MOUNT}`, PAGES = `${PAGES_ADDRESS}${OWN_MOUNT}`, DEV = "https://hec-files.x.workers.dev";
+const picker = (times) => {
   const asked = [];
   let t = 0;
   const pick = makeWorkerPicker({
-    origin: SITE, hostname: "user.hanoienglish.com", fallback: DEV, now: () => t,
-    probe: async (base) => { asked.push(base); const v = times[base === OWN ? "own" : "dev"]; if (v === "throw") throw new Error("offline"); return typeof v === "function" ? v() : v; },
-    ...extra,
+    origin: SITE, hostname: "user.hanoienglish.com", direct: DEV, now: () => t,
+    probe: async (base) => {
+      asked.push(base);
+      const v = times[base === OWN ? "own" : base === PAGES ? "pages" : "dev"];
+      if (v === "throw") throw new Error("offline");
+      return typeof v === "function" ? v() : v;
+    },
   });
   return { pick, asked, at: (ms) => { t = ms; } };
 };
 
-eq("the site's own address when both are alike", quicker(300, 280), "own");
-eq("the Worker's address only when clearly quicker", quicker(900, 300), "fallback");
-eq("the only one that answers", [quicker(null, 300), quicker(300, null), quicker(null, null)], ["fallback", "own", "fallback"]);
+console.log("=== which address ===");
+eq("the three addresses, the Worker's own first", addresses(SITE, DEV), [DEV, OWN, PAGES]);
+eq("all alike: the Worker's own (nothing changes on a good line)", choose([320, 300, 280]), 0);
+eq("the Worker's own clearly slower: the site's", choose([6000, 350, 400]), 1);
+eq("only pages.dev is quick: pages.dev", choose([6000, 5000, 400]), 2);
+eq("an address that does not answer is never used", choose([null, null, 900]), 2);
+eq("none answers: the Worker's own", choose([null, null, null]), 0);
 
-// The school's line on 5 Dec: the site's address quick, workers.dev slow.
-let p = picker({ own: 350, dev: 6000 });
-eq("the school's line: the site's own address", await p.pick(), OWN);
-eq("each address is timed once", p.asked.sort(), [DEV, OWN].sort());
+// The school laptop on 5 Dec: the Worker's address slow, the others quick.
+let p = picker({ dev: 6000, own: 350, pages: 300 });
+eq("the school laptop that evening: the site's own address", await p.pick(), OWN);
+eq("each address is timed once", [...p.asked].sort(), [DEV, OWN, PAGES].sort());
 await p.pick(); await p.pick();
-eq("and not again for ten minutes", p.asked.length, 2);
+eq("and not again for half an hour", p.asked.length, 3);
 
-// Before the Worker is deployed with its route, the site answers a page there: never used.
-p = picker({ own: null, dev: 400 });
-eq("the route not there yet: the Worker's own address", await p.pick(), DEV);
+// Before the site's function is deployed, the site answers a page there: never used.
+p = picker({ dev: 5000, own: null, pages: null });
+eq("the function not there yet: the Worker's own address, however slow", await p.pick(), DEV);
 
-// The other way round (another line, another day).
-p = picker({ own: 5000, dev: 300 });
-eq("the Worker's address when it is the quick one", await p.pick(), DEV);
-
-// Measured again after ten minutes, behind the scenes.
-let own = 300;
-p = picker({ own: () => own, dev: 4000 });
-eq("first: own", await p.pick(), OWN);
-own = 9000; p.at(11 * 60_000);
-eq("after ten minutes this request still goes by the last answer", await p.pick(), OWN);
-await new Promise((r) => setTimeout(r, 5));
-eq("and the next by the new measurement", await p.pick(), DEV);
+// Measured again after half an hour, behind the scenes.
+let dev = 300;
+p = picker({ dev: () => dev, own: 320, pages: 310 });
+eq("a good line: the Worker's own address", await p.pick(), DEV);
+dev = 9000; p.at(31 * 60_000);
+eq("after half an hour this request still goes by the last answer", await p.pick(), DEV);
+await tick();
+eq("and the next by the new measurement", await p.pick(), OWN);
 
 // No network: the Worker's address, asked again after a minute, never on every request.
-p = picker({ own: "throw", dev: "throw" });
-eq("neither answers: the Worker's own address", await p.pick(), DEV);
+p = picker({ dev: "throw", own: "throw", pages: "throw" });
+eq("none answers: the Worker's own address", await p.pick(), DEV);
 await p.pick();
-eq("not asked again at once", p.asked.length, 2);
-p.at(61_000); await p.pick(); await new Promise((r) => setTimeout(r, 5));
-eq("asked again after a minute", p.asked.length, 4);
+eq("not asked again at once", p.asked.length, 3);
+p.at(61_000); await p.pick(); await tick();
+eq("asked again after a minute", p.asked.length, 6);
 
-// Two requests at once share one measurement.
-p = picker({ own: 300, dev: 300 });
+// Requests at once share one measurement.
+p = picker({ dev: 300, own: 300, pages: 300 });
 await Promise.all([p.pick(), p.pick(), p.pick()]);
-eq("three requests at once: one measurement", p.asked.length, 2);
+eq("three requests at once: one measurement", p.asked.length, 3);
 
-// Anywhere but the school site: workers.dev, nothing measured.
+// Anywhere but the school site: the Worker's own address, nothing measured.
 {
   const asked = [];
-  const pick = makeWorkerPicker({ origin: "https://abc.happy-class-mate.pages.dev", hostname: "abc.happy-class-mate.pages.dev", fallback: DEV, probe: async (b) => { asked.push(b); return 1; } });
+  const pick = makeWorkerPicker({ origin: "https://abc.happy-class-mate.pages.dev", hostname: "abc.happy-class-mate.pages.dev", direct: DEV, probe: async (b) => { asked.push(b); return 1; } });
   eq("a preview uses the Worker's own address", await pick(), DEV);
   eq("and measures nothing", asked.length, 0);
+}
+
+console.log("=== the site's function, in front of the real Worker code ===");
+{
+  // The Worker with a pretend R2 and database; the function's fetch() lands on it.
+  const store = new Map();
+  const R2 = {
+    async put(k, body, opts) {
+      const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+      store.set(k, { bytes, type: opts?.httpMetadata?.contentType });
+      return { size: bytes.length, checksums: {} };
+    },
+    async get(k) {
+      const o = store.get(k);
+      return o ? { size: o.bytes.length, httpEtag: '"e"', body: new Blob([o.bytes]).stream(), writeHttpMetadata(h) { if (o.type) h.set("Content-Type", o.type); } } : null;
+    },
+    async head(k) { const o = store.get(k); return o ? { size: o.bytes.length } : null; },
+  };
+  const env = {
+    FILES: R2, SUPABASE_URL: "https://db.example", SUPABASE_ANON_KEY: "anon", ALLOWED_ORIGINS: SITE, ALLOWED_ORIGIN_SUFFIX: ".pages.dev",
+    R2_BUCKETS: "homework", LINK_SECRET: "x".repeat(40), SERVER_KEY: "s".repeat(40),
+  };
+  const toWorker = [];
+  globalThis.fetch = async (input, init) => {
+    const req = input instanceof Request ? input : new Request(input, init);
+    const u = new URL(req.url);
+    if (u.origin === WORKER) { toWorker.push({ method: req.method, path: u.pathname, edge: req.headers.get("x-hec-edge"), length: req.headers.get("Content-Length") }); return handle(req, env); }
+    if (u.pathname.endsWith("/rpc/file_access_can_many")) return Response.json(JSON.parse(await req.text())._paths);
+    if (u.pathname.includes("/file_objects") && req.method === "POST") return new Response("", { status: 201 });
+    return new Response("{}", { status: 500 });
+  };
+  const jwt = `h.${Buffer.from(JSON.stringify({ sub: "22222222-2222-2222-2222-222222222222" })).toString("base64url")}.sig`;
+  const via = (base, path, init = {}) => {
+    const request = new Request(`${base}${path}`, init);
+    Object.defineProperty(request, "cf", { value: { httpProtocol: "HTTP/2", colo: "HKG" } });
+    return onRequest({ request });
+  };
+
+  for (const base of [OWN, PAGES]) {
+    const name = base === OWN ? "the site" : "pages.dev";
+    eq(`${name}: the health check answers as the Worker (by POST, with a body)`, await (await via(base, "/healthz", { method: "POST", body: "x".repeat(1000) })).json(), { ok: true });
+    let r = await via(base, "/v1/sign", {
+      method: "POST", body: JSON.stringify({ op: "write", bucket: "homework", path: `${name}/a.flac`, size: 3, type: "audio/flac" }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}`, Origin: SITE },
+    });
+    let j = await r.json();
+    ok(`${name}: a write link points back at the address it was asked by`, r.status === 200 && j.url.startsWith(`${base}/f/homework/`), JSON.stringify(j));
+    eq(`${name}: the Worker's permission for the page to read the answer is passed on`, r.headers.get("Access-Control-Allow-Origin"), SITE);
+    toWorker.length = 0;
+    r = await via(base, j.url.slice(base.length), { method: "PUT", body: "abc", headers: { "Content-Type": "audio/flac", "Content-Length": "3" } });
+    j = await r.json();
+    ok(`${name}: the upload through it lands in the store`, r.status === 200 && j.stored === true && store.has(`homework/${name}/a.flac`), JSON.stringify(j));
+    eq(`${name}: the Worker is told how the browser reached Cloudflare`, [toWorker[0]?.edge, j.via], ["HTTP/2;HKG", { proto: "HTTP/2", colo: "HKG" }]);
+    r = await via(base, "/v1/sign", {
+      method: "POST", body: JSON.stringify({ op: "read", bucket: "homework", paths: [`${name}/a.flac`] }),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
+    });
+    j = await r.json();
+    const link = j.urls?.[`${name}/a.flac`] ?? "";
+    ok(`${name}: a read link points back too`, link.startsWith(`${base}/f/`), link);
+    eq(`${name}: and reads the file`, await (await via(base, link.slice(base.length))).text(), "abc");
+    eq(`${name}: the same link is good on the Worker's own address`, await (await handle(new Request(link.replace(base, WORKER)), env)).text(), "abc");
+  }
+  let r = await via(OWN, "/v1/sign", { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } });
+  eq("a refusal is passed on as it is", [r.status, (await r.json()).error], [401, "Sign in first"]);
+  r = await via(OWN, "/v1/sign", { method: "OPTIONS", headers: { Origin: SITE, "Access-Control-Request-Method": "POST" } });
+  eq("and so is the browser's question before an upload", [r.status, r.headers.get("Access-Control-Allow-Origin")], [204, SITE]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,29 +1,32 @@
 /**
  * Which address the browser uses for the file service (5 Dec 2026).
  *
- * The file Worker has two addresses: its own (hec-files.<account>.workers.dev) and, since 5 Dec 2026, a path on the
- * school site (user.hanoienglish.com/hec-files). Measured from the school laptop that evening: one connection to
- * workers.dev carried 0.2 to 1 Mbit/s (a fifth of the pings to it were lost), one to the site's own address or to
- * Cloudflare's speed test 14 Mbit/s. The school's router shares its traffic between two internet lines by
- * destination, and that evening every connection to the Worker's address went out by the bad one: a Lark import
- * that should take minutes did not finish in hours.
+ * The file Worker has its own address (hec-files.<account>.workers.dev) and, since 5 Dec 2026, two more that hand
+ * every request on to it inside Cloudflare (functions/hec-files): /hec-files on the school site and on the site's
+ * pages.dev address. Measured from the school laptop that evening, on a Viettel mobile connection: 30 % of the
+ * pings to the Worker's address were lost and one connection to it carried 0.2 to 1 Mbit/s, while the site, its
+ * pages.dev address and Cloudflare's speed test took 14 to 18 Mbit/s: the carrier sends each Cloudflare range by
+ * its own route, and that evening the Worker's was the broken one. A Lark import that should take minutes did not
+ * finish in hours.
  *
- * So on the school site the page TIMES a small upload (128 kB) to each address and uses the quicker one, the site's
- * own address when they are close (same origin: no extra permission request before each upload). The answer is kept
- * for ten minutes, then measured again behind the scenes. An address that does not answer as the Worker (the route
- * not deployed yet: that path is then just the site) is never used. Anywhere else (previews, localhost) the page
- * uses workers.dev. Pure; tested by file-host.test.mjs.
+ * So on the school site the page TIMES a small upload to each address and uses the first in the list that is not
+ * clearly slower than the quickest. The Worker's own address is first: where every route is fine nothing changes
+ * (and a request by one of the others counts twice against the day's free allowance). The answer is kept for half
+ * an hour, then measured again behind the scenes. An address that does not answer as the Worker (the function not
+ * deployed yet: that path is then just the site) is never used. Anywhere else (previews, localhost) the page uses
+ * the Worker's own address and measures nothing. Pure; tested by file-host.test.mjs.
  */
 export const OWN_MOUNT = "/hec-files";
 export const OWN_HOSTS: ReadonlySet<string> = new Set(["user.hanoienglish.com"]);
-export const PROBE_BYTES = 128 * 1024;
+export const PAGES_ADDRESS = "https://happy-class-mate.pages.dev";
+export const PROBE_BYTES = 96 * 1024;
 
 export interface PickerOptions {
   /** The page's origin and hostname (location.origin, location.hostname). */
   origin: string;
   hostname: string;
   /** The Worker's own address. */
-  fallback: string;
+  direct: string;
   /**
    * Milliseconds the Worker at this address took to take the test upload, or null when it did not answer as the
    * Worker in time. May throw (no network): the same as null.
@@ -32,34 +35,43 @@ export interface PickerOptions {
   now?(): number;
   /** How long a measurement stands. */
   keepMs?: number;
-  /** How long "neither answered" stands. */
+  /** How long "none answered" stands. */
   retryMs?: number;
   /** Told each choice (for the console; never shown to a teacher). */
-  onPick?(base: string, ms: { own: number | null; fallback: number | null }): void;
+  onPick?(base: string, ms: Record<string, number | null>): void;
 }
 
-/** The site's own address unless the Worker's is clearly quicker (under two thirds of the time) or the only one there. */
-export function quicker(own: number | null, fallback: number | null): "own" | "fallback" {
-  if (own === null) return "fallback";
-  if (fallback === null) return "own";
-  return fallback < own * (2 / 3) ? "fallback" : "own";
+/** The addresses in order of preference: the Worker's own, the site's, the site's pages.dev address. */
+export function addresses(origin: string, direct: string): string[] {
+  return [...new Set([direct, `${origin}${OWN_MOUNT}`, `${PAGES_ADDRESS}${OWN_MOUNT}`])];
 }
 
-export function makeWorkerPicker({ origin, hostname, fallback, probe, now = () => Date.now(), keepMs = 10 * 60_000, retryMs = 60_000, onPick }: PickerOptions) {
-  const own = `${origin}${OWN_MOUNT}`;
+/**
+ * The index of the address to use: the first that answered within one and a half times the quickest (plus a fifth
+ * of a second, so that two good routes never swap on noise). None answered: the first.
+ */
+export function choose(ms: (number | null)[]): number {
+  const got = ms.filter((v): v is number => typeof v === "number");
+  if (got.length === 0) return 0;
+  const limit = Math.min(...got) * 1.5 + 200;
+  return ms.findIndex((v) => typeof v === "number" && v <= limit);
+}
+
+export function makeWorkerPicker({ origin, hostname, direct, probe, now = () => Date.now(), keepMs = 30 * 60_000, retryMs = 60_000, onPick }: PickerOptions) {
+  const list = addresses(origin, direct);
   let chosen: string | null = null;
   let until = 0;
   let asking: Promise<string> | null = null;
   const ask = (base: string) => probe(base).then((ms) => (typeof ms === "number" && ms >= 0 ? ms : null), () => null);
   const measure = () => (asking ??= (async () => {
-    const [o, f] = await Promise.all([ask(own), ask(fallback)]);
-    chosen = quicker(o, f) === "own" ? own : fallback;
-    until = now() + (o === null && f === null ? retryMs : keepMs);
-    try { onPick?.(chosen, { own: o, fallback: f }); } catch { /* a note */ }
+    const ms = await Promise.all(list.map(ask));
+    chosen = list[choose(ms)];
+    until = now() + (ms.every((v) => v === null) ? retryMs : keepMs);
+    try { onPick?.(chosen, Object.fromEntries(list.map((b, i) => [b, ms[i]]))); } catch { /* a note */ }
     return chosen;
   })().finally(() => { asking = null; }));
   return function pick(): Promise<string> {
-    if (!OWN_HOSTS.has(hostname)) return Promise.resolve(fallback);
+    if (!OWN_HOSTS.has(hostname)) return Promise.resolve(direct);
     if (chosen === null) return measure();
     if (now() >= until) void measure(); // measured again behind the scenes; this request goes by the last answer
     return Promise.resolve(chosen);
