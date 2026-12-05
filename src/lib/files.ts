@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { makeFileStore, type StorageLike } from "./fileStore";
+import { uploadMeter } from "./uploadMeter";
 
 /**
  * The buckets whose files live in Cloudflare R2. Add a bucket here only
@@ -38,4 +39,5 @@ export const files = makeFileStore({
   supabase: supabase as unknown as StorageLike,
   workerUrl: WORKER,
   r2Buckets: R2_BUCKETS,
+  onSent: (n) => uploadMeter.sent(n),
 });

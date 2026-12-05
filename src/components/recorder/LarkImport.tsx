@@ -13,6 +13,8 @@ import { larkImports, loadLarkMemory, useLarkImports } from "@/lib/larkImports";
 import { txEnded, type LarkJobItem } from "@/lib/larkImports/queue";
 import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
+import { mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
+import { LARK_RAW_PART_BYTES } from "@/lib/recorder/larkRaw";
 
 /**
  * "Add the Lark microphones" (owner, 28 Nov 2026): after class the lesson's teacher adds the four transmitters'
@@ -127,6 +129,31 @@ function TxRow({ l, s, already }: { l: TransmitterLayout; s: TxState; already: b
         </div>
       )}
     </li>
+  );
+}
+
+/** A 4-minute 16 kHz FLAC part is about 3.7 MB; a part of a whole file is 16 MB. */
+const FLAC_PART_BYTES = 3.7e6;
+
+/** The upload speed of this computer now, and the time left at that speed (owner, 5 Dec 2026). */
+function UploadSpeed({ job }: { job: LarkJobItem }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(t); }, []);
+  const rate = uploadMeter.rate();
+  const whole = Object.keys(job.raw ?? {}).length > 0;
+  let left = 0;
+  for (const l of job.layouts) {
+    const s = job.states[l.transmitter];
+    if (s && (s.kind === "working" || s.kind === "paused")) left += Math.max(0, s.total - s.done);
+  }
+  const bytesLeft = left * (whole ? LARK_RAW_PART_BYTES : FLAC_PART_BYTES);
+  const eta = timeLeftText(bytesLeft, rate);
+  return (
+    <p className="text-sm font-medium" data-lark-speed="">
+      {rate == null
+        ? "Upload speed: measuring (shown once the first part has landed)."
+        : `Upload speed: ${mbitText(rate)} over the last few minutes${eta ? ` · ${eta}` : ""}.`}
+    </p>
   );
 }
 
@@ -270,6 +297,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
               <TxRow key={l.transmitter} l={l} s={job.states[l.transmitter] ?? { kind: "idle" }} already={doneOnServer(l.transmitter)} />
             ))}
           </ul>
+          {job.phase === "running" && <UploadSpeed job={job} />}
           {job.phase === "running" && job.lanes && (
             <p className="text-xs text-muted-foreground" data-lark-lanes="">
               {job.pausing
