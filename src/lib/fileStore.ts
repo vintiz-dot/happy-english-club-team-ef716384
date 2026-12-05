@@ -31,23 +31,64 @@ export interface FileStoreOptions {
   workerUrl: string;
   r2Buckets: ReadonlySet<string>;
   fetch?: typeof fetch;
+  /** How long a request may take before it is given up (and retried by the caller). Tests make these short. */
+  timeouts?: Partial<Timeouts>;
 }
+
+/**
+ * 5 Dec 2026: no request to the file service waited for ever any more. On 5 Dec four of the five upload lanes of a
+ * Lark import hung from 18:21 to 20:21 (the PUTs never answered, nothing gave up), and the whole import went through
+ * the one lane left. Now a request that has not finished in time is cut and fails with "File service error (timed
+ * out)", which the recorder and the Lark import already retry.
+ */
+export interface Timeouts {
+  signMs: number;
+  /**
+   * An upload of this many bytes: two minutes, plus the time at a very slow 4 kB/s (a 3.5 MB Lark part: about 17
+   * minutes; a 0.5 MB recorder piece: about 4). Generous on purpose: on 5 Dec five parts sharing the line took 12-13
+   * minutes each and were still moving; only a request that has stopped should be cut.
+   */
+  uploadMs(bytes: number): number;
+  downloadMs: number;
+}
+export const DEFAULT_TIMEOUTS: Timeouts = {
+  signMs: 30_000,
+  uploadMs: (bytes) => 120_000 + Math.ceil(bytes / 4),
+  downloadMs: 180_000,
+};
 
 const READ_BATCH = 200; // the Worker's limit per request
 
-export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: f = fetch }: FileStoreOptions) {
+export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch = fetch, timeouts }: FileStoreOptions) {
   const inR2 = (bucket: string) => r2Buckets.has(bucket);
+  const t: Timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
+
+  /** fetch, cut after `ms`. The body of the answer is read inside the same time limit by the caller's `read`. */
+  async function f<T>(url: string, init: RequestInit, ms: number, read: (r: Response) => Promise<T>): Promise<T> {
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        ctl?.abort();
+        reject(new Error(`File service error (timed out after ${Math.round(ms / 1000)} s)`));
+      }, ms);
+    });
+    try {
+      return await Promise.race([rawFetch(url, { ...init, signal: ctl?.signal }).then(read), late]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
 
   async function sign(body: Record<string, unknown>): Promise<any> {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error("Please sign in again.");
-    const r = await f(`${workerUrl}/v1/sign`, {
+    const { r, j } = await f(`${workerUrl}/v1/sign`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
-    });
-    const j = await r.json().catch(() => ({}));
+    }, t.signMs, async (r) => ({ r, j: await r.json().catch(() => ({})) }));
     if (!r.ok) throw new Error(j?.error || `File service error (${r.status})`);
     return j;
   }
@@ -102,12 +143,9 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: f = fetch
       u.searchParams.set("sha256", sha256.toLowerCase());
       to = u.toString();
     }
-    const r = await f(to, { method: "PUT", body: file, headers: { "Content-Type": type } });
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      throw new Error(j?.error || `Upload failed (${r.status})`);
-    }
-    const j = await r.json().catch(() => null);
+    const { r, j } = await f(to, { method: "PUT", body: file, headers: { "Content-Type": type } }, t.uploadMs(file.size),
+      async (r) => ({ r, j: await r.json().catch(() => null) }));
+    if (!r.ok) throw new Error(j?.error || `Upload failed (${r.status})`);
     const held = typeof j?.sha256 === "string" && /^[0-9a-f]{64}$/.test(j.sha256) ? j.sha256 : null;
     return { verifiedSha256: held };
   }
@@ -116,9 +154,10 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: f = fetch
     if (inR2(bucket)) {
       const url = await signedUrl(bucket, path, 300);
       if (!url) throw new Error("File not found, or not yours to open.");
-      const r = await f(url);
-      if (!r.ok) throw new Error(`Could not open the file (${r.status})`);
-      return r.blob();
+      return f(url, {}, t.downloadMs, async (r) => {
+        if (!r.ok) throw new Error(`Could not open the file (${r.status})`);
+        return r.blob();
+      });
     }
     const { data, error } = await supabase.storage.from(bucket).download(path);
     if (error || !data) throw new Error(error?.message ?? "File not found.");
