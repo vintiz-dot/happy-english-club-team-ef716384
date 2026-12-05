@@ -393,3 +393,35 @@ def test_an_after_the_lesson_seat_replaces_the_childs_in_lesson_moves():
         {"student_id": KA, "mic": 2, "at": "2026-11-28T11:00:00Z"},   # the teacher's account after class
     ], ROW, (20.0, 380.0))
     assert s.mic_of(KA, 0) == "mic2" and s.mic_of(KA, 100) == "mic2"
+
+
+# ------------------------------------------------------------------ a mic the board seats but nobody uploaded
+class SeatsApi:
+    """Jupiter, 1 Dec 2026: the board seats children at mics 1-4; the server holds mics 1, 2, 4 (and maybe 3 half)."""
+    def __init__(self, board, tracks):
+        self.board, self.tracks = board, tracks
+
+    def rpc(self, fn, args=None):
+        assert fn == "lesson_monitor_mic_map"
+        return self.board
+
+    def select(self, table, q):
+        assert table == "class_recording_tracks"
+        return [{"track": t, "import_state": s} for t, s in self.tracks.items()]
+
+
+def test_board_mic_never_uploaded_is_named():
+    board = [{"student_id": KA, "mic": n, "at": "2026-12-01T16:23:54Z"} for n in (1, 2, 3, 4)]  # ints, as the RPC gives
+    api = SeatsApi(board, {"mic1": "complete", "mic2": "complete", "mic4": "complete"})
+    assert multimic.not_uploaded_mics(api, ROW, ["mic1", "mic2", "mic4"]) == ["not_uploaded_mic3"]
+    api = SeatsApi(board, {"mic1": "complete", "mic2": "complete", "mic3": "importing", "mic4": "complete"})
+    assert multimic.not_uploaded_mics(api, ROW, ["mic1", "mic2", "mic4"]) == ["import_unfinished_mic3"]
+    # every seated mic is there, or no board: nothing to say
+    assert multimic.not_uploaded_mics(SeatsApi(board, {}), ROW, list(multimic.MICS)) == []
+    assert multimic.not_uploaded_mics(SeatsApi([], {}), ROW, ["mic1"]) == []
+    # the report's "rejected" names the mic, as MicHealth reads it
+    assert multimic._alignment({}, ["not_uploaded_mic3"])["rejected"] == {"mic3": "not_uploaded_mic3"}
+
+
+def test_seated_mics_reads_ints_and_names():
+    assert multimic.seated_mics([{"mic": 3}, {"mic": "mic1"}, {"mic": "2"}, {"mic": None}, {"mic": 7}]) == ["mic1", "mic2", "mic3"]

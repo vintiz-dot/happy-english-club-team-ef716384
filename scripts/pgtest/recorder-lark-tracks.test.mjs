@@ -489,6 +489,10 @@ const withStart = (frames, time, timeRef) => parse(makeWav({ samples: new Float6
   eq("the source jsonb: kind, transmitter, start, files", [src.kind, src.transmitter, src.recorded_start, src.files.length, src.files[1].offset_ms, src.bit_depth, src.float],
     ["lark", 1, "2026-11-28T17:30:00.000", 2, 10000, 32, true]);
 }
+// Jupiter, 1 Dec 2026: files set to transmitters 1, 2 and 4 only, a child on mic 3 on the board; mic 3 never uploaded.
+eq("a transmitter with no files is named before Upload (and whether the board seats a child at it)",
+  [L.transmittersLeftOut([1, 2, 4], [], [1, 2, 3, 4]), L.transmittersLeftOut([1, 2], [3, 4]), L.transmittersLeftOut([], [], [3])],
+  [{ missing: [3], seatedMissing: [3] }, { missing: [], seatedMissing: [] }, { missing: [], seatedMissing: [] }]);
 eq("length checks: the lesson, too short, too long, a quarter", [L.checkLength(88 * 60000, LESSON), !!L.checkLength(30000, LESSON), !!L.checkLength(4 * 3600000, LESSON), !!L.checkLength(20 * 60000, LESSON)], [null, true, true, true]);
 eq("chunk plan: 9.5 minutes is 4 + 4 + 1.5", L.chunkPlan(MIC_MS * 16).map((c) => [c.seq, c.tStartMs, c.tEndMs]), [[0, 0, 240000], [1, 240000, 480000], [2, 480000, MIC_MS]]);
 

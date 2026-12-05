@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
   WAV_HEAD_BYTES, LarkFileError, checkLength, deviceIdentity, deviceWarning, guessTransmitter, layoutTransmitter,
-  parseTrailingChunks, parseWavHeader, rememberedTransmitter, type DeviceMemory, type LarkFile,
+  parseTrailingChunks, parseWavHeader, rememberedTransmitter, transmittersLeftOut, type DeviceMemory, type LarkFile,
   type TransmitterLayout,
 } from "@/lib/recorder/larkImport";
 import { PAUSED_BY_TEACHER, type TxState } from "@/lib/recorder/larkPipeline";
@@ -139,11 +139,21 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
   const [server, setServer] = useState<ServerTrack[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [memory, setMemory] = useState<DeviceMemory>(loadLarkMemory);
+  /** The mics the lesson's board seats a child at (empty when it cannot be read): a worn mic must not be left out. */
+  const [seated, setSeated] = useState<number[]>([]);
+  /** Files skipped as the same name, size and date as one already picked (two transmitters can write identical ones). */
+  const [skipped, setSkipped] = useState<string[]>([]);
 
   const loadServer = useCallback(async () => {
     const { data } = await (supabase as any).from("class_recording_tracks")
       .select("track, import_state, import_completed_at, total_ms").eq("recording_id", recordingId);
     setServer((data ?? []).filter((t: ServerTrack) => /^mic[1-4]$/.test(t.track)));
+    try {
+      const { data: rec } = await (supabase as any).from("class_recordings").select("session_id").eq("id", recordingId).maybeSingle();
+      if (!rec?.session_id) return;
+      const { data: seats } = await (supabase as any).from("lesson_mic_seats").select("mic").eq("session_id", rec.session_id);
+      setSeated([...new Set<number>((seats ?? []).map((r: { mic: number }) => Number(r.mic)))].filter((n) => n >= 1 && n <= 4));
+    } catch { /* a hint only */ }
   }, [recordingId]);
   useEffect(() => { void loadServer(); }, [loadServer]);
   // A transmitter finished, or the import ended: the server's line is read again.
@@ -170,9 +180,14 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
   const onPick = async (chosen: Chosen[]) => {
     if (!chosen.length) return;
     const fresh = await toPicked(chosen);
+    const seen = new Set(picked.map((x) => x.key));
+    const dup: string[] = [];
+    const add: Picked[] = [];
+    for (const x of fresh) { if (seen.has(x.key)) dup.push(x.relativePath); else { seen.add(x.key); add.push(x); } }
+    if (dup.length) setSkipped((s) => [...s, ...dup]);
     setPicked((old) => {
-      const seen = new Set(old.map((x) => x.key));
-      return [...old, ...fresh.filter((x) => !seen.has(x.key))];
+      const had = new Set(old.map((x) => x.key));
+      return [...old, ...add.filter((x) => !had.has(x.key))];
     });
   };
 
@@ -194,7 +209,16 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
   };
   const doneOnServer = (tx: number) => server.find((t) => t.track === `mic${tx}`)?.import_state === "complete";
 
-  const warnings = picked.map((p) => deviceWarning(memory, p.device, p.tx)).filter((w): w is string => !!w);
+  const left = transmittersLeftOut(layouts.map((l) => l.transmitter), [1, 2, 3, 4].filter(doneOnServer), seated);
+  const notUsed = picked.filter((p) => p.info && p.tx == null).length;
+  const leftOutLine = left.missing.length
+    ? `No files are set to transmitter ${left.missing.join(", ")}${left.seatedMissing.length ? ` (the mic board seats a child at mic ${left.seatedMissing.join(", ")})` : ""}`
+      + `${notUsed ? `, and ${notUsed} file${notUsed === 1 ? " is" : "s are"} set to "Not used"` : ""}: it will be missing from the lesson.`
+    : null;
+  const warnings = [
+    ...picked.map((p) => deviceWarning(memory, p.device, p.tx)).filter((w): w is string => !!w),
+    ...(leftOutLine && (left.seatedMissing.length || notUsed) ? [leftOutLine] : []),
+  ];
   const ready = layouts.filter((l) => !doneOnServer(l.transmitter) && !problemsOf(l).length);
   const live = job && job.phase !== "done";
   const working = job?.phase === "running" || job?.phase === "checking_files";
@@ -215,10 +239,11 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
         })),
       });
       setPicked([]);
+      setSkipped([]);
     } catch (e) { setProblem(errText(e)); }
   };
 
-  const startOver = async () => { if (job) await larkImports.dismiss(job.id); setPicked([]); };
+  const startOver = async () => { if (job) await larkImports.dismiss(job.id); setPicked([]); setSkipped([]); };
 
   return (
     <div className="rounded-md border p-3 space-y-3 text-sm" data-lark-import="">
@@ -320,6 +345,14 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
               ))}
             </ul>
           )}
+          {skipped.length > 0 && (
+            <p className="text-amber-700" data-lark-skipped="">
+              {skipped.length} file{skipped.length === 1 ? " was" : "s were"} skipped: the same name, size and date as a file already picked
+              ({skipped.slice(0, 3).join(", ")}{skipped.length > 3 ? ", ..." : ""}). Two transmitters can write files like that: pick each
+              transmitter&apos;s folder instead of loose files.
+            </p>
+          )}
+          {leftOutLine && <p className="text-amber-700" data-lark-left-out={left.missing.join(",")}>{leftOutLine}</p>}
           {problem && <p className="text-rose-700" role="alert">{problem}</p>}
           {ready.length > 0 && (
             <div className="flex gap-2">

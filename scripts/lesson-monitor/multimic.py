@@ -131,6 +131,36 @@ def complete_mics(api, rid: str) -> list[str]:
     return sorted(r["track"] for r in rows if r.get("track") in MICS and (r.get("import_state") in (None, "complete")))
 
 
+def mic_name(v) -> str | None:
+    """The board's mic as a track name: 3 / "3" / "mic3" -> "mic3"; None for anything else."""
+    s = str(v).strip().lower() if v is not None else ""
+    s = s[3:] if s.startswith("mic") else s
+    return f"mic{s}" if s in ("1", "2", "3", "4") else None
+
+
+def seated_mics(seats: list[dict] | None) -> list[str]:
+    """The mics the board seats any child at, at any time of the lesson (sorted track names)."""
+    return sorted({m for m in (mic_name(e.get("mic")) for e in seats or []) if m})
+
+
+def not_uploaded_mics(api, row: dict, ready: list[str]) -> list[str]:
+    """Problem codes for the mics the board says a child wore that are not in this lesson (owner's Jupiter lesson,
+    1 Dec 2026: the board seated children at mics 1-4, only mics 1, 2 and 4 were ever uploaded, and the report was
+    made from three mics without a word about the fourth). `not_uploaded_<mic>`: the server has no track for it;
+    `import_unfinished_<mic>`: its upload began and never finished. [] without a board, or on any error: this only
+    names what is missing, it never stops a lesson."""
+    try:
+        want = [m for m in seated_mics(mic_map(api, row)) if m not in ready]
+        if not want:
+            return []
+        rows = api.select("class_recording_tracks", {"recording_id": f"eq.{row['recording_id']}",
+                                                     "track": f"in.({','.join(MICS)})", "select": "*"}) or []
+    except Exception:  # noqa: BLE001 - a note for the report; never a reason to stop the lesson
+        return []
+    began = {r.get("track") for r in rows if r.get("import_state") == "importing"}
+    return [f"import_unfinished_{m}" if m in began else f"not_uploaded_{m}" for m in want]
+
+
 def mic_chunk_lists(by: dict, ready: list[str], deleted: dict | None = None) -> tuple[dict, list[str]]:
     """{mic: chunks in seq order} for the complete mics whose chunks are all there and confirmed; and problem codes.
     A chunk of a file the teacher deleted (c["deleted"], or its seq in deleted[mic]) is silence on the timeline: never
@@ -440,6 +470,7 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
     # this is right on its own too; those chunks are never downloaded
     deleted = mark_deleted_chunks(by, files, decisions)
     lists, problems = mic_chunk_lists(by, ready, deleted)
+    problems += not_uploaded_mics(api, row, ready)
     fits: dict = {m: all_deleted_fit(m, files.get(m), decisions.get(m)) for m in ready
                   if f"all_deleted_{m}" in problems}
     if problems:

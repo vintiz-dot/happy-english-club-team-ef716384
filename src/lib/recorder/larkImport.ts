@@ -351,6 +351,20 @@ export function checkLength(durationMs: number, lessonMs: number): string | null
   return null;
 }
 
+/**
+ * The transmitters that will be missing from the lesson if the teacher presses Upload now: numbers 1-4 with no file
+ * set to them and none already on the server. Empty while nothing is picked. Why: Jupiter, 1 Dec 2026. The
+ * transmitters write files with no number in their names and no device in them, so each file's number comes from
+ * its folder or the teacher's choice ("Not used" otherwise); transmitter 3 had no files, "Upload 3 transmitters"
+ * went ahead, and its audio never reached the lesson. A child the board seats at a mic says the mic was worn.
+ */
+export function transmittersLeftOut(withFiles: number[], onServer: number[], seated: number[] = []): { missing: number[]; seatedMissing: number[] } {
+  if (!withFiles.length) return { missing: [], seatedMissing: [] };
+  const have = new Set([...withFiles, ...onServer]);
+  const missing = [1, 2, 3, 4].filter((n) => !have.has(n));
+  return { missing, seatedMissing: missing.filter((n) => seated.includes(n)) };
+}
+
 export interface ChunkSpan { seq: number; outStart: number; outEnd: number; tStartMs: number; tEndMs: number }
 
 /** 4-minute chunks over the 16 kHz timeline; t_start_ms = seq x 240 000, as the server checks. */
