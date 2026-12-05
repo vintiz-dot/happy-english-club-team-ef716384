@@ -2,7 +2,7 @@
 // (hec-files/worker/src/index.ts) and a stand-in Supabase: a bucket not in
 // R2 goes to Supabase untouched; a bucket in R2 goes through the Worker; a
 // file not copied yet falls back to Supabase.
-import { makeFileStore, DEFAULT_TIMEOUTS } from "../../src/lib/fileStore.ts";
+import { makeFileStore, DEFAULT_TIMEOUTS, xhrSender } from "../../src/lib/fileStore.ts";
 import { handle } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
@@ -99,7 +99,79 @@ eq("450 links are fetched in batches the Worker accepts", Object.keys(await file
   err = "";
   try { await slow.download("homework", "hang/2.jpg"); } catch (e) { err = String(e.message); }
   ok("a hung download is given up too", /timed out/.test(err), err);
-  ok("a 3.5 MB part may take 17 minutes before it is cut (slow but moving is not cut)", DEFAULT_TIMEOUTS.uploadMs(3.5e6) > 15 * 60_000 && DEFAULT_TIMEOUTS.uploadMs(3.5e6) < 20 * 60_000);
+  ok("without a sender that sees the bytes, a 3.5 MB part may take 17 minutes in all", DEFAULT_TIMEOUTS.uploadMs(3.5e6) > 15 * 60_000 && DEFAULT_TIMEOUTS.uploadMs(3.5e6) < 20 * 60_000);
+}
+
+// 5 Dec 2026 (evening): the browser's sender. A part that is slow but moving is never cut (the 17-minute limit threw
+// away parts that needed 20 minutes on the school's line, for over an hour); one where nothing moves is.
+{
+  // A pretend XMLHttpRequest: `plan(x)` drives it (progress, load, nothing).
+  const fakeXHR = (plan) => class {
+    constructor() { this.upload = {}; this.status = 0; this.responseText = ""; this.aborted = false; }
+    open(m, u) { this.method = m; this.url = u; }
+    setRequestHeader(k, v) { this.type = v; }
+    send(body) { this.body = body; plan(this); }
+    abort() { this.aborted = true; }
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const limits = { stallMs: 60, tailMs: 200, maxMs: 5000 };
+  // Moving slowly: 10 steps 30 ms apart (300 ms in all, five times the stall limit), then the answer.
+  let moved = [];
+  let made = null;
+  const slowButMoving = xhrSender(fakeXHR(async (x) => {
+    made = x;
+    for (let i = 1; i <= 10; i++) { await wait(30); x.upload.onprogress({ loaded: i * 100 }); }
+    await wait(120); // every byte handed over; the answer comes later than the stall limit (the tail limit applies)
+    x.status = 200; x.responseText = JSON.stringify({ stored: true, size: 1000, via: { proto: "HTTP/2", colo: "HKG" } }); x.onload();
+  }));
+  const body = new Blob([new Uint8Array(1000)]);
+  const a = await slowButMoving("https://w/x", body, "audio/flac", limits, (n) => moved.push(n));
+  ok("a part that keeps moving is not cut, however long it takes", a.ok && a.status === 200 && a.j.stored === true && !made.aborted);
+  eq("its bytes are reported as they leave, each once", moved.reduce((n, v) => n + v, 0), 1000);
+  ok("it is sent by PUT with its type", made.method === "PUT" && made.type === "audio/flac" && made.body === body);
+
+  // Nothing moves after the first bytes: cut after the stall limit, with words that are retried.
+  let stalledX = null, err = "";
+  const stalled = xhrSender(fakeXHR(async (x) => { stalledX = x; await wait(10); x.upload.onprogress({ loaded: 100 }); }));
+  let t0 = Date.now();
+  try { await stalled("https://w/x", body, "audio/flac", limits, () => {}); } catch (e) { err = String(e.message); }
+  ok("a part where nothing moves is cut", /File service error \(timed out: nothing moved/.test(err) && Date.now() - t0 < 1000 && stalledX.aborted, err);
+
+  // All handed over but no answer: the longer tail limit, then cut.
+  err = ""; t0 = Date.now();
+  const noAnswer = xhrSender(fakeXHR(async (x) => { await wait(5); x.upload.onprogress({ loaded: 1000 }); }));
+  try { await noAnswer("https://w/x", body, "audio/flac", limits, () => {}); } catch (e) { err = String(e.message); }
+  ok("no answer after every byte left: cut after the longer wait", /timed out/.test(err) && Date.now() - t0 >= 190, `${err} ${Date.now() - t0}`);
+
+  // Moving, but past the limit in all.
+  err = "";
+  const forever = xhrSender(fakeXHR(async (x) => { for (let i = 1; i < 500 && !x.aborted; i++) { await wait(20); x.upload.onprogress?.({ loaded: i }); } }));
+  try { await forever("https://w/x", body, "audio/flac", { stallMs: 60, tailMs: 200, maxMs: 150 }, () => {}); } catch (e) { err = String(e.message); }
+  ok("and nothing runs past the limit in all", /timed out after/.test(err), err);
+
+  // A dropped connection reads as a network failure (what the recorder and the Lark import retry).
+  let dropped = null;
+  const drop = xhrSender(fakeXHR(async (x) => { await wait(5); x.onerror(); }));
+  try { await drop("https://w/x", body, "audio/flac", limits, () => {}); } catch (e) { dropped = e; }
+  ok("a dropped connection is a network error", dropped instanceof TypeError && /failed to fetch/i.test(dropped.message));
+  let refused = await xhrSender(fakeXHR(async (x) => { await wait(1); x.status = 400; x.responseText = '{"error":"The file did not arrive intact"}'; x.onload(); }))("https://w/x", body, "audio/flac", limits, (n) => moved.push(-n));
+  ok("a refusal is an answer, not counted as sent", !refused.ok && refused.status === 400 && /intact/.test(refused.j.error) && moved.every((n) => n > 0));
+
+  // The store uses the sender for uploads and parts, and says so to the meter.
+  const seen = { moved: 0, sent: [] };
+  const viaSender = makeFileStore({
+    supabase, workerUrl: W, r2Buckets: new Set(["homework"]), fetch: worker,
+    sender: async (url, b, type, lim, mv) => {
+      mv(b.size);
+      const r = await worker(url, { method: "PUT", body: b, headers: { "Content-Type": type } });
+      return { ok: r.ok, status: r.status, j: await r.json().catch(() => null) };
+    },
+    onMoved: (n) => { seen.moved += n; }, onSent: (n, how) => seen.sent.push({ n, live: how?.live }),
+  });
+  await viaSender.upload("homework", "sender/1.flac", new Blob(["abcd"]), "audio/flac");
+  ok("an upload goes through the sender", r2.has("homework/sender/1.flac") && seen.moved === 4);
+  ok("and the landed part is marked as already counted", seen.sent.length === 1 && seen.sent[0].n === 4 && seen.sent[0].live === true);
+  ok("a slow line gets two hours for a Lark part, three minutes without a byte", DEFAULT_TIMEOUTS.uploadMaxMs(3.6e6) > 100 * 60_000 && DEFAULT_TIMEOUTS.stallMs === 180_000 && DEFAULT_TIMEOUTS.tailMs >= 600_000);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

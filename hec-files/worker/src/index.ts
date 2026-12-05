@@ -405,6 +405,20 @@ async function handleGet(req: Request, env: Env, url: URL, now: number, h: Recor
   return new Response(obj.body, { status: 200, headers });
 }
 
+/**
+ * How this upload reached Cloudflare (5 Dec 2026: the school's Lark uploads crawled at 0.2 Mbit/s on a line that
+ * tests at 120): the protocol the browser used ("HTTP/3" is QUIC over UDP, which some networks throttle) and the
+ * Cloudflare site that took it. Shown beside the upload speed on the Lark panel; nothing about the person.
+ */
+function via(req: Request): { proto: string | null; colo: string | null } {
+  // Through the site's /hec-files address (functions/hec-files) the Worker only sees the site's function: it says
+  // how the browser reached Cloudflare in x-hec-edge. Only shown to the teacher, never trusted for anything.
+  const said = (req.headers.get("x-hec-edge") ?? "").match(/^([\w/. -]{1,20});([A-Z]{3})$/);
+  if (said) return { proto: said[1], colo: said[2] };
+  const cf = (req as unknown as { cf?: { httpProtocol?: unknown; colo?: unknown } }).cf;
+  return { proto: typeof cf?.httpProtocol === "string" ? cf.httpProtocol : null, colo: typeof cf?.colo === "string" ? cf.colo : null };
+}
+
 async function handlePut(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {
   const link = await checkLink(url, env.LINK_SECRET, "w", now);
   if (typeof link === "string") return json({ error: link }, 403, h);
@@ -434,7 +448,7 @@ async function handlePut(req: Request, env: Env, url: URL, now: number, h: Recor
     return json({ error: "The upload was cut short; try again" }, 400, h);
   }
   const held = sha256 && put.checksums?.sha256 ? hexOf(put.checksums.sha256) : null;
-  return json(held ? { stored: true, size: put.size, sha256: held } : { stored: true, size: put.size }, 200, h);
+  return json(held ? { stored: true, size: put.size, sha256: held, via: via(req) } : { stored: true, size: put.size, via: via(req) }, 200, h);
 }
 
 /** One part of a multipart upload: exactly PART_BYTES, or what is left for the last part. */
@@ -451,7 +465,7 @@ async function handlePart(req: Request, env: Env, url: URL, now: number, h: Reco
   if (!req.body) return json({ error: "No bytes" }, 400, h);
   const up = env.FILES.resumeMultipartUpload(keyOf(link.bucket, link.path), link.uploadId);
   const done = await up.uploadPart(n, req.body);
-  return json({ part: done.partNumber, etag: done.etag }, 200, h);
+  return json({ part: done.partNumber, etag: done.etag, via: via(req) }, 200, h);
 }
 
 /** Every part is up: R2 joins them; the file must come out at the size the link names. */

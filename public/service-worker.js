@@ -51,6 +51,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Skip the file service on this site's own address (5 Dec 2026): recordings, homework videos and course media
+  // are not app shell and must never be kept in this cache.
+  if (url.pathname.startsWith("/hec-files/")) {
+    return;
+  }
+
   // Handle SPA client-side routing (Navigation Mode)
   if (event.request.mode === "navigate") {
     event.respondWith(

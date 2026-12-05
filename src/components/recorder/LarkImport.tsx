@@ -13,7 +13,7 @@ import { larkImports, loadLarkMemory, useLarkImports } from "@/lib/larkImports";
 import { txEnded, type LarkJobItem } from "@/lib/larkImports/queue";
 import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
-import { mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
+import { lastPartText, mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
 import { LARK_RAW_PART_BYTES } from "@/lib/recorder/larkRaw";
 import { larkPanelOpened } from "@/lib/larkImports/panelOpen";
 
@@ -153,7 +153,7 @@ function UploadSpeed({ job }: { job: LarkJobItem }) {
     <p className="text-sm font-medium" data-lark-speed="">
       {rate == null
         ? "Upload speed: measuring (shown once the first part has landed)."
-        : `Upload speed: ${mbitText(rate)} over the last few minutes${eta ? ` · ${eta}` : ""}.`}
+        : `Upload speed: ${mbitText(rate)} over the last few minutes${eta ? ` · ${eta}` : ""}${lastPartText(uploadMeter.last())}.`}
     </p>
   );
 }

@@ -370,6 +370,7 @@ const SUITES = [
   // Lark files sent whole (5 Dec 2026): the SQL, the real Worker multipart and runLarkRaw on a lossy line, resume, fallback.
   // The upload speed on the Lark panel (5 Dec 2026).
   { name: "upload meter", file: "upload-meter.test.mjs", migrations: [] },
+  { name: "file host", file: "file-host.test.mjs", migrations: [] },
   { name: "lark raw uploads", file: "lark-raw.test.mjs", migrations: ["20261205170000_lark_raw_uploads.sql"] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
   { name: "lark mics added notice", file: "lark-mics-added-notice.test.mjs", migrations: ["20261205120000_lark_mics_added_notice.sql"] },
