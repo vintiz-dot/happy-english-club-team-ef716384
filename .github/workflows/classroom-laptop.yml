@@ -1,0 +1,31 @@
+name: classroom-laptop
+
+# Builds the classroom laptop's Windows installer (classroom-laptop/, HEC Classroom) on a Windows machine and keeps
+# it as this run's artifact "HEC-Classroom-Setup". Also runs the app's own tests.
+on:
+  push:
+    paths: ["classroom-laptop/**", "scripts/reception-tv.mjs", "scripts/reception-tv-music.mjs", "public/reception-tv/**", ".github/workflows/classroom-laptop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: classroom-laptop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HEC-Classroom-Setup
+          path: classroom-laptop/dist/HEC-Classroom-Setup-*.exe
+          retention-days: 90

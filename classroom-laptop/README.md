@@ -1,0 +1,50 @@
+# HEC Classroom (the classroom laptop's app)
+
+Owner, 5 Dec 2026: the school's classroom laptop gets its own Windows app. Teachers, students and families keep
+using the website everywhere else; this is only for the laptop that records lessons and takes the Lark mics.
+
+It is a window onto the same website (`https://user.hanoienglish.com`), Chromium inside (Electron 45), so the
+recorder, voice points, the Lark import and every page work exactly as in Chrome, and a push to main reaches the app
+with no new install. What it adds:
+
+| What | How |
+| --- | --- |
+| **The laptop stays awake** until the recording is saved and the Lark mics are on the server | The website tells the app what it is doing (`src/lib/desktop.ts`: the reasons `recorder`, `recorder-saving`, `lark-import`, from `keepAwake.ts` and the recorder session). While any is held, Windows is kept from sleeping (`lib/power.cjs`). On power, closing the lid then does nothing too (tray option, on by default): the laptop's own lid setting is put back when the work ends, when the app quits, or at the next start. On battery a closed lid still sleeps. |
+| **Closing the window does not stop anything** | The window hides; the app stays in the tray (bottom right) with the page loaded and running at full speed. Quit is in the tray menu, and asks first while work is going. It starts with Windows (tray option), hidden. |
+| **Lark transmitters upload when plugged in, no page open** | Every 4 s the app looks at every drive letter for the transmitter's number file `HEC-LARK-MIC.json` (`lib/drives.cjs`) and hands the list to the page. The page (`DesktopLarkAutopilot.tsx`) picks the newest lesson recorded on THIS laptop that ended within 12 hours (`src/lib/larkImports/autopilot.ts`), holds it for the mics, and runs the existing "Plug in, and it uploads" panel for it in a small corner card: same checks, same queue, same clearing of the transmitter, same words. Once all four mics are on the server and checked it releases the lesson to the monitor ("Done, transcribe now"); with fewer, the hold works as before. The app grants the website its file permissions, so there are no "Allow" taps. |
+| **Reception TV helper** | `scripts/reception-tv.mjs watch` ships inside the app and runs with the app's own Node (no Node install needed), restarted 30 s after it ends (`lib/tvHelper.cjs`). It needs that computer's `%USERPROFILE%\.hec-reception\config.json` (display token, TV key): tray > "Import TV helper settings..." copies it from the PC that ran the helper. If the old Startup-folder helper is running, the tray offers to take it over. |
+
+## Install on the classroom laptop
+
+1. Run `HEC-Classroom-Setup-<version>.exe` (from the GitHub Actions run "classroom-laptop", artifact
+   `HEC-Classroom-Setup`). It installs for the signed-in Windows user, no administrator needed. Windows SmartScreen
+   may say "unknown publisher" (the installer is not code-signed): More info > Run anyway.
+2. Sign in as the teacher (or the admin) the laptop records with. Allow the microphones when asked (once).
+3. Once per transmitter and drive letter: plug the transmitter in; the corner card (or "Add Lark mics") says
+   "Add a transmitter to this computer"; choose its drive. Transmitters already numbered keep their number file.
+4. Optional, for the TV: tray > Import TV helper settings... and choose `config.json` from the `.hec-reception`
+   folder of the PC that runs the helper now. Then stop the helper on that PC (delete "HEC Reception TV helper.vbs"
+   from its Startup folder and restart it), so only ONE computer runs it.
+
+## What it cannot do
+
+- A shut-down, a restart for Windows Update, or a flat battery stops it (it carries on at the next start: the
+  website's queues keep their place). Keep the laptop plugged in.
+- A transmitter at a drive letter the laptop was never shown needs step 3 once for that letter (a web page cannot open
+  a drive by its letter). The card names the letter.
+- A plugged-in transmitter goes to a lesson recorded on this laptop only. A lesson recorded elsewhere is chosen by hand
+  in Recorded in class > Add Lark mics, as before.
+
+## Build and check
+
+```
+cd classroom-laptop
+npm ci
+npm test              # drives, power, settings, TV helper (no Electron needed)
+npm start             # run it from the repo (uses ../scripts/reception-tv.mjs)
+npm run dist:win      # the installer, in dist/ (on Windows; on Linux it needs a working Wine)
+```
+
+`.github/workflows/classroom-laptop.yml` builds the installer on a Windows runner on every push that touches this
+folder or the TV helper. Settings and the app's log are in `%APPDATA%\HEC Classroom\` (`settings.json`, `app.log`);
+`settings.json` can point `site` at a preview build. The website's side is tested by `scripts/pgtest/lark-autopilot.test.mjs`.

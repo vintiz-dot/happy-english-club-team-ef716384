@@ -365,6 +365,8 @@ const SUITES = [
   { name: "lark imports", file: "lark-imports.test.mjs", migrations: [] },
   // Lark transmitters announce themselves (src/lib/larkImports/drives.ts, 5 Dec 2026): the number file, reading a drive, the auto-upload decisions.
   { name: "lark drives", file: "lark-drives.test.mjs", migrations: [] },
+  // The classroom laptop's desktop app (classroom-laptop/, 5 Dec 2026): which lesson a plugged-in transmitter goes to, the release.
+  { name: "lark autopilot", file: "lark-autopilot.test.mjs", migrations: [] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
   { name: "lark mics added notice", file: "lark-mics-added-notice.test.mjs", migrations: ["20261205120000_lark_mics_added_notice.sql"] },
   {

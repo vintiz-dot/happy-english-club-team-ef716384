@@ -1,0 +1,86 @@
+/**
+ * The classroom laptop's desktop app (classroom-laptop/, owner, 5 Dec 2026). The app is a window onto this same
+ * website; its preload (classroom-laptop/preload.cjs) puts `window.hecDesktop` here. In any ordinary browser that is
+ * absent and everything in this file does nothing, so the website behaves exactly as before.
+ *
+ * What the page tells the app:
+ *   - `setBusy(reason, on)`: work that must not be cut short is going (a lesson recorded or saved, Lark mics
+ *     uploading). The app keeps Windows awake, keeps running in the tray when the window is closed, and asks before
+ *     it is quit, while any reason is held.
+ *   - `reportLark(...)`: what the background Lark panel sees, for the tray's words and its notice about a
+ *     transmitter at a drive letter this computer has not been shown yet.
+ * What the app tells the page:
+ *   - `onDrives(cb)`: the drives that hold a transmitter's number file (HEC-LARK-MIC.json), read by the app every
+ *     few seconds with no window open.
+ *
+ * `recordedHere`: which recordings this laptop captured (localStorage, newest first, at most 20), so the
+ * background Lark import adds a plugged-in transmitter to the lesson recorded HERE, never to another room's.
+ */
+
+export interface DesktopDrive {
+  /** "E:\\" */
+  root: string;
+  /** The tag's id and number, null when the file is unreadable. */
+  tag: { id: string; transmitter: number } | null;
+  wavs: number;
+}
+
+export interface LarkReport {
+  /** The lesson the background import adds transmitters to, or null when there is none to add to. */
+  lesson: string | null;
+  /** Tag ids the page can read through a drive it was shown. */
+  seenTags: string[];
+  /** One line per transmitter, as the page shows them. */
+  lines: string[];
+}
+
+export interface HecDesktop {
+  version: string;
+  setBusy(reason: string, on: boolean): void;
+  onDrives(cb: (drives: DesktopDrive[]) => void): () => void;
+  reportLark(r: LarkReport): void;
+  /** Bring the window to the front (a transmitter that needs the teacher). */
+  show(): void;
+}
+
+export function desktop(): HecDesktop | null {
+  if (typeof window === "undefined") return null;
+  const d = (window as unknown as { hecDesktop?: HecDesktop }).hecDesktop;
+  return d && typeof d.setBusy === "function" ? d : null;
+}
+
+export const isDesktop = () => desktop() != null;
+
+/** Forwarded to the app; never throws (an older app may lack a call). */
+export function desktopBusy(reason: string, on: boolean): void {
+  try { desktop()?.setBusy(reason, on); } catch { /* older app */ }
+}
+
+// ---- the recordings this laptop captured ----
+
+export const RECORDED_HERE_KEY = "hec-desktop-recorded-here";
+const MAX_RECORDED = 20;
+type StoreLike = Pick<Storage, "getItem" | "setItem">;
+const store = (): StoreLike | null => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
+
+export interface RecordedHere { id: string; at: number }
+
+/** Pure: the list with this recording first (moved up when it is there already), at most 20. */
+export function addRecorded(list: RecordedHere[], id: string, at: number): RecordedHere[] {
+  return [{ id, at }, ...list.filter((r) => r.id !== id)].slice(0, MAX_RECORDED);
+}
+
+export function recordedHere(s: StoreLike | null = store()): RecordedHere[] {
+  try {
+    const v = JSON.parse(s?.getItem(RECORDED_HERE_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((r) => r && typeof r.id === "string" && Number.isFinite(r.at)) : [];
+  } catch { return []; }
+}
+
+let lastNoted: string | null = null;
+/** The recorder calls this while it captures a recording (cheap: written once per recording). */
+export function noteRecordedHere(id: string, now = Date.now(), s: StoreLike | null = store()): void {
+  if (!id || id === lastNoted) return;
+  lastNoted = id;
+  try { s?.setItem(RECORDED_HERE_KEY, JSON.stringify(addRecorded(recordedHere(s), id, now))); } catch { /* full or blocked */ }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "hec-classroom",
+  "productName": "HEC Classroom",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HEC Classroom: the classroom laptop's desktop app. A window onto the HEC website that keeps the laptop awake and running in the tray until recordings and Lark mic uploads finish, uploads plugged-in Lark transmitters by itself, and runs the reception TV helper. See README.md.",
+  "author": "Happy English Club",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/classroom-laptop.test.mjs",
+    "copy-tv": "node scripts/copy-tv.mjs",
+    "dist:win": "node scripts/copy-tv.mjs && electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "club.happyenglish.classroom",
+    "productName": "HEC Classroom",
+    "artifactName": "HEC-Classroom-Setup-${version}.${ext}",
+    "directories": { "output": "dist" },
+    "files": ["main.cjs", "preload.cjs", "lib/**", "assets/**", "package.json"],
+    "extraResources": [{ "from": "build/tv", "to": "tv" }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HEC Classroom",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
+}
