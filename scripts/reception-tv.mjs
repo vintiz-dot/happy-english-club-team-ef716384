@@ -321,10 +321,17 @@ const hanoiNow = () => new Date(Date.now() + 7 * 3600 * 1000);
 // number of windows a day: { "1": [["17:15", "21:20"]], "6": [["07:30", "11:00"], ["16:00", "18:00"]] }.
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const minutes = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+// The timetable decides (owner, 5 Dec 2026): state.hours is reception-feed's
+// op "hours" answer ({ "2026-12-07": ["17:10-21:20"], ... }: 20 minutes before
+// each lesson to 20 after, _lib/reception-hours.ts), asked every 5 minutes.
+// cfg.schedule is used only for a date that answer does not cover.
 function openNow(at = hanoiNow()) {
   const hm = at.getUTCHours() * 60 + at.getUTCMinutes();
   const day = at.toISOString().slice(0, 10);
-  const windows = cfg.schedule?.[String(at.getUTCDay())] ?? [];
+  const fromFeed = state.hours?.[day];
+  const windows = Array.isArray(fromFeed)
+    ? fromFeed.map((w) => String(w).split("-")).filter((w) => w.length === 2)
+    : cfg.schedule?.[String(at.getUTCDay())] ?? [];
   const w = windows.find(([from, to]) => hm >= minutes(from) && hm < minutes(to));
   return { open: !!w, day, window: w ? `${day} ${w[0]}-${w[1]}` : null };
 }
@@ -396,6 +403,17 @@ async function feedCall(payload) {
   });
   if (!res.ok) throw new Error(`feed ${res.status}`);
   return res.json();
+}
+
+/** Ask the feed for the timetable's hours; keep the last answer when it cannot be reached. */
+async function fetchHours() {
+  const r = await feedCall({ op: "hours" });
+  if (!r?.days || typeof r.days !== "object") return;
+  const next = JSON.stringify(r.days);
+  if (next === JSON.stringify(state.hours ?? null)) return;
+  state.hours = r.days;
+  saveState();
+  log(`hours from the timetable: ${Object.entries(r.days).map(([d, w]) => `${d} ${w.join(", ") || "off"}`).join("; ")}`);
 }
 
 async function runAdminCommand() {
@@ -566,8 +584,12 @@ async function watch() {
   // The copy in ~/.hec-reception has no public/reception-tv beside it, so the
   // feed address must already be in config.json (saved by any run from the repo).
   if (!cfg.feedUrl || !cfg.apiKey) log("no feed address saved: the admin buttons and YouTube breaks are off. Run `node scripts/reception-tv.mjs show` once from the repo.");
-  let lastCheck = 0;
+  let lastCheck = 0, lastHours = 0;
   for (;;) {
+    if (Date.now() - lastHours >= 5 * 60 * 1000) {
+      lastHours = Date.now();
+      try { await fetchHours(); } catch (e) { if (!/fetch failed/.test(e.message)) log(`hours check failed: ${e.message}`); }
+    }
     if (Date.now() - lastCheck >= 90 * 1000) {
       lastCheck = Date.now();
       try { await check(); } catch (e) { log(`check failed: ${e.message}`); }

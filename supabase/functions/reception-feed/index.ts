@@ -19,6 +19,7 @@ import QRCode from "npm:qrcode@1.5.4";
 import { fileStoreEnvFromDeno, signedReadUrls } from "../_lib/file-store.ts";
 import { highlightLinksForToday } from "../_lib/reception-highlight-links.ts";
 import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_lib/reception-lesson-cards.ts";
+import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -196,6 +197,18 @@ Deno.serve(async (req) => {
     }
     if (body?.op === "now-get") {
       return json({ now: settings.tv_now ?? null, at: settings.tv_now_at ?? null, seen: settings.last_seen_at ?? null, server: new Date().toISOString() });
+    }
+
+    // When the TV is on (owner, 5 Dec 2026): from the timetable, 20 minutes before
+    // each lesson to 20 after it, for today and the next 7 days. The ESP32 and
+    // the PC helper ask every few minutes, so a moved or new lesson reaches the
+    // TV by itself. Cheap: one read of sessions, times only (no class or child names).
+    if (body?.op === "hours") {
+      const days = nextDates(hanoiToday().today, 8);
+      const { data, error } = await db.from("sessions").select("date, start_time, end_time, status")
+        .gte("date", days[0]).lte("date", days[days.length - 1]).neq("status", "Canceled").limit(2000);
+      if (error) throw error;
+      return json({ days: screenHours(data ?? [], days), lead: LEAD_MINUTES, after: AFTER_MINUTES, server: new Date().toISOString() });
     }
 
     const t = hanoiToday();
