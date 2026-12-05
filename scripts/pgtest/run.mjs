@@ -475,6 +475,7 @@ const SUITES = [
   // Lesson decks (Flipbooks): name slots, pacing guide, and the rules every deck keeps.
   { name: "lesson decks lib", file: "lesson-decks-lib.test.mjs", migrations: [] },
   { name: "lesson deck copies", file: "lesson-decks-copies.test.mjs", migrations: [] },
+  { name: "student lesson shelf", file: "student-lesson-shelf.test.mjs", migrations: ["20261205131000_student_class_deck_now.sql"] },
   { name: "week homework", file: "week-homework.test.mjs", migrations: [] },
   { name: "speaking and writing lab", file: "lesson-decks-lab.test.mjs", migrations: [] },
   // Class plays: one script cast to any class size, every play against its rules (25 Nov 2026).

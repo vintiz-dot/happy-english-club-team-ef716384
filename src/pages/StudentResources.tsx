@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { lazy, Suspense, useState, useMemo } from "react";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -19,6 +19,10 @@ import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { useChildAudience } from "@/components/student/familyAudience";
+import { classBook } from "@/lib/lessonDecks/views";
+
+// Every lesson's slides (student copy) for the child's classes: lazy, the decks are large (LessonSlidesShelf.tsx).
+const LessonSlidesShelf = lazy(() => import("@/components/student/lessonSlides/LessonSlidesShelf"));
 
 /**
  * Resources: what the teachers shared with the child's classes. Project Aurelia (STU-LOOKING): the workspace frame
@@ -73,13 +77,14 @@ export default function StudentResources() {
     queryFn: async () => {
       const { data } = await supabase
         .from("enrollments")
-        .select("class_id, classes!inner(id, name)")
+        .select("class_id, classes!inner(id, name, curriculum)")
         .eq("student_id", activeStudentId!)
         .is("end_date", null);
       return (data || []).map((e: any) => ({
         id: e.classes?.id,
         name: e.classes?.name || "Class",
-      })).filter((c: any) => c.id);
+        curriculum: (e.classes?.curriculum as string | null) ?? null,
+      })).filter((c: any) => c.id) as { id: string; name: string; curriculum: string | null }[];
     },
   });
 
@@ -105,7 +110,11 @@ export default function StudentResources() {
   const filtered = query.trim() !== "" || classFilter !== null;
   // C11 FAM (R14 Minor 3): a parent is told once that nothing is shared: no count of 0 and nothing to search or filter
   // while the list holds nothing (loading, failed or empty: the state below says which)
+  // Classes whose course book has lesson slides: the shelf above the list shows them, so an empty teacher list is not
+  // "nothing shared" and has nothing to search.
+  const hasSlides = enrolledClasses.some((c) => classBook(c.curriculum) !== null);
   const parentNothing = family && resources.length === 0;
+  const listHidden = hasSlides && !isLoading && !isError && resources.length === 0;
   const both = (a: string, b: string) => `${a} · ${b}`;
   const reset = () => { setQuery(""); setClassFilter(null); setPage(1); };
 
@@ -145,7 +154,7 @@ export default function StudentResources() {
             )
           }
           description={
-            parentNothing
+            parentNothing || listHidden
               ? undefined
               : readingLine(
                   t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
@@ -155,8 +164,20 @@ export default function StudentResources() {
           }
         />
 
+        {activeStudentId && hasSlides && (
+          <Suspense fallback={<SkeletonRows rows={3} label={en("lk.loading")} />}>
+            <LessonSlidesShelf studentId={activeStudentId} classes={enrolledClasses} beneath={family || t.beneath} />
+          </Suspense>
+        )}
+
+        {!listHidden && (hasSlides ? (
+          <h2 className="font-display text-xl font-semibold text-hec-ink">
+            {readingLine("More from your teachers", "Tài liệu khác từ thầy cô", family || t.beneath)}
+          </h2>
+        ) : null)}
+
         <FilterBar
-          hidden={parentNothing}
+          hidden={parentNothing || listHidden}
           query={query}
           onQueryChange={(v) => { setQuery(v); setPage(1); }}
           searchLabel={family ? both(t.en("res.search"), t.vi("res.search")) : t.en("res.search")}
@@ -196,7 +217,7 @@ export default function StudentResources() {
           )}
         </FilterBar>
 
-        {isLoading || (view === "wait" && !activeStudentId) ? (
+        {listHidden ? null : isLoading || (view === "wait" && !activeStudentId) ? (
           <SkeletonRows rows={5} figure label={en("lk.loading")} />
         ) : isError ? (
           <ErrorState
