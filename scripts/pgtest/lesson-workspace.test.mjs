@@ -353,6 +353,10 @@ console.log("=== round 2: microphones in words ===");
   ok("every align.py code has words", ["track_too_short", "no_first_guess", "too_few_shared_windows", "no_line", "windows_disagree", "residual_too_large", "drift_implausible", "claps_off_the_line"]
     .every((c) => !/_/.test(W.alignReasonWord(c)) && W.alignReasonWord(c) !== "another reason the report names"));
   eq("an unknown code is never shown raw", W.alignReasonWord("weird_code_9"), "another reason the report names");
+  ok("multimic.py's codes with their mic read in words (Jupiter, 1 Dec: mic 3 never uploaded)",
+    ["not_uploaded_mic3", "import_unfinished_mic2", "missing_track_mic4", "seq_gap_mic1", "unconfirmed_mic3", "all_deleted_mic2"]
+      .every((c) => !/_/.test(W.alignReasonWord(c)) && W.alignReasonWord(c) !== "another reason the report names"));
+  eq("a mic suffix on an unknown code is still never shown raw", W.alignReasonWord("weird_mic3"), "another reason the report names");
   eq("figures rounded: offset to 0.1 s, drift whole ppm, residual 0.1 ms",
     W.fitFigures({ method: "gcc", residualMs: 4.236, driftPpm: 3.1, offsetS: 2.4113, windows: 30, inliers: 28 }),
     "matched by sound pattern, timing within 4.2 ms, clock drift 3 ppm, offset 2.4 s, 28 of 30 moments agreed");

@@ -1994,11 +1994,18 @@ const ALIGN_REASON: Record<string, string> = {
   residual_too_large: "after lining it up, the timing was still too far off",
   drift_implausible: "its clock seemed to run at an impossible speed",
   claps_off_the_line: "the claps did not match the rest of the timing",
+  // multimic.py's own codes, stored with the mic after them ("not_uploaded_mic3"); read without it
+  not_uploaded: "its files were never added to this lesson, though the mic board seats a child at it",
+  import_unfinished: "its upload started but never finished",
+  missing_track: "none of its audio is on the server",
+  seq_gap: "some of its parts are missing on the server",
+  unconfirmed: "some of its parts were never checked by the server",
+  all_deleted: "every file on it was deleted",
 };
 
 export function alignReasonWord(code: string | null | undefined): string {
   if (!code) return "no reason was stored";
-  return ALIGN_REASON[code] ?? "another reason the report names";
+  return ALIGN_REASON[code] ?? ALIGN_REASON[code.replace(/_mic[1-4]$/, "")] ?? "another reason the report names";
 }
 
 /**
