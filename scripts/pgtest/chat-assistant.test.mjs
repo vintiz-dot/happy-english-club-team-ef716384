@@ -154,6 +154,8 @@ console.log("=== the prompt ===");
     has(`${who}: a near miss is offered, not "not found"`, text, "close_matches");
   }
   has("an admin is told which screen does what the assistant cannot", admin, "name the screen that does it");
+  has("an admin's excuse-and-readjust request has a tool", admin, "when they ask to excuse a child and readjust the tuition, this is it");
+  has("and the assistant does not ask for the reason itself", admin, "Do not ask why or ask for a reason yourself");
   const teacherPrompt = cc.buildSystemPrompt({
     role: "teacher", roles: ["teacher"], name: "Lan", email: null, staff: { kind: "teacher", name: "Lan" },
     students: [], selected: null, classes: [], today, page: null,
@@ -366,6 +368,42 @@ function makeDb(data) {
         mayView(userId, p_student) ? (data.family_lesson_reports ?? []).filter((r) => r.student_id === p_student).slice(0, p_limit ?? 20) : [],
       get_my_published_reports: ({ p_student }, userId) =>
         mayView(userId, p_student) ? (data.published_reports ?? []).filter((r) => r.student_id === p_student) : [],
+      // The money check's preview (D4), which d4-*.test.mjs run for real. The
+      // stand-in answers in its shape: what the row is now, the tier and the
+      // stored bill of the month, from the fixture. `moneyTier` sets the tier.
+      money_change_preview: ({ p_entity, p_op, p_args }) => db.moneyPreview(p_entity, p_op, p_args),
+    },
+    moneyTier: () => 0,
+    moneyPreview: (entity, op, args) => {
+      const bills = (studentId, month) => data.invoices.filter((i) => i.student_id === studentId && i.month === month)
+        .map((i) => ({ student_id: i.student_id, month: i.month, total_amount: i.total_amount, recorded_payment: i.recorded_payment }));
+      const plan = (studentId, month, change, extra = {}) => {
+        const tier = db.moneyTier(entity, op, args, month);
+        const inv = bills(studentId, month);
+        return {
+          entity, op, tier, allowed: true, refuse_code: null, change,
+          requires: { reason_min: 15, reason: tier >= 1, confirm: tier >= 1, correction_reason: tier === 3 },
+          approval: { required: tier >= 3, reasons: [] },
+          reach: { pairs: [{ student_id: studentId, month, state: inv.length ? (inv[0].recorded_payment > 0 ? "paid" : "issued") : "none", tier }] },
+          invoices_before: inv, refresh_pairs: [{ student_id: studentId, month }], token: "tok", ...extra,
+        };
+      };
+      if (entity === "attendance" && op === "set_marks") {
+        const lesson = data.sessions.find((x) => x.id === args.session_id);
+        const mark = args.marks[0];
+        const old = data.attendance.find((a) => a.session_id === args.session_id && a.student_id === mark.student_id);
+        if (lesson.status === "Canceled") return { entity, op, allowed: false, refuse_code: "lesson_canceled", tier: 0 };
+        return plan(mark.student_id, lesson.date.slice(0, 7), { session_id: lesson.id, marks: args.marks,
+          items: [{ student_id: mark.student_id, old_status: old?.status ?? null, new_status: mark.status }] });
+      }
+      if (entity === "enrollment" && op === "set_terms_from") {
+        const e = data.enrollments.find((x) => x.id === args.enrollment_id);
+        if ((e.rate_override_vnd ?? null) === (args.terms.rate_override_vnd ?? null)) {
+          return { entity, op, refuse_code: "nothing_to_change", tier: 0 };
+        }
+        return plan(e.student_id, args.effective_date.slice(0, 7), { enrollment_id: e.id, terms: args.terms });
+      }
+      return { entity, op, allowed: false, refuse_code: "bad_op" };
     },
   };
   const mayView = (userId, studentId) => {
@@ -536,7 +574,12 @@ function makeDb(data) {
         if (name === "ai_action_preview" && !service) return Promise.resolve(db.preview(params?.p_plan));
         // Only the read-only functions the assistant lists, and never with the service key.
         if (!service && READ_RPCS.includes(name) && db.readRpc[name]) {
-          return Promise.resolve({ data: db.readRpc[name](params ?? {}, who.userId), error: null });
+          try {
+            return Promise.resolve({ data: db.readRpc[name](params ?? {}, who.userId), error: null });
+          } catch (e) {
+            if (!e?.pgrst) throw e;
+            return Promise.resolve({ data: null, error: { code: "PGRST202", message: `Could not find the function public.${name}` } });
+          }
         }
         db.writes.push(`rpc ${name}`);
         return Promise.resolve({ data: null, error: { message: "rpc is not allowed" } });
@@ -602,7 +645,19 @@ const stPath = resolve(tmpdir(), `chatSchoolTools.${process.pid}.mjs`);
 writeFileSync(stPath, stOut.outputFiles[0].text);
 const st = await import(pathToFileURL(stPath).href);
 const READ_RPCS = [...st.READ_RPCS];
-eq("the database functions the assistant may call", READ_RPCS, ["ai_action_preview", "get_lesson_reports_for_student", "get_my_published_reports"]);
+// The bill-change tool's own helpers, and the browser's reader of its card.
+const side = async (file, name) => {
+  const out = await build({ entryPoints: [resolve(repo, file)], bundle: true, format: "esm", platform: "neutral", write: false, logLevel: "silent" });
+  const at = resolve(tmpdir(), `${name}.${process.pid}.mjs`);
+  writeFileSync(at, out.outputFiles[0].text);
+  return import(pathToFileURL(at).href);
+};
+const cg = await side("supabase/functions/chat/change-tools.ts", "chatChangeTools");
+const ac = await side("src/lib/assistantChanges.ts", "assistantChanges");
+eq("the money check's preview is the bill-change tool's one database function", cg.MONEY_PREVIEW_RPC, "money_change_preview");
+eq("what the money check will ask for, from its own preview", [cg.needsOf({ tier: 0 }), cg.needsOf({ tier: 1 }), cg.needsOf({ tier: 0, requires: { confirm: true } }), cg.needsOf({ tier: 2, approval: { required: true } }), cg.needsOf({})],
+   ["nothing", "reason", "reason", "second_admin", "reason"]);
+eq("the database functions the assistant may call", READ_RPCS, ["ai_action_preview", "get_lesson_reports_for_student", "get_my_published_reports", "money_change_preview"]);
 eq("and the calculators it may ask", [...st.CALLABLE_FUNCTIONS], ["class-leaderboard", "calculate-payroll", "calculate-tuition-bulk"]);
 eq("a class's course label gives its syllabus", [st.curriculumKey("Oxford Discover 2nd edition, Level 1"), st.curriculumKey("Reach Higher, Level 3"), st.curriculumKey("Look 1")],
    [{ curriculum: "oxford-discover-2e", level: 1 }, { curriculum: "reach-higher", level: 3 }, null]);
@@ -1467,6 +1522,122 @@ console.log("=== the register over any dates ===");
   eq("a cancelled lesson is nobody's attendance", r.result("get_attendance", 2)?.recorded, 0);
 }
 
+console.log("=== an admin changing something that touches a bill ===");
+{
+  const E = { anSun: id(601), anTulip: id(602) };
+  const withIds = () => {
+    const d = school();
+    d.enrollments.find((e) => e.student_id === S.an && e.class_id === C.sunflower).id = E.anSun;
+    d.enrollments.find((e) => e.student_id === S.an && e.class_id === C.tulip).id = E.anTulip;
+    return d;
+  };
+  // Minh is an admin too: these questions are his, so the per-account limit on Mai's is not spent here.
+  const ADMIN = "tok-minh";
+
+  // The owner's own request of 5 Dec 2026 (excuse a child for some lessons and readjust the tuition),
+  // which the old assistant treated as a payment.
+  db = makeDb(withIds());
+  db.moneyTier = () => 1;
+  const ex = await ask(ADMIN, [call(["propose_money_change", {
+    kind: "attendance", student_name: "nguyen van an", status: "Excused", dates: [day(-7), day(0), day(-3)],
+  }])], { question: `excuse nguyen van an on ${day(-7)}, ${day(0)} and ${day(-3)} and readjust the tuition` });
+  const card = ex.json.checked_proposal;
+  ok("an admin is offered propose_money_change", ex.offered.includes("propose_money_change"));
+  ok("the request becomes a card of changes", card && card.student?.id === S.an && Array.isArray(card.changes), JSON.stringify(ex.json).slice(0, 400));
+  eq("one line per lesson the child really had, in date order", card?.changes?.map((c) => [c.kind, c.entity, c.op, c.args.session_id]),
+     [["attendance", "attendance", "set_marks", X.sunLastWeek], ["attendance", "attendance", "set_marks", X.sunToday]]);
+  eq("each for this child and the mark asked for", card?.changes?.map((c) => c.args.marks), [[{ student_id: S.an, status: "Excused" }], [{ student_id: S.an, status: "Excused" }]]);
+  ok("the line says the old mark and the new one", /Sunflower: Present to Excused$/.test(card?.changes?.[0]?.label ?? ""), card?.changes?.[0]?.label);
+  ok("and the stored bill of that month, in the money check's words", /billed, .*paid/.test(card?.changes?.[1]?.bill ?? ""), card?.changes?.[1]?.bill);
+  eq("what the money check will ask for is said on the line", card?.changes?.map((c) => c.needs), ["reason", "reason"]);
+  ok("a date with no lesson is said, not invented", card?.notes?.some((n) => n.includes("had no lesson on")), JSON.stringify(card?.notes));
+  eq("previewed by the money check, as the admin, once per lesson",
+     db.rpcCalls.map((c) => [c.name, c.params.p_entity, c.params.p_op, c.service]),
+     [["money_change_preview", "attendance", "set_marks", false], ["money_change_preview", "attendance", "set_marks", false]]);
+  eq("the turn ends at the card with a fixed reply", [modelCalls.length, ex.json.reply],
+     [1, "Here's what I understood. Nothing has changed yet: check each line, then press its button."]);
+  ok("and it is not the set-up card", ex.json.proposal === undefined);
+  noWrites("a register change");
+
+  db = makeDb(withIds());
+  const same = await ask(ADMIN, [call(["propose_money_change", { kind: "attendance", student_name: "nguyen van an", status: "Present", dates: [day(-7)] }]), answer()],
+    { question: `mark nguyen van an present on ${day(-7)}` });
+  eq("a mark that is already so makes no card", [same.result("propose_money_change")?.status, same.json.checked_proposal], ["nothing_to_do", undefined]);
+  ok("and says why", same.result("propose_money_change")?.tell_the_admin?.[0]?.endsWith("already Present."));
+
+  const amb = await ask(ADMIN, [call(["propose_money_change", { kind: "attendance", student_name: "nguyen van an", status: "Excused", dates: ["02/03/2026"] }]), answer()],
+    { question: "excuse nguyen van an on 02/03/2026" });
+  ok("a date that reads two ways is asked about", /2 Mar 2026 or 3 Feb 2026|3 Feb 2026 or 2 Mar 2026/.test(amb.result("propose_money_change")?.ask_the_admin?.[0] ?? ""), JSON.stringify(amb.result("propose_money_change")));
+  const nodate = await ask(ADMIN, [call(["propose_money_change", { kind: "attendance", student_name: "nguyen van an", status: "Excused" }]), answer()], { question: "excuse nguyen van an" });
+  eq("no dates: it asks", nodate.result("propose_money_change")?.ask_the_admin, ["Which lesson dates?"]);
+
+  // The child's own price per lesson, from a date.
+  db = makeDb(withIds());
+  const price = await ask(ADMIN, [call(["propose_money_change", { kind: "lesson_price", student_name: "nguyen van an", price_vnd: 180000 }])],
+    { question: "make nguyen van an's lessons 180k each from today" });
+  const pc = price.json.checked_proposal?.changes?.[0];
+  eq("a price per lesson is the dated change of the enrolment", [pc?.entity, pc?.op, pc?.args],
+     ["enrollment", "set_terms_from", { enrollment_id: E.anSun, terms: { rate_override_vnd: 180000 }, effective_date: today.date }]);
+  ok("worded with the old price and the new", /Sunflower: price per lesson from 150\.000 ₫ to 180\.000 ₫, from /.test(pc?.label ?? ""), pc?.label);
+  eq("this month, unbilled changes need nothing more", pc?.needs, "nothing");
+  noWrites("a price change");
+
+  const invented = await ask(ADMIN, [call(["propose_money_change", { kind: "lesson_price", student_name: "nguyen van an", price_vnd: 190000 }]), answer()],
+    { question: "make nguyen van an's lessons a bit cheaper" });
+  ok("a price the admin never typed is asked for, not used", /can't see that amount/.test(invented.result("propose_money_change")?.ask_the_admin?.[0] ?? ""));
+  const zero = await ask(ADMIN, [call(["propose_money_change", { kind: "lesson_price", student_name: "nguyen van an", price_vnd: 0 }]), answer()],
+    { question: "make nguyen van an's lessons 0" });
+  ok("a price of 0 is refused with the way to do it", /100% discount/.test(zero.result("propose_money_change")?.ask_the_admin?.[0] ?? ""));
+  const back = await ask(ADMIN, [call(["propose_money_change", { kind: "lesson_price", student_name: "nguyen van an", remove_price: true }])],
+    { question: "put nguyen van an back on the class fee" });
+  eq("removing it goes back to the class fee", back.json.checked_proposal?.changes?.[0]?.args?.terms, { rate_override_vnd: null });
+
+  // A fixed amount off one month.
+  db = makeDb(withIds());
+  const off = await ask(ADMIN, [call(["propose_money_change", { kind: "amount_off", student_name: "nguyen van an", amount_vnd: 200000 }])],
+    { question: "take 200k off nguyen van an's bill this month" });
+  const oc = off.json.checked_proposal?.changes?.[0];
+  eq("an amount off is a one-month discount to assign", [oc?.entity, oc?.op, oc?.args],
+     ["discount_assignment", "assign", { student_id: S.an, effective_from: `${thisMonth}-02`, effective_to: `${thisMonth}-02`, note: "Set up by the assistant" }]);
+  eq("with the discount the browser creates first", oc?.definition,
+     { name: `200.000 ₫ off ${cg.monthLabel(thisMonth)} - Nguyễn Văn An`, type: "amount", value: 200000, cadence: "once", start_month: thisMonth, end_month: thisMonth });
+  ok("and the month's bill as it stands", oc?.bill?.includes("1.200.000 ₫ billed, 500.000 ₫ paid"), oc?.bill);
+  eq("the money check is not asked: there is no discount to preview yet", db.rpcCalls.length, 0);
+  const past = await ask(ADMIN, [call(["propose_money_change", { kind: "amount_off", student_name: "nguyen van an", amount_vnd: 200000, month: lastMonth }])],
+    { question: `take 200,000 off nguyen van an's ${lastMonth} bill` });
+  eq("a past month says a reason will be asked", past.json.checked_proposal?.changes?.[0]?.needs, "reason");
+  noWrites("an amount off");
+
+  // Before the money check exists, it says so and is not a broken tool.
+  db = makeDb(withIds());
+  db.moneyPreview = () => { throw Object.assign(new Error("missing"), { pgrst: true }); };
+  const missing = await ask(ADMIN, [call(["propose_money_change", { kind: "attendance", student_name: "nguyen van an", status: "Excused", dates: [day(-7)] }]), answer()],
+    { question: `excuse nguyen van an on ${day(-7)}` });
+  ok("without the money check it says it cannot, plainly", /money check is not installed/.test(missing.result("propose_money_change")?.not_available ?? ""), JSON.stringify(missing.result("propose_money_change")));
+  ok("and that is not reported as a broken tool", !missing.json.tool_errors);
+
+  const teacher = await ask("tok-lan", [answer()]);
+  const parent = await ask("tok-parent", [answer()]);
+  ok("teachers and parents are not offered it", !teacher.offered.includes("propose_money_change") && !parent.offered.includes("propose_money_change"));
+  const sneaky = await ask("tok-lan", [call(["propose_money_change", { kind: "attendance", student_name: "nguyen van an", status: "Excused", dates: [day(-7)] }]), answer()]);
+  eq("and calling it anyway gets nothing", [sneaky.json.tool_errors?.[0]?.error, sneaky.json.checked_proposal], ["tool not available for this role", undefined]);
+
+  // What the browser accepts of a card: only the three kinds, for the card's own child.
+  const read = ac.readCheckedProposal(card);
+  eq("the browser reads the card as sent", [read?.student?.id, read?.changes?.length], [S.an, 2]);
+  eq("the request mark-attendance takes for a line", ac.markRequest(read.changes[0]), { sessionId: X.sunLastWeek, batch: [{ studentId: S.an, status: "Excused" }] });
+  const tampered = (change) => ac.readCheckedProposal({ ...card, changes: [{ ...card.changes[0], ...change }] });
+  eq("another operation is not shown", tampered({ op: "repair" }), null);
+  eq("nor another table", tampered({ entity: "invoice_freeze" }), null);
+  eq("nor a mark for another child", tampered({ args: { session_id: X.sunToday, marks: [{ student_id: S.khoa, status: "Excused" }] } }), null);
+  eq("nor two marks in one line", tampered({ args: { session_id: X.sunToday, marks: [{ student_id: S.an, status: "Excused" }, { student_id: S.khoa, status: "Excused" }] } }), null);
+  eq("a price line carries the price and nothing else", ac.readCheckedProposal({ ...price.json.checked_proposal,
+    changes: [{ ...pc, args: { ...pc.args, terms: { rate_override_vnd: 180000, discount_type: "percent" } } }] }), null);
+  ok("a good price line and a good amount line are read", ac.readCheckedProposal(price.json.checked_proposal) && ac.readCheckedProposal(off.json.checked_proposal));
+  eq("what each line will ask for, in words", [ac.needsText("nothing"), /reason/.test(ac.needsText("reason")), /second administrator/.test(ac.needsText("second_admin"))], [null, true, true]);
+  eq("and what happened to it", [ac.stateText({ status: "waiting" }), ac.stateText({ status: "done" }), ac.stateText({ status: "failed", message: "x" })], [null, "Done.", "Not changed: x"]);
+}
+
 console.log("=== every tool, against the real schema ===");
 {
   // One call to each tool an admin is offered, so that a column renamed
@@ -1507,7 +1678,8 @@ console.log("=== every tool, against the real schema ===");
   ]);
   clean("every tool", r);
   eq("every tool ran", r.json.tools_used?.length, 27);
-  eq("and every tool on offer was called", r.offered.filter((t) => t !== "propose_changes" && !r.json.tools_used.includes(t)), []);
+  // The two cards have their own scenarios above: a card ends the turn.
+  eq("and every tool on offer was called", r.offered.filter((t) => !["propose_changes", "propose_money_change"].includes(t) && !r.json.tools_used.includes(t)), []);
   eq("the schedule uses An's current class only", r.result("get_schedule")?.upcoming?.map((s) => s.class_name), ["Sunflower"]);
   eq("attendance hangs off the lesson's date", r.result("get_attendance")?.records?.map((x) => x.status), ["Present", "Present"]);
   eq("an archived class opens by id", r.result("get_class_details")?.classes?.[0]?.archived, true);

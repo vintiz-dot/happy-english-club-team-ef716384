@@ -27,6 +27,8 @@ export const READ_RPCS = [
   "ai_action_preview",
   "get_lesson_reports_for_student",
   "get_my_published_reports",
+  // The money check's preview (D4): admin only, STABLE. chat/change-tools.ts.
+  "money_change_preview",
 ] as const;
 export type ReadRpc = (typeof READ_RPCS)[number];
 

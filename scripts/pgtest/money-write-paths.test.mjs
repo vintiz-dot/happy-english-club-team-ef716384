@@ -146,6 +146,9 @@ const PINNED = {
   // close_payroll_month_apply (20261117153000).
   // families / students (family link and sibling fields: D4 G-19, step 3B, NOT live), discount definitions, adjustments
   'src/components/admin/discount/AssignDiscountModal.tsx discount_definitions insert': 1,
+  // The assistant's "amount off one month" card (5 Dec 2026): the same two steps as AssignDiscountModal's custom
+  // discount: the definition (prices nothing until assigned), then the checked discount_assignment:assign.
+  'src/components/chat/CheckedChangesCard.tsx discount_definitions insert': 1,
   'src/components/admin/FamilyLinkDialog.tsx families update': 1,
   'src/components/admin/payroll/PayrollMonthLock.tsx payroll_adjustments insert': 1,
   'src/components/admin/StudentEditDrawer.tsx families insert': 1,

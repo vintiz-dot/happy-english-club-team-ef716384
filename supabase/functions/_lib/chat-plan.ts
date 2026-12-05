@@ -138,7 +138,7 @@ export function amountsIn(text: string): number[] {
   return [...out];
 }
 
-const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US").replace(/,/g, ".")} ₫`;
+export const dong = (n: number) => `${Math.round(n).toLocaleString("en-US").replace(/,/g, ".")} ₫`;
 
 // ── The plan ──────────────────────────────────────────────────────────
 
@@ -162,7 +162,7 @@ export const PAYMENT_METHODS = ["Cash", "Bank Transfer", "Card", "Other"];
  * record by a small typing slip is taken as that record, and the card says
  * so (`notes`): the admin sees the real name before anything is confirmed.
  */
-function pick<T extends { name: string }>(
+export function pick<T extends { name: string }>(
   rows: T[],
   typed: string,
   what: string,
@@ -197,7 +197,7 @@ function pick<T extends { name: string }>(
 }
 
 /** A date from the admin's words, or a question about it. */
-function dateOrAsk(typed: unknown, what: string, ask: string[]): string | null {
+export function dateOrAsk(typed: unknown, what: string, ask: string[]): string | null {
   const r = readDate(typed);
   if ("date" in r) return r.date;
   if ("ambiguous" in r) {
@@ -303,7 +303,7 @@ export function draftPlan(args: any, look: Lookups, today: SchoolDay, adminTexts
     const amount = Number(args.payment_amount);
     if (!recent.flatMap(amountsIn).includes(amount)) {
       ask.push(Number.isFinite(amount) && amount > 0
-        ? `I read ${vnd(amount)}, but I can't see that amount in your message. How much was paid?`
+        ? `I read ${dong(amount)}, but I can't see that amount in your message. How much was paid?`
         : "How much was paid?");
     }
     const month = readMonth(args?.payment_month, today);

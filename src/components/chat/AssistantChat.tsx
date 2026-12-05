@@ -31,6 +31,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { applyProposal, type AiProposal } from "@/lib/aiActions";
 import { ProposalCard } from "./ProposalCard";
+import { CheckedChangesCard } from "./CheckedChangesCard";
+import { readCheckedProposal, type CheckedProposal } from "@/lib/assistantChanges";
 import { showSeal } from "@/components/fx/showSeal";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -135,6 +137,8 @@ export function AssistantChat({ className }: { className?: string }) {
   // An admin's set-up plan waiting for Confirm. Never saved: reload the
   // page and it is gone, which is the safe way for it to go.
   const [proposal, setProposal] = useState<AiProposal | null>(null);
+  // Changes that touch a bill: each line has its own button (CheckedChangesCard).
+  const [checked, setChecked] = useState<CheckedProposal | null>(null);
   const [applying, setApplying] = useState(false);
   // A send that failed: the words stay in the box and Retry sends them again (nothing is added to the transcript).
   const [failed, setFailed] = useState<{ text: string; detail: string } | null>(null);
@@ -149,7 +153,7 @@ export function AssistantChat({ className }: { className?: string }) {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, busy, proposal]);
+  }, [messages, busy, proposal, checked]);
 
   // Resume the most recent conversation. RLS means this can only ever return
   // the signed-in user's own rows.
@@ -257,6 +261,8 @@ export function AssistantChat({ className }: { className?: string }) {
       const reply = String(data.reply || "");
       setMessages((m) => [...m, { role: "assistant", content: reply }]);
       if (data?.proposal && Array.isArray(data.proposal.summary)) setProposal(data.proposal as AiProposal);
+      // Only an admin is ever sent one, and every button on it is checked again by the database.
+      setChecked(role === "admin" ? readCheckedProposal(data?.checked_proposal) : null);
       void persist(content, reply);
     } catch (e: any) {
       // Keep what was typed: take the message back out of the transcript, put it back in the box, offer Retry.
@@ -273,6 +279,7 @@ export function AssistantChat({ className }: { className?: string }) {
     conversationId.current = null;
     setMessages([]);
     setProposal(null);
+    setChecked(null);
     setFailed(null);
   };
 
@@ -314,6 +321,14 @@ export function AssistantChat({ className }: { className?: string }) {
   const cancelProposal = () => {
     setProposal(null);
     setMessages((m) => [...m, { role: "assistant", content: "Cancelled. Nothing was changed." }]);
+  };
+
+  /** The card of bill changes was closed: say in the conversation what happened to each line. */
+  const closeChecked = (outcome: string[]) => {
+    setChecked(null);
+    const reply = outcome.join("\n");
+    setMessages((m) => [...m, { role: "assistant", content: reply }]);
+    void persist("(closed the card)", reply);
   };
 
   const copy = ROLE_COPY[role || "student"] || ROLE_COPY.student;
@@ -449,6 +464,8 @@ export function AssistantChat({ className }: { className?: string }) {
             onCancel={cancelProposal}
           />
         )}
+
+        {checked && <CheckedChangesCard key={checked.proposal_id} proposal={checked} onClose={closeChecked} />}
 
         {busy && (
           <div className="flex justify-start" role="status">

@@ -70,7 +70,7 @@
  * Input:  { messages: [{role:'user'|'assistant', content}],
  *           context?: { path?, search?, selected_student_id? } }
  * Output: { success, reply, tools_used: [names], model, fallback_reason?,
- *           tool_errors?, proposal? }
+ *           tool_errors?, proposal?, checked_proposal? }
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
@@ -98,6 +98,7 @@ import {
 import { draftPlan, PAYMENT_METHODS } from "../_lib/chat-plan.ts";
 import { ModelUnavailable, runClaude, runOpenAI, shortReason, type RunOptions, type RunResult } from "./model.ts";
 import { CALLABLE_FUNCTIONS, schoolTools, type CallableFunction, type FunctionAnswer } from "./school-tools.ts";
+import { changeTools, type CheckedProposal } from "./change-tools.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -194,6 +195,8 @@ interface ToolContext {
   userTexts: string[];
   /** Hands a checked plan to the browser as a card to confirm. */
   propose: (p: Proposal) => void;
+  /** Hands the browser a card of changes the money check has previewed. */
+  proposeChecked: (p: CheckedProposal) => void;
   /** Asks one of the school's calculators, as the caller. */
   callFunction: (name: CallableFunction, body: unknown) => Promise<FunctionAnswer>;
 }
@@ -1694,6 +1697,11 @@ const TOOLS: ToolDef[] = [
 // the calculators): chat/school-tools.ts, under the same rules.
 TOOLS.push(...schoolTools({ Refusal, studentFor, classFor, one, vnd, chunk, clampLimit, stillEnrolled }));
 
+// Changes that touch a bill (register marks, a child's price per lesson, an
+// amount off a month): chat/change-tools.ts. It previews through the money
+// check and writes nothing; the admin's own press on the card makes the change.
+TOOLS.push(...changeTools({ Refusal, one }));
+
 // ── Who is asking ──────────────────────────────────────────────────────────
 
 interface Identity {
@@ -1905,6 +1913,7 @@ Deno.serve(async (req) => {
 
     const userTexts: string[] = [];
     let proposal: Proposal | null = null;
+    let checked: CheckedProposal | null = null;
     const ctx: ToolContext = {
       role,
       userId: caller.userId,
@@ -1916,6 +1925,9 @@ Deno.serve(async (req) => {
       userTexts,
       propose: (p) => {
         proposal = p;
+      },
+      proposeChecked: (p) => {
+        checked = p;
       },
       callFunction: (fn, payload) => callAsCaller(fn, payload, authorization, anonKey),
     };
@@ -2000,7 +2012,7 @@ Deno.serve(async (req) => {
       runTool,
       // A checked plan ends the turn. The card says what will happen, in
       // the database's words; the model does not get to restate it.
-      finished: () => proposal !== null,
+      finished: () => proposal !== null || checked !== null,
       // Staff questions cross more of the school than a child's do.
       effort: role === "admin" || role === "teacher" ? "medium" : "low",
       deadline,
@@ -2019,9 +2031,14 @@ Deno.serve(async (req) => {
       toolsUsed = [];
       toolErrors = [];
       proposal = null;
+      checked = null;
       outcome = await runOpenAI(run);
     }
-    let reply = proposal ? "Here's what I understood. Check each line, then press Confirm." : outcome.reply;
+    let reply = proposal
+      ? "Here's what I understood. Check each line, then press Confirm."
+      : checked
+      ? "Here's what I understood. Nothing has changed yet: check each line, then press its button."
+      : outcome.reply;
     console.log(
       `chat: ${role} answered by ${outcome.model} in ${outcome.rounds} round(s), ${toolsUsed.length} tool call(s)` +
         (fallbackReason ? `, fallback: ${fallbackReason}` : ""),
@@ -2038,6 +2055,7 @@ Deno.serve(async (req) => {
       ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
       ...(toolErrors.length ? { tool_errors: toolErrors } : {}),
       ...(proposal ? { proposal } : {}),
+      ...(checked ? { checked_proposal: checked } : {}),
     });
   } catch (error) {
     console.error("chat error:", error);

@@ -475,11 +475,18 @@ const GUIDES: Record<AssistantRole, string> = {
     "propose_changes with every value exactly as they typed it. If something it needs is missing or " +
     "contradictory - which month a payment is for, two different percentages - ask one short " +
     "question first.\n" +
+    "Three changes that touch a bill go through propose_money_change instead, again for one student " +
+    "at a time: marking a child Excused, Absent, Present or Late for lessons on given dates (when " +
+    "they ask to excuse a child and readjust the tuition, this is it: an Excused lesson is not " +
+    "charged and the bill is worked out again); the child's own price per lesson in a class from a " +
+    "date; a fixed amount off one month's bill. Do not ask why or ask for a reason yourself: the " +
+    "card asks the admin for one when the month is already billed. A percentage discount is still " +
+    "propose_changes.\n" +
     "Anything else you cannot change. Say so in one sentence and name the screen that does it, " +
-    "without asking questions first: attendance marks (present, absent, excused) are changed on the " +
-    "Attendance page or on the lesson in the Schedule; a student's custom rate and discounts on the " +
-    "student's own page; a class's fee under Classes; a closed month's bill in Reports > Checks; pay " +
-    "in the Payroll tab; refunds and deleting on the screen of the record itself.\n",
+    "without asking questions first: a whole class's register on the Attendance page or on the " +
+    "lesson in the Schedule; removing or editing an existing discount on the student's own page; a " +
+    "class's fee under Classes; a closed month's bill in Reports > Checks; pay in the Payroll tab; " +
+    "refunds and deleting on the screen of the record itself.\n",
   teacher:
     "Help them teach: their timetable and who was absent (get_sessions), class rosters " +
     "(get_class_details), what a class is studying and what comes next (get_lesson_plan), what recent " +
