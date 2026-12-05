@@ -1,0 +1,58 @@
+# Lark mics: plug in, and it uploads (5 Dec 2026)
+
+## What changed
+
+"Add Lark mics" has a new box at the top, **Plug in, and it uploads** (`src/components/recorder/LarkAutoImport.tsx`,
+logic in `src/lib/larkImports/drives.ts`, tests in `scripts/pgtest/lark-drives.test.mjs`).
+
+- **Once per transmitter:** plug it in by USB, press *Add a transmitter to this computer*, choose its drive, and pick
+  its sticker number. The app writes a small file, `HEC-LARK-MIC.json`, at the top of the transmitter (a random id
+  and the number). That file is the transmitter's identity from then on.
+- **After class:** open "Add Lark mics" for the lesson and plug the transmitters in (all four on a hub, or one after
+  another). Every 4 seconds the app looks at every drive it has seen before, reads each transmitter's number file,
+  checks its WAVs like picked files (layout, length against the lesson) and starts the upload through the usual queue
+  once two looks in a row agree. No file picking and no number dropdown.
+- **Safety:** a file already sent to another lesson (a transmitter that was not wiped) is left out; a transmitter
+  with only old files says "wipe it"; two transmitters claiming the same number both wait; a transmitter whose files
+  do not fit the lesson is refused with the reason. One upload per lesson at a time, as before: a transmitter found
+  during an upload waits and starts when it finishes.
+- The old way (Pick files / Pick a folder + dropdown) is unchanged underneath, for anything this cannot do.
+
+## Why a number file
+
+The LARK MAX 2's WAV files carry no serial number, no transmitter number and (clocks unset) no usable date, and a
+web page cannot read a USB device's serial number (WebUSB refuses storage devices). So the app gives each
+transmitter its identity itself.
+
+## Guesses to check on the real laptop and transmitters
+
+1. The transmitter appears as an ordinary USB drive and Chrome/Edge let the page choose its top folder and write a
+   small file there. (If the transmitter is read-only, the number cannot be saved and the old way stays.)
+2. The number file survives normal use. Formatting a transmitter from the Hollyland app probably removes it; the app
+   then shows "a transmitter the app does not know yet" and asks the number once more.
+3. The browser handle to a drive follows the place (E:\ on Windows, /Volumes/... on a Mac). A transmitter that
+   arrives at a drive letter the app has never seen needs *Add a transmitter to this computer* once for that letter.
+   Up to 8 places are remembered.
+4. Chrome/Edge may ask for one *Allow reading the transmitters* tap per visit, unless the teacher chooses "Allow on
+   every visit" in the browser's prompt.
+5. A transmitter must stay plugged in until its line says it may be wiped (the files are read from it while
+   uploading).
+
+## Assessment: streaming the Lark receiver live into the recorder
+
+**Short answer: possible, but not with one receiver for four children, and not as a replacement for the
+transmitters' own recordings. Recommended: not now; revisit after plug-and-go has run for a few weeks.**
+
+- One LARK MAX 2 receiver takes up to 4 transmitters, but in that mode its output puts two transmitters on the
+  left channel and two on the right ([Newsshooter review](https://www.newsshooter.com/?p=278017)). Mixed pairs
+  cannot be split back into children, which is what voice naming needs. Four separate live tracks need **two
+  receivers**, each with two transmitters in stereo mode, as two USB audio devices on the laptop. (Guess: the
+  receiver's USB output carries the two transmitters as left and right in stereo mode; to test with one receiver.)
+- The recorder has exactly two tracks today, `teacher` and `room` (`src/lib/recorder/controller.ts`); four more live
+  tracks touch capture, the chunker, the health checks, the server's track description and the floating bar. That is
+  the code that must never fail to start (Mars, 30 Nov), so it is a careful, separate piece of work.
+- Wireless drops: children move and sit between the transmitter and receiver; a live track loses those seconds,
+  while the transmitter's internal 32-bit float file does not. So the internal files would still be needed as the
+  backup, and the upload step would not go away entirely.
+- What it would buy: the report minutes after class with no after-class step, and the mics on the room's own clock
+  (no claps). Plug-and-go already removes most of the teacher's time for a fraction of the risk.
