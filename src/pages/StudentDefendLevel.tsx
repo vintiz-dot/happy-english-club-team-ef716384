@@ -53,6 +53,7 @@ import { useCopy } from "@/lib/copy/useCopy";
 import { fill } from "@/lib/copy/student";
 import { studentDefendCopy, type StudentDefendKey } from "@/lib/copy/studentDefend";
 import { DefensePortfolio, type PortfolioData } from "@/components/cefr/DefensePortfolio";
+import { CatTestRunner } from "@/components/cefr/CatTestRunner";
 import { cn } from "@/lib/utils";
 import { Loader2, ShieldCheck, PenLine, ArrowRight } from "lucide-react";
 import { PageError } from "@/components/student/looking/PageError";
@@ -145,8 +146,11 @@ const shortDate = (iso?: string | null) => {
 };
 
 type ChildSummary = {
+  /** "cat": the adaptive test (questions answered and words; no score). */
+  engine?: "cat";
+  answered?: number;
   stages: { stage: number | null; correct: number; total: number; writing_tasks: number; words_written: number }[];
-  correct: number;
+  correct: number | null;
   total: number;
   words_written: number;
   submitted_at: string | null;
@@ -530,6 +534,28 @@ export default function StudentDefendLevel() {
                 </Section>
                 )}
 
+                {/* The adaptive test (one question at a time) */}
+                {activeTest?.engine === "cat" && (
+                  <CatTestRunner
+                    test={activeTest}
+                    viBeneath={viBeneath}
+                    invoke={invokeDefense}
+                    onTest={(t) => {
+                      queryClient.setQueryData(["cefr-defense-own"], (old: any) =>
+                        old ? { ...old, tests: (old.tests || []).map((x: any) => (x.id === t.id ? t : x)) } : old);
+                      // A crossed tap or a finished test: read the page again for the whole picture.
+                      if (t.status === "graded" || (!t.active_item && t.phase === "mcq")) {
+                        queryClient.invalidateQueries({ queryKey: ["cefr-defense-own"] });
+                      }
+                    }}
+                    onFailed={failed}
+                    onSent={() => {
+                      toast.success(dEn("defend.toast.sent"), { description: toastBody("defend.toast.sent") });
+                      showSeal(studentDefendCopy["defend.sealSent"].en);
+                    }}
+                  />
+                )}
+
                 {/* Active test */}
                 {activeTest && stage && (
                   <Surface padding="md" className="space-y-5">
@@ -658,7 +684,14 @@ export default function StudentDefendLevel() {
                             : <Say k="defend.res.lookedBody" show={viBeneath} />
                     }
                   >
-                    {summary && (
+                    {summary && summary.engine === "cat" ? (
+                      // The adaptive test: how many questions and words, never how many were right (an adaptive
+                      // test aims every child at questions they get right about half the time).
+                      <StatRow columns={2} phoneColumns={1}>
+                        <Stat label={<Say k="defend.cat.answered" show={viBeneath} />} value={summary.answered ?? summary.total} />
+                        <Stat label={<Bi k="dfn.wordsWritten" />} value={summary.words_written} />
+                      </StatRow>
+                    ) : summary && (
                       <div className="space-y-6">
                         <StatRow columns={3} phoneColumns={1}>
                           <Stat label={<Bi k="dfn.questionsRight" />} value={`${summary.correct}/${summary.total}`} />
@@ -697,7 +730,7 @@ export default function StudentDefendLevel() {
                     </h2>
                     {defense.note && <p className="text-hec-body text-hec-ink">{defense.note}</p>}
                     <p className="text-hec-small text-hec-ink-soft">
-                      Three short stages: the questions get harder or easier as you go, and the last stage has two small writing tasks.
+                      The questions get harder or easier as you go, and at the end there are two small writing tasks.
                       Take your time - about 30 minutes.
                       <ViBeneath k="defend.openHelp" show={viBeneath} />
                     </p>

@@ -54,10 +54,12 @@ import {
 } from "@/components/aurelia";
 import { NAME, type Tone } from "@/components/aurelia/shared";
 import { ApprovedBadge, AssistantBadge, CaseBadge, LevelKindsKey, dayLabel } from "@/components/cefr/levelDefenseLabels";
+import { BulkDefencePanel, invokeBulkDefence, skippedWords } from "@/components/cefr/BulkDefencePanel";
+import { QuestionBankPanel } from "@/components/cefr/QuestionBankPanel";
 
 const LEVELS = ["Pre-A1", "A1", "A2", "B1", "B2", "C1"];
-/** set_defense calls are counted by cefr-defense's gate (60 per 10 minutes). */
-const BULK_MAX = 40;
+/** One set_defense_bulk call changes at most this many children (cefr-defense BULK_LIMIT). */
+const BULK_MAX = 2000;
 
 interface Row {
   studentId: string;
@@ -161,6 +163,8 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
   const [bulkProgress, setBulkProgress] = useState<string | null>(null);
   /** The bulk action waiting for the person's confirmation: true = open, false = close / keep closed. */
   const [confirmBulk, setConfirmBulk] = useState<boolean | null>(null);
+  /** Children (the list) or the adaptive test's question bank. */
+  const [tab, setTab] = useState<"children" | "bank">("children");
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<ListData>({
     queryKey: ["level-defense-admin", scope, user?.id ?? null],
@@ -253,18 +257,19 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
     if (ids.length > BULK_MAX) { toast.error(`Choose at most ${BULK_MAX} children at a time`); return; }
     const missing = ids.filter((id) => !rows.find((r) => r.studentId === id)?.claim);
     if (open && missing.length && !bulkLevel) { toast.error(`${missing.length} of them have no level yet: choose the level to defend`); return; }
-    let ok = 0; const failed: string[] = [];
-    for (const [i, id] of ids.entries()) {
-      const r = rows.find((x) => x.studentId === id)!;
-      setBulkProgress(`${i + 1} / ${ids.length}`);
-      try {
-        await invokeDefense({ action: "set_defense", student_id: id, open, ...(bulkLevel ? { level: bulkLevel } : {}), note: bulkNote.trim() || r.claim?.defense_note || null });
-        ok++;
-      } catch (e: any) { failed.push(`${r.name}: ${e.message}`); }
+    // One call: cefr-defense checks each child is the caller's, and changes them together.
+    setBulkProgress("Saving");
+    try {
+      const d = await invokeBulkDefence({
+        student_ids: ids, open, ...(bulkLevel ? { level: bulkLevel } : {}), ...(bulkNote.trim() ? { note: bulkNote.trim() } : {}),
+      });
+      if (d.changed) toast.success(`${d.changed} child${d.changed === 1 ? "" : "ren"} ${open ? "can now defend their level" : "updated"}`);
+      const left = skippedWords(d.skipped);
+      if (left) toast.message(left);
+    } catch (e: any) {
+      toast.error("Nothing was changed", { description: e.message });
     }
     setBulkProgress(null);
-    if (ok) toast.success(`${ok} child${ok === 1 ? "" : "ren"} ${open ? "can now defend their level" : "updated"}`);
-    if (failed.length) toast.error(`${failed.length} not changed`, { description: failed.slice(0, 3).join("; ") });
     setSelected(new Set());
     refresh();
   };
@@ -436,7 +441,23 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
         description="Set the level each child defends and open their defence. A child defends with everything they have learnt here and their standardised test results; once it is open they take the adaptive test from Defend My Level. A level reaches the growth chart, the child and the family only when a teacher approves a draft."
       />
 
+      <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Level defence sections">
+        <Button variant={tab === "children" ? "default" : "outline"} aria-pressed={tab === "children"} className="min-h-hec-target" onClick={() => setTab("children")}>Children</Button>
+        <Button variant={tab === "bank" ? "default" : "outline"} aria-pressed={tab === "bank"} className="min-h-hec-target" onClick={() => setTab("bank")}>Question bank</Button>
+      </div>
+
+      {tab === "bank" ? (
+        <QuestionBankPanel isAdmin={scope === "admin"} />
+      ) : (
       <div className="space-y-6">
+        {!isLoading && !error && !defenceUnknown ? (
+          <BulkDefencePanel
+            classes={classes}
+            isAdmin={scope === "admin"}
+            childrenIn={(ids) => (ids === "everyone" ? rows.length : rows.filter((r) => r.classes.some((c) => ids.includes(c.id))).length)}
+            onDone={refresh}
+          />
+        ) : null}
         {!isLoading && !error && waitingOn.length > 0 ? (
           <section aria-label="Waiting on someone" className="space-y-2">
             <h2 className="text-hec-small font-semibold text-hec-ink">
@@ -647,6 +668,7 @@ export default function LevelDefenseTab({ scope = "admin" }: { scope?: "admin" |
           </>
         )}
       </div>
+      )}
 
       <AlertDialog open={confirmBulk !== null} onOpenChange={(o) => { if (!o && !bulkProgress) setConfirmBulk(null); }}>
         <AlertDialogContent>

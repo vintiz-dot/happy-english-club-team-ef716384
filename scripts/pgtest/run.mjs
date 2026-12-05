@@ -198,6 +198,9 @@ const SUITES = [
   { name: "materials entry", file: "materials-entry.test.mjs", migrations: [] },
   // Defend My Level: the combined case, the facts, standardized score bands.
   { name: "level defense", file: "level-defense.test.mjs", migrations: [] },
+  // Defend My Level's adaptive test (5 Dec 2026): the Rasch engine on simulated children, and the bank's tables.
+  { name: "defend adaptive engine", file: "defend-cat-engine.test.mjs", migrations: [] },
+  { name: "defend question bank", file: "defend-cat-bank-db.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).
   { name: "signup form (F-01)", file: "signup-form.test.mjs", migrations: [] },
   // Nor this: the assistant's chat function, run against a stand-in for
