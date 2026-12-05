@@ -26,6 +26,71 @@ export interface StorageLike {
   auth: { getSession(): PromiseLike<{ data: { session: { access_token: string } | null } }> };
 }
 
+/** How one upload went: how long the request took here, and what the Worker says it arrived by (5 Dec 2026). */
+export interface SentHow {
+  ms: number; proto: string | null; colo: string | null;
+  /** True when the bytes were already reported one by one through onMoved (so a meter must not count them twice). */
+  live?: boolean;
+}
+
+/** How long an upload may go without a byte moving, and in all. */
+export interface SendLimits { stallMs: number; tailMs: number; maxMs: number }
+export interface SendAnswer { ok: boolean; status: number; j: any }
+/** Sends one body by PUT, tells `moved` the bytes as they leave, and gives up by `limits`. */
+export type Sender = (url: string, body: Blob, type: string, limits: SendLimits, moved: (bytes: number) => void) => Promise<SendAnswer>;
+
+/**
+ * The browser's sender (5 Dec 2026). XMLHttpRequest, because it is the one way a page can see the bytes of an upload
+ * leave: `fetch` only says when the whole request is over. That gives two things the fetch version could not:
+ *  - a part is cut only when NOTHING has moved for `stallMs`, not when it has been slow. The first limit (two minutes
+ *    plus the time at 4 kB/s, 17 minutes for a Lark part) cut parts that were still moving on the school's line that
+ *    evening (five parts sharing about 0.1 Mbit/s need 20 minutes and more each): each part was thrown away at 17
+ *    minutes and begun again, and for over an hour none landed;
+ *  - the teacher sees the speed while a part is on its way, not only once it has landed.
+ * Once every byte has been handed to the computer's network buffers the browser reports nothing more until the
+ * answer, and on a slow line those buffers take minutes to drain: that wait has its own, longer limit (`tailMs`).
+ */
+export function xhrSender(XHR: any): Sender {
+  return (url, body, type, limits, moved) => new Promise<SendAnswer>((resolve, reject) => {
+    const x = new XHR();
+    let seen = 0, over = false;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const cut = (why: string, network = false) => {
+      if (over) return;
+      over = true; clearTimeout(quiet); clearTimeout(whole);
+      try { x.abort(); } catch { /* gone */ }
+      reject(network ? new TypeError(why) : new Error(why));
+    };
+    const arm = () => {
+      clearTimeout(quiet);
+      const ms = seen >= body.size ? limits.tailMs : limits.stallMs;
+      quiet = setTimeout(() => cut(`File service error (timed out: nothing moved for ${Math.round(ms / 1000)} s)`), ms);
+    };
+    const whole = setTimeout(() => cut(`File service error (timed out after ${Math.round(limits.maxMs / 1000)} s)`), limits.maxMs);
+    const count = (loaded: number) => {
+      const d = Math.min(body.size, loaded) - seen;
+      if (d > 0) { seen += d; try { moved(d); } catch { /* a display */ } arm(); }
+    };
+    x.open("PUT", url);
+    x.setRequestHeader("Content-Type", type);
+    x.upload.onprogress = (e: { loaded: number }) => count(e.loaded);
+    x.onload = () => {
+      if (over) return;
+      over = true; clearTimeout(quiet); clearTimeout(whole);
+      const ok = x.status >= 200 && x.status < 300;
+      if (ok) count(body.size);
+      let j: any = null;
+      try { j = JSON.parse(x.responseText); } catch { /* not JSON */ }
+      resolve({ ok, status: x.status, j });
+    };
+    // The words `fetch` uses, which the recorder and the Lark import already read as "the line dropped: try again".
+    x.onerror = () => cut("Failed to fetch (the upload's connection dropped)", true);
+    x.onabort = () => cut("Failed to fetch (the upload was stopped)", true);
+    arm();
+    x.send(body);
+  });
+}
+
 export interface FileStoreOptions {
   supabase: StorageLike;
   workerUrl: string;
@@ -34,7 +99,14 @@ export interface FileStoreOptions {
   /** How long a request may take before it is given up (and retried by the caller). Tests make these short. */
   timeouts?: Partial<Timeouts>;
   /** Told the size of every upload (or part) that landed: the upload speed shown to the teacher (uploadMeter.ts). */
-  onSent?(bytes: number): void;
+  onSent?(bytes: number, how?: SentHow): void;
+  /** Told the bytes of an upload as they leave (only with a sender that can see them: the browser's). */
+  onMoved?(bytes: number): void;
+  /**
+   * How a body is sent. Left out: the browser's XMLHttpRequest sender when there is one and no `fetch` was given
+   * (tests, the server); otherwise `fetch`, cut after `uploadMs` in all. null forces `fetch`.
+   */
+  sender?: Sender | null;
 }
 
 /**
@@ -52,11 +124,20 @@ export interface Timeouts {
    */
   uploadMs(bytes: number): number;
   downloadMs: number;
+  /** With a sender that sees the bytes leave: cut when none has moved for this long (3 minutes)... */
+  stallMs: number;
+  /** ...or, once all are handed over, when the answer has not come in this long (15 minutes)... */
+  tailMs: number;
+  /** ...or after this long in all, moving or not: two minutes plus the time at 0.5 kB/s (a Lark part: 2 hours). */
+  uploadMaxMs(bytes: number): number;
 }
 export const DEFAULT_TIMEOUTS: Timeouts = {
   signMs: 30_000,
   uploadMs: (bytes) => 120_000 + Math.ceil(bytes / 4),
   downloadMs: 180_000,
+  stallMs: 180_000,
+  tailMs: 900_000,
+  uploadMaxMs: (bytes) => 120_000 + bytes * 2,
 };
 
 const READ_BATCH = 200; // the Worker's limit per request
@@ -82,8 +163,17 @@ export interface PartsOptions {
 
 export const PAUSED_PARTS = "paused";
 
-export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch = fetch, timeouts, onSent }: FileStoreOptions) {
-  const sent = (n: number) => { try { onSent?.(n); } catch { /* a display */ } };
+export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetch, timeouts, onSent, onMoved, sender }: FileStoreOptions) {
+  const rawFetch = givenFetch ?? fetch;
+  const XHR = (globalThis as any).XMLHttpRequest;
+  const live: Sender | null = sender === undefined ? (!givenFetch && typeof XHR === "function" ? xhrSender(XHR) : null) : sender;
+  const sent = (n: number, how?: SentHow) => { try { onSent?.(n, how); } catch { /* a display */ } };
+  const howOf = (startedAt: number, j: any): SentHow => ({
+    ms: Date.now() - startedAt,
+    proto: typeof j?.via?.proto === "string" ? j.via.proto : null,
+    colo: typeof j?.via?.colo === "string" ? j.via.colo : null,
+    live: !!live,
+  });
   const inR2 = (bucket: string) => r2Buckets.has(bucket);
   const t: Timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
 
@@ -102,6 +192,16 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
+  }
+
+  /** One body by PUT: through the sender that sees the bytes leave when there is one, else fetch with a limit in all. */
+  async function put(url: string, body: Blob, type: string): Promise<SendAnswer> {
+    if (live) {
+      return live(url, body, type, { stallMs: t.stallMs, tailMs: t.tailMs, maxMs: t.uploadMaxMs(body.size) },
+        (n) => { try { onMoved?.(n); } catch { /* a display */ } });
+    }
+    return f(url, { method: "PUT", body, headers: { "Content-Type": type } }, t.uploadMs(body.size),
+      async (r) => ({ ok: r.ok, status: r.status, j: await r.json().catch(() => null) }));
   }
 
   async function sign(body: Record<string, unknown>): Promise<any> {
@@ -168,10 +268,10 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
       u.searchParams.set("sha256", sha256.toLowerCase());
       to = u.toString();
     }
-    const { r, j } = await f(to, { method: "PUT", body: file, headers: { "Content-Type": type } }, t.uploadMs(file.size),
-      async (r) => ({ r, j: await r.json().catch(() => null) }));
-    if (!r.ok) throw new Error(j?.error || `Upload failed (${r.status})`);
-    sent(file.size);
+    const began = Date.now();
+    const { ok, status, j } = await put(to, file, type);
+    if (!ok) throw new Error(j?.error || `Upload failed (${status})`);
+    sent(file.size, howOf(began, j));
     const held = typeof j?.sha256 === "string" && /^[0-9a-f]{64}$/.test(j.sha256) ? j.sha256 : null;
     return { verifiedSha256: held };
   }
@@ -215,11 +315,11 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
         await o.gate?.acquire();
         try {
           if (o.shouldStop?.()) throw new Error(PAUSED_PARTS);
-          const { r, j } = await f(`${url}&part=${n}`, { method: "PUT", body, headers: { "Content-Type": contentType } },
-            t.uploadMs(body.size), async (r) => ({ r, j: await r.json().catch(() => null) }));
-          if (!r.ok || typeof j?.etag !== "string") throw new Error(j?.error || `Upload failed (${r.status})`);
+          const began = Date.now();
+          const { ok, status, j } = await put(`${url}&part=${n}`, body, contentType);
+          if (!ok || typeof j?.etag !== "string") throw new Error(j?.error || `Upload failed (${status})`);
           st.parts[n] = j.etag;
-          sent(body.size);
+          sent(body.size, howOf(began, j));
           o.onSaved?.(st);
           o.onPart?.(n, count);
           return;

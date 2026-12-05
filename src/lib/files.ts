@@ -39,5 +39,6 @@ export const files = makeFileStore({
   supabase: supabase as unknown as StorageLike,
   workerUrl: WORKER,
   r2Buckets: R2_BUCKETS,
-  onSent: (n) => uploadMeter.sent(n),
+  onSent: (n, how) => uploadMeter.sent(n, how),
+  onMoved: (n) => uploadMeter.moved(n),
 });

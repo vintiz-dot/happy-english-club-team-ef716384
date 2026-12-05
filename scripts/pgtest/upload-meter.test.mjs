@@ -1,5 +1,5 @@
 // The upload speed shown on the Lark panel (src/lib/uploadMeter.ts; owner, 5 Dec 2026: "show upload speed").
-import { makeUploadMeter, mbitText, timeLeftText, METER_WINDOW_MS } from "../../src/lib/uploadMeter.ts";
+import { makeUploadMeter, mbitText, timeLeftText, lastPartText, METER_WINDOW_MS } from "../../src/lib/uploadMeter.ts";
 import { makeFileStore } from "../../src/lib/fileStore.ts";
 
 let pass = 0, fail = 0;
@@ -18,6 +18,22 @@ eq("time left at 0.5 Mbit/s for 60 MB", timeLeftText(60e6, 62500), "about 16 min
 eq("hours", timeLeftText(1.4e9, 62500), "about 6 h 13 min left");
 eq("no speed, no estimate", timeLeftText(1e6, 0), null);
 eq("fast lines get one decimal", mbitText(2.5e6), "20.0 Mbit/s");
+
+m.sent(3_600_000, { ms: 550_000, proto: "HTTP/3", colo: "TPE" });
+eq("the last part says how it travelled", lastPartText(m.last()), " · last part: 3.6 MB in 9 min 10 s by HTTP/3 through TPE");
+eq("nothing known: nothing said", lastPartText(null), "");
+
+// Bytes still on their way count as they leave; the part they belong to is not counted again when it lands.
+{
+  let t2 = 0;
+  const live = makeUploadMeter(() => t2);
+  t2 = 20_000; live.moved(500_000);
+  eq("a part on its way already shows a speed", mbitText(live.rate()), "0.13 Mbit/s");
+  t2 = 40_000; live.moved(500_000);
+  t2 = 60_000; live.sent(1_000_000, { ms: 60_000, proto: "HTTP/2", colo: "HKG", live: true });
+  eq("landing does not count the same bytes twice", Math.round(live.rate()), Math.round(1_000_000 / 60));
+  eq("but is remembered as the last part", lastPartText(live.last()), " · last part: 1.0 MB in 60 s by HTTP/2 through HKG");
+}
 
 // The file helper reports what landed, and only that.
 const got = [];
