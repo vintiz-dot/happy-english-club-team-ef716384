@@ -51,7 +51,14 @@ export const larkImports = makeLarkQueue({
   // WAVs go up whole; the lesson monitor makes the mic track. Falls back to the parts below until the migration
   // 20261205170000 is pasted and the Worker is deployed.
   raw: {
-    run: (job, layouts, blobs, o) => {
+    run: async (job, layouts, blobs, o) => {
+      // Never switch an import that already has 4-minute parts on the server (SKY 1, 5 Dec 2026: the switch threw
+      // away 14 parts and started 1.4 GB again): a transmitter begun the old way finishes the old way.
+      const { data: begun, error } = await (supabase as any).from("class_recording_tracks")
+        .select("track, import_state").eq("recording_id", job.recordingId);
+      if (error) throw new Error(String(error.message ?? error));
+      const oldWay = new Set((begun ?? []).filter((t: { import_state: string | null }) => t.import_state === "importing").map((t: { track: string }) => t.track));
+      if (layouts.some((l) => oldWay.has(`mic${l.transmitter}`))) return "unavailable";
       const gate = new Gate(LARK_RAW_PARTS_AT_ONCE);
       const jobs = layouts.map((l) => {
         const lay = rawLayout(job.recordingId, l, encodePlan(l));
