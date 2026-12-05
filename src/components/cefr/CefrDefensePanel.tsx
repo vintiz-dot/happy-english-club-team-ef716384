@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { DefensePortfolio } from "@/components/cefr/DefensePortfolio";
 import { StandardizedTestsCard } from "@/components/cefr/StandardizedTestsCard";
+import { CatResultCard } from "@/components/cefr/CatResultCard";
 
 const SOURCE_KIND: Record<string, string> = {
   standardized: "Standardised test",
@@ -346,8 +347,9 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
               </div>
             )}
 
-            {/* Latest defense-test result */}
-            {latestGraded?.result && (
+            {/* The adaptive test's result (measured), else the staged test's (graded by the assistant) */}
+            {latestGraded?.result?.engine === "cat" && <CatResultCard result={latestGraded.result} target={latestGraded.target_level} />}
+            {latestGraded?.result && latestGraded.result.engine !== "cat" && (
               <div className={k.draftBox}>
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className={k.label}>Defence test, graded by the assistant · staff only</p>
@@ -371,7 +373,12 @@ export function CefrDefensePanel({ studentId, classId }: { studentId: string; cl
             {tests.some((t) => t.status !== "graded") && (
               <p className={k.wait}>
                 <FileQuestion className="h-3 w-3" />
-                A defense test is waiting for the student in their portal ("Defend my level").
+                {(() => {
+                  const t = tests.find((x) => x.status !== "graded");
+                  return t?.engine === "cat"
+                    ? `The adaptive test is under way: ${t.answered} answered${t.phase === "writing" ? ", now on the writing" : ""}.`
+                    : 'A defense test is waiting for the student in their portal ("Defend my level").';
+                })()}
               </p>
             )}
           </>

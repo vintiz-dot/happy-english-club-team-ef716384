@@ -9,9 +9,25 @@
  *      history — and judges the claim against CEFR descriptors
  *      (mine_evidence). Verdict + for/against evidence lands on the claim.
  *   3. Or the student DEFENDS the level in an adaptive test
- *      (generate_test → get_state → submit_stage ×3).
+ *      (generate_test / start_test → get_state → answer_item ×N →
+ *      submit_writing; the old staged test: submit_stage ×3).
  *
- * Test design — multistage adaptive (MST), the format behind Linguaskill /
+ * THE ADAPTIVE TEST (owner, 5 Dec 2026): computer-adaptive on a question bank,
+ * the method behind the GRE, the Duolingo English Test and PTE. Teachers check
+ * every question (bank_* actions, Admin > Level Defence > Question bank); each
+ * has a difficulty on one Rasch scale, measured again from children's answers
+ * (bank_calibrate, and after every test). The test asks one question at a
+ * time, re-estimates the ability after each answer, picks the most informative
+ * next question, stops when it is sure (12-30 questions), then asks two short
+ * writing tasks banded on a CEFR rubric. The engine is _lib/cat-engine.ts and
+ * _lib/cat-test.ts (pure; scripts/pgtest/defend-cat-engine.test.mjs), the
+ * bank _lib/defense-bank.ts (migration 20261205150000). The level comes from
+ * the arithmetic; the model only bands the writing (and writes the staff
+ * rationale), and writing caps the level at one above its band.
+ * Until the bank holds enough checked questions (CAT_READY), or before the
+ * migration, a test is the old staged one below, unchanged.
+ *
+ * The old staged design — multistage adaptive (MST), the format behind Linguaskill /
  * the Oxford Placement Test, chosen over item-by-item CAT because each stage
  * is a coherent, reviewable set and routing is transparent:
  *   Stage 1 "locator":    8 MCQ at the claimed level (grammar/vocab/reading).
@@ -68,11 +84,23 @@ import { callerHoldsClass, callerHoldsStudent } from "../_lib/auth.ts";
 import { requireSpender, SIGNED_IN_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { checkRateLimit, rateLimitResponse } from "../_lib/rate-limit.ts";
 import { buildPortfolio, combineCase, portfolioLines, type Portfolio } from "../_lib/level-defense-case.ts";
+import { capByWriting, writingBandOf, type CatLevel } from "../_lib/cat-engine.ts";
+import {
+  advance, bankReady, childProgress, receptiveResult, recordAnswer, StaleAnswer, startState, type CatState,
+} from "../_lib/cat-test.ts";
+import {
+  cleanItem, itemRow, liveByLevel, loadBank, LIVE_BEFORE_PRETEST, pickWritingTasks, recalibrate, seenBy,
+} from "../_lib/defense-bank.ts";
 
-const GATE: SpendGate = { name: "cefr-defense", roles: SIGNED_IN_ROLES, limit: 60, windowMs: 10 * 60_000 };
+// 240, not 60: the adaptive test sends one call per question (up to 33 with
+// the unscored ones) and the page reads the state between them. The OpenAI
+// actions keep their own, tighter limit (SPEND).
+const GATE: SpendGate = { name: "cefr-defense", roles: SIGNED_IN_ROLES, limit: 240, windowMs: 10 * 60_000 };
 /** The actions that call OpenAI, per account. */
 const SPEND = { limit: 20, windowMs: 10 * 60_000 };
-const SPENDING_ACTIONS = new Set(["mine_evidence", "generate_test", "start_test", "submit_stage"]);
+const SPENDING_ACTIONS = new Set(["mine_evidence", "generate_test", "start_test", "submit_stage", "submit_writing", "bank_draft"]);
+/** At most this many children in one bulk change. */
+const BULK_LIMIT = 2000;
 const CHILD_SUBMITTED = "Submitted - your teacher will review your test.";
 
 const corsHeaders = {
@@ -97,6 +125,39 @@ CEFR REFERENCE (Council of Europe global scale, compressed):
 - B2: clear detailed text on a wide range of subjects; argues pros and cons; interacts fluently; passive voice, conditionals 2-3, reported speech, hedging.
 - C1: flexible, effective language for social and academic purposes; implicit meaning; well-structured complex text; wide idiomatic range.
 `.trim();
+
+/**
+ * Writing tasks for the adaptive test while the bank holds no checked ones
+ * at a level. Fixed and written by the school, so every child at a level
+ * meets the same task (a model inventing one per child is what the bank
+ * replaced).
+ */
+const BUILT_IN_WRITING: Record<CatLevel, Array<{ prompt: string; words: number }>> = {
+  "Pre-A1": [
+    { prompt: "Look around you. Write the names of five things you can see.", words: 10 },
+    { prompt: "Write about you: your name, your age and your favourite colour.", words: 15 },
+  ],
+  A1: [
+    { prompt: "Write 3 or 4 sentences about your family.", words: 30 },
+    { prompt: "Write 3 or 4 sentences about what you do after school.", words: 30 },
+  ],
+  A2: [
+    { prompt: "Write a short message to a friend about what you did last weekend (40-50 words).", words: 50 },
+    { prompt: "Describe your favourite place in your town and say why you like it (40-50 words).", words: 50 },
+  ],
+  B1: [
+    { prompt: "Write a short story that begins: \"When I opened the door, I couldn't believe my eyes.\" (80-100 words)", words: 100 },
+    { prompt: "Should children have homework every day? Give your opinion and your reasons (80-100 words).", words: 100 },
+  ],
+  B2: [
+    { prompt: "Some people say technology makes children less creative. Do you agree? Give arguments for and against (about 150 words).", words: 150 },
+    { prompt: "Write a review of a book, film or game you enjoyed, for the school website (about 150 words).", words: 150 },
+  ],
+  C1: [
+    { prompt: "\"Schools should teach life skills, not only academic subjects.\" Discuss (about 200 words).", words: 200 },
+    { prompt: "Write a proposal to your head teacher suggesting one change that would improve student life (about 200 words).", words: 200 },
+  ],
+};
 
 const OPENAI_TIMEOUT_MS = 90_000;
 
@@ -355,8 +416,102 @@ function caseFor(claim: any, ev: { standardized: any[]; approvedPoints: any[] },
 const childStandardized = (rows: any[]) =>
   rows.map((t: any) => ({ test_name: t.test_name, test_date: t.test_date, cefr_level: t.cefr_level, score_label: t.score_label }));
 
+// ---- the adaptive test, as each side sees it ----------------------------------
+
+/** The questions a set of running adaptive tests needs on screen: the one being asked, the writing tasks. */
+async function itemsFor(sb: any, tests: any[]): Promise<Map<string, any>> {
+  const ids = new Set<string>();
+  for (const t of tests || []) {
+    const st: CatState | null = t.engine === "cat" ? t.cat_state : null;
+    if (!st || t.status === "graded") continue;
+    if (st.next?.item_id) ids.add(st.next.item_id);
+    for (const w of st.writing_item_ids || []) ids.add(w);
+  }
+  if (!ids.size) return new Map();
+  const { data, error } = await sb.from("defense_items")
+    .select("id, kind, skill, passage, audio_script, prompt, options, expected_words").in("id", [...ids]);
+  if (error) console.error("cefr-defense: questions not read:", error.message);
+  return new Map((data || []).map((r: any) => [r.id, r]));
+}
+
+/** A question as the child sees it: no key, no level, no difficulty. */
+const childItem = (it: any) => ({
+  id: it.id, type: "mcq", skill: it.skill, passage: it.passage ?? null,
+  audio_script: it.skill === "listening" ? it.audio_script : null,
+  prompt: it.prompt, options: it.options,
+});
+
+function writingTasksOf(st: CatState, items: Map<string, any>) {
+  const fromBank = (st.writing_item_ids || []).map((id) => items.get(id)).filter(Boolean)
+    .map((w: any) => ({ id: w.id, type: "writing", prompt: w.prompt, expected_words: w.expected_words ?? null }));
+  const generated = (st.generated_writing || []).map((w) => ({ id: w.id, type: "writing", prompt: w.prompt, expected_words: w.expected_words }));
+  return [...fromBank, ...generated];
+}
+
+function catWords(test: any): number {
+  const responses: any[] = Array.isArray(test.responses) ? test.responses : [];
+  return responses.flatMap((r: any) => (Array.isArray(r.writing) ? r.writing : []))
+    .reduce((n: number, w: any) => n + String(w?.text || "").trim().split(/\s+/).filter(Boolean).length, 0);
+}
+
+/** A child's view of an adaptive test: the question to answer and how many they answered. Never how they did. */
+function childCatTest(test: any, items: Map<string, any>) {
+  const st: CatState | null = test.cat_state ?? null;
+  const graded = test.status === "graded";
+  const prog = st ? childProgress(st) : { answered: 0, phase: "mcq" as const };
+  const next = !graded && st?.phase === "mcq" && st.next ? items.get(st.next.item_id) : null;
+  const responses: any[] = Array.isArray(test.responses) ? test.responses : [];
+  return {
+    id: test.id,
+    status: test.status,
+    engine: "cat",
+    target_level: test.target_level,
+    current_stage: null,
+    total_stages: null,
+    active_stage: null,
+    answered: prog.answered,
+    phase: graded ? "done" : prog.phase,
+    active_item: next ? childItem(next) : null,
+    writing_tasks: !graded && st?.phase === "writing" ? writingTasksOf(st, items) : [],
+    result: null,
+    submitted: graded,
+    created_at: test.created_at,
+    summary: graded
+      ? {
+          engine: "cat",
+          stages: [],
+          answered: prog.answered,
+          correct: null,
+          total: prog.answered,
+          words_written: catWords(test),
+          submitted_at: responses[responses.length - 1]?.submitted_at ?? test.updated_at ?? null,
+        }
+      : null,
+  };
+}
+
+/** Staff see the running estimate and the full result. */
+function staffCatTest(test: any) {
+  const st: CatState | null = test.cat_state ?? null;
+  return {
+    id: test.id,
+    status: test.status,
+    engine: "cat",
+    target_level: test.target_level,
+    current_stage: null,
+    total_stages: null,
+    active_stage: null,
+    answered: st?.asked?.length ?? 0,
+    phase: test.status === "graded" ? "done" : st?.phase ?? "mcq",
+    running: st && test.status !== "graded" ? { theta: st.theta, sem: st.sem, level_probs: st.level_probs } : null,
+    result: test.result ?? null,
+    created_at: test.created_at,
+  };
+}
+
 /** A child's view of a test: progress only. No result, no routed level. */
-function childTest(test: any) {
+function childTest(test: any, items: Map<string, any> = new Map()) {
+  if (test.engine === "cat") return childCatTest(test, items);
   const stages = Array.isArray(test.stages) ? test.stages : [];
   const active = test.status === "graded" ? null : sanitizeStage(stages[test.current_stage - 1]);
   if (active) delete (active as any).level;
@@ -411,6 +566,7 @@ function childClaimStatus(tests: any[], seen: { approved: boolean; setByTeacher:
 }
 
 function sanitizeTest(test: any) {
+  if (test.engine === "cat") return staffCatTest(test);
   const stages = Array.isArray(test.stages) ? test.stages : [];
   return {
     id: test.id,
@@ -475,8 +631,42 @@ Deno.serve(async (req) => {
       return data?.[0]?.class_id ?? null;
     };
 
+    /**
+     * The adaptive test when the bank is ready for this level; null otherwise
+     * (bank too small, or the migration not live), and the staged test runs.
+     */
+    const assignCatTest = async (claim: any, studentId: string) => {
+      const bank = await loadBank(sb);
+      if (!bank || !bankReady(liveByLevel(bank), claim.claimed_level)) return null;
+      const seen = await seenBy(sb, studentId);
+      const state = advance(startState(claim.claimed_level as CatLevel, Math.random), bank, seen, Math.random);
+      const { data: test, error } = await sb
+        .from("cefr_defense_tests")
+        .insert({
+          claim_id: claim.id,
+          student_id: studentId,
+          class_id: claim.class_id,
+          target_level: claim.claimed_level,
+          status: "assigned",
+          current_stage: 1,
+          stages: [],
+          responses: [],
+          engine: "cat",
+          cat_state: state,
+          created_by: user.id,
+        })
+        .select("*").single();
+      if (error) throw error;
+      await sb.from("cefr_level_claims")
+        .update({ status: "test_assigned", updated_at: new Date().toISOString() })
+        .eq("id", claim.id);
+      return test;
+    };
+
     /** Build stage 1 at the claimed level and assign the test. */
     const assignTest = async (claim: any, studentId: string) => {
+      const cat = await assignCatTest(claim, studentId);
+      if (cat) return cat;
       const { data: studentRow } = await sb
         .from("students").select("date_of_birth").eq("id", studentId).maybeSingle();
       const age = studentRow?.date_of_birth
@@ -502,6 +692,15 @@ Deno.serve(async (req) => {
         .update({ status: "test_assigned", updated_at: new Date().toISOString() })
         .eq("id", claim.id);
       return test;
+    };
+
+    /** Once the questions end: the writing tasks, from the bank at the measured level, else the built-in ones. */
+    const withWritingTasks = async (st: CatState): Promise<CatState> => {
+      if (st.writing_item_ids.length || st.generated_writing?.length) return st;
+      const level = receptiveResult(st).receptive_level;
+      const picked = await pickWritingTasks(sb, level);
+      if (picked.length) return { ...st, writing_item_ids: picked.map((p) => p.id) };
+      return { ...st, generated_writing: BUILT_IN_WRITING[level].map((w, i) => ({ id: `builtin-${level}-${i + 1}`, prompt: w.prompt, expected_words: w.words })) };
     };
 
     // Resolve the acting student (for student-initiated actions).
@@ -706,7 +905,7 @@ Deno.serve(async (req) => {
       if (!closed || !closed.length) return respond({ success: false, error: "Your test is already being prepared" }, 409);
       try {
         const test = await assignTest(claim, studentId);
-        return respond({ success: true, test: childTest(test) });
+        return respond({ success: true, test: childTest(test, await itemsFor(sb, [test])) });
       } catch (e) {
         await sb.from("cefr_level_claims").update({ defense_open: true }).eq("id", claim.id);
         throw e;
@@ -746,6 +945,7 @@ Deno.serve(async (req) => {
       }
       // The child: the teacher's level, progress, and a level only once a
       // teacher approved it (published points only; fails closed to none).
+      const catItems = await itemsFor(sb, tests || []);
       const testIds = (tests || []).map((t: any) => t.id);
       let approved: { level: string; assessed_at: string } | null = null;
       if (testIds.length) {
@@ -798,13 +998,463 @@ Deno.serve(async (req) => {
         claim: claim
           ? { claimed_level: claim.claimed_level, status: childClaimStatus(tests || [], { approved: !!approved, setByTeacher, discarded }), evidence: null, evidence_checked_at: null }
           : null,
-        tests: (tests || []).map(childTest),
+        tests: (tests || []).map((t: any) => childTest(t, catItems)),
         approved_level: approved,
         teacher_level: teacherLevel,
         defense,
         portfolio: ev.portfolio,
         standardized: childStandardized(ev.standardized),
       });
+    }
+
+    // ── the adaptive test: answer_item ───────────────────────────────────
+    // One answer to the question being asked. Marked against the key here,
+    // the ability re-estimated, the next question chosen (or the writing).
+    // A second tap, or an answer to a question no longer asked, changes
+    // nothing and gets the test as it stands.
+    if (action === "answer_item") {
+      const testId = String(body.test_id || "");
+      const itemId = String(body.item_id || "");
+      const { data: test } = await sb.from("cefr_defense_tests").select("*").eq("id", testId).maybeSingle();
+      if (!test) return respond({ success: false, error: "Test not found" }, 404);
+      const staffView = await staffHolds(test.student_id);
+      if (!staffView && ownStudent?.id !== test.student_id) return respond({ success: false, error: "Not your test" }, 403);
+      if (test.status === "graded") return respond({ success: false, error: "Already graded" }, 400);
+      if (test.engine !== "cat" || !test.cat_state) return respond({ success: false, error: "This test is answered stage by stage" }, 400);
+      const view = async (t: any, stale = false) => {
+        const items = await itemsFor(sb, [t]);
+        return respond({ success: true, stale, test: staffView ? sanitizeTest(t) : childTest(t, items) });
+      };
+      const state: CatState = test.cat_state;
+      if (state.phase !== "mcq" || state.next?.item_id !== itemId) return view(test, true);
+
+      const { data: item, error: itemErr } = await sb.from("defense_items").select("id, correct_index").eq("id", itemId).maybeSingle();
+      if (itemErr || !item) return respond({ success: false, error: "Question missing" }, 500);
+      let next: CatState;
+      try {
+        next = recordAnswer(state, itemId, body.answer == null ? null : Number(body.answer), Number(item.correct_index));
+      } catch (e) {
+        if (e instanceof StaleAnswer) return view(test, true);
+        throw e;
+      }
+      const answered = next.asked[next.asked.length - 1];
+      // A bank that cannot be read now must not end the test as "no questions left": fail, and the tap is tried again.
+      const bank = await loadBank(sb);
+      if (!bank) throw new Error("The question bank could not be read");
+      next = advance(next, bank, await seenBy(sb, test.student_id), Math.random);
+      if (next.phase === "writing") next = await withWritingTasks(next);
+
+      // Compare-and-set on the row as read: two taps at once save one answer.
+      const { data: saved, error: saveErr } = await sb.from("cefr_defense_tests")
+        .update({ cat_state: next, status: "in_progress", updated_at: new Date().toISOString() })
+        .eq("id", testId).eq("updated_at", test.updated_at).neq("status", "graded")
+        .select("*");
+      if (saveErr) throw saveErr;
+      if (!saved || !saved.length) {
+        const { data: now } = await sb.from("cefr_defense_tests").select("*").eq("id", testId).maybeSingle();
+        return view(now ?? test, true);
+      }
+      const { error: rErr } = await sb.from("defense_item_responses").insert({
+        test_id: testId, student_id: test.student_id, item_id: itemId, seq: next.asked.length,
+        scored: answered.scored, answer: answered.answer, correct: answered.correct, theta_before: answered.theta_before,
+      });
+      if (rErr) console.error("cefr-defense: answer row not saved:", rErr.message);
+      return view(saved[0]);
+    }
+
+    // ── the adaptive test: submit_writing ────────────────────────────────
+    // The writing tasks, banded on a CEFR rubric by the model; the level is
+    // the questions' level, capped at one above the writing band (code, not
+    // the model). Then everything the staged test did when graded.
+    if (action === "submit_writing") {
+      const testId = String(body.test_id || "");
+      const { data: test } = await sb.from("cefr_defense_tests").select("*").eq("id", testId).maybeSingle();
+      if (!test) return respond({ success: false, error: "Test not found" }, 404);
+      const staffView = await staffHolds(test.student_id);
+      if (!staffView && ownStudent?.id !== test.student_id) return respond({ success: false, error: "Not your test" }, 403);
+      if (test.status === "graded") return respond({ success: false, error: "Already graded" }, 400);
+      if (test.engine !== "cat" || test.cat_state?.phase !== "writing") return respond({ success: false, error: "The writing is not open yet" }, 400);
+      const state: CatState = test.cat_state;
+      const tasks = writingTasksOf(state, await itemsFor(sb, [test]));
+      const given = new Map((Array.isArray(body.answers) ? body.answers : []).map((a: any) => [String(a.item_id), String(a.answer ?? "").slice(0, 3000)]));
+      const writing = tasks.map((t) => ({ task_id: t.id, prompt: t.prompt, text: String(given.get(t.id) ?? "").trim() }));
+      if (writing.some((w) => !w.text)) return respond({ success: false, error: "Please answer everything" }, 400);
+      { const limited = overSpend(); if (limited) return limited; }
+
+      const receptive = receptiveResult(state);
+      const graded = await openaiJson(key, {
+        model: "gpt-4o",
+        temperature: 0.2,
+        max_tokens: 2000,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "You band a young learner's short writing on a CEFR rubric. The level of the whole test is NOT yours to decide: " +
+              "the multiple-choice part was measured by an adaptive test and is given to you as a fact.\n\n" + CEFR_DESCRIPTORS +
+              "\n\nFor EACH task, band four criteria, each as one of " + JSON.stringify(LEVELS) + ":\n" +
+              "- range: the vocabulary and structures used;\n- accuracy: grammar and spelling control;\n" +
+              "- organisation: how the ideas are linked;\n- task: whether it does what was asked, at the length asked.\n" +
+              "Band what is on the page, not what the child might know. Quote the child's words in each comment. " +
+              "An answer that is off-task or far too short is low on task, and short answers cannot show B1+ range.\n\n" +
+              'Return JSON: {"tasks": [{"task_id": string, "criteria": {"range": {"band": string, "comment": string}, ' +
+              '"accuracy": {"band": string, "comment": string}, "organisation": {"band": string, "comment": string}, ' +
+              '"task": {"band": string, "comment": string}}}], ' +
+              '"skill_notes": {"grammar": string, "vocabulary": string, "reading": string, "listening": string, "writing": string}, ' +
+              '"rationale": string (4-6 sentences for staff and parents: what the test showed, using the facts given), ' +
+              '"next_steps": [string] (2-3 concrete study steps)}',
+          },
+          {
+            role: "user",
+            content:
+              `Level being defended: ${test.target_level}\n` +
+              `Adaptive test (fact): ${receptive.items_scored} questions, measured level ${receptive.receptive_level} ` +
+              `(likely between ${receptive.interval[0]} and ${receptive.interval[1]}). ` +
+              `Per skill: ${Object.entries(receptive.by_skill).map(([k, v]) => `${k} ${v.correct}/${v.answered}${v.level ? ` (about ${v.level})` : ""}`).join(", ")}.\n\n` +
+              writing.map((w) => `TASK ${w.task_id}: ${w.prompt}\nSTUDENT WROTE: ${w.text}`).join("\n---\n"),
+          },
+        ],
+      }, "writing grading");
+
+      const criteria = ["range", "accuracy", "organisation", "task"] as const;
+      const assessment = writing.map((w) => {
+        const t = (Array.isArray(graded.tasks) ? graded.tasks : []).find((x: any) => String(x?.task_id) === w.task_id) ?? {};
+        const c = Object.fromEntries(criteria.map((k) => {
+          const band = String(t?.criteria?.[k]?.band ?? "");
+          return [k, { band: LEVELS.includes(band as Level) ? band : null, comment: String(t?.criteria?.[k]?.comment ?? "").slice(0, 400) }];
+        }));
+        return { task_id: w.task_id, prompt: w.prompt, band: writingBandOf(criteria.map((k) => (c as any)[k].band).filter(Boolean)), criteria: c };
+      });
+      const writingBand = writingBandOf(assessment.flatMap((a) => criteria.map((k) => (a.criteria as any)[k].band).filter(Boolean)));
+      const capped = capByWriting(receptive.receptive_level, writingBand);
+      const estimate = capped.level;
+      const defended = levelIdx(estimate) >= levelIdx(test.target_level);
+      // How many of the scored questions have had their difficulty measured from answers (30+).
+      const scoredIds = state.asked.filter((a) => a.scored).map((a) => a.item_id);
+      const { data: measuredRows } = scoredIds.length
+        ? await sb.from("defense_items").select("id, calibration_n").in("id", scoredIds)
+        : { data: [] as any[] };
+      const measured = (measuredRows || []).filter((r: any) => Number(r.calibration_n) >= 30).length;
+      const result = {
+        engine: "cat",
+        ...receptive,
+        writing_band: writingBand,
+        writing_capped: capped.capped,
+        writing_assessment: assessment,
+        level_estimate: estimate,
+        defended,
+        skill_notes: graded.skill_notes ?? null,
+        rationale: String(graded.rationale ?? ""),
+        next_steps: Array.isArray(graded.next_steps) ? graded.next_steps.slice(0, 3).map(String) : [],
+        measured_items: measured,
+        provisional: measured < scoredIds.length / 2,
+      };
+      const responses = [...(Array.isArray(test.responses) ? test.responses : []), {
+        stage: null, phase: "writing", level: receptive.receptive_level, mcq: [], score: null, writing, submitted_at: new Date().toISOString(),
+      }];
+
+      const { data: done, error: gradeErr } = await sb.from("cefr_defense_tests")
+        .update({ responses, result, status: "graded", cat_state: { ...state, phase: "done" }, updated_at: new Date().toISOString() })
+        .eq("id", testId).neq("status", "graded").select("*");
+      if (gradeErr) throw gradeErr;
+      if (!done || !done.length) return respond({ success: false, error: "Already graded" }, 400);
+      const gradedTest = done[0];
+
+      let caseDefended = defended;
+      try {
+        const { data: claimNow } = await sb.from("cefr_level_claims").select("*").eq("id", test.claim_id).maybeSingle();
+        if (claimNow) {
+          const ev = await loadEvidence(sb, test.student_id);
+          const theCase = caseFor(claimNow, ev, [gradedTest]);
+          if (typeof theCase.defended === "boolean") caseDefended = theCase.defended;
+          const { error: cErr } = await sb.from("cefr_level_claims")
+            .update({ portfolio: ev.portfolio, case_summary: theCase }).eq("id", test.claim_id);
+          if (cErr) console.error("cefr-defense: case not saved:", cErr.message);
+        }
+      } catch (e) {
+        console.error("cefr-defense: case not built:", (e as Error).message);
+      }
+      await sb.from("cefr_level_claims")
+        .update({ status: caseDefended ? "defended" : "not_defended", updated_at: new Date().toISOString() })
+        .eq("id", test.claim_id);
+      await saveDraft(sb, {
+        student_id: test.student_id,
+        class_id: test.class_id,
+        source: "level_defense_test",
+        source_id: testId,
+        level: estimate,
+        confidence: receptive.confidence,
+        evidence: result.rationale || `Adaptive test: ${receptive.receptive_level} (${receptive.interval[0]}-${receptive.interval[1]}), writing ${writingBand ?? "not banded"}.`,
+        requested_by: user.id,
+      });
+
+      // The child's final ability goes on every answer: that is what re-measures the questions.
+      try {
+        const { error: tErr } = await sb.from("defense_item_responses").update({ theta_final: receptive.theta }).eq("test_id", testId);
+        if (tErr) throw tErr;
+        await recalibrate(sb, state.asked.map((a) => a.item_id), "after_test", user.id);
+      } catch (e) {
+        console.error("cefr-defense: questions not re-measured:", (e as Error).message);
+      }
+
+      return staffView
+        ? respond({ success: true, test: sanitizeTest(gradedTest) })
+        : respond({ success: true, test: childTest(gradedTest), message: CHILD_SUBMITTED });
+    }
+
+    // ── the question bank (staff) ────────────────────────────────────────
+    if (action.startsWith("bank_")) {
+      if (!isStaff) return respond({ success: false, error: "Teachers/admins only" }, 403);
+
+      if (action === "bank_list") {
+        const { data: all, error } = await sb.from("defense_items").select("kind, skill, cefr_level, status, needs_review").limit(20000);
+        if (error) return respond({ success: false, error: `The question bank needs migration 20261205150000 (${error.message})` }, 409);
+        const coverage: Record<string, Record<string, Record<string, number>>> = {};
+        for (const r of all || []) {
+          const cell = ((coverage[r.cefr_level] ??= {})[r.skill] ??= { draft: 0, pretest: 0, live: 0, retired: 0, needs_review: 0 });
+          cell[r.status] = (cell[r.status] ?? 0) + 1;
+          if (r.needs_review && r.status !== "retired") cell.needs_review++;
+        }
+        const live = Object.fromEntries(LEVELS.map((l) => [l, (all || []).filter((r: any) => r.kind === "mcq" && r.status === "live" && !r.needs_review && r.cefr_level === l).length]));
+        const ready = Object.fromEntries(LEVELS.map((l) => [l, bankReady(live, l)]));
+        let q = sb.from("defense_items").select("*").order("created_at", { ascending: false });
+        const status = String(body.status || "draft");
+        if (status === "needs_review") q = q.eq("needs_review", true).neq("status", "retired");
+        else if (["draft", "pretest", "live", "retired"].includes(status)) q = q.eq("status", status);
+        if (body.level && LEVELS.includes(body.level)) q = q.eq("cefr_level", body.level);
+        if (body.skill) q = q.eq("skill", String(body.skill));
+        const offset = Math.max(0, Number(body.offset) || 0);
+        const { data: items, error: lErr } = await q.range(offset, offset + 49);
+        if (lErr) throw lErr;
+        const { data: lastRun } = await sb.from("defense_calibration_runs").select("*").eq("trigger", "manual")
+          .order("created_at", { ascending: false }).limit(1);
+        return respond({ success: true, coverage, ready, items: items || [], last_run: lastRun?.[0] ?? null });
+      }
+
+      if (action === "bank_save") {
+        const clean = cleanItem(body.item);
+        if (typeof clean === "string") return respond({ success: false, error: clean }, 400);
+        const row = itemRow(clean);
+        const now = new Date().toISOString();
+        if (!body.id) {
+          const { data, error } = await sb.from("defense_items")
+            .insert({ ...row, source: "teacher", status: "draft", created_by: user.id }).select("*").single();
+          if (error) throw error;
+          return respond({ success: true, item: data });
+        }
+        const { data: was } = await sb.from("defense_items").select("id, status").eq("id", String(body.id)).maybeSingle();
+        if (!was) return respond({ success: false, error: "Question not found" }, 404);
+        if (was.status === "retired") return respond({ success: false, error: "Restore the question before changing it" }, 400);
+        // Changed words are a new question to measure: a checked one goes back to unscored (pretest) until answered again.
+        const measuredAgain = was.status === "live" || was.status === "pretest";
+        const { data, error } = await sb.from("defense_items").update({
+          ...row,
+          content_changed_at: now,
+          calibration_n: 0, calibrated_at: null, difficulty_se: null, fit: null, needs_review: false,
+          ...(measuredAgain ? { status: clean.kind === "writing" ? "live" : "pretest", reviewed_by: user.id, reviewed_at: now } : {}),
+          updated_at: now,
+        }).eq("id", was.id).select("*").single();
+        if (error) throw error;
+        return respond({ success: true, item: data });
+      }
+
+      if (action === "bank_review") {
+        const ids: string[] = (Array.isArray(body.ids) ? body.ids : [body.id]).map(String).filter(Boolean).slice(0, 200);
+        const decision = String(body.decision || "");
+        if (!ids.length || !["approve", "retire", "restore"].includes(decision)) {
+          return respond({ success: false, error: "ids and a decision (approve, retire, restore) are required" }, 400);
+        }
+        const { data: rows, error } = await sb.from("defense_items").select("id, kind, cefr_level, status, needs_review").in("id", ids);
+        if (error) throw error;
+        const { data: liveRows } = await sb.from("defense_items").select("cefr_level").eq("kind", "mcq").eq("status", "live");
+        const liveAt: Record<string, number> = {};
+        for (const r of liveRows || []) liveAt[r.cefr_level] = (liveAt[r.cefr_level] ?? 0) + 1;
+        const now = new Date().toISOString();
+        let changed = 0;
+        for (const r of rows || []) {
+          let patch: Record<string, unknown> | null = null;
+          if (decision === "approve" && (r.status === "draft" || r.needs_review)) {
+            // While a level has few checked questions, a new one counts at once (its difficulty from its level);
+            // after that it is asked unscored until it has been measured.
+            const status = r.status !== "draft" ? r.status
+              : r.kind === "writing" || (liveAt[r.cefr_level] ?? 0) < LIVE_BEFORE_PRETEST ? "live" : "pretest";
+            if (status === "live" && r.kind === "mcq" && r.status === "draft") liveAt[r.cefr_level] = (liveAt[r.cefr_level] ?? 0) + 1;
+            patch = { status, needs_review: false, reviewed_by: user.id, reviewed_at: now };
+          } else if (decision === "retire" && r.status !== "retired") {
+            patch = { status: "retired", review_note: body.note ? String(body.note).slice(0, 300) : null };
+          } else if (decision === "restore" && r.status === "retired") {
+            patch = { status: "draft", reviewed_by: null, reviewed_at: null };
+          }
+          if (!patch) continue;
+          const { error: uErr } = await sb.from("defense_items").update({ ...patch, updated_at: now }).eq("id", r.id);
+          if (uErr) throw uErr;
+          changed++;
+        }
+        return respond({ success: true, changed });
+      }
+
+      if (action === "bank_draft") {
+        const level = String(body.level || "");
+        const skill = String(body.skill || "");
+        const count = Math.max(1, Math.min(10, Number(body.count) || 5));
+        if (!LEVELS.includes(level as Level) || !["grammar", "vocabulary", "reading", "listening", "writing"].includes(skill)) {
+          return respond({ success: false, error: "Choose a level and a skill" }, 400);
+        }
+        { const limited = overSpend(); if (limited) return limited; }
+        const { data: existing } = await sb.from("defense_items").select("prompt")
+          .eq("cefr_level", level).eq("skill", skill).neq("status", "retired").order("created_at", { ascending: false }).limit(80);
+        const avoid = (existing || []).map((e: any) => `- ${String(e.prompt).slice(0, 90)}`).join("\n") || "(none)";
+        const isWriting = skill === "writing";
+        const drafted = await openaiJson(key, {
+          model: "gpt-4o",
+          temperature: 0.7,
+          max_tokens: 3500,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content:
+                `You write questions for a school's CEFR placement bank, level ${level}, skill ${skill}. ` +
+                "Test takers are Vietnamese young learners aged 6 to 16: age-appropriate, culturally neutral topics " +
+                "(school, friends, hobbies, animals, travel, food). A teacher checks every question before it is used.\n\n" +
+                CEFR_DESCRIPTORS + "\n\nRULES:\n" +
+                (isWriting
+                  ? `1. Each task is a short writing prompt a ${level} learner can do well and a learner one level below cannot; state the length (words).\n` +
+                    '2. Return JSON: {"items": [{"prompt": string, "expected_words": number, "descriptor": string}]}.\n'
+                  : `1. Each question discriminates AT ${level}: a learner who has just reached ${level} gets it right about 6 times in 10; ` +
+                    "a learner one level below usually does not. Anchor it to one descriptor.\n" +
+                    "2. Exactly 4 options, ONE unambiguously correct; wrong options are mistakes a learner one level below would make. " +
+                    "No trick questions, trivia or culture-bound knowledge. Vary the position of the right answer.\n" +
+                    (skill === "reading" ? "3. Each has a self-contained passage of 2-6 sentences (longer at higher levels) and one question on it.\n" : "") +
+                    (skill === "listening"
+                      ? "3. Each has an audio_script: what the child HEARS (read aloud by the computer), 1-5 sentences or a short two-person " +
+                        "exchange written as 'Tom: ... Anna: ...'; the prompt is the question about it. The answer must need the audio.\n"
+                      : "") +
+                    (skill === "grammar" || skill === "vocabulary" ? "3. The item is a sentence in context with a gap (___) or a short question.\n" : "") +
+                    '4. Return JSON: {"items": [{"prompt": string, "passage": string|null, "audio_script": string|null, ' +
+                    '"options": [string,string,string,string], "correct_index": 0-3, "explanation": string, "descriptor": string}]}.\n') +
+                `Do NOT repeat or trivially rephrase these existing ones:\n${avoid}\n` +
+                `Produce exactly ${count}.`,
+            },
+            { role: "user", content: `Write ${count} ${skill} ${isWriting ? "tasks" : "questions"} at ${level}.` },
+          ],
+        }, "bank drafting");
+        const rows: any[] = [];
+        let refused = 0;
+        for (const raw of Array.isArray(drafted.items) ? drafted.items : []) {
+          const clean = cleanItem({ ...raw, kind: isWriting ? "writing" : "mcq", skill, cefr_level: level });
+          if (typeof clean === "string") { refused++; continue; }
+          rows.push({ ...itemRow(clean), source: "ai_draft", status: "draft", created_by: user.id });
+        }
+        if (!rows.length) return respond({ success: false, error: "The assistant's questions did not pass the checks; try again" }, 502);
+        const { data, error } = await sb.from("defense_items").insert(rows).select("id");
+        if (error) throw error;
+        return respond({ success: true, drafted: data?.length ?? 0, refused });
+      }
+
+      if (action === "bank_calibrate") {
+        if (!roles.has("admin")) return respond({ success: false, error: "Admins only" }, 403);
+        const summary = await recalibrate(sb, null, "manual", user.id);
+        return respond({ success: true, summary });
+      }
+
+      return respond({ success: false, error: `Unknown action: ${action}` }, 400);
+    }
+
+    // ── set_defense_bulk ─────────────────────────────────────────────────
+    // Set the level and open (or close) the defence for many children at once:
+    // chosen children, whole classes, or (admins) everyone enrolled now. A
+    // teacher reaches only the classes they teach and the children in them;
+    // the whole call is refused if it names any other.
+    if (action === "set_defense_bulk") {
+      if (!isStaff) return respond({ success: false, error: "Teachers/admins only" }, 403);
+      const isAdmin = roles.has("admin");
+      const level = body.level ? String(body.level) : "";
+      if (level && !LEVELS.includes(level as Level)) return respond({ success: false, error: "Not a valid level" }, 400);
+      const open = body.open === true;
+      const note = body.note == null ? null : String(body.note).trim().slice(0, 300) || null;
+      const everyone = body.everyone === true;
+      const classIds: string[] = Array.isArray(body.class_ids) ? [...new Set(body.class_ids.map(String))] as string[] : [];
+      const studentIds: string[] = Array.isArray(body.student_ids) ? [...new Set(body.student_ids.map(String))] as string[] : [];
+      if (everyone && !isAdmin) return respond({ success: false, error: "Only an admin can change everyone at once" }, 403);
+      if (!everyone && !classIds.length && !studentIds.length) return respond({ success: false, error: "Choose children or classes" }, 400);
+      for (const c of classIds) if (!(await callerHoldsClass(sb, caller, c))) return notYours();
+      if (!isAdmin) for (const sid of studentIds) if (!(await callerHoldsStudent(sb, caller, sid))) return notYours();
+
+      // Who: enrolled now (no end date) in the classes, or anywhere for everyone, plus the children named.
+      const enrolled: any[] = [];
+      if (everyone || classIds.length) {
+        for (let from = 0; from < 50000; from += 1000) {
+          let q = sb.from("enrollments").select("student_id, class_id, start_date").is("end_date", null).order("id").range(from, from + 999);
+          if (!everyone) q = q.in("class_id", classIds);
+          const { data, error } = await q;
+          if (error) throw error;
+          enrolled.push(...(data || []));
+          if (!data || data.length < 1000) break;
+        }
+      }
+      const targets = [...new Set([...enrolled.map((e) => String(e.student_id)), ...studentIds])];
+      if (!targets.length) return respond({ success: true, changed: 0, skipped: [] });
+      if (targets.length > BULK_LIMIT) return respond({ success: false, error: `At most ${BULK_LIMIT} children at a time` }, 400);
+
+      // The class a new claim is filed under: the earliest-started current enrolment (as set_level does).
+      const firstClass = new Map<string, string>();
+      const allEnrol: any[] = [...enrolled];
+      const named = studentIds.filter((id) => !enrolled.some((e) => e.student_id === id));
+      for (let k = 0; k < named.length; k += 200) {
+        const { data } = await sb.from("enrollments").select("student_id, class_id, start_date").is("end_date", null).in("student_id", named.slice(k, k + 200));
+        allEnrol.push(...(data || []));
+      }
+      for (const e of allEnrol.sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))) {
+        if (!firstClass.has(e.student_id)) firstClass.set(e.student_id, e.class_id);
+      }
+
+      const claims = new Map<string, any>();
+      const running = new Set<string>();
+      for (let k = 0; k < targets.length; k += 200) {
+        const chunk = targets.slice(k, k + 200);
+        const [{ data: cl, error: cErr }, { data: tr, error: tErr }] = await Promise.all([
+          sb.from("cefr_level_claims").select("*").in("student_id", chunk),
+          sb.from("cefr_defense_tests").select("student_id").in("student_id", chunk).neq("status", "graded"),
+        ]);
+        if (cErr) throw cErr;
+        if (tErr) throw tErr;
+        for (const c of cl || []) claims.set(c.student_id, c);
+        for (const t of tr || []) running.add(t.student_id);
+      }
+
+      const skipped: Array<{ student_id: string; reason: string }> = [];
+      const now = new Date().toISOString();
+      const relevel: any[] = [];
+      const touch: string[] = [];
+      for (const sid of targets) {
+        const claim = claims.get(sid);
+        if (running.has(sid)) { skipped.push({ student_id: sid, reason: "A test is under way" }); continue; }
+        if (!claim && !level) { skipped.push({ student_id: sid, reason: "No level set yet" }); continue; }
+        if (level && (!claim || claim.claimed_level !== level)) {
+          relevel.push({
+            student_id: sid, class_id: claim?.class_id ?? firstClass.get(sid) ?? null, claimed_level: level, set_by: user.id,
+            status: "unverified", evidence: null, evidence_checked_at: null, updated_at: now,
+          });
+        }
+        touch.push(sid);
+      }
+      for (let k = 0; k < relevel.length; k += 500) {
+        const { error } = await sb.from("cefr_level_claims").upsert(relevel.slice(k, k + 500), { onConflict: "student_id" });
+        if (error) throw error;
+      }
+      for (let k = 0; k < touch.length; k += 200) {
+        const { error } = await sb.from("cefr_level_claims").update({
+          defense_open: open,
+          defense_opened_by: open ? user.id : null,
+          defense_opened_at: open ? now : null,
+          ...(note !== null || body.note !== undefined ? { defense_note: note } : {}),
+          updated_at: now,
+        }).in("student_id", touch.slice(k, k + 200));
+        if (error) return respond({ success: false, error: `Opening a defence needs migration 20261128200000 (${error.message})` }, 409);
+      }
+      return respond({ success: true, changed: touch.length, relevelled: relevel.length, skipped });
     }
 
     // ── submit_stage ─────────────────────────────────────────────────────
@@ -820,6 +1470,7 @@ Deno.serve(async (req) => {
         return respond({ success: false, error: "Not your test" }, 403);
       }
       if (test.status === "graded") return respond({ success: false, error: "Already graded" }, 400);
+      if (test.engine === "cat") return respond({ success: false, error: "This test is answered one question at a time" }, 400);
 
       const stages: any[] = Array.isArray(test.stages) ? test.stages : [];
       const stage = stages[test.current_stage - 1];
