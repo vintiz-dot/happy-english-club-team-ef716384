@@ -90,7 +90,7 @@ import {
   type PillState,
 } from "@/lib/voiceAward/alwaysOn";
 import { claimMic, exclusiveClaimOwner, subscribeMicClaims } from "@/lib/voiceAward/micClaims";
-import { hanoiNow, lessonsInWindow, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
+import { hanoiNow, lessonsInWindow, lessonsOpenForPoints, pickLesson, type LessonPick, type LessonRow } from "@/lib/voiceAward/lessonNow";
 import {
   closeVoiceContext,
   ensureVoiceContext,
@@ -273,7 +273,7 @@ export function useVoiceLevel(): number {
 export const OPEN_VOICE_TOOL_EVENT = "hec-open-voice-award-tool";
 
 const ALREADY_SAVED = "Already saved — say 'HEC undo' to remove it.";
-export const NO_LESSON_SENTENCE = "No lesson is running, so I did nothing.";
+export const NO_LESSON_SENTENCE = "You have no lesson today yet, so I did nothing.";
 const NOTICE_MS = 5000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
@@ -723,7 +723,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   // Check the classes whose lessons are in their window now (a teacher: about one call a lesson).
   useEffect(() => {
     if (!allowed || role === "admin" || !lessonsQ.data) return;
-    const open = lessonsInWindow(lessonsQ.data, hanoiNow(tick));
+    const open = lessonsOpenForPoints(lessonsQ.data, hanoiNow(tick));
     for (const r of open) if (!teachCache.current.has(`${userId}:${r.class_id}`)) void teaches(r.class_id);
   }, [allowed, role, userId, lessonsQ.data, tick, teaches]);
 
@@ -740,7 +740,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     if (!rows) rows = await refetchLessons.current(); // not loaded yet: we cannot know there is no lesson
     if (!rows) return { kind: "unknown" };
     const now = hanoiNow();
-    const open = lessonsInWindow(rows, now);
+    const open = lessonsOpenForPoints(rows, now);
     if (!open.length) return { kind: "none" };
     if (role !== "admin") await Promise.all(open.map((r) => teaches(r.class_id)));
     return pickLesson(mineNow(rows), now, chosenRef.current);
@@ -758,13 +758,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const list = displayPick.kind === "one" ? [displayPick.lesson] : displayPick.lessons;
     // Every lesson in its window is offered, whether the pick was the person's or made for them
     // (two lessons back to back), so it can always be changed.
-    const all = lessonsQ.data ? [...list, ...lessonsInWindow(mineNow(lessonsQ.data), hanoiNow(tick))] : list;
+    const all = lessonsQ.data ? [...list, ...lessonsOpenForPoints(mineNow(lessonsQ.data), hanoiNow(tick))] : list;
+    const running = new Set(lessonsQ.data ? lessonsInWindow(lessonsQ.data, hanoiNow(tick)).map((r) => r.id) : []);
     const seen = new Set<string>();
     const out: VoiceClassOption[] = [];
     for (const l of all) {
       if (seen.has(l.class_id)) continue;
       seen.add(l.class_id);
-      out.push({ id: l.class_id, name: l.className || "Class", running: true });
+      out.push({ id: l.class_id, name: l.className || "Class", running: running.has(l.id) });
     }
     return out;
   }, [displayPick, lessonsQ.data, mineNow, tick]);
@@ -783,7 +784,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         return;
       }
       const rows = lessonsRef.current.rows ?? [];
-      const open = lessonsInWindow(mineNow(rows), hanoiNow());
+      const open = lessonsOpenForPoints(mineNow(rows), hanoiNow());
       const hit = open.find((r) => r.class_id === id);
       setChosenSession(hit ? hit.id : null);
     },
@@ -793,7 +794,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   // A picked lesson is forgotten once it is over (the pick is for that lesson only).
   useEffect(() => {
     if (!chosenSession || !lessonsQ.data) return;
-    const open = lessonsInWindow(lessonsQ.data, hanoiNow(tick));
+    const open = lessonsOpenForPoints(lessonsQ.data, hanoiNow(tick));
     if (!open.some((r) => r.id === chosenSession)) setChosenSession(null);
   }, [chosenSession, lessonsQ.data, tick]);
 
@@ -803,7 +804,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const c = cardRef.current;
     const rows = lessonsQ.data;
     if (!c || c.mode === "saved" || savingRef.current || !rows) return;
-    if (!lessonsInWindow(rows, hanoiNow(tick)).some((r) => r.id === c.sessionId)) {
+    if (!lessonsOpenForPoints(rows, hanoiNow(tick)).some((r) => r.id === c.sessionId)) {
       log("cancelled", cardTitle(c.award));
       closeCard();
       say("That lesson is over, so I closed the card. Nothing was saved.");
@@ -999,7 +1000,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       // The lesson is over, or the person picked another one, while Gemini was thinking: that answer
       // is about something else. The pick moving by itself (two lessons back to back) keeps it.
       const rows = lessonsRef.current.rows;
-      const stillOpen = !rows || lessonsInWindow(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
+      const stillOpen = !rows || lessonsOpenForPoints(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
       const picked = chosenRef.current;
       if (!stillOpen || (picked && picked !== asked.sessionId)) {
         log("ignored", "Dropped an answer: the class or lesson changed meanwhile");
@@ -1647,7 +1648,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const sub = SUB_LABEL[phase];
       const lessonText =
         displayPick.kind === "one"
-          ? `Lesson: ${displayPick.lesson.className || "this class"}.`
+          ? lessonsInWindow([displayPick.lesson], hanoiNow()).length
+            ? `Lesson: ${displayPick.lesson.className || "this class"}.`
+            : `After class: points go to today's ${displayPick.lesson.className || "class"} lesson.`
           : displayPick.kind === "choose"
             ? "Several lessons are running: pick the class."
             : "No lesson is running now.";

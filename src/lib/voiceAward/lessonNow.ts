@@ -14,6 +14,13 @@
  * picks the class. Either way the provider offers every lesson in its window,
  * so a pick made for the person can be changed.
  *
+ * After class (owner, 5 Dec 2026: "voice points must work even when the class is
+ * over"): a lesson stays open for commands from 10 minutes before its start until
+ * the end of that day in Hanoi (`lessonsOpenForPoints`). When no lesson is running,
+ * a command goes to the lesson of the day that ended last (the person can switch to
+ * another of the day's lessons). `lessonsInWindow` is still "running now" (the
+ * 10-minute margins), which wins whenever one is. The server applies the same day rule.
+ *
  * Pure: imports nothing (Hanoi is UTC+7 all year, no daylight saving).
  */
 
@@ -66,6 +73,17 @@ export function lessonsInWindow(rows: readonly LessonRow[], now: HanoiClock): Le
   });
 }
 
+/**
+ * Lessons a command may be for now: today, not cancelled, from 10 minutes before the start
+ * until the end of the day (after class too). The server's rule (voice-award `lessonOk`).
+ */
+export function lessonsOpenForPoints(rows: readonly LessonRow[], now: HanoiClock): LessonRow[] {
+  return (rows ?? []).filter((r) => {
+    if (!r || r.date !== now.date || r.status === "Canceled") return false;
+    return now.minutes >= minutesOf(r.start_time) - LESSON_MARGIN_MIN;
+  });
+}
+
 export type LessonPick =
   | { kind: "none" }
   | { kind: "one"; lesson: LessonRow; chosen: boolean }
@@ -76,14 +94,23 @@ export type LessonPick =
  * pick, kept only while that lesson is still in its window.
  */
 export function pickLesson(rows: readonly LessonRow[], now: HanoiClock, chosenSessionId?: string | null): LessonPick {
-  const open = lessonsInWindow(rows, now).sort((x, y) => minutesOf(x.start_time) - minutesOf(y.start_time));
+  const open = lessonsOpenForPoints(rows, now);
   if (!open.length) return { kind: "none" };
   if (chosenSessionId) {
     const c = open.find((r) => r.id === chosenSessionId);
     if (c) return { kind: "one", lesson: c, chosen: true };
   }
-  if (open.length === 1) return { kind: "one", lesson: open[0], chosen: false };
-  const inside = open.filter((r) => now.minutes >= minutesOf(r.start_time) && now.minutes < minutesOf(r.end_time));
-  if (inside.length === 1) return { kind: "one", lesson: inside[0], chosen: false };
-  return { kind: "choose", lessons: open };
+  const live = lessonsInWindow(open, now).sort((x, y) => minutesOf(x.start_time) - minutesOf(y.start_time));
+  if (live.length === 1) return { kind: "one", lesson: live[0], chosen: false };
+  if (live.length > 1) {
+    const inside = live.filter((r) => now.minutes >= minutesOf(r.start_time) && now.minutes < minutesOf(r.end_time));
+    if (inside.length === 1) return { kind: "one", lesson: inside[0], chosen: false };
+    return { kind: "choose", lessons: live };
+  }
+  // After class: the lesson that ended last today. Two that ended at the same minute: the person picks.
+  const byEnd = [...open].sort((x, y) => minutesOf(y.end_time) - minutesOf(x.end_time) || minutesOf(x.start_time) - minutesOf(y.start_time));
+  const lastEnd = minutesOf(byEnd[0].end_time);
+  const tied = byEnd.filter((r) => minutesOf(r.end_time) === lastEnd);
+  if (tied.length === 1) return { kind: "one", lesson: tied[0], chosen: false };
+  return { kind: "choose", lessons: tied.sort((x, y) => minutesOf(x.start_time) - minutesOf(y.start_time)) };
 }

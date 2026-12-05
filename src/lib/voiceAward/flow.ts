@@ -124,7 +124,7 @@ export function undoSentence(found: SavedAward | null): string {
 export function failureSentence(res: Extract<VoiceAwardResponse, { ok: false }>): string {
   switch (res.code) {
     case "no_lesson":
-      return "There is no lesson of this class running now.";
+      return "This class has no lesson today that has started.";
     case "no_attendance":
       return "No child is marked Present or Late yet. Take the register first.";
     case "not_teacher":

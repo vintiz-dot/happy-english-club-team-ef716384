@@ -453,6 +453,23 @@ console.log("which lesson a command is for (the server's rule)");
   eq("back to back, 17:00 exactly: the new lesson, never a one-minute 'pick the class'", [at1700.kind, at1700.lesson?.id], ["one", "b2"]);
   eq("back to back, 17:05: the new lesson", A.pickLesson([b1, b2], clock(17 * 60 + 5)).lesson?.id, "b2");
   eq("back to back, the person's pick of the first one stands in its late margin", A.pickLesson([b1, b2], clock(17 * 60 + 5), "b1").lesson?.id, "b1");
+
+  // After class (owner, 5 Dec 2026): voice points keep working until the end of the day.
+  eq("open for points: 11 minutes after the end", A.lessonsOpenForPoints([a], clock(18 * 60 + 41)).length, 1);
+  eq("open for points: 23:59", A.lessonsOpenForPoints([a], clock(23 * 60 + 59)).length, 1);
+  eq("open for points: not 11 minutes before the start", A.lessonsOpenForPoints([a], clock(16 * 60 + 49)).length, 0);
+  eq("open for points: not another day", A.lessonsOpenForPoints([L("y", "class-a", "17:00", "18:30", { date: "2026-11-30" })], clock(20 * 60)).length, 0);
+  eq("open for points: not cancelled", A.lessonsOpenForPoints([L("x", "class-a", "17:00", "18:30", { status: "Canceled" })], clock(20 * 60)).length, 0);
+  const after = A.pickLesson([a], clock(21 * 60));
+  eq("after class: the day's lesson", [after.kind, after.lesson?.id, after.chosen], ["one", "a", false]);
+  const early = L("e", "class-b", "09:00", "10:30");
+  eq("after two lessons: the one that ended last", A.pickLesson([early, a], clock(21 * 60)).lesson?.id, "a");
+  eq("between lessons: the morning one until the next one's early margin", A.pickLesson([early, a], clock(14 * 60)).lesson?.id, "e");
+  eq("a running lesson beats an earlier finished one", A.pickLesson([early, a], clock(17 * 60 + 30)).lesson?.id, "a");
+  eq("after class, the person's pick of an earlier lesson stands", A.pickLesson([early, a], clock(21 * 60), "e").lesson?.id, "e");
+  const tie = A.pickLesson([a, b], clock(21 * 60));
+  eq("two lessons that ended at the same minute: the person picks", [tie.kind, tie.lessons?.map((l) => l.id)], ["choose", ["a", "b"]]);
+  eq("before the day's first lesson: none", A.pickLesson([early], clock(8 * 60)).kind, "none");
 }
 
 console.log("resampler: precomputed kernels = the old formula");
