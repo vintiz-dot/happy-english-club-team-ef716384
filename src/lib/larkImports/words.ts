@@ -11,7 +11,7 @@ import type { LarkJobItem } from "./queue";
 export const LARK_PAGE = "/teacher/recorder";
 
 export const LARK_KEEP_APP_OPEN =
-  "You can move to other pages: the upload carries on while the app stays open on this computer. It pauses if the computer sleeps or the browser is closed, and carries on when you are back.";
+  "You can move to other pages, or go home: the upload carries on while the app stays open on this computer, and the app keeps the computer from sleeping. Leave the laptop open, on power, with the transmitters plugged in. It pauses if the lid is closed, the computer sleeps or the browser is closed, and carries on when it is opened again.";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 

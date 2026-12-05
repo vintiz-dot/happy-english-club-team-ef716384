@@ -158,6 +158,62 @@ console.log("=== an import runs to the end with no page watching ===");
   q.stop();
 }
 
+// ---- 1b. transmitters plugged in one after another join the upload under way (5 Dec 2026) ---------------------------
+console.log("=== a transmitter added while the upload runs joins it, instead of waiting for it to end ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server({ uploadMs: 5 });
+  const q = tab({ store, keep, srv });
+  await q.start(ME);
+  await q.add(addInput([1]));
+  ok("mic1 is running", await until(() => jobOf(q)?.phase === "running"));
+  await until(() => srv.confirms >= 1);
+  await q.add({ recordingId: REC, label: "Jupiter, 1 Dec", layouts: [layout(2), layout(3)], files: [picked(2), picked(3)] });
+  eq("mics 2 and 3 are waiting to join", q.joiningOf(REC), [2, 3]);
+  let threw = "";
+  try { await q.add({ recordingId: REC, label: "Jupiter, 1 Dec", layouts: [layout(1)], files: [picked(1)] }); } catch (e) { threw = String(e.message); }
+  ok("mic1 again while it runs is refused", /already on their way/.test(threw), threw);
+  try { threw = ""; await q.add({ recordingId: REC, label: "Jupiter, 1 Dec", layouts: [layout(2)], files: [picked(2)] }); } catch (e) { threw = String(e.message); }
+  ok("mic2 twice while it waits to join is refused", /already on their way/.test(threw), threw);
+  ok("it ends done", await until(() => jobOf(q)?.phase === "done", 8000), jobOf(q)?.phase);
+  eq("all three transmitters checked by the server", [...srv.finished].sort(), [1, 2, 3]);
+  eq("no part uploaded twice", new Set(srv.uploads).size, srv.uploads.length);
+  eq("every part uploaded", srv.uploads.length, 3 * PARTS);
+  const firstOf = (tx) => srv.encodes.findIndex((e) => e.startsWith(`${tx}/`));
+  const lastOf = (tx) => srv.encodes.length - 1 - [...srv.encodes].reverse().findIndex((e) => e.startsWith(`${tx}/`));
+  ok("mic2 started before mic1's last part (together, not after)", firstOf(2) < lastOf(1), `mic2 first ${firstOf(2)}, mic1 last ${lastOf(1)}`);
+  ok("the job on the device lists the three", store.records.get(REC)?.layouts?.length === 3);
+  ok("nothing waits to join any more", q.joiningOf(REC).length === 0);
+  q.stop();
+}
+
+// ---- 1c. storage checked the part's SHA-256: no read-back (5 Dec 2026) ------------------------------------------------
+console.log("=== a part storage checked on arrival is not downloaded again; an unchecked one still is ===");
+for (const mode of ["checked", "old store", "wrong answer"]) {
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  let readBacks = 0;
+  const base = srv.io;
+  srv.io = (job) => {
+    const io = base(job);
+    return {
+      ...io,
+      async upload(path, bytes, want) {
+        await io.upload(path, bytes);
+        if (mode === "checked") return { verifiedSha256: sha(Buffer.from(bytes)) === want ? want : null };
+        if (mode === "wrong answer") return { verifiedSha256: "0".repeat(64) };
+        return undefined;
+      },
+      async readBack(path) { readBacks++; return io.readBack(path); },
+    };
+  };
+  const q = tab({ store, keep, srv });
+  await q.start(ME);
+  await q.add(addInput([1, 2]));
+  ok(`${mode}: done`, await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  eq(`${mode}: every part confirmed`, srv.confirms, 2 * PARTS);
+  eq(`${mode}: parts read back`, readBacks, mode === "checked" ? 0 : 2 * PARTS);
+  q.stop();
+}
+
 // ---- 2. a reload carries on --------------------------------------------------------------------------------------
 console.log("=== a reload (or the deploy's reload) carries on by itself ===");
 for (const kind of ["blob", "handle"]) {

@@ -13,7 +13,8 @@
 //
 // Parts are handed out round robin (mic1 part 1, mic2 part 1, ... mic1 part 2, ...) so every transmitter moves
 // together. Each part keeps the guarantees the one-at-a-time import had:
-//   registered, then uploaded, then read back byte-identical, then confirmed by the server; a part the server already
+//   registered, then uploaded, then proven byte-identical (storage checked its SHA-256 on arrival, or it is read
+//   back), then confirmed by the server; a part the server already
 //   confirmed (a dropped connection, the same files picked again) is skipped, and a part made again must come out
 //   with the SHA-256 the server holds; a transmitter is said to be safe to wipe only after recorder_lark_finish
 //   checked every part's byte count. A failure stops only its own transmitter; Pause lets the parts already on
@@ -43,7 +44,11 @@ export interface LarkPipelineIO {
   encode(transmitter: number, span: ChunkSpan): Promise<EncodedChunk>;
   /** recorder_lark_chunk. */
   register(transmitter: number, span: ChunkSpan, c: EncodedChunk): Promise<RegisteredChunk>;
-  upload(storagePath: string, bytes: Uint8Array): Promise<void>;
+  /**
+   * Upload, asking storage to check the part's SHA-256 (5 Dec 2026). `verifiedSha256`: what storage says it checked
+   * and holds, or null/absent when it did not check; only then is the part read back.
+   */
+  upload(storagePath: string, bytes: Uint8Array, sha256: string): Promise<{ verifiedSha256?: string | null } | undefined>;
   readBack(storagePath: string): Promise<Uint8Array>;
   /** recorder_lark_confirm with the SHA-256 of what storage returned. */
   confirm(chunkId: string, readbackSha256: string): Promise<unknown>;
@@ -273,11 +278,14 @@ export async function runLarkPipeline(jobs: LarkPipelineJob[], io: LarkPipelineI
             step("uploading");
             const reg = await io.register(t.transmitter, span, made);
             if (!reg.confirmed) {
-              try { await io.upload(reg.storage_path, made.bytes); }
+              let verified: string | null = null;
+              try { verified = (await io.upload(reg.storage_path, made.bytes, made.sha256))?.verifiedSha256 ?? null; }
               catch (e) { if (!isDup(e)) throw e; }
               step("checking");
-              const back = await io.readBack(reg.storage_path);
-              await io.confirm(reg.chunk_id, await io.sha256(back));
+              // Storage checked the bytes against this part's SHA-256 as they arrived: no need to download it again
+              // (that was half of the after-class traffic). Otherwise (an older store, a part already there): read back.
+              const sha = verified && verified === made.sha256 ? verified : await io.sha256(await io.readBack(reg.storage_path));
+              await io.confirm(reg.chunk_id, sha);
             }
           } finally { uploads.release(); }
           if (uploads.limit < maxUploads) uploads.setLimit(uploads.limit + 1);

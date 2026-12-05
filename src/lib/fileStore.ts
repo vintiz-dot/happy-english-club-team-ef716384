@@ -80,20 +80,36 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: f = fetch
     return (await signedUrls(bucket, [path], seconds))[path] ?? null;
   }
 
-  /** Store a new file. Never overwrites; the path must be new. */
-  async function upload(bucket: string, path: string, file: Blob, contentType?: string): Promise<void> {
+  /**
+   * Store a new file. Never overwrites; the path must be new.
+   *
+   * `sha256` (hex, optional; 5 Dec 2026): R2 is asked to check the bytes it receives against it and refuses the
+   * upload when they differ. The answer is `verifiedSha256`: the checksum the store says it now holds, or null when
+   * nobody checked (a Supabase bucket, or a Worker from before 5 Dec). Only a non-null answer equal to the caller's
+   * own lets it skip reading the file back.
+   */
+  async function upload(bucket: string, path: string, file: Blob, contentType?: string, sha256?: string): Promise<{ verifiedSha256: string | null }> {
     const type = contentType || file.type || "application/octet-stream";
     if (!inR2(bucket)) {
       const { error } = await supabase.storage.from(bucket).upload(path, file, { contentType: type, upsert: false });
       if (error) throw new Error(error.message);
-      return;
+      return { verifiedSha256: null };
     }
     const { url } = await sign({ op: "write", bucket, path, size: file.size, type });
-    const r = await f(url, { method: "PUT", body: file, headers: { "Content-Type": type } });
+    let to = url;
+    if (sha256 && /^[0-9a-f]{64}$/i.test(sha256)) {
+      const u = new URL(url);
+      u.searchParams.set("sha256", sha256.toLowerCase());
+      to = u.toString();
+    }
+    const r = await f(to, { method: "PUT", body: file, headers: { "Content-Type": type } });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       throw new Error(j?.error || `Upload failed (${r.status})`);
     }
+    const j = await r.json().catch(() => null);
+    const held = typeof j?.sha256 === "string" && /^[0-9a-f]{64}$/.test(j.sha256) ? j.sha256 : null;
+    return { verifiedSha256: held };
   }
 
   async function download(bucket: string, path: string): Promise<Blob> {

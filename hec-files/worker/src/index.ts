@@ -183,6 +183,7 @@ const json = (body: unknown, status: number, extra: Record<string, string> = {})
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...extra } });
 
 const keyOf = (bucket: string, path: string) => `${bucket}/${path}`;
+const hexOf = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 async function handleSign(req: Request, env: Env, now: number, h: Record<string, string>): Promise<Response> {
   const origin = new URL(req.url).origin;
@@ -318,12 +319,26 @@ async function handlePut(req: Request, env: Env, url: URL, now: number, h: Recor
   if (!req.body) return json({ error: "No file" }, 400, h);
   const key = keyOf(link.bucket, link.path);
   if (await env.FILES.head(key)) return json({ error: "A file with that name is already there" }, 409, h);
-  const put = await env.FILES.put(key, req.body, { httpMetadata: { contentType: link.type } });
+  // 5 Dec 2026: `sha256=<64 hex>` on the link (not signed: it only makes R2 stricter). R2 checks the bytes it
+  // received against it and refuses the upload when they differ, so the caller need not download the file again to
+  // compare (the recorder's and the Lark import's read-back: half of the after-class traffic). The answer carries
+  // the checksum R2 holds, so a caller knows this Worker version checked it; an older one answers without it.
+  const want = (url.searchParams.get("sha256") ?? "").toLowerCase();
+  const sha256 = /^[0-9a-f]{64}$/.test(want) ? want : null;
+  let put: R2Object | null;
+  try {
+    put = await env.FILES.put(key, req.body, { httpMetadata: { contentType: link.type }, ...(sha256 ? { sha256 } : {}) });
+  } catch (e) {
+    await env.FILES.delete(key).catch(() => {});
+    if (sha256) return json({ error: "The file did not arrive intact (checksum differs); try again" }, 400, h);
+    throw e;
+  }
   if (!put || put.size !== size) {
     await env.FILES.delete(key);
     return json({ error: "The upload was cut short; try again" }, 400, h);
   }
-  return json({ stored: true, size: put.size }, 200, h);
+  const held = sha256 && put.checksums?.sha256 ? hexOf(put.checksums.sha256) : null;
+  return json(held ? { stored: true, size: put.size, sha256: held } : { stored: true, size: put.size }, 200, h);
 }
 
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
