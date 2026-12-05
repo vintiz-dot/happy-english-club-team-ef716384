@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { LessonReports, ReportsSkeleton } from "@/components/student/LessonReports";
+import { MySpeakingJourney } from "@/components/speakingJourney/MySpeakingJourney";
 import { BiText } from "@/components/student/lessons/BiText";
 import { LkText } from "@/components/student/looking/LkText";
 import { LOOK_FIT } from "@/components/student/looking/frame";
@@ -138,6 +139,8 @@ export default function StudentLessonReports() {
         <Page variant="reading" className={LOOK_FIT}>
           <PageHeader title={<BiText k="reports.title" always />} description={<LkText k="lk.reports.sub" always />} />
           {authLoading ? <ReportsSkeleton /> : <LessonReports key={studentId} studentId={studentId} audience={audience} />}
+          {/* The child's own speaking journey (5 Dec 2026): confirmed figures only, through speaking_journey_for_student. */}
+          {!authLoading && studentId ? <MySpeakingJourney key={`sj-${studentId}`} studentId={studentId} /> : null}
         </Page>
       </Layout>
     );
@@ -174,7 +177,12 @@ export default function StudentLessonReports() {
         <EmptyState kind="none" title={<FamilyBi k="child.chooseAbove" viClassName="font-sans text-hec-small" />} />
       );
   } else {
-    content = <LessonReports key={familyChildId} studentId={familyChildId} audience={audience} />;
+    content = (
+      <>
+        <LessonReports key={familyChildId} studentId={familyChildId} audience={audience} />
+        <MySpeakingJourney key={`sj-${familyChildId}`} studentId={familyChildId} />
+      </>
+    );
   }
 
   const title: ReactNode =

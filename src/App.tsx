@@ -89,6 +89,7 @@ const LessonHighlightsReview = lazy(() => import("./pages/LessonHighlightsReview
 const ClassReportRedirect = () => { const { sessionId } = useParams(); return <Navigate to={`/teacher/lesson-report/${sessionId}`} replace />; };
 const TranscriptMatching = lazy(() => import("./pages/TranscriptMatching"));
 const TeacherClassReports = lazy(() => import("./pages/TeacherClassReports"));
+const SpeakingJourney = lazy(() => import("./pages/SpeakingJourney"));
 const TeacherLessons = lazy(() => import("./pages/TeacherLessons"));
 const TeacherPhoneMic = lazy(() => import("./pages/TeacherPhoneMic"));
 const LessonSpeakers = lazy(() => import("./pages/LessonSpeakers"));
@@ -226,6 +227,7 @@ function AppContent() {
                   {/* Lesson monitor pilot (D-28): the lesson's teacher only; the database lets nobody else read a report. */}
                   <Route path="/teacher/lesson-reports" element={<ProtectedRoute allowedRole={["teacher"]}><TeacherLessonReports /></ProtectedRoute>} />
                   <Route path="/teacher/class-reports" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassReports /></ProtectedRoute>} />
+                  <Route path="/teacher/speaking-journey" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><SpeakingJourney /></ProtectedRoute>} />
                   <Route path="/teacher/lesson-report/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLessonReportReview /></ProtectedRoute>} />
                   <Route path="/teacher/lesson-highlights/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonHighlightsReview /></ProtectedRoute>} />
                   <Route path="/class-report/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassReportRedirect /></ProtectedRoute>} />

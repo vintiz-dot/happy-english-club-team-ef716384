@@ -4,7 +4,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ChevronRight, Mic, PenLine, RotateCw, type LucideIcon } from "lucide-react";
 import Layout from "@/components/Layout";
 import {
-  EmptyState, ErrorState, FOCUS, FilterBar, Page, PageHeader, Section, SkeletonRows, StatusBadge, surfaceClass, type Tone,
+  EmptyState, ErrorState, FOCUS, FilterBar, Page, PageHeader, Section, SkeletonRows, StatusBadge, TextLink, surfaceClass, type Tone,
 } from "@/components/aurelia";
 import ClassReportDownloadButton from "@/components/lessonReports/ClassReportDownload";
 import { SECTION_READING_COLUMN } from "@/components/lessonReports/sectionColumn";
@@ -237,6 +237,8 @@ export default function TeacherClassReports() {
           // between the strip's tabs (C11, R14-TEACHER N1). An admin reaches this page as one menu entry, with no strip.
           eyebrow={isAdmin ? undefined : "Class notes and reports"}
           title="Lesson reports"
+          // Each child's speaking over a period, from these lessons' monitor reports (owner, 5 Dec 2026).
+          actions={<TextLink to="/teacher/speaking-journey" arrow>Speaking journey</TextLink>}
           // On a phone one line, so the first lesson to review starts in the first screen (C4, R7); the whole sentence
           // from sm up.
           description={(

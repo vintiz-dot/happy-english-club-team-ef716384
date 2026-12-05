@@ -234,7 +234,7 @@ console.log('\n2. every RPC called is pinned');
     // only approve_lesson_report_if_unchanged (below). Should a caller come back, it fails here as a new RPC to be read.
     approve_cefr_draft: 'no', discard_cefr_draft: 'no', approve_transcript_analysis: 'no',
     withdraw_transcript_approval: 'no', can_view_student: 'read', class_work_gallery: 'read', decide_work_share: 'no',
-    request_work_share: 'no', withdraw_work_share: 'no', work_share_file: 'read', get_lesson_reports_for_student: 'read',
+    request_work_share: 'no', withdraw_work_share: 'no', work_share_file: 'read', get_lesson_reports_for_student: 'read', speaking_journey_for_student: 'read',
     get_lesson_review_quiz: 'read', submit_lesson_review: 'points', leaderboard_board: 'read', leaderboard_centre: 'read',
     leaderboard_json: 'read', leaderboard_period: 'read', leaderboard_tv_feed: 'read', points_manual_changes: 'read',
     student_points_history: 'read', student_points_summary: 'read', lesson_monitor_delete_report: 'no',

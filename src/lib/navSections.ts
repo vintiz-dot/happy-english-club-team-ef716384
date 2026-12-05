@@ -91,6 +91,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Journal", path: "/teacher/journal", icon: "NotebookPen", alsoOn: ["/teacher/journal?*"] },
         // A lesson's own report page (/teacher/lesson-report/:id, any ?view=) is inside this tab.
         { label: "Lesson reports", path: "/teacher/class-reports", icon: "ClipboardList", alsoOn: ["/teacher/lesson-report/*", "/teacher/class-reports?*"] },
+        // Each child's speaking across the recorded lessons of a period (owner, 5 Dec 2026).
+        { label: "Speaking journey", path: "/teacher/speaking-journey", icon: "AudioLines", keywords: "speaking journey talk time voice contribution progress", alsoOn: ["/teacher/speaking-journey?*"] },
         // The lesson monitor's own reports: voice groups to name, transcript, talk time (owner, 27 Nov 2026: put it on a tab).
         { label: "Lesson monitor", path: "/teacher/lesson-reports", icon: "FileAudio", keywords: "voices voice groups monitor transcript", pilotOnly: true, alsoOn: ["/teacher/lesson-reports?*"] },
         { label: "Exam reports", path: "/teacher/exam-reports", icon: "FileBarChart2", alsoOn: ["/teacher/exam-reports?*"] },
