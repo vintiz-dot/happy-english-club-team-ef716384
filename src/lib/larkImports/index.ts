@@ -60,7 +60,7 @@ export const larkImports = makeLarkQueue({
       p_recording: job.recordingId, p_transmitter: tx, p_seq: span.seq, p_byte_size: made.bytes.length, p_sha256: made.sha256,
       p_t_start_ms: made.tStartMs, p_t_end_ms: made.tEndMs,
     }),
-    upload: (path, bytes) => fileStore.upload(LARK_BUCKET, path, new Blob([bytes as BlobPart], { type: "audio/flac" }), "audio/flac"),
+    upload: (path, bytes, sha) => fileStore.upload(LARK_BUCKET, path, new Blob([bytes as BlobPart], { type: "audio/flac" }), "audio/flac", sha),
     readBack: async (path) => new Uint8Array(await (await fileStore.download(LARK_BUCKET, path)).arrayBuffer()),
     confirm: (chunkId, sha) => rpc("recorder_lark_confirm", { p_chunk: chunkId, p_readback_sha256: sha }),
     finish: (tx) => rpc("recorder_lark_finish", { p_recording: job.recordingId, p_transmitter: tx }),

@@ -94,7 +94,7 @@ export interface QueueDeps {
   store: ClipStore;
   /** Make the clip ready for the TV. Resolves with the video to upload (the original when it is already fine). */
   prepare(blob: Blob, name: string, onProgress: (fraction: number) => void): Promise<PreparedClip>;
-  upload(path: string, blob: Blob, type: string): Promise<void>;
+  upload(path: string, blob: Blob, type: string): Promise<unknown>;
   removeFile(path: string): Promise<void>;
   /** Make the pending row. null = made. */
   insertRow(row: Record<string, unknown>): Promise<RowError | null>;

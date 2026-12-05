@@ -21,8 +21,8 @@ The recorder makes a sound recording of your lesson with two microphones (the cl
 
 ## After the lesson
 
-- The bar says **Saving the recording - keep this tab open** while the last pieces go to the server. Wait until it goes away, or until the recorder page says **Saved**.
-- You can then close the tab. If you close it too early, nothing is lost: the rest is sent the next time you open the app on this laptop.
+- **You do not need to wait (5 Dec 2026).** Plug the Lark transmitters into the laptop (Add Lark mics open for this lesson), leave the laptop **open, on power, with this tab open**, and go. The bar says **Saving the recording - you can leave**; the app keeps the laptop from sleeping until the recording and the Lark mics are on the server, then clears the transmitters.
+- Do not close the lid, shut the laptop down or close the browser. If that happens, nothing is lost: the rest is sent the next time the app is opened on this laptop (the report is only later).
 
 ## What the messages mean
 

@@ -17,8 +17,16 @@ const R2 = {
   async delete(k) { store.delete(k); },
   async put(k, body, opts) {
     const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+    // Like R2: a sha256 given with the put is checked, the put refused when it differs, and kept on the object.
+    let checksums = {};
+    if (opts?.sha256) {
+      const got = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const hex = [...got].map((x) => x.toString(16).padStart(2, "0")).join("");
+      if (hex !== opts.sha256) throw new Error("put: The SHA-256 checksum you specified did not match what we received.");
+      checksums = { sha256: got.buffer };
+    }
     store.set(k, { bytes, type: opts?.httpMetadata?.contentType });
-    return { size: bytes.length };
+    return { size: bytes.length, checksums };
   },
   async get(k, opts) {
     const o = store.get(k);
@@ -118,6 +126,23 @@ eq("stored with its type", store.get("homework/submissions/h/s/1.jpg").type, "im
 eq("the same link cannot overwrite it", (await put(j.url, "abcde")).status, 409);
 eq("and the file is unchanged", new TextDecoder().decode(store.get("homework/submissions/h/s/1.jpg").bytes), "12345");
 const bigger = new URL(j.url); bigger.searchParams.set("n", "999");
+// 5 Dec 2026: the checksum on the link: R2 checks it, the answer says so, and the caller need not read the file back.
+{
+  const hex = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  r = await sign({ op: "write", bucket: "homework", path: "submissions/h/s/2.flac", size: 5, type: "audio/flac" });
+  const u = new URL((await r.json()).url);
+  const wrong = new URL(u); wrong.searchParams.set("sha256", await hex("other"));
+  const bad = await put(wrong, "hello");
+  eq("bytes that differ from the checksum are refused", [bad.status, /intact/.test((await bad.json()).error)], [400, true]);
+  ok("and nothing is kept", !store.has("homework/submissions/h/s/2.flac"));
+  const right = new URL(u); right.searchParams.set("sha256", (await hex("hello")).toUpperCase());
+  const good = await put(right, "hello");
+  const body = await good.json();
+  eq("the right checksum goes in, and the answer gives the checksum R2 holds", [good.status, body.sha256], [200, await hex("hello")]);
+  r = await sign({ op: "write", bucket: "homework", path: "submissions/h/s/3.flac", size: 5, type: "audio/flac" });
+  const plain = await put((await r.json()).url, "hello");
+  ok("without one, the answer has no checksum (as before)", !("sha256" in (await plain.json())));
+}
 eq("a link edited to a bigger size is refused", (await put(bigger, "x".repeat(999))).status, 403);
 db.insert = 403;
 eq("the database saying no means no link", (await sign({ op: "write", bucket: "homework", path: "x/y.jpg", size: 1, type: "image/jpeg" })).status, 403);

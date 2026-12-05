@@ -33,6 +33,7 @@ import { addMinutes, DEFAULT_MINUTES, hanoiDate, hanoiMs, shortDate, lessonPhase
 import type { RecorderLike } from "./engine";
 import { registerSignOutHook } from "./signOutGuard";
 import { setRecorderBusy } from "@/lib/chunkReload";
+import { keepAwake } from "@/lib/keepAwake";
 
 export const CAPTURING_STATES: RecorderState[] = ["starting", "recording", "stalled"];
 const SAVING_STATES: RecorderState[] = ["stopping", "uploading", "finalizing"];
@@ -252,7 +253,7 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
       if (extra.next && extra.problem) return bar(`NOT armed: ${extra.problem} - open the recorder`, { alert: true, startNow: now });
       if (extra.next && extra.notArmed) return bar(`Not armed yet - retrying (${extra.notArmed}) - ${extra.next.className}`, { alert: true, startNow: now });
       if (r?.status === "not_resumed") return bar(`The page was reloaded during the lesson and the recording could NOT go on (${r.reason ?? "unknown reason"}): the part recorded is being saved - keep this tab open`, { alert: true });
-      return bar(extra.interrupted ? "The page was reloaded during the lesson: the recording so far is being saved - keep this tab open" : "Saving the recording - keep this tab open");
+      return bar(extra.interrupted ? "The page was reloaded during the lesson: the recording so far is being saved - keep this tab open" : "Saving the recording - you can leave: keep this tab open and the laptop open, on power");
     default:
       if (extra.refusal) return refused(extra.refusal);
       if (!extra.next && extra.sending) { const t = sendingText(extra.sending); return bar(t.text, { alert: t.alert, allowSound: false }); }
@@ -968,6 +969,8 @@ function syncStrip(el: HTMLElement | null, m: BarModel | null) {
 function redraw() {
   // 23 Nov 2026: the error boundary does not reload by itself while a lesson is armed, recorded or saved.
   setRecorderBusy(!!current && isBusy(current.state));
+  // 5 Dec 2026: the recording's last pieces go on with nobody at the laptop; it must not fall asleep meanwhile.
+  keepAwake("recorder-saving", !!current && (SAVING_STATES.includes(current.state) || !!sendingView(current)));
   if (typeof document === "undefined") return;
   hookFullscreen();
   if (current && startOverdue(current)) {

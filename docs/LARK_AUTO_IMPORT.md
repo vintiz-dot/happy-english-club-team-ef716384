@@ -28,6 +28,27 @@ logic in `src/lib/larkImports/drives.ts`, tests in `scripts/pgtest/lark-drives.t
   (`lark-mics-added-notice.test.mjs`). That bell notice starts only once the owner pastes the migration.
 - The old way (Pick files / Pick a folder + dropdown) is unchanged underneath, for anything this cannot do.
 
+## Leaving before the upload ends (5 Dec 2026)
+
+Owner: "the teacher has to go after 20 mins max". Measured on real lessons (28 Nov - 5 Dec): the room recording is on
+the server about 10-24 minutes after the lesson's end (it records until 10 minutes after, then sends what is left),
+but the four Lark mics took 32-90 minutes after class (7 h once, a laptop that slept). Reading and encoding a
+transmitter is not the limit (about 1 s of CPU per 4-minute part); the school's UPLOAD speed is: a 30-second room
+piece takes 11-60 s to upload, reading it back 1.5-2.6 s. So the fix is that nobody waits for it:
+
+- **Transmitters plugged in late join** the upload under way (queue.ts `joining`): the parts on their way land, then
+  all go on together. Before, a transmitter found during an upload waited for it to END, so transmitters plugged in
+  one after another went one after another (e.g. 28 + 31 + 8 + 7 minutes).
+- **The laptop is kept awake** (src/lib/keepAwake.ts, a Screen Wake Lock) while a Lark import runs or waits, and
+  while the recording's last pieces are sent. The words tell the teacher they may go, leaving the laptop open, on
+  power, with the transmitters in. A closed lid or a closed browser still pauses it (nothing is lost).
+- **No read-back when storage checked the part** (hec-files Worker, `sha256=` on the upload link: R2 refuses bytes
+  that differ and answers with the checksum it holds). Saves one download and one signing call per part. Needs the
+  Worker deployed (`cd hec-files/worker && npm run deploy`); until then every part is read back as before.
+
+Still to decide: smaller Lark files (Opus instead of FLAC) would cut the upload about 3-4 times, at some cost to the
+audio the voice recognition hears.
+
 ## Why a number file
 
 The LARK MAX 2's WAV files carry no serial number, no transmitter number and (clocks unset) no usable date, and a

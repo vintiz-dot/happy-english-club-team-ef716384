@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { larkImports, useLarkImports } from "@/lib/larkImports";
 import { LARK_PAGE, toastFor, toastKey } from "@/lib/larkImports/words";
+import { keepAwake } from "@/lib/keepAwake";
 
 /** Shown on first sight (after a load): only what needs the teacher. A finished import is not news after a reload. */
 const NEWS_ON_LOAD = new Set(["needs_permission", "needs_files"]);
@@ -46,6 +47,11 @@ export function LarkImportsBoot() {
       document.removeEventListener("visibilitychange", visible);
     };
   }, []);
+
+  // 5 Dec 2026: the teacher may leave while it uploads; the laptop must not fall asleep on its own meanwhile.
+  const going = jobs.some((j) => j.phase === "running" || j.phase === "checking_files" || j.phase === "queued");
+  useEffect(() => { keepAwake("lark-import", going); }, [going]);
+  useEffect(() => () => keepAwake("lark-import", false), []);
 
   // Closing the tab while parts are on their way: the browser asks first (a reload carries on, but costs the parts in flight).
   const running = jobs.some((j) => j.phase === "running");

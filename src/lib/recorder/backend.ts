@@ -131,7 +131,7 @@ const isStorageDuplicate = (e: any) =>
  * Subset of FileStore (src/lib/fileStore.ts).
  */
 export interface RecorderFiles {
-  upload(bucket: string, path: string, file: Blob, contentType?: string): Promise<void>;
+  upload(bucket: string, path: string, file: Blob, contentType?: string): Promise<unknown>;
   download(bucket: string, path: string): Promise<Blob>;
 }
 

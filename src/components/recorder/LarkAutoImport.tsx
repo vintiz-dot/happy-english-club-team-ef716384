@@ -108,8 +108,12 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
   const loadPlaces = useCallback(async () => { setPlaces(await listPlaces().catch(() => [])); }, []);
   useEffect(() => { void loadPlaces(); }, [loadPlaces]);
 
-  const inFlight = new Set(job && job.phase !== "done" ? job.layouts.filter((l) => !txEnded(job.states[l.transmitter])).map((l) => l.transmitter) : []);
+  const inFlight = new Set([
+    ...(job && job.phase !== "done" ? job.layouts.filter((l) => !txEnded(job.states[l.transmitter])).map((l) => l.transmitter) : []),
+    ...larkImports.joiningOf(recordingId),
+  ]);
   const jobBusy = !!job && job.phase !== "done";
+  const jobRuns = job?.phase === "running" || job?.phase === "checking_files";
 
   const scan = useCallback(async () => {
     if (busy.current || !places.length) return;
@@ -176,11 +180,14 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
       const decided = decideDrives(seen, doneOnServer, inFlight, used);
       setVerdicts(reads.map((r) => ({ slot: r.slot, name: r.drive.name, v: decided.get(r.slot)! })));
 
-      // Start once two scans agree, and nothing of this lesson is on its way (one job per lesson).
+      // Start once two scans agree. A transmitter found while this lesson's upload runs joins it (the queue lets the
+      // parts on their way land, then goes on with all of them together), instead of waiting for it to end.
       const sig = readySignature(decided);
       const steady = sig && sig === lastSig.current;
       lastSig.current = sig;
-      if (!steady || jobBusy) return;
+      if (!steady) return;
+      // Paused, queued or waiting for the teacher: a new import would replace that one, so wait (as before).
+      if (jobBusy && !jobRuns) return;
       const ready = reads.flatMap((r) => {
         const v = decided.get(r.slot);
         if (v?.kind !== "ready" || !r.drive.tag) return [];
@@ -204,7 +211,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
     } finally {
       busy.current = false;
     }
-  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, inFlight.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!places.length) return;
@@ -260,7 +267,8 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
           {verdicts.map(({ slot, name, v }) => (
             <li key={slot} data-lark-drive={v.kind} className={v.kind === "refused" || v.kind === "clash" ? "text-rose-700" : v.kind === "old_files" ? "text-amber-700" : ""}>
               <span className="text-muted-foreground">{name}: </span>
-              {v.kind === "ready" && jobBusy ? `Transmitter ${v.transmitter}: found. It starts when the upload under way finishes; keep it plugged in.`
+              {v.kind === "ready" && jobRuns ? `Transmitter ${v.transmitter}: found. It joins the upload under way in a moment; keep it plugged in.`
+                : v.kind === "ready" && jobBusy ? `Transmitter ${v.transmitter}: found. It starts when this lesson's upload carries on; keep it plugged in.`
                 : (v.kind === "already" || v.kind === "old_files") && needsWrite.includes(v.transmitter)
                   ? `Transmitter ${v.transmitter}: uploaded and checked. Press "Free the space" below to delete its files from it.`
                   : verdictLine(v)}

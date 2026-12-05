@@ -175,6 +175,14 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
   /** The files in hand, per job (key -> Blob): what this load picked or read back from the device. */
   const inHand = new Map<string, Map<string, Blob>>();
   const stopFlags = new Map<string, boolean>();
+  /**
+   * Transmitters plugged in while their lesson's upload runs (owner, 5 Dec 2026: "the teacher has to go after 20 mins
+   * max"). Before, they waited for the running upload to END, so four transmitters plugged in one after another went
+   * one after another (Mars 2 Dec, uploaded 5 Dec: 28 + 31 + 8 + 7 minutes). Now the running upload lets the parts on
+   * their way finish, takes the newcomers in, and goes on with all of them together; the server's begin skips every
+   * part it already confirmed, so nothing is sent twice.
+   */
+  const joining = new Map<string, AddInput>();
   let running: string | null = null;
   const listeners = new Set<() => void>();
   let chain: Promise<unknown> = Promise.resolve();
@@ -246,6 +254,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       if ("missing" in files) { patch(id, { phase: "needs_files", missing: files.missing }); return; }
       if ("permission" in files) { patch(id, { phase: "needs_permission" }); return; }
       if (job.wanted === "pause") { patch(id, { phase: "paused" }); return; }
+      if (joining.has(id)) { await takeIn(id); return; }
 
       const todo = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
       if (!todo.length) { await finished(id); return; }
@@ -260,7 +269,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
         byTx.set(l.transmitter, { plan: p.plan, files: fs });
         jobs.push({ transmitter: l.transmitter, spans: p.spans });
       }
-      stopFlags.set(id, false);
+      stopFlags.set(id, joining.has(id));
       patch(id, { phase: "running", pausing: false, lanes: { encoders: c.encoders, uploads: c.uploads } });
       const io: LarkPipelineIO = {
         ...deps.io(job),
@@ -303,6 +312,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       const cur = get(id);
       if (!cur) return;
       await persist(cur);
+      if (joining.has(id) && cur.wanted === "run") { await takeIn(id); return; }
       if (allEnded(cur)) { await finished(id); return; }
       const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
       patch(id, { phase: "paused", pausing: false, lanes: null, error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null });
@@ -311,6 +321,35 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       stopFlags.delete(id);
       if (g === gen) { emit(); pump(); }
     }
+  }
+
+  /** The transmitters that joined (see `joining`): added to the job, which goes back in the line to run at once. */
+  async function takeIn(id: string) {
+    const input = joining.get(id);
+    joining.delete(id);
+    const cur = get(id);
+    if (!input || !cur) return;
+    const newTx = new Set(input.layouts.map((l) => l.transmitter));
+    const hand = inHand.get(id) ?? new Map<string, Blob>();
+    inHand.set(id, hand);
+    const total = [...cur.files.filter((f) => !newTx.has(f.transmitter)), ...input.files].reduce((n, f) => n + f.bytes, 0);
+    const files: LarkJobFile[] = cur.files.filter((f) => !newTx.has(f.transmitter));
+    for (const f of input.files) {
+      hand.set(f.key, f.file);
+      const kept = await deps.keeper.keep(id, f.key, f.file, f.handle, total).catch(() => "none" as KeptAs);
+      files.push({ key: f.key, name: f.name, relativePath: f.relativePath, bytes: f.bytes, lastModified: f.lastModified, transmitter: f.transmitter, device: f.device, kept });
+    }
+    const states: Record<number, TxState> = {};
+    for (const [tx, s] of Object.entries(cur.states)) {
+      if (newTx.has(Number(tx))) continue;
+      // Stopped only to take the newcomers in: not the teacher's Pause, not a problem.
+      states[Number(tx)] = s.kind === "paused" && s.error === deps.pausedByTeacher ? { kind: "working", done: s.done, total: s.total, note: "" } : s;
+    }
+    const next = patch(id, {
+      layouts: [...cur.layouts.filter((l) => !newTx.has(l.transmitter)), ...input.layouts].sort((a, b) => a.transmitter - b.transmitter),
+      files, states, phase: "queued", pausing: false, lanes: null, error: null, missing: [],
+    });
+    if (next) await persist(next);
   }
 
   /** Every transmitter is done or refused: the files are not needed any more. The job stays for the panel to show. */
@@ -331,6 +370,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     userId = null;
     items = [];
     inHand.clear();
+    joining.clear();
     running = null;
     emit();
   }
@@ -376,7 +416,21 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     if (!holder) throw new Error("Another tab of this browser is adding Lark mics: carry on there.");
     const id = input.recordingId;
     const old = get(id);
-    if (old && (old.phase === "running" || old.phase === "checking_files")) throw new Error("These mics are already on their way.");
+    if (old && (old.phase === "running" || old.phase === "checking_files")) {
+      // A transmitter of this upload that is not finished cannot be given again while it runs.
+      const busyTx = new Set(old.layouts.filter((l) => !txEnded(old.states[l.transmitter])).map((l) => l.transmitter));
+      const before = joining.get(id);
+      if (before) for (const l of before.layouts) busyTx.add(l.transmitter);
+      if (!input.layouts.length || input.layouts.some((l) => busyTx.has(l.transmitter))) throw new Error("These mics are already on their way.");
+      joining.set(id, before ? {
+        ...input,
+        layouts: [...before.layouts, ...input.layouts],
+        files: [...before.files, ...input.files],
+      } : input);
+      stopFlags.set(id, true);
+      emit();
+      return;
+    }
     if (old) { inHand.delete(id); await deps.keeper.forget(id).catch(() => {}); }
     const total = input.files.reduce((n, f) => n + f.bytes, 0);
     const hand = new Map<string, Blob>();
@@ -481,6 +535,8 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     resume,
     retryAll,
     dismiss,
+    /** Transmitters plugged in while this lesson's upload runs, about to be taken into it. */
+    joiningOf: (id: string): number[] => (joining.get(id)?.layouts ?? []).map((l) => l.transmitter),
     /** True while a job's parts are being made and uploaded in this tab. */
     busy: () => running != null && get(running)?.phase === "running",
     snapshot: (): readonly LarkJobItem[] => items,
