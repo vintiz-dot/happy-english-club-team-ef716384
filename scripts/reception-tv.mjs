@@ -28,7 +28,7 @@
 //     "schedule": { "1": [["17:15","21:20"]], "6": [["07:30","11:00"],["16:00","18:00"]], ... },
 //     "clientKey": "<from pair>" }   (schedule: Hanoi time, 0 = Sunday, any number of windows a day)
 // Node 22+ (built-in WebSocket). Runs the same on Windows and a Raspberry Pi.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { connect as netConnect } from "node:net";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -601,7 +601,9 @@ function autostart() {
     // Start it now unless one is already running.
     const running = spawnSync("powershell", ["-NoProfile", "-Command",
       "(Get-CimInstance Win32_Process -Filter \"name='node.exe'\" | Where-Object { $_.CommandLine -like '*reception-tv.mjs* watch*' }).Count"], { encoding: "utf8" });
-    if (!(Number(running.stdout?.trim()) > 0)) spawnSync("wscript.exe", [vbs]);
+    // Detached: helper.vbs loops for ever, so waiting for it left the
+    // command's window open and blank (owner, 5 Dec 2026).
+    if (!(Number(running.stdout?.trim()) > 0)) spawn("wscript.exe", [vbs], { detached: true, stdio: "ignore" }).unref();
     console.log(`Helper installed: starts whenever you sign in to Windows. Log: ${LOG}
 Remove it by deleting: ${link}`);
   } else {
