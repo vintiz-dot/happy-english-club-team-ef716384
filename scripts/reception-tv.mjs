@@ -557,6 +557,10 @@ async function youtubeBreak({ force = false } = {}) {
 }
 
 async function watch() {
+  // A stray error (a socket failing after its call returned) must not end the
+  // helper: log it and carry on. helper.vbs starts it again if it ends anyway.
+  process.on("uncaughtException", (e) => log(`helper error (kept running): ${e?.message ?? e}`));
+  process.on("unhandledRejection", (e) => log(`helper error (kept running): ${e?.message ?? e}`));
   log(`helper started (TV ${cfg.tvIp}; on, Hanoi time: ${describeSchedule()})`);
   publicConfig();
   // The copy in ~/.hec-reception has no public/reception-tv beside it, so the
@@ -583,9 +587,12 @@ function autostart() {
   const dest = join(HOME, "reception-tv.mjs");
   cpSync(fileURLToPath(import.meta.url), dest);
   if (platform() === "win32") {
-    // wscript runs node with no console window.
+    // wscript runs node with no console window, and starts it again 30 s
+    // after it ends, like systemd's Restart=always: on 4 Dec 2026 the helper
+    // stopped and nothing started it again, so the update packaged that
+    // morning (install-later) never reached the TV and highlights stayed black.
     const vbs = join(HOME, "helper.vbs");
-    writeFileSync(vbs, `CreateObject("WScript.Shell").Run """${process.execPath}"" ""${dest}"" watch", 0, False\r\n`);
+    writeFileSync(vbs, `Set sh = CreateObject("WScript.Shell")\r\nDo\r\n  sh.Run """${process.execPath}"" ""${dest}"" watch", 0, True\r\n  WScript.Sleep 30000\r\nLoop\r\n`);
     // The user's own Startup folder: no administrator rights needed (a logon
     // task in Task Scheduler needs them).
     const startup = join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
