@@ -2,7 +2,7 @@
 // (hec-files/worker/src/index.ts) and a stand-in Supabase: a bucket not in
 // R2 goes to Supabase untouched; a bucket in R2 goes through the Worker; a
 // file not copied yet falls back to Supabase.
-import { makeFileStore } from "../../src/lib/fileStore.ts";
+import { makeFileStore, DEFAULT_TIMEOUTS } from "../../src/lib/fileStore.ts";
 import { handle } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
@@ -81,6 +81,26 @@ ok("remove of a file only in Supabase removes it there", !sb.has("homework/old/k
 const many = Array.from({ length: 450 }, (_, i) => `bulk/${i}.jpg`);
 many.forEach((p) => { rows.add(p); r2.set(`homework/${p}`, { b: new Uint8Array([1]), t: "image/jpeg" }); });
 eq("450 links are fetched in batches the Worker accepts", Object.keys(await files.signedUrls("homework", many)).length, 450);
+
+// 5 Dec 2026: a request that never answers is cut, with words the recorder and the Lark import retry.
+{
+  let aborted = 0;
+  const hang = (url, init) => {
+    if (String(url).includes("/v1/sign")) return worker(url, init);
+    return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => { aborted++; reject(new Error("aborted")); }));
+  };
+  const slow = makeFileStore({ supabase, workerUrl: W, r2Buckets: new Set(["homework"]), fetch: hang, timeouts: { uploadMs: () => 50, downloadMs: 50 } });
+  let err = "";
+  const t0 = Date.now();
+  try { await slow.upload("homework", "hang/1.flac", new Blob(["abc"]), "audio/flac"); } catch (e) { err = String(e.message); }
+  ok("a hung upload is given up", /File service error \(timed out/.test(err) && Date.now() - t0 < 2000, err);
+  ok("and its request is aborted", aborted === 1);
+  r2.set("homework/hang/2.jpg", { b: new Uint8Array([1]), t: "image/jpeg" }); rows.add("hang/2.jpg");
+  err = "";
+  try { await slow.download("homework", "hang/2.jpg"); } catch (e) { err = String(e.message); }
+  ok("a hung download is given up too", /timed out/.test(err), err);
+  ok("a 3.5 MB part may take 17 minutes before it is cut (slow but moving is not cut)", DEFAULT_TIMEOUTS.uploadMs(3.5e6) > 15 * 60_000 && DEFAULT_TIMEOUTS.uploadMs(3.5e6) < 20 * 60_000);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

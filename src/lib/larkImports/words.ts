@@ -41,6 +41,9 @@ export function jobLine(j: LarkJobItem): string {
     case "done": {
       const done = j.layouts.filter((l) => j.states[l.transmitter]?.kind === "done").map((l) => l.transmitter);
       const refused = j.layouts.length - done.length;
+      if (done.length && done.every((t) => (j.states[t] as { raw?: boolean }).raw)) {
+        return `Lark mics for ${j.label}: transmitter${done.length === 1 ? "" : "s"} ${done.join(", ")} sent whole to the server, which makes the mic tracks. You can go home${refused ? `; ${plural(refused, "transmitter")} refused (see "Add Lark mics")` : ""}.`;
+      }
       return `Lark mics for ${j.label}: ${done.length ? `transmitter${done.length === 1 ? "" : "s"} ${done.join(", ")} uploaded and checked, you can wipe ${done.length === 1 ? "it" : "them"}` : "nothing was added"}${refused ? `; ${plural(refused, "transmitter")} refused (see "Add Lark mics")` : ""}.`;
     }
   }

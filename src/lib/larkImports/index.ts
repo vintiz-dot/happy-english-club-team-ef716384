@@ -13,7 +13,8 @@ import { setLarkImportBusy } from "@/lib/chunkReload";
 import { sha256Hex } from "@/lib/recorder/hash";
 import { chunkPlan, rememberDevice, sourceForServer, type DeviceMemory } from "@/lib/recorder/larkImport";
 import { encodePlan, type EncodePlan } from "@/lib/recorder/larkEncode";
-import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recorder/larkPipeline";
+import { Gate, PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recorder/larkPipeline";
+import { LARK_RAW_BUCKET, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
 import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
 import { makeLarkQueue } from "./queue";
 import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore } from "./store";
@@ -46,6 +47,28 @@ async function tryLock(userId: string): Promise<boolean> {
 const idb = typeof indexedDB !== "undefined";
 
 export const larkImports = makeLarkQueue({
+  // 5 Dec 2026 (owner: "upload everything immediately to cloud ... then do the checks remotely"): each transmitter's
+  // WAVs go up whole; the lesson monitor makes the mic track. Falls back to the parts below until the migration
+  // 20261205170000 is pasted and the Worker is deployed.
+  raw: {
+    run: (job, layouts, blobs, o) => {
+      const gate = new Gate(LARK_RAW_PARTS_AT_ONCE);
+      const jobs = layouts.map((l) => {
+        const lay = rawLayout(job.recordingId, l, encodePlan(l));
+        return { transmitter: l.transmitter, layout: l, lay,
+          files: lay.files.map((f) => ({ key: f.key, path: f.path, blob: blobs.get(f.key)! })).filter((f) => f.blob) };
+      });
+      return runLarkRaw(jobs, {
+        begin: (tx) => {
+          const j = jobs.find((x) => x.transmitter === tx)!;
+          return rpc("lark_raw_begin", { p_recording: job.recordingId, p_transmitter: tx, p_duration_ms: j.layout.durationMs, p_source: sourceForServer(j.layout), p_layout: j.lay });
+        },
+        uploadParts: (path, file, po) => fileStore.uploadParts(LARK_RAW_BUCKET, path, file, "audio/wav", po),
+        uploaded: (id) => rpc("lark_raw_uploaded", { p_id: id }),
+        online: () => navigator.onLine,
+      }, { ...o, gate, pausedByTeacher: PAUSED_BY_TEACHER });
+    },
+  },
   store: idb ? indexedDbLarkStore() : memoryLarkStore(),
   keeper: idb ? indexedDbLarkKeeper() : memoryLarkKeeper(),
   runPipeline: runLarkPipeline,
