@@ -3,7 +3,7 @@
 //
 // Runs hec-files/worker/src/index.ts directly (Node strips the types) against
 // a stand-in R2 bucket and a stand-in PostgREST that records every call.
-import { handle, signLink, pathOk, tokenSubject, READ_SECONDS } from "../../hec-files/worker/src/index.ts";
+import { handle, signLink, pathOk, tokenSubject, READ_SECONDS, PART_BYTES } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -12,6 +12,8 @@ const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
 
 // ---- stand-in R2 ----
 const store = new Map();
+const mpus = new Map();
+let mpuN = 0;
 const R2 = {
   async head(k) { return store.has(k) ? { size: store.get(k).bytes.length } : null; },
   async delete(k) { store.delete(k); },
@@ -27,6 +29,29 @@ const R2 = {
     }
     store.set(k, { bytes, type: opts?.httpMetadata?.contentType });
     return { size: bytes.length, checksums };
+  },
+  // Multipart, as R2: parts kept per upload id, joined in order on complete.
+  async createMultipartUpload(k) { const id = `mpu${++mpuN}`; mpus.set(id, { key: k, parts: new Map() }); return { uploadId: id }; },
+  resumeMultipartUpload(k, id) {
+    return {
+      async uploadPart(n, body) {
+        const m = mpus.get(id);
+        if (!m || m.key !== k) throw new Error("uploadPart: no such upload");
+        const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+        m.parts.set(n, bytes);
+        return { partNumber: n, etag: `etag${n}-${bytes.length}` };
+      },
+      async complete(parts) {
+        const m = mpus.get(id);
+        if (!m || m.key !== k) throw new Error("complete: no such upload");
+        const chunks = parts.map((p) => { const b = m.parts.get(p.partNumber); if (!b || p.etag !== `etag${p.partNumber}-${b.length}`) throw new Error("bad etag"); return b; });
+        const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+        let at = 0; for (const c of chunks) { bytes.set(c, at); at += c.length; }
+        store.set(k, { bytes, type: "audio/wav" });
+        mpus.delete(id);
+        return { size: bytes.length };
+      },
+    };
   },
   async get(k, opts) {
     const o = store.get(k);
@@ -72,7 +97,7 @@ const SECRET = "x".repeat(40);
 const env = {
   FILES: R2, SUPABASE_URL: "https://db.example", SUPABASE_ANON_KEY: "anon",
   ALLOWED_ORIGINS: "https://user.hanoienglish.com", ALLOWED_ORIGIN_SUFFIX: ".pages.dev",
-  R2_BUCKETS: "student-work,homework", LINK_SECRET: SECRET, SERVER_KEY: "s".repeat(40),
+  R2_BUCKETS: "student-work,homework,lark-raw", LINK_SECRET: SECRET, SERVER_KEY: "s".repeat(40),
 };
 const jwt = (sub) => `h.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.sig`;
 const TEACHER = jwt("22222222-2222-2222-2222-222222222222");
@@ -202,6 +227,49 @@ eq("a service read with ttl 12 h gets a 12 h link", near(await linkSeconds(await
 eq("a longer ttl is capped at 12 h", near(await linkSeconds(await asService("service-jwt", { op: "read", bucket: "homework", paths: ["a.jpg"], ttl: 999999 }), "a.jpg"), 43200), true);
 eq("a service read without ttl keeps the 5 minute link", near(await linkSeconds(await asService("service-jwt", { op: "read", bucket: "homework", paths: ["a.jpg"] }), "a.jpg"), READ_SECONDS), true);
 eq("a person asking for ttl still gets 5 minutes", near(await linkSeconds(await sign({ op: "read", bucket: "student-work", paths: ["classes/c1/a.jpg"], ttl: 43200 }), "classes/c1/a.jpg"), READ_SECONDS), true);
+
+console.log("=== multipart (lark-raw: the transmitters' whole files) ===");
+{
+  const size = PART_BYTES * 2 + 7;
+  const path = "11111111-1111-1111-1111-111111111111/3/A.wav";
+  eq("a one-piece bucket refuses a multipart upload", (await sign({ op: "mpu-create", bucket: "homework", path: "a.wav", size, type: "audio/wav" })).status, 400);
+  eq("over 4 GB is refused", (await sign({ op: "mpu-create", bucket: "lark-raw", path, size: 5 * 1024 ** 3, type: "audio/wav" })).status, 413);
+  db.insert = 403;
+  eq("not allowed by the database: no upload", (await sign({ op: "mpu-create", bucket: "lark-raw", path, size, type: "audio/wav" })).status, 403);
+  db.insert = 201;
+  calls.length = 0;
+  let r = await sign({ op: "mpu-create", bucket: "lark-raw", path, size, type: "audio/wav" });
+  let j = await r.json();
+  eq("the row is added as the caller, at the whole size", calls.map((c) => [c.method, c.url.split("/rest/v1/")[1], c.body?.size_bytes]), [["POST", "file_objects", size]]);
+  eq("an upload id, the part size and a link", [r.status, typeof j.uploadId, j.partBytes, j.url.includes("o=m")], [200, "string", PART_BYTES, true]);
+  const put = (n, bytes, u = j.url) => handle(new Request(`${u}&part=${n}`, { method: "PUT", body: bytes, headers: { "Content-Length": String(bytes.length) } }), env);
+  const full = new Uint8Array(size); for (let i = 0; i < size; i++) full[i] = i % 251;
+  eq("a part of the wrong size is refused", (await put(1, full.slice(0, 10))).status, 400);
+  eq("a part number past the end is refused", (await put(4, full.slice(0, 7))).status, 400);
+  const p1 = await (await put(1, full.slice(0, PART_BYTES))).json();
+  const p3 = await (await put(3, full.slice(PART_BYTES * 2))).json();
+  // A reload: the same upload goes on with a fresh link.
+  db.rows = [{ owner: "22222222-2222-2222-2222-222222222222", size_bytes: size, mime_type: "audio/wav" }];
+  const again = await (await sign({ op: "mpu-resume", bucket: "lark-raw", path, uploadId: j.uploadId })).json();
+  eq("resume gives a link for the same upload", [again.uploadId, again.url.includes(`u=${j.uploadId}`)], [j.uploadId, true]);
+  db.rows = [{ owner: "someone-else", size_bytes: size, mime_type: "audio/wav" }];
+  eq("someone else cannot resume it", (await sign({ op: "mpu-resume", bucket: "lark-raw", path, uploadId: j.uploadId })).status, 403);
+  db.rows = undefined;
+  const p2 = await (await put(2, full.slice(PART_BYTES, PART_BYTES * 2), again.url)).json();
+  const complete = (parts, u = j.url) => handle(new Request(`${u}&complete=1`, { method: "POST", body: JSON.stringify({ parts }) }), env);
+  eq("completing with a part missing is refused", (await complete([p1, p3].map((p) => ({ partNumber: p.part, etag: p.etag })))).status, 400);
+  r = await complete([p3, p1, p2].map((p) => ({ partNumber: p.part, etag: p.etag })));
+  eq("complete joins every part, in order", [r.status, await r.json()], [200, { stored: true, size }]);
+  const held = store.get(`lark-raw/${path}`).bytes;
+  eq("the file in R2 is the file sent", [held.length, held[PART_BYTES], held[size - 1]], [size, full[PART_BYTES], full[size - 1]]);
+  r = await complete([p1, p2, p3].map((p) => ({ partNumber: p.part, etag: p.etag })));
+  eq("completing again (a lost answer) says it is stored", [r.status, (await r.json()).stored], [200, true]);
+  eq("a new upload to a path that holds a file is refused", (await sign({ op: "mpu-create", bucket: "lark-raw", path, size, type: "audio/wav" })).status, 409);
+  const forged = new URL(j.url); forged.searchParams.set("n", String(size + 1));
+  eq("a link with another size is refused", (await handle(new Request(`${forged}&part=1`, { method: "PUT", body: "x", headers: { "Content-Length": "1" } }), env)).status, 403);
+  r = await handle(new Request(`${j.url}&part=1`, { method: "PUT", body: "x", headers: { "Content-Length": "1" } }), env, Date.now() + 13 * 3600 * 1000);
+  eq("a multipart link lasts 12 hours", r.status, 403);
+}
 
 console.log("=== set-up and CORS ===");
 eq("no LINK_SECRET, nothing served", (await handle(new Request(`${W}/healthz`), { ...env, LINK_SECRET: "" })).status, 500);

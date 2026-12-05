@@ -507,6 +507,24 @@ def _phone_uploads(api, model, transcribe):
     return model
 
 
+def _lark_raw(api) -> None:
+    """Between lessons: Lark transmitters' files the laptop sent whole, made into mic tracks (lark_raw.py, 5 Dec
+    2026). Never ends the watch; a database without the table yet is quiet."""
+    import lark_raw
+    try:
+        rows = lark_raw.waiting(api)
+    except Exception:  # noqa: BLE001 - no table yet (migration 20261205170000 not pasted), a dropped line
+        return
+    if not rows:
+        return
+    try:
+        n = lark_raw.run(api, pc.log, pc.stopped, rows)
+        if n:
+            pc.log(f"lark raw: {n} mic track(s) made from whole files")
+    except Exception as e:  # noqa: BLE001
+        pc.log(f"lark raw: error_{type(e).__name__.lower()}")
+
+
 def setup_remote(on: bool) -> list | None:
     """--remote: the providers this machine has credentials for (none is allowed: then every piece is local)."""
     if not on:
@@ -1311,6 +1329,8 @@ def main(argv=None) -> int:
     model = None
     while True:
         _BATCH_WORK[0] = 0
+        if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+            _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
         model = _run_batch(api, a, step0, model, progress, transcribe)
         if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
             model = _phone_uploads(api, model, transcribe)

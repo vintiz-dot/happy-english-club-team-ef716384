@@ -96,6 +96,12 @@ def should_wait(api, row: dict, now: datetime | None = None, s: dict = SETTINGS)
     rid = row["recording_id"]
     if _rpc_or(api, "recorder_mic_import_in_progress", {"p_recording": rid}, False) is True:
         return "lark_import_in_progress"
+    try:
+        import lark_raw
+        if lark_raw.in_progress(api, rid):
+            return "lark_raw_in_progress"  # files sent whole (5 Dec 2026): uploading, or the track is being made
+    except Exception:  # noqa: BLE001
+        pass
     if on_hold(api, rid):
         return "teacher_hold"  # "Add Lark mics" opened (or an import started) and "Done, transcribe now" not pressed
     seats = mic_map(api, row)

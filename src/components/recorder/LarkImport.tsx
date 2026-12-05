@@ -122,7 +122,9 @@ function TxRow({ l, s, already }: { l: TransmitterLayout; s: TxState; already: b
       {s.kind === "refused" && <div className="text-rose-700 flex items-center gap-1"><XCircle className="h-4 w-4" aria-hidden /> {s.error}</div>}
       {s.kind === "done" && (
         <div className="text-emerald-700 flex items-center gap-1 font-medium" data-wipe-ok={l.transmitter}>
-          <CheckCircle2 className="h-4 w-4" aria-hidden /> Uploaded and checked: you can now wipe transmitter {l.transmitter}.
+          <CheckCircle2 className="h-4 w-4" aria-hidden /> {s.raw
+            ? `Transmitter ${l.transmitter}'s files are on the server, whole. The server makes the mic track; you can go.`
+            : `Uploaded and checked: you can now wipe transmitter ${l.transmitter}.`}
         </div>
       )}
     </li>

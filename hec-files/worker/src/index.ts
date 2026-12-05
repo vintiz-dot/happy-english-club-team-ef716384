@@ -11,6 +11,10 @@
 //     { op: "read",   bucket, paths: [..] }          -> { urls: { path: url } }   (allowed paths only)
 //     { op: "write",  bucket, path, size, type }     -> { url }    then PUT the bytes to url
 //     { op: "delete", bucket, path }                 -> { deleted: true }
+//     { op: "mpu-create", bucket, path, size, type } -> { uploadId, partBytes, url }   a big file in parts
+//     { op: "mpu-resume", bucket, path, uploadId }    -> { url }    the same upload after a reload
+//   PUT  <url>&part=N                    one part (every part partBytes long but the last), -> { part, etag }
+//   POST <url>&complete=1  { parts: [{ partNumber, etag }] }    -> { stored: true, size }
 //   GET  /f/<bucket>/<path>?...signed   the file (Range supported, for video)
 //   PUT  /f/<bucket>/<path>?...signed   the upload; exact size and type, never overwrites
 //   GET  /healthz
@@ -52,6 +56,18 @@ export const MAX_PATHS = 200;
 /** The longest read link a SERVER caller (an edge function) may ask for: the reception TV keeps one for 12 hours. */
 export const MAX_SERVER_READ_SECONDS = 12 * 3600;
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // the free plan's request body limit
+/**
+ * 5 Dec 2026 (owner: "upload everything immediately to cloud ... then do the checks remotely"): the Lark
+ * transmitters' raw WAVs (about 345 MB per 30 minutes each) go up whole, in parts, and the lesson monitor makes the
+ * mic tracks. Only these buckets take a multipart upload; the bucket's own size limit (storage.buckets, checked when
+ * the file_objects row is added) still applies.
+ */
+export const MULTIPART_BUCKETS = new Set(["lark-raw"]);
+export const MAX_MULTIPART_BYTES = 4 * 1024 * 1024 * 1024;
+/** R2 wants every part but the last the same size, at least 5 MiB. 16 MiB: on a line losing 5 % of its packets (school, 5 Dec 2026) one stream moves well under 1 Mbit/s, so many small parts go at once. */
+export const PART_BYTES = 16 * 1024 * 1024;
+/** A multipart link lasts 12 hours: a slow line or a sleeping laptop carries on with the same upload. */
+export const MULTIPART_SECONDS = 12 * 3600;
 
 type Op = "r" | "w";
 const enc = new TextEncoder();
@@ -120,6 +136,34 @@ export async function checkLink(url: URL, secret: string, op: Op, now: number):
   return { ...at, size, type };
 }
 
+const multiMessage = (bucket: string, path: string, exp: number, size: string, type: string, uploadId: string) =>
+  ["m", bucket, path, exp, size, type, uploadId].join("\n");
+
+/** The link for one multipart upload: its parts and its completion. */
+export async function signMultiLink(
+  origin: string, secret: string, bucket: string, path: string, now: number, size: string, type: string, uploadId: string,
+): Promise<string> {
+  const exp = Math.floor(now / 1000) + MULTIPART_SECONDS;
+  const s = await hmac(secret, multiMessage(bucket, path, exp, size, type, uploadId));
+  const q = new URLSearchParams({ o: "m", e: String(exp), n: size, t: type, u: uploadId, s });
+  const p = path.split("/").map(encodeURIComponent).join("/");
+  return `${origin}/f/${encodeURIComponent(bucket)}/${p}?${q}`;
+}
+
+export async function checkMultiLink(url: URL, secret: string, now: number):
+  Promise<{ bucket: string; path: string; size: number; type: string; uploadId: string } | string> {
+  const at = parseFileUrl(url);
+  if (!at || !pathOk(at.path)) return "bad link";
+  const q = url.searchParams;
+  const exp = Number(q.get("e"));
+  if (q.get("o") !== "m") return "bad link";
+  if (!Number.isFinite(exp) || exp * 1000 < now) return "link expired";
+  const size = q.get("n") ?? "", type = q.get("t") ?? "", uploadId = q.get("u") ?? "";
+  const want = await hmac(secret, multiMessage(at.bucket, at.path, exp, size, type, uploadId));
+  if (!equalStrings(want, q.get("s") ?? "") || !uploadId) return "bad link";
+  return { ...at, size: Number(size), type, uploadId };
+}
+
 // ---------- the database, as the caller ----------
 
 /** The user id in a Supabase token. Not trusted on its own: PostgREST checks the token. */
@@ -185,6 +229,51 @@ const json = (body: unknown, status: number, extra: Record<string, string> = {})
 const keyOf = (bucket: string, path: string) => `${bucket}/${path}`;
 const hexOf = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
+/**
+ * Add the file's database row as the caller (its insert policy is the permission check). null when it may go on.
+ * A row already there with no file behind it, the caller's own at the same size and type (an upload that died
+ * after the row was added), may go on too; anything else is refused.
+ */
+async function addRow(env: Env, token: string, bucket: string, path: string, size: number, mime: string, h: Record<string, string>): Promise<Response | null> {
+  const owner = tokenSubject(token);
+  if (!owner) return json({ error: "Sign in again" }, 401, h);
+  const r = await rest(env, token, "file_objects", {
+    method: "POST", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ bucket_id: bucket, path, owner, size_bytes: size, mime_type: mime }),
+  });
+  if (r.status === 409) {
+    // The row is there. Usually so is the file, and nothing may overwrite it. But when the PUT that
+    // followed the row died (school Wi-Fi mid-upload: the recorder's normal bad day), the row stands
+    // with no object behind it, and every retry would get this 409 for ever (the chunk could never
+    // be uploaded, the caller cannot delete the row). So: if R2 has NO object at that key, and the
+    // caller can read the row and it is THEIR row at the SAME size and type, sign the PUT once more.
+    // handlePut still refuses to overwrite an object that exists; anyone else still gets 409.
+    if (!(await env.FILES.head(keyOf(bucket, path)))) {
+      const row = await ownRow(env, token, bucket, path);
+      if (row && row.owner === owner && Number(row.size_bytes) === size && row.mime_type === mime) return null;
+    }
+    return json({ error: "A file with that name is already there" }, 409, h);
+  }
+  if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
+  if (r.status === 403) return json({ error: "Not allowed to upload there" }, 403, h);
+  if (!r.ok) {
+    const msg = await r.json().then((j: any) => j?.message).catch(() => null);
+    return json({ error: typeof msg === "string" ? msg : "Could not record the file" }, 400, h);
+  }
+  return null;
+}
+
+async function ownRow(env: Env, token: string, bucket: string, path: string): Promise<any | null> {
+  const q = await rest(env, token,
+    `file_objects?bucket_id=eq.${encodeURIComponent(bucket)}&path=eq.${encodeURIComponent(path)}&select=owner,size_bytes,mime_type`,
+    { method: "GET" });
+  const rows = q.ok ? await q.json().catch(() => []) as any[] : [];
+  return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+}
+
+const mimeOf = (type: unknown) =>
+  typeof type === "string" && type.length <= 255 && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : "application/octet-stream";
+
 async function handleSign(req: Request, env: Env, now: number, h: Record<string, string>): Promise<Response> {
   const origin = new URL(req.url).origin;
   const serverKey = req.headers.get("x-hec-server-key");
@@ -230,41 +319,48 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
     if (!Number.isInteger(size) || size < 0 || size > MAX_UPLOAD_BYTES) {
       return json({ error: `File must be at most ${MAX_UPLOAD_BYTES / 1048576} MB` }, 413, h);
     }
-    const mime = typeof type === "string" && type.length <= 255 && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : "application/octet-stream";
+    const mime = mimeOf(type);
     if (!asServer) {
-      const owner = tokenSubject(token);
-      if (!owner) return json({ error: "Sign in again" }, 401, h);
-      const r = await rest(env, token, "file_objects", {
-        method: "POST", headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ bucket_id: bucket, path, owner, size_bytes: size, mime_type: mime }),
-      });
-      if (r.status === 409) {
-        // The row is there. Usually so is the file, and nothing may overwrite it. But when the PUT that
-        // followed the row died (school Wi-Fi mid-upload: the recorder's normal bad day), the row stands
-        // with no object behind it, and every retry would get this 409 for ever (the chunk could never
-        // be uploaded, the caller cannot delete the row). So: if R2 has NO object at that key, and the
-        // caller can read the row and it is THEIR row at the SAME size and type, sign the PUT once more.
-        // handlePut still refuses to overwrite an object that exists; anyone else still gets 409.
-        if (!(await env.FILES.head(keyOf(bucket, path)))) {
-          const q = await rest(env, token,
-            `file_objects?bucket_id=eq.${encodeURIComponent(bucket)}&path=eq.${encodeURIComponent(path)}&select=owner,size_bytes,mime_type`,
-            { method: "GET" });
-          const rows = q.ok ? await q.json().catch(() => []) as any[] : [];
-          const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-          if (row && row.owner === owner && Number(row.size_bytes) === size && row.mime_type === mime) {
-            return json({ url: await signLink(origin, env.LINK_SECRET, "w", bucket, path, now, String(size), mime) }, 200, h);
-          }
-        }
-        return json({ error: "A file with that name is already there" }, 409, h);
-      }
-      if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
-      if (r.status === 403) return json({ error: "Not allowed to upload there" }, 403, h);
-      if (!r.ok) {
-        const msg = await r.json().then((j: any) => j?.message).catch(() => null);
-        return json({ error: typeof msg === "string" ? msg : "Could not record the file" }, 400, h);
-      }
+      const refused = await addRow(env, token, bucket, path, size, mime, h);
+      if (refused) return refused;
     }
     return json({ url: await signLink(origin, env.LINK_SECRET, "w", bucket, path, now, String(size), mime) }, 200, h);
+  }
+
+  if (body.op === "mpu-create" || body.op === "mpu-resume") {
+    const { path } = body;
+    if (!MULTIPART_BUCKETS.has(bucket)) return json({ error: "This bucket takes files in one piece" }, 400, h);
+    if (!pathOk(path)) return json({ error: "Bad path" }, 400, h);
+    if (await env.FILES.head(keyOf(bucket, path))) return json({ error: "A file with that name is already there" }, 409, h);
+    if (body.op === "mpu-resume") {
+      // The same upload after a reload: only the person whose row it is, while the file is not complete.
+      const uploadId = body.uploadId;
+      if (typeof uploadId !== "string" || !uploadId || uploadId.length > 1024) return json({ error: "Bad upload id" }, 400, h);
+      let size: number, mime: string;
+      if (asServer) {
+        if (!Number.isInteger(body.size) || body.size <= 0) return json({ error: "Give the size" }, 400, h);
+        size = body.size; mime = mimeOf(body.type);
+      } else {
+        const row = await ownRow(env, token, bucket, path);
+        if (!row || row.owner !== tokenSubject(token)) return json({ error: "Not your upload" }, 403, h);
+        size = Number(row.size_bytes); mime = row.mime_type;
+      }
+      return json({ uploadId, partBytes: PART_BYTES, url: await signMultiLink(origin, env.LINK_SECRET, bucket, path, now, String(size), mime, uploadId) }, 200, h);
+    }
+    const { size } = body;
+    if (!Number.isInteger(size) || size <= 0 || size > MAX_MULTIPART_BYTES) {
+      return json({ error: `File must be at most ${MAX_MULTIPART_BYTES / 1073741824} GB` }, 413, h);
+    }
+    const mime = mimeOf(body.type);
+    if (!asServer) {
+      const refused = await addRow(env, token, bucket, path, size, mime, h);
+      if (refused) return refused;
+    }
+    const mpu = await env.FILES.createMultipartUpload(keyOf(bucket, path), { httpMetadata: { contentType: mime } });
+    return json({
+      uploadId: mpu.uploadId, partBytes: PART_BYTES,
+      url: await signMultiLink(origin, env.LINK_SECRET, bucket, path, now, String(size), mime, mpu.uploadId),
+    }, 200, h);
   }
 
   if (body.op === "delete") {
@@ -283,7 +379,7 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
     return json({ deleted: true }, 200, h);
   }
 
-  return json({ error: "op must be read, write or delete" }, 400, h);
+  return json({ error: "op must be read, write, delete, mpu-create or mpu-resume" }, 400, h);
 }
 
 async function handleGet(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {
@@ -341,6 +437,51 @@ async function handlePut(req: Request, env: Env, url: URL, now: number, h: Recor
   return json(held ? { stored: true, size: put.size, sha256: held } : { stored: true, size: put.size }, 200, h);
 }
 
+/** One part of a multipart upload: exactly PART_BYTES, or what is left for the last part. */
+async function handlePart(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {
+  const link = await checkMultiLink(url, env.LINK_SECRET, now);
+  if (typeof link === "string") return json({ error: link }, 403, h);
+  const n = Number(url.searchParams.get("part"));
+  const parts = Math.ceil(link.size / PART_BYTES);
+  if (!Number.isInteger(n) || n < 1 || n > parts) return json({ error: `part must be 1 to ${parts}` }, 400, h);
+  const want = n < parts ? PART_BYTES : link.size - PART_BYTES * (parts - 1);
+  if (req.headers.get("Content-Length") !== String(want)) {
+    return json({ error: `Send exactly ${want} bytes for part ${n} with a Content-Length` }, 400, h);
+  }
+  if (!req.body) return json({ error: "No bytes" }, 400, h);
+  const up = env.FILES.resumeMultipartUpload(keyOf(link.bucket, link.path), link.uploadId);
+  const done = await up.uploadPart(n, req.body);
+  return json({ part: done.partNumber, etag: done.etag }, 200, h);
+}
+
+/** Every part is up: R2 joins them; the file must come out at the size the link names. */
+async function handleComplete(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {
+  const link = await checkMultiLink(url, env.LINK_SECRET, now);
+  if (typeof link === "string") return json({ error: link }, 403, h);
+  const key = keyOf(link.bucket, link.path);
+  const there = await env.FILES.head(key);
+  // Already joined (the answer to an earlier try was lost on the way): fine when it is the right size.
+  if (there) return there.size === link.size ? json({ stored: true, size: there.size }, 200, h) : json({ error: "A different file is there" }, 409, h);
+  let body: any;
+  try { body = await req.json(); } catch { return json({ error: "Body must be JSON" }, 400, h); }
+  const expected = Math.ceil(link.size / PART_BYTES);
+  const parts = Array.isArray(body?.parts) ? body.parts : [];
+  const clean = parts
+    .filter((p: any) => Number.isInteger(p?.partNumber) && typeof p?.etag === "string")
+    .map((p: any) => ({ partNumber: p.partNumber, etag: p.etag }))
+    .sort((a: any, b: any) => a.partNumber - b.partNumber);
+  if (clean.length !== expected || clean.some((p: any, i: number) => p.partNumber !== i + 1)) {
+    return json({ error: `Send all ${expected} parts` }, 400, h);
+  }
+  const up = env.FILES.resumeMultipartUpload(key, link.uploadId);
+  const obj = await up.complete(clean);
+  if (obj.size !== link.size) {
+    await env.FILES.delete(key);
+    return json({ error: "The parts did not add up to the file; send it again" }, 400, h);
+  }
+  return json({ stored: true, size: obj.size }, 200, h);
+}
+
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   const h = cors(req, env);
@@ -350,7 +491,9 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
   if (url.pathname.startsWith("/f/")) {
     if (req.method === "GET" || req.method === "HEAD") return handleGet(req, env, url, now, h);
-    if (req.method === "PUT") return handlePut(req, env, url, now, h);
+    const multi = url.searchParams.get("o") === "m";
+    if (req.method === "PUT") return multi ? handlePart(req, env, url, now, h) : handlePut(req, env, url, now, h);
+    if (req.method === "POST" && multi && url.searchParams.get("complete") === "1") return handleComplete(req, env, url, now, h);
   }
   return json({ error: "Not found" }, 404, h);
 }
