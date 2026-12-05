@@ -33,6 +33,8 @@ export interface FileStoreOptions {
   fetch?: typeof fetch;
   /** How long a request may take before it is given up (and retried by the caller). Tests make these short. */
   timeouts?: Partial<Timeouts>;
+  /** Told the size of every upload (or part) that landed: the upload speed shown to the teacher (uploadMeter.ts). */
+  onSent?(bytes: number): void;
 }
 
 /**
@@ -80,7 +82,8 @@ export interface PartsOptions {
 
 export const PAUSED_PARTS = "paused";
 
-export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch = fetch, timeouts }: FileStoreOptions) {
+export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch = fetch, timeouts, onSent }: FileStoreOptions) {
+  const sent = (n: number) => { try { onSent?.(n); } catch { /* a display */ } };
   const inR2 = (bucket: string) => r2Buckets.has(bucket);
   const t: Timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
 
@@ -155,6 +158,7 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
     if (!inR2(bucket)) {
       const { error } = await supabase.storage.from(bucket).upload(path, file, { contentType: type, upsert: false });
       if (error) throw new Error(error.message);
+      sent(file.size);
       return { verifiedSha256: null };
     }
     const { url } = await sign({ op: "write", bucket, path, size: file.size, type });
@@ -167,6 +171,7 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
     const { r, j } = await f(to, { method: "PUT", body: file, headers: { "Content-Type": type } }, t.uploadMs(file.size),
       async (r) => ({ r, j: await r.json().catch(() => null) }));
     if (!r.ok) throw new Error(j?.error || `Upload failed (${r.status})`);
+    sent(file.size);
     const held = typeof j?.sha256 === "string" && /^[0-9a-f]{64}$/.test(j.sha256) ? j.sha256 : null;
     return { verifiedSha256: held };
   }
@@ -214,6 +219,7 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
             t.uploadMs(body.size), async (r) => ({ r, j: await r.json().catch(() => null) }));
           if (!r.ok || typeof j?.etag !== "string") throw new Error(j?.error || `Upload failed (${r.status})`);
           st.parts[n] = j.etag;
+          sent(body.size);
           o.onSaved?.(st);
           o.onPart?.(n, count);
           return;
