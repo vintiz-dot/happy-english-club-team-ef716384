@@ -71,7 +71,7 @@ import {
   type PendingAward,
   type SavedAward,
 } from "@/lib/voiceAward/flow";
-import type { ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
+import type { CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
 import {
   VOICE_AWARD_CANCEL_MS,
   VOICE_AWARD_NOTE_PREFIX,
@@ -108,7 +108,8 @@ import {
   watchVoiceSettings,
   writeVoicePref,
 } from "@/lib/voiceAward/device";
-import { deleteProfile, loadProfileStatus } from "@/lib/voiceAward/listener/profileStore";
+import { deleteProfile, loadProfileStatus, saveProfile } from "@/lib/voiceAward/listener/profileStore";
+import { learnFromConfirmed } from "@/lib/voiceAward/listener/adapt";
 import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
@@ -138,7 +139,15 @@ export interface VoiceCard {
   cancelMs: number;
   classId: string;
   sessionId: string;
+  /**
+   * The command did not quite sound like the teacher (5 Dec 2026): the card waits, and a Confirm
+   * teaches the voiceprint from this clip (listener/adapt.ts).
+   */
+  learn?: { embedding: number[]; score: number; seconds: number };
 }
+
+/** The line on a card from a command that did not quite sound like the teacher. */
+export const UNSURE_VOICE_REASON = "That did not quite sound like you, so I am waiting. Tap Confirm (or say HEC yes) and I will learn your voice.";
 
 export interface VoiceCommandEntry {
   id: number;
@@ -811,6 +820,27 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     }
   }, [card, lessonsQ.data, tick, closeCard, log, say]);
 
+  /* ---------------------------------------------- learn from a confirmed "not quite you" */
+  const learnVoice = useCallback(
+    async (learn: NonNullable<VoiceCard["learn"]>) => {
+      const p = profileRef.current.profile;
+      if (!p || !userId || p.userId !== userId) return;
+      const next = learnFromConfirmed(p, learn);
+      if (next === p) return;
+      try {
+        await saveProfile(next);
+      } catch {
+        return; // kept for this visit only would drift from the stored one: learn nothing
+      }
+      const box: VoiceProfileBox = { state: "ready", profile: next };
+      profileRef.current = box;
+      setProfile(box); // same createdAt: the listener is not restarted
+      handleRef.current?.updateProfile?.(next);
+      log("saved", "Learnt your voice a little better from that command");
+    },
+    [userId, log],
+  );
+
   /* ----------------------------------------------------------------- save */
   const saveCard = useCallback(async () => {
     const c = cardRef.current;
@@ -860,6 +890,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         undone: false,
       });
       rememberSaved();
+      if (c.learn) void learnVoice(c.learn);
       // Show "Saved" for a moment, unless another card has taken the place.
       if (cardRef.current === c) {
         const done: VoiceCard = { ...c, mode: "saved" };
@@ -888,7 +919,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       setSavingFlag(false);
     }
-  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say]);
+  }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say, learnVoice]);
 
   /* ----------------------------------------------------------------- undo */
   const doUndo = useCallback(
@@ -965,7 +996,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* ------------------------------------------------------ what was said */
   const openCard = useCallback(
-    (award: PendingAward, cid: string, sid: string) => {
+    (award: PendingAward, cid: string, sid: string, learn?: VoiceCard["learn"]) => {
       clearTimer();
       const next: VoiceCard = {
         award,
@@ -974,6 +1005,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         cancelMs: VOICE_AWARD_CANCEL_MS,
         classId: cid,
         sessionId: sid,
+        ...(learn ? { learn } : {}),
       };
       cardRef.current = next;
       setCard(next);
@@ -989,7 +1021,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   const handleResponse = useCallback(
-    (res: VoiceAwardResponse, asked: { classId: string; sessionId: string }) => {
+    (res: VoiceAwardResponse, asked: { classId: string; sessionId: string; learn?: VoiceCard["learn"] }) => {
       if (!res.ok) {
         // The app is not strict, so `!res.ok` does not narrow the union by itself.
         const msg = failureSentence(res as Extract<VoiceAwardResponse, { ok: false }>);
@@ -1008,10 +1040,21 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
       const c = cardRef.current && cardRef.current.mode !== "saved" ? cardRef.current : null;
       const action = decide(res.parse, c && c.mode !== "saved" ? { kind: c.mode, award: c.award } : null);
+      // Not quite the teacher's voice: nothing saves or undoes by itself (a child may have said it).
+      if (asked.learn && (action.type === "save" || action.type === "undo")) {
+        const msg = action.type === "save"
+          ? "That did not quite sound like you, so I did not confirm. Tap Confirm."
+          : "That did not quite sound like you, so I did not undo. Tap Undo last.";
+        say(msg);
+        log("ignored", msg);
+        return;
+      }
       switch (action.type) {
         case "show":
           say(null);
-          openCard(action.award, asked.classId, asked.sessionId);
+          if (asked.learn) {
+            openCard({ ...action.award, sure: false, reason: UNSURE_VOICE_REASON }, asked.classId, asked.sessionId, asked.learn);
+          } else openCard(action.award, asked.classId, asked.sessionId);
           break;
         case "save":
           void saveCard();
@@ -1038,7 +1081,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   const handleCommand = useCallback(
-    async (wavBase64: string) => {
+    async (clip: CommandClip) => {
+      const wavBase64 = clip.wavBase64;
+      const learn: VoiceCard["learn"] =
+        clip.unsure && clip.embedding ? { embedding: clip.embedding, score: clip.speakerScore, seconds: clip.durationMs / 1000 } : undefined;
       if (busyRef.current === "asking") {
         log("ignored", "Heard you while still working on the last command");
         return;
@@ -1077,7 +1123,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           log("error", msg);
           return;
         }
-        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid });
+        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid, learn });
       } catch {
         const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
         say(msg, "error");
@@ -1092,9 +1138,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   // The listener holds this one function and always calls the newest.
   const commandRef = useRef(handleCommand);
   commandRef.current = handleCommand;
-  const rejectedRef = useRef<(reason: "not_teacher" | "too_short" | "too_long") => void>(() => {});
-  rejectedRef.current = (reason) => {
-    if (reason === "not_teacher") log("ignored", "Heard HEC, but it did not sound like you");
+  const rejectedRef = useRef<(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number) => void>(() => {});
+  rejectedRef.current = (reason, score, threshold) => {
+    if (reason === "not_teacher") {
+      const fig = typeof score === "number" && typeof threshold === "number" ? ` (voice match ${Math.round(score * 100)}%, needs ${Math.round(threshold * 100)}%)` : "";
+      const p = profileRef.current.profile;
+      const now = handleRef.current?.stats().label ?? null;
+      const otherMic = !!(p?.micLabel && now && p.micLabel !== now);
+      log("ignored", `Heard HEC, but it did not sound like you${fig}.${otherMic ? " Your voice was set up with another microphone: set it up again with this one." : ""}`);
+    }
     else if (reason === "too_long") log("ignored", "That was too long for a command");
   };
 
@@ -1207,10 +1259,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         setListenerDetail(detail ?? null);
       },
       onCommand: (clip) => {
-        if (token === startToken.current) void commandRef.current(clip.wavBase64);
+        if (token === startToken.current) void commandRef.current(clip);
       },
-      onRejected: (reason) => {
-        if (token === startToken.current) rejectedRef.current(reason);
+      onRejected: (reason, score, threshold) => {
+        if (token === startToken.current) rejectedRef.current(reason, score, threshold);
       },
       onLevel: (rms) => {
         if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));

@@ -332,7 +332,7 @@ if (!haveSpeech) {
     ok("a sentence with 'check' and 'hockey' in it: no wake", r4.checks.every((c) => !c.heard) && !r4.ev.commands.length);
     const r5 = await run("heck add thirty stars to Minh (B)", B.cmd[2]);
     note(`"heck add thirty stars to Minh" by B (wrong speaker): wake [${scores(r5)}], rejected ${JSON.stringify(r5.ev.rejected)}`);
-    ok("B says the wake word: nothing is sent (either not woken by another voice, or held back as not_teacher)", !r5.ev.commands.length);
+    ok("B says the wake word: nothing is sent as the teacher (not woken, held back as not_teacher, or sent only as 'not quite you', which waits for Confirm)", !r5.ev.commands.some((c) => !c.unsure));
     const r6 = await run("heck yes (A)", A.cmd[3]);
     note(`"heck yes" by A: [${scores(r6)}], ${r6.ev.commands.length ? `sent ${r6.ev.commands[0].durationMs} ms score ${f3(r6.ev.commands[0].speakerScore)}` : "rejected " + JSON.stringify(r6.ev.rejected)}`);
     ok("A: 'heck yes' (a short command) is sent", r6.ev.commands.length === 1, JSON.stringify(r6.ev.rejected));

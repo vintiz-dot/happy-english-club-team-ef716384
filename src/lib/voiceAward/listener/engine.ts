@@ -48,6 +48,22 @@ export function speakerThresholdFor(profile: Pick<VoiceprintProfile, "threshold"
   return short + t * (long - short);
 }
 
+/**
+ * A clip scoring at most this much under its threshold is "not quite you" (5 Dec 2026): it is
+ * still sent, but nothing it says saves by itself; the teacher confirms, and that teaches the
+ * voiceprint (adapt.ts). Further below, it is not the teacher and nothing is sent.
+ */
+export const NEAR_MISS_MARGIN = 0.15;
+/** Never treat a clip as possibly the teacher below this score, whatever the threshold. */
+export const NEAR_MISS_FLOOR = 0.15;
+
+/** sure: the teacher. near: not quite (the card waits for Confirm). no: not the teacher, nothing is sent. */
+export function speakerVerdict(score: number, threshold: number): "sure" | "near" | "no" {
+  if (!Number.isFinite(score)) return "no";
+  if (score >= threshold) return "sure";
+  return score >= Math.max(NEAR_MISS_FLOOR, threshold - NEAR_MISS_MARGIN) ? "near" : "no";
+}
+
 export interface EngineHooks {
   embed(wave: Float32Array): Promise<Float32Array>;
   /** Diagnostics only. */
@@ -79,8 +95,16 @@ export class ListenerEngine {
   private checks = 0;
   private readonly templates: Float32Array[][];
 
-  constructor(private readonly profile: VoiceprintProfile, private readonly events: ListenerEvents, private readonly hooks: EngineHooks) {
+  private profile: VoiceprintProfile;
+
+  constructor(profile: VoiceprintProfile, private readonly events: ListenerEvents, private readonly hooks: EngineHooks) {
+    this.profile = profile;
     this.templates = profile.wakeTemplates.map(fromStored);
+  }
+
+  /** A voiceprint learnt from a Confirm: same wake templates, new speaker centre and thresholds. */
+  updateProfile(profile: VoiceprintProfile): void {
+    this.profile = { ...profile, wakeTemplates: this.profile.wakeTemplates, wakeThreshold: this.profile.wakeThreshold };
   }
 
   /** Feed 16 kHz mono samples in [-1,1]. */
@@ -217,11 +241,21 @@ export class ListenerEngine {
     this.hooks.embed(fitForEmbedding(clip)).then(
       (emb) => {
         const score = cosine(emb, this.profile.embedding);
-        if (score >= speakerThresholdFor(this.profile, clip.length / RATE)) {
+        const threshold = speakerThresholdFor(this.profile, clip.length / RATE);
+        const verdict = speakerVerdict(score, threshold);
+        const near = verdict === "near";
+        if (verdict !== "no") {
           const wavBase64 = floatToWavBase64(clip, RATE);
-          const c: CommandClip = { wavBase64, durationMs: Math.round((clip.length / RATE) * 1000), speakerScore: score };
+          const c: CommandClip = {
+            wavBase64,
+            durationMs: Math.round((clip.length / RATE) * 1000),
+            speakerScore: score,
+            speakerThreshold: threshold,
+            embedding: Array.from(emb),
+            ...(near ? { unsure: true } : {}),
+          };
           this.events.onCommand(c);
-        } else this.events.onRejected("not_teacher", score);
+        } else this.events.onRejected("not_teacher", score, threshold);
         if (this.phase === "listening" && !this.paused) this.events.onState("listening");
       },
       (err) => {

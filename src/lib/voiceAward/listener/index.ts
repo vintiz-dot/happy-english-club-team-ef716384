@@ -123,6 +123,7 @@ async function startListener(
       teardown();
     },
     pause() { eng.pause(); },
+    updateProfile(p: VoiceprintProfile) { eng.updateProfile(p); },
     resume() { eng.resume(); },
     releaseMic() {
       releases++;

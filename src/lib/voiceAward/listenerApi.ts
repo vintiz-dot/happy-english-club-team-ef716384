@@ -54,6 +54,8 @@ export interface VoiceprintProfile {
   wakeThreshold: number;
   /** The microphone it was recorded with (MediaStreamTrack.label), if known. */
   micLabel: string | null;
+  /** How many confirmed "not quite you" commands it has learnt from since it was made (5 Dec 2026). */
+  learned?: number;
 }
 
 export interface EnrolmentQuality {
@@ -76,6 +78,15 @@ export interface CommandClip {
   durationMs: number;
   /** Cosine score against the teacher's embedding. */
   speakerScore: number;
+  /** The score this clip had to reach (it depends on the clip's length). */
+  speakerThreshold?: number;
+  /**
+   * Just under the threshold (5 Dec 2026): it did not quite sound like the teacher, so nothing
+   * saves by itself; the card waits for Confirm, and a confirmed one teaches the voiceprint.
+   */
+  unsure?: boolean;
+  /** The clip's speaker embedding (L2-normalised), kept on this device to learn from a Confirm. */
+  embedding?: number[];
 }
 
 export interface ListenerEvents {
@@ -83,7 +94,7 @@ export interface ListenerEvents {
   /** A clip that passed the wake word AND the teacher check. */
   onCommand(clip: CommandClip): void;
   /** A wake word was heard but the clip was not sent. */
-  onRejected(reason: "not_teacher" | "too_short" | "too_long", score?: number): void;
+  onRejected(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number): void;
   /** Mic level 0..1, about 15 times a second, for a meter. */
   onLevel?(rms: number): void;
   /** The microphone track changed: iPhone mutes it on a call or a lock; "ended" = unplugged or taken away. */
@@ -121,6 +132,8 @@ export interface ListenerHandle {
    */
   restartMic(opts?: { deviceId?: string }): Promise<void>;
   stats(): CaptureStats;
+  /** Use an updated voiceprint (learnt from a Confirm) without opening the microphone again. */
+  updateProfile?(profile: VoiceprintProfile): void;
 }
 
 export interface MicOpenOptions {
