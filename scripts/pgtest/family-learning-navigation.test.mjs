@@ -68,6 +68,8 @@ const replacements = new Map(Object.entries({
     export const Page = ({children}) => <main>{children}</main>, Surface = Page, StatusBadge = Page;
     export const PageHeader = ({title}) => <h1>{title}</h1>, SkeletonRows = () => <span>Loading</span>;
     export const EmptyState = ({title}) => <p>{title}</p>, ErrorState = ({onRetry}) => <button onClick={onRetry}>Retry</button>;`,
+  // The speaking journey section under the reports has its own suite (speaking-journey*.test.mjs).
+  "@/components/speakingJourney/MySpeakingJourney": "export function MySpeakingJourney() { return null; }",
   "@/components/student/homework/HomeworkView": `
     export function HomeworkView({studentId, isError, refetch, selectedHomework, onSelectHomework, assignments}) {
       return <section data-homework-child={studentId}>{isError && <button onClick={refetch}>Retry homework</button>}

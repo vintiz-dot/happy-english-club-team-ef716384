@@ -74,6 +74,7 @@ const CONTEXT = {
     "/teacher/lesson-report/:sessionId": "Lesson reports > a row (TeacherClassReports); Schedule > lesson > Class report (AttendanceDrawer)",
     "/teacher/lesson-highlights/:sessionId": "the bell's 'highlights ready' (NotificationBell); the recording bar's 'Highlights ready' line after Stop (SpeakerBarStrip)",
     "/class-report/:sessionId": "redirect kept for shared links; Schedule > lesson > Class report (AttendanceDrawer)",
+    "/teacher/speaking-journey": "Lesson reports > Speaking journey (TeacherClassReports header link)",
     "/transcript-matching": "a lesson report > Match transcripts (LessonRecord)",
     "/teacher/speakers/:sessionId": "Who's speaking > a lesson (LessonSpeakers); Schedule > today's lesson > Who's speaking (AttendanceDrawer)",
     "/teacher/recorder/phone": "Record & transcripts > set-up, the phone microphone link opens in a new tab (SetupWizard)",
