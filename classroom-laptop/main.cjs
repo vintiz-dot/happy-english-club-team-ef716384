@@ -14,6 +14,7 @@ const { loadSettings, saveSettings, sameSite } = require("./lib/settings.cjs");
 const { makePower } = require("./lib/power.cjs");
 const { mountRoots, findTransmitters, drivesKey, newlyPlugged } = require("./lib/drives.cjs");
 const { makeTvHelper, hasConfig, LOG: TV_LOG } = require("./lib/tvHelper.cjs");
+const { startUpdater } = require("./lib/updater.cjs");
 
 const SCAN_MS = 4000;
 const WORDS = {
@@ -44,6 +45,7 @@ let quitting = false;
 let lark = { lesson: null, lines: [] };
 let drives = [];
 let lastDrivesKey = "";
+let updater = { state: () => "off" };
 
 const power = makePower({ powerSaveBlocker, restoreFile: path.join(userData, "lid-restore.json"), log });
 power.setLidWanted(settings.keepRunningLidClosed);
@@ -233,6 +235,8 @@ function refreshTray() {
       label: "While uploading, closing the lid on power does not sleep", type: "checkbox", checked: settings.keepRunningLidClosed,
       click: (item) => { settings.keepRunningLidClosed = item.checked; save(); power.setLidWanted(item.checked); },
     },
+    { label: `Version ${app.getVersion()}${updater.state() === "off" || updater.state() === "dev" ? "" : ` (updates: ${updater.state()})`}`, enabled: false },
+    ...(updater.check ? [{ label: "Check for a new version", click: () => updater.check() }] : []),
     { label: "Open the app's log", click: () => void shell.openPath(LOGFILE) },
     { label: "Reload the page", click: () => win && win.webContents.reload() },
     { type: "separator" },
@@ -288,6 +292,8 @@ app.whenReady().then(async () => {
   refreshTray();
   if (tvWanted()) void tv.start();
   void scanDrives();
+  updater = startUpdater({ app, log, isBusy: () => power.busy(), windowVisible: () => !!win && !win.isDestroyed() && win.isVisible(), onState: () => refreshTray() });
+  refreshTray();
 });
 
 // Never quit because the window closed: the tray's Quit (or Windows shutting down) ends the app.

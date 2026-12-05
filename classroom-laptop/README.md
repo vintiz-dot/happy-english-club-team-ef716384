@@ -12,6 +12,7 @@ with no new install. What it adds:
 | **The laptop stays awake** until the recording is saved and the Lark mics are on the server | The website tells the app what it is doing (`src/lib/desktop.ts`: the reasons `recorder`, `recorder-saving`, `lark-import`, from `keepAwake.ts` and the recorder session). While any is held, Windows is kept from sleeping (`lib/power.cjs`). On power, closing the lid then does nothing too (tray option, on by default): the laptop's own lid setting is put back when the work ends, when the app quits, or at the next start. On battery a closed lid still sleeps. |
 | **Closing the window does not stop anything** | The window hides; the app stays in the tray (bottom right) with the page loaded and running at full speed. Quit is in the tray menu, and asks first while work is going. It starts with Windows (tray option), hidden. |
 | **Lark transmitters upload when plugged in, no page open** | Every 4 s the app looks at every drive letter for the transmitter's number file `HEC-LARK-MIC.json` (`lib/drives.cjs`) and hands the list to the page. The page (`DesktopLarkAutopilot.tsx`) picks the newest lesson recorded on THIS laptop that ended within 12 hours (`src/lib/larkImports/autopilot.ts`), holds it for the mics, and runs the existing "Plug in, and it uploads" panel for it in a small corner card: same checks, same queue, same clearing of the transmitter, same words. Once all four mics are on the server and checked it releases the lesson to the monitor ("Done, transcribe now"); with fewer, the hold works as before. The app grants the website its file permissions, so there are no "Allow" taps. |
+| **Updates itself** | The website inside is always live. The app around it updates from the public R2 bucket `hec-classroom-updates` (`lib/updater.cjs`): every push to main that touches it builds version 1.0.&lt;run&gt; and uploads it there; the app checks every 6 hours, downloads quietly, and installs only when nothing is going and the window is hidden, then restarts by itself. |
 | **Reception TV helper** | `scripts/reception-tv.mjs watch` ships inside the app and runs with the app's own Node (no Node install needed), restarted 30 s after it ends (`lib/tvHelper.cjs`). It needs that computer's `%USERPROFILE%\.hec-reception\config.json` (display token, TV key): tray > "Import TV helper settings..." copies it from the PC that ran the helper. If the old Startup-folder helper is running, the tray offers to take it over. |
 
 ## Install on the classroom laptop
@@ -25,6 +26,15 @@ with no new install. What it adds:
 4. Optional, for the TV: tray > Import TV helper settings... and choose `config.json` from the `.hec-reception`
    folder of the PC that runs the helper now. Then stop the helper on that PC (delete "HEC Reception TV helper.vbs"
    from its Startup folder and restart it), so only ONE computer runs it.
+
+## Turning on updates (once)
+
+1. Cloudflare > R2 > `hec-classroom-updates` > Settings > Public Development URL: allow. Copy the address
+   (`https://pub-....r2.dev`). It holds only the installer; nothing private goes there.
+2. Cloudflare > My Profile > API Tokens: create a token with "Workers R2 Storage: Edit" on this account.
+3. GitHub > this repository > Settings > Secrets and variables > Actions: secret `CLOUDFLARE_API_TOKEN` (the token),
+   variable `HEC_UPDATES_URL` (the address from step 1).
+4. Install the first build made after that by hand (earlier builds do not know the address); from then on it updates itself.
 
 ## What it cannot do
 

@@ -15,6 +15,7 @@ const D = require("../lib/drives.cjs");
 const P = require("../lib/power.cjs");
 const S = require("../lib/settings.cjs");
 const T = require("../lib/tvHelper.cjs");
+const U = require("../lib/updater.cjs");
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -98,6 +99,15 @@ console.log("\n4. TV helper settings");
 eq("with the display token", T.configReady(JSON.stringify({ token: "t", tvIp: "1" })), true);
 eq("defaults only (no token)", T.configReady(JSON.stringify({ tvIp: "1", token: "" })), false);
 eq("broken", T.configReady("{"), false);
+
+console.log("\n5. updating itself");
+eq("installs when idle and hidden", U.mayInstall({ downloaded: "1.0.9", busy: false, windowVisible: false }), true);
+eq("never while a lesson or upload is going", U.mayInstall({ downloaded: "1.0.9", busy: true, windowVisible: false }), false);
+eq("never while someone uses the window", U.mayInstall({ downloaded: "1.0.9", busy: false, windowVisible: true }), false);
+eq("nothing downloaded", U.mayInstall({ downloaded: null, busy: false, windowVisible: false }), false);
+eq("a real https address", U.feedUsable("https://pub-abc.r2.dev/"), true);
+eq("a build without an address", U.feedUsable("https://updates.invalid/"), false);
+eq("plain http refused", U.feedUsable("http://pub-abc.r2.dev/"), false);
 
 console.log(`\nclassroom laptop: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

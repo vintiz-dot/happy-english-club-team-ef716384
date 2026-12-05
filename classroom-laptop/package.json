@@ -10,16 +10,39 @@
     "start": "electron .",
     "test": "node test/classroom-laptop.test.mjs",
     "copy-tv": "node scripts/copy-tv.mjs",
-    "dist:win": "node scripts/copy-tv.mjs && electron-builder --win nsis --x64 --publish never"
+    "dist:win": "node scripts/dist-win.mjs"
   },
   "build": {
     "appId": "club.happyenglish.classroom",
     "productName": "HEC Classroom",
     "artifactName": "HEC-Classroom-Setup-${version}.${ext}",
-    "directories": { "output": "dist" },
-    "files": ["main.cjs", "preload.cjs", "lib/**", "assets/**", "package.json"],
-    "extraResources": [{ "from": "build/tv", "to": "tv" }],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.ico" },
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "lib/**",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/tv",
+        "to": "tv"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
@@ -29,10 +52,19 @@
       "shortcutName": "HEC Classroom",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico"
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "${env.HEC_UPDATES_URL}"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "45.6.1",
     "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }
