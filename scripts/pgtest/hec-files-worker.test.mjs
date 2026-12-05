@@ -271,6 +271,35 @@ console.log("=== multipart (lark-raw: the transmitters' whole files) ===");
   eq("a multipart link lasts 12 hours", r.status, 403);
 }
 
+console.log("=== on the site's own address, under /hec-files (5 Dec 2026) ===");
+{
+  const SITE = "https://user.hanoienglish.com";
+  const site = (path, init) => handle(new Request(`${SITE}/hec-files${path}`, init), env);
+  eq("healthz answers there (the app's check that the route is live, by POST)", await (await site("/healthz", { method: "POST" })).json(), { ok: true });
+  db.insert = 201;
+  let rr = await site("/v1/sign", {
+    method: "POST", body: JSON.stringify({ op: "write", bucket: "homework", path: "own/site.flac", size: 3, type: "audio/flac" }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${TEACHER}` },
+  });
+  let jj = await rr.json();
+  ok("a link signed there points there", rr.status === 200 && jj.url.startsWith(`${SITE}/hec-files/f/homework/own/site.flac?`), jj.url ?? JSON.stringify(jj));
+  rr = await handle(new Request(jj.url, { method: "PUT", body: "abc", headers: { "Content-Length": "3", "Content-Type": "audio/flac" } }), env);
+  eq("and the upload through it lands", rr.status, 200);
+  db.allowedRead = [...db.allowedRead, "own/site.flac"];
+  rr = await site("/v1/sign", {
+    method: "POST", body: JSON.stringify({ op: "read", bucket: "homework", paths: ["own/site.flac"] }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${TEACHER}` },
+  });
+  jj = await rr.json();
+  const link = jj.urls?.["own/site.flac"] ?? "";
+  ok("a read link from there points there too", link.startsWith(`${SITE}/hec-files/f/`), link);
+  eq("and reads the file", await (await handle(new Request(link), env)).text(), "abc");
+  const viaWorkersDev = link.replace(`${SITE}/hec-files`, W);
+  eq("the same link is good on the Worker's own address (one secret, one store)", await (await handle(new Request(viaWorkersDev), env)).text(), "abc");
+  eq("a path that only looks like the mount is not it", (await handle(new Request(`${SITE}/hec-filesx/healthz`), env)).status, 404);
+  eq("the site's other paths are not the Worker's to answer", (await site("/nothing")).status, 404);
+}
+
 console.log("=== set-up and CORS ===");
 eq("no LINK_SECRET, nothing served", (await handle(new Request(`${W}/healthz`), { ...env, LINK_SECRET: "" })).status, 500);
 r = await handle(new Request(`${W}/v1/sign`, { method: "OPTIONS", headers: { Origin: "https://user.hanoienglish.com" } }), env);

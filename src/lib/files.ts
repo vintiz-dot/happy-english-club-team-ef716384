@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { makeFileStore, type StorageLike } from "./fileStore";
 import { uploadMeter } from "./uploadMeter";
+import { makeWorkerPicker, PROBE_BYTES } from "./fileHost";
 
 /**
  * The buckets whose files live in Cloudflare R2. Add a bucket here only
@@ -33,7 +34,36 @@ import { uploadMeter } from "./uploadMeter";
 export const R2_BUCKETS: ReadonlySet<string> = new Set<string>(["homework", "student-work", "course-media", "class-recorder-audio", "class-highlights", "class-recordings", "lark-raw"]);
 
 const DEFAULT_WORKER = "https://hec-files.vintizfjes.workers.dev";
-const WORKER: string = (import.meta.env.VITE_HEC_FILES_URL as string | undefined) ?? DEFAULT_WORKER;
+const SET_WORKER = import.meta.env.VITE_HEC_FILES_URL as string | undefined;
+
+/**
+ * How long the Worker at `base` takes to take a small test upload (fileHost.ts), or null when what answers there is
+ * not the Worker (or nothing does in 12 s). By POST: the site's service worker only looks at GETs.
+ */
+async function timeWorker(base: string): Promise<number | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 12_000);
+  const body = new Blob([crypto.getRandomValues(new Uint8Array(PROBE_BYTES / 2)), crypto.getRandomValues(new Uint8Array(PROBE_BYTES / 2))]);
+  const began = performance.now();
+  try {
+    const r = await fetch(`${base}/healthz`, { method: "POST", body, signal: ctl.signal, cache: "no-store", headers: { "Content-Type": "application/octet-stream" } });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    return j?.ok === true ? performance.now() - began : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// On the school site the page uses whichever of the file service's two addresses is quicker from where it is
+// (fileHost.ts: 60 times apart on the school's line, 5 Dec 2026). A build with VITE_HEC_FILES_URL keeps that address.
+const WORKER: string | (() => Promise<string>) = SET_WORKER ?? makeWorkerPicker({
+  origin: typeof location !== "undefined" ? location.origin : "",
+  hostname: typeof location !== "undefined" ? location.hostname : "",
+  fallback: DEFAULT_WORKER,
+  probe: timeWorker,
+  onPick: (base, ms) => console.info("[files] using", base, ms),
+});
 
 export const files = makeFileStore({
   supabase: supabase as unknown as StorageLike,

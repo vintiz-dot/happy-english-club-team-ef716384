@@ -93,7 +93,8 @@ export function xhrSender(XHR: any): Sender {
 
 export interface FileStoreOptions {
   supabase: StorageLike;
-  workerUrl: string;
+  /** The file Worker's address, or how to find it (fileHost.ts: the school site's own address when it answers there). */
+  workerUrl: string | (() => Promise<string>);
   r2Buckets: ReadonlySet<string>;
   fetch?: typeof fetch;
   /** How long a request may take before it is given up (and retried by the caller). Tests make these short. */
@@ -208,7 +209,8 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error("Please sign in again.");
-    const { r, j } = await f(`${workerUrl}/v1/sign`, {
+    const base = typeof workerUrl === "string" ? workerUrl : await workerUrl();
+    const { r, j } = await f(`${base}/v1/sign`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
