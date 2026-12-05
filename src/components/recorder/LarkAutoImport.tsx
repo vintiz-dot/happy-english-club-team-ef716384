@@ -7,8 +7,9 @@ import {
 } from "@/lib/recorder/larkImport";
 import { larkImports, useLarkImports } from "@/lib/larkImports";
 import { txEnded } from "@/lib/larkImports/queue";
+import { toast } from "sonner";
 import {
-  allowDrives, decideDrives, fileSig, listPlaces, probeDrive, readDrive, readySignature, rememberPlace, verdictLine, writeTag,
+  allowDrives, allowWriting, canWrite, clearFiles, clearSig, decideDrives, fileSig, filesToClear, sourceSigs, listPlaces, probeDrive, readDrive, readySignature, rememberPlace, verdictLine, writeTag,
   type DirEntry, type DriveRead, type DriveVerdict, type Place, type SeenDrive,
 } from "@/lib/larkImports/drives";
 
@@ -39,7 +40,7 @@ async function headerOf(file: File): Promise<LarkFile["info"]> {
 
 interface Read { slot: string; drive: DriveRead; files: (LarkFile & { file: File; handle: unknown })[]; layout: TransmitterLayout | null; problems: string[] }
 
-/** Files already sent to another lesson (a transmitter that was not wiped): their `name|bytes`. */
+/** Files already sent to another lesson (a transmitter that was not wiped), by `name|bytes`. */
 async function usedElsewhere(recordingId: string, files: { name: string; bytes: number }[]): Promise<Set<string>> {
   const out = new Set<string>();
   for (const f of files) {
@@ -52,6 +53,41 @@ async function usedElsewhere(recordingId: string, files: { name: string; bytes: 
   return out;
 }
 
+/** Of these files, the ones another lesson holds in a track the server CHECKED COMPLETE (name, size and time): clearSigs. */
+async function completeElsewhere(recordingId: string, files: { name: string; bytes: number; lastModified: number }[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const f of files) {
+    const last_modified = new Date(f.lastModified).toISOString();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the table is not in the generated types
+    const { data } = await (supabase as any).from("class_recording_tracks").select("recording_id")
+      .like("track", "mic%").neq("recording_id", recordingId).eq("import_state", "complete")
+      .contains("source", { files: [{ name: f.name, bytes: f.bytes, last_modified }] }).limit(1);
+    if (data?.length) out.add(clearSig(f));
+  }
+  return out;
+}
+
+/** This lesson's mic tracks the server checked complete: transmitter -> the fileSigs its source lists. */
+async function completeHere(recordingId: string): Promise<Map<number, Set<string>>> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the table is not in the generated types
+  const { data, error } = await (supabase as any).from("class_recording_tracks").select("track, import_state, source")
+    .eq("recording_id", recordingId).like("track", "mic%");
+  if (error) throw new Error(String(error.message ?? error));
+  const out = new Map<number, Set<string>>();
+  for (const t of (data ?? []) as { track: string; import_state: string | null; source: unknown }[]) {
+    if (t.import_state === "complete" && /^mic[1-4]$/.test(t.track)) out.set(Number(t.track.slice(3)), new Set(sourceSigs(t.source)));
+  }
+  return out;
+}
+
+/** "Done" on the computer too: a system notification where the teacher allowed them, besides the in-app toast. */
+function tellTeacher(text: string) {
+  toast.success(text, { duration: 15000 });
+  try {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Lark mics", { body: text });
+  } catch { /* some browsers refuse page notifications */ }
+}
+
 export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
   recordingId: string; lessonMs: number; label: string; doneOnServer: Set<number>;
 }) {
@@ -61,10 +97,12 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
   const [needsAllow, setNeedsAllow] = useState(false);
   const [verdicts, setVerdicts] = useState<{ slot: string; name: string; v: DriveVerdict }[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const [needsWrite, setNeedsWrite] = useState<number[]>([]);
   const [numberFor, setNumberFor] = useState<Record<string, string>>({});
   const lastSig = useRef("");
   const headers = useRef(new Map<string, LarkFile["info"] | Error>());
-  const elsewhere = useRef(new Map<string, boolean>());
+  const elsewhere = useRef(new Map<string, boolean>());          // fileSig -> sent to another lesson
+  const doneElsewhere = useRef(new Map<string, boolean>());      // clearSig -> in another lesson's complete track
   const busy = useRef(false);
 
   const loadPlaces = useCallback(async () => { setPlaces(await listPlaces().catch(() => [])); }, []);
@@ -79,10 +117,35 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
     try {
       let allow = false;
       const reads: Read[] = [];
+      const writeWanted: number[] = [];
+      const here = await completeHere(recordingId).catch(() => new Map<number, Set<string>>());
       for (const p of places) {
         const probe = await probeDrive(p.handle);
         if (probe.kind === "needs_allow") { allow = true; continue; }
         if (probe.kind !== "found") continue;
+        // Free the transmitter: only files the server holds, checked, in a complete track (this lesson's own mic,
+        // or another lesson's), are deleted; everything else stays.
+        if (probe.drive.tag && probe.drive.wavs.length) {
+          const tx = probe.drive.tag.transmitter;
+          const mine = probe.drive.wavs.map((w) => ({ name: w.file.name, bytes: w.file.size, lastModified: w.file.lastModified }));
+          const unknown = mine.filter((f) => !doneElsewhere.current.has(clearSig(f)));
+          if (unknown.length) {
+            const found = await completeElsewhere(recordingId, unknown).catch(() => null);
+            if (found) for (const f of unknown) doneElsewhere.current.set(clearSig(f), found.has(clearSig(f)));
+          }
+          const clearable = new Set([...(here.get(tx) ?? []), ...[...doneElsewhere.current].filter(([, v]) => v).map(([k]) => k)]);
+          const gone = filesToClear(probe.drive.wavs, clearable);
+          if (gone.length) {
+            if (await canWrite(p.handle)) {
+              const r = await clearFiles(gone);
+              const mb = Math.round(r.bytes / 1048576);
+              if (r.cleared) tellTeacher(`Transmitter ${tx} is uploaded and checked, and its ${r.cleared} file${r.cleared === 1 ? "" : "s"} (${mb} MB) were deleted from it. You can unplug it.`);
+              if (r.failed.length) setProblem(`Transmitter ${tx}: ${r.failed.length} uploaded file${r.failed.length === 1 ? "" : "s"} could not be deleted from it; wipe it from the Hollyland app.`);
+              const left = new Set(gone.map((w) => w.relativePath));
+              probe.drive.wavs = probe.drive.wavs.filter((w) => !left.has(w.relativePath) || r.failed.includes(w.relativePath));
+            } else writeWanted.push(tx);
+          }
+        }
         const files: Read["files"] = [];
         const problems: string[] = [];
         for (const w of probe.drive.wavs) {
@@ -101,11 +164,12 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
         reads.push({ slot: p.slot, drive: probe.drive, files, layout, problems });
       }
       setNeedsAllow(allow);
+      setNeedsWrite(writeWanted);
       // Which files went to another lesson: asked once per file per panel.
       const ask = reads.flatMap((r) => r.files).filter((f) => !elsewhere.current.has(fileSig(f)));
       if (ask.length) {
-        const used = await usedElsewhere(recordingId, ask).catch(() => new Set<string>());
-        for (const f of ask) elsewhere.current.set(fileSig(f), used.has(fileSig(f)));
+        const found = await usedElsewhere(recordingId, ask).catch(() => new Set<string>());
+        for (const f of ask) elsewhere.current.set(fileSig(f), found.has(fileSig(f)));
       }
       const used = new Set([...elsewhere.current].filter(([, v]) => v).map(([k]) => k));
       const seen: SeenDrive[] = reads.map((r) => ({ slot: r.slot, name: r.drive.name, tag: r.drive.tag, files: r.files.map((f) => ({ key: f.key, name: f.name, bytes: f.bytes })), problems: r.problems }));
@@ -152,6 +216,8 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
   /** One tap per transmitter and USB port, ever: choose the drive, and number it if it has no number yet. */
   const addPlace = async () => {
     setProblem(null);
+    // The teacher hears "done" even when this window is behind another: ask once, inside this tap.
+    try { if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission(); } catch { /* not offered */ }
     try {
       const dir = await pickerWindow()!.showDirectoryPicker!({ id: "hec-lark-drive", mode: "readwrite" });
       await rememberPlace(dir);
@@ -186,14 +252,18 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
       {!places.length ? (
         <p className="text-xs text-muted-foreground">
           Once per transmitter: plug it in with its USB cable, press "Add a transmitter to this computer" and choose its drive.
-          After that, plugging it in with this panel open is enough.
+          After that, plugging it in with this panel open is enough: its files upload, and once the server has checked
+          every part they are deleted from the transmitter to free its space.
         </p>
       ) : verdicts.length ? (
         <ul className="space-y-1">
           {verdicts.map(({ slot, name, v }) => (
             <li key={slot} data-lark-drive={v.kind} className={v.kind === "refused" || v.kind === "clash" ? "text-rose-700" : v.kind === "old_files" ? "text-amber-700" : ""}>
               <span className="text-muted-foreground">{name}: </span>
-              {v.kind === "ready" && jobBusy ? `Transmitter ${v.transmitter}: found. It starts when the upload under way finishes; keep it plugged in.` : verdictLine(v)}
+              {v.kind === "ready" && jobBusy ? `Transmitter ${v.transmitter}: found. It starts when the upload under way finishes; keep it plugged in.`
+                : (v.kind === "already" || v.kind === "old_files") && needsWrite.includes(v.transmitter)
+                  ? `Transmitter ${v.transmitter}: uploaded and checked. Press "Free the space" below to delete its files from it.`
+                  : verdictLine(v)}
               {v.kind === "needs_number" && (
                 <span className="ml-2 inline-flex gap-1 items-center">
                   <select aria-label={`Sticker number for ${name}`} className="border rounded px-2 min-h-9" value={numberFor[slot] ?? ""}
@@ -216,6 +286,11 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
         {needsAllow && (
           <Button size="sm" className="min-h-9" onClick={() => void allowDrives(places.map((p) => p.handle)).then(() => { lastSig.current = ""; void scan(); })}>
             Allow reading the transmitters
+          </Button>
+        )}
+        {needsWrite.length > 0 && (
+          <Button size="sm" className="min-h-9" onClick={() => void allowWriting(places.map((p) => p.handle)).then(() => { lastSig.current = ""; void scan(); })}>
+            Free the space on transmitter{needsWrite.length === 1 ? "" : "s"} {needsWrite.join(", ")}
           </Button>
         )}
         <Button size="sm" variant="outline" className="min-h-9" onClick={() => void addPlace()}>

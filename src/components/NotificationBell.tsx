@@ -64,7 +64,7 @@ export default function NotificationBell() {
         const { data, error } = await supabase
           .from("notifications")
           .select("*")
-          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready`)
+          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready,type.eq.lark_mics_added`)
           .order("created_at", { ascending: false })
           .limit(50);
 
@@ -77,7 +77,8 @@ export default function NotificationBell() {
           // "Highlights ready" (lesson highlights, 20261201180000) is addressed to the lesson's teachers the same way.
           // C9 (from C9-TCH): a journal invitation is addressed to the person invited, whatever its class: a child's
           // journal carries no class, and one sent before 20261202130100 carries none either, so the class test hid them.
-          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready"
+          // "Lark mics uploaded" (20261205120000) is addressed to the lesson's teacher the same way.
+          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || n.type === "lark_mics_added"
             || (n.type === "journal_collaboration" && n.user_id === user!.id)
             || classIds.includes(metadata.class_id);
         }) || [];
@@ -123,7 +124,7 @@ export default function NotificationBell() {
     const metadata = notification.metadata || {};
     
     // Handle different notification types
-    if (notification.type === 'lesson_report_ready' && metadata.session_id) {
+    if ((notification.type === 'lesson_report_ready' || notification.type === 'lark_mics_added') && metadata.session_id) {
       // The class report a lesson's transcript and class work built (20261127100000): review and approve it.
       navigate(`/teacher/lesson-report/${metadata.session_id}`);
     } else if (notification.type === 'lesson_highlights_ready' && metadata.session_id) {

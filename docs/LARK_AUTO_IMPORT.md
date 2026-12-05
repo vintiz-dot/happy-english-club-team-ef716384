@@ -16,6 +16,16 @@ logic in `src/lib/larkImports/drives.ts`, tests in `scripts/pgtest/lark-drives.t
   with only old files says "wipe it"; two transmitters claiming the same number both wait; a transmitter whose files
   do not fit the lesson is refused with the reason. One upload per lesson at a time, as before: a transmitter found
   during an upload waits and starts when it finishes.
+- **Freeing the transmitter (5 Dec 2026):** once the server has checked a transmitter's track complete, the panel
+  deletes from the transmitter exactly the files that track lists by name, size AND last-modified time (and files a
+  complete track of another lesson lists, from a transmitter that was not wiped). The number file and anything else
+  stay. Deleting needs write access to the drive: granted when the drive was chosen in this visit, else one tap on
+  *Free the space on transmitter N*. Files chosen with the old picker are never deleted. It happens while "Add Lark
+  mics" is open; a transmitter left plugged in is cleared the next time the panel is opened.
+- **Telling the teacher:** on the computer, a toast (and a system notification where the teacher allowed them) says
+  the transmitter is uploaded and cleared. In the app's bell, `20261205120000_lark_mics_added_notice.sql` gives the
+  lesson's teacher "Lark mics uploaded" with every mic the server holds, opening the lesson's report page
+  (`lark-mics-added-notice.test.mjs`). That bell notice starts only once the owner pastes the migration.
 - The old way (Pick files / Pick a folder + dropdown) is unchanged underneath, for anything this cannot do.
 
 ## Why a number file
