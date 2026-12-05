@@ -9,7 +9,9 @@
 //   - an unplugged place is "absent", one without permission "needs_allow", and probing never prompts;
 //   - the decisions: untagged -> ask the number; two drives with one number -> neither goes; already on the server,
 //     on its way, or every file sent to another lesson -> nothing goes; a file sent elsewhere is dropped from a
-//     transmitter that also has new ones; a refused layout is refused; the ready signature waits for steady scans.
+//     transmitter that also has new ones; a refused layout is refused; the ready signature waits for steady scans;
+//   - freeing the transmitter (5 Dec 2026): only files a COMPLETE track lists by name, size AND time are deleted; the
+//     number file and everything else stay; a file already gone counts as cleared; a refused delete is reported.
 import { build } from "esbuild";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -37,9 +39,9 @@ let threw = false; try { D.makeTag(0, "x"); } catch { threw = true; }
 ok("no tag for number 0", threw);
 
 // ---- a fake drive ----
-class FakeFile { constructor(name, text = "", size = text.length) { this.name = name; this._t = text; this.size = size; this.lastModified = 1; } async text() { return this._t; } }
+class FakeFile { constructor(name, text = "", size = text.length, lm = 1) { this.name = name; this._t = text; this.size = size; this.lastModified = lm; } async text() { return this._t; } }
 function fileEntry(name, text, size) {
-  const e = { kind: "file", name, _text: text, async getFile() { return new FakeFile(name, e._text, size ?? e._text?.length ?? 0); },
+  const e = { kind: "file", name, _text: text, _lm: 1, async getFile() { return new FakeFile(name, e._text, size ?? e._text?.length ?? 0, e._lm); },
     async createWritable() { let buf = ""; return { async write(d) { buf += d; }, async close() { e._text = buf; } }; } };
   return e;
 }
@@ -49,6 +51,7 @@ function dirEntry(name, children, opts = {}) {
     async *values() { if (d.gone) throw Object.assign(new Error("gone"), { name: "NotFoundError" }); for (const c of d.children) yield c; },
     async queryPermission() { return d.perm; },
     async requestPermission(o) { d.asked++; return o.mode === "readwrite" ? d.writePerm : d.perm; },
+    async removeEntry(n) { const i = d.children.findIndex((c) => c.name === n); if (i < 0) throw Object.assign(new Error("gone"), { name: "NotFoundError" }); if (d.children[i].locked) throw new Error("locked"); d.children.splice(i, 1); },
     async getFileHandle(n, o) { let f = d.children.find((c) => c.name === n); if (!f && o?.create) { f = fileEntry(n, ""); d.children.push(f); } return f; },
   };
   return d;
@@ -108,6 +111,41 @@ ok("the signature ignores drive order", s1 === s2 && s1 === "1:x;2:y");
 eq("nothing ready: empty signature", D.readySignature(v), "");
 for (const k of ["ready", "needs_number", "already", "uploading", "old_files", "clash"]) {
   ok(`a line for ${k}`, D.verdictLine({ kind: k, transmitter: 2, keys: [], problems: [] }).length > 10);
+}
+
+// ---- freeing the transmitter ----
+{
+  const t0 = Date.UTC(2026, 11, 5, 9);
+  const mk = (name, size, lm) => { const e = fileEntry(name, "", size); e._lm = lm; return e; };
+  const sub = dirEntry("REC", [mk("B.WAV", 300, t0 + 1000)]);
+  const tx = dirEntry("TX", [mk("A.WAV", 200, t0), mk("NEW.WAV", 500, t0 + 2000), mk("SAME_NAME.WAV", 400, t0 + 3000), sub]);
+  await D.writeTag(tx, 2, "id-clear");
+  const source = { files: [
+    { name: "A.WAV", bytes: 200, last_modified: new Date(t0).toISOString() },
+    { name: "B.WAV", bytes: 300, last_modified: new Date(t0 + 1000).toISOString() },
+    { name: "SAME_NAME.WAV", bytes: 400, last_modified: new Date(t0 + 9999).toISOString() },   // another day's file
+    { name: "NO_TIME.WAV", bytes: 1 },
+  ] };
+  const sigs = D.sourceSigs(source);
+  eq("source: name, size and time; a file without its time is left out", sigs.length, 3);
+  eq("sourceSigs of nothing", [D.sourceSigs(null), D.sourceSigs({ files: "x" })], [[], []]);
+  const read = await D.readDrive(tx);
+  const gone = D.filesToClear(read.wavs, new Set(sigs));
+  eq("only the uploaded files, by name, size AND time", gone.map((w) => w.relativePath).sort(), ["TX/A.WAV", "TX/REC/B.WAV"]);
+  const r = await D.clearFiles(gone);
+  eq("both deleted", [r.cleared, r.bytes, r.failed], [2, 500, []]);
+  eq("the number file and the other files stay", [...tx.children.map((c) => c.name)].sort(), ["HEC-LARK-MIC.json", "NEW.WAV", "REC", "SAME_NAME.WAV"]);
+  eq("from the sub-folder too", sub.children.length, 0);
+  const again = await D.clearFiles(gone);
+  eq("a file already gone counts as cleared", [again.cleared, again.failed], [2, []]);
+  const locked = mk("L.WAV", 5, t0); locked.locked = true;
+  const ld = dirEntry("LD", [locked]);
+  const lr = await D.clearFiles((await D.readDrive(ld)).wavs);
+  eq("a refused delete is reported, the file stays", [lr.cleared, lr.failed, ld.children.length], [0, ["LD/L.WAV"], 1]);
+  eq("canWrite never prompts", [await D.canWrite(tx), tx.asked], [true, 1]);
+  const roDrive = dirEntry("RO2", [], { writePerm: "prompt" });
+  roDrive.queryPermission = async (o) => (o.mode === "readwrite" ? "prompt" : "granted");
+  eq("no write permission yet: false", await D.canWrite(roDrive), false);
 }
 
 console.log(`\nlark drives: ${pass} passed, ${fail} failed`);

@@ -50,9 +50,11 @@ export interface DirEntry {
   queryPermission?(o: { mode: "read" | "readwrite" }): Promise<PermissionState>;
   requestPermission?(o: { mode: "read" | "readwrite" }): Promise<PermissionState>;
   isSameEntry?(other: unknown): Promise<boolean>;
+  removeEntry?(name: string): Promise<void>;
 }
 
-export interface DriveWav { file: File; relativePath: string; handle: FileEntry }
+/** `dir`: the folder holding the file, so it can be removed from the transmitter once the server holds it. */
+export interface DriveWav { file: File; relativePath: string; handle: FileEntry; dir: DirEntry }
 export interface DriveRead { name: string; tag: LarkTag | null; wavs: DriveWav[] }
 
 const WAV = /\.(wav|wave|bwf)$/i;
@@ -71,7 +73,7 @@ export async function readDrive(dir: DirEntry, maxDepth = 3): Promise<DriveRead>
       }
       if (e.name.startsWith(".")) continue;                    // macOS ._ files
       if (depth === 0 && e.name === LARK_TAG_FILE) { tag = parseTag(await (await e.getFile()).text()); continue; }
-      if (WAV.test(e.name)) wavs.push({ file: (await e.getFile()) as File, relativePath: `${prefix}/${e.name}`, handle: e });
+      if (WAV.test(e.name)) wavs.push({ file: (await e.getFile()) as File, relativePath: `${prefix}/${e.name}`, handle: e, dir: d });
     }
   };
   await walk(dir, dir.name, 0);
@@ -115,6 +117,63 @@ export async function probeDrive(dir: DirEntry): Promise<Probe> {
 export async function allowDrives(dirs: DirEntry[]): Promise<boolean> {
   const got = await Promise.all(dirs.map((d) => (d.requestPermission ? d.requestPermission({ mode: "read" }) : Promise.resolve("granted" as PermissionState)).catch(() => "denied" as PermissionState)));
   return got.every((g) => g === "granted");
+}
+
+// ---- freeing the transmitter (owner, 5 Dec 2026: "delete lark files after upload to save space") ----
+
+/**
+ * A file as the server's `source` lists it, strict enough to delete by: name, size AND last-modified time. (Name and
+ * size alone can repeat: with the transmitter's clock unset, two lessons' full-length split parts may share both.)
+ */
+export const clearSig = (f: { name: string; bytes: number; lastModified: number | string | null | undefined }) => {
+  const t = f.lastModified == null ? "" : typeof f.lastModified === "number" ? new Date(f.lastModified).toISOString() : f.lastModified;
+  return `${f.name}|${f.bytes}|${t}`;
+};
+
+/**
+ * The WAVs on a drive that may be deleted: only those whose name, size and time the server lists in a track it has
+ * CHECKED COMPLETE (recorder_lark_finish verified every part's bytes). `clearable` holds their clearSig. Anything
+ * else on the transmitter, the number file included, is never touched.
+ */
+export function filesToClear<T extends { file: { name: string; size: number; lastModified: number } }>(wavs: T[], clearable: Set<string>): T[] {
+  return wavs.filter((w) => w.file.lastModified != null && clearable.has(clearSig({ name: w.file.name, bytes: w.file.size, lastModified: w.file.lastModified })));
+}
+
+/** The clearSigs a complete track's `source` lists (sourceForServer's `files`); a file without its time is left out. */
+export function sourceSigs(source: unknown): string[] {
+  const files = (source as { files?: unknown } | null)?.files;
+  if (!Array.isArray(files)) return [];
+  return files.flatMap((f) => (f && typeof f.name === "string" && Number.isFinite(f.bytes) && typeof f.last_modified === "string"
+    ? [clearSig({ name: f.name, bytes: Number(f.bytes), lastModified: f.last_modified })] : []));
+}
+
+/** May the page delete on this drive without asking? (Never prompts.) */
+export async function canWrite(dir: DirEntry): Promise<boolean> {
+  try { return dir.queryPermission ? (await dir.queryPermission({ mode: "readwrite" })) === "granted" : true; } catch { return false; }
+}
+
+/** Inside the teacher's tap: ask to delete on every remembered place. */
+export async function allowWriting(dirs: DirEntry[]): Promise<boolean> {
+  const got = await Promise.all(dirs.map((d) => (d.requestPermission ? d.requestPermission({ mode: "readwrite" }) : Promise.resolve("granted" as PermissionState)).catch(() => "denied" as PermissionState)));
+  return got.every((g) => g === "granted");
+}
+
+/** Delete these files from the transmitter. Returns how many went and what failed (a file already gone counts as gone). */
+export async function clearFiles(wavs: DriveWav[]): Promise<{ cleared: number; bytes: number; failed: string[] }> {
+  let cleared = 0, bytes = 0;
+  const failed: string[] = [];
+  for (const w of wavs) {
+    if (w.file.name === LARK_TAG_FILE) continue;            // belt and braces: the number file stays
+    try {
+      if (!w.dir.removeEntry) throw new Error("this browser cannot delete files");
+      await w.dir.removeEntry(w.file.name);
+      cleared++; bytes += w.file.size;
+    } catch (e) {
+      if ((e as { name?: string } | null)?.name === "NotFoundError") { cleared++; continue; }
+      failed.push(w.relativePath);
+    }
+  }
+  return { cleared, bytes, failed };
 }
 
 // ---- the decisions ----
@@ -178,7 +237,7 @@ export function verdictLine(v: DriveVerdict): string {
     case "ready": return `Transmitter ${v.transmitter}: found, uploading starts by itself. Keep it plugged in.`;
     case "needs_number": return "A transmitter the app does not know yet: which sticker number is on it?";
     case "empty": return v.transmitter ? `Transmitter ${v.transmitter}: no recordings on it.` : "A drive with no recordings on it.";
-    case "already": return `Transmitter ${v.transmitter}: already added to this lesson. You can wipe it.`;
+    case "already": return `Transmitter ${v.transmitter}: already added to this lesson. The files still on it are not part of that upload, so they were kept.`;
     case "uploading": return `Transmitter ${v.transmitter}: uploading. Keep it plugged in until it says you can wipe it.`;
     case "old_files": return `Transmitter ${v.transmitter}: its recordings were already added to another lesson, so nothing was taken. Wipe it before the next class.`;
     case "clash": return `Two plugged-in transmitters both say they are number ${v.transmitter}. Unplug one, or give it its right number.`;
