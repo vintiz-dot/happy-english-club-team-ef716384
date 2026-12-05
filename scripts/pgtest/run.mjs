@@ -356,6 +356,8 @@ const SUITES = [
   { name: "highlight uploads", file: "highlight-uploads.test.mjs", migrations: [] },
   // Lark mic imports outlive their page (src/lib/larkImports, 2 Dec 2026): the queue with the real pipeline, resume after a reload, the lock, chunkReload waits.
   { name: "lark imports", file: "lark-imports.test.mjs", migrations: [] },
+  // Lark transmitters announce themselves (src/lib/larkImports/drives.ts, 5 Dec 2026): the number file, reading a drive, the auto-upload decisions.
+  { name: "lark drives", file: "lark-drives.test.mjs", migrations: [] },
   {
     name: "reception display",
     file: "reception-display.test.mjs",
