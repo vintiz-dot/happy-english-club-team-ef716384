@@ -8,9 +8,9 @@ import { byMic, MICS, setSeat, type Mic as MicN, type Seating } from "@/lib/micM
 import { suggestionSummary } from "@/lib/micBoardSuggest";
 
 /**
- * Who sits at which Lark mic. Suggested before the teacher touches it (src/lib/micBoardSuggest.ts: last
- * lesson's board, corrected by where the engine heard each child's voice, else an earlier lesson's seat), each
- * child labelled with where the suggestion came from and the guesses marked, so the teacher checks and confirms. The
+ * Who sits at which Lark mic. Nothing is carried over from earlier lessons (children change seats every
+ * lesson). After class, once the lesson's report exists, each child's mic is suggested from where their voice
+ * was heard (src/lib/micBoardSuggest.ts), marked as a guess, for the teacher to check and confirm. The
  * teacher taps a mic under each child and confirms (about 10 seconds). Skipping
  * is fine: a child with no seat is searched for in the whole class. Never
  * blocks recording.
@@ -75,9 +75,9 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
       <p className="text-sm text-hec-ink-soft">{afterClass
         ? "Tap the Lark mic each child sat at during the lesson, then confirm. It counts for the whole lesson and helps the lesson monitor tell the children apart. Children you leave without a mic are still found."
         : "Tap the mic each child is sitting at, then confirm. Children you leave without a mic are still found."}</p>
-      {sum && (sum.same || sum.guesses) ? (
+      {sum && sum.guesses ? (
         <p className="text-sm text-hec-ink" data-board-suggested>
-          Filled in for you: {sum.same} as last lesson{sum.guesses ? <>, <strong>{sum.guesses} {sum.guesses === 1 ? "guess" : "guesses"} to check</strong></> : null}{sum.none ? `, ${sum.none} with no seat known` : ""}. Change any that are wrong, then confirm.
+          Filled in from the voices heard in this lesson: <strong>{sum.guesses} {sum.guesses === 1 ? "guess" : "guesses"} to check</strong>{sum.none ? `, ${sum.none} not heard clearly enough to place` : ""}. Change any that are wrong, then confirm.
         </p>
       ) : null}
       <ul className="space-y-2">

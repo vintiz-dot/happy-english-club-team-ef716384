@@ -1,33 +1,21 @@
-// Suggested mic board (5 Dec 2026): fill the board before class so the teacher only checks and confirms.
-// Pure; imports nothing (the mic-board-suggest test loads it on its own).
+// Suggested mic board. Pure; imports nothing (the mic-board-suggest test loads it on its own).
 //
-// Where a child's suggested mic comes from, in this order:
-//   1. "voice": in the latest earlier lesson the engine heard the child's confidently matched voice mostly at
-//      another mic than the board said (the report's mics.map_suggestions). The board was probably wrong, so the
-//      child probably sat there. A GUESS.
-//   2. "last_lesson": the child's seat on the board of the class's latest earlier lesson that had a board.
-//      Children keep their seats more often than not, but nobody checked that today.
-//   3. "earlier": the child missed that lesson; their seat from the most recent lesson before it. A GUESS.
-//   4. nothing: no seat known. The board leaves them without a mic (the engine then searches the whole class).
-// Nothing here saves anything: the teacher's Confirm does. Every suggestion is shown with where it came from.
+// Owner, 5 Dec 2026: children never sit in the same place two lessons running, so nothing from an EARLIER lesson
+// is suggested (no last-lesson seats, no older seats, no older voice hints). The one suggestion left is from the
+// SAME lesson: once its report exists, the engine's mics.map_suggestions say at which mic each child's confidently
+// matched voice was mostly heard. That is shown on the after-class seating chart, marked as a guess, for the
+// teacher to check and confirm. Before the report (in class) the board starts empty. Nothing here saves anything.
 
 export type BoardMic = 1 | 2 | 3 | 4;
-export type SeatSource = "voice" | "last_lesson" | "earlier";
-
-/** One earlier lesson's board: its date (YYYY-MM-DD) and its seat rows. */
-export interface PastBoard { sessionId: string; date: string; rows: { student_id: string; mic: number; at: string }[] }
-/** One earlier lesson's engine hints: report.body.mics.map_suggestions, as stored. */
-export interface PastVoiceHints { sessionId: string; date: string; hints: unknown }
+export type SeatSource = "voice";
 
 export interface SeatSuggestion {
   mic: BoardMic | null;
   source: SeatSource | null;
-  /** true for "voice" and "earlier": the teacher should look at these first. */
+  /** Every suggestion is a guess the teacher checks. */
   guess: boolean;
-  /** Plain words for the teacher, e.g. "Voice heard at mic 3 on 2 Dec (board said mic 2)". */
+  /** Plain words for the teacher, e.g. "Voice heard mostly at mic 3 in this lesson". */
   why: string;
-  /** The lesson the suggestion comes from. */
-  fromDate: string | null;
 }
 
 const isMic = (n: unknown): n is BoardMic => n === 1 || n === 2 || n === 3 || n === 4;
@@ -38,28 +26,9 @@ export function micNumber(v: unknown): BoardMic | null {
   return m ? (Number(m[1]) as BoardMic) : null;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "2026-12-02" -> "2 Dec". */
-export function shortDate(d: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]}` : d;
-}
-
-/** Each child's last seat on one board (latest row wins). */
-function lastSeats(rows: PastBoard["rows"]): Map<string, BoardMic> {
-  const best = new Map<string, { t: number; i: number; mic: BoardMic }>();
-  rows.forEach((r, i) => {
-    const t = Date.parse(r.at);
-    if (!isMic(r.mic) || !Number.isFinite(t)) return;
-    const cur = best.get(r.student_id);
-    if (!cur || t > cur.t || (t === cur.t && i > cur.i)) best.set(r.student_id, { t, i, mic: r.mic });
-  });
-  return new Map([...best].map(([id, v]) => [id, v.mic]));
-}
-
-/** The engine's strongest "heard mostly at mic M" per child, from map_suggestions as stored. */
-function voiceHints(raw: unknown): Map<string, { mic: BoardMic; seconds: number; boardMic: BoardMic | null }> {
-  const out = new Map<string, { mic: BoardMic; seconds: number; boardMic: BoardMic | null }>();
+/** The engine's strongest "heard mostly at mic M" per child, from this lesson's map_suggestions as stored. */
+function voiceHints(raw: unknown): Map<string, { mic: BoardMic; seconds: number }> {
+  const out = new Map<string, { mic: BoardMic; seconds: number }>();
   if (!Array.isArray(raw)) return out;
   for (const x of raw) {
     if (!x || typeof x !== "object") continue;
@@ -69,49 +38,24 @@ function voiceHints(raw: unknown): Map<string, { mic: BoardMic; seconds: number;
     const seconds = typeof s.seconds === "number" && Number.isFinite(s.seconds) ? s.seconds : null;
     if (!id || !mic || seconds === null) continue;
     const cur = out.get(id);
-    if (!cur || seconds > cur.seconds) out.set(id, { mic, seconds, boardMic: micNumber(s.board_mic) });
+    if (!cur || seconds > cur.seconds) out.set(id, { mic, seconds });
   }
   return out;
 }
 
-const byDateDesc = <T extends { date: string }>(a: T, b: T) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-
-/**
- * The suggested board for today's children. `boards` and `reports` are the class's EARLIER lessons (any order;
- * the caller leaves out today's lesson and later ones). A voice hint is used only when its lesson is the one
- * the child's seat came from or newer, so an old hint never overrides a newer board.
- */
-export function suggestBoard(childIds: string[], boards: PastBoard[], reports: PastVoiceHints[] = []): Record<string, SeatSuggestion> {
-  const sorted = [...boards].filter((b) => b.rows.length).sort(byDateDesc);
-  const seatsBy = sorted.map((b) => ({ date: b.date, seats: lastSeats(b.rows) }));
-  const latest = seatsBy[0] ?? null;
-  const report = [...reports].sort(byDateDesc)[0] ?? null;
-  const hints = report ? voiceHints(report.hints) : new Map();
-
-  const out: Record<string, SeatSuggestion> = {};
-  for (const id of childIds) {
-    const seen = seatsBy.find((b) => b.seats.has(id)) ?? null;
-    const seat = seen ? seen.seats.get(id)! : null;
-    const hint = hints.get(id);
-    if (hint && report && (!seen || report.date >= seen.date) && hint.mic !== (report.date === seen?.date ? seat : null)) {
-      const board = hint.boardMic ?? (report.date === seen?.date ? seat : null);
-      out[id] = {
-        mic: hint.mic, source: "voice", guess: true, fromDate: report.date,
-        why: `Voice heard mostly at mic ${hint.mic} on ${shortDate(report.date)}${board ? ` (board said mic ${board})` : " (no mic on the board)"}`,
-      };
-    } else if (seen && seat && seen === latest) {
-      out[id] = { mic: seat, source: "last_lesson", guess: false, fromDate: seen.date, why: `Same as last lesson (${shortDate(seen.date)})` };
-    } else if (seen && seat) {
-      out[id] = { mic: seat, source: "earlier", guess: true, fromDate: seen.date, why: `Missed the last board; seat on ${shortDate(seen.date)}` };
-    } else {
-      out[id] = { mic: null, source: null, guess: false, fromDate: null, why: "No seat known yet" };
-    }
-  }
-  return out;
+/** The suggested board for this lesson's children, from THIS lesson's report hints only (null: no report yet). */
+export function suggestBoard(childIds: string[], thisLessonHints: unknown): Record<string, SeatSuggestion> {
+  const hints = voiceHints(thisLessonHints);
+  return Object.fromEntries(childIds.map((id) => {
+    const h = hints.get(id);
+    return [id, h
+      ? { mic: h.mic, source: "voice" as const, guess: true, why: `Voice heard mostly at mic ${h.mic} in this lesson` }
+      : { mic: null, source: null, guess: false, why: "" }];
+  }));
 }
 
-/** "3 from last lesson, 2 guesses to check, 1 with no seat" for the board's header. */
-export function suggestionSummary(s: Record<string, SeatSuggestion>): { same: number; guesses: number; none: number } {
+/** How many children have a voice guess, and how many have none, for the board's header. */
+export function suggestionSummary(s: Record<string, SeatSuggestion>): { guesses: number; none: number } {
   const v = Object.values(s);
-  return { same: v.filter((x) => x.source === "last_lesson").length, guesses: v.filter((x) => x.guess).length, none: v.filter((x) => !x.mic).length };
+  return { guesses: v.filter((x) => x.guess).length, none: v.filter((x) => !x.mic).length };
 }
