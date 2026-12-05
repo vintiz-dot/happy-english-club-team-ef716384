@@ -88,8 +88,10 @@ function tellTeacher(text: string) {
   } catch { /* some browsers refuse page notifications */ }
 }
 
-export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
+export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onScan }: {
   recordingId: string; lessonMs: number; label: string; doneOnServer: Set<number>;
+  /** After each look at the drives: the tag ids read and the teacher's line per drive (the desktop app's tray). */
+  onScan?: (seen: { tagIds: string[]; lines: string[]; needsTeacher: boolean }) => void;
 }) {
   const jobs = useLarkImports();
   const job = jobs.find((j) => j.recordingId === recordingId);
@@ -179,6 +181,11 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
       const seen: SeenDrive[] = reads.map((r) => ({ slot: r.slot, name: r.drive.name, tag: r.drive.tag, files: r.files.map((f) => ({ key: f.key, name: f.name, bytes: f.bytes })), problems: r.problems }));
       const decided = decideDrives(seen, doneOnServer, inFlight, used);
       setVerdicts(reads.map((r) => ({ slot: r.slot, name: r.drive.name, v: decided.get(r.slot)! })));
+      onScan?.({
+        tagIds: reads.flatMap((r) => (r.drive.tag ? [r.drive.tag.id] : [])),
+        lines: reads.map((r) => verdictLine(decided.get(r.slot)!)),
+        needsTeacher: allow || writeWanted.length > 0 || [...decided.values()].some((v) => v.kind === "needs_number" || v.kind === "clash" || v.kind === "refused"),
+      });
 
       // Start once two scans agree. A transmitter found while this lesson's upload runs joins it (the queue lets the
       // parts on their way land, then goes on with all of them together), instead of waiting for it to end.
@@ -211,7 +218,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer }: {
     } finally {
       busy.current = false;
     }
-  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size, onScan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!places.length) return;

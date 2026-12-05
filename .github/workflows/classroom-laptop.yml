@@ -1,0 +1,59 @@
+name: classroom-laptop
+
+# Builds the classroom laptop's Windows installer (classroom-laptop/, HEC Classroom) on a Windows machine, keeps it as
+# this run's artifact "HEC-Classroom-Setup", and runs the app's own tests.
+#
+# On main it also PUBLISHES it, so the installed apps update themselves (classroom-laptop/lib/updater.cjs): version
+# 1.0.<run number>, uploaded to the public R2 bucket hec-classroom-updates (installer, blockmap, then latest.yml last,
+# so an app never sees a version whose installer is not there yet). Needs the repository secret CLOUDFLARE_API_TOKEN
+# (R2 edit) and the repository variable HEC_UPDATES_URL (the bucket's public address); without either, nothing is published and the
+# build is a plain installer as before.
+on:
+  push:
+    paths: ["classroom-laptop/**", "scripts/reception-tv.mjs", "scripts/reception-tv-music.mjs", "public/reception-tv/**", ".github/workflows/classroom-laptop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The bucket's public development URL (Cloudflare > R2 > hec-classroom-updates > Settings > Public access). Not a secret.
+  HEC_UPDATES_URL: ${{ vars.HEC_UPDATES_URL }}
+  CLOUDFLARE_ACCOUNT_ID: f677f0174394a2cc2bdd5db598551083
+  UPDATES_BUCKET: hec-classroom-updates
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: classroom-laptop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Version for this build
+        if: github.ref == 'refs/heads/main'
+        run: npm version --no-git-tag-version "1.0.${{ github.run_number }}"
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HEC-Classroom-Setup
+          path: |
+            classroom-laptop/dist/HEC-Classroom-Setup-*.exe
+            classroom-laptop/dist/latest.yml
+          retention-days: 90
+      - name: Publish the update
+        if: github.ref == 'refs/heads/main' && env.HEC_UPDATES_URL != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "No CLOUDFLARE_API_TOKEN secret: not published."; exit 0; fi
+          cd dist
+          for f in HEC-Classroom-Setup-*.exe HEC-Classroom-Setup-*.exe.blockmap latest.yml; do
+            npx --yes wrangler@4 r2 object put "$UPDATES_BUCKET/$f" --file "$f" --remote
+          done

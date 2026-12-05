@@ -15,6 +15,7 @@ import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
 import { mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
 import { LARK_RAW_PART_BYTES } from "@/lib/recorder/larkRaw";
+import { larkPanelOpened } from "@/lib/larkImports/panelOpen";
 
 /**
  * "Add the Lark microphones" (owner, 28 Nov 2026): after class the lesson's teacher adds the four transmitters'
@@ -164,6 +165,8 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
 }) {
   const lessonMs = Date.parse(scheduledEnd) - Date.parse(scheduledStart);
   const jobs = useLarkImports();
+  // The classroom laptop's background import steps aside while this panel is open (it would scan the same drives).
+  useEffect(() => larkPanelOpened(recordingId), [recordingId]);
   const job: LarkJobItem | undefined = jobs.find((j) => j.recordingId === recordingId);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [server, setServer] = useState<ServerTrack[]>([]);
