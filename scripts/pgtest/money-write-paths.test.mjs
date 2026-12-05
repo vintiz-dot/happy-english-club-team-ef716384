@@ -258,6 +258,9 @@ console.log('\n2. every RPC called is pinned');
     lesson_highlights_decide: 'no (staff of the lesson approve or remove lesson highlight cards; 20261201180000)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',
+    // Pinned 5 Dec 2026 (read before pinning: STABLE, a child's own published reports, no money; 20261117152000).
+    // Called by the assistant's get_progress_reports for a student or a family (chat/school-tools.ts READ_RPCS).
+    get_my_published_reports: 'read',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

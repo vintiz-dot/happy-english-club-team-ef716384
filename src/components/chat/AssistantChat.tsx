@@ -248,6 +248,11 @@ export function AssistantChat({ className }: { className?: string }) {
       if (Array.isArray(data?.tool_errors) && data.tool_errors.length) {
         console.warn("[HEC assistant] data tools failed:", data.tool_errors);
       }
+      // The same for the model: when Claude could not be reached the older
+      // model answers instead, and nothing on screen says so.
+      if (data?.fallback_reason) {
+        console.warn(`[HEC assistant] answered by ${data.model} instead of Claude:`, data.fallback_reason);
+      }
 
       const reply = String(data.reply || "");
       setMessages((m) => [...m, { role: "assistant", content: reply }]);

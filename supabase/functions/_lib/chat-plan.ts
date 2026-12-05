@@ -12,7 +12,7 @@
  * Pure: no database, no Deno. Tested in scripts/pgtest/chat-assistant.test.mjs.
  */
 
-import { asMonth, foldName, matchByName, nameScore, type SchoolDay } from "./chat-context.ts";
+import { asMonth, closeByName, foldName, matchByName, nameScore, type SchoolDay } from "./chat-context.ts";
 
 // ── Dates ─────────────────────────────────────────────────────────────
 
@@ -151,12 +151,25 @@ export interface Lookups {
 export interface Draft {
   questions: string[];
   plan: Record<string, unknown> | null;
+  /** Things the card must say beside the plan: a name read past a typing slip. */
+  notes: string[];
 }
 
 export const PAYMENT_METHODS = ["Cash", "Bank Transfer", "Card", "Other"];
 
-/** One record by name, or a question. */
-function pick<T extends { name: string }>(rows: T[], typed: string, what: string, ask: string[], strip?: RegExp): T | null {
+/**
+ * One record by name, or a question. A name that differs from exactly one
+ * record by a small typing slip is taken as that record, and the card says
+ * so (`notes`): the admin sees the real name before anything is confirmed.
+ */
+function pick<T extends { name: string }>(
+  rows: T[],
+  typed: string,
+  what: string,
+  ask: string[],
+  notes: string[],
+  strip?: RegExp,
+): T | null {
   const query = strip ? foldName(typed).replace(strip, " ").replace(/\s+/g, " ").trim() : typed;
   if (!foldName(query)) {
     ask.push(`Which ${what}?`);
@@ -166,6 +179,17 @@ function pick<T extends { name: string }>(rows: T[], typed: string, what: string
   const exact = found.filter((r) => nameScore(query, r.name) === 4);
   if (exact.length === 1) return exact[0];
   if (found.length === 1) return found[0];
+  if (!found.length) {
+    const near = closeByName(rows, query, (r) => r.name);
+    if (near.length === 1) {
+      notes.push(`You typed "${typed}". I took that as ${near[0].name}.`);
+      return near[0];
+    }
+    if (near.length) {
+      ask.push(`I couldn't find a ${what} called "${typed}". Did you mean ${near.slice(0, 4).map((r) => r.name).join(", or ")}?`);
+      return null;
+    }
+  }
   ask.push(found.length
     ? `Which ${what} do you mean: ${found.slice(0, 6).map((r) => r.name).join(", ")}?`
     : `I couldn't find a ${what} called "${typed}".`);
@@ -191,12 +215,13 @@ function dateOrAsk(typed: unknown, what: string, ask: string[]): string | null {
  */
 export function draftPlan(args: any, look: Lookups, today: SchoolDay, adminTexts: string[]): Draft {
   const ask: string[] = [];
+  const notes: string[] = [];
   const plan: Record<string, unknown> = { version: 1 };
   const latest = adminTexts[adminTexts.length - 1] ?? "";
   const recent = adminTexts.slice(-4);
   const typedName = String(args?.student_name ?? "").trim().replace(/\s+/g, " ");
 
-  if (typedName.length < 2) return { questions: ["Which student is this for?"], plan: null };
+  if (typedName.length < 2) return { questions: ["Which student is this for?"], plan: null, notes: [] };
 
   if (args?.new_student) {
     const same = look.students.filter((s) => nameScore(typedName, s.name) >= 3);
@@ -210,13 +235,13 @@ export function draftPlan(args: any, look: Lookups, today: SchoolDay, adminTexts
     }
     plan.student = { new: fresh, ...(same.length && args?.different_child_confirmed ? { allow_same_name: true } : {}) };
   } else {
-    const s = pick(look.students, typedName, "student", ask);
+    const s = pick(look.students, typedName, "student", ask, notes);
     if (s) plan.student = { id: s.id };
   }
 
   let enrolMonth: string | null = null;
   if (args?.class_name) {
-    const c = pick(look.classes, String(args.class_name), "class", ask);
+    const c = pick(look.classes, String(args.class_name), "class", ask, notes);
     const start = args?.start_date ? dateOrAsk(args.start_date, "start date", ask) : today.date;
     if (c && start) {
       plan.enrol = { class_id: c.id, start_date: start };
@@ -256,7 +281,7 @@ export function draftPlan(args: any, look: Lookups, today: SchoolDay, adminTexts
   }
 
   if (args?.family_name) {
-    const f = pick(look.families, String(args.family_name), "family", ask, /\b(family|gia dinh|nha)\b/g);
+    const f = pick(look.families, String(args.family_name), "family", ask, notes, /\b(family|gia dinh|nha)\b/g);
     if (f) plan.family = { family_id: f.id };
   }
 
@@ -296,5 +321,5 @@ export function draftPlan(args: any, look: Lookups, today: SchoolDay, adminTexts
     }
   }
 
-  return ask.length ? { questions: ask, plan: null } : { questions: [], plan };
+  return ask.length ? { questions: ask, plan: null, notes: [] } : { questions: [], plan, notes };
 }

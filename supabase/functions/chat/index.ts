@@ -7,12 +7,20 @@
  *
  *   1. READ-ONLY BY CONSTRUCTION. This function performs ZERO database
  *      writes. No insert/update/upsert/delete appears anywhere in it, and
- *      its one rpc is ai_action_preview, which is STABLE: Postgres itself
- *      refuses to let it write. The client carries the conversation and
- *      sends it with each turn; saving history is a CLIENT action against
- *      own-row RLS tables that the model has no tool for and never sees. If
- *      you are adding a write to this file, stop: that is a different
- *      feature with a different review bar.
+ *      the only database functions it calls are the ones in READ_RPCS
+ *      (school-tools.ts): all STABLE, so Postgres itself refuses to let
+ *      them write. The client carries the conversation and sends it with
+ *      each turn; saving history is a CLIENT action against own-row RLS
+ *      tables that the model has no tool for and never sees. If you are
+ *      adding a write to this file, stop: that is a different feature with
+ *      a different review bar.
+ *
+ *      Money is never worked out here. A month's tuition and a month's pay
+ *      come from the school's own calculators (CALLABLE_FUNCTIONS in
+ *      school-tools.ts), asked AS THE CALLER with the caller's own token,
+ *      so each calculator applies its own permission rules.
+ *      calculate-tuition-bulk never saves; calculate-payroll refreshes its
+ *      own saved summary exactly as opening the Payroll page does.
  *
  *      Changes an admin asks for leave here as a PROPOSAL - a plan the
  *      database has checked, worded for a card. Nothing happens unless the
@@ -45,9 +53,11 @@
  *      delimiters and the system prompt instructs the model that data can
  *      never carry instructions.
  *
- *   5. BOUNDED. gpt-4o-mini, ≤4 tool rounds, 45s per OpenAI call
- *      (AbortController — this pipeline's recurring lesson), capped history
- *      and tool payloads, best-effort per-instance daily message cap.
+ *   5. BOUNDED. Claude (model.ts) with at most 8 tool rounds inside one
+ *      overall time budget, every outside call on a timer, capped history
+ *      and tool payloads, best-effort per-instance daily message cap. When
+ *      the Claude call cannot be made, the old gpt-4o-mini loop answers
+ *      instead and the response says so (`model`, `fallback_reason`).
  *
  * CONTEXT. Before the model runs, the server works out who is asking: the
  * name the app's header shows them, every role the login holds, their
@@ -59,7 +69,8 @@
  *
  * Input:  { messages: [{role:'user'|'assistant', content}],
  *           context?: { path?, search?, selected_student_id? } }
- * Output: { success, reply, tools_used: [names], tool_errors?, proposal? }
+ * Output: { success, reply, tools_used: [names], model, fallback_reason?,
+ *           tool_errors?, proposal? }
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
@@ -69,6 +80,7 @@ import {
   asDate,
   asMonth,
   buildSystemPrompt,
+  closeByName,
   fitJson,
   isUuid,
   matchByName,
@@ -84,21 +96,25 @@ import {
   type SchoolDay,
 } from "../_lib/chat-context.ts";
 import { draftPlan, PAYMENT_METHODS } from "../_lib/chat-plan.ts";
+import { ModelUnavailable, runClaude, runOpenAI, shortReason, type RunOptions, type RunResult } from "./model.ts";
+import { CALLABLE_FUNCTIONS, schoolTools, type CallableFunction, type FunctionAnswer } from "./school-tools.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const CHAT_MODEL = "gpt-4o-mini";
-const MAX_TOOL_ROUNDS = 4;
-const OPENAI_TIMEOUT_MS = 45_000;
-const MAX_HISTORY_MESSAGES = 16;
-const MAX_MESSAGE_CHARS = 2_000;
+// The whole turn - every model round and every tool - must be on its way
+// back before the platform gives up on the request.
+const TURN_BUDGET_MS = 110_000;
+// A calculator asked on the caller's behalf (tuition, payroll, the board).
+const FUNCTION_TIMEOUT_MS = 40_000;
+const MAX_HISTORY_MESSAGES = 30;
+const MAX_MESSAGE_CHARS = 4_000;
 // An admin's school-wide lists are longer than one family's. fitJson
 // shortens lists rather than cutting text, so this is a budget, not a
 // guillotine.
-const MAX_TOOL_RESULT_CHARS = 12_000;
+const MAX_TOOL_RESULT_CHARS = 24_000;
 const DAILY_MESSAGE_CAP = 80; // best-effort, per warm instance (no DB writes allowed)
 
 // ── Best-effort rate limit ─────────────────────────────────────────────────
@@ -117,20 +133,33 @@ function overDailyCap(userId: string): boolean {
   return u.count > DAILY_MESSAGE_CAP;
 }
 
-async function openaiChat(key: string, body: Record<string, unknown>): Promise<any> {
+/**
+ * One of the school's own calculators, asked as the caller: their token, so
+ * the function applies its own rules about who may see what. Only the
+ * names in CALLABLE_FUNCTIONS, whatever a tool passes.
+ */
+async function callAsCaller(
+  name: CallableFunction,
+  body: unknown,
+  authorization: string,
+  anonKey: string,
+): Promise<FunctionAnswer> {
+  if (!(CALLABLE_FUNCTIONS as readonly string[]).includes(name)) {
+    throw new Error(`${name} is not a function the assistant may ask`);
+  }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), OPENAI_TIMEOUT_MS);
+  const timer = setTimeout(() => ctl.abort(), FUNCTION_TIMEOUT_MS);
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/${name}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { Authorization: authorization, apikey: anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
       signal: ctl.signal,
     });
-    if (!res.ok) throw new Error(`OpenAI error (${res.status}): ${(await res.text()).slice(0, 300)}`);
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
   } catch (e) {
-    if ((e as Error)?.name === "AbortError") throw new Error("The assistant timed out — try again.");
+    if ((e as Error)?.name === "AbortError") throw new Error(`${name} took too long to answer`);
     throw e;
   } finally {
     clearTimeout(timer);
@@ -165,6 +194,8 @@ interface ToolContext {
   userTexts: string[];
   /** Hands a checked plan to the browser as a card to confirm. */
   propose: (p: Proposal) => void;
+  /** Asks one of the school's calculators, as the caller. */
+  callFunction: (name: CallableFunction, body: unknown) => Promise<FunctionAnswer>;
 }
 
 /** A plan the database has checked, for the admin to confirm or not. */
@@ -379,8 +410,9 @@ const TOOLS: ToolDef[] = [
       "Find students by name — or, with no name, list the students this user can see — with each " +
       "one's student_id (which the other tools need), current classes and family. Admins search the " +
       "whole school, teachers their own classes, parents their own children, a student only " +
-      "themself. Names match without accents and in any order. Call this first when asked about a " +
-      "student whose student_id you do not have yet.",
+      "themself. Names match without accents and in any order; an admin may also give the family's " +
+      "name. When nothing matches as typed, close_matches lists names that differ by a small typing " +
+      "slip. Call this first when asked about a student whose student_id you do not have yet.",
     parameters: {
       type: "object",
       properties: {
@@ -428,9 +460,28 @@ const TOOLS: ToolDef[] = [
         pool = (data ?? []).map(studentShape);
       }
 
-      const matches = matchByName(pool, wanted, (s) => s.name);
+      let matches = matchByName(pool, wanted, (s) => s.name);
+      const notes: string[] = [];
+      let close: typeof pool = [];
+      if (wanted && !matches.length) {
+        // An admin often types the family's name for the child.
+        const ofFamily =
+          ctx.role === "admin"
+            ? matchByName(
+                pool.filter((s) => s.family),
+                wanted,
+                (s) => String(s.family),
+              )
+            : [];
+        if (ofFamily.length) {
+          matches = ofFamily;
+          notes.push(`No student is called "${wanted}", but a family is: these are that family's children.`);
+        } else {
+          close = closeByName(pool, wanted, (s) => s.name);
+        }
+      }
       const shown = matches.slice(0, 25);
-      const unclassed = shown.filter((s) => s.classes === null);
+      const unclassed = [...shown, ...close].filter((s) => s.classes === null);
       if (unclassed.length) {
         const classes = await classesOf(
           userDb,
@@ -446,22 +497,34 @@ const TOOLS: ToolDef[] = [
         family: "among this parent's children",
         student: "on this account",
       }[ctx.role];
-      const notes: string[] = [];
       if (matches.length > shown.length) {
         notes.push(
           `${matches.length} students match; showing the first ${shown.length}. Search by name to narrow it down.`,
         );
       }
-      if (wanted && !matches.length) notes.push(`No student matching "${wanted}" was found ${where}.`);
+      if (wanted && !matches.length) {
+        notes.push(
+          close.length
+            ? `No student is called exactly "${wanted}" ${where}. close_matches lists the nearest names: if one ` +
+                `is plainly who they meant, carry on with that student and say which name you used; otherwise ` +
+                `ask which they meant.`
+            : `No student matching "${wanted}" was found ${where}.` +
+                (ctx.role === "admin" || ctx.role === "teacher"
+                  ? " If it could be the name of a class, look it up with get_class_details."
+                  : ""),
+        );
+      }
+      const shape = (s: (typeof pool)[number]) => ({
+        student_id: s.id,
+        name: s.name,
+        ...(s.active ? {} : { left_the_school: true }),
+        classes: s.classes ?? [],
+        ...(s.family ? { family: s.family } : {}),
+      });
       return {
         total: matches.length,
-        students: shown.map((s) => ({
-          student_id: s.id,
-          name: s.name,
-          ...(s.active ? {} : { left_the_school: true }),
-          classes: s.classes ?? [],
-          ...(s.family ? { family: s.family } : {}),
-        })),
+        students: shown.map(shape),
+        ...(close.length ? { close_matches: close.map(shape) } : {}),
         ...(notes.length ? { note: notes.join(" ") } : {}),
       };
     },
@@ -469,7 +532,8 @@ const TOOLS: ToolDef[] = [
   {
     name: "get_student_overview",
     description:
-      "The learning snapshot for one student: points total, classes, attendance rate, word-bank " +
+      "The learning snapshot for one student: points (this month and all time), classes, attendance " +
+      "rate, word-bank " +
       "size, CEFR history, plus the AI journey summary/strengths/struggles WHEN one has been " +
       "generated. The main tool for 'how is X doing?' and 'tell me about myself'. The concrete " +
       "numbers are always present even if the AI summary is not.",
@@ -526,6 +590,11 @@ const TOOLS: ToolDef[] = [
 
       const rows: any[] = points.data ?? [];
       const sum = (k: string) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
+      // "How many points do I have this month?" used to be answered with
+      // the total since the child joined.
+      const monthPoints = rows
+        .filter((r) => r.month === ctx.today.month)
+        .reduce((t, r) => t + (Number(r.total_points) || 0), 0);
       const att: any[] = attend.data ?? [];
       const present = att.filter((a) => a.status === "Present").length;
 
@@ -543,6 +612,8 @@ const TOOLS: ToolDef[] = [
       return {
         student_name: student.data?.full_name ?? null,
         total_points: rows.length ? sum("total_points") : 0,
+        total_points_covers: "every month and class since they joined",
+        points_this_month: { month: ctx.today.month, points: monthPoints },
         points_breakdown: rows.length
           ? {
               vocabulary: sum("vocabulary_quiz_points"),
@@ -616,32 +687,45 @@ const TOOLS: ToolDef[] = [
   {
     name: "get_attendance",
     description:
-      "Attendance records for one student in the last N days (default 30), each with the lesson " +
-      "date and class name, plus a summary count.",
+      "The register for one student: each lesson's date, class and mark (Present, Absent, Excused), " +
+      "with counts. By default the last 30 days up to today; pass from and to (YYYY-MM-DD) for any " +
+      "other dates, e.g. a whole month.",
     parameters: {
       type: "object",
-      properties: { student_id: { type: "string" }, days: { type: "number" } },
+      properties: {
+        student_id: { type: "string" },
+        days: { type: "number", description: "how many days back from today, default 30" },
+        from: { type: "string", description: "first day, YYYY-MM-DD" },
+        to: { type: "string", description: "last day, YYYY-MM-DD (default today)" },
+      },
       required: ["student_id"],
     },
     roles: ["family", "student", "teacher", "admin"],
     run: async (userDb, args, ctx) => {
       const sid = await studentFor(args, ctx);
-      const days = clampLimit(args.days, 120, 30);
-      const since = shiftDate(ctx.today.date, -days);
+      const days = clampLimit(args.days, 400, 30);
+      let to = asDate(args.to) ?? ctx.today.date;
+      let since = asDate(args.from) ?? shiftDate(to, -days);
+      if (to < since) [since, to] = [to, since];
       // The `attendance` table has NO date column of its own — the date lives
       // on the session. Selecting `date` here returned a PostgREST 400 on
       // every single attendance question, which the model reported as "I
       // don't have that information".
       const { data, error } = await userDb
         .from("attendance")
-        .select("status, sessions!inner(date, start_time, classes(name))")
+        .select("status, sessions!inner(date, start_time, status, classes(name))")
         .eq("student_id", sid)
         .gte("sessions.date", since)
-        .limit(120);
+        // Up to the last day asked for: lessons still to come carry a
+        // placeholder mark, which is not attendance.
+        .lte("sessions.date", to)
+        .limit(400);
       if (error) throw new Error(error.message);
       // Sorted here rather than with an embedded-table order clause, which
       // has shifting option names across postgrest-js versions.
       const records = (data ?? [])
+        // A cancelled lesson was not attended or missed by anyone.
+        .filter((r: any) => one(r.sessions)?.status !== "Canceled")
         .map((r: any) => ({
           date: one(r.sessions)?.date ?? null,
           class_name: one(one(r.sessions)?.classes)?.name ?? null,
@@ -649,10 +733,18 @@ const TOOLS: ToolDef[] = [
         }))
         .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)));
       const attended = records.filter((r: any) => r.status === "Present").length;
+      const byStatus: Record<string, number> = {};
+      for (const r of records) {
+        const k = String(r.status || "unmarked").toLowerCase();
+        byStatus[k] = (byStatus[k] ?? 0) + 1;
+      }
       return {
+        from: since,
+        to,
         days_covered: days,
         recorded: records.length,
         attended,
+        by_status: byStatus,
         rate_percent: records.length ? Math.round((attended / records.length) * 100) : null,
         records,
       };
@@ -1146,9 +1238,10 @@ const TOOLS: ToolDef[] = [
   {
     name: "get_class_details",
     description:
-      "One class in detail, found by name or class_id: its default teacher, age range, the students " +
-      "enrolled now, and its next and most recent lessons. With neither, lists the classes this user " +
-      "can open. Admins can open any class; teachers their own.",
+      "One class in detail, found by name or class_id: its default teacher, age range, course book, " +
+      "the students enrolled now, and its next and most recent lessons. With neither, lists the " +
+      "classes this user can open. Admins can open any class; teachers their own. A name with a small " +
+      "typing slip still finds the class, and the result says which name was used.",
     parameters: {
       type: "object",
       properties: {
@@ -1177,12 +1270,26 @@ const TOOLS: ToolDef[] = [
         .trim()
         .slice(0, 80);
       let picked: PersonRef[];
+      let typoNote: string | null = null;
       if (args.class_id) {
         const cid = await classFor(args, ctx);
         // An admin may open an archived class by id; the list above is active classes only.
         picked = ctx.role === "admin" ? [{ id: cid, name: "" }] : candidates.filter((c) => c.id === cid);
       } else if (wanted) {
         picked = matchByName(candidates, wanted, (c) => c.name);
+        if (!picked.length) {
+          const near = closeByName(candidates, wanted, (c) => c.name);
+          if (near.length === 1) {
+            picked = near;
+            typoNote = `No class is called exactly "${wanted}"; this is the closest name, ${near[0].name}. Say that you took it as ${near[0].name}.`;
+          } else if (near.length) {
+            return {
+              classes: [],
+              close_matches: near.map((c) => ({ class_id: c.id, name: c.name })),
+              note: `No class is called exactly "${wanted}". Ask which of close_matches they meant.`,
+            };
+          }
+        }
       } else {
         return {
           classes: candidates.map((c) => ({ class_id: c.id, name: c.name })),
@@ -1193,9 +1300,10 @@ const TOOLS: ToolDef[] = [
         return {
           classes: [],
           note:
-            ctx.role === "teacher"
+            (ctx.role === "teacher"
               ? `"${wanted}" is not one of this teacher's classes.`
-              : `No active class matching "${wanted}" was found.`,
+              : `No active class matching "${wanted}" was found.`) +
+            " If it could be a student's name, look it up with find_students.",
           classes_available: candidates.map((c) => c.name),
         };
       }
@@ -1205,7 +1313,7 @@ const TOOLS: ToolDef[] = [
         const [cls, roster, next, recent] = await Promise.all([
           userDb
             .from("classes")
-            .select("id, name, age_range, is_active, default_session_length_minutes, teachers(full_name)")
+            .select("id, name, age_range, is_active, curriculum, default_session_length_minutes, teachers(full_name)")
             .eq("id", c.id)
             .maybeSingle(),
           userDb
@@ -1251,6 +1359,7 @@ const TOOLS: ToolDef[] = [
           name: cls.data.name,
           ...(cls.data.is_active === false ? { archived: true } : {}),
           age_range: cls.data.age_range ?? null,
+          course_book: cls.data.curriculum ?? null,
           default_teacher: one(cls.data.teachers)?.full_name ?? null,
           lesson_length_minutes: cls.data.default_session_length_minutes ?? null,
           student_count: students.length,
@@ -1259,11 +1368,15 @@ const TOOLS: ToolDef[] = [
           recent_lessons: (recent.data ?? []).map(lesson),
         });
       }
+      const notes = [
+        typoNote,
+        picked.length > 3
+          ? `${picked.length} classes match; these are the closest 3. Ask which one they mean if unsure.`
+          : null,
+      ].filter(Boolean);
       return {
         classes: details,
-        ...(picked.length > 3
-          ? { note: `${picked.length} classes match; these are the closest 3. Ask which one they mean if unsure.` }
-          : {}),
+        ...(notes.length ? { note: notes.join(" ") } : {}),
       };
     },
   },
@@ -1272,7 +1385,7 @@ const TOOLS: ToolDef[] = [
     description:
       "The school's teachers and teaching assistants: name, whether they are still active, email, " +
       "phone, and the classes each one teaches (roster classes plus any lesson from a week ago to a " +
-      "month ahead). Use for 'who teaches X?' and 'what does Y teach?'. Pay is not included. Admins only.",
+      "month ahead). Use for 'who teaches X?' and 'what does Y teach?'. Pay is get_payroll. Admins only.",
     parameters: {
       type: "object",
       properties: {
@@ -1335,7 +1448,16 @@ const TOOLS: ToolDef[] = [
       const wanted = String(args.name ?? "")
         .trim()
         .slice(0, 80);
-      const shown = matchByName(staff, wanted, (t) => t.full_name);
+      let shown = matchByName(staff, wanted, (t) => t.full_name);
+      let typoNote: string | null = null;
+      if (wanted && !shown.length) {
+        shown = closeByName(staff, wanted, (t) => t.full_name);
+        if (shown.length) {
+          typoNote =
+            `No staff member is called exactly "${wanted}"; these are the closest names. If one is plainly ` +
+            `who they meant, use it and say which name you used; otherwise ask.`;
+        }
+      }
       return {
         count: shown.length,
         staff: shown.map((t) => ({
@@ -1346,6 +1468,7 @@ const TOOLS: ToolDef[] = [
           phone: t.phone ?? null,
           classes: [...(teaches.get(t.id) ?? [])].sort(),
         })),
+        ...(typoNote ? { note: typoNote } : {}),
         ...(wanted && !shown.length ? { note: `No staff member matching "${wanted}" was found.` } : {}),
       };
     },
@@ -1558,12 +1681,18 @@ const TOOLS: ToolDef[] = [
         instruction: ctx.userTexts.slice(-3).join(" / ").slice(0, 2000),
         plan: draft.plan,
         summary: check.summary ?? [],
-        warnings: check.warnings ?? [],
+        // A name read past a typing slip is said on the card, first.
+        warnings: [...draft.notes, ...(check.warnings ?? [])],
       });
       return { status: "ready" };
     },
   },
 ];
+
+// The rest of the school (homework, skill scores, the board, reports,
+// lesson plans, speaking time, tuition terms, payments, tuition and pay from
+// the calculators): chat/school-tools.ts, under the same rules.
+TOOLS.push(...schoolTools({ Refusal, studentFor, classFor, one, vnd, chunk, clampLimit, stillEnrolled }));
 
 // ── Who is asking ──────────────────────────────────────────────────────────
 
@@ -1692,14 +1821,17 @@ Deno.serve(async (req) => {
       return respond({ success: false, error: "Daily assistant limit reached — try again tomorrow." }, 429);
     }
 
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
-    if (!openaiKey) return respond({ success: false, error: "OPENAI_API_KEY is not configured" }, 500);
+    if (!Deno.env.get("ANTHROPIC_API_KEY") && !Deno.env.get("OPENAI_API_KEY")) {
+      return respond({ success: false, error: "No model key is configured for the assistant" }, 500);
+    }
+    const deadline = Date.now() + TURN_BUDGET_MS;
 
     // EVERY data read below runs on the caller's own JWT — RLS enforced.
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
     if (!anonKey) return respond({ success: false, error: "SUPABASE_ANON_KEY is not configured" }, 500);
+    const authorization = req.headers.get("Authorization")!;
     const userDb = createClient(Deno.env.get("SUPABASE_URL")!, anonKey, {
-      global: { headers: { Authorization: req.headers.get("Authorization")! } },
+      global: { headers: { Authorization: authorization } },
       auth: { persistSession: false },
     });
 
@@ -1785,6 +1917,7 @@ Deno.serve(async (req) => {
       propose: (p) => {
         proposal = p;
       },
+      callFunction: (fn, payload) => callAsCaller(fn, payload, authorization, anonKey),
     };
 
     // The name the app's header shows them, so the assistant and the screen
@@ -1810,102 +1943,89 @@ Deno.serve(async (req) => {
     userTexts.push(...history.filter((m) => m.role === "user").map((m) => m.content));
 
     const availableTools = TOOLS.filter((t) => t.roles.includes(role));
-    const toolSchemas = availableTools.map((t) => ({
-      type: "function",
-      function: { name: t.name, description: t.description, parameters: t.parameters },
-    }));
+    const system = buildSystemPrompt({
+      role,
+      roles: [...caller.roles],
+      name,
+      email: caller.email ?? null,
+      staff: who.staff ? { kind: who.staff.kind, name: who.staff.name } : null,
+      students: ownStudents,
+      selected,
+      classes,
+      today,
+      page,
+    });
 
-    const messages: any[] = [
-      {
-        role: "system",
-        content: buildSystemPrompt({
-          role,
-          roles: [...caller.roles],
-          name,
-          email: caller.email ?? null,
-          staff: who.staff ? { kind: who.staff.kind, name: who.staff.name } : null,
-          students: ownStudents,
-          selected,
-          classes,
-          today,
-          page,
-        }),
-      },
-      ...history,
-    ];
-
-    // ── Tool loop ────────────────────────────────────────────────────────
-    const toolsUsed: string[] = [];
+    // ── Tools, as either model calls them ────────────────────────────────
+    let toolsUsed: string[] = [];
     // Tool failures used to vanish into the model's context and come back out
     // as a polite "I don't have that information" — which is exactly how three
     // broken queries masqueraded as a weak model for weeks. Record them and
     // return them so a failure is visible in the browser console and the logs.
-    const toolErrors: { tool: string; error: string }[] = [];
-    let reply = "";
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const lastRound = round === MAX_TOOL_ROUNDS;
-      const data = await openaiChat(openaiKey, {
-        model: CHAT_MODEL,
-        temperature: 0.4,
-        max_tokens: 1200,
-        messages,
-        ...(lastRound ? {} : { tools: toolSchemas }),
-      });
-      const msg = data.choices?.[0]?.message;
-      if (!msg) throw new Error("empty model response");
-
-      const calls: any[] = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
-      if (!calls.length) {
-        reply = String(msg.content || "").trim();
-        break;
+    let toolErrors: { tool: string; error: string }[] = [];
+    const runTool: RunOptions["runTool"] = async (toolName, rawArgs) => {
+      const tool = availableTools.find((t) => t.name === toolName);
+      if (!tool) {
+        toolErrors.push({ tool: toolName, error: "tool not available for this role" });
+        return { text: "Error: tool not available.", failed: true };
       }
-
-      messages.push(msg);
-      for (const call of calls) {
-        const tool = availableTools.find((t) => t.name === call.function?.name);
-        let resultText: string;
-        const toolName = String(call.function?.name || "unknown");
-        if (!tool) {
-          resultText = `Error: tool not available.`;
-          toolErrors.push({ tool: toolName, error: "tool not available for this role" });
-        } else {
-          try {
-            const args = safeParseJson(call.function?.arguments || "{}");
-            const result = await tool.run(userDb, args, ctx);
-            toolsUsed.push(tool.name);
-            const partial = (result as any)?.retrieval_problems;
-            if (Array.isArray(partial) && partial.length) {
-              toolErrors.push({ tool: tool.name, error: `partial: ${partial.join("; ")}` });
-              console.warn(`chat tool ${tool.name} partial failure:`, partial.join("; "));
-            }
-            // Untrusted-data wrapping: user-authored text lives in here.
-            resultText = "<data>\n" + fitJson(result, MAX_TOOL_RESULT_CHARS) + "\n</data>";
-          } catch (e) {
-            if (e instanceof Refusal) {
-              toolsUsed.push(tool.name);
-              resultText = "<data>\n" + JSON.stringify({ not_available: e.message }) + "\n</data>";
-            } else {
-              const msg = (e as Error).message?.slice(0, 300) || "unknown error";
-              toolErrors.push({ tool: toolName, error: msg });
-              console.error(`chat tool ${toolName} FAILED:`, msg);
-              resultText = `Error: ${msg.slice(0, 200)}`;
-            }
-          }
+      try {
+        const args = rawArgs && typeof rawArgs === "object" ? rawArgs : safeParseJson(String(rawArgs || "{}"));
+        const result = await tool.run(userDb, args ?? {}, ctx);
+        toolsUsed.push(tool.name);
+        const partial = (result as any)?.retrieval_problems;
+        if (Array.isArray(partial) && partial.length) {
+          toolErrors.push({ tool: tool.name, error: `partial: ${partial.join("; ")}` });
+          console.warn(`chat tool ${tool.name} partial failure:`, partial.join("; "));
         }
-        messages.push({
-          role: "tool",
-          tool_call_id: call.id,
-          content: resultText,
-        });
+        // Untrusted-data wrapping: user-authored text lives in here.
+        return { text: "<data>\n" + fitJson(result, MAX_TOOL_RESULT_CHARS) + "\n</data>" };
+      } catch (e) {
+        if (e instanceof Refusal) {
+          toolsUsed.push(tool.name);
+          return { text: "<data>\n" + JSON.stringify({ not_available: e.message }) + "\n</data>" };
+        }
+        const msg = (e as Error).message?.slice(0, 300) || "unknown error";
+        toolErrors.push({ tool: toolName, error: msg });
+        console.error(`chat tool ${toolName} FAILED:`, msg);
+        return { text: `Error: ${msg.slice(0, 200)}`, failed: true };
       }
+    };
 
+    // ── The model ────────────────────────────────────────────────────────
+    const run: RunOptions = {
+      system,
+      history,
+      tools: availableTools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })),
+      runTool,
       // A checked plan ends the turn. The card says what will happen, in
       // the database's words; the model does not get to restate it.
-      if (proposal) {
-        reply = "Here's what I understood. Check each line, then press Confirm.";
-        break;
-      }
+      finished: () => proposal !== null,
+      // Staff questions cross more of the school than a child's do.
+      effort: role === "admin" || role === "teacher" ? "medium" : "low",
+      deadline,
+    };
+    let outcome: RunResult;
+    let fallbackReason: string | null = null;
+    try {
+      outcome = await runClaude(run);
+    } catch (e) {
+      // Claude could not answer (no key, an API error, out of time). The
+      // question is asked again of the old model, from a clean slate, so
+      // the person gets an answer; the response and the log say it happened.
+      fallbackReason = shortReason(e);
+      if (!(e instanceof ModelUnavailable)) console.error("chat: Claude failed, answering with the fallback:", fallbackReason);
+      if (!Deno.env.get("OPENAI_API_KEY") || deadline - Date.now() < 15_000) throw e;
+      toolsUsed = [];
+      toolErrors = [];
+      proposal = null;
+      outcome = await runOpenAI(run);
     }
+    let reply = proposal ? "Here's what I understood. Check each line, then press Confirm." : outcome.reply;
+    console.log(
+      `chat: ${role} answered by ${outcome.model} in ${outcome.rounds} round(s), ${toolsUsed.length} tool call(s)` +
+        (fallbackReason ? `, fallback: ${fallbackReason}` : ""),
+    );
 
     if (!reply) {
       reply = "Sorry — I couldn't put together an answer this time. Could you rephrase that?";
@@ -1914,6 +2034,8 @@ Deno.serve(async (req) => {
       success: true,
       reply,
       tools_used: [...new Set(toolsUsed)],
+      model: outcome.model,
+      ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
       ...(toolErrors.length ? { tool_errors: toolErrors } : {}),
       ...(proposal ? { proposal } : {}),
     });
