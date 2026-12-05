@@ -7,7 +7,12 @@
  * Several reasons can hold it at once ("lark-import", "recorder-saving"); it is let go when none is left. The browser
  * drops a wake lock when the page is hidden; it is asked for again when the page is visible. Chrome and Edge only
  * (Safari 16.4+ too); elsewhere this does nothing.
+ *
+ * On the classroom laptop's desktop app (classroom-laptop/, src/lib/desktop.ts) every reason is also handed to the
+ * app, which keeps Windows itself awake (and running in the tray with the window closed) until it is let go.
  */
+import { desktopBusy } from "./desktop";
+
 type Sentinel = { release(): Promise<void>; addEventListener?(t: "release", f: () => void): void };
 type WakeLockApi = { request(type: "screen"): Promise<Sentinel> };
 
@@ -42,6 +47,7 @@ async function sync() {
 /** Hold (on = true) or let go of the wake lock for one reason. */
 export function keepAwake(reason: string, on: boolean): void {
   if (on) reasons.add(reason); else reasons.delete(reason);
+  desktopBusy(reason, on);
   if (!hooked && typeof document !== "undefined") {
     hooked = true;
     document.addEventListener("visibilitychange", () => { if (visible()) void sync(); });

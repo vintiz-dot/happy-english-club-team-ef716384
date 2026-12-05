@@ -34,6 +34,7 @@ import type { RecorderLike } from "./engine";
 import { registerSignOutHook } from "./signOutGuard";
 import { setRecorderBusy } from "@/lib/chunkReload";
 import { keepAwake } from "@/lib/keepAwake";
+import { desktopBusy, noteRecordedHere } from "@/lib/desktop";
 
 export const CAPTURING_STATES: RecorderState[] = ["starting", "recording", "stalled"];
 const SAVING_STATES: RecorderState[] = ["stopping", "uploading", "finalizing"];
@@ -971,6 +972,10 @@ function redraw() {
   setRecorderBusy(!!current && isBusy(current.state));
   // 5 Dec 2026: the recording's last pieces go on with nobody at the laptop; it must not fall asleep meanwhile.
   keepAwake("recorder-saving", !!current && (SAVING_STATES.includes(current.state) || !!sendingView(current)));
+  // The classroom laptop's desktop app (src/lib/desktop.ts): a lesson armed, recorded or saved keeps the app running
+  // (and Windows awake) with its window closed; and the Lark mics plugged in after class go to the lesson recorded HERE.
+  desktopBusy("recorder", !!current && isBusy(current.state));
+  if (current && CAPTURING_STATES.includes(current.state) && current.rec.recordingId) noteRecordedHere(current.rec.recordingId);
   if (typeof document === "undefined") return;
   hookFullscreen();
   if (current && startOverdue(current)) {
