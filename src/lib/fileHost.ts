@@ -4,8 +4,8 @@
  * The file Worker has its own address (hec-files.<account>.workers.dev) and, since 5 Dec 2026, two more that hand
  * every request on to it inside Cloudflare (functions/hec-files): /hec-files on the school site and on the site's
  * pages.dev address. Measured from the school laptop that evening, on a Viettel mobile connection: 30 % of the
- * pings to the Worker's address were lost and one connection to it carried 0.2 to 1 Mbit/s, while the site, its
- * pages.dev address and Cloudflare's speed test took 14 to 18 Mbit/s: the carrier sends each Cloudflare range by
+ * pings to the Worker's address were lost and one connection to it carried 0.2 to 1 Mbit/s, while the site's
+ * pages.dev address and Cloudflare's speed test took 10 to 18 Mbit/s: the carrier sends each Cloudflare range by
  * its own route, and that evening the Worker's was the broken one. A Lark import that should take minutes did not
  * finish in hours.
  *
@@ -41,9 +41,14 @@ export interface PickerOptions {
   onPick?(base: string, ms: Record<string, number | null>): void;
 }
 
-/** The addresses in order of preference: the Worker's own, the site's, the site's pages.dev address. */
+/**
+ * The addresses in order of preference: the Worker's own, the site's pages.dev address, the site's own. pages.dev
+ * before the site: that evening it was clean on both kinds of internet address (IPv4 and IPv6, 10 to 15 Mbit/s,
+ * no ping lost), while the site's own was clean only on IPv6 (12 Mbit/s; 0.7 and a quarter of the pings lost on
+ * IPv4), and a browser picks the kind anew for every connection.
+ */
 export function addresses(origin: string, direct: string): string[] {
-  return [...new Set([direct, `${origin}${OWN_MOUNT}`, `${PAGES_ADDRESS}${OWN_MOUNT}`])];
+  return [...new Set([direct, `${PAGES_ADDRESS}${OWN_MOUNT}`, `${origin}${OWN_MOUNT}`])];
 }
 
 /**

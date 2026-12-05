@@ -26,16 +26,17 @@ const picker = (times) => {
 };
 
 console.log("=== which address ===");
-eq("the three addresses, the Worker's own first", addresses(SITE, DEV), [DEV, OWN, PAGES]);
+eq("the three addresses: the Worker's own, pages.dev, the site", addresses(SITE, DEV), [DEV, PAGES, OWN]);
 eq("all alike: the Worker's own (nothing changes on a good line)", choose([320, 300, 280]), 0);
-eq("the Worker's own clearly slower: the site's", choose([6000, 350, 400]), 1);
-eq("only pages.dev is quick: pages.dev", choose([6000, 5000, 400]), 2);
+eq("the Worker's own clearly slower: the next that is quick", choose([6000, 350, 400]), 1);
+eq("only the last is quick: the last", choose([6000, 5000, 400]), 2);
 eq("an address that does not answer is never used", choose([null, null, 900]), 2);
 eq("none answers: the Worker's own", choose([null, null, null]), 0);
 
 // The school laptop on 5 Dec: the Worker's address slow, the others quick.
 let p = picker({ dev: 6000, own: 350, pages: 300 });
-eq("the school laptop that evening: the site's own address", await p.pick(), OWN);
+eq("the school laptop that evening: pages.dev", await p.pick(), PAGES);
+eq("pages.dev slow too, the site quick: the site", await picker({ dev: 6000, own: 350, pages: 7000 }).pick(), OWN);
 eq("each address is timed once", [...p.asked].sort(), [DEV, OWN, PAGES].sort());
 await p.pick(); await p.pick();
 eq("and not again for half an hour", p.asked.length, 3);
@@ -51,7 +52,7 @@ eq("a good line: the Worker's own address", await p.pick(), DEV);
 dev = 9000; p.at(31 * 60_000);
 eq("after half an hour this request still goes by the last answer", await p.pick(), DEV);
 await tick();
-eq("and the next by the new measurement", await p.pick(), OWN);
+eq("and the next by the new measurement", await p.pick(), PAGES);
 
 // No network: the Worker's address, asked again after a minute, never on every request.
 p = picker({ dev: "throw", own: "throw", pages: "throw" });
