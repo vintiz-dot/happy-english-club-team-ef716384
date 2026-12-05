@@ -51,6 +51,7 @@ const SUITES = [
   { name: "speaker board", file: "speaker-board.test.mjs", migrations: [] },
   { name: "voice award", file: "voice-award.test.mjs", migrations: [] },
   { name: "voice award overlay", file: "voice-award-overlay.test.mjs", migrations: [] },
+  { name: "voice wake heard animation", file: "voice-wake-heard.test.mjs", migrations: [] },
   { name: "voice award flow", file: "voice-award-flow.test.mjs", migrations: [] },
   { name: "voice listener", file: "voice-listener.test.mjs", migrations: [] },
   // Voice points always on (1 Dec 2026): the state machine, microphone claims, the lesson-now rule, the resampler.

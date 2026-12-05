@@ -57,6 +57,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { awardPoints, type ActiveSession } from "@/lib/pointsHelper";
 import { soundManager } from "@/lib/soundManager";
 import { announceVoiceAward } from "@/lib/voiceAward/events";
+import { announceWakeHeard } from "@/lib/voiceAward/wakeHeard";
 import {
   decide,
   failureSentence,
@@ -111,6 +112,7 @@ import { deleteProfile, loadProfileStatus } from "@/lib/voiceAward/listener/prof
 import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
+import { HecHeardBurst } from "@/components/voiceAward/HecHeardBurst";
 
 const VoiceEnrolDialogLazy = lazy(() =>
   import("@/components/voiceAward/VoiceEnrolDialog").then((m) => ({ default: m.VoiceEnrolDialog })),
@@ -1198,6 +1200,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "ENGINE_ERROR", message: detail ?? null });
           return;
         }
+        // "recording" is only ever entered from "listening" when the wake word matched (listener/engine.ts).
+        if (st === "recording") announceWakeHeard();
         setListenerState(st);
         setListenerDetail(detail ?? null);
       },
@@ -1707,6 +1711,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       {/* The floating pill only while no header pill is on screen (pages without the app's header). */}
       {allowed && headerPills === 0 && pill.state !== "hidden" && <VoiceAwardStatusPill />}
       {allowed && card && <VoiceAwardCard />}
+      {allowed && <HecHeardBurst />}
       {allowed && (
         <div className="sr-only" role="status" aria-live="polite">
           {noticeFresh && notice ? notice.text : ""}
