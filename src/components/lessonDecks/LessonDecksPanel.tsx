@@ -11,7 +11,8 @@ import { WeekHomeworkButtons } from "./WeekHomework";
 import { isWeekHomework, tierGroups } from "@/lib/lessonDecks/weekHomework";
 import { useClassDeckState } from "./useClassDeckState";
 import { DeckPlayer, printAssessment, printDeck, printHomeworkSheets, printIeltsTracker, printWorksheet, type ClassFlipbook } from "./DeckPlayer";
-import { TERMS } from "@/content/lessonDecks/hec-ielts/programme";
+import { LESSONS, TERMS } from "@/content/lessonDecks/hec-ielts/programme";
+import { debateOf, debateTopics } from "@/lib/lessonDecks/studentShelf";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,7 +28,7 @@ import { talkHomework, type TalkHomework } from "@/lib/lessonDecks/talk";
 import { PLAYS } from "@/content/lessonDecks/plays";
 import { playCourseOf, playsFor, type Play as ClassPlay } from "@/lib/lessonDecks/plays";
 import { PlaysTab, useLiveRoster } from "./PlaysTab";
-import { Drama } from "lucide-react";
+import { Drama, Mic } from "lucide-react";
 
 type ClassLite = { id: string; name: string };
 type FlipbookRow = ClassFlipbook & { class_id: string | null };
@@ -235,6 +236,9 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
             {place.state?.flipbook_page ? ` · flipbook page ${place.state.flipbook_page}` : ""}.
           </p>
           <Button onClick={() => present(resume.deck, resume.unit, place.state?.slide_index ?? 0)}><RotateCcw className="h-4 w-4" />Continue where we left off</Button>
+          {debateOf(resume.deck) && resume.deck.curriculum === "hec-ielts-sl" && (
+            <DebateLine motion={debateOf(resume.deck)!.slide.motion} className="w-full text-base" />
+          )}
         </div>
       )}
 
@@ -265,6 +269,7 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
               </Button>
             )}
           </div>
+          {unit.curriculum === "hec-ielts-sl" && <DebateTopicsBox unit={unit} />}
           <Table>
             <TableHeader>
               <TableRow>
@@ -307,6 +312,7 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
                     <TableCell className="whitespace-nowrap">{date}</TableCell>
                     <TableCell className="font-medium">
                       {d.title}
+                      {d.curriculum === "hec-ielts-sl" && debateOf(d) && <DebateLine motion={debateOf(d)!.slide.motion} className="mt-1" />}
                       {checks.map((a) => <Badge key={a!.id} variant="secondary" className="ml-2 gap-1"><ClipboardCheck className="h-3 w-3" />{a!.title} ({a!.minutes} min)</Badge>)}
                     </TableCell>
                     <TableCell className="text-hec-small">{d.book.length ? d.book.map((b) => `${b.book} ${b.pages}`).join(" · ") : d.slides.flatMap((s) => (s.kind === "listening" ? [`Listening Part ${s.section}`] : s.kind === "speaking" && s.ielts ? [`Speaking Part ${s.ielts.part}`] : [])).join(" · ")}</TableCell>
@@ -573,5 +579,46 @@ function SetTalk({ classId, talk, due, getPresent, enrolled }: {
       }}>
       <Video className="h-4 w-4" />Set talk in app
     </Button>
+  );
+}
+
+/** Sun Class: the lesson's debate motion, in a band the teacher cannot miss (owner, 5 Dec 2026). */
+function DebateLine({ motion, className = "" }: { motion: string; className?: string }) {
+  return (
+    <p className={`flex items-start gap-2 rounded-hec-md border border-sky-300 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-50 ${className}`}>
+      <Mic className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <span><span className="font-normal">Debate: </span>{motion}</span>
+    </p>
+  );
+}
+
+/** Sun Class: every debate topic of the year at a glance, this term's open (the same list the students see in Resources). */
+function DebateTopicsBox({ unit }: { unit: Unit }) {
+  const topics = useMemo(() => debateTopics(LESSONS, TERMS, UNITS.filter((u) => u.curriculum === "hec-ielts-sl"), unit.level), [unit.level]);
+  const term = TERMS.filter((t) => t.year === unit.level)[unit.unit - 1]?.term;
+  const terms = [...new Set(topics.map((t) => t.term))];
+  return (
+    <details open className="mb-4 rounded-hec-lg border-2 border-sky-400 bg-sky-50 p-3 dark:bg-sky-950/30">
+      <summary className="flex cursor-pointer items-center gap-2 font-display text-hec-h3 text-hec-ink">
+        <Mic className="h-5 w-5 text-sky-700" aria-hidden="true" />Debate topics · Year {unit.level}
+        <span className="text-hec-small font-normal text-hec-ink-soft">(students see these in Resources)</span>
+      </summary>
+      <div className="mt-2 space-y-2">
+        {terms.map((tn) => (
+          <details key={tn} open={tn === term} className="rounded-hec-md border border-hec-line bg-hec-surface">
+            <summary className="cursor-pointer px-3 py-2 font-semibold text-hec-ink">Term {tn}: {topics.find((t) => t.term === tn)?.termTitle}</summary>
+            <ol className="divide-y divide-hec-line border-t border-hec-line">
+              {topics.filter((t) => t.term === tn).map((t) => (
+                <li key={t.n} className="flex gap-3 px-3 py-1.5 text-sm">
+                  <span className="w-16 shrink-0 text-hec-ink-soft">Lesson {t.n}</span>
+                  <span className="min-w-0 flex-1 font-medium text-hec-ink">{t.motion ?? "To be set"}</span>
+                  <span className="hidden shrink-0 text-hec-ink-soft sm:inline">{t.stage.replace(/^\d+\s*/, "")}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        ))}
+      </div>
+    </details>
   );
 }

@@ -1,7 +1,7 @@
 // Sun Class, Year 1 Term 1, Lesson 2: Hometown and home.
 // Part 1 answers about where you live, built from place collocations and
 // there is / there are; Listening Part 1 numbers, dates and spelling; letter names
-// aloud; the city-or-countryside question again, now with sides drawn by lot.
+// aloud; should young people stay in their hometown? with sides drawn by lot.
 // All scripts, questions and model answers are HEC's own.
 import type { Deck } from "@/lib/lessonDecks/types";
 
@@ -238,24 +238,24 @@ export const l02: Deck = {
       mode: "groups",
       minutes: 22,
       stage: "1 Opinion + reason",
-      motion: "Is it better to live in a city or in the countryside?",
+      motion: "Should young people stay in their hometown when they grow up?",
       speeches: [
-        { role: "Every student, in turn", seconds: 45, job: "Argue the side on your slip: opinion, ONE reason, ONE example from a real place you know." },
+        { role: "Every student, in turn", seconds: 45, job: "Argue the side on your slip: opinion, ONE reason, ONE example from a real person or place you know." },
         { role: "The next student", seconds: 30, job: "Repeat what the speaker before you said in one sentence, then agree or disagree politely and say why." },
         { role: "Chair (one student)", seconds: 60, job: "Sum up: the strongest reason on each side, and which side the class would choose if they could pick freely." },
       ],
       steps: [
-        "Draw a slip: CITY or COUNTRYSIDE. You argue that side, even if you believe the other one (your homework gave you a reason for both).",
+        "Draw a slip: STAY or LEAVE. You argue that side, even if you believe the other one (your homework gave you a reason for both).",
         "Two minutes alone: write one reason and one example as keywords. Use a place collocation from today.",
         "Circle round: each speaker gives their case; the next speaker first repeats it ('So you think ... because ...'), then responds.",
         "Second round: speak for your REAL opinion. Did arguing the other side change your mind at all?",
         "The chair sums up.",
       ],
-      frames: ["In my opinion, living in ... is better because ...", "Take my grandparents' village, for example: there's ...", "So you think ... because ... Is that right?", "I see your point, but there's also ...", "I'd like to add to what {s1} said: ..."],
+      frames: ["In my opinion, young people should ... because ...", "Take my cousin, for example: she ...", "So you think ... because ... Is that right?", "I see your point, but there's also ...", "I'd like to add to what {s1} said: ..."],
       tiers: [
-        { level: "Support", task: "Read your keywords if you need to. Use one frame for the opinion and one for the example.", frames: ["I think ... is better because there's ...", "For example, ..."] },
+        { level: "Support", task: "Read your keywords if you need to. Use one frame for the opinion and one for the example.", frames: ["I think young people should ... because ...", "For example, ..."] },
         { level: "Core", task: "No notes. Your example names a real place and uses a collocation. When you reply, repeat the last idea in your own words first." },
-        { level: "Stretch", task: "Concede one point to the other side before you argue yours, and give a reason that depends on WHO is living there (a teenager, a grandparent).", frames: ["Admittedly, ..., but ...", "It really depends on who we're talking about: for ..., ..."] },
+        { level: "Stretch", task: "Concede one point to the other side before you argue yours, and give a reason that depends on WHO is deciding (an only child, someone who wants to study abroad).", frames: ["Admittedly, ..., but ...", "It really depends on who we're talking about: for ..., ..."] },
       ],
       judging: ["Did each speaker argue the side on their slip with a reason AND an example?", "Did repliers repeat the last idea before answering it?", "Which collocations from today did you hear?"],
     },

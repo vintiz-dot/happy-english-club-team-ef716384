@@ -81,6 +81,10 @@ for (const t of decked) {
   if (!(slide?.kind === "debate" && slide.motion === t.motion)) { ok(`lesson ${t.n} points at its deck's debate`, false, `${t.deckId} ${t.slide}`); }
 }
 ok("each linked topic is its deck's own debate slide and motion", true);
+// Owner, 5 Dec 2026: "make sure no two lessons have the same motion" (both years of the pacing guide).
+const motions = LESSONS.map((l) => (l.motion ?? "").trim().toLowerCase()).filter((m) => m && !/^chosen by|^no debate/.test(m));
+const dupes = motions.filter((m, i) => motions.indexOf(m) !== i);
+eq("no two lessons share a motion (all 100)", dupes, []);
 const t2l1 = topics.find((t) => t.deckId === "hec-ielts-y1-t2-l1");
 eq("term 2 lesson 1 is programme lesson 13", t2l1?.n, TERMS.find((x) => x.term === 2).from);
 
