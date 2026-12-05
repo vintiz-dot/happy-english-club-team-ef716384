@@ -29,7 +29,8 @@ export type TxState =
   | { kind: "idle" }
   | { kind: "working"; done: number; total: number; note: string }
   | { kind: "paused"; done: number; total: number; error: string }
-  | { kind: "done"; chunks: number; minutes: number }
+  /** raw: the files went up whole (larkRaw.ts); the server makes the mic track from them. */
+  | { kind: "done"; chunks: number; minutes: number; raw?: boolean }
   | { kind: "refused"; error: string };
 
 export interface EncodedChunk { bytes: Uint8Array; sha256: string; tStartMs: number; tEndMs: number }

@@ -62,6 +62,8 @@ export interface LarkJobRecord {
   states: Record<number, TxState>;
   /** "pause": the teacher pressed Pause; nothing starts until Continue. */
   wanted: "run" | "pause";
+  /** Whole-file uploads under way (5 Dec 2026), by R2 path: where each got to, so a reload carries on. */
+  raw?: Record<string, { uploadId: string; parts: Record<number, string> }>;
   addedAt: number;
   updatedAt: number;
 }
@@ -110,7 +112,20 @@ export interface LarkEncoders {
   terminate(): void;
 }
 
+/** The files sent whole (larkRaw.ts, 5 Dec 2026). "unavailable": the server or Worker is older; use the parts. */
+export interface LarkRawRunner {
+  run(job: LarkJobRecord, layouts: TransmitterLayout[], files: Map<string, Blob>, opts: {
+    shouldStop(): boolean;
+    onState(transmitter: number, s: TxState): void;
+    onDone?(transmitter: number): void;
+    saved(path: string): { uploadId: string; parts: Record<number, string> } | null;
+    save(path: string, s: { uploadId: string; parts: Record<number, string> } | null): void;
+  }): Promise<Record<number, TxState> | "unavailable">;
+}
+
 export interface LarkQueueDeps {
+  /** Send the files whole when the server takes them (else the 4-minute parts, as before). */
+  raw?: LarkRawRunner;
   store: LarkJobStore;
   keeper: LarkFileKeeper;
   /** runLarkPipeline (larkPipeline.ts). */
@@ -203,6 +218,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
   const toRecord = (i: LarkJobRecord): LarkJobRecord => ({
     id: i.id, userId: i.userId, recordingId: i.recordingId, label: i.label, layouts: i.layouts,
     files: i.files.map((f) => ({ ...f })), states: { ...i.states }, wanted: i.wanted, addedAt: i.addedAt, updatedAt: nowFn(),
+    ...(i.raw ? { raw: { ...i.raw } } : {}),
   });
   const persist = (i: LarkJobRecord) => {
     const rec = toRecord(i);
@@ -258,6 +274,61 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
 
       const todo = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
       if (!todo.length) { await finished(id); return; }
+      if (deps.raw) {
+        // The files whole (owner, 5 Dec 2026). A server from before that answers "unavailable": the parts below.
+        stopFlags.set(id, joining.has(id));
+        patch(id, { phase: "running", pausing: false, lanes: { encoders: 0, uploads: 12 } });
+        let lastSaved = "";
+        let out: Record<number, TxState> | "unavailable";
+        try {
+          out = await deps.raw.run(job, todo, files.blobs, {
+            shouldStop: () => g !== gen || stopFlags.get(id) === true,
+            onState: (tx, s) => {
+              if (g !== gen) return;
+              const cur = get(id);
+              if (!cur) return;
+              const next = patch(id, { states: { ...cur.states, [tx]: s } });
+              const mark = JSON.stringify(Object.values(next!.states).map((v) => [v.kind, (v as { done?: number }).done ?? null]));
+              if (mark !== lastSaved) { lastSaved = mark; void persist(next!); }
+            },
+            onDone: (tx) => {
+              const cur = get(id);
+              if (cur) { try { deps.onTransmitterDone?.(cur, tx); } catch { /* a convenience */ } }
+            },
+            saved: (path) => get(id)?.raw?.[path] ?? null,
+            save: (path, st) => {
+              const cur = get(id);
+              if (!cur) return;
+              const raw = { ...(cur.raw ?? {}) };
+              if (st) raw[path] = { uploadId: st.uploadId, parts: { ...st.parts } }; else delete raw[path];
+              const next = patch(id, { raw });
+              if (next) void persist(next);
+            },
+          });
+        } catch (e) {
+          out = {};
+          const cur = get(id);
+          if (cur) {
+            const states = { ...cur.states };
+            for (const l of todo) {
+              const s = states[l.transmitter];
+              if (!txEnded(s)) states[l.transmitter] = { kind: "paused", done: (s as { done?: number })?.done ?? 0, total: (s as { total?: number })?.total ?? 0, error: errText(e) };
+            }
+            patch(id, { states });
+          }
+        }
+        if (out !== "unavailable") {
+          if (g !== gen) return;
+          const cur = get(id);
+          if (!cur) return;
+          await persist(cur);
+          if (joining.has(id) && cur.wanted === "run") { await takeIn(id); return; }
+          if (allEnded(cur)) { await finished(id); return; }
+          const stoppedBy = Object.values(cur.states).find((s) => s.kind === "paused" && s.error !== deps.pausedByTeacher) as { error: string } | undefined;
+          patch(id, { phase: "paused", pausing: false, lanes: null, error: cur.wanted === "pause" ? null : stoppedBy?.error ?? null });
+          return;
+        }
+      }
       const c = deps.concurrency(todo.length);
       const pool = deps.encoders(c.encoders);
       const byTx = new Map<number, { plan: unknown; files: Record<string, Blob> }>();

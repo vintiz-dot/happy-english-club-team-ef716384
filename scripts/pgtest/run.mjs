@@ -365,6 +365,8 @@ const SUITES = [
   { name: "lark imports", file: "lark-imports.test.mjs", migrations: [] },
   // Lark transmitters announce themselves (src/lib/larkImports/drives.ts, 5 Dec 2026): the number file, reading a drive, the auto-upload decisions.
   { name: "lark drives", file: "lark-drives.test.mjs", migrations: [] },
+  // Lark files sent whole (5 Dec 2026): the SQL, the real Worker multipart and runLarkRaw on a lossy line, resume, fallback.
+  { name: "lark raw uploads", file: "lark-raw.test.mjs", migrations: ["20261205170000_lark_raw_uploads.sql"] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
   { name: "lark mics added notice", file: "lark-mics-added-notice.test.mjs", migrations: ["20261205120000_lark_mics_added_notice.sql"] },
   {

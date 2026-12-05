@@ -59,6 +59,27 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
 
 const READ_BATCH = 200; // the Worker's limit per request
 
+/** Where a multipart upload has got to: kept on the device so a reload carries on with the same upload. */
+export interface MultipartState { uploadId: string; parts: Record<number, string> }
+
+export interface PartsOptions {
+  /** Where an earlier try got to (a reload), or null. */
+  saved?: MultipartState | null;
+  /** Called after each part lands (to keep `saved` on the device). */
+  onSaved?(s: MultipartState): void;
+  /** Called with the part number as each part lands (or was already up). */
+  onPart?(n: number, of: number): void;
+  /** Taken before each part is sent and given back after: how many parts go at once, across every file. */
+  gate?: { acquire(): Promise<void>; release(): void };
+  /** Checked before each part; true stops with "paused". */
+  shouldStop?(): boolean;
+  /** Tries per part (default 8), waiting 2, 4, 8 ... 30 s between them. */
+  tries?: number;
+  sleep?(ms: number): Promise<void>;
+}
+
+export const PAUSED_PARTS = "paused";
+
 export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch = fetch, timeouts }: FileStoreOptions) {
   const inR2 = (bucket: string) => r2Buckets.has(bucket);
   const t: Timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
@@ -150,6 +171,80 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
     return { verifiedSha256: held };
   }
 
+  /**
+   * A big file (the Lark transmitters' WAVs, 5 Dec 2026) in parts through the Worker's multipart upload. Each part
+   * has its own time limit and tries; a reload carries on with `saved`. Resolves when the file is whole in R2 (the
+   * Worker checks the joined size), or when it was already there.
+   */
+  async function uploadParts(bucket: string, path: string, file: Blob, contentType: string, o: PartsOptions = {}): Promise<void> {
+    const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const tries = Math.max(1, o.tries ?? 8);
+    const already = (e: unknown) => /already there/i.test(String((e as Error)?.message ?? e));
+    let start: { uploadId: string; partBytes: number; url: string } | null = null;
+    let state: MultipartState | null = null;
+    if (o.saved?.uploadId) {
+      try {
+        start = await sign({ op: "mpu-resume", bucket, path, uploadId: o.saved.uploadId });
+        state = { uploadId: o.saved.uploadId, parts: { ...o.saved.parts } };
+      } catch (e) {
+        if (already(e)) { o.onPart?.(1, 1); return; }
+        start = null; // the upload is gone (or not ours): a new one
+      }
+    }
+    if (!start) {
+      try { start = await sign({ op: "mpu-create", bucket, path, size: file.size, type: contentType }); }
+      catch (e) { if (already(e)) { o.onPart?.(1, 1); return; } throw e; }
+      state = { uploadId: start!.uploadId, parts: {} };
+      o.onSaved?.(state);
+    }
+    const { url, partBytes } = start!;
+    const count = Math.max(1, Math.ceil(file.size / partBytes));
+    const st = state!;
+    const todo: number[] = [];
+    for (let n = 1; n <= count; n++) { if (st.parts[n]) o.onPart?.(n, count); else todo.push(n); }
+
+    const sendPart = async (n: number) => {
+      const body = file.slice((n - 1) * partBytes, Math.min(file.size, n * partBytes));
+      for (let attempt = 0; ; attempt++) {
+        if (o.shouldStop?.()) throw new Error(PAUSED_PARTS);
+        await o.gate?.acquire();
+        try {
+          if (o.shouldStop?.()) throw new Error(PAUSED_PARTS);
+          const { r, j } = await f(`${url}&part=${n}`, { method: "PUT", body, headers: { "Content-Type": contentType } },
+            t.uploadMs(body.size), async (r) => ({ r, j: await r.json().catch(() => null) }));
+          if (!r.ok || typeof j?.etag !== "string") throw new Error(j?.error || `Upload failed (${r.status})`);
+          st.parts[n] = j.etag;
+          o.onSaved?.(st);
+          o.onPart?.(n, count);
+          return;
+        } catch (e) {
+          if ((e as Error)?.message === PAUSED_PARTS || attempt + 1 >= tries) throw e;
+        } finally {
+          o.gate?.release();
+        }
+        await sleep(Math.round(Math.min(30000, 2000 * 2 ** attempt) * (0.75 + 0.5 * Math.random())));
+      }
+    };
+    // Every part is started; the gate decides how many go at once. The first failure that runs out of tries stops
+    // the rest (they finish the part in hand, start no other).
+    let failed: unknown = null;
+    await Promise.all(todo.map((n) => sendPart(n).catch((e) => { failed ??= e; })));
+    if (failed) throw failed;
+
+    const parts = Object.entries(st.parts).map(([n, etag]) => ({ partNumber: Number(n), etag })).sort((a, b) => a.partNumber - b.partNumber);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const { r, j } = await f(`${url}&complete=1`, { method: "POST", body: JSON.stringify({ parts }), headers: { "Content-Type": "application/json" } },
+          t.signMs * 4, async (r) => ({ r, j: await r.json().catch(() => null) }));
+        if (!r.ok || !j?.stored) throw new Error(j?.error || `File service error (${r.status})`);
+        return;
+      } catch (e) {
+        if (attempt + 1 >= tries) throw e;
+        await sleep(Math.round(Math.min(30000, 2000 * 2 ** attempt)));
+      }
+    }
+  }
+
   async function download(bucket: string, path: string): Promise<Blob> {
     if (inR2(bucket)) {
       const url = await signedUrl(bucket, path, 300);
@@ -181,7 +276,7 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: rawFetch 
     }
   }
 
-  return { inR2, signedUrls, signedUrl, upload, download, remove };
+  return { inR2, signedUrls, signedUrl, upload, uploadParts, download, remove };
 }
 
 export type FileStore = ReturnType<typeof makeFileStore>;

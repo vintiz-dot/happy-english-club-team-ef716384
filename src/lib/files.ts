@@ -29,7 +29,7 @@ import { makeFileStore, type StorageLike } from "./fileStore";
 // Paused for a few hours on 18 Nov 2026: uploads failed with "No bucket
 // called ..." until migration 20261118110000; re-enabled after it, with 121
 // real upload records by 10 accounts checked (all recorded, then undone).
-export const R2_BUCKETS: ReadonlySet<string> = new Set<string>(["homework", "student-work", "course-media", "class-recorder-audio", "class-highlights", "class-recordings"]);
+export const R2_BUCKETS: ReadonlySet<string> = new Set<string>(["homework", "student-work", "course-media", "class-recorder-audio", "class-highlights", "class-recordings", "lark-raw"]);
 
 const DEFAULT_WORKER = "https://hec-files.vintizfjes.workers.dev";
 const WORKER: string = (import.meta.env.VITE_HEC_FILES_URL as string | undefined) ?? DEFAULT_WORKER;
