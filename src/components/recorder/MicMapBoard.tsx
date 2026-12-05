@@ -5,9 +5,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMicMap } from "@/hooks/useMicMap";
 import { byMic, MICS, setSeat, type Mic as MicN, type Seating } from "@/lib/micMap";
+import { suggestionSummary } from "@/lib/micBoardSuggest";
 
 /**
- * Who sits at which Lark mic. Prefilled from the class's previous lesson; the
+ * Who sits at which Lark mic. Suggested before the teacher touches it (src/lib/micBoardSuggest.ts: last
+ * lesson's board, corrected by where the engine heard each child's voice, else an earlier lesson's seat), each
+ * child labelled with where the suggestion came from and the guesses marked, so the teacher checks and confirms. The
  * teacher taps a mic under each child and confirms (about 10 seconds). Skipping
  * is fine: a child with no seat is searched for in the whole class. Never
  * blocks recording.
@@ -62,16 +65,33 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
     setEditing(false);
   };
 
+  // Labels only while nothing is confirmed for this lesson and the draft still holds the suggestion.
+  const showSuggestion = (id: string) => !editing && !map.confirmed && !!map.suggestions[id]?.mic && draft[id] === map.suggestions[id].mic;
+  const sum = !editing && !map.confirmed ? suggestionSummary(map.suggestions) : null;
+
   return (
     <section aria-labelledby="mm-h" className="space-y-3 rounded-hec-lg border border-hec-line p-3">
       <h3 id="mm-h" className="text-lg font-semibold flex items-center gap-2"><Mic className="h-5 w-5" aria-hidden /> {afterClass ? (editing ? "Seating chart" : "Seating chart: not set in class") : "Mic map"}</h3>
       <p className="text-sm text-hec-ink-soft">{afterClass
         ? "Tap the Lark mic each child sat at during the lesson, then confirm. It counts for the whole lesson and helps the lesson monitor tell the children apart. Children you leave without a mic are still found."
         : "Tap the mic each child is sitting at, then confirm. Children you leave without a mic are still found."}</p>
+      {sum && (sum.same || sum.guesses) ? (
+        <p className="text-sm text-hec-ink" data-board-suggested>
+          Filled in for you: {sum.same} as last lesson{sum.guesses ? <>, <strong>{sum.guesses} {sum.guesses === 1 ? "guess" : "guesses"} to check</strong></> : null}{sum.none ? `, ${sum.none} with no seat known` : ""}. Change any that are wrong, then confirm.
+        </p>
+      ) : null}
       <ul className="space-y-2">
         {map.kids.map((k) => (
           <li key={k.student_id} className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 basis-32 break-words font-medium">{k.full_name}</span>
+            <span className="min-w-0 flex-1 basis-32 break-words">
+              <span className="font-medium">{k.full_name}</span>
+              {showSuggestion(k.student_id) ? (
+                <span className={cn("block text-xs", map.suggestions[k.student_id].guess ? "text-hec-warn" : "text-hec-ink-soft")}
+                  data-seat-source={map.suggestions[k.student_id].source}>
+                  {map.suggestions[k.student_id].guess ? "Guess: " : ""}{map.suggestions[k.student_id].why}
+                </span>
+              ) : null}
+            </span>
             <div className="flex gap-2" role="group" aria-label={`Mic for ${k.full_name}`}>
               {MICS.map((m) => (
                 <button key={m} type="button" aria-pressed={draft[k.student_id] === m}
