@@ -205,9 +205,14 @@ def test_in_progress_waits_for_a_fresh_upload_only():
             self.rows = rows
 
         def select(self, table, q):
-            return self.rows
+            return self.rows if table == "lark_raw_uploads" else self.tracks
+
+        tracks: list = []
     now = datetime.now(timezone.utc)
     assert lr.in_progress(Sel([{"state": "uploading", "updated_at": now.isoformat()}]), "r") is True
     assert lr.in_progress(Sel([{"state": "uploading", "updated_at": (now - timedelta(hours=7)).isoformat()}]), "r") is False
     assert lr.in_progress(Sel([{"state": "processing", "updated_at": (now - timedelta(hours=7)).isoformat()}]), "r") is True
     assert lr.in_progress(Sel([]), "r") is False
+    s = Sel([{"transmitter": 3, "state": "uploading", "updated_at": now.isoformat()}])
+    s.tracks = [{"track": "mic3"}]
+    assert lr.in_progress(s, "r") is False  # mic3 went back to the parts: its own import is waited for instead

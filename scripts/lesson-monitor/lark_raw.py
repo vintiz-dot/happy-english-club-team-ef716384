@@ -48,9 +48,17 @@ def in_progress(api, recording_id: str) -> bool:
     untouched for 6 hours is given up on (the laptop went away). False on any error (never stops a lesson)."""
     try:
         rows = api.select("lark_raw_uploads", {"recording_id": f"eq.{recording_id}",
-                                               "state": "in.(uploading,uploaded,processing)", "select": "state,updated_at"})
+                                               "state": "in.(uploading,uploaded,processing)", "select": "transmitter,state,updated_at"})
     except Exception:  # noqa: BLE001 - no table yet, a dropped line
         return False
+    # A transmitter whose mic track exists (sent the old way, in parts) is not waited for here: SKY 1, 5 Dec 2026,
+    # began whole, then went back to its parts; the old import has its own wait.
+    try:
+        tracks = {t.get("track") for t in api.select("class_recording_tracks", {
+            "recording_id": f"eq.{recording_id}", "select": "track"}) or [] if isinstance(t, dict)}
+    except Exception:  # noqa: BLE001
+        tracks = set()
+    rows = [r for r in rows or [] if f"mic{r.get('transmitter')}" not in tracks]
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
     for r in rows or []:
