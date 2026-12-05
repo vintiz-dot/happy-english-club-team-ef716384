@@ -154,7 +154,9 @@ export default function StudentResources() {
             )
           }
           description={
-            parentNothing || listHidden
+            parentNothing
+              ? undefined
+              : listHidden
               ? undefined
               : readingLine(
                   t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
@@ -176,8 +178,8 @@ export default function StudentResources() {
           </h2>
         ) : null)}
 
-        <FilterBar
-          hidden={parentNothing || listHidden}
+        {!listHidden && <FilterBar
+          hidden={parentNothing}
           query={query}
           onQueryChange={(v) => { setQuery(v); setPage(1); }}
           searchLabel={family ? both(t.en("res.search"), t.vi("res.search")) : t.en("res.search")}
@@ -215,7 +217,7 @@ export default function StudentResources() {
               ))}
             </div>
           )}
-        </FilterBar>
+        </FilterBar>}
 
         {listHidden ? null : isLoading || (view === "wait" && !activeStudentId) ? (
           <SkeletonRows rows={5} figure label={en("lk.loading")} />
