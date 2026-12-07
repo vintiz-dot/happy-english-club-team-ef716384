@@ -1,6 +1,6 @@
 # Handoff and resume point
 
-Where I am / next step (keep this line current): **7 Dec 2026, Claude lead on E: (`E:\hec-work\aurelia-cont`, branch `aurelia/cont`). The candidate is still checkpoint 15, `e8309358` (https://35a5d4ae.happy-class-mate.pages.dev), **Aurelia final review ready**. New on 7 Dec: the signed-in journeys passed for all five roles against a test copy of the backend (built, used and deleted the same day; `IMPLEMENTATION_LEDGER.md`, "Signed-in run on a test copy of the backend"). The run found KNOWN_ISSUES A45: a child's daily check-in has failed since 30 Nov. It is not Aurelia's code, and it needs a migration the owner pastes. No edge function or migration from Aurelia; nothing to paste for this candidate. NEXT: the owner's review; R15 waits for the owner's word. Still for a person: a real phone, a screen reader, a Vietnamese reader, motion seen moving, and the open decisions below (24).**
+Where I am / next step (keep this line current): **7 Dec 2026, Claude lead on E: (`E:\hec-work\aurelia-cont`, branch `aurelia/cont`). The candidate is still checkpoint 15, `e8309358` (https://35a5d4ae.happy-class-mate.pages.dev), **Aurelia final review ready**. New on 7 Dec: the signed-in journeys passed for all five roles against a test copy of the backend (built, used and deleted the same day; `IMPLEMENTATION_LEDGER.md`, "Signed-in run on a test copy of the backend"). The run found KNOWN_ISSUES A45: a child's daily check-in has failed since 30 Nov. It is not Aurelia's code; its fix is one migration for the owner to paste, `20261207020000_daily_checkin_points.sql` (no edge function; nothing else to paste for this candidate). NEXT: the owner's review; R15 waits for the owner's word. Still for a person: a real phone, a screen reader, a Vietnamese reader, motion seen moving, and the open decisions below (24).**
 
 Previous state (kept for history): **30 Nov 2026 (stopped at the usage limit) - Integration branch HEAD holds every package, every area reviewed at least twice (`QUALITY_SCORECARD.md`: 66 to 86, none at its bar), and three of the seven last-round fix branches merged: `adm-sys-r3`, `fin-r3`, `adm-pc-r3` (lead read each diff; navigation suites pass; the calendar was checked in a browser). NOT type-checked or run as a whole since `8036647b`. NOT MERGED: `aurelia/homes-r5` (finished, 10 commits; read its diff first: its reset-password change shows the new-password form only for a recovery session, decided from the PASSWORD_RECOVERY event or the token's `amr` claim, and sends anyone else to the ChangePassword dialog. CHECK that a real recovery link still reaches the form before merging, or drop commits 9d263cff / 99917a5b / 6a3738bc's reset part). STOPPED MID-WORK by the lead, partial commits only, not reviewed: `aurelia/li-r3`, `aurelia/tch-pages-r3`, `aurelia/stu-pages-r3` (briefs: the R2 reviews of those areas; each branch's `git log 12353710..` shows what was done). NEXT: finish or re-run those three; merge; split the shell's strings out of `copy/auth.ts` and `copy/family.ts` (`PERFORMANCE_REPORT.md`); one `tsc`, full regression, unit suites and `vite build` on the final commit; an independent check of the last round's diffs; then RELEASE_READINESS and the per-portal status files (not written). Nothing is pushed or deployed.**
 
@@ -21,7 +21,13 @@ Previous state (kept for history): **30 Nov 2026 (stopped at the usage limit) - 
 
 See `IMPLEMENTATION_LEDGER.md`. Unmerged agent branches: `git branch --list "aurelia/*" --no-merged`.
 
-## Migrations to paste: none (checked 4 Dec 2026)
+## Migrations to paste: one (7 Dec 2026)
+
+- `supabase/migrations/20261207020000_daily_checkin_points.sql`: the daily check-in's +1 point (KNOWN_ISSUES A45). Paste it on its own,
+  in the Supabase SQL editor; it ends by showing the points type rule as it now stands, with `engagement` in it. Nothing
+  else depends on it, and no edge function changes with it. `node scripts/pgtest/run.mjs` ("daily check-in points") holds it.
+
+Checked 4 Dec 2026:
 
 Every migration from `20261120090000` to `20261203140000` (69 files) is live in production. Checked read-only against
 the catalog: every table, column, function, policy, trigger and index they create exists (304 objects; the one absent,
@@ -30,7 +36,7 @@ data migrations by what they write (curriculum lessons 90 / 90 / 90 / 64, the Oc
 `course-media` bucket and its two policies, the realtime policies, the 16 kHz floor 1500, no user foreign key left on
 NO ACTION, `class-recordings` 100 MB, all 9 review-quiz homeworks with text). The approval guard: `authenticated` has
 no EXECUTE on `approve_lesson_report`, and `approve_lesson_report_if_unchanged` raises PT409. Settled since 30 Nov by
-these: the early and check-in points are paid, teacher notes save, a family reads lessons of a class the child left,
+these: the early points are paid (the check-in point was not: A45, above), teacher notes save, a family reads lessons of a class the child left,
 the admin home reads `admin_balances_to_check()`. Earlier settled (29 Nov): admin lands on the new home; claim password
 6 characters; a parent's Homework visit no longer counts.
 

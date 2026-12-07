@@ -337,6 +337,17 @@ const SUITES = [
     file: "homework-grading.test.mjs",
     migrations: ["20261023090000_homework_grading_integrity.sql"],
   },
+  // KNOWN_ISSUES A45 (7 Dec 2026): the daily check-in's +1 point. The fault as production had it, then the
+  // fix: the type rule takes 'engagement' and the month's points count it. Paste order; the fix last.
+  {
+    name: "daily check-in points",
+    file: "daily-checkin-points.test.mjs",
+    migrations: [
+      "20261023090000_homework_grading_integrity.sql",
+      "20261130090000_pay_early_and_checkin_points.sql",
+      "20261207020000_daily_checkin_points.sql",
+    ],
+  },
   // Video homework: families never see the AI draft, classmates never see
   // a score, a child cannot approve their own, and re-approving replaces.
   { name: "video homework rules", file: "video-homework-rules.test.mjs", migrations: [] },
