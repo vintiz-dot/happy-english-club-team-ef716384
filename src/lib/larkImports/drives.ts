@@ -288,3 +288,37 @@ export async function forgetPlace(slot: string): Promise<void> {
   const db = await open();
   try { await req(db.transaction(STORE, "readwrite").objectStore(STORE).delete(slot)); } finally { db.close(); }
 }
+
+// ---- which lesson a file belongs to, by when it was recorded (owner, 7 Dec 2026) ----
+//
+// Venus and Mars, 7 Dec 2026: the transmitters recorded BOTH lessons in one go (17:46-19:04 and 19:56-21:06), and
+// every file went to one lesson. A file now goes only to the lesson it was recorded in: its middle (from the time
+// the file was last written, which is when the transmitter closed it, minus its length) must fall inside the
+// lesson's time, give or take LESSON_SLACK_MS. A file with no usable time is kept, as before.
+
+export const LESSON_SLACK_MS = 15 * 60_000;
+
+/** When a file was recorded (ms since 1970), from its last-written time and its length; null if unknown. */
+export function fileSpanMs(f: { lastModified?: number; info: { frames: number; sampleRate: number } }): { start: number; end: number } | null {
+  if (!f.lastModified || !(f.info.sampleRate > 0) || !(f.info.frames >= 0)) return null;
+  const end = f.lastModified;
+  return { start: end - (f.info.frames / f.info.sampleRate) * 1000, end };
+}
+
+/** The lesson's time: the earlier of its planned and actual start, to the later of its planned and actual end. */
+export function lessonWindow(r: { scheduled_start?: string | null; scheduled_end?: string | null; started_at?: string | null; ended_at?: string | null }): { start: number; end: number } | null {
+  const t = (s?: string | null) => (s ? Date.parse(s) : NaN);
+  const starts = [t(r.scheduled_start), t(r.started_at)].filter(Number.isFinite);
+  const ends = [t(r.scheduled_end), t(r.ended_at)].filter(Number.isFinite);
+  if (!starts.length || !ends.length) return null;
+  return { start: Math.min(...starts), end: Math.max(...ends) };
+}
+
+/** Was this file recorded during the lesson? (No lesson time, or no file time: yes.) */
+export function recordedInLesson(f: { lastModified?: number; info: { frames: number; sampleRate: number } }, win: { start: number; end: number } | null): boolean {
+  if (!win) return true;
+  const s = fileSpanMs(f);
+  if (!s) return true;
+  const mid = (s.start + s.end) / 2;
+  return mid >= win.start - LESSON_SLACK_MS && mid <= win.end + LESSON_SLACK_MS;
+}

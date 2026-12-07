@@ -15,6 +15,8 @@ export interface LessonRow {
   audio_deleted_at: string | null;
   scheduled_start: string | null;
   scheduled_end: string | null;
+  started_at?: string | null;
+  ended_at?: string | null;
   label: string;
 }
 
@@ -38,6 +40,26 @@ export function pickTarget(rows: LessonRow[], recordedHere: { id: string }[], no
   if (r.status === "complete") return { kind: "go", lesson: r };
   if (r.status === "abandoned") return { kind: "go", lesson: r };   // a late stop that kept the lesson: the server decides
   return { kind: "wait", lesson: r, why: r.status === "recording" ? "the lesson is still being recorded" : "the recording's last pieces are still being sent" };
+}
+
+/**
+ * EVERY lesson recorded here in the last 12 hours that can take mics (owner, 7 Dec 2026: Venus and Mars were taught
+ * back to back while the transmitters recorded both in one go, and every file went to the newest lesson). Each gets
+ * its own import, and each import takes only the files recorded during its lesson (drives.ts recordedInLesson).
+ * `go`: newest first. `wait`: the newest lesson not ready yet, if it is newer than every `go` one.
+ */
+export function pickTargets(rows: LessonRow[], recordedHere: { id: string }[], nowMs: number): { go: LessonRow[]; wait: Extract<Target, { kind: "wait" }> | null } {
+  const here = new Set(recordedHere.map((r) => r.id));
+  const mine = rows
+    .filter((r) => here.has(r.id) && r.scheduled_start && r.scheduled_end && !r.audio_deleted_at)
+    .filter((r) => Date.parse(r.scheduled_start!) <= nowMs && Date.parse(r.scheduled_end!) >= nowMs - LOOK_BACK_MS)
+    .sort((a, b) => Date.parse(b.scheduled_start!) - Date.parse(a.scheduled_start!));
+  const go = mine.filter((r) => r.status === "complete" || r.status === "abandoned");
+  const first = mine[0];
+  const wait = first && !go.includes(first)
+    ? { kind: "wait" as const, lesson: first, why: first.status === "recording" ? "the lesson is still being recorded" : "the recording's last pieces are still being sent" }
+    : null;
+  return { go, wait };
 }
 
 /**
