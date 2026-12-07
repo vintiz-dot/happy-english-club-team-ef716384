@@ -12,7 +12,7 @@ src=Image.open(REPO+'public/reception-tv/assets/logo-gold.png').convert('RGBA')
 a=np.array(src.getchannel('A'))
 lab,n=ndimage.label(a>40)
 sz=ndimage.sum(np.ones_like(a),lab,range(1,n+1))
-keep=np.isin(lab,[i+1 for i,s in enumerate(sz) if s>=600])
+keep=np.isin(lab,[i+1 for i,s in enumerate(sz) if s>=5000])
 keep=ndimage.binary_dilation(keep,iterations=2)
 mark=np.where(keep,a,0).astype('uint8')
 def square(arr):
