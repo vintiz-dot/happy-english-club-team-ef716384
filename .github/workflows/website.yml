@@ -1,0 +1,44 @@
+name: website
+
+# The checks for the website (src/, supabase/, scripts/) on every push to main and every pull request.
+# The install is the one Cloudflare runs (bun, frozen lockfile), so a lockfile out of step with
+# package.json fails here before it fails the deploy (27 Nov 2026).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Some suites read files as they were at an older commit (git show), so the full history is needed.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1
+      - name: Install (as Cloudflare does)
+        run: bun install --frozen-lockfile
+      - name: Lesson deck catalog is current
+        run: node scripts/lesson-decks/build-catalog.mjs --check
+      - name: Type-check the app
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Unit tests
+        run: node scripts/run-bun-tests.mjs
+      - name: Build the site
+        run: npx vite build
+      - name: Database and app suites
+        run: node scripts/pgtest/run.mjs
