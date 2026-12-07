@@ -58,11 +58,13 @@
         "provider": "generic",
         "url": "${env.HEC_UPDATES_URL}"
       }
-    ]
+    ],
+    "afterPack": "scripts/after-pack.cjs"
   },
   "devDependencies": {
     "electron": "45.6.1",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "resedit": "3.1.1"
   },
   "dependencies": {
     "electron-updater": "6.8.11"
