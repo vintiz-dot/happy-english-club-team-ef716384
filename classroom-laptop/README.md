@@ -46,8 +46,10 @@ with no new install. What it adds:
 - A plugged-in transmitter goes to a lesson recorded on this laptop only. A lesson recorded elsewhere is chosen by hand
   in Recorded in class > Add Lark mics, as before.
 
-The icon is the school's gold (brass) logo on a transparent background, `assets/icon.ico` / `icon.png`, made from
-`public/reception-tv/assets/logo-gold.png` (owner, 7 Dec 2026).
+The icon is the school's gold logo in a deeper gold with a dark rim, on a transparent background (`assets/icon.ico` /
+`icon.png`), made by `scripts/make-icon.py` from `public/reception-tv/assets/logo-gold.png` (owner, 7 Dec 2026). At
+taskbar sizes it leaves out the small tagline. After an update changes the icon, a pinned taskbar button may keep the
+old picture or show a blank page: unpin it and pin the running app again.
 
 ## Build and check
 
