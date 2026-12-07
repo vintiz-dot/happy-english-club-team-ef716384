@@ -14,9 +14,11 @@
 import {
   BrowserCaptureSource, createRecorder, encodeWav, floatToInt16, getInstallId, listInputs, loadProfile, measure,
   profileRow, saveProfile, supabaseBackend, swapVerdict, watchDevices,
-  type DeviceProfile, type InputDevice, type Level, type Recorder, type SupabaseLike, type SwapMeasurement, type TrackRole,
+  identicalBlocks,
+  type DeviceProfile, type InputDevice, type Level, type Recorder, type SideWindow, type SupabaseLike, type SwapMeasurement, type TrackRole,
 } from "@/lib/recorder";
 import { files } from "@/lib/files";
+import { studentChannelSink } from "@/lib/studentChannel";
 
 /** What the daily screen uses of a Recorder. */
 export type RecorderLike = Pick<Recorder,
@@ -24,7 +26,14 @@ export type RecorderLike = Pick<Recorder,
   | "signOut" | "othersPending" | "heldAudio" | "durable" | "discardLocal" | "current"> & Partial<Pick<Recorder, "micsOpen" | "resend" | "localIds" | "unfinished" | "armedSessions" | "startNow">>;
 
 export interface ProbeClip { url: string; seconds: number; peakDb: number }
-export interface ProbeResult { teacher: ProbeClip; room: ProbeClip; swap: SwapMeasurement }
+export interface ProbeResult {
+  teacher: ProbeClip; room: ProbeClip; swap: SwapMeasurement;
+  /** Two-channel kit: the students' side (the side that is not the teacher's). */
+  student?: ProbeClip;
+}
+
+/** Two-channel kit (twoChannel.ts): both sides of the teacher's receiver, live. */
+export interface SideLevels { left: Level; right: Level; /** The two sides carried one identical signal in this block. */ same: boolean }
 
 /** Both microphones open for the wizard: live levels, a short test recording. */
 export interface Probe {
@@ -35,6 +44,14 @@ export interface Probe {
   record(seconds: number, onProgress?: (s: number) => void): Promise<ProbeResult>;
   notHonoured: Record<TrackRole, string[]>;
   close(): Promise<void>;
+  /** Two-channel kit: the teacher receiver delivered two separate channels (false: one, or not asked). */
+  readonly twoSides?: boolean;
+  /** Two-channel kit: each side's level, about 10 times a second. */
+  onSides?(fn: (l: SideLevels) => void): () => void;
+  /** Two-channel kit: which side the meters, the swap check and the test clip treat as the teacher. */
+  setTeacherSide?(c: 0 | 1): void;
+  /** Two-channel kit: collect each side's level for `seconds` ("Speak now"). */
+  listenSides?(seconds: number, onProgress?: (s: number) => void): Promise<{ windows: SideWindow[]; sameBlocks: number; blocks: number }>;
 }
 
 export interface EngineApi {
@@ -46,7 +63,8 @@ export interface EngineApi {
   requestPermission(): Promise<void>;
   listInputs(): Promise<InputDevice[]>;
   watchDevices(fn: (inputs: InputDevice[]) => void): () => void;
-  openProbe(ids: { teacher: string; room: string }): Promise<Probe>;
+  /** twoChannel: open the teacher microphone asking for two channels (a two-transmitter receiver). */
+  openProbe(ids: { teacher: string; room: string; twoChannel?: boolean }): Promise<Probe>;
   /** Saves the profile row (labels and hashes, never ids) to recorder_device_profiles as the signed-in teacher. */
   saveProfileToServer(client: SupabaseLike, p: DeviceProfile): Promise<string | null>;
   battery(): Promise<{ charging: boolean; level: number } | null>;
@@ -56,22 +74,46 @@ export interface EngineApi {
 // The engine's swap test needs the louder track above this to count a window (health.ts default).
 const SPEECH_DB = -40;
 
-async function openBrowserProbe(ids: { teacher: string; room: string }): Promise<Probe> {
+async function openBrowserProbe(ids: { teacher: string; room: string; twoChannel?: boolean }): Promise<Probe> {
   const src = await BrowserCaptureSource.create(48000);
   await src.resume();
+  // Two-channel kit: the worklet sends the left side as `teacher` and the right as `student`; `side` below says
+  // which one the teacher wears.
+  if (ids.twoChannel) src.setTwoChannel({ teacherChannel: 0 });
   let opened;
-  try { opened = await src.openTracks(ids); }
+  try { opened = await src.openTracks({ teacher: ids.teacher, room: ids.room }); }
   catch (e) { await src.close(); throw e; }
+  const twoSides = src.splitActive;
+  let side: 0 | 1 = 0;
   const listeners = new Set<(l: { teacher: Level; room: Level }) => void>();
+  const sideListeners = new Set<(l: SideLevels) => void>();
   let diffs: number[] = [];
-  let sink: { teacher: Float32Array[]; room: Float32Array[] } | null = null;
+  let sink: { teacher: Float32Array[]; room: Float32Array[]; student: Float32Array[] } | null = null;
+  let sideSink: { windows: SideWindow[]; sameBlocks: number; blocks: number } | null = null;
   let lastEmit = 0;
   src.onBatch = (b) => {
-    const t = measure(b.teacher), r = measure(b.room);
+    const left = b.teacher, right = b.student ?? null;
+    const tb = side === 1 && right ? right : left;
+    const sb = right ? (side === 1 ? left : right) : null;
+    const t = measure(tb), r = measure(b.room);
     if (Math.max(t.rmsDb, r.rmsDb) > SPEECH_DB) diffs.push(t.rmsDb - r.rmsDb);
-    if (sink) { sink.teacher.push(b.teacher.slice()); sink.room.push(b.room.slice()); }
+    if (sink) { sink.teacher.push(tb.slice()); sink.room.push(b.room.slice()); if (sb) sink.student.push(sb.slice()); }
+    let sides: SideLevels | null = null;
+    if (right) {
+      const l = measure(left), rr = measure(right);
+      sides = { left: l, right: rr, same: identicalBlocks(left, right) };
+      if (sideSink) {
+        sideSink.windows.push({ leftDb: l.rmsDb, rightDb: rr.rmsDb });
+        sideSink.blocks += 1;
+        if (sides.same) sideSink.sameBlocks += 1;
+      }
+    }
     const now = performance.now();
-    if (now - lastEmit > 90) { lastEmit = now; for (const fn of listeners) fn({ teacher: t, room: r }); }
+    if (now - lastEmit > 90) {
+      lastEmit = now;
+      for (const fn of listeners) fn({ teacher: t, room: r });
+      if (sides) for (const fn of sideListeners) fn(sides);
+    }
   };
   src.forward(true);
   const urls: string[] = [];
@@ -90,7 +132,7 @@ async function openBrowserProbe(ids: { teacher: string; room: string }): Promise
     resetSwap: () => { diffs = []; },
     async record(seconds, onProgress) {
       diffs = [];
-      sink = { teacher: [], room: [] };
+      sink = { teacher: [], room: [], student: [] };
       const t0 = performance.now();
       await new Promise<void>((ok) => {
         const iv = setInterval(() => {
@@ -100,9 +142,25 @@ async function openBrowserProbe(ids: { teacher: string; room: string }): Promise
         }, 200);
       });
       const got = sink; sink = null;
-      return { teacher: clip(got.teacher), room: clip(got.room), swap: swapVerdict(diffs, 20) };
+      return { teacher: clip(got.teacher), room: clip(got.room), swap: swapVerdict(diffs, 20), ...(got.student.length ? { student: clip(got.student) } : {}) };
     },
     notHonoured: { teacher: opened.teacher.notHonoured, room: opened.room.notHonoured },
+    twoSides,
+    onSides(fn) { sideListeners.add(fn); return () => sideListeners.delete(fn); },
+    setTeacherSide(c) { if (c !== side) { side = c; diffs = []; } },
+    async listenSides(seconds, onProgress) {
+      sideSink = { windows: [], sameBlocks: 0, blocks: 0 };
+      const t0 = performance.now();
+      await new Promise<void>((ok) => {
+        const iv = setInterval(() => {
+          const s = (performance.now() - t0) / 1000;
+          onProgress?.(Math.min(seconds, s));
+          if (s >= seconds) { clearInterval(iv); ok(); }
+        }, 100);
+      });
+      const got = sideSink; sideSink = null;
+      return got;
+    },
     async close() {
       src.onBatch = null;
       for (const u of urls) URL.revokeObjectURL(u);
@@ -113,7 +171,8 @@ async function openBrowserProbe(ids: { teacher: string; room: string }): Promise
 
 export const browserEngine: EngineApi = {
   // Chunks and the manifest go through the one file store: R2 once the bucket is in R2_BUCKETS (src/lib/files.ts).
-  createRecorder: (o) => createRecorder({ ...o, files }),
+  // 7 Dec 2026: a two-channel kit's students' side is kept on this laptop and sent as a mic after class.
+  createRecorder: (o) => createRecorder({ ...o, files, studentSink: studentChannelSink({ userId: o.userId, setup: () => loadProfile(o.userId)?.twoChannel ?? null }) }),
   loadProfile,
   saveProfile,
   getInstallId,

@@ -112,6 +112,7 @@ import { deleteProfile, loadProfileStatus, saveProfile } from "@/lib/voiceAward/
 import { learnFromConfirmed } from "@/lib/voiceAward/listener/adapt";
 import { looksLikeClipOn, sameMicLabel } from "@/lib/voiceAward/listener/closeMic";
 import { loadProfile as loadRecorderMics } from "@/lib/recorder/devices";
+import { teacherSideFor } from "@/lib/voiceAward/teacherSide";
 import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
@@ -1331,6 +1332,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         ctx,
         deviceId,
         isCloseMic: isClipOnFor(userId),
+        channelFor: teacherSideFor(userId),
         signal: ac.signal,
         onWaitingFocus: () => {
           if (token === startToken.current) dispatch({ type: "FOCUS_WAIT" });

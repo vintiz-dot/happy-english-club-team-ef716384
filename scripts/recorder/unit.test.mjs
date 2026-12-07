@@ -2719,5 +2719,52 @@ console.log("=== 23 Nov 2026: the iPhone app's microphone (native capture into t
   ok("laptop: a hidden page in Safari still is", /PAUSED/.test(R.laptopPhoneView({ ...lockedApp, native: false }, true, { phase: "recording" }).line));
 }
 
+console.log("=== two-channel kit (7 Dec 2026): the students' side goes to the sink, the teacher track is unchanged ===");
+{
+  clock = Date.parse("2026-11-12T09:55:00.000Z");
+  const w = world();
+  class TwoSideSource extends FakeSource {
+    constructor() { super(); this.twoCh = null; this.splitActive = false; }
+    setTwoChannel(c) { this.twoCh = c; }
+    async openTracks(ids) { const o = await super.openTracks(ids); this.splitActive = !!this.twoCh; return o; }
+    closeTracks() { super.closeTracks(); this.splitActive = false; }
+    async play(seconds, rec) {
+      const inner = this.onBatch;
+      this.onBatch = (b) => inner?.(this.splitActive ? { ...b, student: Float32Array.from(b.room, (x) => -x) } : b);
+      try { await super.play(seconds, rec); } finally { this.onBatch = inner; }
+    }
+  }
+  const src = new TwoSideSource();
+  const pushed = [], ended = [];
+  const sink = { push: (id, tMs, s, rate) => pushed.push({ id, tMs, n: s.length, rate, first: s[0] }), end: (id, info) => ended.push({ id, info }) };
+  const two = { ...profile, twoChannel: { teacherChannel: 1, studentMic: 4, larkToo: false, checkedAt: "2026-12-07T00:00:00Z" } };
+  const { r, errors } = recorder(w, new R.MemoryStore(), src, { profile: two, studentSink: sink });
+  eq("the saved side reaches the audio side", src.twoCh, { teacherChannel: 1 });
+  await r.prepare();
+  const row = await r.arm(E(w));
+  r.tick(); await r.settle();
+  await src.play(25, r);
+  ok("the recorder says the students' side is live", r.studentSideLive === true);
+  await r.stop(); await r.settle();
+  eq("the lesson still completes", w.server.recordings.get(row.id).status, "complete");
+  ok("students' samples handed over while capturing, all for this recording, at the capture rate", pushed.length > 100 && pushed.every((p) => p.id === row.id && p.rate === 48000), `${pushed.length}`);
+  ok("on the recording's own timeline: starts at 0 ms and only moves forward", pushed[0].tMs === 0 && pushed.every((p, i) => i === 0 || p.tMs > pushed[i - 1].tMs));
+  const sinkFrames = pushed.reduce((n, p) => n + p.n, 0);
+  const { samples: tOut } = await decodeTrack(w.server, row.id, "teacher");
+  ok("as many students' frames as the teacher track holds (same clock)", Math.abs(sinkFrames - tOut.length) <= 2048, `${sinkFrames} vs ${tOut.length}`);
+  eq("end() once, with the lesson's ids", ended.map((e) => [e.id, e.info.sessionId, e.info.classId]), [[row.id, w.sid, CLASS]]);
+  ok("no errors from the students' side", !errors.some((e) => /student/i.test(e.message)), errors.map((e) => e.message).join(" | "));
+  r.setProfile(profile);
+  eq("a profile without the kit switches the split off for the next open", src.twoCh, null);
+  await r.dispose();
+}
+{
+  const c = R.buildConstraints("boya", {}, 2);
+  eq("a two-channel kit asks for two channels", c.channelCount, { ideal: 2 });
+  eq("an ordinary mic still asks for one", R.buildConstraints("lapel", {}).channelCount, { ideal: 1 });
+  eq("the kit sending one channel is named", R.constraintsNotHonoured(c, { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }), ["channelCount: 1 (the two-channel mic sent one channel: no students' side)"]);
+  eq("two channels from the kit is what was asked", R.constraintsNotHonoured(c, { channelCount: 2, echoCancellation: false, noiseSuppression: false, autoGainControl: false }), []);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

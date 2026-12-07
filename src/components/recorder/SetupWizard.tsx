@@ -23,6 +23,8 @@ import { useRecorderDeps } from "./RecorderDeps";
 import type { Probe, ProbeResult } from "./engine";
 import { HelpPanels } from "./HelpPanels";
 import { LevelMeter, Notice, Status } from "./pieces";
+import { TwoChannelCheck, type TwoChannelDraft } from "./TwoChannelCheck";
+import { DEFAULT_STUDENT_MIC, looksLikeTwoChannelKit, sideName } from "@/lib/recorder";
 
 const STEPS = ["Before you start", "Choose the microphones", "Check the levels", "Test recording", "Internet", "Save"] as const;
 const TEST_SECONDS = 10;
@@ -52,6 +54,17 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
   const [result, setResult] = useState<ProbeResult | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // 7 Dec 2026: a two-transmitter receiver (BOYA): the teacher's side and the students' side (twoChannel.ts).
+  const saved = useMemo(() => engine.loadProfile(userId), [engine, userId]);
+  const [twoCh, setTwoCh] = useState<boolean>(() => !!saved?.twoChannel);
+  const [twoTouched, setTwoTouched] = useState(false);
+  const [draft, setDraft] = useState<TwoChannelDraft>(() => ({
+    teacherChannel: saved?.twoChannel?.teacherChannel ?? 0, confirmed: false,
+    studentMic: saved?.twoChannel?.studentMic ?? DEFAULT_STUDENT_MIC, larkToo: saved?.twoChannel?.larkToo ?? false,
+  }));
+  const [probeObj, setProbeObj] = useState<Probe | null>(null);
+  /** The last opened probe got two separate sides (kept after the microphones close for the later steps). */
+  const [twoSidesOk, setTwoSidesOk] = useState(false);
 
   const browser = useMemo(() => browserCheck(engine.userAgent()), [engine]);
   useEffect(() => { engine.battery().then((b) => setBattery(batteryLine(b))).catch(() => {}); }, [engine]);
@@ -88,10 +101,10 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
     if (!listening || !teacherId || !roomId) return;
     let cancelled = false;
     let mine: Probe | null = null;
-    setProbeErr(null); setLevels(null); setSwap(null);
-    engine.openProbe({ teacher: teacherId, room: roomId }).then((p) => {
+    setProbeErr(null); setLevels(null); setSwap(null); setProbeObj(null);
+    engine.openProbe({ teacher: teacherId, room: roomId, twoChannel: twoCh && !phoneTeacher }).then((p) => {
       if (cancelled) { void p.close(); return; }
-      mine = p; probe.current = p;
+      mine = p; probe.current = p; setProbeObj(p); setTwoSidesOk(!!p.twoSides);
       setNotHonoured(p.notHonoured);
       p.onLevel(setLevels);
     }).catch((e) => { if (!cancelled) setProbeErr(errOf(e)); });
@@ -99,11 +112,12 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
     return () => {
       cancelled = true; clearInterval(iv);
       if (mine) { if (probe.current === mine) probe.current = null; void mine.close().catch(() => {}); }
+      setProbeObj(null);
     };
-  }, [listening, teacherId, roomId, engine, attempt]);
+  }, [listening, teacherId, roomId, engine, attempt, twoCh, phoneTeacher]);
   const openProbe = () => setAttempt((n) => n + 1);
   const closeProbe = async () => {
-    const p = probe.current; probe.current = null;
+    const p = probe.current; probe.current = null; setProbeObj(null);
     if (p) await p.close().catch(() => {});
   };
 
@@ -123,6 +137,9 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
   };
 
   const rows = useMemo(() => describeInputs(inputs ?? []), [inputs]);
+  // A receiver whose name looks like a two-transmitter kit ticks the box once; the teacher's own choice wins.
+  const teacherLabel = rows.find((r) => r.device.deviceId === teacherId)?.device.label ?? "";
+  useEffect(() => { if (!twoTouched && !saved?.twoChannel && looksLikeTwoChannelKit(teacherLabel)) setTwoCh(true); }, [teacherLabel, twoTouched, saved]);
   const problems = inputs && !phoneTeacher ? pairProblems(inputs, teacherId, roomId) : [];
   const warning = swapWarning(swap);
   const connection = (navigator as any)?.connection as { downlink?: number } | undefined;
@@ -142,6 +159,7 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
         upload_mbps: null, upload_measured: "at the first lesson",
       },
       verifiedAt: new Date().toISOString(),
+      ...(twoReady ? { twoChannel: { teacherChannel: draft.teacherChannel, studentMic: draft.studentMic, larkToo: draft.larkToo, checkedAt: new Date().toISOString() } } : {}),
     };
     engine.saveProfile(profile);
     try {
@@ -178,7 +196,10 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
     } finally { setBusy(false); }
   };
 
-  const canNext = step === 0 ? false : step === 1 ? problems.length === 0 && !phoneTeacher : step === 2 ? !!levels && !probeErr : step === 3 ? !!result : true;
+  // The two-channel kit is ready once the receiver sends two sides and the teacher's side is known.
+  const twoReady = twoCh && !phoneTeacher && twoSidesOk && draft.confirmed;
+  const twoBlocking = twoCh && !phoneTeacher && !twoReady;
+  const canNext = step === 0 ? false : step === 1 ? problems.length === 0 && !phoneTeacher : step === 2 ? !!levels && !probeErr && !twoBlocking : step === 3 ? !!result : true;
 
   return (
     <section aria-labelledby="wiz-h" className="space-y-5">
@@ -242,6 +263,16 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
               </RadioGroup>
             </fieldset>
           ))}
+          {!phoneTeacher ? (
+            <Label htmlFor="two-channel" className="flex items-start gap-3 rounded-hec-lg border border-hec-line p-3 min-h-12 cursor-pointer has-[:checked]:border-hec-brass has-[:checked]:bg-hec-sunken">
+              <input id="two-channel" type="checkbox" className="mt-1 h-5 w-5" checked={twoCh}
+                onChange={(e) => { setTwoTouched(true); setTwoCh(e.target.checked); setDraft((d) => ({ ...d, confirmed: false })); }} />
+              <span className="space-y-1">
+                <span className="block text-base font-medium">My receiver has two mics: mine, and one the students pass around</span>
+                <span className="block text-sm text-hec-ink-soft">For a two-transmitter kit such as BOYA. Your side is recorded as My microphone; the other side is recorded as the students' mic and added to the lesson after class.</span>
+              </span>
+            </Label>
+          ) : null}
           {rows.length < (phoneTeacher ? 1 : 2) ? (
             <Notice tone="warn" title="Fewer than two microphones found">Plug in both by USB, wait five seconds, then press Look again.</Notice>
           ) : null}
@@ -274,6 +305,14 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
             <LevelMeter label={trackName("room")} level={levels?.room ?? null} device={rows.find((r) => r.device.deviceId === roomId)?.device.label} />
           </div>
           {!levels ? <Status line={{ tone: "info", text: "Opening the microphones..." }} live /> : null}
+          {twoCh && !phoneTeacher ? (
+            <>
+              <TwoChannelCheck probe={probeObj} draft={draft} onChange={setDraft} onRetry={() => void openProbe()} />
+              {probeObj && !probeObj.twoSides ? (
+                <Button variant="ghost" className="min-h-11" onClick={() => { setTwoTouched(true); setTwoCh(false); }}>Use it as one mic for now</Button>
+              ) : null}
+            </>
+          ) : null}
           {warning ? (
             <Notice tone="warn" title={warning} role="alert" action={<Button variant="outline" className="min-h-11" onClick={() => void swapRoles()}><ArrowLeftRight className="h-4 w-4 mr-2" aria-hidden /> Swap them</Button>}>
               The room microphone was louder while you spoke. If the lapel is on your collar, press Swap them.
@@ -301,6 +340,13 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
                   {result[role].peakDb < -50 ? <Status line={{ tone: "warn", text: "Very quiet - is it switched on?" }} /> : null}
                 </div>
               ))}
+              {result.student ? (
+                <div className="rounded-hec-lg border border-hec-line p-4 space-y-2">
+                  <p className="font-semibold">Students' mic (mic {draft.studentMic})</p>
+                  <audio controls src={result.student.url} className="w-full" aria-label="Play the students' mic test" />
+                  <p className="text-sm text-hec-ink-soft">Quiet unless someone spoke into it: that is right.</p>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {result && warning ? (
@@ -326,6 +372,9 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
           <div className="rounded-hec-lg border border-hec-line p-4 space-y-2">
             <p><span className="text-hec-ink-soft">My microphone:</span> <span className="font-medium break-words">{rows.find((r) => r.device.deviceId === teacherId)?.device.label}</span></p>
             <p><span className="text-hec-ink-soft">Room microphone:</span> <span className="font-medium break-words">{rows.find((r) => r.device.deviceId === roomId)?.device.label}</span></p>
+            {twoReady ? (
+              <p><span className="text-hec-ink-soft">Two mics on one receiver:</span> <span className="font-medium">you on the {sideName(draft.teacherChannel)} side, the students' mic on the other, added as mic {draft.studentMic}{draft.larkToo ? " (Lark mics too)" : ""}</span></p>
+            ) : null}
           </div>
           {battery?.tone === "warn" ? <Status line={battery} /> : null}
           {browser.message ? <Status line={{ tone: "warn", text: browser.message }} /> : null}

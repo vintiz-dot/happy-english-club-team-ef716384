@@ -11,7 +11,11 @@ import type { TrackRole } from "./types";
 import { loadWorklet, WORKLET_NAME, BATCH_FRAMES } from "./worklet";
 import { RecorderError } from "./errors";
 
-export interface PcmBatch { frame: number; teacher: Float32Array; room: Float32Array; missing: [boolean, boolean] }
+export interface PcmBatch {
+  frame: number; teacher: Float32Array; room: Float32Array; missing: [boolean, boolean];
+  /** Two-channel kit only (twoChannel.ts): the teacher receiver's other side, the students' mic. */
+  student?: Float32Array;
+}
 
 export class AudioGraph {
   readonly ctx: AudioContext;
@@ -40,7 +44,9 @@ export class AudioGraph {
     const g = new AudioGraph(ctx);
     await loadWorklet(ctx);
     const node = new AudioWorkletNode(ctx, WORKLET_NAME, {
-      numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit", channelInterpretation: "discrete",
+      // Two channels, discrete: a mono mic arrives as [its channel, silence] and the worklet reads channel 0 exactly
+      // as before; a two-channel kit's receiver keeps both sides apart for split() (no down-mix).
+      numberOfInputs: 2, numberOfOutputs: 0, channelCount: 2, channelCountMode: "explicit", channelInterpretation: "discrete",
       processorOptions: { batch: BATCH_FRAMES },
     });
     node.port.onmessage = (e) => g.handle(e.data);
@@ -64,7 +70,7 @@ export class AudioGraph {
     if (d.type === "pcm") {
       this.lastFrame = d.frame + d.teacher.length;
       this.framesDelivered += d.teacher.length;
-      this.onBatch?.({ frame: d.frame, teacher: d.teacher, room: d.room, missing: d.missing });
+      this.onBatch?.(d.student ? { frame: d.frame, teacher: d.teacher, room: d.room, student: d.student, missing: d.missing } : { frame: d.frame, teacher: d.teacher, room: d.room, missing: d.missing });
     } else if (d.type === "tick") {
       this.lastFrame = Math.max(this.lastFrame, d.frame);
       this.lastTickAt = performance.now();
@@ -75,6 +81,13 @@ export class AudioGraph {
 
   forward(on: boolean) { this.forwarding = on; this.node?.port.postMessage({ type: "forward", on }); }
   forwarding = false;
+
+  /** Two-channel kit: the teacher input's `teacherChannel` is the teacher, its other side the students (null = off). */
+  split(teacherChannel: 0 | 1 | null) {
+    this.splitChannel = teacherChannel;
+    this.node?.port.postMessage({ type: "split", on: teacherChannel !== null, teacherChannel: teacherChannel ?? 0 });
+  }
+  splitChannel: 0 | 1 | null = null;
 
   /** Route a microphone into its worklet input (0 = teacher, 1 = room). */
   connect(role: TrackRole, stream: MediaStream) {

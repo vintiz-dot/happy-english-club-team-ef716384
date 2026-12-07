@@ -111,7 +111,7 @@ async function startListener(
     const old = mic;
     mic = null;
     old?.close(); // an iPhone opens one capture at a time: the old one goes first
-    const m = await openMic({ ctx: opts.ctx, deviceId: deviceId ?? opts.deviceId, timeoutMs: opts.timeoutMs, onWaitingFocus: opts.onWaitingFocus });
+    const m = await openMic({ ctx: opts.ctx, deviceId: deviceId ?? opts.deviceId, timeoutMs: opts.timeoutMs, onWaitingFocus: opts.onWaitingFocus, channelFor: opts.channelFor });
     if (stopped || rel !== releases) {
       m.close();
       throw abortError();

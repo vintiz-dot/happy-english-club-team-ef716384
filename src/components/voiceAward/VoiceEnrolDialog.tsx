@@ -35,6 +35,7 @@ import {
   type ListenerModule,
 } from "@/lib/voiceAward/listenerApi";
 import { claimMic } from "@/lib/voiceAward/micClaims";
+import { teacherSideFor } from "@/lib/voiceAward/teacherSide";
 import { ensureVoiceContext, persistVoiceStorage, voiceSupportProblem } from "@/lib/voiceAward/device";
 
 /** An original classroom passage, about 120 words: roughly 30 seconds read aloud at a calm pace. */
@@ -173,7 +174,8 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
         const m = mod ?? (await importListener());
         if (!mod) setMod(m);
         setStep("reading");
-        const rec = await m.startRecording({ ctx, deviceId: deviceId || undefined });
+        // 7 Dec 2026: on a two-channel kit, the set-up hears the teacher's side only (as the listener will).
+        const rec = await m.startRecording({ ctx, deviceId: deviceId || undefined, channelFor: teacherSideFor(user?.id ?? null) });
         if (token !== recToken.current) {
           rec.stop(); // "Start again" or the dialog closed meanwhile
           return;

@@ -9,7 +9,7 @@ import { RecorderError } from "./errors";
 /** The flags that must read back false. `voiceIsolation` only where the browser knows it. */
 export const PROCESSING_FLAGS = ["echoCancellation", "noiseSuppression", "autoGainControl", "voiceIsolation"] as const;
 
-export function buildConstraints(deviceId: string, supported: Record<string, boolean | undefined>): MediaTrackConstraints {
+export function buildConstraints(deviceId: string, supported: Record<string, boolean | undefined>, channels: 1 | 2 = 1): MediaTrackConstraints {
   const c: Record<string, unknown> = {
     deviceId: { exact: deviceId },
     echoCancellation: false,
@@ -17,7 +17,9 @@ export function buildConstraints(deviceId: string, supported: Record<string, boo
     autoGainControl: false,
     // ideal, not exact: an exact 1 fails on devices that only offer stereo;
     // the worklet takes channel 0 whatever arrives, and the read-back says so.
-    channelCount: { ideal: 1 },
+    // A two-channel kit (twoChannel.ts) asks for 2: Chrome mixes a stereo
+    // receiver down to one channel when asked for 1, and the sides are lost.
+    channelCount: { ideal: channels },
   };
   if (supported.voiceIsolation) c.voiceIsolation = false;
   return c as MediaTrackConstraints;
@@ -33,7 +35,9 @@ export function constraintsNotHonoured(requested: Record<string, unknown>, appli
   }
   const want = requested.deviceId as { exact?: string } | undefined;
   if (want?.exact && applied.deviceId !== undefined && applied.deviceId !== want.exact) out.push(`deviceId: got another device`);
-  if (applied.channelCount !== undefined && applied.channelCount !== 1) out.push(`channelCount: ${String(applied.channelCount)} (channel 0 is recorded)`);
+  const wantCh = (requested.channelCount as { ideal?: number } | undefined)?.ideal ?? 1;
+  if (applied.channelCount !== undefined && applied.channelCount !== wantCh)
+    out.push(wantCh === 2 ? `channelCount: ${String(applied.channelCount)} (the two-channel mic sent one channel: no students' side)` : `channelCount: ${String(applied.channelCount)} (channel 0 is recorded)`);
   return out;
 }
 
@@ -51,10 +55,10 @@ function settingsOf(t: MediaStreamTrack): Record<string, unknown> {
 }
 
 /** Open one input. Throws a RecorderError with a code the UI can render. */
-export async function openInput(role: TrackRole, deviceId: string): Promise<OpenedTrack> {
+export async function openInput(role: TrackRole, deviceId: string, channels: 1 | 2 = 1): Promise<OpenedTrack> {
   if (!navigator.mediaDevices?.getUserMedia) throw new RecorderError("unsupported", "This browser cannot record audio");
   const supported = (navigator.mediaDevices.getSupportedConstraints?.() ?? {}) as Record<string, boolean>;
-  const requested = buildConstraints(deviceId, supported) as Record<string, unknown>;
+  const requested = buildConstraints(deviceId, supported, channels) as Record<string, unknown>;
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: requested as MediaTrackConstraints, video: false });
@@ -76,9 +80,9 @@ export async function openInput(role: TrackRole, deviceId: string): Promise<Open
  * (a system-wide per-device effect could otherwise change after the second
  * open). Refuses one device twice.
  */
-export async function openBoth(ids: { teacher: string; room: string }): Promise<{ teacher: OpenedTrack; room: OpenedTrack }> {
+export async function openBoth(ids: { teacher: string; room: string }, teacherChannels: 1 | 2 = 1): Promise<{ teacher: OpenedTrack; room: OpenedTrack }> {
   if (ids.teacher === ids.room) throw new RecorderError("same_device_twice", "The same microphone was chosen for both roles");
-  const results = await Promise.allSettled([openInput("teacher", ids.teacher), openInput("room", ids.room)]);
+  const results = await Promise.allSettled([openInput("teacher", ids.teacher, teacherChannels), openInput("room", ids.room)]);
   const [t, r] = results;
   if (t.status === "rejected" || r.status === "rejected") {
     for (const x of results) if (x.status === "fulfilled") x.value.stream.getTracks().forEach((k) => k.stop());
