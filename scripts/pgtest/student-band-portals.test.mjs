@@ -57,6 +57,10 @@ for (const name of [
   }
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// The default motion level reads the machine: 4 cores or fewer means "calm" (fx/motion.ts). jsdom passes the
+// host's real core count through, so on a 4-core machine (this container, GitHub's runners) the suite ran at
+// "calm" and R12 Z1's smooth scroll failed. The suite asserts the full-motion device, so it says so.
+Object.defineProperty(dom.window.navigator, "hardwareConcurrency", { value: 8, configurable: true });
 // jsdom has no layout: the scroll calls the sheet and the recorder make are no-ops here
 if (typeof dom.window.Element.prototype.scrollIntoView !== "function") dom.window.Element.prototype.scrollIntoView = function () {};
 if (typeof dom.window.Element.prototype.scrollTo !== "function") dom.window.Element.prototype.scrollTo = function () {};

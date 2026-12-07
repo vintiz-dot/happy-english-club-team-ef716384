@@ -1,7 +1,7 @@
-// Every unit with lesson decks. Add a unit file next to this one and list it here;
+// Every unit with lesson decks. Add a unit file next to this one, list it here, then run
+// node scripts/lesson-decks/build-catalog.mjs (the screens load units from that catalog, one at a time);
 // scripts/pgtest/lesson-decks-lib.test.mjs checks each one.
 import type { Unit } from "@/lib/lessonDecks/types";
-import { unitLabel as courseUnitLabel } from "@/lib/lessonDecks/curricula";
 import { odL1U1 } from "./od2e-l1-u01";
 import { odL1U2 } from "./od2e-l1-u02";
 import { odL1U3 } from "./od2e-l1-u03";
@@ -138,12 +138,5 @@ export const UNITS: Unit[] = [
   hecIeltsY1T4,
 ];
 
-// Oxford Discover keys stay as they were ("L3 U12"); Reach Higher's are prefixed so
-// the two books' unit numbers never collide.
-export const unitKey = (u: Pick<Unit, "level" | "unit"> & { curriculum?: Unit["curriculum"] }) =>
-  `${u.curriculum === "reach-higher" ? "RH " : u.curriculum === "hec-ielts-sl" ? "IELTS " : ""}L${u.level} U${u.unit}`;
-
-export const unitLabel = (u: Pick<Unit, "curriculum" | "level" | "unit" | "title" | "book">) =>
-  u.curriculum === "reach-higher"
-    ? `Reach Higher ${u.book ?? u.level} · Unit ${u.unit}: ${u.title}`
-    : courseUnitLabel(u);
+// unitKey and unitLabel live in src/lib/lessonDecks/unitLabel.ts (the screens use them without this file).
+export { unitKey, unitLabel } from "@/lib/lessonDecks/unitLabel";

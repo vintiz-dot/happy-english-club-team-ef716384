@@ -20,7 +20,9 @@ import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/aurelia/shared";
 import { readingLine } from "@/lib/copy/studentReading";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { UNITS, unitLabel } from "@/content/lessonDecks";
+import { CATALOG, type UnitEntry } from "@/lib/lessonDecks/catalog.generated";
+import { unitLabel } from "@/lib/lessonDecks/unitLabel";
+import { useUnits } from "@/lib/lessonDecks/useUnits";
 import { LESSONS, TERMS } from "@/content/lessonDecks/hec-ielts/programme";
 import { classBook } from "@/lib/lessonDecks/views";
 import { studentDeck, studentUnit, studentWorksheet } from "@/lib/lessonDecks/audience";
@@ -67,7 +69,7 @@ export default function LessonSlidesShelf({ studentId, classes, beneath }: { stu
       classes
         .map((c) => {
           const book = classBook(c.curriculum);
-          return { cls: c, book, units: shelfUnits(UNITS, book) };
+          return { cls: c, book, units: shelfUnits(CATALOG, book) };
         })
         .filter((s) => s.units.length > 0),
     [classes],
@@ -78,7 +80,7 @@ export default function LessonSlidesShelf({ studentId, classes, beneath }: { stu
   return (
     <div className="space-y-6">
       {shelves.map(({ cls, book, units }) => (
-        <ClassShelf
+        <ClassShelfLoader
           key={cls.id}
           name={cls.name}
           units={units}
@@ -91,6 +93,19 @@ export default function LessonSlidesShelf({ studentId, classes, beneath }: { stu
       <Viewer open={open} onClose={() => setOpen(null)} onOpen={setOpen} beneath={beneath} />
     </div>
   );
+}
+
+/** Downloads only this class's book (its units' files), then shows the shelf. */
+function ClassShelfLoader({ units: entries, ...rest }: { name: string; units: UnitEntry[]; ielts: number | null; nowDeckId: string | null; beneath: boolean; onOpen: (o: Open) => void }) {
+  const units = useUnits(entries);
+  if (!units) {
+    return (
+      <p role="status" className="rounded-hec-lg border border-hec-line bg-hec-raised p-5 text-hec-small text-hec-ink-soft">
+        {readingLine(`Loading ${rest.name}'s lesson slides…`, `Đang tải bài giảng của lớp ${rest.name}…`, rest.beneath)}
+      </p>
+    );
+  }
+  return <ClassShelf units={units} {...rest} />;
 }
 
 function ClassShelf({
