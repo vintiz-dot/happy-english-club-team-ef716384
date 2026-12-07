@@ -11,7 +11,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { handle } from "../../hec-files/worker/src/index.ts";
 import { makeFileStore } from "../../src/lib/fileStore.ts";
-import { runLarkRaw, rawLayout, rawPath, safeName, RAW_UNAVAILABLE } from "../../src/lib/recorder/larkRaw.ts";
+import { runLarkRaw, rawLayout, rawPath, safeName, RAW_UNAVAILABLE, FairGate } from "../../src/lib/recorder/larkRaw.ts";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -221,5 +221,25 @@ console.log("=== already on the server, and a server from before 5 Dec ===");
   eq("Worker not deployed: unavailable too (the old parts are used)", out, RAW_UNAVAILABLE);
 }
 
+console.log("=== every transmitter at once (Venus, 7 Dec 2026) ===");
+{
+  // Transmitter 1 queues 90 parts before the others queue theirs; the places must still go round all four.
+  const g = new FairGate(12);
+  const order = [];
+  const lanes = [1, 2, 3, 4].map((tx) => g.lane(tx));
+  const held = [];
+  const take = (tx, n) => { for (let i = 0; i < n; i++) lanes[tx - 1].acquire().then(() => { order.push(tx); held.push(lanes[tx - 1]); }); };
+  take(1, 90); take(2, 90); take(3, 90); take(4, 90);
+  await new Promise((r) => setTimeout(r, 0));
+  // The first 12 places were free when transmitter 1 asked: they are its. The old gate then kept every freed place
+  // for its other 78 parts; the fair one hands them round.
+  ok("never more than 12 at once", g.inUse <= 12, `in use ${g.inUse}`);
+  for (let i = 0; i < 8; i++) held.shift().release();
+  await new Promise((r) => setTimeout(r, 0));
+  const next = order.slice(12, 20);
+  ok("freed places go round the transmitters in turn", new Set(next).size === 4, JSON.stringify(next));
+  for (const tx of [2, 3, 4]) ok(`transmitter ${tx} is sending while 1 still has parts waiting`, next.includes(tx), JSON.stringify(next));
+  ok("still never more than 12", g.inUse <= 12, `in use ${g.inUse}`);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
