@@ -383,6 +383,8 @@ const SUITES = [
   // The upload speed on the Lark panel (5 Dec 2026).
   { name: "upload meter", file: "upload-meter.test.mjs", migrations: [] },
   { name: "file host", file: "file-host.test.mjs", migrations: [] },
+  // hanoienglish.com reads class times and seat counts with the anon key (owner, 7 Dec 2026).
+  { name: "website classes", file: "website-classes.test.mjs", migrations: ["20261207200000_website_classes.sql"] },
   { name: "lark raw uploads", file: "lark-raw.test.mjs", migrations: ["20261205170000_lark_raw_uploads.sql"] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
   { name: "lark mics added notice", file: "lark-mics-added-notice.test.mjs", migrations: ["20261205120000_lark_mics_added_notice.sql"] },
