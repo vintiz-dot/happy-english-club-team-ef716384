@@ -205,6 +205,8 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
    * part it already confirmed, so nothing is sent twice.
    */
   const joining = new Map<string, AddInput>();
+  /** While a job's whole-file run goes on: takes a joining transmitter into it at once (no stop, no restart). */
+  const rawJoin = new Map<string, () => void>();
   let running: string | null = null;
   const listeners = new Set<() => void>();
   let chain: Promise<unknown> = Promise.resolve();
@@ -302,51 +304,77 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       if (job.wanted === "pause") { patch(id, { phase: "paused" }); return; }
       if (joining.has(id)) { await takeIn(id); return; }
 
-      const todo = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
+      let todo = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
       if (!todo.length) { await finished(id); return; }
       if (deps.raw) {
         // The files whole (owner, 5 Dec 2026). A server from before that answers "unavailable": the parts below.
-        stopFlags.set(id, joining.has(id));
+        // A transmitter found while this runs joins it AT ONCE, on the same gate (Mars, 7 Dec 2026: mic 3 started
+        // alone; mics 1 and 2 joining stopped it, and the restart waited up to 15 min for parts already sent, so
+        // nothing moved). The run is no longer stopped for a joiner; only Pause stops it.
+        stopFlags.set(id, false);
         patch(id, { phase: "running", pausing: false, lanes: { encoders: 0, uploads: 12 } });
         let lastSaved = "";
-        let out: Record<number, TxState> | "unavailable";
-        try {
-          out = await deps.raw.run(job, todo, files.blobs, {
-            shouldStop: () => g !== gen || stopFlags.get(id) === true,
-            onState: (tx, s) => {
-              if (g !== gen) return;
-              const cur = get(id);
-              if (!cur) return;
-              const next = patch(id, { states: { ...cur.states, [tx]: s } });
-              const mark = JSON.stringify(Object.values(next!.states).map((v) => [v.kind, (v as { done?: number }).done ?? null]));
-              if (mark !== lastSaved) { lastSaved = mark; void persist(next!); }
-            },
-            onDone: (tx) => {
-              const cur = get(id);
-              if (cur) { try { deps.onTransmitterDone?.(cur, tx); } catch { /* a convenience */ } }
-            },
-            saved: (path) => get(id)?.raw?.[path] ?? null,
-            save: (path, st) => {
-              const cur = get(id);
-              if (!cur) return;
-              const raw = { ...(cur.raw ?? {}) };
-              if (st) raw[path] = { uploadId: st.uploadId, parts: { ...st.parts } }; else delete raw[path];
-              const next = patch(id, { raw });
-              if (next) void persist(next);
-            },
-          });
-        } catch (e) {
-          out = {};
-          const cur = get(id);
-          if (cur) {
-            const states = { ...cur.states };
-            for (const l of todo) {
-              const s = states[l.transmitter];
-              if (!txEnded(s)) states[l.transmitter] = { kind: "paused", done: (s as { done?: number })?.done ?? 0, total: (s as { total?: number })?.total ?? 0, error: errText(e) };
+        let out = {} as Record<number, TxState> | "unavailable";
+        const rawOpts: Parameters<NonNullable<typeof deps.raw>["run"]>[3] = {
+          shouldStop: () => g !== gen || stopFlags.get(id) === true,
+          onState: (tx, s) => {
+            if (g !== gen) return;
+            const cur = get(id);
+            if (!cur) return;
+            const next = patch(id, { states: { ...cur.states, [tx]: s } });
+            const mark = JSON.stringify(Object.values(next!.states).map((v) => [v.kind, (v as { done?: number }).done ?? null]));
+            if (mark !== lastSaved) { lastSaved = mark; void persist(next!); }
+          },
+          onDone: (tx) => {
+            const cur = get(id);
+            if (cur) { try { deps.onTransmitterDone?.(cur, tx); } catch { /* a convenience */ } }
+          },
+          saved: (path) => get(id)?.raw?.[path] ?? null,
+          save: (path, st) => {
+            const cur = get(id);
+            if (!cur) return;
+            const raw = { ...(cur.raw ?? {}) };
+            if (st) raw[path] = { uploadId: st.uploadId, parts: { ...st.parts } }; else delete raw[path];
+            const next = patch(id, { raw });
+            if (next) void persist(next);
+          },
+        };
+        const runRaw = async (lays: TransmitterLayout[]) => {
+          try {
+            const cur = get(id);
+            if (!cur || !lays.length) return;
+            const r = await deps.raw!.run(cur, lays, files.blobs, rawOpts);
+            if (r === "unavailable") out = "unavailable";
+          } catch (e) {
+            const cur = get(id);
+            if (cur) {
+              const states = { ...cur.states };
+              for (const l of lays) {
+                const s = states[l.transmitter];
+                if (!txEnded(s)) states[l.transmitter] = { kind: "paused", done: (s as { done?: number })?.done ?? 0, total: (s as { total?: number })?.total ?? 0, error: errText(e) };
+              }
+              patch(id, { states });
             }
-            patch(id, { states });
           }
-        }
+        };
+        const runs: Promise<void>[] = [runRaw(todo)];
+        let joinChain = Promise.resolve();
+        const join = () => {
+          joinChain = joinChain.then(async () => {
+            const input = joining.get(id);
+            if (!input || g !== gen || stopFlags.get(id)) return;
+            const newTx = new Set(input.layouts.map((l) => l.transmitter));
+            await takeIn(id);
+            const cur = get(id);
+            if (!cur || g !== gen) return;
+            patch(id, { phase: "running", lanes: { encoders: 0, uploads: 12 } });
+            runs.push(runRaw(cur.layouts.filter((l) => newTx.has(l.transmitter) && !txEnded(cur.states[l.transmitter]))));
+          });
+          runs.push(joinChain);
+        };
+        rawJoin.set(id, join);
+        if (joining.has(id)) join();
+        try { for (let i = 0; i < runs.length; i++) await runs[i]; } finally { rawJoin.delete(id); }
         if (out !== "unavailable") {
           if (g !== gen) return;
           const cur = get(id);
@@ -359,6 +387,10 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
           return;
         }
       }
+      // A transmitter may have joined during the whole-file try: the parts take everyone still to do.
+      job = get(id);
+      if (!job) return;
+      todo = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
       const c = deps.concurrency(todo.length);
       const pool = deps.encoders(c.encoders);
       const byTx = new Map<number, { plan: unknown; files: Record<string, Blob> }>();
@@ -528,7 +560,8 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
         layouts: [...before.layouts, ...input.layouts],
         files: [...before.files, ...input.files],
       } : input);
-      stopFlags.set(id, true);
+      const join = rawJoin.get(id);
+      if (join) join(); else stopFlags.set(id, true);
       emit();
       return;
     }
