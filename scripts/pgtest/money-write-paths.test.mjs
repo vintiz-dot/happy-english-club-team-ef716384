@@ -265,6 +265,8 @@ console.log('\n2. every RPC called is pinned');
     // Pinned 5 Dec 2026 (read before pinning: STABLE, a child's own published reports, no money; 20261117152000).
     // Called by the assistant's get_progress_reports for a student or a family (chat/school-tools.ts READ_RPCS).
     get_my_published_reports: 'read',
+    // Pinned 7 Dec 2026 (read before pinning: STABLE SECURITY INVOKER, the last chunk end per recording; no money; 20261207210000).
+    recording_last_chunk_ends: 'read',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
