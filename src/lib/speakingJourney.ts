@@ -31,6 +31,8 @@ export interface JourneyRow {
   confirmed_s: number | string;
   named_s: number | string;
   tapped_s: number | string;
+  /** Lines heard on a Lark mic where the teacher had seated only this child (20261207090000; absent before it). */
+  seat_s?: number | string | null;
   turns: number;
   words: number;
   distinct_words: number;
@@ -184,6 +186,7 @@ export interface LessonPoint {
   seconds: number;
   named: number;
   tapped: number;
+  seat: number;
   turns: number;
   words: number;
   questions: number;
@@ -198,6 +201,7 @@ export interface Summary {
   seconds: number;
   namedSeconds: number;
   tappedSeconds: number;
+  seatSeconds: number;
   turns: number;
   words: number;
   questions: number;
@@ -223,7 +227,7 @@ export function summarize(rows: JourneyRow[]): Summary {
   const sorted = [...rows].sort((a, b) => a.session_date.localeCompare(b.session_date) || a.report_id.localeCompare(b.report_id));
   const points: LessonPoint[] = sorted.map((r) => ({
     date: r.session_date, reportId: r.report_id, classId: r.class_id, attended: r.attended,
-    seconds: n(r.confirmed_s), named: n(r.named_s), tapped: n(r.tapped_s), turns: r.turns || 0, words: r.words || 0,
+    seconds: n(r.confirmed_s), named: n(r.named_s), tapped: n(r.tapped_s), seat: n(r.seat_s), turns: r.turns || 0, words: r.words || 0,
     questions: r.questions || 0, likely: n(r.likely_s),
     coverage: n(r.lesson_child_s) > 0 ? Math.min(1, n(r.lesson_attributed_s) / n(r.lesson_child_s)) : null,
   }));
@@ -238,7 +242,7 @@ export function summarize(rows: JourneyRow[]): Summary {
   return {
     lessonsObserved: observed.length,
     lessonsHeard: heard.length,
-    seconds, namedSeconds: sum((p) => p.named), tappedSeconds: sum((p) => p.tapped),
+    seconds, namedSeconds: sum((p) => p.named), tappedSeconds: sum((p) => p.tapped), seatSeconds: sum((p) => p.seat),
     turns, words, questions: sum((p) => p.questions), otherLangTurns: otherLang,
     longestTurn: rows.reduce((a, r) => Math.max(a, n(r.longest_turn_s)), 0),
     likelySeconds: sum((p) => p.likely),
@@ -387,7 +391,8 @@ export function trendSentence(t: Trend | null): string {
 }
 
 export const HOW_COUNTED = [
-  "Only speech a person tied to the child counts: a voice group the teacher named, or a \"Who's speaking\" tap during the lesson.",
+  "Only speech the teacher tied to the child counts: a voice group they named, a \"Who's speaking\" tap, or a Lark mic where they seated this child alone.",
+  "A mic shared by two children counts for neither of them. Lines the teacher marked as their own or as several voices never count.",
   "The voice engine's own guesses are never added. Staff see them apart, marked as guesses.",
   "Voice-card reading (setting up a voiceprint) and lines that may not be speech are left out.",
   "Coverage is how much of the children's speech in those lessons was tied to any child. Low coverage means the figures are a floor.",

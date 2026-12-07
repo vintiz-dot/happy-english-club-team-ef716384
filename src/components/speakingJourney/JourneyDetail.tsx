@@ -37,9 +37,10 @@ export function JourneyDetail({
     day: shortDay(p.date),
     named: Math.round(p.named),
     tapped: Math.round(p.tapped),
+    seat: Math.round(p.seat),
     coverage: p.coverage === null ? null : Math.round(p.coverage * 100),
   }));
-  const maxS = Math.max(60, ...data.map((d) => d.named + d.tapped));
+  const maxS = Math.max(60, ...data.map((d) => d.named + d.tapped + d.seat));
   const summary = s.points.length
     ? `${s.lessonsObserved} recorded lessons, ${talkTime(s.seconds)} of speaking tied to the child in all, ${talkTime(s.secondsPerLesson)} a lesson on average. ${trendSentence(trend)} Coverage ${pct(s.coverage.share)}.`
     : "No recorded lesson in this period.";
@@ -78,6 +79,7 @@ export function JourneyDetail({
         legend={[
           { label: "Named by the teacher", series: 1 },
           { label: "Tapped during the lesson", series: 2 },
+          { label: "Seated alone at a mic", series: 3 },
           { label: "Lesson coverage (%)", series: 5, dashed: true },
         ]}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
@@ -87,7 +89,8 @@ export function JourneyDetail({
           <YAxis yAxisId="c" orientation="right" {...t.axisProps} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
           <Tooltip {...t.tooltipProps} />
           <Bar yAxisId="s" stackId="a" dataKey="named" name="Named (s)" fill={t.series[0]} {...t.animationProps} />
-          <Bar yAxisId="s" stackId="a" dataKey="tapped" name="Tapped (s)" fill={t.series[1]} radius={[4, 4, 0, 0]} {...t.animationProps} />
+          <Bar yAxisId="s" stackId="a" dataKey="tapped" name="Tapped (s)" fill={t.series[1]} {...t.animationProps} />
+          <Bar yAxisId="s" stackId="a" dataKey="seat" name="Mic seat (s)" fill={t.series[2]} radius={[4, 4, 0, 0]} {...t.animationProps} />
           <Line yAxisId="c" dataKey="coverage" name="Coverage (%)" stroke={t.series[4]} strokeDasharray="4 4" dot={false} connectNulls {...t.animationProps} />
         </ComposedChart>
       </ChartFrame>
