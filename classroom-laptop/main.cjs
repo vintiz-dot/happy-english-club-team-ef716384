@@ -153,9 +153,14 @@ ipcMain.on("hec:busy", (e, reason, on) => {
   if (!win || e.sender !== win.webContents) return;
   power.set(String(reason).slice(0, 40), !!on);
 });
+let lastLarkSaid = "";
 ipcMain.on("hec:lark", (e, r) => {
   if (!win || e.sender !== win.webContents || !r) return;
   lark = { lesson: typeof r.lesson === "string" ? r.lesson.slice(0, 120) : null, lines: Array.isArray(r.lines) ? r.lines.slice(0, 8).map((x) => String(x).slice(0, 200)) : [] };
+  // What the Lark panel says goes in the log too, when it changes (8 Dec 2026: an upload sat for hours and the log
+  // had no word of it).
+  const said = lark.lines.join(" | ");
+  if (said !== lastLarkSaid) { lastLarkSaid = said; if (said) log(`lark: ${said}`.slice(0, 1200)); }
   refreshTray();
 });
 ipcMain.on("hec:show", (e) => { if (win && e.sender === win.webContents) show(); });
