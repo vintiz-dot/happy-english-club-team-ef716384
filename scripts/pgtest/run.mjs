@@ -386,6 +386,7 @@ const SUITES = [
   // hanoienglish.com reads class times and seat counts with the anon key (owner, 7 Dec 2026).
   { name: "website classes", file: "website-classes.test.mjs", migrations: ["20261207200000_website_classes.sql"] },
   { name: "lark raw uploads", file: "lark-raw.test.mjs", migrations: ["20261205170000_lark_raw_uploads.sql"] },
+  { name: "lark rclone in the app", file: "lark-rclone.test.mjs", migrations: [] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
   { name: "lark mics added notice", file: "lark-mics-added-notice.test.mjs", migrations: ["20261205120000_lark_mics_added_notice.sql"] },
   // hanoienglish.com's camp and enquiry forms send here (7 Dec 2026).

@@ -41,6 +41,8 @@ export interface HecDesktop {
   reportLark(r: LarkReport): void;
   /** Bring the window to the front (a transmitter that needs the teacher). */
   show(): void;
+  /** rclone in the app (classroom-laptop/lib/rclone.cjs, 7 Dec 2026); null or absent in an older app. */
+  rclone?: import("./larkImports/rclone").RcloneBridge | null;
 }
 
 export function desktop(): HecDesktop | null {

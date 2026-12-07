@@ -5,7 +5,9 @@
 //   2. keep running in the tray when the window is closed, so uploads carry on (the page stays loaded, hidden);
 //   3. find Lark transmitters the moment they are plugged in, with no page open (lib/drives.cjs), and hand them to the
 //      website's own import (src/components/recorder/DesktopLarkAutopilot.tsx);
-//   4. run the reception TV helper (lib/tvHelper.cjs).
+//   4. run the reception TV helper (lib/tvHelper.cjs);
+//   5. send the transmitters' files with rclone (lib/rclone.cjs), straight from the drive, on until done even when
+//      the page reloads (owner, 7 Dec 2026: "Use rclone inside the app").
 // Teachers, students and families keep using the website everywhere else; nothing here changes it for them.
 const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, session, shell } = require("electron");
 const fs = require("node:fs");
@@ -16,6 +18,7 @@ const { mountRoots, findTransmitters, drivesKey, newlyPlugged } = require("./lib
 const { makeTvHelper, hasConfig, LOG: TV_LOG } = require("./lib/tvHelper.cjs");
 const { startUpdater } = require("./lib/updater.cjs");
 const { fixShortcuts, setWindowDetails } = require("./lib/shortcuts.cjs");
+const { makeRclone } = require("./lib/rclone.cjs");
 const APP_ID = "club.happyenglish.classroom";
 
 const SCAN_MS = 4000;
@@ -23,6 +26,7 @@ const WORDS = {
   recorder: "a lesson is being recorded or saved",
   "recorder-saving": "the recording's last pieces are being sent",
   "lark-import": "Lark mics are uploading",
+  "lark-rclone": "Lark mics are uploading",
 };
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
@@ -144,6 +148,35 @@ function setPermissions() {
   // deletable) on every later visit with no "Allow" tap (Electron 39+).
   ses.setPermissionCheckHandler((_wc, permission, origin) => ALLOWED.has(permission) && sameSite(origin || "", settings.site));
 }
+
+// ---------------------------------------------------------------- rclone: the transmitters' files to R2
+
+// Shipped inside the installer (scripts/get-rclone.mjs puts it in build/rclone); in development, HEC_RCLONE or the PATH.
+const rcloneBin = app.isPackaged
+  ? path.join(process.resourcesPath, "rclone", process.platform === "win32" ? "rclone.exe" : "rclone")
+  : process.env.HEC_RCLONE || "rclone";
+const rcloneHere = () => !app.isPackaged || fs.existsSync(rcloneBin);
+const rclone = makeRclone({
+  bin: rcloneBin, spawn: require("node:child_process").spawn, fs, log,
+  // An empty config of its own: never read or write a config another program keeps on this PC.
+  configFile: path.join(userData, "rclone.conf"),
+  onProgress: (p) => { if (win && !win.isDestroyed()) win.webContents.send("hec:rclone-progress", p); },
+  onBusy: (on) => power.set("lark-rclone", on),
+});
+
+ipcMain.on("hec:rclone-here", (e) => { e.returnValue = !!win && e.sender === win.webContents && rcloneHere(); });
+ipcMain.handle("hec:rclone-upload", async (e, req) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, error: "Not the app's window" };
+  const k = req && req.keys;
+  if (!k || ![k.endpoint, k.bucket, k.key, k.accessKeyId, k.secretAccessKey, k.sessionToken].every((x) => typeof x === "string" && x)) {
+    return { ok: false, error: "No upload keys" };
+  }
+  if (!/^https:\/\/[a-z0-9]+\.r2\.cloudflarestorage\.com$/.test(k.endpoint)) return { ok: false, error: "Not an R2 address" };
+  return rclone.upload({
+    id: String(req.id), relativePath: String(req.relativePath || ""), transmitter: Number(req.transmitter), bytes: Number(req.bytes), keys: k,
+  }, drives);
+});
+ipcMain.on("hec:rclone-stop", (e, id) => { if (win && e.sender === win.webContents) rclone.stop(String(id)); });
 
 // ---------------------------------------------------------------- the page <-> the app
 
@@ -333,5 +366,6 @@ app.on("before-quit", (e) => {
   if (cleaned) return;
   e.preventDefault();
   tv.stop();
+  rclone.stopAll();
   void power.shutdown().finally(() => { cleaned = true; log("app quit"); app.quit(); });
 });

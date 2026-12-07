@@ -14,9 +14,11 @@ import { sha256Hex } from "@/lib/recorder/hash";
 import { chunkPlan, rememberDevice, sourceForServer, type DeviceMemory } from "@/lib/recorder/larkImport";
 import { encodePlan, type EncodePlan } from "@/lib/recorder/larkEncode";
 import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recorder/larkPipeline";
-import { FairGate, LARK_RAW_BUCKET, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
+import { FairGate, LARK_RAW_BUCKET, LARK_RAW_PART_BYTES, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
 import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
 import { makeLarkQueue } from "./queue";
+import { makeRcloneUploader } from "./rclone";
+import { desktop } from "@/lib/desktop";
 import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore } from "./store";
 
 export const LARK_BUCKET = "class-recorder-audio";
@@ -50,6 +52,16 @@ const idb = typeof indexedDB !== "undefined";
 // the line never carries more than LARK_RAW_PARTS_AT_ONCE parts at once.
 const gate = new FairGate(LARK_RAW_PARTS_AT_ONCE);
 
+// In the HEC Classroom app, rclone sends each file straight from the transmitter (owner, 7 Dec 2026); anywhere
+// else, or when it cannot, the page's own parts as before.
+const rcloneUpload = makeRcloneUploader({
+  bridge: (() => { try { return desktop()?.rclone ?? null; } catch { return null; } })(),
+  keys: (path, bytes) => fileStore.s3Keys(LARK_RAW_BUCKET, path, bytes),
+  fallback: (path, file, po) => fileStore.uploadParts(LARK_RAW_BUCKET, path, file, "audio/wav", po),
+  partBytes: LARK_RAW_PART_BYTES,
+  log: (m) => console.info(m),
+});
+
 export const larkImports = makeLarkQueue({
   // 5 Dec 2026 (owner: "upload everything immediately to cloud ... then do the checks remotely"): each transmitter's
   // WAVs go up whole; the lesson monitor makes the mic track. Falls back to the parts below until the migration
@@ -68,12 +80,19 @@ export const larkImports = makeLarkQueue({
         return { transmitter: l.transmitter, layout: l, lay,
           files: lay.files.map((f) => ({ key: f.key, path: f.path, blob: blobs.get(f.key)! })).filter((f) => f.blob) };
       });
+      // Where each file lies on its transmitter, for rclone in the app (none for a file kept in the browser).
+      const byKey = new Map(job.files.map((f) => [f.key, f]));
+      const local = new Map<string, { relativePath: string; transmitter: number; bytes: number }>();
+      for (const j of jobs) for (const f of j.files) {
+        const src = byKey.get(f.key);
+        if (src && src.relativePath.includes("/")) local.set(f.path, { relativePath: src.relativePath, transmitter: src.transmitter, bytes: src.bytes });
+      }
       return runLarkRaw(jobs, {
         begin: (tx) => {
           const j = jobs.find((x) => x.transmitter === tx)!;
           return rpc("lark_raw_begin", { p_recording: job.recordingId, p_transmitter: tx, p_duration_ms: j.layout.durationMs, p_source: sourceForServer(j.layout), p_layout: j.lay });
         },
-        uploadParts: (path, file, po) => fileStore.uploadParts(LARK_RAW_BUCKET, path, file, "audio/wav", po),
+        uploadParts: (path, file, po) => rcloneUpload(path, file, po, local.get(path) ?? null),
         uploaded: (id) => rpc("lark_raw_uploaded", { p_id: id }),
         online: () => navigator.onLine,
       }, { ...o, gate, pausedByTeacher: PAUSED_BY_TEACHER });

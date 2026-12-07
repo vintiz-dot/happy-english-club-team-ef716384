@@ -48,6 +48,18 @@ export interface Env {
   LINK_SECRET: string;
   /** Secret (wrangler secret put SERVER_KEY): lets edge functions ask for links. */
   SERVER_KEY?: string;
+  /**
+   * Direct upload with rclone from the HEC Classroom app (owner, 7 Dec 2026: "Use rclone inside the app"). The app
+   * gets short-lived R2 keys for ONE object, never a lasting key. Set up once (docs/LARK_RCLONE.md):
+   *   R2_PARENT_TOKEN   secret: an R2 API token (Object Read & Write, bucket hec-files), its token value;
+   *   R2_PARENT_KEY_ID  secret: the same token's Access Key ID;
+   *   CF_ACCOUNT_ID, R2_S3_BUCKET  vars in wrangler.toml.
+   * Without them op "s3-keys" answers 501 and the app uploads the old way.
+   */
+  R2_PARENT_TOKEN?: string;
+  R2_PARENT_KEY_ID?: string;
+  CF_ACCOUNT_ID?: string;
+  R2_S3_BUCKET?: string;
 }
 
 export const READ_SECONDS = 300;
@@ -66,6 +78,8 @@ export const MULTIPART_BUCKETS = new Set(["lark-raw"]);
 export const MAX_MULTIPART_BYTES = 4 * 1024 * 1024 * 1024;
 /** R2 wants every part but the last the same size, at least 5 MiB. 16 MiB: on a line losing 5 % of its packets (school, 5 Dec 2026) one stream moves well under 1 Mbit/s, so many small parts go at once. */
 export const PART_BYTES = 16 * 1024 * 1024;
+/** rclone's keys for one file last 12 hours, like a multipart link: a slow line or a sleeping laptop carries on. */
+export const S3_KEY_SECONDS = 12 * 3600;
 /** A multipart link lasts 12 hours: a slow line or a sleeping laptop carries on with the same upload. */
 export const MULTIPART_SECONDS = 12 * 3600;
 
@@ -384,6 +398,51 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
     }, 200, h);
   }
 
+  if (body.op === "s3-keys") {
+    // Keys for rclone to send ONE file of a multipart bucket straight to R2 (S3 API), with its own retries.
+    const { path, size } = body;
+    if (!MULTIPART_BUCKETS.has(bucket)) return json({ error: "This bucket takes files in one piece" }, 400, h);
+    if (!pathOk(path)) return json({ error: "Bad path" }, 400, h);
+    if (!Number.isInteger(size) || size <= 0 || size > MAX_MULTIPART_BYTES) {
+      return json({ error: `File must be at most ${MAX_MULTIPART_BYTES / 1073741824} GB` }, 413, h);
+    }
+    if (!env.R2_PARENT_TOKEN || !env.R2_PARENT_KEY_ID || !env.CF_ACCOUNT_ID || !env.R2_S3_BUCKET) {
+      return json({ error: "Direct upload not set up" }, 501, h);
+    }
+    const key = keyOf(bucket, path);
+    const there = await env.FILES.head(key);
+    if (there) {
+      // Already up (a finished earlier run): say so to its owner, so the app skips it. Anyone else: 409.
+      if (!asServer) {
+        const row = await ownRow(env, token, bucket, path);
+        if (!row || row.owner !== tokenSubject(token)) return json({ error: "A file with that name is already there" }, 409, h);
+      }
+      return json({ there: true, size: there.size }, 200, h);
+    }
+    if (!asServer) {
+      const refused = await addRow(env, token, bucket, path, size, "audio/wav", h);
+      if (refused) return refused;
+    }
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/r2/temp-access-credentials`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.R2_PARENT_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bucket: env.R2_S3_BUCKET, parentAccessKeyId: env.R2_PARENT_KEY_ID,
+        permission: "object-read-write", ttlSeconds: S3_KEY_SECONDS, objects: [key],
+      }),
+    }).catch(() => null);
+    const k: any = r ? await r.json().catch(() => null) : null;
+    const res = k?.result;
+    if (!r?.ok || !k?.success || !res?.accessKeyId || !res?.secretAccessKey || !res?.sessionToken) {
+      return json({ error: "Could not get upload keys" }, 502, h);
+    }
+    return json({
+      endpoint: `https://${env.CF_ACCOUNT_ID}.r2.cloudflarestorage.com`, bucket: env.R2_S3_BUCKET, key,
+      accessKeyId: res.accessKeyId, secretAccessKey: res.secretAccessKey, sessionToken: res.sessionToken,
+      expiresAt: now + S3_KEY_SECONDS * 1000,
+    }, 200, h);
+  }
+
   if (body.op === "delete") {
     const { path } = body;
     if (!pathOk(path)) return json({ error: "Bad path" }, 400, h);
@@ -400,7 +459,7 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
     return json({ deleted: true }, 200, h);
   }
 
-  return json({ error: "op must be read, write, delete, mpu-create or mpu-resume" }, 400, h);
+  return json({ error: "op must be read, write, delete, mpu-create, mpu-resume or s3-keys" }, 400, h);
 }
 
 async function handleGet(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {

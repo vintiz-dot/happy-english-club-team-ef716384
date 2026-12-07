@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node test/classroom-laptop.test.mjs",
     "copy-tv": "node scripts/copy-tv.mjs",
-    "dist:win": "node scripts/dist-win.mjs"
+    "dist:win": "node scripts/dist-win.mjs",
+    "get-rclone": "node scripts/get-rclone.mjs"
   },
   "build": {
     "appId": "club.happyenglish.classroom",
@@ -30,6 +31,10 @@
       {
         "from": "build/tv",
         "to": "tv"
+      },
+      {
+        "from": "build/rclone",
+        "to": "rclone"
       }
     ],
     "win": {
