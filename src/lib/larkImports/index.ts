@@ -46,6 +46,10 @@ async function tryLock(userId: string): Promise<boolean> {
 
 const idb = typeof indexedDB !== "undefined";
 
+// One gate for the whole app: a transmitter that joins a running upload gets its own run on this same gate, so
+// the line never carries more than LARK_RAW_PARTS_AT_ONCE parts at once.
+const gate = new FairGate(LARK_RAW_PARTS_AT_ONCE);
+
 export const larkImports = makeLarkQueue({
   // 5 Dec 2026 (owner: "upload everything immediately to cloud ... then do the checks remotely"): each transmitter's
   // WAVs go up whole; the lesson monitor makes the mic track. Falls back to the parts below until the migration
@@ -59,7 +63,6 @@ export const larkImports = makeLarkQueue({
       if (error) throw new Error(String(error.message ?? error));
       const oldWay = new Set((begun ?? []).filter((t: { import_state: string | null }) => t.import_state === "importing").map((t: { track: string }) => t.track));
       if (layouts.some((l) => oldWay.has(`mic${l.transmitter}`))) return "unavailable";
-      const gate = new FairGate(LARK_RAW_PARTS_AT_ONCE);
       const jobs = layouts.map((l) => {
         const lay = rawLayout(job.recordingId, l, encodePlan(l));
         return { transmitter: l.transmitter, layout: l, lay,
