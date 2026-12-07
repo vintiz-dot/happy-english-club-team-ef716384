@@ -76,6 +76,25 @@ export const larkImports = makeLarkQueue({
       }, { ...o, gate, pausedByTeacher: PAUSED_BY_TEACHER });
     },
   },
+  // What the server already holds whole: the transmitter's files (sent whole and landed) or its finished mic track.
+  alreadyThere: async (job, transmitters) => {
+    const want = new Set(transmitters);
+    const there = new Set<number>();
+    const tracks = await (supabase as any).from("class_recording_tracks")
+      .select("track, import_state").eq("recording_id", job.recordingId);
+    if (tracks.error) throw new Error(String(tracks.error.message ?? tracks.error));
+    for (const t of tracks.data ?? []) {
+      const m = /^mic(\d+)$/.exec(String(t.track));
+      if (m && t.import_state === "complete") there.add(Number(m[1]));
+    }
+    // No such table before migration 20261205170000: then only the finished tracks count.
+    const raw = await (supabase as any).from("lark_raw_uploads")
+      .select("transmitter, state").eq("recording_id", job.recordingId);
+    for (const r of raw.error ? [] : raw.data ?? []) {
+      if (["uploaded", "processing", "done"].includes(String(r.state))) there.add(Number(r.transmitter));
+    }
+    return [...there].filter((tx) => want.has(tx));
+  },
   store: idb ? indexedDbLarkStore() : memoryLarkStore(),
   keeper: idb ? indexedDbLarkKeeper() : memoryLarkKeeper(),
   runPipeline: runLarkPipeline,
