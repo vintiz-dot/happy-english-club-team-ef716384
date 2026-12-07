@@ -13,8 +13,8 @@ import { setLarkImportBusy } from "@/lib/chunkReload";
 import { sha256Hex } from "@/lib/recorder/hash";
 import { chunkPlan, rememberDevice, sourceForServer, type DeviceMemory } from "@/lib/recorder/larkImport";
 import { encodePlan, type EncodePlan } from "@/lib/recorder/larkEncode";
-import { Gate, PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recorder/larkPipeline";
-import { LARK_RAW_BUCKET, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
+import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recorder/larkPipeline";
+import { FairGate, LARK_RAW_BUCKET, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
 import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
 import { makeLarkQueue } from "./queue";
 import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore } from "./store";
@@ -59,7 +59,7 @@ export const larkImports = makeLarkQueue({
       if (error) throw new Error(String(error.message ?? error));
       const oldWay = new Set((begun ?? []).filter((t: { import_state: string | null }) => t.import_state === "importing").map((t: { track: string }) => t.track));
       if (layouts.some((l) => oldWay.has(`mic${l.transmitter}`))) return "unavailable";
-      const gate = new Gate(LARK_RAW_PARTS_AT_ONCE);
+      const gate = new FairGate(LARK_RAW_PARTS_AT_ONCE);
       const jobs = layouts.map((l) => {
         const lay = rawLayout(job.recordingId, l, encodePlan(l));
         return { transmitter: l.transmitter, layout: l, lay,

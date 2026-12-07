@@ -66,9 +66,60 @@ export interface LarkRawOptions {
   onDone?(transmitter: number): void;
   saved(path: string): MultipartState | null;
   save(path: string, s: MultipartState | null): void;
-  gate: { acquire(): Promise<void>; release(): void };
+  /** How many parts go at once in all. A FairGate gives each transmitter its own lane, served in turn. */
+  gate: { acquire(): Promise<void>; release(): void; lane?(key: number): { acquire(): Promise<void>; release(): void } };
   pausedByTeacher: string;
   tries?: number;
+}
+
+/**
+ * A gate shared by every transmitter that serves them IN TURN (owner, 7 Dec 2026, Venus: "check why all lark drives
+ * are not being uploaded at once"). The plain FIFO gate let the first transmitter to start queue every part of its
+ * first file (about 90 parts of 16 MB) ahead of the others, so the 12 places went to it until that file was nearly
+ * up and the other transmitters sat at 0 %: one after another, not together. Each transmitter now has its own lane,
+ * and a free place goes to the next lane in turn that has a part waiting.
+ */
+export class FairGate {
+  private active = 0;
+  private lanes = new Map<number, (() => void)[]>();
+  private order: number[] = [];
+  private next = 0;
+  limit: number;
+  constructor(limit: number) { this.limit = limit; }
+  get inUse() { return this.active; }
+  acquire(): Promise<void> { return this.lane(-1).acquire(); }
+  release() { this.active--; this.pump(); }
+  lane(key: number) {
+    return {
+      acquire: (): Promise<void> => {
+        if (this.active < this.limit && this.waiting() === 0) { this.active++; return Promise.resolve(); }
+        return new Promise<void>((r) => {
+          if (!this.lanes.has(key)) { this.lanes.set(key, []); this.order.push(key); }
+          this.lanes.get(key)!.push(r);
+          this.pump();
+        });
+      },
+      release: () => this.release(),
+    };
+  }
+  private waiting() { let n = 0; for (const q of this.lanes.values()) n += q.length; return n; }
+  private pump() {
+    while (this.active < this.limit && this.order.length) {
+      let served = false;
+      for (let i = 0; i < this.order.length; i++) {
+        const k = this.order[(this.next + i) % this.order.length];
+        const q = this.lanes.get(k)!;
+        if (q.length) {
+          this.next = (this.next + i + 1) % this.order.length;
+          this.active++;
+          q.shift()!();
+          served = true;
+          break;
+        }
+      }
+      if (!served) break;
+    }
+  }
 }
 
 const errText = (e: unknown) => String((e as { message?: unknown })?.message ?? e ?? "error");
@@ -119,6 +170,7 @@ export async function runLarkRaw(jobs: LarkRawJob[], io: LarkRawIO, opts: LarkRa
     if (!row) return;
     if (row.state !== "uploading") { set(j.transmitter, doneState(j)); opts.onDone?.(j.transmitter); return; }
     const total = partsOf(j);
+    const lane = opts.gate.lane ? opts.gate.lane(j.transmitter) : opts.gate;
     const landed = new Map<string, Set<number>>();
     const count = () => [...landed.values()].reduce((n, s) => n + s.size, 0);
     const working = () => set(j.transmitter, { kind: "working", done: count(), total, note: count() < total ? "Sending the files whole" : "The server is checking the files" });
@@ -134,7 +186,7 @@ export async function runLarkRaw(jobs: LarkRawJob[], io: LarkRawIO, opts: LarkRa
             else s.add(n);
             working();
           },
-          gate: opts.gate,
+          gate: lane,
           shouldStop: opts.shouldStop,
           sleep: io.sleep,
           tries: opts.tries,
