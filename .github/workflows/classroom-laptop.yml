@@ -5,7 +5,8 @@ name: classroom-laptop
 #
 # On main it also PUBLISHES it, so the installed apps update themselves (classroom-laptop/lib/updater.cjs): version
 # 1.0.<run number>, uploaded to the public R2 bucket hec-classroom-updates (installer, blockmap, then latest.yml last,
-# so an app never sees a version whose installer is not there yet). Needs the repository secret CLOUDFLARE_API_TOKEN
+# so an app never sees a version whose installer is not there yet), plus HEC-Classroom-Setup.exe, the newest installer
+# under a name that never changes (the link to give people). Needs the repository secret CLOUDFLARE_API_TOKEN
 # (R2 edit) and the repository variable HEC_UPDATES_URL (the bucket's public address); without either, nothing is published and the
 # build is a plain installer as before.
 on:
@@ -57,3 +58,5 @@ jobs:
           for f in HEC-Classroom-Setup-*.exe HEC-Classroom-Setup-*.exe.blockmap latest.yml; do
             npx --yes wrangler@4 r2 object put "$UPDATES_BUCKET/$f" --file "$f" --remote
           done
+          # The link that never changes, for people installing it the first time: always the newest installer.
+          npx --yes wrangler@4 r2 object put "$UPDATES_BUCKET/HEC-Classroom-Setup.exe" --file HEC-Classroom-Setup-*.exe --remote --content-disposition 'attachment; filename="HEC-Classroom-Setup.exe"' 

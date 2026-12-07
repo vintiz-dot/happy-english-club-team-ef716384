@@ -17,8 +17,9 @@ with no new install. What it adds:
 
 ## Install on the classroom laptop
 
-1. Run `HEC-Classroom-Setup-<version>.exe` (from the GitHub Actions run "classroom-laptop", artifact
-   `HEC-Classroom-Setup`). It installs for the signed-in Windows user, no administrator needed. Windows SmartScreen
+1. Download and run the newest installer, always at
+   `https://pub-d50c1c7f5d86471992449f9cc53a2e5f.r2.dev/HEC-Classroom-Setup.exe` (also the artifact
+   `HEC-Classroom-Setup` of each GitHub Actions run "classroom-laptop"). It installs for the signed-in Windows user, no administrator needed. Windows SmartScreen
    may say "unknown publisher" (the installer is not code-signed): More info > Run anyway.
 2. Sign in as the teacher (or the admin) the laptop records with. Allow the microphones when asked (once).
 3. Once per transmitter and drive letter: plug the transmitter in; the corner card (or "Add Lark mics") says
@@ -44,6 +45,9 @@ with no new install. What it adds:
   a drive by its letter). The card names the letter.
 - A plugged-in transmitter goes to a lesson recorded on this laptop only. A lesson recorded elsewhere is chosen by hand
   in Recorded in class > Add Lark mics, as before.
+
+The icon is the school's gold (brass) logo on a transparent background, `assets/icon.ico` / `icon.png`, made from
+`public/reception-tv/assets/logo-gold.png` (owner, 7 Dec 2026).
 
 ## Build and check
 
