@@ -107,9 +107,10 @@ function keeper(kind) {
 }
 
 /** One tab's queue. `lockFree`: what the Web Lock answers this tab. */
-function tab({ store, keep, srv, lockFree = true, busy, alreadyThere }) {
+function tab({ store, keep, srv, lockFree = true, busy, alreadyThere, raw }) {
   return Q.makeLarkQueue({
     ...(alreadyThere ? { alreadyThere } : {}),
+    ...(raw ? { raw } : {}),
     store, keeper: keep.api, runPipeline: Q.runLarkPipeline,
     concurrency: () => ({ encoders: 2, uploads: 2, lanes: 3 }),
     plan: (l) => ({ spans: Q.chunkPlan(l.outFrames), plan: { tx: l.transmitter } }),
@@ -184,6 +185,42 @@ console.log("=== a transmitter added while the upload runs joins it, instead of 
   ok("mic2 started before mic1's last part (together, not after)", firstOf(2) < lastOf(1), `mic2 first ${firstOf(2)}, mic1 last ${lastOf(1)}`);
   ok("the job on the device lists the three", store.records.get(REC)?.layouts?.length === 3);
   ok("nothing waits to join any more", q.joiningOf(REC).length === 0);
+  q.stop();
+}
+
+// ---- 1b. whole files: a transmitter found later joins the run AT ONCE (Mars, 7 Dec 2026) --------------------------
+console.log("=== whole files: a transmitter found later starts at once, and the one running is not stopped ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server({ uploadMs: 5 });
+  const calls = [], stops = [], doneAt = {};
+  let t = 0;
+  const raw = {
+    async run(job, layouts, blobs, o) {
+      const txs = layouts.map((l) => l.transmitter);
+      calls.push({ txs, at: t });
+      for (let step = 0; step < 20; step++) {
+        await new Promise((r) => setTimeout(r, 10)); t++;
+        if (o.shouldStop()) { stops.push(txs); for (const tx of txs) o.onState(tx, { kind: "paused", done: step, total: 20, error: Q.PAUSED_BY_TEACHER }); return {}; }
+        for (const tx of txs) o.onState(tx, { kind: "working", done: step, total: 20, note: "" });
+      }
+      for (const tx of txs) { o.onState(tx, { kind: "done", chunks: 20, minutes: 1, raw: true }); doneAt[tx] = t; o.onDone?.(tx); }
+      return {};
+    },
+  };
+  const q = tab({ store, keep, srv, raw });
+  await q.start(ME);
+  await q.add(addInput([3]));
+  ok("mic3 is running", await until(() => jobOf(q)?.phase === "running" && calls.length === 1));
+  await until(() => t >= 5);
+  await q.add({ recordingId: REC, label: "Mars, 7 Dec", layouts: [layout(1), layout(2)], files: [picked(1), picked(2)] });
+  ok("mics 1 and 2 start without waiting", await until(() => calls.length === 2, 2000), JSON.stringify(calls));
+  eq("they start as their own run", calls[1]?.txs, [1, 2]);
+  ok("they start while mic3 is still going", calls[1] && calls[1].at < 20, JSON.stringify(calls));
+  eq("mic3 was never stopped", stops, []);
+  ok("it ends done", await until(() => jobOf(q)?.phase === "done", 8000), jobOf(q)?.phase);
+  ok("mic3 finished first, on its own time", doneAt[3] < doneAt[1], JSON.stringify(doneAt));
+  eq("the job lists the three", store.records.get(REC)?.layouts?.map((l) => l.transmitter), [1, 2, 3]);
+  eq("nothing waits to join", q.joiningOf(REC), []);
   q.stop();
 }
 
