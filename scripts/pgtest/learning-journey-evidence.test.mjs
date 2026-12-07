@@ -274,8 +274,11 @@ await q(`INSERT INTO public.lesson_highlight_cards (class_id, session_id, studen
   ($1,$2,$3,'approved','Brave answer','I think lions are brave.','Con nghĩ sư tử dũng cảm.','brave'),
   ($1,$2,$3,'draft','Draft','not yet',NULL,NULL)`, [VENUS, LESSON, bee]);
 
-const ev = async (uid, who = bee, from = "CURRENT_DATE - 60") => {
-  const r = await rowsAs(uid, `SELECT * FROM public.learning_journey_evidence($1, ${from}, CURRENT_DATE)`, [who]);
+// Evidence is dated by the Hanoi day (as the app's hanoiToday() asks), so the period must end on the Hanoi day too:
+// from 17:00 UTC, CURRENT_DATE (UTC) is a day behind and today's items would fall outside it.
+const HANOI_TODAY = "(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+const ev = async (uid, who = bee, from = `${HANOI_TODAY} - 60`) => {
+  const r = await rowsAs(uid, `SELECT * FROM public.learning_journey_evidence($1, ${from}, ${HANOI_TODAY})`, [who]);
   return r;
 };
 const kinds = (r) => r.map((x) => `${x.kind}:${x.title}`).sort();
