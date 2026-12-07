@@ -4,7 +4,7 @@
 // Held here: only an admin gets through the gate; the quote is the child's own agreed words, copied, fillers out;
 // a span out of range or over a word the engines did not agree on is refused; a model that "corrects" the child
 // cannot change the quote; opted-out, absent, not-enrolled and other classes' children get nothing; one card per
-// child, at most 10 a lesson, tag precedence; dry_run writes nothing and only it honours `model`; a refusal or a
+// child (every child present may have one), tag precedence; dry_run writes nothing and only it honours `model`; a refusal or a
 // reply of the wrong shape fails the run with no cards; a rerun keeps approved and removed cards; missing tables
 // answer `failed`, not a crash. Also the pure rules in _lib/lesson-highlights.ts. Everything below is made up.
 import { PGlite } from "@electric-sql/pglite";
@@ -19,8 +19,11 @@ const MIGS = process.argv.slice(2);
 const find = (s) => MIGS.find((f) => f.includes(s));
 const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_monitor_pilot", "lesson_monitor_cover_earlier",
   "20261121130000_lesson_reports", "20261121150000_curriculum_lessons", "20261129090000_class_highlights",
-  "20261130140000_transcribe_stopped_late_recordings", "20261201180000_lesson_highlights"].map(find);
-if (CHAIN.some((f) => !f)) { console.log("usage: lesson-highlights-judge.test.mjs <its 10 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
+  "20261130140000_transcribe_stopped_late_recordings", "20261201180000_lesson_highlights",
+  // The fill-in (owner, 7 Dec 2026): the lines the teacher tied to each child.
+  "20261124120000_lesson_monitor_voiceprints", "20261205140000_speaking_journey", "20261128090000_lesson_mic_seats",
+  "20261207090000_learning_journey", "20261207120000_learning_journey"].map(find);
+if (CHAIN.some((f) => !f)) { console.log("usage: lesson-highlights-judge.test.mjs <its 15 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -277,7 +280,17 @@ function fakeClient(key, opts) {
     from,
     auth: { getUser: async (t) => jwts.has(t) ? { data: { user: { id: jwts.get(t), email: null } }, error: null }
       : { data: { user: null }, error: { message: "invalid token" } } },
-    rpc: async () => ({ data: null, error: { code: "PGRST202", message: "not used here" } }),
+    // PostgREST's rpc: named arguments; a function returning a set gives rows, a scalar gives its value.
+    rpc: async (name, args = {}) => {
+      const ks = Object.keys(args);
+      const params = ks.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
+      const sql = `SELECT to_jsonb(t) j FROM (SELECT * FROM public.${name}(${ks.map((k, i) => `${k} => $${i + 1}`).join(", ")})) t`;
+      try {
+        const rows = (await run(sql, params)).rows.map((x) => x.j);
+        const scalar = rows.length === 1 && Object.keys(rows[0]).length === 1 && name in rows[0];
+        return { data: scalar ? rows[0][name] : rows, error: null };
+      } catch (e) { return { data: null, error: pgErr(e) }; }
+    },
   };
 }
 globalThis.__fakeCreateClient = (_url, key, opts) => fakeClient(key, opts);
@@ -452,8 +465,9 @@ const body = (sess, candidates, extra = {}) => ({ session_id: sess, recording_id
   ok("an admin: 30 calls in ten minutes, then 429", codes.slice(0, 30).every((c) => c === 400) && codes[30] === 429, codes.slice(28).join(","));
   const src = readFileSync(resolve(repo, "supabase/functions/lesson-highlights-judge/index.ts"), "utf8");
   ok("the gate is the first thing the handler does", src.indexOf("requireSpender(req") > 0 && src.indexOf("requireSpender(req") < src.indexOf("req.text()"));
-  ok("the gate is admin-only and never lets the service key through",
-    /roles: \["admin"\], limit: 30, windowMs: 10 \* 60_000 \}/.test(src) && !/serviceLimit/.test(src));
+  ok("the gate lets admins and teachers in, a teacher only to the fill-in, never the service key",
+    /roles: \["admin", "teacher"\], limit: 30, windowMs: 10 \* 60_000 \}/.test(src) && !/serviceLimit/.test(src)
+      && /if \(!fill && !spender\.roles\.has\("admin"\)\) return json\(\{ error: "Not permitted" \}, 403\);/.test(src));
   ok("no service key in the function: reads and writes are the caller's", !/SERVICE_ROLE_KEY|serviceClient/.test(src));
 }
 {
@@ -477,6 +491,11 @@ const body = (sess, candidates, extra = {}) => ({ session_id: sess, recording_id
   let err = null;
   try { await db.exec(readFileSync(CHAIN[9], "utf8")); } catch (e) { err = e.message; }
   ok("the lesson highlights migration applies on top", err === null, err ?? "");
+  for (const f of CHAIN.slice(10)) {
+    let e2 = null;
+    try { await db.exec(readFileSync(f, "utf8")); } catch (e) { e2 = e.message; }
+    ok(`applies ${f.split(/[\\/]/).pop()}`, e2 === null, e2 ?? "");
+  }
 }
 
 // ---------------------------------------------------------------------------------------------- 3. a lesson judged
@@ -560,7 +579,7 @@ const body = (sess, candidates, extra = {}) => ({ session_id: sess, recording_id
   ok("Khoa's undecided draft was replaced", !!k2 && k2.status === "draft" && k2.id !== khoa.id);
 }
 
-// ---------------------------------------------------------------------------------------------- 5. at most 10 a lesson
+// ---------------------------------------------------------------------------------------------- 5. one per child present (owner, 7 Dec 2026)
 const SUNNY = [];
 for (let i = 1; i <= 12; i++) SUNNY.push(await kid(`S${i}`, SUN));
 const L2 = await lesson(SUN);
@@ -571,8 +590,8 @@ const MANY = SUNNY.map((s, i) => C(s, "tap", `I like to play football with my fr
   const a = await newAdmin();
   const r = await call(a, body(L2, MANY));
   const cards = await cardsOf(L2);
-  ok("twelve children spoke: ten cards", r.body?.cards === 10 && cards.length === 10, JSON.stringify(r.body));
-  ok("one per child", new Set(cards.map((c) => c.student_id)).size === 10);
+  ok("twelve children spoke: twelve cards", r.body?.cards === 12 && cards.length === 12, JSON.stringify(r.body));
+  ok("one per child", new Set(cards.map((c) => c.student_id)).size === 12);
   ok("the starred child is among them, with the starred line", cards.some((c) => c.student_id === SUNNY[11] && c.source === "star"));
   eq("a recording of another lesson is not stored on the run", (await runOf(L2))?.recording_id, null);
 }
@@ -586,7 +605,7 @@ const MANY = SUNNY.map((s, i) => C(s, "tap", `I like to play football with my fr
   ok("a refusal: failed, no card", r.body?.status === "failed" && r.body?.cards === 0 && /declined/.test(r.body?.reason ?? ""), JSON.stringify(r.body));
   const run = await runOf(L2);
   ok("the run says failed with the reason, and no child's words", run?.status === "failed" && /declined/.test(run?.reason ?? "") && !/football/.test(run?.reason ?? ""));
-  eq("the earlier drafts are left as they were", (await cardsOf(L2)).length, 10);
+  eq("the earlier drafts are left as they were", (await cardsOf(L2)).length, 12);
 }
 const L3 = await lesson(SUN);
 await mark(L3, SUNNY);
@@ -619,7 +638,7 @@ await mark(L4, SUNNY);
   log.writes.length = 0;
   const r = await call(a, body(L4, MANY, { dry_run: true, model: "claude-haiku-5-5" }));
   const p = claude.calls[claude.calls.length - 1];
-  ok("dry run: the picks come back", r.body?.status === "ready" && r.body?.picks?.length === 10 && r.body.picks.every((x) => typeof x.quote_en === "string"), JSON.stringify(r.body?.status));
+  ok("dry run: the picks come back", r.body?.status === "ready" && r.body?.picks?.length === 12 && r.body.picks.every((x) => typeof x.quote_en === "string"), JSON.stringify(r.body?.status));
   eq("dry run: the model asked for is used", [p.model, r.body?.model], ["claude-haiku-5-5", "claude-haiku-5-5"]);
   eq("dry run: nothing is written", log.writes.length, 0);
   eq("dry run: no run row, no card", [(await runOf(L4)) ?? null, (await cardsOf(L4)).length], [null, 0]);
@@ -627,7 +646,7 @@ await mark(L4, SUNNY);
   eq("dry run: a model not on the list is ignored", claude.calls[claude.calls.length - 1].model, "claude-sonnet-5-5");
   await call(a, body(L4, MANY, { model: "claude-haiku-5-5" }));
   eq("a live run ignores model", claude.calls[claude.calls.length - 1].model, "claude-sonnet-5-5");
-  eq("and writes", (await cardsOf(L4)).length, 10);
+  eq("and writes", (await cardsOf(L4)).length, 12);
   env.HIGHLIGHTS_MODEL = "claude-haiku-5-5";
   await call(a, body(L4, MANY));
   delete env.HIGHLIGHTS_MODEL;
@@ -691,6 +710,55 @@ await db.exec(`CREATE TABLE public.wp4_refuse (student_id uuid PRIMARY KEY);
   ok("all refused: failed, the count only", r2.body?.status === "failed" && r2.body?.reason === "4 cards were refused by the database."
     && (await runOf(L8))?.status === "failed", JSON.stringify(r2.body));
   await db.exec(`DROP TRIGGER wp4_refuse_card ON public.lesson_highlight_cards`);
+}
+
+// ---------------------------------------------------------------------------------------------- 12. the fill-in
+{
+  const MARS = (await one(`INSERT INTO public.classes (name, default_teacher_id) VALUES ('Mars', $1) RETURNING id`, [tVictor])).id;
+  const F = {};
+  for (const n of ["STAR", "SEAT", "NAMED", "SHY", "NOPE", "SHORT"]) F[n] = await kid(`F${n}`, MARS);
+  await q(`UPDATE public.students SET reception_video_opt_out = true WHERE id = $1`, [F.NOPE]);
+  const LF = await lesson(MARS);
+  await mark(LF, Object.values(F));
+  await db.exec(`SET session_replication_role = replica`);
+  const RF = await recording(LF, MARS);
+  const REP = (await one(`INSERT INTO public.lesson_monitor_reports (recording_id, class_id, session_id, session_date,
+    teacher_user_id, made_by, job_version, body) VALUES ($1,$2,$3,$4::date,$5,$5,'test',$6::jsonb) RETURNING id`,
+    [RF, MARS, LF, TODAY, VICTOR, JSON.stringify({ lesson: { duration_s: 5400 }, mics: { teacher_worn: true }, lines: [
+      { t: 5, e: 9, text: "My brother can swim very fast.", src: "mic1" },
+      { t: 12, e: 16, text: "I think the giraffe is enormous.", m: F.NAMED },
+      { t: 20, e: 24, text: "The star child says this line too.", m: F.STAR },
+      { t: 30, e: 33, text: "I do not want to go home.", m: F.NOPE },
+      { t: 40, e: 41, text: "Yes.", m: F.SHORT },
+    ] })])).id;
+  await q(`INSERT INTO public.lesson_mic_seats (session_id, class_id, student_id, mic, at, set_by) VALUES ($1,$2,$3,1,now(),$4)`, [LF, MARS, F.SEAT, VICTOR]);
+  await db.exec(`SET session_replication_role = origin`);
+  await q(`SELECT public.speaking_journey__refresh($1)`, [REP]);
+  await q(`INSERT INTO public.lesson_highlight_cards (session_id, student_id, quote_en, tag, source) VALUES ($1,$2,'I like big red stars a lot','teacher_star','star')`, [LF, F.STAR]);
+
+  const tokOther = await person("teacher", OTHER);
+  const fillBody = { session_id: LF, final: true, mode: "fill" };
+  eq("a parent cannot ask for the fill-in", (await call(tokParent, fillBody)).status, 403);
+  eq("nor a teacher of another class", (await call(tokOther, fillBody)).status, 403);
+  eq("a teacher cannot run the live judge", (await call(tokVictor, body(LF, []))).status, 403);
+  const before = claude.calls.length;
+  const r1 = await call(tokVictor, fillBody);
+  ok("the lesson's teacher fills in: a draft for the seated and the named child", r1.body?.status === "ready" && r1.body?.cards === 2, JSON.stringify(r1.body));
+  eq("one model call", claude.calls.length - before, 1);
+  const text = promptOf(claude.calls[claude.calls.length - 1]);
+  ok("only the children with no card, never a starred child, a family that said no, or a line under four words",
+    /swim/.test(text) && /giraffe/.test(text) && !/star/.test(text) && !/home/.test(text) && !/Yes/.test(text), text);
+  ok("the prompt names no child", !Object.values(F).some((id) => text.includes(id)) && !/FSEAT|FNAMED/.test(text));
+  const cards = await cardsOf(LF);
+  const by = Object.fromEntries(cards.map((c) => [c.student_id, c]));
+  eq("the seated child's draft is their own words, from a line", [by[F.SEAT]?.source, by[F.SEAT]?.status, by[F.SEAT]?.quote_en, by[F.SEAT]?.why?.attributed],
+    ["line", "draft", "My brother can swim very fast.", "seat"]);
+  eq("the named child's too", [by[F.NAMED]?.source, by[F.NAMED]?.why?.attributed], ["line", "tapped"]);
+  eq("the starred child's card is untouched", by[F.STAR]?.quote_en, "I like big red stars a lot");
+  ok("no card for the child whose family said no, or the child with only a short line", !by[F.NOPE] && !by[F.SHORT]);
+  eq("the lesson now has a ready run", (await runOf(LF))?.status, "ready");
+  const r2 = await call(tokVictor, fillBody);
+  ok("asking again adds nothing", r2.body?.status === "skipped" && r2.body?.cards === 0 && (await cardsOf(LF)).length === 3, JSON.stringify(r2.body));
 }
 
 // ---------------------------------------------------------------------------------------------- 11. size

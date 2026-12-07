@@ -413,6 +413,7 @@ const WHY_LABELS: Record<string, string> = {
   source: "Found from",
   score: "Score",
   star: "Starred by the teacher",
+  attributed: "Tied to the child by",
 };
 
 export interface WhyLine { key: string; label: string; value: string }
@@ -440,4 +441,38 @@ export function whyLines(why: unknown, limit = 8): WhyLine[] {
     out.push({ key: k, label, value });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------- the fill-in (owner, 7 Dec 2026)
+
+export interface FillInPanel { waiting: number; title: string; titleVi: string; body: string; button: string }
+
+/**
+ * Children marked Present or Late who have no card at all for this lesson. The judge looks for a line the teacher
+ * tied to each of them (a named voice, a tap, a child alone at a mic) and adds a draft; nothing is shown before
+ * the teacher approves it. Null when every child present has a card.
+ */
+export function fillInPanel(presentIds: readonly string[], cardStudentIds: readonly string[]): FillInPanel | null {
+  const have = new Set(cardStudentIds.map((x) => x.toLowerCase()));
+  const waiting = new Set(presentIds.map((x) => x.toLowerCase()).filter((x) => !have.has(x))).size;
+  if (waiting === 0) return null;
+  const one = waiting === 1;
+  return {
+    waiting,
+    title: `${waiting} ${one ? "child" : "children"} in the lesson ${one ? "has" : "have"} no highlight yet`,
+    titleVi: `${waiting} bạn trong buổi học chưa có điểm nhấn`,
+    body: "We can look through the lines you tied to them: a voice you named, a tap, or a child sitting alone at a mic. Anything we find comes back as a draft for you to check.",
+    button: one ? "Find a highlight" : "Find their highlights",
+  };
+}
+
+/** The judge's answer to a fill-in, as one line for a toast. */
+export function fillInResult(raw: unknown): { tone: "success" | "info" | "error"; text: string } {
+  const r = (raw && typeof raw === "object" ? raw : {}) as { status?: unknown; cards?: unknown; reason?: unknown; error?: unknown };
+  const cards = typeof r.cards === "number" && r.cards > 0 ? Math.round(r.cards) : 0;
+  const reason = typeof r.reason === "string" && r.reason.trim() ? r.reason.trim().slice(0, 200) : "";
+  if (cards > 0) return { tone: "success", text: `${cards} new draft${cards === 1 ? "" : "s"} added. Check ${cards === 1 ? "it" : "them"} above.` };
+  if (r.status === "skipped") return { tone: "info", text: reason || "Nothing new to suggest yet." };
+  const err = typeof r.error === "string" ? r.error : "";
+  return { tone: "error", text: reason || err || "That did not work. Nothing was changed." };
 }

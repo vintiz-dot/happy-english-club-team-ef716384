@@ -14,10 +14,12 @@
  *   - the picking: the quote is COPIED from the agreed words of the span the
  *     model chose, with only the fixed fillers taken out. The model never
  *     writes the English line, so it cannot correct or complete a child.
- *     One card per child, at most 10 a lesson, a teacher's star first.
+ *     One card per child (every child present can have one; owner, 7 Dec 2026), a teacher's star first.
+ *   - the fill-in: a present child with no card yet gets candidates from the lines the
+ *     teacher tied to them after the lesson (named voice, tap or mic seat), source 'line'.
  */
 
-export type HighlightSource = "tap" | "star" | "award";
+export type HighlightSource = "tap" | "star" | "award" | "line";
 export type HighlightTag = "target_word" | "full_sentence" | "question" | "own_idea" | "long_answer" | "teacher_star";
 
 export interface HlWord { w: string; agree: boolean }
@@ -110,7 +112,8 @@ export const MAX_WORDS_PER_CANDIDATE = 400;
 export const PER_CHILD_TO_MODEL = 3;
 /** Moments in one call to the model. */
 export const MAX_TO_MODEL = 45;
-export const MAX_CARDS = 10;
+/** One card per child present: a class is at most about 15, so this only stops a broken lesson. */
+export const MAX_CARDS = 40;
 export const MIN_AGREED_WORDS = 4;
 export const MIN_QUOTE_WORDS = 3;
 export const MIN_ENGLISH_SHARE = 0.7;
@@ -122,6 +125,7 @@ export const WEIGHTS = {
   star: 100,
   award: 15,
   tap: 0,
+  line: 0,
   target_word: 30,
   question: 20,
   own_idea: 20,
@@ -344,7 +348,7 @@ export function ineligible(studentId: string, f: HlFacts): Ineligible | null {
   return null;
 }
 
-const sourcePoints = (s: HighlightSource) => s === "star" ? WEIGHTS.star : s === "award" ? WEIGHTS.award : WEIGHTS.tap;
+const sourcePoints = (s: HighlightSource) => s === "star" ? WEIGHTS.star : s === "award" ? WEIGHTS.award : s === "line" ? WEIGHTS.line : WEIGHTS.tap;
 
 /**
  * Measure every candidate on its agreed words and keep the best few per child for the model.
@@ -438,7 +442,7 @@ export const VERDICT_SCHEMA = {
   },
 };
 
-export const SYSTEM_PROMPT = `You help an English school in Hanoi choose highlights from its lessons. The children are about 6 to 12 years old and are learning English. Each MOMENT below is a short stretch of a lesson's transcript around a time the teacher marked one child: a tap saying who was speaking (tap), a star for a great moment (star), or points given (award). The transcript was made by speech recognition and may be imperfect. Every word has a number. A word shown as (?word) was heard differently by two engines: it must not be inside a span.
+export const SYSTEM_PROMPT = `You help an English school in Hanoi choose highlights from its lessons. The children are about 6 to 12 years old and are learning English. Each MOMENT below is a short stretch of a lesson's transcript around a time the teacher marked one child: a tap saying who was speaking (tap), a star for a great moment (star), points given (award), or a line the teacher said was this child's after the lesson (line). The transcript was made by speech recognition and may be imperfect. Every word has a number. A word shown as (?word) was heard differently by two engines: it must not be inside a span.
 
 For each moment, choose the best stretch of English that the marked child said, as span [first, last]: the numbers of its first and last word.
 - You choose and judge. You never rewrite, correct, translate into English or complete what the child said: the words shown are the only words that can appear, exactly as they are.
@@ -580,4 +584,33 @@ export function pickCards(prepared: HlPrepared[], verdicts: Map<string, HlVerdic
   const all = [...best.values()].sort((a, b) => (b.score - a.score) || (a.student_id < b.student_id ? -1 : 1));
   for (const p of all.slice(maxCards)) rejected.push({ key: p.key, reason: "over_the_lesson_limit" });
   return { picks: all.slice(0, maxCards), rejected };
+}
+
+// ------------------------------------------------------------------------------------------- the fill-in
+
+/** One line the teacher tied to a child (lesson_highlights_child_lines). */
+export interface HlChildLine { student_id: string; t_start_ms: number; t_end_ms: number | null; text: string; how: string | null }
+
+/**
+ * Candidates for the children who have no card yet, from the lines the teacher tied to them. The words are the
+ * report's reconciled transcript, so every word counts as agreed; the database checks the quote against the same
+ * line again before it keeps a draft (lesson_highlights_add_line_draft).
+ */
+export function lineCandidates(lines: HlChildLine[], skip: Set<string>): HlCandidate[] {
+  const out: HlCandidate[] = [];
+  const keys = new Set<string>();
+  for (const l of lines.slice(0, MAX_CANDIDATES * 2)) {
+    const id = String(l?.student_id ?? "").toLowerCase();
+    if (!isUuid(id) || skip.has(id) || typeof l.text !== "string" || !Number.isFinite(Number(l.t_start_ms))) continue;
+    const t0 = Math.max(0, Math.round(Number(l.t_start_ms)));
+    const key = `line:${id}:${t0}`;
+    if (keys.has(key)) continue;
+    const words = l.text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean).slice(0, MAX_WORDS_PER_CANDIDATE)
+      .filter((w) => w.length <= 60).map((w) => ({ w, agree: true }));
+    if (words.length === 0) continue;
+    keys.add(key);
+    const t1 = Number.isFinite(Number(l.t_end_ms)) ? Math.max(t0, Math.round(Number(l.t_end_ms))) : null;
+    out.push({ key, student_id: id, source: "line", t_start_ms: t0, t_end_ms: t1, words });
+  }
+  return out;
 }

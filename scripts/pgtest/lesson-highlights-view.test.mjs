@@ -230,6 +230,25 @@ eq("why: capped", V.whyLines(Object.fromEntries(Array.from({ length: 20 }, (_, i
   ok("why: keys are unique", new Set(dup.map((l) => l.key)).size === dup.length);
 }
 ok("why: a long note is cut", V.whyLines({ evidence: "x".repeat(500) })[0].value.length <= 280);
+ok("why: where a line came from is named", V.whyLines({ attributed: "seat" }).some((w) => w.label === "Tied to the child by" && w.value === "seat"));
+
+// ---- the fill-in (owner, 7 Dec 2026): a highlight for every child present
+{
+  const A = "aaaaaaaa-0000-4000-8000-000000000001", B = "bbbbbbbb-0000-4000-8000-000000000002", C = "cccccccc-0000-4000-8000-000000000003";
+  ok("fill-in: nothing to offer when every child present has a card", V.fillInPanel([A, B], [B, A.toUpperCase()]) === null);
+  const one = V.fillInPanel([A, B, A], [B]);
+  ok("fill-in: one child waiting, counted once, in English and Vietnamese",
+    one?.waiting === 1 && one.title === "1 child in the lesson has no highlight yet" && /1 bạn/.test(one.titleVi) && one.button === "Find a highlight");
+  const two = V.fillInPanel([A, B, C], [B]);
+  ok("fill-in: two waiting", two?.waiting === 2 && two.title === "2 children in the lesson have no highlight yet" && two.button === "Find their highlights");
+  ok("fill-in: a card of a child not present does not count", V.fillInPanel([A], [C])?.waiting === 1);
+  const res = (x) => V.fillInResult(x);
+  ok("fill-in result: drafts added", res({ status: "ready", cards: 2 }).tone === "success" && res({ status: "ready", cards: 2 }).text === "2 new drafts added. Check them above.");
+  ok("fill-in result: one draft", res({ status: "ready", cards: 1 }).text === "1 new draft added. Check it above.");
+  ok("fill-in result: nothing found says why", res({ status: "skipped", reason: "No line long enough." }).tone === "info" && res({ status: "skipped", reason: "No line long enough." }).text === "No line long enough.");
+  ok("fill-in result: a failure keeps the server's reason", res({ status: "failed", reason: "Take the register first, then try again." }).tone === "error");
+  ok("fill-in result: a refusal without a body", res({ error: "Not permitted" }).text === "Not permitted" && res(null).tone === "error");
+}
 
 console.log(`\nlesson-highlights-view: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

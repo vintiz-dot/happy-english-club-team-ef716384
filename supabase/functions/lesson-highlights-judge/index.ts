@@ -24,14 +24,22 @@
  *   to "live" with reason register_not_taken, and the answer is 200
  *   { status: "failed", reason: "The register has not been taken yet.", retry: true, cards: 0 }: ask again later.
  *
+ * FILL-IN (owner, 7 Dec 2026: a highlight for every child present). POST { session_id, final: true, mode: "fill" }
+ *   from the lesson's own staff (or an admin), after the teacher has named voices, tapped or seated children. The
+ *   function reads the lines the teacher tied to each child (lesson_highlights_child_lines), judges them the same
+ *   way, and adds ONE draft for each present child who has no card at all yet, through
+ *   lesson_highlights_add_line_draft (which checks the quote is that child's own words from such a line). It never
+ *   deletes or replaces a card and never writes the run directly. Stars, taps and awards keep coming first: the live
+ *   run drafts those children, the fill-in only covers the rest.
+ *
  * Logs carry codes and counts, never a child's name or words.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
 import { askClaudeJson, ClaudeUnavailable } from "../_lib/claude-json.ts";
 import {
-  cleanCandidates, isUuid, pickCards, prepare, promptFor, readVerdicts, SYSTEM_PROMPT, targetTerms, VERDICT_SCHEMA,
-  type HlFacts, type HlPick, type HlStats, type HlTargets,
+  cleanCandidates, isUuid, lineCandidates, pickCards, prepare, promptFor, readVerdicts, SYSTEM_PROMPT, targetTerms, VERDICT_SCHEMA,
+  type HlChildLine, type HlFacts, type HlPick, type HlStats, type HlTargets,
 } from "../_lib/lesson-highlights.ts";
 
 const corsHeaders = {
@@ -41,8 +49,8 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-// One call per lesson, two retries, and the owner's dry runs.
-const GATE: SpendGate = { name: "lesson-highlights-judge", roles: ["admin"], limit: 30, windowMs: 10 * 60_000 };
+// One call per lesson, two retries, and the owner's dry runs. Teachers only reach the fill-in (checked below).
+const GATE: SpendGate = { name: "lesson-highlights-judge", roles: ["admin", "teacher"], limit: 30, windowMs: 10 * 60_000 };
 
 /** The models a dry run may try. A live run uses HIGHLIGHTS_MODEL, else Sonnet. */
 const DRY_RUN_MODELS = new Set(["claude-haiku-5-5", "claude-sonnet-5-5"]);
@@ -74,7 +82,9 @@ Deno.serve(async (req) => {
   const sid = body.session_id;
   if (!isUuid(sid)) return json({ error: "session_id must be a lesson id." }, 400);
   if (body.final !== true) return json({ error: "final must be true: the judge runs once, when the recording is complete." }, 400);
-  if (!Array.isArray(body.candidates)) return json({ error: "candidates must be a list." }, 400);
+  const fill = body.mode === "fill";
+  if (!fill && !spender.roles.has("admin")) return json({ error: "Not permitted" }, 403);
+  if (!fill && !Array.isArray(body.candidates)) return json({ error: "candidates must be a list." }, 400);
   const recordingAsked = isUuid(body.recording_id) ? String(body.recording_id) : null;
   const dryRun = body.dry_run === true;
   const model = dryRun && typeof body.model === "string" && DRY_RUN_MODELS.has(body.model)
@@ -88,7 +98,7 @@ Deno.serve(async (req) => {
   });
 
   try {
-    return await judge();
+    return await (fill ? fillIn() : judge());
   } catch (e) {
     console.error("lesson-highlights-judge: unexpected", e instanceof Error ? e.name : "error");
     return json({ status: "failed", reason: "The judge stopped on an unexpected error.", cards: 0 }, 500);
@@ -240,7 +250,78 @@ Deno.serve(async (req) => {
     return json({ status, ...(reason ? { reason } : {}), cards: inserted });
   }
 
-  async function loadFacts(lesson: { class_id: string; date: string }): Promise<(HlFacts & { registerRows: number }) | { error: string }> {
+  /** A draft for every present child with no card yet, from the lines the teacher tied to them. */
+  async function fillIn(): Promise<Response> {
+    const staff = await sb.rpc("lesson_report_staff_can", { p_session: sid });
+    if (staff.error) return json({ status: "failed", reason: "Who may draft could not be checked.", cards: 0 }, 503);
+    if (staff.data !== true) return json({ error: "Not permitted" }, 403);
+    const sess = await sb.from("sessions").select("id, class_id, date, status").eq("id", sid).maybeSingle();
+    if (sess.error) return json({ status: "failed", reason: "The lesson could not be read.", cards: 0 }, 503);
+    if (!sess.data) return json({ status: "failed", reason: "There is no such lesson.", cards: 0 }, 404);
+    const lesson = sess.data as { id: string; class_id: string; date: string; status: string };
+    if (String(lesson.status) === "Canceled") return json({ status: "skipped", reason: "The lesson was cancelled.", cards: 0 });
+
+    const facts = await loadFacts(lesson);
+    if ("error" in facts) return json({ status: "failed", reason: facts.error, cards: 0 });
+    if (facts.registerRows === 0) return json({ status: "failed", reason: "Take the register first, then try again.", cards: 0 });
+
+    const got = await sb.rpc("lesson_highlights_child_lines", { p_session: sid });
+    if (got.error) {
+      const missing = /lesson_highlights_child_lines|schema cache|does not exist/i.test(got.error.message ?? "");
+      return json({ status: "failed", reason: missing
+        ? "Drafting for every child needs migration 20261207120000 (not pasted yet)."
+        : "The lesson's lines could not be read.", cards: 0 }, missing ? 200 : 503);
+    }
+    // Every child who already has a card (draft, approved or removed) keeps it: they get nothing new.
+    const skip = new Set([...facts.decided, ...facts.anyCard]);
+    const candidates = lineCandidates((got.data ?? []) as HlChildLine[], skip);
+    const targets = await loadTargets();
+    const { prepared, dropped } = prepare(candidates, { ...facts, decided: skip }, targets);
+    console.log("lesson-highlights-judge: fill moments", JSON.stringify({ lines: candidates.length, sent: prepared.length, dropped }));
+    if (prepared.length === 0) {
+      return json({ status: "skipped", reason: candidates.length === 0
+        ? "No child without a highlight has a line you tied to them yet."
+        : "No line long enough, in English, from a child without a highlight.", cards: 0 });
+    }
+
+    let reply;
+    try {
+      reply = await askClaudeJson<unknown>({
+        system: SYSTEM_PROMPT,
+        content: [{ type: "text", text: promptFor(prepared, targets) }],
+        schema: VERDICT_SCHEMA,
+        strict: true,
+        maxTokens: MAX_TOKENS,
+        effort: "low",
+        model,
+      });
+    } catch (e) {
+      console.error("lesson-highlights-judge: fill model", e instanceof Error ? e.name : "error");
+      return json({ status: "failed", reason: e instanceof ClaudeUnavailable ? "The judge is not set up (no model key)."
+        : "The judge could not be reached. Try again in a minute.", cards: 0 });
+    }
+    const read = readVerdicts(reply.data);
+    if (!read.ok) return json({ status: "failed", reason: read.reason, cards: 0 });
+    const { picks, rejected } = pickCards(prepared, read.verdicts, targets);
+    console.log("lesson-highlights-judge: fill picked", JSON.stringify({ picks: picks.length, rejected: countBy(rejected.map((r) => r.reason)) }));
+    if (dryRun) return json({ status: picks.length ? "ready" : "skipped", cards: picks.length, picks, rejected, model: reply.model });
+
+    let inserted = 0, refused = 0;
+    for (const p of picks) {
+      const { error } = await sb.rpc("lesson_highlights_add_line_draft", {
+        p_session: sid, p_student: p.student_id, p_t_start_ms: p.t_start_ms, p_quote_en: p.quote_en,
+        p_quote_vi: p.quote_vi, p_tag: p.tag, p_tag_word: p.tag_word, p_why: p.why,
+      });
+      if (error) { refused++; console.error("lesson-highlights-judge: line draft refused", error.code ?? "error"); }
+      else inserted++;
+    }
+    const status = inserted > 0 ? "ready" : "skipped";
+    const reason = inserted === 0 ? (picks.length ? "The drafts were refused." : "No line passed the checks.")
+      : refused > 0 ? `${refused} draft${refused === 1 ? " was" : "s were"} refused.` : null;
+    return json({ status, ...(reason ? { reason } : {}), cards: inserted });
+  }
+
+  async function loadFacts(lesson: { class_id: string; date: string }): Promise<(HlFacts & { registerRows: number; anyCard: Set<string> }) | { error: string }> {
     const [att, enr, decided] = await Promise.all([
       sb.from("attendance").select("student_id, status").eq("session_id", sid),
       sb.from("enrollments").select("student_id, start_date, end_date").eq("class_id", lesson.class_id),
@@ -279,10 +360,12 @@ Deno.serve(async (req) => {
     }
 
     const done = new Set<string>();
+    const anyCard = new Set<string>();
     for (const c of ((decided.error ? [] : decided.data) ?? []) as { student_id: string; status: string }[]) {
+      anyCard.add(String(c.student_id).toLowerCase());
       if (c.status === "approved" || c.status === "removed") done.add(String(c.student_id).toLowerCase());
     }
-    return { present, enrolled, optedOut, decided: done, registerRows: (att.data ?? []).length };
+    return { present, enrolled, optedOut, decided: done, anyCard, registerRows: (att.data ?? []).length };
   }
 
   /** The lesson plan's targets. A missing plan (or plan tables) means no targets, never a failure. */

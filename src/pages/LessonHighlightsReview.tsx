@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Hourglass, Info, Tv, Undo2, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Hourglass, Info, Sparkles, Tv, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { useLessonInfo } from "@/hooks/useLessonReport";
 import { givenName } from "@/lib/givenName";
 import { cn } from "@/lib/utils";
 import {
-  classFigures, countCards, decisionSummary, earliestApprovedMs, hanoiToday, headerTitle, isDropped, isMissingHighlights,
+  classFigures, countCards, decisionSummary, earliestApprovedMs, fillInPanel, fillInResult, hanoiToday, headerTitle, isDropped, isMissingHighlights,
   onTvSentence, orderCards, planDecision, pollMs, primaryAction, pruneDropped, readDecision, refusalWords, runView, tagLine,
   tvWindow, whyLines,
   type CardRow, type RunRow,
@@ -79,6 +79,39 @@ export default function LessonHighlightsReview() {
     },
   });
 
+  // Who was in the lesson (Present or Late): the children a highlight is drafted for.
+  const present = useQuery({
+    queryKey: ["lesson-highlights", sessionId, "present"],
+    enabled: !!sessionId,
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await db.from("attendance").select("student_id, status").eq("session_id", sessionId);
+      if (error) throw error;
+      return ((data ?? []) as { student_id: string; status: string }[])
+        .filter((a) => a.status === "Present" || a.status === "Late").map((a) => a.student_id);
+    },
+  });
+  // A draft for each child present with no card yet, from the lines the teacher tied to them (the judge's fill-in).
+  const fill = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("lesson-highlights-judge", {
+        body: { session_id: sessionId, final: true, mode: "fill" },
+      });
+      if (error) {
+        let body: unknown = null;
+        try { body = await (error as any).context?.json?.(); } catch { /* not JSON */ }
+        return fillInResult(body ?? { error: error.message });
+      }
+      return fillInResult(data);
+    },
+    onSuccess: async (r) => {
+      if (r.tone === "success") toast.success(r.text); else if (r.tone === "info") toast.info(r.text); else toast.error(r.text);
+      await Promise.all([cards.refetch(), run.refetch()]);
+    },
+    onError: () => toast.error("That did not work. Nothing was changed."),
+  });
+
   // The CHILDREN whose draft the teacher has dropped but not yet sent (a judge rerun gives a child's draft a new id).
   const [dropped, setDropped] = useState<Set<string>>(new Set());
   // A card the server refused, with why (kept for this visit only: the card itself is saved as removed).
@@ -98,6 +131,8 @@ export default function LessonHighlightsReview() {
   const figures = classFigures(run.data ?? null);
   const action = primaryAction(list, dropped);
   const namesReady = roster.isSuccess;
+  const fillPanel = present.isSuccess && cards.isSuccess
+    ? fillInPanel(present.data, (cards.data ?? []).map((c) => c.student_id)) : null;
   const approvedAtMs = earliestApprovedMs(list);
   const tvSentence = onTvSentence(win, {
     showUntil: list.find((c) => c.status === "approved")?.show_until, todayIso: hanoiToday(now), approvedAtMs,
@@ -272,6 +307,21 @@ export default function LessonHighlightsReview() {
               })}
             </ul>
           </Section>
+        )}
+
+        {fillPanel && (
+          <div className="flex flex-col gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-small text-hec-ink sm:flex-row sm:items-start">
+            <Sparkles aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="font-medium">{fillPanel.title}</p>
+              <p className="text-hec-ink-soft">{fillPanel.titleVi}</p>
+              <p className="text-hec-ink-soft">{fillPanel.body}</p>
+            </div>
+            <Button type="button" variant="outline" className="min-h-hec-target shrink-0"
+              disabled={fill.isPending} aria-busy={fill.isPending || undefined} onClick={() => fill.mutate()}>
+              {fill.isPending ? "Looking…" : fillPanel.button}
+            </Button>
+          </div>
         )}
 
         {figures.length > 0 && list.length > 0 && (
