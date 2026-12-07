@@ -2,7 +2,8 @@
 // draws a pinned or running app's taskbar button, its shortcuts and Start entry from the exe's OWN icon resource, not
 // from the window's icon, so a missing or unreadable one shows as a blank page there while the tray (which loads
 // assets/icon.ico at run time) looks right. Fails the build unless the exe holds the app's icon group with every size
-// from 16 to 256 px, small sizes as plain bitmaps. Prints what it found.
+// from 16 to 256 px, small sizes as plain bitmaps that carry their 1-bit AND mask (1.0.15 had none, and Windows drew
+// a blank page on the taskbar and Start menu). Prints what it found.
 //   node scripts/check-exe-icon.cjs "dist/win-unpacked/HEC Classroom.exe" [assets/icon.ico]
 const fs = require("node:fs");
 const ResEdit = require("resedit");
@@ -18,7 +19,14 @@ function describe(exePath) {
     icons: g.icons.map((i) => {
       const bin = icons.get(i.iconID);
       const png = !!bin && bin.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      return { size: i.width || 256, bits: i.bitCount, bytes: bin ? bin.length : 0, png };
+      const size = i.width || 256;
+      let mask = null;
+      if (bin && !png && bin.length >= 40) {
+        const w = bin.readInt32LE(4), h2 = bin.readInt32LE(8), bpp = bin.readUInt16LE(14);
+        const want = 40 + w * w * (bpp / 8) + Math.ceil(w / 32) * 4 * w;
+        mask = h2 === w * 2 && bin.length >= want;
+      }
+      return { size, bits: i.bitCount, bytes: bin ? bin.length : 0, png, mask };
     }),
   }));
 }
@@ -37,6 +45,7 @@ if (require.main === module) {
     for (const i of first.icons) {
       if (!i.bytes) problems.push(`${i.size} px icon has no data`);
       if (i.size < 256 && i.png) problems.push(`${i.size} px icon is PNG (Windows draws small PNG icons blank in places)`);
+      if (!i.png && i.mask === false) problems.push(`${i.size} px bitmap has no AND mask (Windows shell draws it blank)`);
     }
   }
   if (problems.length) { console.error(`exe icon check FAILED: ${problems.join("; ")}`); process.exit(1); }
