@@ -193,9 +193,26 @@ function rest(env: Env, token: string, path: string, init: RequestInit = {}): Pr
  * service role may run file_store_copy_list (migration 20261118090000), so
  * a 200 proves it. Used by edge functions, which hold that key already.
  */
-async function isServiceToken(env: Env, token: string): Promise<boolean> {
+// A "yes" is remembered for 10 minutes in this Worker instance: the reception feed and other edge functions
+// sign links many times an hour, and asking the database each time was ~6,400 requests a day (7 Dec 2026,
+// Supabase quota). Only a yes is kept, under a hash of the token, never the token itself.
+const serviceYes = new Map<string, number>();
+const SERVICE_YES_MS = 10 * 60 * 1000;
+
+async function tokenHash(token: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function isServiceToken(env: Env, token: string, now = Date.now()): Promise<boolean> {
+  const key = await tokenHash(token);
+  const until = serviceYes.get(key);
+  if (until && until > now) return true;
   const r = await rest(env, token, "rpc/file_store_copy_list", { method: "POST", body: JSON.stringify({ _bucket: "" }) });
-  return r.ok;
+  if (!r.ok) { serviceYes.delete(key); return false; }
+  if (serviceYes.size > 50) serviceYes.clear();
+  serviceYes.set(key, now + SERVICE_YES_MS);
+  return true;
 }
 
 // ---------- HTTP ----------
@@ -281,7 +298,7 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!asServer && !token) return json({ error: "Sign in first" }, 401, h);
   if (!asServer && req.headers.get("x-hec-as") === "service") {
-    if (!(await isServiceToken(env, token))) return json({ error: "Not the service key" }, 401, h);
+    if (!(await isServiceToken(env, token, now))) return json({ error: "Not the service key" }, 401, h);
     asServer = true;
   }
 

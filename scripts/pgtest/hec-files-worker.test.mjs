@@ -216,6 +216,14 @@ eq("a teacher's token claiming to be the service is refused", (await asService(T
 calls.length = 0;
 await asService("service-jwt", { op: "write", bucket: "homework", path: "moved/x.jpg", size: 3, type: "image/jpeg" });
 eq("a service write records no row itself (the function does)", calls.filter((c) => c.url.includes("file_objects")).length, 0);
+calls.length = 0;
+await asService("service-jwt", { op: "read", bucket: "homework", paths: ["again.jpg"] });
+eq("a confirmed service key is not asked of the database again within 10 minutes (Supabase quota, 7 Dec 2026)",
+  calls.filter((c) => c.url.includes("file_store_copy_list")).length, 0);
+calls.length = 0;
+eq("a refused token is asked again each time, never remembered as a yes",
+  [(await asService(TEACHER, { op: "read", bucket: "homework", paths: ["x.jpg"] })).status,
+   calls.filter((c) => c.url.includes("file_store_copy_list")).length], [401, 1]);
 
 // A server caller (the reception feed) may ask for a longer read link; a person never can.
 const linkSeconds = async (res, path) => {

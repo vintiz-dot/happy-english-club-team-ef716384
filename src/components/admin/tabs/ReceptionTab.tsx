@@ -977,7 +977,8 @@ function TvPowerCard({ settings, onChange }: { settings: Settings; onChange: () 
   const qc = useQueryClient();
   const installed = "tv_command" in settings || "helper_seen_at" in settings;
   const helperSeen = settings.helper_seen_at ? new Date(settings.helper_seen_at) : null;
-  const helperLive = !!helperSeen && Date.now() - helperSeen.getTime() < 2 * 60 * 1000;
+  // 5 minutes: outside opening hours the ESP32 and the helper ask every 2 minutes (Supabase quota, 7 Dec 2026).
+  const helperLive = !!helperSeen && Date.now() - helperSeen.getTime() < 5 * 60 * 1000;
   const at = settings.tv_command_at ? Date.parse(settings.tv_command_at) : 0;
   const done = settings.tv_command_done_at ? Date.parse(settings.tv_command_done_at) : 0;
   const pending = !!settings.tv_command && at > done && Date.now() - at < 15 * 60 * 1000;
