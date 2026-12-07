@@ -17,6 +17,8 @@ const S = require("../lib/settings.cjs");
 const T = require("../lib/tvHelper.cjs");
 const U = require("../lib/updater.cjs");
 const SC = require("../lib/shortcuts.cjs");
+const R = require("../lib/rclone.cjs");
+import { EventEmitter } from "node:events";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -119,6 +121,72 @@ eq("nothing downloaded", U.mayInstall({ downloaded: null, busy: false, windowVis
 eq("a real https address", U.feedUsable("https://pub-abc.r2.dev/"), true);
 eq("a build without an address", U.feedUsable("https://updates.invalid/"), false);
 eq("plain http refused", U.feedUsable("http://pub-abc.r2.dev/"), false);
+
+console.log("\n6. rclone sends the transmitters' files");
+{
+  const keys = { endpoint: "https://acct.r2.cloudflarestorage.com", bucket: "hec-files", key: "lark-raw/rec/2/1-A.wav", accessKeyId: "AK", secretAccessKey: "SECRET", sessionToken: "TOKEN" };
+  const args = R.rcloneArgs("E:\\REC\\A.wav", keys, "C:\\cfg\\rclone.conf");
+  eq("copies the one file to its R2 key", args.slice(0, 3), ["copyto", "E:\\REC\\A.wav", ":s3:hec-files/lark-raw/rec/2/1-A.wav"]);
+  ok("never makes or asks about the bucket", args.includes("--s3-no-check-bucket"));
+  ok("every file in 16 MB parts", args[args.indexOf("--s3-upload-cutoff") + 1] === "16M" && args[args.indexOf("--s3-chunk-size") + 1] === "16M");
+  ok("no secret on the command line", !args.some((a) => /SECRET|TOKEN|\bAK\b/.test(a)));
+  const env = R.rcloneEnv(keys, { PATH: "x" });
+  eq("the keys go in rclone's environment", [env.RCLONE_S3_ACCESS_KEY_ID, env.RCLONE_S3_SECRET_ACCESS_KEY, env.RCLONE_S3_SESSION_TOKEN, env.PATH], ["AK", "SECRET", "TOKEN", "x"]);
+
+  eq("progress from a stats line", R.readLogLine(JSON.stringify({ level: "info", msg: "x", stats: { bytes: 5, totalBytes: 10, speed: 2 } })), { kind: "stats", bytes: 5, total: 10, speed: 2 });
+  eq("an error line", R.readLogLine(JSON.stringify({ level: "error", msg: "Failed to copy: denied" })), { kind: "error", msg: "Failed to copy: denied" });
+  eq("anything else is skipped", [R.readLogLine("not json"), R.readLogLine(JSON.stringify({ level: "info", msg: "hi" }))], [null, null]);
+
+  const root = mkdtempSync(join(tmpdir(), "hec-classroom-rclone-"));
+  const d1 = join(root, "E"), d2 = join(root, "F");
+  mkdirSync(join(d1, "REC"), { recursive: true }); mkdirSync(join(d2, "REC"), { recursive: true });
+  writeFileSync(join(d1, "REC", "A.wav"), "12345");
+  writeFileSync(join(d2, "REC", "A.wav"), "123");
+  const drives = [{ root: d1, tag: { id: "a", transmitter: 1 }, wavs: 1 }, { root: d2, tag: { id: "b", transmitter: 2 }, wavs: 1 }];
+  eq("found on its transmitter's drive", await R.findSource(fs, drives, { relativePath: "LARK2/REC/A.wav", transmitter: 2, bytes: 3 }), join(d2, "REC", "A.wav"));
+  eq("a moved transmitter: found by name and size on another drive", await R.findSource(fs, drives, { relativePath: "X/REC/A.wav", transmitter: 2, bytes: 5 }), join(d1, "REC", "A.wav"));
+  eq("another size: not that file", await R.findSource(fs, drives, { relativePath: "X/REC/A.wav", transmitter: 2, bytes: 4 }), null);
+  eq("no climbing out of the drive", await R.findSource(fs, drives, { relativePath: "X/../E/REC/A.wav", transmitter: 1, bytes: 5 }), null);
+
+  // A stand-in rclone: answers with stats lines, then ends with the code the test asks for.
+  const spawned = [];
+  let endWith = 0;
+  const spawn = (bin, a, o) => {
+    const c = new EventEmitter();
+    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+    c.kill = () => setImmediate(() => c.emit("close", null));
+    spawned.push({ bin, a, env: o.env, c });
+    setImmediate(() => {
+      c.stderr.emit("data", JSON.stringify({ level: "info", stats: { bytes: 2, totalBytes: 5 } }) + "\n");
+      if (endWith === "hang") return;
+      if (endWith) c.stderr.emit("data", JSON.stringify({ level: "error", msg: "Failed to copy: AccessDenied" }) + "\n");
+      c.emit("close", endWith);
+    });
+    return c;
+  };
+  const progress = [];
+  const busy = [];
+  const rc = R.makeRclone({ bin: "rclone.exe", spawn, fs, configFile: "c.conf", onProgress: (p) => progress.push(p), onBusy: (b) => busy.push(b) });
+  const req = { id: "rec/1/1-A.wav", relativePath: "LARK1/REC/A.wav", transmitter: 1, bytes: 5, keys };
+  let r = await rc.upload(req, drives);
+  eq("done", r, { ok: true });
+  eq("progress, then the whole file", progress.map((p) => [p.id, p.bytes, p.total]), [["rec/1/1-A.wav", 2, 5], ["rec/1/1-A.wav", 5, 5]]);
+  eq("busy while it runs, then not", busy, [true, false]);
+  eq("ran rclone on the drive's file with the keys in its environment", [spawned[0].bin, spawned[0].a[1], spawned[0].env.RCLONE_S3_SESSION_TOKEN], ["rclone.exe", join(d1, "REC", "A.wav"), "TOKEN"]);
+  endWith = 1;
+  eq("rclone's own error is passed on", await rc.upload(req, drives), { ok: false, error: "Failed to copy: AccessDenied" });
+  eq("a file on no plugged-in drive: not started", await rc.upload({ ...req, relativePath: "X/none.wav" }, drives), { ok: false, error: "The transmitter with that file is not plugged in" });
+  endWith = "hang";
+  spawned.length = 0;
+  const p1 = rc.upload(req, drives);
+  const p2 = rc.upload(req, drives);
+  ok("the same file asked twice (a reloaded page) runs once", p1 === p2);
+  await new Promise((res) => setTimeout(res, 20));
+  eq("it is running", [rc.running(), spawned.length], [["rec/1/1-A.wav"], 1]);
+  rc.stop("rec/1/1-A.wav");
+  eq("stopped: paused", await p1, { ok: false, error: "paused" });
+  eq("nothing left running", rc.running(), []);
+}
 
 console.log(`\nclassroom laptop: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

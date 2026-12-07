@@ -87,6 +87,10 @@ globalThis.fetch = async (url, init) => {
     const b = JSON.parse(init.body);
     return Response.json(b._paths.filter((p) => db.allowedRead.includes(p)));
   }
+  if (u.startsWith("https://api.cloudflare.com/")) {
+    if (db.cf === "down") return new Response('{"success":false}', { status: 500 });
+    return Response.json({ success: true, result: { accessKeyId: "AK", secretAccessKey: "SK", sessionToken: "ST" } });
+  }
   if (u.includes("/file_objects") && init.method === "POST") return new Response("", { status: db.insert });
   if (u.includes("/file_objects") && init.method === "GET") return Response.json(db.rows ?? []);
   if (u.includes("/file_objects") && init.method === "DELETE") return Response.json(Array.from({ length: db.deleteRows }, () => ({})));
@@ -281,6 +285,43 @@ console.log("=== multipart (lark-raw: the transmitters' whole files) ===");
   eq("a link with another size is refused", (await handle(new Request(`${forged}&part=1`, { method: "PUT", body: "x", headers: { "Content-Length": "1" } }), env)).status, 403);
   r = await handle(new Request(`${j.url}&part=1`, { method: "PUT", body: "x", headers: { "Content-Length": "1" } }), env, Date.now() + 13 * 3600 * 1000);
   eq("a multipart link lasts 12 hours", r.status, 403);
+}
+
+console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
+{
+  const size = 1000;
+  const path = "11111111-1111-1111-1111-111111111111/2/B.wav";
+  const s3env = { ...env, R2_PARENT_TOKEN: "parent", R2_PARENT_KEY_ID: "pk", CF_ACCOUNT_ID: "acct", R2_S3_BUCKET: "hec-files" };
+  const keys = (body, token = TEACHER, e = s3env) => handle(new Request(`${W}/v1/sign`, {
+    method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+  }), e);
+  eq("not set up: 501, the app uses the old way", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size }, TEACHER, env)).status, 501);
+  eq("a one-piece bucket is refused", (await keys({ op: "s3-keys", bucket: "homework", path, size })).status, 400);
+  eq("no size is refused", (await keys({ op: "s3-keys", bucket: "lark-raw", path })).status, 413);
+  db.insert = 403;
+  eq("not allowed by the database: no keys", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size })).status, 403);
+  db.insert = 201;
+  calls.length = 0;
+  let r = await keys({ op: "s3-keys", bucket: "lark-raw", path, size });
+  let j = await r.json();
+  eq("keys, the S3 address and the object key", [r.status, j.accessKeyId, j.secretAccessKey, j.sessionToken, j.endpoint, j.bucket, j.key],
+    [200, "AK", "SK", "ST", "https://acct.r2.cloudflarestorage.com", "hec-files", `lark-raw/${path}`]);
+  const cf = calls.find((c) => c.url.startsWith("https://api.cloudflare.com/"));
+  eq("the row is added as the caller first", calls[0].url.split("/rest/v1/")[1], "file_objects");
+  eq("keys asked for this ONE object, read-write, 12 hours, from the parent token",
+    [cf.url, cf.auth, cf.body.objects, cf.body.permission, cf.body.ttlSeconds, cf.body.bucket, cf.body.parentAccessKeyId],
+    ["https://api.cloudflare.com/client/v4/accounts/acct/r2/temp-access-credentials", "Bearer parent", [`lark-raw/${path}`], "object-read-write", 43200, "hec-files", "pk"]);
+  db.cf = "down";
+  eq("Cloudflare refuses: 502", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size })).status, 502);
+  db.cf = undefined;
+  store.set(`lark-raw/${path}`, { bytes: new Uint8Array(size), type: "audio/wav" });
+  db.rows = [{ owner: "22222222-2222-2222-2222-222222222222", size_bytes: size, mime_type: "audio/wav" }];
+  calls.length = 0;
+  r = await keys({ op: "s3-keys", bucket: "lark-raw", path, size });
+  eq("already up: its owner is told, no keys asked for", [r.status, await r.json(), calls.some((c) => c.url.includes("cloudflare"))], [200, { there: true, size }, false]);
+  db.rows = [{ owner: "someone-else", size_bytes: size, mime_type: "audio/wav" }];
+  eq("already up, someone else's: 409", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size })).status, 409);
+  db.rows = undefined;
 }
 
 console.log("=== set-up and CORS ===");

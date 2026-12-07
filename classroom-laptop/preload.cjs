@@ -11,6 +11,16 @@ if (ipcRenderer.sendSync("hec:is-main")) {
       lines: r && Array.isArray(r.lines) ? r.lines.map(String) : [],
     }),
     show: () => ipcRenderer.send("hec:show"),
+    // rclone in the app (lib/rclone.cjs): absent in an app from before 7 Dec 2026, so the page uses its own upload.
+    rclone: ipcRenderer.sendSync("hec:rclone-here") ? {
+      upload: (req) => ipcRenderer.invoke("hec:rclone-upload", req),
+      stop: (id) => ipcRenderer.send("hec:rclone-stop", String(id)),
+      onProgress: (cb) => {
+        const f = (_e, p) => { try { cb(p); } catch { /* the page's problem */ } };
+        ipcRenderer.on("hec:rclone-progress", f);
+        return () => ipcRenderer.removeListener("hec:rclone-progress", f);
+      },
+    } : null,
     onDrives: (cb) => {
       const f = (_e, drives) => { try { cb(drives); } catch { /* the page's problem */ } };
       ipcRenderer.on("hec:drives", f);

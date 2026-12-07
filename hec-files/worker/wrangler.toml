@@ -19,6 +19,9 @@ ALLOWED_ORIGIN_SUFFIX = ".happy-class-mate.pages.dev"
 # The buckets this Worker serves. The app decides separately which buckets it
 # reads from here (src/lib/fileStore.ts), so a bucket can be listed here
 # before its files are copied.
+# rclone in the HEC Classroom app gets short-lived keys for one object (op "s3-keys"); see docs/LARK_RCLONE.md.
+CF_ACCOUNT_ID = "f677f0174394a2cc2bdd5db598551083"
+R2_S3_BUCKET = "hec-files"
 R2_BUCKETS = "student-work,homework,homework-videos,class-recordings,lesson-resources,course-media,class-recorder-audio,class-highlights,lark-raw"
 
 # Secrets, set once by the owner and never committed:

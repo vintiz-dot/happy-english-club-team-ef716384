@@ -384,7 +384,12 @@ export function makeFileStore({ supabase, workerUrl, r2Buckets, fetch: givenFetc
     }
   }
 
-  return { inR2, signedUrls, signedUrl, upload, uploadParts, download, remove };
+  /** Keys for rclone in the HEC Classroom app to send ONE file of a multipart bucket straight to R2 (op "s3-keys"). */
+  async function s3Keys(bucket: string, path: string, size: number): Promise<any> {
+    return sign({ op: "s3-keys", bucket, path, size });
+  }
+
+  return { inR2, signedUrls, signedUrl, upload, uploadParts, s3Keys, download, remove };
 }
 
 export type FileStore = ReturnType<typeof makeFileStore>;
