@@ -1546,6 +1546,7 @@ console.log("=== an admin changing something that touches a bill ===");
   ok("the request becomes a card of changes", card && card.student?.id === S.an && Array.isArray(card.changes), JSON.stringify(ex.json).slice(0, 400));
   eq("one line per lesson the child really had, in date order", card?.changes?.map((c) => [c.kind, c.entity, c.op, c.args.session_id]),
      [["attendance", "attendance", "set_marks", X.sunLastWeek], ["attendance", "attendance", "set_marks", X.sunToday]]);
+  eq("a past lesson is saved as the Attendance page saves it, today's by the money check alone", card?.changes?.map((c) => c.via), ["register", "checked"]);
   eq("each for this child and the mark asked for", card?.changes?.map((c) => c.args.marks), [[{ student_id: S.an, status: "Excused" }], [{ student_id: S.an, status: "Excused" }]]);
   ok("the line says the old mark and the new one", /Sunflower: Present to Excused$/.test(card?.changes?.[0]?.label ?? ""), card?.changes?.[0]?.label);
   ok("and the stored bill of that month, in the money check's words", /billed, .*paid/.test(card?.changes?.[1]?.bill ?? ""), card?.changes?.[1]?.bill);
@@ -1627,6 +1628,7 @@ console.log("=== an admin changing something that touches a bill ===");
   eq("the browser reads the card as sent", [read?.student?.id, read?.changes?.length], [S.an, 2]);
   eq("the request mark-attendance takes for a line", ac.markRequest(read.changes[0]), { sessionId: X.sunLastWeek, batch: [{ studentId: S.an, status: "Excused" }] });
   const tampered = (change) => ac.readCheckedProposal({ ...card, changes: [{ ...card.changes[0], ...change }] });
+  eq("a line that does not say how is made by the money check alone", tampered({ via: undefined })?.changes?.[0]?.via, "checked");
   eq("another operation is not shown", tampered({ op: "repair" }), null);
   eq("nor another table", tampered({ entity: "invoice_freeze" }), null);
   eq("nor a mark for another child", tampered({ args: { session_id: X.sunToday, marks: [{ student_id: S.khoa, status: "Excused" }] } }), null);

@@ -27,6 +27,13 @@ export interface CheckedChange {
   entity: string;
   op: string;
   args: Record<string, unknown>;
+  /**
+   * attendance only. "register": a lesson of an earlier day, saved by
+   * mark-attendance as the Attendance page does. "checked" (also when the
+   * card does not say): written by the money check alone, so a lesson still
+   * to come is never marked Held by excusing a child in advance.
+   */
+  via?: "register" | "checked";
   definition?: AmountOffDefinition;
   label: string;
   bill: string | null;
@@ -90,8 +97,9 @@ function readChange(v: unknown, studentId: string): CheckedChange | null {
     definition = d;
   }
   const needs: ChangeNeeds = v.needs === "second_admin" ? "second_admin" : v.needs === "reason" ? "reason" : "nothing";
+  const via = kind === "attendance" ? (v.via === "register" ? "register" : "checked") : undefined;
   return {
-    id: String(v.id ?? ""), kind, entity: allowed.entity, op: allowed.op, args, definition, label,
+    id: String(v.id ?? ""), kind, entity: allowed.entity, op: allowed.op, args, via, definition, label,
     bill: typeof v.bill === "string" && v.bill.trim() ? v.bill : null, needs,
   };
 }

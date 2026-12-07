@@ -32,6 +32,14 @@ export interface CheckedChange {
   entity: "attendance" | "enrollment" | "discount_assignment";
   op: "set_marks" | "set_terms_from" | "assign";
   args: Record<string, unknown>;
+  /**
+   * attendance only: how the browser makes the change. "register" is a lesson
+   * of an earlier day, saved by mark-attendance as the Attendance page does
+   * (which also marks a past lesson Held). "checked" is a lesson of today or
+   * later, written by the money check alone: marking a child away in advance
+   * must not mark a lesson Held before it has been taught.
+   */
+  via?: "register" | "checked";
   /** amount_off only: the discount the browser creates before assigning it. */
   definition?: { name: string; type: "amount"; value: number; cadence: "once"; start_month: string; end_month: string };
   /** What changes, in one line. */
@@ -289,6 +297,7 @@ export function changeTools(k: ChangeKit): ChangeTool[] {
               entity: "attendance",
               op: "set_marks",
               args: { session_id: s.id, marks: [{ student_id: student.id, status }] },
+              via: s.date < today.date ? "register" : "checked",
               label: `${where}: ${item.old_status ?? "no mark"} to ${status}`,
               bill: billLine(plan, student.id),
               needs: needsOf(plan),

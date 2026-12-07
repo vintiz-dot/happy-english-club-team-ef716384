@@ -5,8 +5,9 @@
  * The chat function only PROPOSED these lines (it previewed each through the
  * school's money check and wrote nothing). Each button here makes one change
  * as the signed-in admin, by the same path the admin screens use:
- *   - a register mark: mark-attendance, and when the lesson is old and its
- *     month billed, the money guard's dialog (reason, tick, second admin);
+ *   - a register mark of an earlier day: mark-attendance, and when the lesson
+ *     is old and its month billed, the money guard's dialog (reason, tick,
+ *     second admin); a mark for today or later: the money check alone;
  *   - a price per lesson, an amount off: useMoneyInput (money_change_preview,
  *     then money_change_checked, with the dialog when the server asks).
  * Nothing here decides a tier or a figure, and nothing is written without a press.
@@ -22,7 +23,7 @@ import { MoneyInputDialog } from "@/components/admin/money-guard/MoneyInputDialo
 import { MoneyGuardDialog } from "@/components/admin/money-guard/MoneyGuardDialog";
 import { moneyErrorText, needsMoneyDialog } from "@/lib/moneyGuard";
 import { heldRefusedText } from "@/lib/lessonPayGuard";
-import { proofRefusalFromBody, refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
+import { parseProofRefusal, proofRefusalFromBody, refusedBatchText, refusedStudentIds } from "@/lib/attendanceProof";
 import {
   BUTTON_TEXT, markRequest, needsText, stateText,
   type ChangeState, type CheckedChange, type CheckedProposal,
@@ -81,8 +82,10 @@ export function CheckedChangesCard({ proposal, onClose }: Props) {
     active.current = c.id;
     set(c.id, { status: "working" });
     try {
-      if (c.kind === "attendance") {
-        // Exactly as the Past attendance editor: the function first, the reason dialog on its 409.
+      if (c.kind === "attendance" && c.via === "register") {
+        // A lesson of an earlier day, exactly as the Past attendance editor: the function first, the
+        // reason dialog on its 409. A lesson of today or later goes through the money check alone
+        // (below), so excusing a child in advance never marks the lesson Held.
         const { data, error } = await supabase.functions.invoke("mark-attendance", { body: markRequest(c) });
         if (!error) {
           if (refusedStudentIds(data).length > 0) {
@@ -137,7 +140,7 @@ export function CheckedChangesCard({ proposal, onClose }: Props) {
 
       const r = await money.run({ entity: c.entity, op: c.op, args });
       if (r.status === "dialog") set(c.id, { status: "asking" });
-      else if (r.status === "refused") set(c.id, { status: "failed", message: r.message });
+      else if (r.status === "refused") set(c.id, { status: "failed", message: parseProofRefusal(r.message) ?? r.message });
       else {
         set(c.id, { status: "done", note: r.unchanged ? "It was already so." : undefined });
         void queryClient.invalidateQueries();
