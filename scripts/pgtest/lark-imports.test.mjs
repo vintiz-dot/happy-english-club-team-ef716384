@@ -107,8 +107,9 @@ function keeper(kind) {
 }
 
 /** One tab's queue. `lockFree`: what the Web Lock answers this tab. */
-function tab({ store, keep, srv, lockFree = true, busy }) {
+function tab({ store, keep, srv, lockFree = true, busy, alreadyThere }) {
   return Q.makeLarkQueue({
+    ...(alreadyThere ? { alreadyThere } : {}),
     store, keeper: keep.api, runPipeline: Q.runLarkPipeline,
     concurrency: () => ({ encoders: 2, uploads: 2, lanes: 3 }),
     plan: (l) => ({ spans: Q.chunkPlan(l.outFrames), plan: { tx: l.transmitter } }),
@@ -244,6 +245,58 @@ for (const kind of ["blob", "handle"]) {
   ok(`${kind}: only the parts the server lacked were made again`, remade === 2 * PARTS - before, `remade ${remade}, server had ${before}`);
   eq(`${kind}: no part uploaded twice`, new Set(srv.uploads).size, srv.uploads.length);
   b.stop();
+}
+
+// ---- 2b. the files are gone from the device, but the server already has the audio (6 Dec 2026, Sun Class) -----------
+console.log("=== the device kept nothing but the server already holds the audio: nothing is asked of the teacher ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("none"), srv = server({ uploadMs: 3 });
+  const a = tab({ store, keep, srv });
+  await a.start(ME);
+  srv.onConfirm = (s) => { if (s.confirms === 3) a.stop(); };
+  await a.add(addInput());
+  await until(() => srv.confirms >= 3);
+  await settled(srv);
+  srv.onConfirm = null;
+  // The page comes back; the server says both mics are whole there.
+  const asked = [];
+  const b = tab({ store, keep, srv, alreadyThere: async (job, txs) => { asked.push([job.recordingId, [...txs].sort()]); return [1, 2]; } });
+  await b.start(ME);
+  ok("it ends as done, without asking for files", await until(() => jobOf(b)?.phase === "done"), jobOf(b)?.phase);
+  eq("the server was asked about the unfinished mics of that lesson, once", asked, [[REC, [1, 2]]]);
+  eq("nothing is listed as missing", jobOf(b).missing, []);
+  ok("both mics are marked done on the device", store.records.get(REC)?.states?.[1]?.kind === "done" && store.records.get(REC)?.states?.[2]?.kind === "done");
+  ok("the line no longer says stopped", !/stopped|choose .* again/.test(Q.jobLine(jobOf(b))), Q.jobLine(jobOf(b)));
+  b.stop();
+
+  // Only one of two is there: only the other's file is asked for.
+  const store2 = Q.memoryLarkStore(), keep2 = keeper("none"), srv2 = server({ uploadMs: 3 });
+  const c = tab({ store: store2, keep: keep2, srv: srv2 });
+  await c.start(ME);
+  srv2.onConfirm = (s) => { if (s.confirms === 3) c.stop(); };
+  await c.add(addInput());
+  await until(() => srv2.confirms >= 3);
+  await settled(srv2);
+  srv2.onConfirm = null;
+  const d = tab({ store: store2, keep: keep2, srv: srv2, alreadyThere: async () => [1] });
+  await d.start(ME);
+  ok("one mic still needs its file", await until(() => jobOf(d)?.phase === "needs_files"), jobOf(d)?.phase);
+  eq("only that mic's file is named", jobOf(d).missing, ["TX2/REC_0001.WAV"]);
+  d.stop();
+
+  // The server cannot be asked (no network): as before, the files are asked for.
+  const store3 = Q.memoryLarkStore(), keep3 = keeper("none"), srv3 = server({ uploadMs: 3 });
+  const e = tab({ store: store3, keep: keep3, srv: srv3 });
+  await e.start(ME);
+  srv3.onConfirm = (s) => { if (s.confirms === 3) e.stop(); };
+  await e.add(addInput());
+  await until(() => srv3.confirms >= 3);
+  await settled(srv3);
+  srv3.onConfirm = null;
+  const f = tab({ store: store3, keep: keep3, srv: srv3, alreadyThere: async () => { throw new Error("Failed to fetch"); } });
+  await f.start(ME);
+  ok("the server not reachable: it asks for the files, as before", await until(() => jobOf(f)?.phase === "needs_files"), jobOf(f)?.phase);
+  f.stop();
 }
 
 // ---- 3. a browser that kept nothing: choose the files again --------------------------------------------------------

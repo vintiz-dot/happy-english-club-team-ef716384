@@ -126,6 +126,13 @@ export interface LarkRawRunner {
 export interface LarkQueueDeps {
   /** Send the files whole when the server takes them (else the 4-minute parts, as before). */
   raw?: LarkRawRunner;
+  /**
+   * Of these transmitters, the ones whose audio the server already holds whole (their files landed, or their mic
+   * track is complete). Asked only when this device no longer has a job's files: 6 Dec 2026, Sun Class, the page
+   * closed as mic 1's last piece landed, its own note still said "unfinished", and the next morning it asked the
+   * teacher to choose five files again although the server had had them since the evening.
+   */
+  alreadyThere?(job: LarkJobRecord, transmitters: number[]): Promise<number[]>;
   store: LarkJobStore;
   keeper: LarkFileKeeper;
   /** runLarkPipeline (larkPipeline.ts). */
@@ -263,10 +270,33 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     running = id;
     patch(id, { phase: "checking_files", error: null, missing: [] });
     try {
-      const files = await gather(job);
+      let files = await gather(job);
       if (g !== gen) return;
       job = get(id);
       if (!job) return;
+      if (("missing" in files || "permission" in files) && deps.alreadyThere) {
+        // Before the teacher is asked for anything: the server may have had it all along.
+        const open = job.layouts.filter((l) => !txEnded(job!.states[l.transmitter]));
+        const there = new Set(await deps.alreadyThere(job, open.map((l) => l.transmitter)).catch(() => [] as number[]));
+        if (g !== gen) return;
+        job = get(id);
+        if (!job) return;
+        const settled = open.filter((l) => there.has(l.transmitter));
+        if (settled.length) {
+          const states = { ...job.states };
+          for (const l of settled) {
+            const was = states[l.transmitter] as { total?: number; done?: number } | undefined;
+            states[l.transmitter] = { kind: "done", chunks: was?.total ?? was?.done ?? 0, minutes: Math.round(l.durationMs / 60000), raw: !!job.raw && Object.keys(job.raw).length > 0 };
+          }
+          job = patch(id, { states })!;
+          await persist(job);
+          if (allEnded(job)) { await finished(id); return; }
+          files = await gather(job);
+          if (g !== gen) return;
+          job = get(id);
+          if (!job) return;
+        }
+      }
       if ("missing" in files) { patch(id, { phase: "needs_files", missing: files.missing }); return; }
       if ("permission" in files) { patch(id, { phase: "needs_permission" }); return; }
       if (job.wanted === "pause") { patch(id, { phase: "paused" }); return; }
