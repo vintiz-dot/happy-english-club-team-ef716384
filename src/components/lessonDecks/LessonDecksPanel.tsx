@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { UNITS, unitKey, unitLabel } from "@/content/lessonDecks";
+import { CATALOG, type UnitEntry } from "@/lib/lessonDecks/catalog.generated";
+import { unitKey, unitLabel } from "@/lib/lessonDecks/unitLabel";
+import { entryForDeck, useUnit, useUnits } from "@/lib/lessonDecks/useUnits";
 import type { Deck, Slide, Unit } from "@/lib/lessonDecks/types";
 import { paceLessons, type WeeklySlot } from "@/lib/lessonDecks/pacing";
 import { checksIn, grammarDeck, unitInterests, unitPlan, type PlanItem } from "@/lib/lessonDecks/views";
@@ -39,10 +41,10 @@ const nowHanoi = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/
 // curriculum_lessons / session_lesson_plans (20261121150000) are not in the generated types yet.
 const db = supabase as any;
 
-/** Every deck a class can resume into: the unit decks and their grammar-only views. */
-function findDeck(id: string | null | undefined): { deck: Deck; unit: Unit } | null {
-  if (!id) return null;
-  for (const unit of UNITS) for (const d of unit.decks) {
+/** A deck a class can resume into, in its (loaded) unit: the unit's decks and their grammar-only views. */
+function deckIn(unit: Unit | null, id: string | null | undefined): { deck: Deck; unit: Unit } | null {
+  if (!unit || !id) return null;
+  for (const d of unit.decks) {
     if (d.id === id) return { deck: d, unit };
     const g = grammarDeck(d);
     if (g && g.id === id) return { deck: g, unit };
@@ -107,7 +109,7 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
 }) {
   const [classId, setClassIdState] = useState<string | null>(initialClassId);
   const setClassId = (id: string | null) => { setClassIdState(id); onClassChange?.(id); };
-  const [unitId, setUnitId] = useState<string>(UNITS[0] ? unitKey(UNITS[0]) : "");
+  const [unitId, setUnitId] = useState<string>(CATALOG[0] ? unitKey(CATALOG[0]) : "");
   const [start, setStart] = useState(todayHanoi());
   const [holidays, setHolidays] = useState("");
   const [playing, setPlaying] = useState<{ deck: Deck; unit: Unit; at: number } | null>(null);
@@ -142,13 +144,15 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
   // chosen the whole library is shown for browsing. A class whose book is unset (or
   // none of ours) sees no units, never another course's.
   const classLoading = !!classId && !cls;
-  const units = !classId ? UNITS : classLoading ? [] : unitsForClass(UNITS, cls?.curriculum);
-  const unit = units.find((u) => unitKey(u) === unitId) ?? (classId ? units[0] ?? null : null);
+  // The picker lists catalog entries; only the chosen unit's file is downloaded.
+  const units: UnitEntry[] = !classId ? CATALOG : classLoading ? [] : unitsForClass(CATALOG, cls?.curriculum);
+  const unitEntry = units.find((u) => unitKey(u) === unitId) ?? (classId ? units[0] ?? null : null);
+  const unit = useUnit(unitEntry);
 
   // Open on the class's own book: the unit it last used (if that is its course), else the first unit of its level.
   useEffect(() => {
     if (!classId || classLoading) return;
-    const last = findDeck(place.state?.deck_id)?.unit;
+    const last = entryForDeck(place.state?.deck_id);
     const own = (last && units.includes(last) ? last : undefined) ?? units[0];
     if (own) setUnitId(unitKey(own));
   }, [classId, classLoading, cls?.curriculum, place.state?.deck_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -172,10 +176,11 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
     if (classId && !deck.id.endsWith("-grammar")) void markCovered(deck, classId, className);
   };
   // "Left off at" only when that deck belongs to this class's course.
-  const found = findDeck(place.state?.deck_id);
-  const resume = found && (!classId || units.includes(found.unit)) ? found : null;
+  const resumeEntry = entryForDeck(place.state?.deck_id);
+  const found = deckIn(useUnit(resumeEntry), place.state?.deck_id);
+  const resume = found && resumeEntry && (!classId || units.includes(resumeEntry)) ? found : null;
 
-  if (UNITS.length === 0) {
+  if (CATALOG.length === 0) {
     return (
       <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-8 text-center">
         <BookOpen className="mx-auto mb-3 h-8 w-8 text-hec-ink-soft" />
@@ -203,7 +208,7 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
         </div>
         <div className="space-y-1">
           <Label>Unit</Label>
-          <Select value={unit ? unitKey(unit) : ""} onValueChange={setUnitId} disabled={units.length === 0}>
+          <Select value={unitEntry ? unitKey(unitEntry) : ""} onValueChange={setUnitId} disabled={units.length === 0}>
             <SelectTrigger><SelectValue placeholder={classLoading ? "Loading…" : "No units for this class"} /></SelectTrigger>
             <SelectContent>
               {units.map((u) => <SelectItem key={unitKey(u)} value={unitKey(u)}>{unitLabel(u)}</SelectItem>)}
@@ -257,6 +262,9 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
           focusId={playFocus} course={unit ? unitLabel(unit).replace(/:s[sS]*$/, "") : cls?.curriculum ?? undefined} />
       )}
 
+      {tab === "lessons" && unitEntry && !unit && (
+        <p className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 text-hec-small text-hec-ink-soft" role="status">Loading {unitLabel(unitEntry)}…</p>
+      )}
       {tab === "lessons" && unit && (
         <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 shadow-hec-1">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -594,7 +602,8 @@ function DebateLine({ motion, className = "" }: { motion: string; className?: st
 
 /** Sun Class: every debate topic of the year at a glance, this term's open (the same list the students see in Resources). */
 function DebateTopicsBox({ unit }: { unit: Unit }) {
-  const topics = useMemo(() => debateTopics(LESSONS, TERMS, UNITS.filter((u) => u.curriculum === "hec-ielts-sl"), unit.level), [unit.level]);
+  const year = useUnits(CATALOG.filter((u) => u.curriculum === "hec-ielts-sl" && u.level === unit.level));
+  const topics = useMemo(() => (year ? debateTopics(LESSONS, TERMS, year, unit.level) : []), [year, unit.level]);
   const term = TERMS.filter((t) => t.year === unit.level)[unit.unit - 1]?.term;
   const terms = [...new Set(topics.map((t) => t.term))];
   return (
