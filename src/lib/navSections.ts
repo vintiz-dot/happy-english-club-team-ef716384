@@ -139,6 +139,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Teachers", "/teachers", "UserCog", "teaching assistants admins schedule transfer", ["/teachers?*", "/teachers/*"]),
     // A family asking for a class (ClassCatalog); the admin alert opens this page.
     one("Enrolment requests", "/admin/enrollment-requests", "UserPlus", "enrollment request join class approve"),
+    // hanoienglish.com's summer camp pre-registration and enquiry form (7 Dec 2026).
+    one("Website sign-ups", "/admin/website-signups", "Inbox", "summer camp pre-registration website enquiry contact form leads"),
   ] },
   { id: "classes", label: "Classes & lessons", sections: [
     one("Classes", "/admin?tab=classes", "School", "class list roster", ["/admin/classes/*"]),

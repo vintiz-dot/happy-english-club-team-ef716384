@@ -16,7 +16,7 @@
 export const APP_ROUTES: string[] = [
   "/", "/auth", "/.lovable/oauth/consent", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/feedback",
   "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/:id", "/classes", "/families", "/families/:id",
-  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId",
+  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
   "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/speaking-journey", "/teacher/lesson-report/:sessionId", "/teacher/lesson-highlights/:sessionId", "/class-report/:sessionId", "/transcript-matching",
@@ -49,7 +49,7 @@ const ROUTE_LABELS: Record<string, string> = {
   dashboard: "Home", teacher: "Teacher", student: "Student", family: "Family", attendance: "Attendance",
   assignments: "Assignments", journal: "Journal", payroll: "Payroll", leaderboards: "Leaderboard", profile: "Profile",
   "exam-reports": "Exam reports", "lesson-report": "Lesson report", "lesson-highlights": "Lesson highlights", "lesson-reports": "Lesson monitor", "class-reports": "Lesson reports", recorder: "Record & transcripts",
-  speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", videos: "Video homework",
+  speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", "website-signups": "Website sign-ups", videos: "Video homework",
   "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Lesson decks & books",
   "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
   "my-student-works": "My student works", "tuition-review": "Tuition review", "transcript-matching": "Transcript matching",

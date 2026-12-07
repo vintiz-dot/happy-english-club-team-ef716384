@@ -386,6 +386,9 @@ const SUITES = [
   { name: "lark raw uploads", file: "lark-raw.test.mjs", migrations: ["20261205170000_lark_raw_uploads.sql"] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
   { name: "lark mics added notice", file: "lark-mics-added-notice.test.mjs", migrations: ["20261205120000_lark_mics_added_notice.sql"] },
+  // hanoienglish.com's camp and enquiry forms send here (7 Dec 2026).
+  { name: "website sign-ups", file: "website-signups.test.mjs", migrations: ["20261207180000_website_signups.sql"] },
+  { name: "website sign-ups list", file: "website-signups-lib.test.mjs", migrations: [] },
   {
     name: "reception display",
     file: "reception-display.test.mjs",

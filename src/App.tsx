@@ -120,6 +120,7 @@ const TuitionReviewQueue = lazy(() =>
 // inside the shell, under its own page heading (review R2 M5: it had none); the manager draws its loading / empty /
 // failed states. Its own page file, so the visual preview mounts the real page instead of re-drawing it.
 const EnrollmentRequestsPage = lazy(() => import("./pages/EnrollmentRequests"));
+const WebsiteSignupsPage = lazy(() => import("./pages/WebsiteSignups"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -212,6 +213,7 @@ function AppContent() {
                   <Route path="/admin/classes/:id" element={<ProtectedRoute allowedRole="admin"><ClassDetail /></ProtectedRoute>} />
                   <Route path="/admin/tuition-review" element={<ProtectedRoute allowedRole="admin"><TuitionReviewQueue /></ProtectedRoute>} />
                   <Route path="/admin/enrollment-requests" element={<ProtectedRoute allowedRole="admin"><EnrollmentRequestsPage /></ProtectedRoute>} />
+                  <Route path="/admin/website-signups" element={<ProtectedRoute allowedRole="admin"><WebsiteSignupsPage /></ProtectedRoute>} />
                   <Route path="/students/:id/tuition" element={<ProtectedRoute allowedRole="admin"><Tuition /></ProtectedRoute>} />
 
                   {/* Teacher routes */}
