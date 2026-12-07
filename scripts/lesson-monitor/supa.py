@@ -360,6 +360,8 @@ class Api:
             "POST", f"{files_worker()}/v1/sign", self._h({"Content-Type": "application/json"}),
             json.dumps({"op": "write", "bucket": BUCKET, "path": path, "size": len(data), "type": content_type}).encode()))
         text = _message(raw)
+        if "someone else" in text.lower():  # a row with no file behind it (hec-files row_without_file): not done
+            raise ApiError(st, text)
         if st == 409 or "already" in text.lower():
             return "already"
         if st // 100 != 2:

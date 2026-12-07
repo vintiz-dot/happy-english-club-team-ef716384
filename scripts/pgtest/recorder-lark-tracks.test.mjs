@@ -38,6 +38,7 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "20261124120000_lesson_monitor_voiceprints", "recorder_delete_after_transcribed", "recorder_byte_floor_16khz",
   "recorder_import_recording", "recorder_audio_grace_3h", "recorder_audio_in_r2", "recorder_audio_kept_for_voice_groups",
   "recorder_lark_tracks", "lark_mics_for_late_stopped"].map(find);
+const CUT_SQL = find("recorder_lark_cut");   // 20261208090000 (7 Dec 2026: Mars's hour out of Venus mic 4)
 if (CHAIN.some((f) => !f)) { console.log("usage: recorder-lark-tracks.test.mjs <its 14 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -315,6 +316,42 @@ console.log("=== a recording stopped late takes microphones (20261130160000) ===
   await callAs(ADMIN, `SELECT public.recorder_set_class_recording($1, true, 'v1-2026-11', 'ZALO')`, [MARS]);
 }
 
+console.log("=== cutting a finished track short (20261208090000) ===");
+if (!CUT_SQL) ok("20261208090000_recorder_lark_cut.sql is passed to this test", false);
+else {
+  await db.exec(readFileSync(CUT_SQL, "utf8"));
+  const C = await recording();
+  await raw(`UPDATE public.class_recordings SET scheduled_end = scheduled_start + interval '20 minutes' WHERE id = $1`, [C]);
+  const files = JSON.stringify({ kind: "lark", transmitter: 4, files: [{ name: "a.wav", bytes: 1000, offset_ms: 0 }, { name: "b.wav", bytes: 1000, offset_ms: 300000 }] });
+  await callAs(VICTOR, BEGIN, [C, 4, MIC_MS, files]);
+  const cp = [];
+  for (const [i, t0, t1] of [[0, 0, 240000], [1, 240000, 480000], [2, 480000, MIC_MS]]) {
+    cp.push((await reg(VICTOR, C, 4, i, audio(i), t0, t1)).storage_path);
+    await inR2(cp[i], audio(i).length); await callAs(VICTOR, CONFIRM, [cp[i], sha(audio(i))]);
+  }
+  await callAs(VICTOR, FINISH, [C, 4]);
+  const CUT = `SELECT public.recorder_lark_cut($1, 'mic4', $2, $3, $4) AS r`;
+  const part = audio(7);
+  refused("a teacher cannot cut a track", await tryAs(VICTOR, CUT, [C, 300000, part.length, sha(part)]), /Only an admin/);
+  refused("a cut must leave it shorter", await tryAs(ADMIN, CUT, [C, MIC_MS, part.length, sha(part)]), /Keep between/);
+  refused("the part before the cut needs its hash", await tryAs(ADMIN, CUT, [C, 300000, part.length, null]), /size .* and SHA-256/);
+  const r = (await callAs(ADMIN, CUT, [C, 300000, part.length, sha(part)])).r;
+  eq("the parts from the cut's part on are taken off", r.removed, [cp[1], cp[2]]);
+  ok("the new last part has its own six-digit name", /\/mic4\/900001\.flac$/.test(r.storage_path), r.storage_path);
+  eq("the track waits again, at the cut's length, with the files before it",
+    await one(`SELECT import_state, import_by = $2 AS mine, expected_ms::int, jsonb_array_length(source->'files') AS files FROM public.class_recording_tracks WHERE recording_id = $1 AND track = 'mic4'`, [C, ADMIN]),
+    { import_state: "importing", mine: true, expected_ms: 300000, files: 1 });
+  eq("the lesson monitor sees an import in progress", await inProgress(C), true);
+  eq("the same cut again gives the same part", (await callAs(ADMIN, CUT, [C, 300000, part.length, sha(part)])).r.storage_path, r.storage_path);
+  eq("only the admin may upload the new part", [await canUp(ADMIN, r.storage_path), await canUp(VICTOR, r.storage_path)], [true, false]);
+  refused("not finished before the new part is stored", await tryAs(ADMIN, FINISH, [C, 4]), /not confirmed/);
+  await inR2(r.storage_path, part.length);
+  await callAs(ADMIN, CONFIRM, [r.storage_path, sha(part)]);
+  const f = (await callAs(ADMIN, FINISH, [C, 4])).r;
+  eq("finished again: two parts, 5 minutes", [f.chunks, Number(f.audio_ms)], [2, 300000]);
+  refused("a track is cut only when complete... and only shorter", await tryAs(ADMIN, CUT, [C, 400000, part.length, sha(part)]), /Keep between/);
+}
+
 console.log("=== the signal and the deletion rule ===");
 eq("transmitter 2 is still importing: in progress", await inProgress(R), true);
 eq("an import untouched for 6 hours no longer holds anything", await inProgress(R, new Date(Date.now() + 7 * 3600000).toISOString()), false);
@@ -368,7 +405,7 @@ console.log("=== a deletion request and a consent withdrawal ===");
 }
 eq("the new functions are closed to anon", (await q(`SELECT proname, has_function_privilege('anon', p.oid, 'EXECUTE') AS anon FROM pg_proc p
   WHERE proname LIKE 'recorder\\_lark\\_%' OR proname IN ('recorder_mic_import_in_progress', 'recorder__mic_import_open') ORDER BY 1`)).map((r) => r.anon),
-  [false, false, false, false, false, false]);
+  CUT_SQL ? [false, false, false, false, false, false, false] : [false, false, false, false, false, false]);   // + recorder_lark_cut
 
 // ================================================================ part 2: the TypeScript
 console.log("=== WAV parsing, grouping, layout ===");

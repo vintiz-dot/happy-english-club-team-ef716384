@@ -13,6 +13,7 @@
 #   sudo bash setup_oracle_vm.sh delete-everything    # the service, the user, every file, every secret (asks first)
 #   sudo bash setup_oracle_vm.sh signin-highlights    # lesson highlights: a SECOND sign-in of the job account, its own file
 #   sudo bash setup_oracle_vm.sh enable-highlights    # lesson highlights: install, start now and at every boot (again after a push)
+#   sudo bash setup_oracle_vm.sh split-lark <from> <mic> <at ms> <to>   # move a mic track's end to the next lesson
 #
 # `install` expects what push_to_vm.ps1 copied to /opt/hec-monitor/incoming: code.tar (scripts/lesson-monitor and
 # scripts/lesson-eval/common.py from the repo), models/ (faster-whisper large-v3-turbo and the six voice models),
@@ -156,6 +157,19 @@ cmd_enable() { need_root; for c in seal-key groq-key cloudflare-ai; do [ -f $CRE
   [ -f $DATA/session.bin ] || { echo "not signed in: run signin"; exit 1; }
   systemctl enable --now hec-lesson-monitor; systemctl --no-pager status hec-lesson-monitor | head -5; }
 
+# Move the end of a Lark mic track to the next lesson (7 Dec 2026, split_lark_track.py). The service stops while it
+# runs: both use the job account's sealed sign-in, and a refresh token works once.
+cmd_split_lark() {
+  need_root
+  [ $# -eq 4 ] || { echo "usage: split-lark <from recording> <mic1-4> <at ms> <to recording>"; exit 1; }
+  local was=0; systemctl is-active --quiet hec-lesson-monitor && was=1
+  [ $was = 1 ] && systemctl stop hec-lesson-monitor
+  local rc=0
+  as_job $PY scripts/lesson-monitor/split_lark_track.py "$@" || rc=$?
+  [ $was = 1 ] && systemctl start hec-lesson-monitor
+  return $rc
+}
+
 # Lesson highlights (owner, 1 Dec 2026; highlights_live.py). Its own sign-in: refresh tokens are single-use, so the
 # nightly job and this service must never share one sealed session (each would sign the other out).
 cmd_signin_highlights() {
@@ -246,5 +260,6 @@ case "${1:-}" in
   delete-everything) cmd_delete_everything ;;
   signin-highlights) cmd_signin_highlights ;;
   enable-highlights) cmd_enable_highlights ;;
+  split-lark) cmd_split_lark "${@:2}" ;;
   *) sed -n '2,17p' "$0"; exit 1 ;;
 esac
