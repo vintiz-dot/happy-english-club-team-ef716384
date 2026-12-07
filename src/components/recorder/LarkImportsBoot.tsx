@@ -52,7 +52,11 @@ export function LarkImportsBoot() {
   }, []);
 
   // 5 Dec 2026: the teacher may leave while it uploads; the laptop must not fall asleep on its own meanwhile.
-  const going = jobs.some((j) => j.phase === "running" || j.phase === "checking_files" || j.phase === "queued");
+  // 8 Dec 2026: also while an upload WAITS for the teacher (a tap to read the files again, files to choose, or a stop
+  // after its tries): on the classroom laptop "busy" also means the app neither installs an update nor quits without
+  // asking, so an unfinished upload can never be dropped quietly (Venus, 7 Dec: it sat for hours unnoticed).
+  const going = jobs.some((j) => j.phase === "running" || j.phase === "checking_files" || j.phase === "queued"
+    || j.phase === "needs_permission" || j.phase === "needs_files" || (j.phase === "paused" && j.wanted === "run"));
   useEffect(() => { keepAwake("lark-import", going); }, [going]);
   useEffect(() => () => keepAwake("lark-import", false), []);
 

@@ -268,6 +268,10 @@ async function addRow(env: Env, token: string, bucket: string, path: string, siz
     if (!(await env.FILES.head(keyOf(bucket, path)))) {
       const row = await ownRow(env, token, bucket, path);
       if (row && row.owner === owner && Number(row.size_bytes) === size && row.mime_type === mime) return null;
+      // No file behind the row, and it is not this caller's own unfinished upload. Never say "already
+      // there" here: callers read those words as "done" and go on as if the file were stored, so a
+      // later reader finds no file (Venus 7 Dec 2026, mics 2 and 3: "HTTP 404: No such file").
+      return json({ error: "An unfinished upload by someone else holds that name, and its file is missing", code: "row_without_file" }, 409, h);
     }
     return json({ error: "A file with that name is already there" }, 409, h);
   }

@@ -27,6 +27,7 @@ import { LarkAutoImport } from "./LarkAutoImport";
  */
 
 const DONE_REFRESH_MS = 20_000;
+const STALL_MS = 15 * 60_000;
 
 async function loadLessons(ids: string[]): Promise<LessonRow[]> {
   if (!ids.length) return [];
@@ -100,16 +101,39 @@ export function DesktopLarkAutopilot() {
   }, [targets.go, seenBy]);
   const strangers = unknownDrives(plugged, seen.tagIds);
   const none = !targets.go.length && !targets.wait;
-  const needsTeacher = seen.needsTeacher || strangers.length > 0 || (plugged.length > 0 && none);
+  // An upload of this laptop's that cannot go on without the teacher (Venus, 7 Dec 2026, sat for hours): the window
+  // comes up and the tray says so, instead of waiting quietly.
+  const waitingJobs = jobs.filter((j) => goIds.includes(j.recordingId)
+    && (j.phase === "needs_permission" || j.phase === "needs_files" || (j.phase === "paused" && j.wanted === "run")));
+  // How far each running upload is, and whether it has moved in the last STALL_MS (for the tray and the app's log).
+  const progress = jobs.filter((j) => goIds.includes(j.recordingId) && j.phase === "running").map((j) => {
+    let done = 0, total = 0;
+    for (const st of Object.values(j.states)) { const x = st as { done?: number; total?: number }; done += x.done ?? 0; total += x.total ?? 0; }
+    return { id: j.recordingId, label: j.label, done, total };
+  });
+  const moved = useRef(new Map<string, { done: number; at: number }>());
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60_000); return () => clearInterval(t); }, []);
+  const now = Date.now();
+  for (const p of progress) {
+    const m = moved.current.get(p.id);
+    if (!m || m.done !== p.done) moved.current.set(p.id, { done: p.done, at: now });
+  }
+  const stalled = progress.filter((p) => now - (moved.current.get(p.id)?.at ?? now) > STALL_MS);
+  const needsTeacher = seen.needsTeacher || strangers.length > 0 || (plugged.length > 0 && none) || waitingJobs.length > 0 || stalled.length > 0;
 
   // Tell the app (tray words), and bring the window up once when the teacher is needed.
   useEffect(() => {
     if (!app) return;
-    const lines = [...seen.lines, ...strangers.map((d) => `Transmitter ${d.tag!.transmitter} at ${d.root}: this computer has not been shown that drive yet.`)];
+    const lines = [
+      ...progress.map((p) => stalled.includes(p)
+        ? `${p.label}: the Lark upload has not moved for ${Math.round(STALL_MS / 60000)} minutes (${p.done} of ${p.total} parts). Check the internet, or press Pause then Continue.`
+        : `${p.label}: Lark upload ${p.done} of ${p.total} parts sent.`),
+      ...waitingJobs.map((j) => `${j.label}: the Lark upload is waiting for you. Open HEC Classroom and press ${j.phase === "needs_permission" ? "Allow" : j.phase === "needs_files" ? "the button to choose the files" : "Continue"}.`), ...seen.lines, ...strangers.map((d) => `Transmitter ${d.tag!.transmitter} at ${d.root}: this computer has not been shown that drive yet.`)];
     try { app.reportLark({ lesson: targets.go.length ? targets.go.map((l) => l.label).join(" + ") : null, seenTags: seen.tagIds, lines }); } catch { /* older app */ }
     if (needsTeacher && active && !shown.current) { shown.current = true; setOpen(true); try { app.show(); } catch { /* older app */ } }
     if (!needsTeacher) shown.current = false;
-  }, [app, active, needsTeacher, seen, strangers.length, targets]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [app, active, needsTeacher, seen, strangers.length, targets, waitingJobs.length, tick, progress.map((p) => p.done).join(), stalled.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!active || panelOpen) return null;
 

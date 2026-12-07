@@ -184,6 +184,10 @@ eq("and the upload goes in", (await put(j.url, "z")).status, 200);
 eq("once the object is there, a retry is 409 again", (await sign({ op: "write", bucket: "homework", path: "x/y.jpg", size: 1, type: "image/jpeg" })).status, 409);
 db.rows = [{ owner: "33333333-3333-3333-3333-333333333333", size_bytes: 1, mime_type: "image/jpeg" }];
 eq("another person's row with no object stays 409", (await sign({ op: "write", bucket: "homework", path: "x/q.jpg", size: 1, type: "image/jpeg" })).status, 409);
+r = await sign({ op: "write", bucket: "homework", path: "x/q.jpg", size: 1, type: "image/jpeg" });
+j = await r.json();
+// Callers read "already there" as "stored, done". With no object behind the row it must not say so (Venus, 7 Dec 2026).
+eq("a row with no object is never called 'already there'", [r.status, /already there/i.test(j.error), j.code], [409, false, "row_without_file"]);
 db.rows = [{ owner: ME, size_bytes: 2, mime_type: "image/jpeg" }];
 eq("own row at another size stays 409", (await sign({ op: "write", bucket: "homework", path: "x/q.jpg", size: 1, type: "image/jpeg" })).status, 409);
 db.rows = [];
