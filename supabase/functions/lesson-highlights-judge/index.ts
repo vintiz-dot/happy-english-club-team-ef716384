@@ -3,14 +3,14 @@
  *
  * The lesson monitor server sends the moments it transcribed (around speaker taps, stars and awards), with each
  * word flagged by whether both engines agreed on it. This function:
- *   1. lets only an admin through (the lesson monitor's job account), after requireSpender;
+ *   1. lets only an admin through for a live run (the lesson monitor's job account), after requireSpender;
  *   2. loads the lesson's facts ITSELF, as the caller: the class, who was marked Present / Late, who is enrolled,
  *      whose family said no to the reception screen, the lesson plan's targets. Nothing the caller says about
  *      who may be shown is believed;
  *   3. measures each moment in code on agreed words (`_lib/lesson-highlights.ts`) and asks Claude, once, to choose a
  *      span of words per moment, judge it and translate it. The model never writes the English line: code copies
  *      the span's words and takes out only the fixed fillers;
- *   4. picks at most one card per child, at most 10 a lesson, and writes them as DRAFTS with the run's class-level
+ *   4. picks at most one card per child (every child present may have one) and writes them as DRAFTS with the run's class-level
  *      figures. A person on the lesson's staff approves them (lesson_highlights_decide) before the TV shows any.
  *
  * Rerunnable: drafts nobody decided are replaced; approved and removed cards are never touched, and their children
