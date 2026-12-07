@@ -15,6 +15,8 @@ const { makePower } = require("./lib/power.cjs");
 const { mountRoots, findTransmitters, drivesKey, newlyPlugged } = require("./lib/drives.cjs");
 const { makeTvHelper, hasConfig, LOG: TV_LOG } = require("./lib/tvHelper.cjs");
 const { startUpdater } = require("./lib/updater.cjs");
+const { fixShortcuts, setWindowDetails } = require("./lib/shortcuts.cjs");
+const APP_ID = "club.happyenglish.classroom";
 
 const SCAN_MS = 4000;
 const WORDS = {
@@ -295,13 +297,15 @@ function applyLogin() {
 app.on("second-instance", () => show());
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId("club.happyenglish.classroom");
+  app.setAppUserModelId(APP_ID);
+  fixShortcuts({ app, shell, log, appId: APP_ID, name: "HEC Classroom", spawn: require("node:child_process").spawn });
   log(`app ${app.getVersion()} started (Electron ${process.versions.electron})`);
   await power.recover();
   setPermissions();
   applyLogin();
   Menu.setApplicationMenu(null);
   createWindow(process.argv.includes("--hidden"));
+  setWindowDetails(win, { appId: APP_ID, name: "HEC Classroom" });
   tray = new Tray(icon());
   tray.on("click", show);
   refreshTray();
