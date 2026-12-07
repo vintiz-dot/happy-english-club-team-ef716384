@@ -430,6 +430,8 @@ const SUITES = [
   // Course-book videos and audio in R2 (course-media/): staff read, admins write (22 Nov 2026).
   { name: "course media", file: "course-media.test.mjs", migrations: ["20261118090000_file_store_access.sql", "20261118110000_file_store_bucket_lookup.sql", "20261122190000_course_media_bucket.sql"] },
   { name: "hec-files worker", file: "hec-files-worker.test.mjs", migrations: [] },
+  // Supabase quota trim (7 Dec 2026): Recorded in class reads every recording's last chunk in one request.
+  { name: "quota trim", file: "quota-trim.test.mjs", migrations: [] },
   { name: "file store client", file: "file-store-client.test.mjs", migrations: [] },
   { name: "edge file store", file: "edge-file-store.test.mjs", migrations: [] },
   { name: "copy bucket to r2", file: "copy-bucket.test.mjs", migrations: [] },

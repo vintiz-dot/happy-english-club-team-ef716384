@@ -66,7 +66,13 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
   const [notes, setNotes] = useState<Record<string, string>>({});
   const q = useQuery<Row[]>({
     queryKey: ["recorded-in-class", userId],
-    refetchInterval: 60_000,
+    // Every minute only while a lesson is moving (recording, uploading, waiting, transcribing); otherwise every 5 minutes.
+    // This list stays open all day on the classroom laptop, and each read is several requests (Supabase quota, 7 Dec 2026).
+    refetchInterval: (query) => {
+      const data = (query.state.data ?? []) as Row[];
+      const busy = data.some((r) => ["recording", "uploading", "queued", "held", "retry", "running"].includes(r.state?.key));
+      return busy ? 60_000 : 5 * 60_000;
+    },
     queryFn: async () => {
       const c: any = supabase;
       const from = new Date(Date.now() + 7 * 3600_000 - 21 * 86400_000).toISOString().slice(0, 10);
@@ -84,6 +90,9 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
       // recordings is thousands of rows, past PostgREST's 1000-row cap, and the newest lesson then
       // read as "no audio was saved" (28 Nov 2026, SKY 1 with all 364 chunks on the server).
       const lastChunks = async () => {
+        // One read for all of them (20261207210000_quota_trim.sql); before that migration, one read per recording.
+        const one = await soft(c.rpc("recording_last_chunk_ends", { p_recordings: ids }));
+        if (one) return one;
         const per = await Promise.all(ids.map((id) => soft(
           // Teacher and room only: a Lark mic's chunk times are on that transmitter's own clock.
           c.from("class_recording_chunks").select("recording_id, t_end_ms").eq("recording_id", id)

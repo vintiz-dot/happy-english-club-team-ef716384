@@ -608,7 +608,7 @@ async function watch() {
   // The copy in ~/.hec-reception has no public/reception-tv beside it, so the
   // feed address must already be in config.json (saved by any run from the repo).
   if (!cfg.feedUrl || !cfg.apiKey) log("no feed address saved: the admin buttons and YouTube breaks are off. Run `node scripts/reception-tv.mjs show` once from the repo.");
-  let lastCheck = 0, lastHours = 0;
+  let lastCheck = 0, lastHours = 0, lastCommand = 0;
   for (;;) {
     if (Date.now() - lastHours >= 5 * 60 * 1000) {
       lastHours = Date.now();
@@ -618,7 +618,11 @@ async function watch() {
       lastCheck = Date.now();
       try { await check(); } catch (e) { log(`check failed: ${e.message}`); }
     }
-    try { await runAdminCommand(); } catch (e) { if (!/fetch failed/.test(e.message)) log(`admin command check failed: ${e.message}`); }
+    // Every 20 s while open, every 2 minutes otherwise (Supabase quota, 7 Dec 2026; the ESP32 does the same).
+    if (openNow().open || Date.now() - lastCommand >= 2 * 60 * 1000) {
+      lastCommand = Date.now();
+      try { await runAdminCommand(); } catch (e) { if (!/fetch failed/.test(e.message)) log(`admin command check failed: ${e.message}`); }
+    }
     try { await youtubeBreak(); } catch (e) { log(`YouTube break failed: ${e.message}`); }
     try { await nudge(); } catch {}
     await sleep(20 * 1000);

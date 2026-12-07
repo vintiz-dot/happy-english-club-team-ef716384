@@ -165,7 +165,12 @@ Deno.serve(async (req) => {
     // ("ack"). Both are cheap: nothing below runs for them. Until migration
     // 20261121090000 is pasted the columns are absent and there is never a command.
     if (body?.op === "command") {
-      await db.from("reception_settings").update({ helper_seen_at: new Date().toISOString() }).eq("id", true).then(() => {}, () => {});
+      // "Last seen" needs minutes, not seconds: written at most once a minute. The ESP32 and the PC helper
+      // both ask every 20 s, and a write on every ask was half of all requests to the database (Supabase quota, 7 Dec 2026).
+      const seen = settings.helper_seen_at ? Date.parse(settings.helper_seen_at) : 0;
+      if (!seen || Date.now() - seen >= 60 * 1000) {
+        await db.from("reception_settings").update({ helper_seen_at: new Date().toISOString() }).eq("id", true).then(() => {}, () => {});
+      }
       const at = settings.tv_command_at ? Date.parse(settings.tv_command_at) : 0;
       const done = settings.tv_command_done_at ? Date.parse(settings.tv_command_done_at) : 0;
       const waiting = settings.tv_command && at > done && Date.now() - at < 15 * 60 * 1000;

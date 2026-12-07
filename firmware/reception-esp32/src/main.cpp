@@ -5,8 +5,9 @@
 //   - during opening hours wakes the TV (Wake-on-LAN) when it is off and brings
 //     the display app back to the front if anything else is showing,
 //   - switches the TV off once when a window ends,
-//   - asks the reception feed every 20 s for Admin > Reception's Turn on / Turn
-//     off / Show display buttons, does them and reports the result.
+//   - asks the reception feed for Admin > Reception's Turn on / Turn off / Show
+//     display buttons (every 20 s while open, every 2 min otherwise), does them
+//     and reports the result.
 // It talks to the TV with LG's SSAP (WebSocket, port 3000), reusing the client
 // key the PC helper was paired with, so nobody has to accept a prompt.
 //
@@ -37,6 +38,9 @@ extern "C" {
 
 static const char *APP_ID = "com.happyenglishclub.reception";
 static const uint32_t COMMAND_EVERY_MS = 20UL * 1000;
+// Outside opening hours the admin buttons are asked for every 2 minutes, not every 20 s: polling all night
+// was most of the project's Supabase requests and logs (7 Dec 2026). A Turn on pressed at night takes up to 2 min.
+static const uint32_t COMMAND_CLOSED_EVERY_MS = 2UL * 60 * 1000;
 static const uint32_t CHECK_EVERY_MS = 90UL * 1000;
 static const uint32_t HOURS_EVERY_MS = 5UL * 60 * 1000;
 
@@ -355,6 +359,7 @@ void loop() {
   uint32_t now = millis();
   if (!lastHoursAt || now - lastHoursAt >= HOURS_EVERY_MS) { lastHoursAt = now ? now : 1; fetchHours(); lastCheckAt = 0; }
   if (!lastCheckAt || now - lastCheckAt >= CHECK_EVERY_MS) { lastCheckAt = now ? now : 1; check(); }
-  if (!lastCommandAt || now - lastCommandAt >= COMMAND_EVERY_MS) { lastCommandAt = now ? now : 1; runAdminCommand(); }
+  if (!lastCommandAt || (now - lastCommandAt >= COMMAND_EVERY_MS &&
+                         (now - lastCommandAt >= COMMAND_CLOSED_EVERY_MS || openNow().open))) { lastCommandAt = now ? now : 1; runAdminCommand(); }
   delay(200);
 }
