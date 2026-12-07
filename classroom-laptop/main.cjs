@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadSettings, saveSettings, sameSite } = require("./lib/settings.cjs");
 const { makePower } = require("./lib/power.cjs");
-const { mountRoots, findTransmitters, drivesKey, newlyPlugged } = require("./lib/drives.cjs");
+const { mountRoots, findTransmitters, numberDrive, drivesKey, newlyPlugged, newlyUnnumbered } = require("./lib/drives.cjs");
 const { makeTvHelper, hasConfig, LOG: TV_LOG } = require("./lib/tvHelper.cjs");
 const { startUpdater } = require("./lib/updater.cjs");
 const { fixShortcuts, setWindowDetails } = require("./lib/shortcuts.cjs");
@@ -198,6 +198,15 @@ ipcMain.on("hec:lark", (e, r) => {
 });
 ipcMain.on("hec:show", (e) => { if (win && e.sender === win.webContents) show(); });
 ipcMain.on("hec:drives-now", (e) => { if (win && e.sender === win.webContents) e.sender.send("hec:drives", drives); });
+// The teacher says which mic an unnumbered transmitter is (lib/drives.cjs numberDrive): its number file is written,
+// and the next look finds it as that transmitter.
+ipcMain.handle("hec:lark-number", async (e, root, transmitter) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, error: "Not the app's window" };
+  const r = await numberDrive(fs, drives, String(root), Number(transmitter), require("node:crypto").randomUUID());
+  log(r.ok ? `transmitter at ${root} numbered ${transmitter}` : `numbering ${root} as ${transmitter} refused: ${r.error}`);
+  if (r.ok) { lastDrivesKey = ""; void lookAtDrives(); }
+  return r;
+});
 
 let lastReasons = "";
 power.onChange((r) => {
@@ -208,7 +217,7 @@ power.onChange((r) => {
 
 // ---------------------------------------------------------------- transmitters
 
-async function scanDrives() {
+async function lookAtDrives() {
   try {
     const now = await findTransmitters(fs, await mountRoots(fs));
     const key = drivesKey(now);
@@ -217,12 +226,20 @@ async function scanDrives() {
         log(`transmitter ${d.tag.transmitter} plugged in at ${d.root} (${d.wavs} recordings)`);
         notify(`Lark transmitter ${d.tag.transmitter} plugged in`, "Its recordings upload by themselves. Keep it plugged in until it says it is cleared.");
       }
+      for (const d of newlyUnnumbered(drives, now)) {
+        log(`a transmitter with no number at ${d.root} (${d.wavs} recordings)`);
+        notify("Which Lark mic is this?", `A transmitter at ${d.root} has recordings but no number yet. Open HEC Classroom and choose the number on its sticker.`);
+      }
       drives = now;
       lastDrivesKey = key;
       if (win && !win.isDestroyed()) win.webContents.send("hec:drives", drives);
       refreshTray();
     }
   } catch (e) { log(`drive scan: ${e && e.message}`); }
+}
+
+async function scanDrives() {
+  await lookAtDrives();
   setTimeout(scanDrives, SCAN_MS);
 }
 

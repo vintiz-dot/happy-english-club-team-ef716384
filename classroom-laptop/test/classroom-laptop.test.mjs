@@ -58,6 +58,25 @@ console.log("\n1. transmitters");
   eq("nothing new", D.newlyPlugged(after, after), []);
   ok("the key changes when the files change", D.drivesKey(before) !== D.drivesKey([{ ...before[0], wavs: 0 }]));
 
+  // 7 Dec 2026: transmitter 4 had no number file and the app never saw it. A drive of Lark-named recordings with no
+  // number file is listed as unnumbered (a USB stick of songs is not), and the teacher's choice writes the file.
+  const tx4 = join(root, "LARK4");
+  mkdirSync(tx4);
+  writeFileSync(join(tx4, "20261207_1746_0047_32Float_5V44.wav"), "x");
+  writeFileSync(join(tx4, "20261207_1801_0048_32Float_5V44.wav"), "x");
+  const found2 = await D.findTransmitters(fs, [tx1, tx4, stick]);
+  eq("an unnumbered Lark drive is listed, a stick of songs is not", found2.map((d) => [d.root, d.tag, d.wavs, !!d.unnumbered]),
+    [[tx1, { id: "id-1", transmitter: 1 }, 2, false], [tx4, null, 2, true]]);
+  eq("a teacher cannot give it a number already plugged in", (await D.numberDrive(fs, found2, tx4, 1, "id-4")).ok, false);
+  eq("nor number a drive that is not an unnumbered transmitter", (await D.numberDrive(fs, found2, stick, 4, "id-4")).ok, false);
+  eq("nor a number outside 1-4", (await D.numberDrive(fs, found2, tx4, 5, "id-4")).ok, false);
+  eq("numbering it 4 writes its number file", (await D.numberDrive(fs, found2, tx4, 4, "id-4")).ok, true);
+  const found3 = await D.findTransmitters(fs, [tx4]);
+  eq("the next look finds transmitter 4", [found3[0].tag, found3[0].wavs, !!found3[0].unnumbered], [{ id: "id-4", transmitter: 4 }, 2, false]);
+  eq("the file is never written over", (await D.numberDrive(fs, found2, tx4, 3, "id-x")).error, "It has a number already");
+  eq("an unnumbered drive is noticed once", D.newlyUnnumbered([], found2).map((d) => d.root), [tx4]);
+  eq("and not again", D.newlyUnnumbered(found2, found2), []);
+
   const media = mkdtempSync(join(tmpdir(), "hec-classroom-media-"));
   mkdirSync(join(media, "LARK"));
   const roots = await D.mountRoots(fs, "darwin");
