@@ -56,6 +56,11 @@ export interface VoiceprintProfile {
   micLabel: string | null;
   /** How many confirmed "not quite you" commands it has learnt from since it was made (5 Dec 2026). */
   learned?: number;
+  /**
+   * The teacher's speech level (dB, 80th percentile of speech frames) in the set-up reading, on
+   * `micLabel` (7 Dec 2026). The close-mic check uses it until it has heard 20 s of speech itself.
+   */
+  speechDb?: number;
 }
 
 export interface EnrolmentQuality {
@@ -87,6 +92,18 @@ export interface CommandClip {
   unsure?: boolean;
   /** The clip's speaker embedding (L2-normalised), kept on this device to learn from a Confirm. */
   embedding?: number[];
+  /**
+   * The close-mic check, when the microphone in use is the teacher's clip-on (7 Dec 2026):
+   * the command's level against the wearer's usual level (dB), and whether that made it the teacher.
+   */
+  closeMic?: CloseMicInfo;
+}
+
+export interface CloseMicInfo {
+  clipDb: number | null;
+  refDb: number | null;
+  ref: "running" | "setup" | "none";
+  close: boolean | null;
 }
 
 export interface ListenerEvents {
@@ -94,7 +111,7 @@ export interface ListenerEvents {
   /** A clip that passed the wake word AND the teacher check. */
   onCommand(clip: CommandClip): void;
   /** A wake word was heard but the clip was not sent. */
-  onRejected(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number): void;
+  onRejected(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number, closeMic?: CloseMicInfo): void;
   /** Mic level 0..1, about 15 times a second, for a meter. */
   onLevel?(rms: number): void;
   /** The microphone track changed: iPhone mutes it on a call or a lock; "ended" = unplugged or taken away. */
@@ -145,6 +162,12 @@ export interface MicOpenOptions {
   /** Called when the browser seems to hold the microphone until the window is clicked. */
   onWaitingFocus?(): void;
   signal?: AbortSignal;
+  /**
+   * Is this microphone the teacher's clip-on (lapel)? Asked with the label of the microphone in
+   * use each time a command is checked (7 Dec 2026). Yes: the close-mic check comes first
+   * (listener/closeMic.ts). Absent: the voiceprint check alone, as before.
+   */
+  isCloseMic?(label: string | null): boolean;
 }
 
 /** One continuous recording: the enrolment dialog cuts the reading and the "HEC" samples out of it. */

@@ -15,6 +15,7 @@ import type { ListenerModule } from "../listenerApi";
 import { setCaptureAudioSession } from "../device";
 import { MicError, openMic, startContinuousRecording, type Mic } from "./capture";
 import { buildProfileCore } from "./calibrate";
+import { sameMicLabel } from "./closeMic";
 import { ListenerEngine } from "./engine";
 import { getEmbedService } from "./embedClient";
 import { deleteProfile, loadProfile, loadProfileStatus, saveProfile } from "./profileStore";
@@ -86,6 +87,10 @@ async function startListener(
     if (stopped) throw abortError();
     engine = new ListenerEngine(profile, events, {
       embed: (w) => embedder.embed(w).catch(() => { throw new Error(VOICE_CHECK_STOPPED); }),
+      closeMic: () => {
+        const label = mic?.label ?? null;
+        return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: sameMicLabel(label, profile.micLabel) };
+      },
     });
   } catch (e) {
     teardown();
@@ -113,6 +118,7 @@ async function startListener(
     }
     mic = m;
     wire(m);
+    if (!sameMicLabel(old?.label ?? null, m.label)) eng.forgetLevels();
     // A new microphone is listened to: forget a half-heard command, and end a pause it was in.
     eng.resync();
     eng.resume();

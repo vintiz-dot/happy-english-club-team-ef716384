@@ -7,7 +7,9 @@
  *              soon as the speaker pauses
  *   recording  wake word heard: keep going until 800 ms of silence or 7 s, then cut the clip
  *              (200 ms before the wake word .. 200 ms after the last sound)
- *   checking   embed the clip, cosine against the profile, send or reject
+ *   checking   embed the clip, cosine against the profile, send or reject. On the teacher's
+ *              clip-on mic (hooks.closeMic, 7 Dec 2026) loudness comes first: a command about
+ *              as loud as the wearer usually is counts as the teacher (closeVerdict below)
  *
  * Imports only listener modules and types.
  */
@@ -19,6 +21,7 @@ import { MFCC_FRAME, MFCC_HOP, mfccStatic, withDeltas } from "./mfcc";
 import { OnlineVad } from "./vad";
 import { floatToWavBase64 } from "./wav";
 import { fromStored } from "./calibrate";
+import { closeMicCheck, LevelTracker, speechLevelDb, type CloseMicCheck } from "./closeMic";
 
 export const RATE = 16000;
 export const PRE_ROLL_S = 0.2;
@@ -64,8 +67,23 @@ export function speakerVerdict(score: number, threshold: number): "sure" | "near
   return score >= Math.max(NEAR_MISS_FLOOR, threshold - NEAR_MISS_MARGIN) ? "near" : "no";
 }
 
+/**
+ * The verdict on the teacher's clip-on (7 Dec 2026). Loud like the wearer: the teacher, unless the
+ * voice is plainly someone else's (under the near-miss floor), and then the card waits for Confirm.
+ * Quieter, or nothing to compare with: the voiceprint decides as everywhere else.
+ */
+export function closeVerdict(check: CloseMicCheck, score: number, threshold: number): "sure" | "near" | "no" {
+  if (check.close === true) return Number.isFinite(score) && score >= NEAR_MISS_FLOOR ? "sure" : "near";
+  return speakerVerdict(score, threshold);
+}
+
 export interface EngineHooks {
   embed(wave: Float32Array): Promise<Float32Array>;
+  /**
+   * Is the microphone in use the teacher's clip-on now, and is it the one the profile was set up
+   * with (whose `speechDb` may then stand in until the running level is known)? Absent = no.
+   */
+  closeMic?(): { on: boolean; sameMicAsProfile: boolean };
   /** Diagnostics only. */
   onWakeCheck?(info: { score: number; dists: number[]; heard: boolean; ms: number }): void;
 }
@@ -93,6 +111,7 @@ export class ListenerEngine {
   private levelAcc = 0;
   private levelN = 0;
   private checks = 0;
+  private levels = new LevelTracker();
   private readonly templates: Float32Array[][];
 
   private profile: VoiceprintProfile;
@@ -159,6 +178,9 @@ export class ListenerEngine {
     if (was === "recording" && !this.paused) this.events.onState("listening");
   }
 
+  /** Another microphone is in use: the wearer's level heard so far was another microphone's. */
+  forgetLevels(): void { this.levels.reset(); }
+
   /** Number of wake checks run so far (for the tests). */
   get wakeChecks(): number { return this.checks; }
 
@@ -172,7 +194,9 @@ export class ListenerEngine {
     const o = f * MFCC_HOP;
     const samples = this.slice(o, o + MFCC_FRAME);
     this.feats[f % FEAT_RING] = mfccStatic(samples);
-    const speech = this.vad.update(energyDb(samples));
+    const db = energyDb(samples);
+    const speech = this.vad.update(db);
+    if (speech) this.levels.push(db);
     if (speech) {
       if (this.speechRun === 0) this.gapBeforeRun = this.silenceRun;
       this.speechRun++; this.silenceRun = 0; this.lastSpeechFrame = f;
@@ -242,7 +266,15 @@ export class ListenerEngine {
       (emb) => {
         const score = cosine(emb, this.profile.embedding);
         const threshold = speakerThresholdFor(this.profile, clip.length / RATE);
-        const verdict = speakerVerdict(score, threshold);
+        const cm = this.hooks.closeMic?.();
+        const check = cm?.on
+          ? closeMicCheck(
+              speechLevelDb(clip),
+              this.levels.wearerDb(),
+              cm.sameMicAsProfile && typeof this.profile.speechDb === "number" ? this.profile.speechDb : null,
+            )
+          : null;
+        const verdict = check ? closeVerdict(check, score, threshold) : speakerVerdict(score, threshold);
         const near = verdict === "near";
         if (verdict !== "no") {
           const wavBase64 = floatToWavBase64(clip, RATE);
@@ -253,9 +285,10 @@ export class ListenerEngine {
             speakerThreshold: threshold,
             embedding: Array.from(emb),
             ...(near ? { unsure: true } : {}),
+            ...(check ? { closeMic: check } : {}),
           };
           this.events.onCommand(c);
-        } else this.events.onRejected("not_teacher", score, threshold);
+        } else this.events.onRejected("not_teacher", score, threshold, check ?? undefined);
         if (this.phase === "listening" && !this.paused) this.events.onState("listening");
       },
       (err) => {
