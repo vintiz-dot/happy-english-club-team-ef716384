@@ -26,6 +26,9 @@ import { CefrDefensePanel } from "@/components/cefr/CefrDefensePanel";
 import { CefrDraftsCard } from "@/components/cefr/CefrDraftsCard";
 import { LearningJourneyCard } from "@/components/student/LearningJourneyCard";
 import { useAuth } from "@/hooks/useAuth";
+import { StudentJourneyTab } from "@/components/student/StudentJourneyTab";
+import { TeacherStudentProfile } from "@/components/student/TeacherStudentProfile";
+import { joinedOn } from "@/lib/learningJourney";
 import { Page, Section, UnderlineTabs, UnderlineTabsContent, type Tone } from "@/components/aurelia";
 import {
   ProfileLoadFailed,
@@ -58,7 +61,7 @@ import {
 import { useProfileReturn } from "@/components/admin/profile/useProfileReturn";
 
 /** Tab ids. `/students/:id?tab=<id>` opens a profile on a tab; no parameter opens "overview". */
-const STUDENT_TABS = ["overview", "enrollments", "tuition", "attendance", "reports", "discounts", "account"] as const;
+const STUDENT_TABS = ["overview", "enrollments", "tuition", "attendance", "reports", "journey", "discounts", "account"] as const;
 
 /**
  * The tabs in the order every profile follows (Aurelia C1): the overview; who
@@ -74,6 +77,8 @@ const TAB_ITEMS = [
   { value: "tuition", label: "Tuition" },
   { value: "discounts", label: "Discounts" },
   { value: "reports", label: "Reports" },
+  // The learning journey (owner, 7 Dec 2026): speaking and every verified piece of learning over a period.
+  { value: "journey", label: "Journey" },
   { value: "account", label: "Account" },
 ];
 
@@ -83,7 +88,17 @@ function one(value: any): any {
   return Array.isArray(value) ? value[0] ?? null : value;
 }
 
+/**
+ * /students/:id. Admins get the whole profile. A teacher gets only the child's Journey, for a child of a class they
+ * teach (owner, 7 Dec 2026): `TeacherStudentProfile` reads the name and photo only, and RLS decides whether the
+ * teacher may see the child at all.
+ */
 const StudentDetail = () => {
+  const { role } = useAuth() as any;
+  return role === "admin" ? <AdminStudentDetail /> : <TeacherStudentProfile />;
+};
+
+const AdminStudentDetail = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [showLinkDialog, setShowLinkDialog] = useState(false);
@@ -366,6 +381,15 @@ const StudentDetail = () => {
                   isAdmin={true}
                   currentUserId={user?.id}
                   title="Exam reports"
+                />
+              </UnderlineTabsContent>
+
+              <UnderlineTabsContent value="journey" className="space-y-8">
+                <StudentJourneyTab
+                  studentId={student.id}
+                  studentName={student.full_name}
+                  joined={joinedOn(((student.enrollments as any[]) ?? []).map((e) => e?.start_date), (student as any).created_at)}
+                  canNameVoices={false}
                 />
               </UnderlineTabsContent>
 

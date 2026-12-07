@@ -72,7 +72,7 @@ const TAB_LABELS_BY_PAGE: Record<string, Record<string, string>> = {
     voices: "Voices",
   },
   "/students/:id": {
-    enrollments: "Enrolments", tuition: "Tuition", attendance: "Attendance", reports: "Reports", discounts: "Discounts", account: "Account",
+    enrollments: "Enrolments", tuition: "Tuition", attendance: "Attendance", reports: "Reports", journey: "Journey", discounts: "Discounts", account: "Account",
   },
   "/teachers/:id": {
     schedule: "Schedule", classes: "Classes", payroll: "Payroll", profile: "Profile", files: "Files", audit: "Audit", diagnostics: "Diagnostics",

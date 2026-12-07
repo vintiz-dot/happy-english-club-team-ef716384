@@ -3,23 +3,27 @@ import { PERIODS, type PeriodKey, type Range } from "@/lib/speakingJourney";
 import { cn } from "@/lib/utils";
 
 /**
- * The period buttons of the speaking journey (1 week, 4 weeks, 2 months, 3 months, custom). Custom shows two dates.
+ * The period buttons of the speaking journey (1 week, 4 weeks, 2 months, 3 months, since joining, custom). Custom
+ * shows two dates. "Since joining HEC" shows only when the page knows the day the child joined (sinceJoining).
  * Controlled: the page keeps the choice (in the address for the teacher's page).
  */
 export function PeriodPicker({
-  value, range, onChange, onCustom, bilingual = false,
+  value, range, onChange, onCustom, bilingual = false, sinceJoining,
 }: {
   value: PeriodKey;
   range: Range;
   onChange: (k: PeriodKey) => void;
   onCustom: (r: Range) => void;
   bilingual?: boolean;
+  /** The day the child joined (YYYY-MM-DD); without it there is no "Since joining HEC" button. */
+  sinceJoining?: string | null;
 }) {
+  const periods = PERIODS.filter((p) => p.key !== "all" || !!sinceJoining);
   return (
     <fieldset className="min-w-0 space-y-3">
       <legend className="text-hec-small font-medium text-hec-ink">{bilingual ? "Period · Khoảng thời gian" : "Period"}</legend>
       <div className="flex flex-wrap gap-2" role="group">
-        {PERIODS.map((p) => (
+        {periods.map((p) => (
           <button key={p.key} type="button" aria-pressed={value === p.key} onClick={() => onChange(p.key)}
             className={cn(
               "inline-flex min-h-hec-target items-center rounded-hec-md border px-3 text-hec-small font-medium transition-colors duration-hec-hover ease-hec",

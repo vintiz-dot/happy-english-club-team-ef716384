@@ -50,7 +50,7 @@ export interface JourneyRow {
 
 export type Confidence = "high" | "medium" | "low" | "none";
 export type Direction = "up" | "down" | "steady";
-export type PeriodKey = "1w" | "4w" | "2m" | "3m" | "custom";
+export type PeriodKey = "1w" | "4w" | "2m" | "3m" | "all" | "custom";
 
 export interface Range { from: string; to: string }
 
@@ -59,6 +59,8 @@ export const PERIODS: { key: PeriodKey; label: string; vi: string }[] = [
   { key: "4w", label: "4 weeks", vi: "4 tuần" },
   { key: "2m", label: "2 months", vi: "2 tháng" },
   { key: "3m", label: "3 months", vi: "3 tháng" },
+  // Only where the page knows when the child joined (PeriodPicker's sinceJoining).
+  { key: "all", label: "Since joining HEC", vi: "Từ khi vào HEC" },
   { key: "custom", label: "Custom", vi: "Tự chọn" },
 ];
 
@@ -78,6 +80,8 @@ export const RULES = {
   /** A child present in at least this many well-covered lessons with nothing tied to them is listed for the teacher. */
   notHeardMinLessons: 2,
   maxDays: 400,
+  /** The longest period the database serves (speaking_journey_for_student, learning_journey_evidence). */
+  maxAllDays: 4000,
 } as const;
 
 const n = (v: unknown): number => {
@@ -103,9 +107,18 @@ function monthsBack(iso: string, months: number): string {
   return toIso(new Date(Date.UTC(y, m, Math.min(day, last))));
 }
 
-/** The period ending today (inclusive both ends). Custom: the dates given, if valid and in order, else 4 weeks. */
+/**
+ * The period ending today (inclusive both ends). Custom: the dates given, if valid and in order, else 4 weeks.
+ * "all": from custom.from (the day the child joined) to today, at most RULES.maxAllDays; without a valid day, 3 months.
+ */
 export function periodRange(key: PeriodKey, today: string, custom?: Partial<Range>): Range {
   switch (key) {
+    case "all": {
+      const from = custom?.from;
+      if (!isIsoDate(from)) return periodRange("3m", today);
+      const earliest = addDays(today, -RULES.maxAllDays);
+      return { from: from > today ? today : from < earliest ? earliest : from, to: today };
+    }
     case "1w": return { from: addDays(today, -6), to: today };
     case "4w": return { from: addDays(today, -27), to: today };
     case "2m": return { from: addDays(monthsBack(today, 2), 1), to: today };

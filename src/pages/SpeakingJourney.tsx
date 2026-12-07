@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import {
   EmptyState, ErrorState, FOCUS, Page, PageHeader, Section, SkeletonRows, Stat, StatRow, StatusBadge,
 } from "@/components/aurelia";
 import { PeriodPicker } from "@/components/speakingJourney/PeriodPicker";
-import { CONFIDENCE_TONE, JourneyDetail } from "@/components/speakingJourney/JourneyDetail";
+import { CONFIDENCE_TONE } from "@/components/speakingJourney/JourneyDetail";
 import { HowCounted } from "@/components/speakingJourney/HowCounted";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,11 +17,12 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * /teacher/speaking-journey - every child's spoken contribution across the recorded lessons of a chosen period
- * (owner, 5 Dec 2026). Reads `speaking_journey_lessons` as the caller: RLS gives a teacher their own classes and an
+ * /teacher/speaking-journey, "Class speaking" - every child's spoken contribution across the recorded lessons of a
+ * chosen period (owner, 5 Dec 2026). Since 7 Dec 2026 one child's journey is on their profile (/students/:id, the
+ * Journey tab, open to the child's teachers); a name here opens it. Reads `speaking_journey_lessons` as the caller: RLS gives a teacher their own classes and an
  * admin every class. The figures are added up by src/lib/speakingJourney.ts; this page only lays them out.
  *
- * The address keeps the choice (?period=, ?from=&to= for custom, ?class=, ?student=), so a link opens the same view.
+ * The address keeps the choice (?period=, ?from=&to= for custom, ?class=), so a link opens the same view.
  */
 const db = supabase as any;
 const PERIOD_KEYS: PeriodKey[] = ["1w", "4w", "2m", "3m", "custom"];
@@ -41,7 +42,6 @@ export default function SpeakingJourney() {
   const range = periodRange(period, today, { from: params.get("from") ?? undefined, to: params.get("to") ?? undefined });
   const before = previousRange(range);
   const cls = params.get("class") ?? "";
-  const studentId = params.get("student") ?? "";
 
   const set = (patch: Record<string, string | null>) =>
     setParams((prev) => {
@@ -76,17 +76,16 @@ export default function SpeakingJourney() {
   const nameOf = (id: string) => data.data?.studentNames.get(id) ?? "A child";
   const classNameOf = (id: string) => data.data?.classNames.get(id) ?? "A class";
   const children = [...view.children].sort((a, b) => nameOf(a.studentId).localeCompare(nameOf(b.studentId)));
-  const selected = studentId ? children.find((c) => c.studentId === studentId) : undefined;
   const missingTable = data.error && /speaking_journey_lessons|schema cache|does not exist/i.test(String((data.error as any)?.message ?? ""));
   const notHeard = children.filter((c) => c.notHeardYet);
 
   return (
-    <Layout title="Speaking journey">
+    <Layout title="Class speaking">
       <Page variant="workspace">
         <PageHeader
           eyebrow={isAdmin ? undefined : "Class notes and reports"}
-          title="Speaking journey"
-          description="How much each child speaks in class, lesson by lesson, over the period you choose. Only speech a person tied to the child is counted, and every figure says how sure it is."
+          title="Class speaking"
+          description="How much each child speaks in class over the period you choose. Only speech a teacher tied to the child counts, and every figure says how sure it is. Open a name for that child's whole journey."
         />
 
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
@@ -96,7 +95,7 @@ export default function SpeakingJourney() {
           {classIds.length > 1 ? (
             <label className="min-w-0 space-y-2">
               <span className="block text-hec-small font-medium text-hec-ink">Class</span>
-              <select value={effectiveClass} onChange={(e) => set({ class: e.target.value || null, student: null })}
+              <select value={effectiveClass} onChange={(e) => set({ class: e.target.value || null })}
                 className={cn("min-h-hec-target w-full rounded-hec-md border border-hec-line-strong bg-hec-raised px-3 text-hec-body text-hec-ink sm:w-64", FOCUS)}>
                 <option value="">Every class</option>
                 {classIds.map((c) => <option key={c} value={c}>{classNameOf(c)}</option>)}
@@ -144,7 +143,7 @@ export default function SpeakingJourney() {
             <Section title="Children" as="h2">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[48rem] text-left text-hec-small">
-                  <caption className="sr-only">Each child's speaking in the period. Choose a child to see their journey.</caption>
+                  <caption className="sr-only">Each child's speaking in the period. Open a name to see that child's journey.</caption>
                   <thead className="text-hec-ink-soft">
                     <tr className="border-b border-hec-line">
                       <th scope="col" className="py-2 pr-3 font-medium">Child</th>
@@ -159,13 +158,12 @@ export default function SpeakingJourney() {
                   </thead>
                   <tbody className="divide-y divide-hec-line text-hec-ink">
                     {children.map((c) => (
-                      <tr key={c.studentId} className={cn(c.studentId === studentId && "bg-hec-sunken")}>
+                      <tr key={c.studentId}>
                         <td className="py-2 pr-3">
-                          <button type="button" onClick={() => set({ student: c.studentId === studentId ? null : c.studentId })}
-                            aria-pressed={c.studentId === studentId}
-                            className={cn("min-h-hec-target text-left font-medium text-hec-ink underline-offset-4 hover:underline", FOCUS)}>
+                          <Link to={`/students/${c.studentId}?tab=journey`}
+                            className={cn("inline-flex min-h-hec-target items-center text-left font-medium text-hec-ink underline-offset-4 hover:underline", FOCUS)}>
                             {nameOf(c.studentId)}
-                          </button>
+                          </Link>
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">{c.now.lessonsObserved}</td>
                         <td className="py-2 pr-3 text-right tabular-nums">{talkTime(c.now.secondsPerLesson)}</td>
@@ -183,17 +181,6 @@ export default function SpeakingJourney() {
               </div>
             </Section>
 
-            {selected ? (
-              <Section title={`${nameOf(selected.studentId)}'s journey`} as="h2">
-                <JourneyDetail
-                  key={selected.studentId}
-                  rows={classRows.filter((r) => r.student_id === selected.studentId && inRange(r, range))}
-                  beforeRows={classRows.filter((r) => r.student_id === selected.studentId && inRange(r, before))}
-                  range={range} audience="staff" classNameOf={effectiveClass ? undefined : classNameOf} />
-              </Section>
-            ) : (
-              <p className="text-hec-small text-hec-ink-soft">Choose a child's name to see their journey lesson by lesson.</p>
-            )}
           </>
         )}
 

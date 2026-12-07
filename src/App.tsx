@@ -201,7 +201,7 @@ function AppContent() {
 
                   {/* Admin-only routes */}
                   <Route path="/students" element={<ProtectedRoute allowedRole="admin"><Students /></ProtectedRoute>} />
-                  <Route path="/students/:id" element={<ProtectedRoute allowedRole="admin"><StudentDetail /></ProtectedRoute>} />
+                  <Route path="/students/:id" element={<ProtectedRoute allowedRole={["admin", "teacher"]}><StudentDetail /></ProtectedRoute>} />
                   <Route path="/teachers" element={<ProtectedRoute allowedRole="admin"><Teachers /></ProtectedRoute>} />
                   <Route path="/teachers/:id" element={<ProtectedRoute allowedRole="admin"><TeacherProfile /></ProtectedRoute>} />
                   <Route path="/classes" element={<ProtectedRoute allowedRole="admin"><Classes /></ProtectedRoute>} />

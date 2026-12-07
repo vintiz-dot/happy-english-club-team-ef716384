@@ -238,7 +238,7 @@ export default function TeacherClassReports() {
           eyebrow={isAdmin ? undefined : "Class notes and reports"}
           title="Lesson reports"
           // Each child's speaking over a period, from these lessons' monitor reports (owner, 5 Dec 2026).
-          actions={<TextLink to="/teacher/speaking-journey" arrow>Speaking journey</TextLink>}
+          actions={<TextLink to="/teacher/speaking-journey" arrow>Class speaking</TextLink>}
           // On a phone one line, so the first lesson to review starts in the first screen (C4, R7); the whole sentence
           // from sm up.
           description={(
