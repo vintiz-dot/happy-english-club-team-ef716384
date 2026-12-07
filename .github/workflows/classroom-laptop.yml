@@ -41,6 +41,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: npm version --no-git-tag-version "1.0.${{ github.run_number }}"
       - run: npm run dist:win
+      # The taskbar, shortcuts and Start entry draw the icon inside the exe: fail here if it is not all there.
+      - run: node scripts/check-exe-icon.cjs "dist/win-unpacked/HEC Classroom.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: HEC-Classroom-Setup
