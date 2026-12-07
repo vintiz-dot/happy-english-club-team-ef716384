@@ -73,7 +73,14 @@ export const larkImports = makeLarkQueue({
       const { data: begun, error } = await (supabase as any).from("class_recording_tracks")
         .select("track, import_state").eq("recording_id", job.recordingId);
       if (error) throw new Error(String(error.message ?? error));
-      const oldWay = new Set((begun ?? []).filter((t: { import_state: string | null }) => t.import_state === "importing").map((t: { track: string }) => t.track));
+      // A track the SERVER is making from files sent whole (lark_raw_uploads has the transmitter) is not "the old
+      // way": its importer is the monitor's account, so the parts path would only hear "Someone else is adding
+      // transmitter N" (Venus, 7 Dec 2026: two files went missing, the monitor stopped at 11 parts, and the laptop
+      // could never send them again).
+      const { data: sentWhole } = await (supabase as any).from("lark_raw_uploads")
+        .select("transmitter").eq("recording_id", job.recordingId);
+      const whole = new Set((sentWhole ?? []).map((r: { transmitter: number }) => `mic${r.transmitter}`));
+      const oldWay = new Set((begun ?? []).filter((t: { import_state: string | null; track: string }) => t.import_state === "importing" && !whole.has(t.track)).map((t: { track: string }) => t.track));
       if (layouts.some((l) => oldWay.has(`mic${l.transmitter}`))) return "unavailable";
       const jobs = layouts.map((l) => {
         const lay = rawLayout(job.recordingId, l, encodePlan(l));
