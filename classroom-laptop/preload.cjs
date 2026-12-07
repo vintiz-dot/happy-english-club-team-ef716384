@@ -21,6 +21,8 @@ if (ipcRenderer.sendSync("hec:is-main")) {
         return () => ipcRenderer.removeListener("hec:rclone-progress", f);
       },
     } : null,
+    // Absent in an app from before 8 Dec 2026: the page then never asks which mic an unnumbered transmitter is.
+    numberDrive: (root, transmitter) => ipcRenderer.invoke("hec:lark-number", String(root), Number(transmitter)),
     onDrives: (cb) => {
       const f = (_e, drives) => { try { cb(drives); } catch { /* the page's problem */ } };
       ipcRenderer.on("hec:drives", f);

@@ -23,6 +23,8 @@ export interface DesktopDrive {
   /** The tag's id and number, null when the file is unreadable. */
   tag: { id: string; transmitter: number } | null;
   wavs: number;
+  /** No number file, but recordings named the Lark way: the teacher is asked which mic it is (8 Dec 2026). */
+  unnumbered?: boolean;
 }
 
 export interface LarkReport {
@@ -43,6 +45,8 @@ export interface HecDesktop {
   show(): void;
   /** rclone in the app (classroom-laptop/lib/rclone.cjs, 7 Dec 2026); null or absent in an older app. */
   rclone?: import("./larkImports/rclone").RcloneBridge | null;
+  /** Write an unnumbered transmitter's number file (classroom-laptop lib/drives.cjs numberDrive); absent in an older app. */
+  numberDrive?(root: string, transmitter: number): Promise<{ ok: boolean; error?: string }>;
 }
 
 export function desktop(): HecDesktop | null {

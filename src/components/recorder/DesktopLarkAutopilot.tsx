@@ -71,9 +71,12 @@ export function DesktopLarkAutopilot() {
   useEffect(() => (app && staff ? app.onDrives(setDrives) : undefined), [app, staff]);
 
   const plugged = drives.filter((d) => d.tag && d.wavs > 0);
+  // A transmitter with recordings and no number file (7 Dec 2026: transmitter 4 was never numbered, so it was never
+  // seen): the teacher names it from its sticker, once. Only in an app that can write the number file.
+  const unnumbered = app?.numberDrive ? drives.filter((d) => !d.tag && d.unnumbered && d.wavs > 0) : [];
   const goIds = targets.go.map((l) => l.id);
   const jobGoing = jobs.some((j) => goIds.includes(j.recordingId) && j.phase !== "done");
-  const active = staff && !!app && (plugged.length > 0 || jobGoing);
+  const active = staff && !!app && (plugged.length > 0 || jobGoing || unnumbered.length > 0);
 
   // Which lessons: asked again when transmitters appear, and every minute while any is plugged in.
   const pluggedKey = plugged.map((d) => d.tag!.id).sort().join(",");
@@ -120,12 +123,13 @@ export function DesktopLarkAutopilot() {
     if (!m || m.done !== p.done) moved.current.set(p.id, { done: p.done, at: now });
   }
   const stalled = progress.filter((p) => now - (moved.current.get(p.id)?.at ?? now) > STALL_MS);
-  const needsTeacher = seen.needsTeacher || strangers.length > 0 || (plugged.length > 0 && none) || waitingJobs.length > 0 || stalled.length > 0;
+  const needsTeacher = seen.needsTeacher || strangers.length > 0 || (plugged.length > 0 && none) || waitingJobs.length > 0 || stalled.length > 0 || unnumbered.length > 0;
 
   // Tell the app (tray words), and bring the window up once when the teacher is needed.
   useEffect(() => {
     if (!app) return;
     const lines = [
+      ...unnumbered.map((d) => `A transmitter at ${d.root} has ${d.wavs} recording${d.wavs === 1 ? "" : "s"} but no number. Open HEC Classroom and choose the number on its sticker.`),
       ...progress.map((p) => stalled.includes(p)
         ? `${p.label}: the Lark upload has not moved for ${Math.round(STALL_MS / 60000)} minutes (${p.done} of ${p.total} parts). Check the internet, or press Pause then Continue.`
         : `${p.label}: Lark upload ${p.done} of ${p.total} parts sent.`),
@@ -133,7 +137,7 @@ export function DesktopLarkAutopilot() {
     try { app.reportLark({ lesson: targets.go.length ? targets.go.map((l) => l.label).join(" + ") : null, seenTags: seen.tagIds, lines }); } catch { /* older app */ }
     if (needsTeacher && active && !shown.current) { shown.current = true; setOpen(true); try { app.show(); } catch { /* older app */ } }
     if (!needsTeacher) shown.current = false;
-  }, [app, active, needsTeacher, seen, strangers.length, targets, waitingJobs.length, tick, progress.map((p) => p.done).join(), stalled.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [app, active, needsTeacher, seen, strangers.length, targets, waitingJobs.length, tick, progress.map((p) => p.done).join(), stalled.length, unnumbered.map((d) => d.root).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!active || panelOpen) return null;
 
@@ -146,7 +150,10 @@ export function DesktopLarkAutopilot() {
       </button>
       {/* Hidden, never unmounted: the panels inside keep looking at the drives and starting the uploads. */}
       <div className={open ? "px-3 pb-3 space-y-2" : "hidden"}>
-          {none && (
+          {unnumbered.map((d) => (
+            <NumberDrive key={d.root} drive={d} taken={plugged.map((p) => p.tag!.transmitter)} />
+          ))}
+          {none && plugged.length > 0 && (
             <p>
               A transmitter is plugged in, but no lesson was recorded on this laptop in the last 12 hours, so the app
               does not know which lesson it belongs to. Choose the lesson in{" "}
@@ -172,6 +179,37 @@ export function DesktopLarkAutopilot() {
           ))}
           <Button size="sm" variant="ghost" className="min-h-9" onClick={() => setOpen(false)}>Hide</Button>
       </div>
+    </div>
+  );
+}
+
+/** "Which mic is this?" for a transmitter with recordings and no number file: the sticker's number, once. */
+function NumberDrive({ drive, taken }: { drive: DesktopDrive; taken: number[] }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (n: number) => {
+    const app = desktop();
+    if (!app?.numberDrive) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await app.numberDrive(drive.root, n);
+      if (!r.ok) setError(r.error ?? "It could not be numbered");
+    } catch (e) { setError(String((e as Error)?.message ?? e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-md border border-amber-300 bg-amber-50 p-2 space-y-2" data-lark-unnumbered={drive.root}>
+      <p>
+        A Lark transmitter at {drive.root} has {drive.wavs} recording{drive.wavs === 1 ? "" : "s"} but no number yet.
+        Which number is on its sticker?
+      </p>
+      <div className="flex gap-2">
+        {[1, 2, 3, 4].map((n) => (
+          <Button key={n} size="sm" variant="outline" className="min-h-9 min-w-9" disabled={busy || taken.includes(n)}
+            title={taken.includes(n) ? `Transmitter ${n} is already plugged in` : undefined} onClick={() => void pick(n)}>{n}</Button>
+        ))}
+      </div>
+      {error && <p className="text-red-700">{error}</p>}
     </div>
   );
 }
