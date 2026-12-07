@@ -12,6 +12,33 @@ Aurelia final review ready: integrated candidate `e8309358` (4 Dec 2026, https:/
 - **No edge function and no migration** (`git diff 85d896b2 e8309358 -- supabase/` is empty). Nothing to paste.
 - **The owner's production permission check, read again (4 Dec 2026, read-only catalog query):** `authenticated` has no EXECUTE on `approve_lesson_report`; `approve_lesson_report_if_unchanged` raises PT409 when the approval moved. The browser now calls only the guarded function (C11-LI item 2).
 
+### Signed-in run on a test copy of the backend (7 Dec 2026)
+
+The owner asked for it on 7 Dec 2026 ("Go ahead create and sign in yourself and test"), after the independent inspection marked the signed-in journeys unverified.
+
+- **The test environment** (deleted afterwards, the same day):
+  - A free Supabase project, `blrsfkhsrfsgauafpumc` ("aurelia-signed-in-test", $0), built from main's 366 migrations.
+  - Test-copy-only changes to make the chain build: one bootstrap table, `homework_submissions`, which no migration creates (shape from `types.ts`); five duplicate migration timestamps renumbered; three cron URLs pointed at the test project.
+  - Its 7 cron jobs switched off. 82 edge functions deployed: all but the generated `mcp`, which names production.
+  - A made-up school: an admin, a teacher, a TA, a parent with two children, one child's own login, and a third child in another family. One class at 150,000 ₫ a lesson, 10 lessons (Held with marks before today, Scheduled after) and two homeworks. All accounts `@example.com`, random passwords kept outside the repo and deleted with the project.
+  - Production was not written to. Production's structure was not copied: a read through a temporary CLI login was refused by the session's safety check, and the test database was built from the repository instead.
+- **The app:** main `a19c1c9c` (this candidate `e8309358` plus 67 later app files from other sessions), built against the test project, served on localhost:8110, driven by headless Chrome.
+  - Every production host (the database, the file Worker, the printer, the live site) was blocked in the browser; no request tried to reach one.
+  - Each role signed in through the real sign-in form; the admin also set and used the admin passcode lock.
+
+| Role (width) | Journey | Result |
+|---|---|---|
+| Student (390) | Home, "Open my homework" -> `/student/assignments?homework=<id>` -> wrote an answer -> "Send to my teacher" -> the saved answer in the dialog after 1.3 s, with the way on -> reload: the same address, the same saved answer | Pass |
+| Family (390) | Home lists the family's two children and never the other family's. Tuition names the child in the address; reload and Back keep it; a link to the other family's child shows the family's own child. Figures: Bảo Anh 1,200,000 ₫ (8 lessons x 150,000); Minh Khoa 1,050,000 less a 5 % sibling discount of 52,500 = 997,500 ₫ (the discount on the child where it costs least, as the rule says). The journal: "Thử's journal / What the teachers write about Thử", no writing control. `/admin` sends the parent home | Pass |
+| Teacher (390) | Today -> "Mark attendance" on the lesson that had ended -> Minh Khoa Absent -> "Save the register" -> "Saved at 08:24", the lesson moves to Done today as "Lesson held" -> reload -> "Check marks": still Absent. Grading lists Bảo Anh's handed-in homework | Pass |
+| TA (390) | "Check marks" -> Bảo Anh Excused (the register offers no Late) -> saved -> reload keeps it. In the database: the lesson Held, the teacher's Absent kept, the TA as marker. The TA's pay page shows neither the teacher's name nor rate; `/admin` sends the TA to the teacher home | Pass |
+| Admin (1280) | Finance at `?tab=finance&month=2026-12` -> "Record a family payment", 500,000, Record pressed twice at once -> one payment. A second tab records 200,000 for the same family. The first tab's Record then sends nothing ("Nothing was sent: the balance fell...") and reads "Record is off until Recorded is checked", disabled. The database holds exactly two payments, 700,000, highest debt first; Bảo Anh's bill had already dropped to 1,050,000 ₫ after the TA's Excused mark | Pass |
+
+- **Failed calls** to the test project across every journey: one, `POST /rest/v1/daily_login_rewards` 400, with its console line "Daily check-in not recorded". It is KNOWN_ISSUES A45: the check-in trigger writes a points type the points table refuses. That is not Aurelia's code. Production shows the same state (a read-only catalog and count query on 7 Dec 2026: the trigger installed, the type missing, no check-in rows after 29 Nov).
+- **Times seen, not measured:** after a full page load, a family statement drew in 7.7 s and the family journal in 11.3 s. This is a free project with cold functions, so it says nothing about production speed.
+- **Not covered:** the deployed site signed in (the run used a local build of main against the test project). Also uploads and printing (the file Worker and the printer point at production and were blocked on purpose), AI features, a real phone, a screen reader and a Vietnamese reader.
+- **Evidence:** screenshots and the scripts are in `aurelia-cont-scratch\c18-copy` on the lead's PC (`shots\smoke-*`, `j1-*` to `j5-*`; `c18-j-*.mjs`).
+
 ### The owner's review of checkpoint 13, one by one
 
 | Severity | Finding | What changed | Evidence |
@@ -74,7 +101,7 @@ Typing on the copy in headless Chrome on that profile (every supabase.co request
 
 - **Waiting on the owner:** `HANDOFF.md` "Open decisions" (24 items; 23 reworded: the sign-in form shows first and takes typing; 24 new: the icons, A44).
 - **Edge functions and migrations:** none in this candidate. Migrations to paste: none (checked 4 Dec 2026).
-- **Still unverified:** signed-in journeys on the deploy (no staging login), signed-in performance and field INP, a keyboard and screen-reader pass by a person, a native Vietnamese reader, a real iPhone (motion, 200 % zoom, the Zalo browser).
+- **Still unverified:** signed-in journeys on the deployed site (they passed on 7 Dec 2026 on a local build of main against a deleted test copy of the backend, section above), signed-in performance and field INP, a keyboard and screen-reader pass by a person, a native Vietnamese reader, a real iPhone (motion, 200 % zoom, the Zalo browser).
 - **Rollback:** the speed change alone: Cloudflare Pages "Rollback" to https://e1305c9d.happy-class-mate.pages.dev (`5a2b1c8b`), or `git revert e8309358`. All of checkpoints 14 and 15: https://0da176e1.happy-class-mate.pages.dev (`85d896b2`), or `git revert -m 1` of the six `aurelia/c11-*` merges and the lead's commits. Nothing server side to roll back.
 
 ## (superseded by checkpoint 15) Aurelia final review ready: the integrated candidate `f20ac6f3` (4 Dec 2026), checkpoint 13 = R13 reviews + round C10

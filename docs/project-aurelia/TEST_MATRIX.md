@@ -125,7 +125,7 @@ Each change keeps the test's guarantee; each is listed so it can be checked.
 
 ## Workflow tests against a running app
 
-Against the real backend in a browser: still none (no fictional test login exists on production; creating one is the owner's call).
+Against the real backend in a browser: on 7 Dec 2026, against a test copy of the backend (main's migrations and edge functions on a throwaway Supabase project, deleted the same day; made-up accounts), with a local build of main `a19c1c9c`. Student homework hand-in and reload; family isolation, tuition by child in the address, the journal; teacher and TA register save and reload; the admin's family payment pressed twice and from a stale tab. All passed; one failed call (KNOWN_ISSUES A45). Details: `IMPLEMENTATION_LEDGER.md`, "Signed-in run on a test copy of the backend". Still none against production itself (no fictional login exists there).
 
 Continuation round C1 (30 Nov), by the lead in the preview (fixture-only: real pages over the fake client, which since C1 can keep its writes across a reload with `&persist=1` and fail an upload or a save on purpose):
 - Student: Home -> "Open my homework" -> `/student/assignments?homework=hw-late` -> type, Send -> saved result -> reload -> the same saved result; upload fails once -> text and photo kept -> Try again -> one upload; a grade moment shows once and not after a reload.
