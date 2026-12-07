@@ -38,3 +38,65 @@ def test_voice_groups_reach_the_database_without_nan(monkeypatch):
                        "vec": None}], "samples": {}, "shown_model": "ecapa"}
     nightly.finish_voice(Api(), {"recording_id": "rec-1", "session_date": "2026-11-28"}, res)
     assert sent["lesson_monitor_save_voice_groups"]["p_groups"][0]["score"] is None
+
+
+class _FlakyApi:
+    """lesson_monitor_save_voice_groups answers each status in `answers` in turn (None = saved)."""
+    def __init__(self, answers, message="canceling statement due to statement timeout"):
+        self.answers, self.message, self.calls = list(answers), message, []
+
+    def rpc(self, name, params):
+        from supa import ApiError
+        self.calls.append(name)
+        if name == "lesson_monitor_save_voice_groups" and self.answers:
+            st = self.answers.pop(0)
+            if st is not None:
+                raise ApiError(st, self.message if st >= 500 else "This report's voice groups are already saved")
+        return {}
+
+
+def _res():
+    return {"groups": [{"key": "G1", "seconds": 4.0, "lines": [0], "suggested": None, "score": None, "vec": [0.1, 0.2]}],
+            "samples": {"kid-1": [([0.1, 0.2], 12.0)]}, "shown_model": "ecapa"}
+
+
+def test_a_timed_out_save_is_tried_again(monkeypatch):
+    """Sun Class 6 Dec: the statement timeout (HTTP 500) lost every group. Now: tried again, after short waits."""
+    waits = []
+    api = _FlakyApi([500, 500, None])
+    assert nightly.save_voice_groups(api, "rec-1", [], sleep=waits.append) is True
+    assert api.calls.count("lesson_monitor_save_voice_groups") == 3 and waits == list(nightly.SAVE_GROUPS_WAITS)
+
+
+def test_already_saved_after_a_retry_means_the_first_try_landed():
+    api = _FlakyApi([0, 400])
+    assert nightly.save_voice_groups(api, "rec-1", [], sleep=lambda s: None) is True
+
+
+def test_a_refusal_is_final_and_not_tried_again():
+    api = _FlakyApi([400, None], message="A group's kind is voice, enrol, roll_call or reading")
+    assert nightly.save_voice_groups(api, "rec-1", [], sleep=lambda s: None) is False
+    assert api.calls.count("lesson_monitor_save_voice_groups") == 1
+
+
+def test_a_failed_save_still_keeps_the_lessons_voice_samples(monkeypatch):
+    """Before 8 Dec finish_voice returned on a failed save, before the sealed file and the tapped samples."""
+    kept, added, taught = [], [], []
+    monkeypatch.setattr(nightly, "SAVE_GROUPS_WAITS", (0, 0))
+    monkeypatch.setattr(nightly.voiceprints, "save_pending", lambda rid, *a, **k: kept.append(rid))
+    monkeypatch.setattr(nightly.voiceprints, "add", lambda sid, *a, **k: added.append(sid) or 1)
+    monkeypatch.setattr(nightly, "auto_teach", lambda *a, **k: taught.append(1))
+    monkeypatch.setattr(nightly.time, "sleep", lambda s: None)
+    api = _FlakyApi([500, 500, 500])
+    nightly.finish_voice(api, {"recording_id": "rec-1", "session_date": "2026-12-06"}, _res())
+    assert api.calls.count("lesson_monitor_save_voice_groups") == 3
+    assert kept == ["rec-1"] and added == ["kid-1"] and taught == []   # nothing named on groups that are not there
+
+
+def test_a_saved_lesson_goes_on_to_name_its_readings(monkeypatch):
+    taught = []
+    monkeypatch.setattr(nightly.voiceprints, "save_pending", lambda *a, **k: None)
+    monkeypatch.setattr(nightly.voiceprints, "add", lambda *a, **k: 0)
+    monkeypatch.setattr(nightly, "auto_teach", lambda *a, **k: taught.append(1))
+    nightly.finish_voice(_FlakyApi([None]), {"recording_id": "rec-1", "session_date": "2026-12-06"}, _res())
+    assert taught == [1]

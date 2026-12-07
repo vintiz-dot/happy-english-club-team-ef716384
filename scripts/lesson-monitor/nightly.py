@@ -1057,10 +1057,12 @@ def finish_voice(api, row: dict, res) -> None:
         bad = finite_numbers(groups)  # a NaN here made the database refuse every group of the 28 Nov pilot (HTTP 400)
         if bad:
             pc.log(f"{rid} voice groups: {len(bad)} figure(s) were not numbers (NaN/inf), saved as empty: {', '.join(bad)}")
-        api.rpc("lesson_monitor_save_voice_groups", {"p_recording": rid, "p_groups": groups})
+        saved = save_voice_groups(api, rid, groups)
     except ApiError as e:
         pc.log(f"{rid} voice groups not saved (HTTP {e.status}); the report has none to name")
-        return
+        saved = False
+    # Kept even when the groups did not save (Sun Class 6 Dec: a timeout lost the lesson's groups AND every sample):
+    # the sealed file and the tapped turns are this lesson's only copy once its audio goes.
     shown_model = res.get("shown_model") or voiceprints.DEFAULT_MODEL
     ch = res.get("ch") or "room"
     voiceprints.save_pending(rid, row["session_date"], {
@@ -1078,7 +1080,32 @@ def finish_voice(api, row: dict, res) -> None:
                 n += k
     if n:
         pc.log(f"{rid} voices: {n} voice sample(s) of {len(res['samples'])} child(ren) learned from taps")
-    auto_teach(api, row, res)
+    if saved:   # a reading is named only on a saved group
+        auto_teach(api, row, res)
+
+
+SAVE_GROUPS_WAITS = (5, 20)  # seconds between tries of saving a report's voice groups (network, timeout or 5xx only)
+
+
+def save_voice_groups(api, rid: str, groups: list, sleep=time.sleep) -> bool:
+    """lesson_monitor_save_voice_groups, tried again on a network error, a timeout or a 5xx (the database's statement
+    timeout answers 500). "already saved" after a retry means an earlier try landed and only its answer was lost.
+    Another refusal (4xx) is final. True when the groups are in the database."""
+    from supa import ApiError
+    for i in range(len(SAVE_GROUPS_WAITS) + 1):
+        try:
+            api.rpc("lesson_monitor_save_voice_groups", {"p_recording": rid, "p_groups": groups})
+            return True
+        except ApiError as e:
+            if i > 0 and "already saved" in (e.message or ""):
+                return True
+            if (e.status and e.status < 500) or i == len(SAVE_GROUPS_WAITS):
+                pc.log(f"{rid} voice groups not saved (HTTP {e.status}, try {i + 1}); the report has none to name, "
+                       "the lesson's voice samples are kept")
+                return False
+            pc.log(f"{rid} voice groups not saved yet (HTTP {e.status}); trying again in {SAVE_GROUPS_WAITS[i]} s")
+        sleep(SAVE_GROUPS_WAITS[i])
+    return False
 
 
 def _auto_detail(g: dict) -> dict | None:

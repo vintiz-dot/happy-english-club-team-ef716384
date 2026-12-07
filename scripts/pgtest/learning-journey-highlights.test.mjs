@@ -217,7 +217,7 @@ refused("a child whose family said no gets no draft", await add(VICTOR, max, 220
 // ---- approved, it reaches the family's journey
 eq("the teacher approves it", await rpc(VICTOR, `SELECT public.lesson_highlights_decide($1, ARRAY[$2]::uuid[], '{}')`, [LESSON, card.id]), null);
 await q(`INSERT INTO public.family_students VALUES ($1,$2)`, [PARENT, bee]);
-const ev = await rowsAs(PARENT, `SELECT kind, detail FROM public.learning_journey_evidence($1, CURRENT_DATE - 7, CURRENT_DATE)`, [bee]);
+const ev = await rowsAs(PARENT, `SELECT kind, detail FROM public.learning_journey_evidence($1, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 7, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)`, [bee]);
 eq("Bee's parent sees the approved highlight in her journey", ev.filter((x) => x.kind === "highlight").map((x) => x.detail.quote), ["I have a red bike at home"]);
 
 // ---- step 4: English sentences (20261207150000)
