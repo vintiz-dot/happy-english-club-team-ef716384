@@ -342,3 +342,13 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 - The laptop (`src/lib/recorder/larkRaw.ts`, wired in `src/lib/larkImports/index.ts`) calls `lark_raw_begin` per transmitter, uploads each WAV unchanged to R2 bucket `lark-raw` (`{recording}/{tx}/{n}-{name}`) with the Worker's multipart upload (`files.uploadParts`: 16 MB parts, 12 at once across transmitters, per-part time limit and tries, resumed after a reload from the job record's `raw`), then `lark_raw_uploaded` (every file at its size in `file_objects`). The teacher may go then.
 - The VM (`scripts/lesson-monitor/lark_raw.py`, from nightly --watch before each batch) claims the row, makes the 4-minute 16 kHz FLAC parts from ranged reads and adds them through the unchanged `recorder_lark_*` functions as its admin, then `lark_raw_done` and deletes the raw files. `multimic.should_wait` holds the report while a row is uploading (fresh), uploaded or processing.
 - Until `20261205170000_lark_raw_uploads.sql` is pasted AND the Worker is deployed, the laptop gets "unavailable" and uses the old parts path. Tests: `lark-raw.test.mjs`, `hec-files-worker.test.mjs` (multipart), `tests/test_lark_raw.py`.
+
+# Shared skills in `.claude/skills` (owner, 7 Dec 2026)
+- Five third-party skills are in the repo so that every session, cloud ones included, has them. Use one where the task fits; if it is not in your skill list, read its `SKILL.md`.
+  - `apple-design`: motion, gestures, sheets, typography, reduced motion, feedback.
+  - `copy-editing`: tightening existing on-screen wording.
+  - `humanizer`: removing AI-sounding phrasing from prose.
+  - `onboarding`: first-run and empty states.
+  - `grilling`: only when the owner asks to have a plan stress-tested.
+- This file and the app's own design decisions win over anything a skill says. `copy-editing` and `humanizer` are for English and do not replace a Vietnamese reader.
+- The files are copied unchanged from their authors under the MIT licence (the `LICENSE` beside each). `.claude/` is gitignored, so a new file there needs `git add -f`.
