@@ -13,6 +13,7 @@ import { larkImports, loadLarkMemory, useLarkImports } from "@/lib/larkImports";
 import { txEnded, type LarkJobItem } from "@/lib/larkImports/queue";
 import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
+import { lessonWindow } from "@/lib/larkImports/drives";
 import { lastPartText, mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
 import { LARK_RAW_PART_BYTES } from "@/lib/recorder/larkRaw";
 import { larkPanelOpened } from "@/lib/larkImports/panelOpen";
@@ -286,7 +287,8 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
         <span className="font-medium flex items-center gap-1.5"><Mic className="h-4 w-4" aria-hidden /> Add the Lark microphones</span>
         {onClose && <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>}
       </div>
-      <LarkAutoImport recordingId={recordingId} lessonMs={lessonMs} label={label ?? "this lesson"} doneOnServer={doneSet} />
+      <LarkAutoImport recordingId={recordingId} lessonMs={lessonMs} label={label ?? "this lesson"} doneOnServer={doneSet}
+        window={lessonWindow({ scheduled_start: scheduledStart, scheduled_end: scheduledEnd })} />
       {server.length > 0 && (
         <p className="text-xs">On the server: {server.map((t) => `mic ${t.track.slice(3)} ${t.import_state === "complete" ? "added" : "unfinished"}`).join(", ")}</p>
       )}

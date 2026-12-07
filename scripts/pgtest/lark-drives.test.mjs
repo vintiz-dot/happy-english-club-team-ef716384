@@ -148,5 +148,24 @@ for (const k of ["ready", "needs_number", "already", "uploading", "old_files", "
   eq("no write permission yet: false", await D.canWrite(roDrive), false);
 }
 
+console.log("\nwhich lesson a file was recorded in (Venus and Mars, 7 Dec 2026)");
+{
+  // Transmitter 3 tonight: written time (ms) and frames at 48 kHz, as read on the laptop.
+  const f = (lastModified, frames) => ({ lastModified, info: { frames, sampleRate: 48000 } });
+  const files = {
+    "17:46": f(1796641276000, 43855680), "18:01": f(1796643076000, 86407200), "18:31": f(1796644876000, 86407200),
+    "19:01": f(1796645094000, 10480800), "19:56": f(1796650002000, 86407200), "20:26": f(1796651802000, 86407200),
+    "20:56": f(1796652358000, 26653440),
+  };
+  const venus = D.lessonWindow({ scheduled_start: "2026-12-07T10:30:00Z", scheduled_end: "2026-12-07T12:00:00Z", started_at: "2026-12-07T10:58:06Z", ended_at: "2026-12-07T12:09:55Z" });
+  const mars = D.lessonWindow({ scheduled_start: "2026-12-07T12:30:00Z", scheduled_end: "2026-12-07T14:00:00Z", started_at: "2026-12-07T12:27:16Z", ended_at: "2026-12-07T14:08:35Z" });
+  const pick = (win) => Object.entries(files).filter(([, x]) => D.recordedInLesson(x, win)).map(([k]) => k);
+  eq("Venus takes the four files from 17:46 to 19:04", pick(venus), ["17:46", "18:01", "18:31", "19:01"]);
+  eq("Mars takes the three from 19:56 to 21:06", pick(mars), ["19:56", "20:26", "20:56"]);
+  eq("the lesson's time runs from the earlier start to the later end", [new Date(venus.start).toISOString(), new Date(venus.end).toISOString()], ["2026-12-07T10:30:00.000Z", "2026-12-07T12:09:55.000Z"]);
+  ok("a file with no written time is kept", D.recordedInLesson({ info: { frames: 1, sampleRate: 48000 } }, venus));
+  ok("no lesson time: every file is kept", D.recordedInLesson(files["20:56"], null));
+}
+
 console.log(`\nlark drives: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

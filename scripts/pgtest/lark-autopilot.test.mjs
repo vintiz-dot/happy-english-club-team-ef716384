@@ -52,6 +52,12 @@ console.log("\n1. which lesson");
   eq("late stop: the server decides", A.pickTarget([row("late", late.scheduled_start, late.scheduled_end, "abandoned")], here, now).kind, "go");
   eq("audio deleted: none", A.pickTarget([row("late", late.scheduled_start, late.scheduled_end, "complete", { audio_deleted_at: "x" })], here, now).kind, "none");
   eq("no times: none", A.pickTarget([row("late", null, null)], here, now).kind, "none");
+  // Venus and Mars, 7 Dec 2026: two lessons recorded here back to back; both take mics, each its own files.
+  const both = A.pickTargets([early, late, otherRoom, yesterday, tomorrow], here, now);
+  eq("every lesson recorded here lately takes mics, newest first", both.go.map((r) => r.id), ["late", "early"]);
+  eq("nothing to wait for", both.wait, null);
+  const w = A.pickTargets([early, row("late", late.scheduled_start, late.scheduled_end, "recording")], here, now);
+  eq("the earlier lesson goes while the newest is still recording", [w.go.map((r) => r.id), w.wait?.lesson.id], [["early"], "late"]);
 }
 
 console.log("\n2. releasing the lesson to the monitor");

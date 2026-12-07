@@ -9,7 +9,7 @@ import { larkImports, useLarkImports } from "@/lib/larkImports";
 import { txEnded } from "@/lib/larkImports/queue";
 import { toast } from "sonner";
 import {
-  allowDrives, allowWriting, canWrite, clearFiles, clearSig, decideDrives, fileSig, filesToClear, sourceSigs, listPlaces, probeDrive, readDrive, readySignature, rememberPlace, verdictLine, writeTag,
+  allowDrives, allowWriting, canWrite, clearFiles, clearSig, decideDrives, fileSig, filesToClear, sourceSigs, listPlaces, probeDrive, readDrive, readySignature, recordedInLesson, rememberPlace, verdictLine, writeTag,
   type DirEntry, type DriveRead, type DriveVerdict, type Place, type SeenDrive,
 } from "@/lib/larkImports/drives";
 
@@ -88,8 +88,10 @@ function tellTeacher(text: string) {
   } catch { /* some browsers refuse page notifications */ }
 }
 
-export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onScan }: {
+export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onScan, window: lessonTime = null }: {
   recordingId: string; lessonMs: number; label: string; doneOnServer: Set<number>;
+  /** The lesson's time (drives.ts lessonWindow): only files recorded during it are taken (Venus and Mars, 7 Dec 2026). */
+  window?: { start: number; end: number } | null;
   /** After each look at the drives: the tag ids read and the teacher's line per drive (the desktop app's tray). */
   onScan?: (seen: { tagIds: string[]; lines: string[]; needsTeacher: boolean }) => void;
 }) {
@@ -116,6 +118,9 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
   ]);
   const jobBusy = !!job && job.phase !== "done";
   const jobRuns = job?.phase === "running" || job?.phase === "checking_files";
+  // See the effect below the scan: an upload carrying files recorded during another lesson.
+  const staleJob = !!job && job.phase !== "done" && !!lessonTime
+    && job.layouts.some((l) => !txEnded(job.states[l.transmitter]) && l.files.some((f) => !recordedInLesson(f, lessonTime)));
 
   const scan = useCallback(async () => {
     if (busy.current || !places.length) return;
@@ -159,6 +164,8 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
           let info = headers.current.get(key);
           if (!info) { info = await headerOf(w.file).catch((e) => (e instanceof Error ? e : new Error(errText(e)))); headers.current.set(key, info); }
           if (info instanceof Error) { problems.push(`${w.file.name}: ${info.message}`); continue; }
+          // Recorded during another lesson (one transmitter recording two lessons in a row): not this lesson's.
+          if (!recordedInLesson({ lastModified: w.file.lastModified, info }, lessonTime)) continue;
           files.push({ key, name: w.file.name, relativePath: w.relativePath, bytes: w.file.size, lastModified: w.file.lastModified, info, file: w.file, handle: w.handle });
         }
         let layout: TransmitterLayout | null = null;
@@ -195,6 +202,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
       if (!steady) return;
       // Paused, queued or waiting for the teacher: a new import would replace that one, so wait (as before).
       if (jobBusy && !jobRuns) return;
+      if (staleJob) return;
       const ready = reads.flatMap((r) => {
         const v = decided.get(r.slot);
         if (v?.kind !== "ready" || !r.drive.tag) return [];
@@ -218,7 +226,17 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
     } finally {
       busy.current = false;
     }
-  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size, onScan]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size, onScan, lessonTime?.start, lessonTime?.end, staleJob]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An upload begun before files were matched to their lesson by time (Venus and Mars, 7 Dec 2026) that carries
+  // files recorded during ANOTHER lesson: stopped and taken off this device, so the next look starts it again with
+  // only this lesson's files (the server's lark_raw_begin then replaces that transmitter's file list). What the server
+  // already holds complete is not touched.
+  useEffect(() => {
+    if (!staleJob || !job) return;
+    if (job.phase === "running" || job.phase === "checking_files") { larkImports.pause(recordingId); return; }
+    void larkImports.dismiss(recordingId).then(() => { lastSig.current = ""; });
+  }, [staleJob, job?.phase, recordingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!places.length) return;
