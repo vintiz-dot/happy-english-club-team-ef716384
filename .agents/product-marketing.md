@@ -33,6 +33,7 @@ The marketing skills in `.claude/skills` (cro, copywriting, marketing-psychology
 Warm, plain, assured. No invented numbers, prices or testimonials. Vietnamese copy is a draft until the school reviews it.
 
 ## Contact
+Google Business Profile name: Hanoi Happy English Center. Opening hours (owner, 7 Dec 2026): Mon–Fri 17:00–21:00, Sat 13:00–19:00, Sun 17:00–22:00.
 No. 25, Alley 242 Láng, Đống Đa, Hanoi · 0975 679 889 (phone and Zalo) · facebook.com/happyenglishclubhanoi
 
 ## Changelog
