@@ -61,12 +61,13 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 - Model-made CEFR points (student reports, level defence) are staff-only drafts in `cefr_assessment_drafts` until a teacher approves (20261117151000); families and children read no AI learning profile, no AI level-defence evidence and only the approved level of a published report (`get_my_published_reports`, 20261117152000).
 
 # Shared skills in `.claude/skills` (owner, 7 Dec 2026)
-- Five third-party skills are in the repo so that every session, cloud ones included, has them. Use one where the task fits; if it is not in your skill list, read its `SKILL.md`.
+- Ten third-party skills are in the repo so that every session, cloud ones included, has them. Use one where the task fits; if it is not in your skill list, read its `SKILL.md`.
   - `apple-design`: motion, gestures, sheets, typography, reduced motion, feedback.
   - `copy-editing`: tightening existing on-screen wording.
   - `humanizer`: removing AI-sounding phrasing from prose.
   - `onboarding`: first-run and empty states.
   - `grilling`: only when the owner asks to have a plan stress-tested.
+  - `cro`, `copywriting`, `marketing-psychology`, `schema`, `seo-audit` (Corey Haines, coreyhaines31/marketingskills; owner, 7 Dec 2026): write any sales section on hanoienglish.com or in the app with them, and use `seo-audit` + `schema` for search work. They read `.agents/product-marketing.md` first (HEC's facts, proof and customer language).
 - This file and the app's own design decisions win over anything a skill says. `copy-editing` and `humanizer` are for English and do not replace a Vietnamese reader.
 - The files are copied unchanged from their authors under the MIT licence (the `LICENSE` beside each). `.claude/` is gitignored, so a new file there needs `git add -f`.
 
