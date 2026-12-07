@@ -47,6 +47,16 @@ def test_roll_call_marks_start_no_ordinary_turn_but_end_the_one_before():
     assert rollcall.turns_from_marks(rc + [m for m in plain if m["kind"] == "stop"], 200) == [(KA, 20.5, 60.0, "read")]
 
 
+def test_done_ends_a_roll_call_part_as_the_engine_reads_the_marks():
+    """SKY 1 5 Dec: the Lark engine passed only the roll-call marks, so a talk part ran past Done to max_part_s."""
+    marks = [mark(5, ids=[KB]), mark(20, ids=[KA], part="read"), mark(50, ids=[KA], part="talk"), mark(80, "stop"),
+             mark(130, ids=[KB]), mark(400, ids=[KB], part="read"), mark(430, ids=[KC])]
+    plain, rc = rollcall.split_marks(marks)
+    assert rollcall.turns_ended_by_done(plain, rc, 1000) == [(KA, 20.5, 50.0, "read"), (KA, 50.5, 80.0, "talk"),
+                                                              (KB, 400.5, 550.5, "read")]   # an ordinary tap ends none
+    assert rollcall.turns_from_marks(rc, 1000)[1] == (KA, 50.5, 200.5, "talk")   # the old call, for the record
+
+
 def test_ordinary_marks_and_bad_roll_call_marks_are_left_alone():
     plain, rc = rollcall.split_marks([mark(1, ids=[KA, KB], part="read"), mark(2, "teacher"), mark(3, ids=[KA])])
     assert rc == [] and [m["kind"] for m in plain] == ["student", "teacher", "student"]
