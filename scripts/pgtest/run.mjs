@@ -497,6 +497,8 @@ const SUITES = [
   // Mic map (28 Nov 2026): who sits at which Lark mic; a hint for the voice engine.
   { name: "mic map", file: "mic-map.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261128090000_lesson_mic_seats.sql"] },
   { name: "mic board suggest", file: "mic-board-suggest.test.mjs", migrations: [] },
+  // 7 Dec 2026: a two-transmitter receiver (BOYA): the teacher's side, the students' side as a mic after class.
+  { name: "two channel kit", file: "two-channel.test.mjs", migrations: [] },
   { name: "lesson speaker marks", file: "lesson-speaker-marks.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121140000_lesson_speaker_marks.sql"] },
   // Course book lessons: what a lesson set out to teach, given to the report draft as context.
   { name: "curriculum lessons", file: "curriculum-lessons.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121150000_curriculum_lessons.sql", "20261121151000_od2e_level3_lessons.sql", "20261122100000_od2e_level1_lessons.sql", "20261122101000_od2e_level2_lessons.sql", "20261122130000_reach_higher_3a_lessons.sql", "20261122160000_reach_higher_3b_lessons.sql"] },

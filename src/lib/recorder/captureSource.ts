@@ -50,6 +50,13 @@ export interface CaptureSource {
   onDeviceChange?: (() => void) | null;
   /** Is this role's microphone track still live? (catches an `ended` the page never heard). Optional. */
   trackLive?(role: TrackRole): boolean;
+  /**
+   * Two-channel kit (twoChannel.ts): the teacher microphone is a receiver with two sides; `teacherChannel` is the
+   * teacher's. Takes effect at the next open. Batches then carry `student` while the device really sends two
+   * channels (`splitActive`). Optional.
+   */
+  setTwoChannel?(cfg: { teacherChannel: 0 | 1 } | null): void;
+  readonly splitActive?: boolean;
 }
 
 /** The real thing: one AudioContext, one worklet, two getUserMedia streams. */
@@ -75,6 +82,17 @@ export class BrowserCaptureSource implements CaptureSource {
 
   /** The teacher's voice is on the phone: nothing is opened for that role here. */
   private phoneTeacher = false;
+  private twoCh: { teacherChannel: 0 | 1 } | null = null;
+
+  setTwoChannel(cfg: { teacherChannel: 0 | 1 } | null) { this.twoCh = cfg ? { teacherChannel: cfg.teacherChannel } : null; }
+  get splitActive() { return this.g.splitChannel !== null; }
+
+  /** Split the teacher input only when the device really sent two channels; otherwise channel 0, as before. */
+  private applySplit() {
+    const t = this.opened.teacher;
+    const two = !!this.twoCh && !!t && Number(t.applied.channelCount) === 2;
+    this.g.split(two ? this.twoCh!.teacherChannel : null);
+  }
 
   trackLive(role: TrackRole): boolean {
     if (role === "teacher" && this.phoneTeacher) return true;
@@ -114,7 +132,7 @@ export class BrowserCaptureSource implements CaptureSource {
 
   async openTracks(ids: { teacher: string; room: string }) {
     this.phoneTeacher = ids.teacher === PHONE_TEACHER.deviceId;
-    const both = this.phoneTeacher ? { room: await openInput("room", ids.room), teacher: null } : await openBoth(ids);
+    const both = this.phoneTeacher ? { room: await openInput("room", ids.room), teacher: null } : await openBoth(ids, this.twoCh ? 2 : 1);
     if (this.g.state !== "running") await this.g.resume();
     if (this.g.state !== "running") {
       // Measured (C2 evidence, "arm without a click"): with no user gesture a
@@ -136,6 +154,7 @@ export class BrowserCaptureSource implements CaptureSource {
       role: "teacher", deviceId: PHONE_TEACHER.deviceId, label: PHONE_TEACHER.label, groupId: PHONE_TEACHER.groupId,
       requested: {}, applied: {}, notHonoured: [],
     };
+    this.applySplit();
     return { teacher, room };
   }
   /** True when the context had to be re-made after the mics opened (no gesture). */
@@ -158,6 +177,7 @@ export class BrowserCaptureSource implements CaptureSource {
       const o = this.opened[r];
       if (o) { try { old.disconnect(r); } catch { /* */ } g.connect(r, o.stream); }
     }
+    g.split(old.splitChannel);
     if (old.forwarding) g.forward(true);
     void old.close();
     this.rebuilds += 1;
@@ -166,9 +186,11 @@ export class BrowserCaptureSource implements CaptureSource {
   }
 
   async reopen(role: TrackRole, deviceId: string) {
-    const o = await openInput(role, deviceId);
+    const o = await openInput(role, deviceId, role === "teacher" && this.twoCh ? 2 : 1);
     this.opened[role]?.stream.getTracks().forEach((t) => t.stop());
-    return this.attach(o);
+    const out = this.attach(o);
+    if (role === "teacher") this.applySplit();
+    return out;
   }
 
   closeTracks() {
@@ -177,6 +199,7 @@ export class BrowserCaptureSource implements CaptureSource {
       this.g.disconnect(r);
       delete this.opened[r];
     }
+    this.g.split(null);
   }
 
   startOpus(chunkMs: number, onBlob: (b: OpusBlob) => void) {

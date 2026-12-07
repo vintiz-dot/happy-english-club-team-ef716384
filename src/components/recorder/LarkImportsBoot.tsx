@@ -18,6 +18,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { larkImports, useLarkImports } from "@/lib/larkImports";
 import { LARK_PAGE, toastFor, toastKey } from "@/lib/larkImports/words";
 import { keepAwake } from "@/lib/keepAwake";
+import { runStudentChannel } from "@/lib/studentChannel";
 
 /** Shown on first sight (after a load): only what needs the teacher. A finished import is not news after a reload. */
 const NEWS_ON_LOAD = new Set(["needs_permission", "needs_files"]);
@@ -35,6 +36,8 @@ export function LarkImportsBoot() {
     if (loading) return;
     if (!uid) larkImports.stop();
     else if (staff) void larkImports.start(uid);
+    // 7 Dec 2026: a two-channel kit's students' side goes into this same queue after class (src/lib/studentChannel.ts).
+    runStudentChannel(uid && staff ? uid : null);
   }, [uid, staff, loading]);
 
   useEffect(() => {

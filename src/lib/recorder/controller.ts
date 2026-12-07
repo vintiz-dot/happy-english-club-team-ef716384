@@ -40,7 +40,7 @@ import { sha256Hex, randomUuid } from "./hash";
 import { floatToInt16, frameToMs, preStartLimitMs, framesPerChunk, manifestPath, FORMAT_EXT, FORMAT_MIME } from "./chunkMath";
 import { Uploader, type UploadProgress } from "./uploader";
 import { buildManifest, countedChunks, manifestBytes, paddedInside, trackCounts } from "./manifest";
-import { HealthMonitor } from "./health";
+import { HealthMonitor, measure } from "./health";
 import { CLOCK_WARN_MS, plan, type WindowSettings, DEFAULT_WINDOW } from "./schedule";
 import { resolveDevice, resolveProfile, type DeviceProfile } from "./devices";
 import { backoffDelay } from "./backoff";
@@ -110,6 +110,19 @@ export interface RecorderOptions {
    * (`openEarly`). Default document.hasFocus(); true where there is no document.
    */
   hasFocus?: () => boolean;
+  /**
+   * Two-channel kit (7 Dec 2026, twoChannel.ts): where the students' side of the teacher's receiver goes while a
+   * lesson is captured. The engine only hands the samples over; the app stores them and sends them as a mic after
+   * class. Absent: the students' side is not kept.
+   */
+  studentSink?: StudentChannelSink;
+}
+
+/** Receives the students' side of a two-channel kit, on the recording's own timeline. */
+export interface StudentChannelSink {
+  push(recordingId: string, tMs: number, samples: Int16Array, sampleRate: number): void;
+  /** Capture of this recording ended on this page (Stop, the window closing, a lost device for good). */
+  end(recordingId: string, info: { classId: string; sessionId: string; sessionDate: string; scheduledStart: string; scheduledEnd: string }): void;
 }
 
 interface PreBatch { frame: number; t: Int16Array; r: Int16Array }
@@ -259,6 +272,7 @@ export class Recorder {
       isHeld: (id, track, seq) => (this.parked.get(`${id}|${track}`) ?? []).some((p) => p.meta.seq <= seq),
     });
     this.health = new HealthMonitor({ sampleRate: this.o.source.sampleRate });
+    this.applyTwoChannel();
     this.o.source.onBatch = (b) => this.onBatch(b);
     this.o.source.onTick = (f, t) => this.onAudioTick(f, t);
     this.o.source.onTrackEnded = (r) => this.onTrackEnded(r);
@@ -305,7 +319,17 @@ export class Recorder {
     return { contextRunning: running, devices, offsetMs: this.offsetMs };
   }
 
-  setProfile(p: DeviceProfile | null) { this.o.profile = p; }
+  setProfile(p: DeviceProfile | null) { this.o.profile = p; this.applyTwoChannel(); }
+
+  /** The saved two-channel kit (if any) is told to the audio side; it takes effect when the microphones next open. */
+  private applyTwoChannel() {
+    const p = this.o.profile;
+    const tc = p && !p.teacherOnPhone ? p.twoChannel ?? null : null;
+    this.o.source.setTwoChannel?.(tc ? { teacherChannel: tc.teacherChannel } : null);
+  }
+
+  /** Is the students' side of a two-channel kit arriving now? (The recorder screen shows its meter.) */
+  get studentSideLive(): boolean { return !!this.o.source.splitActive; }
 
   /**
    * Arm a lesson: INSERT the row (the server decides everything that matters).
@@ -1528,7 +1552,8 @@ export class Recorder {
       this.lastLevelAt = perf;
       // clipping: a sample at full scale within the last 2 s, per track - the meter shows it.
       const clipping = { teacher: perf - (a?.lastClipPerf?.teacher ?? -1e15) < 2000, room: perf - (a?.lastClipPerf?.room ?? -1e15) < 2000 };
-      this.events.emit("level", { teacher: this.health.last.teacher, room: this.health.last.room, tMs, clipping });
+      const student = b.student ? measure(b.student) : undefined;
+      this.events.emit("level", { teacher: this.health.last.teacher, room: this.health.last.room, tMs, clipping, ...(student ? { student } : {}) });
     }
     if (!a || !a.capturing || !a.chunker) return;
     a.lastAudioPerf = perf;
@@ -1539,6 +1564,12 @@ export class Recorder {
     floatToInt16(b.teacher, t16);
     floatToInt16(b.room, r16);
     a.chunker.push(b.frame, t16, r16);
+    const sink = (this.o as RecorderOptions).studentSink;
+    if (b.student && sink) {
+      const s16 = new Int16Array(n);
+      floatToInt16(b.student, s16);
+      try { sink.push(a.rec.id, tMs, s16, this.o.source.sampleRate); } catch { /* the students' side never stops the lesson */ }
+    }
     for (const t of a.rec.tracks) t.framesCaptured = a.chunker.captured[t.track];
   }
 
@@ -1721,6 +1752,11 @@ export class Recorder {
     this.o.source.closeTracks();
     await this.io; // every chunk stored (or held in memory)
     const rec = a.rec;
+    try {
+      (this.o as RecorderOptions).studentSink?.end(rec.id, {
+        classId: rec.classId, sessionId: rec.sessionId, sessionDate: rec.sessionDate, scheduledStart: rec.scheduledStart, scheduledEnd: rec.scheduledEnd,
+      });
+    } catch { /* the students' side never stops the lesson */ }
     if (!rec.startedAtServer && rec.format === "opus-webm") {
       // Opus records only from the server's answer: nothing was captured.
       await this.o.backend.abandon(rec.id, "stopped before the server saw the start").catch(() => null);

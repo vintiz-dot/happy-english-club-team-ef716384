@@ -13,6 +13,11 @@
 // `missing` flag set, so the timeline stays aligned. Channel 0 only: mono.
 // The ticks are the engine's heartbeat: they come from the audio thread,
 // which background-tab timer throttling does not slow.
+//
+// Two-channel kit (7 Dec 2026, twoChannel.ts): after { type: "split", on, teacherChannel }
+// the teacher input's channel `teacherChannel` is the teacher track and its other
+// channel goes out as `student` in the same message, frame for frame. Off (the
+// default), nothing changes: channel 0 of each input, no `student`.
 
 export const WORKLET_NAME = "hec-recorder-capture";
 export const BATCH_FRAMES = 2048;
@@ -27,17 +32,22 @@ class HecRecorderCapture extends AudioWorkletProcessor {
     this.batchStart = 0;
     this.t = new Float32Array(this.batch);
     this.r = new Float32Array(this.batch);
+    this.s = new Float32Array(this.batch);
     this.mt = false; this.mr = false;
     this.forward = false;
+    this.split = false; this.tc = 0;
     this.nextTick = 0;
     this.port.onmessage = (e) => {
       const d = e.data || {};
       if (d.type === "forward") this.forward = !!d.on;
+      if (d.type === "split") { this.split = !!d.on; this.tc = d.teacherChannel === 1 ? 1 : 0; }
     };
   }
   process(inputs) {
     const n = 128;
-    const a = inputs[0] && inputs[0][0];
+    const split = this.split;
+    const a = inputs[0] && inputs[0][split ? this.tc : 0];
+    const st = split ? (inputs[0] && inputs[0][1 - this.tc]) : null;
     const b = inputs[1] && inputs[1][0];
     if (this.forward) {
       if (this.fill === 0) this.batchStart = this.frame;
@@ -45,13 +55,19 @@ class HecRecorderCapture extends AudioWorkletProcessor {
       for (let i = 0; i < len; i++) {
         this.t[this.fill + i] = a ? a[i] : 0;
         this.r[this.fill + i] = b ? b[i] : 0;
+        if (split) this.s[this.fill + i] = st ? st[i] : 0;
       }
       if (!a) this.mt = true;
       if (!b) this.mr = true;
       this.fill += len;
       if (this.fill >= this.batch) {
         const t = this.t.slice(0, this.fill), r = this.r.slice(0, this.fill);
-        this.port.postMessage({ type: "pcm", frame: this.batchStart, teacher: t, room: r, missing: [this.mt, this.mr] }, [t.buffer, r.buffer]);
+        if (split) {
+          const s = this.s.slice(0, this.fill);
+          this.port.postMessage({ type: "pcm", frame: this.batchStart, teacher: t, room: r, student: s, missing: [this.mt, this.mr] }, [t.buffer, r.buffer, s.buffer]);
+        } else {
+          this.port.postMessage({ type: "pcm", frame: this.batchStart, teacher: t, room: r, missing: [this.mt, this.mr] }, [t.buffer, r.buffer]);
+        }
         this.fill = 0; this.mt = false; this.mr = false;
       }
       this.frame += len;

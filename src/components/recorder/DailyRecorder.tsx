@@ -75,7 +75,7 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
   const [startBusy, setStartBusy] = useState(false);
   const [startNote, setStartNote] = useState<string | null>(null);
   const [devices, setDevices] = useState<ProfileResolution | null>(null);
-  const [levels, setLevels] = useState<{ teacher: Level; room: Level } | null>(null);
+  const [levels, setLevels] = useState<{ teacher: Level; room: Level; student?: Level } | null>(null);
   const [upload, setUpload] = useState<UploadProgress | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
   // Errors by (code, track), by priority, de-duplicated (C2 review 2, item 6).
@@ -156,7 +156,7 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
       setStartingSince((v) => (s === "starting" ? v ?? now() : null));
       if (s === "recording") clearErrors(["capture_stalled", "server_unavailable"]);
     });
-    r.on("level", (l) => { setLevels({ teacher: l.teacher, room: l.room }); if (l.clipping) setClipping(l.clipping); });
+    r.on("level", (l) => { setLevels({ teacher: l.teacher, room: l.room, student: l.student }); if (l.clipping) setClipping(l.clipping); });
     r.on("stuck", ({ recordings }) => setStuck(recordings));
     r.on("recovered", ({ othersPending }) => setOthers(othersPending && othersPending.recordings > 0 ? othersPending : null));
     // Only this screen's lesson: earlier recordings being sent have their own panel (20 Nov 2026).
@@ -524,6 +524,14 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
                   <LevelMeter label={trackName("teacher")} clipping={clipping.teacher} level={unplugged.has("teacher") || lost.has("teacher") ? null : levels?.teacher ?? null} />
                 )}
                 <LevelMeter label={trackName("room")} clipping={clipping.room} level={unplugged.has("room") || lost.has("room") ? null : levels?.room ?? null} />
+                {/* 7 Dec 2026: the two-channel kit's other side, the mic the students pass round (sent after class as a mic). */}
+                {profile?.twoChannel && !profile.teacherOnPhone ? (
+                  levels?.student ? (
+                    <LevelMeter label={`Students' mic (mic ${profile.twoChannel.studentMic})`} level={unplugged.has("teacher") || lost.has("teacher") ? null : levels.student} />
+                  ) : levels ? (
+                    <Status line={{ tone: "warn", text: "Students' mic: the receiver is sending one channel, so the students' side is not recorded. Set it to stereo and run the microphone check." }} />
+                  ) : null
+                ) : null}
               </section>
 
               <section aria-labelledby="mk-h" className="space-y-3">

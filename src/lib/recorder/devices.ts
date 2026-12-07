@@ -16,6 +16,7 @@
 // "Microphone (3- USB Audio Device)" when the receiver moves to another port,
 // and the S500 shows as "Echo Cancelling Speakerphone (Anker PowerConf S500)".
 
+import type { TwoChannelSetup } from "./twoChannel";
 import type { TrackRole } from "./types";
 import { sha256Hex, randomUuid } from "./hash";
 
@@ -105,6 +106,11 @@ export interface DeviceProfile {
   teacherOnPhone?: boolean;
   teacher: SavedDevice;
   room: SavedDevice;
+  /**
+   * 7 Dec 2026: the teacher's microphone is a two-transmitter receiver (BOYA): which side is the teacher's, and
+   * which mic number the students' side goes up as (twoChannel.ts). Absent: one lapel, as before.
+   */
+  twoChannel?: TwoChannelSetup;
   /** Results of the wizard's checks (tap test, clap test, correlation). */
   checks: Record<string, unknown>;
   verifiedAt: string | null;
@@ -208,7 +214,8 @@ export async function profileRow(p: DeviceProfile, userAgent: string) {
     room_device_hash: await sha256Hex(p.room.deviceId),
     room_group_hash: await sha256Hex(p.room.groupId || ""),
     user_agent: userAgent,
-    checks: p.checks ?? {},
+    // The two-channel kit's side and mic number ride in checks (no new column): labels and numbers only.
+    checks: p.twoChannel ? { ...(p.checks ?? {}), two_channel: p.twoChannel } : p.checks ?? {},
     verified_at: p.verifiedAt,
   };
 }

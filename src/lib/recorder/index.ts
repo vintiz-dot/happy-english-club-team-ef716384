@@ -99,6 +99,8 @@ export { Recorder, SAID_NO_ABANDON_REASONS, FINAL_PRE_START_REFUSALS, type Recor
 export { BrowserCaptureSource, type CaptureSource } from "./captureSource";
 export { inlineEncoder, workerEncoder, type ChunkEncoder, type EncodedChunk, type WorkerLike } from "./encoderClient";
 export type { RecorderEvents, HeldAudio } from "./events";
+export * from "./twoChannel";
+export type { StudentChannelSink } from "./controller";
 
 import { Recorder, type RecorderOptions } from "./controller";
 import { BrowserCaptureSource } from "./captureSource";

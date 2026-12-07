@@ -168,6 +168,11 @@ export interface MicOpenOptions {
    * (listener/closeMic.ts). Absent: the voiceprint check alone, as before.
    */
   isCloseMic?(label: string | null): boolean;
+  /**
+   * A two-channel kit (7 Dec 2026): for the microphone with this label, the side (0 left, 1 right) that is the
+   * teacher's, or null for an ordinary microphone. The listener then hears only that side.
+   */
+  channelFor?(label: string | null): 0 | 1 | null;
 }
 
 /** One continuous recording: the enrolment dialog cuts the reading and the "HEC" samples out of it. */

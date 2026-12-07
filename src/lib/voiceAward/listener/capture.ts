@@ -21,9 +21,9 @@ import type { CaptureStats, ContinuousRecording, MicOpenOptions } from "../liste
 
 const WORKLET = `
 class HecCapture extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; }
+  constructor(o) { super(); this.buf = new Float32Array(2048); this.n = 0; this.ch = (o && o.processorOptions && o.processorOptions.channel) === 1 ? 1 : 0; }
   process(inputs) {
-    const ch = inputs[0] && inputs[0][0];
+    const ch = inputs[0] && (inputs[0][this.ch] || inputs[0][0]);
     if (ch) {
       for (let i = 0; i < ch.length; i++) {
         this.buf[this.n++] = ch[i];
@@ -72,13 +72,17 @@ function hasFocus(): boolean {
   }
 }
 
-/** The constraints every voice capture uses: one channel, no processing. */
-export function micConstraints(deviceId?: string): MediaTrackConstraints {
+/**
+ * The constraints every voice capture uses: one channel, no processing. A two-channel kit's receiver (7 Dec 2026,
+ * src/lib/recorder/twoChannel.ts) is opened with two, so the teacher's side can be taken alone instead of a mix of
+ * the teacher and the students' mic.
+ */
+export function micConstraints(deviceId?: string, channels: 1 | 2 = 1): MediaTrackConstraints {
   const c: Record<string, unknown> = {
     echoCancellation: false,
     noiseSuppression: false,
     autoGainControl: false,
-    channelCount: 1,
+    channelCount: channels === 2 ? { ideal: 2 } : 1,
   };
   if (deviceId) c.deviceId = { exact: deviceId };
   try {
@@ -227,12 +231,30 @@ export async function openMic(opts: MicOpenOptions = {}): Promise<Mic> {
     // No sound without a tap: then do not open the microphone either (no surprise prompt, no mic light).
     if (!(await resumeWithin(ctx, RESUME_MS))) throw new MicError("gesture", "Tap to start the microphone.");
     stream = await getMic(micConstraints(opts.deviceId), opts);
+    // A two-channel kit: open it again with both sides, and listen to the teacher's side only.
+    let side: 0 | 1 | null = null;
+    {
+      const t0 = stream.getAudioTracks()[0];
+      const want = opts.channelFor?.(t0?.label || null) ?? null;
+      if (want !== null && t0) {
+        const id = String((t0.getSettings?.() as { deviceId?: string } | undefined)?.deviceId ?? opts.deviceId ?? "");
+        stream.getTracks().forEach((t) => t.stop());
+        stream = await getMic(micConstraints(id || undefined, 2), opts);
+        const ch = Number((stream.getAudioTracks()[0]?.getSettings?.() as { channelCount?: number } | undefined)?.channelCount);
+        side = ch === 2 ? want : null;
+      }
+    }
     // iPhone may interrupt the context when the audio session switches to recording: ask again.
     if (!(await resumeWithin(ctx, RESUME_MS))) throw new MicError("gesture", "Tap to start the microphone.");
     await loadWorklet(ctx);
     if (opts.signal?.aborted) throw new MicError("aborted", "Stopped.");
     const src = ctx.createMediaStreamSource(stream);
-    const node = new AudioWorkletNode(ctx, "hec-capture", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
+    const node = side === null
+      ? new AudioWorkletNode(ctx, "hec-capture", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 })
+      : new AudioWorkletNode(ctx, "hec-capture", {
+        numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: "explicit", channelInterpretation: "discrete",
+        processorOptions: { channel: side },
+      });
     const mute = ctx.createGain();
     mute.gain.value = 0;
     src.connect(node);
