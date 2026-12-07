@@ -16,6 +16,7 @@ const P = require("../lib/power.cjs");
 const S = require("../lib/settings.cjs");
 const T = require("../lib/tvHelper.cjs");
 const U = require("../lib/updater.cjs");
+const SC = require("../lib/shortcuts.cjs");
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -107,6 +108,13 @@ eq("never while someone uses the window", U.mayInstall({ downloaded: "1.0.9", bu
 eq("window open but nobody has touched the laptop for 10 min", U.mayInstall({ downloaded: "1.0.9", busy: false, windowVisible: true, idleSeconds: 600 }), true);
 eq("window open, laptop used 2 min ago", U.mayInstall({ downloaded: "1.0.9", busy: false, windowVisible: true, idleSeconds: 120 }), false);
 eq("idle but a lesson is going", U.mayInstall({ downloaded: "1.0.9", busy: true, windowVisible: true, idleSeconds: 3600 }), false);
+{
+  const want = SC.wantedLink({ exe: "C:\\P\\HEC Classroom.exe", appId: "club.happyenglish.classroom" });
+  eq("shortcut: missing one is made", SC.needsRepair(null, want), true);
+  eq("shortcut: a correct one is left alone", SC.needsRepair({ ...want, target: "c:\\p\\hec classroom.exe" }, want), false);
+  eq("shortcut: a broken icon path is repaired", SC.needsRepair({ ...want, icon: "sers\\Dell\\HEC Classroom.exe?" }, want), true);
+  eq("shortcut: a missing app id is repaired", SC.needsRepair({ ...want, appUserModelId: undefined }, want), true);
+}
 eq("nothing downloaded", U.mayInstall({ downloaded: null, busy: false, windowVisible: false }), false);
 eq("a real https address", U.feedUsable("https://pub-abc.r2.dev/"), true);
 eq("a build without an address", U.feedUsable("https://updates.invalid/"), false);
