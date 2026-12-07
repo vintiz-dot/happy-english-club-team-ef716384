@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { useCopy } from "@/lib/copy/useCopy";
 import { HomeGreeting } from "./HomeGreeting";
 import { LevelJourney, ProgressRing } from "./ProgressPanel";
-import { OtherWork, StreakLine, UpNext } from "./HomeSections";
+import { JourneyLink, OtherWork, StreakLine, UpNext } from "./HomeSections";
 import { WeekStrip } from "./WeekStrip";
 import type { HomeData } from "./types";
 
@@ -116,6 +116,7 @@ export function TeenHome({ data }: { data: HomeData }) {
                 <LevelJourney data={data} band="teen" />
               </Section>
             )}
+            {view === "mine" && <JourneyLink />}
             {view === "mine" && (
               <WeekStrip
                 week={data.weekActivity}

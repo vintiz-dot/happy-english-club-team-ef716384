@@ -1,4 +1,4 @@
-// Learning journey step 2 (20261207120000): who said each line is decided in one place (speaking_journey__lines),
+// Learning journey step 2 (20261207120000), and step 4 (20261207150000, English sentences, at the end): who said each line is decided in one place (speaking_journey__lines),
 // the journey's counts read it unchanged, and a present child with no highlight gets a draft from a line the teacher
 // tied to them, only in their own words, only through the lesson's staff, never for a family that said no.
 import { PGlite } from "@electric-sql/pglite";
@@ -9,8 +9,9 @@ const find = (s) => MIGS.find((f) => f.includes(s));
 const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_monitor_pilot", "lesson_monitor_cover_earlier",
   "20261121130000_lesson_reports", "20261129090000_class_highlights", "20261130140000_transcribe_stopped_late_recordings",
   "20261201180000_lesson_highlights", "20261124120000_lesson_monitor_voiceprints", "20261205140000_speaking_journey",
-  "20261128090000_lesson_mic_seats", "20261207090000_learning_journey", "20261207120000_learning_journey"].map(find);
-if (CHAIN.some((f) => !f)) { console.log("usage: learning-journey-highlights.test.mjs <its 14 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
+  "20261128090000_lesson_mic_seats", "20261207090000_learning_journey", "20261207120000_learning_journey",
+  "20261207150000_learning_journey_sentences"].map(find);
+if (CHAIN.some((f) => !f)) { console.log("usage: learning-journey-highlights.test.mjs <its 15 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -218,6 +219,25 @@ eq("the teacher approves it", await rpc(VICTOR, `SELECT public.lesson_highlights
 await q(`INSERT INTO public.family_students VALUES ($1,$2)`, [PARENT, bee]);
 const ev = await rowsAs(PARENT, `SELECT kind, detail FROM public.learning_journey_evidence($1, CURRENT_DATE - 7, CURRENT_DATE)`, [bee]);
 eq("Bee's parent sees the approved highlight in her journey", ev.filter((x) => x.kind === "highlight").map((x) => x.detail.quote), ["I have a red bike at home"]);
+
+// ---- step 4: English sentences (20261207150000)
+const before4 = await q(`SELECT student_id, confirmed_s, words FROM public.speaking_journey_lessons WHERE report_id = $1 ORDER BY student_id`, [REPORT]);
+for (const round of ["step 4 applies on top of step 2", "and a second time"]) {
+  let err = null;
+  try { await db.exec(readFileSync(CHAIN[14], "utf8")); } catch (e) { err = e.message; }
+  ok(round, err === null, err ?? "");
+}
+const isS = async (t) => (await one(`SELECT public.speaking_journey__is_sentence($1) AS s`, [t])).s;
+eq("full sentences: 4 words and a verb", [await isS("I have a red bike."), await isS("Can I go to the board please?"),
+  await isS("She doesn't like it"), await isS("It's my turn now"), await isS("We visited the zoo")], [true, true, true, true, true]);
+eq("not sentences: short, no verb, Vietnamese, an -ed adjective", [await isS("Yes."), await isS("Me too."), await isS("The big red bus"),
+  await isS("Con có một chiếc xe đạp"), await isS("so very very tired"), await isS(null)], [false, false, false, false, false, false]);
+const after4 = Object.fromEntries((await q(`SELECT * FROM public.speaking_journey_lessons WHERE report_id = $1`, [REPORT])).map((r) => [r.student_id, r]));
+eq("each child's sentences: Bee 1 (her seat line), Max 1 (named; his tapped 'Yes.' is not one), Lin 0",
+  [after4[bee].sentences, after4[max].sentences, after4[lin].sentences], [1, 1, 0]);
+eq("the other counts are unchanged by step 4", (await q(`SELECT student_id, confirmed_s, words FROM public.speaking_journey_lessons WHERE report_id = $1 ORDER BY student_id`, [REPORT])), before4);
+const mine = await rowsAs(PARENT, `SELECT sentences FROM public.speaking_journey_for_student($1, CURRENT_DATE - 7, CURRENT_DATE)`, [bee]);
+eq("the family's read carries the sentences", mine.map((r) => r.sentences), [1]);
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

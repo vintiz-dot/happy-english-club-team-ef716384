@@ -46,7 +46,8 @@ export type FamilyPage =
   | "journal"
   | "videos"
   | "gallery"
-  | "resources";
+  | "resources"
+  | "journey";
 
 /** What a page about one child shows, in a sentence ("This page shows {what} only for ..."). */
 const WHAT: Partial<Record<FamilyPage, FamilyCopyKey>> = {
@@ -58,6 +59,7 @@ const WHAT: Partial<Record<FamilyPage, FamilyCopyKey>> = {
   videos: "page.what.videos",
   gallery: "page.what.gallery",
   resources: "page.what.resources",
+  journey: "page.what.journey",
 };
 
 /** The one child's full name when exactly one child is meant and the record holds a name; otherwise null. */

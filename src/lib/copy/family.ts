@@ -331,6 +331,11 @@ export const familyCopy = {
   // C10 FAM (R13 Minor 5): "bài làm của lớp" made "bài làm của lớp của các con", two "của" in a row; "trong lớp" keeps one
   "page.what.gallery": { en: "class work", vi: "bài làm chung trong lớp", draft: true },
   "page.what.resources": { en: "resources", vi: "tài liệu", draft: true },
+  "page.what.journey": { en: "the learning journey", vi: "hành trình học tập", draft: true },
+  "journey.lead": { en: "Journey", vi: "Hành trình của con", draft: true },
+  "links.journey": { en: "Journey", vi: "Hành trình của con", draft: true },
+  "links.journeyNote": { en: "{name}'s English, lesson by lesson, and the milestones reached", vi: "Tiếng Anh của {name} qua từng buổi học và các cột mốc đã đạt", draft: true },
+  "journey.showing": { en: "Showing {name}'s journey", vi: "Đang xem hành trình của {name}", draft: true },
   // the heading of /student/dashboard without a tab, for a family login with no child shown
   "page.child": { en: "Your child's page", vi: "Trang của con", draft: true },
   // R10 Minor 1: Homework and Schedule for a family login with no child shown. The list of children failed. C8 FAM (R11

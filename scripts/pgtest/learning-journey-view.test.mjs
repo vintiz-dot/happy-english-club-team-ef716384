@@ -87,5 +87,51 @@ ok("the teacher's profile shows nothing about money or the family", !/tuition|fa
 const cs = readFileSync(resolve(repo, "src/pages/SpeakingJourney.tsx"), "utf8");
 ok("Class speaking links each name to the child's Journey", /to=\{`\/students\/\$\{c\.studentId\}\?tab=journey`\}/.test(cs) && /title="Class speaking"/.test(cs));
 
+// ---- step 4: milestones (the child's whole time here, only their own record)
+const lessonRow = (date, o = {}) => ({ ...jr("r" + date, date, { att: o.att ?? true }), confirmed_s: String(o.s ?? 30), questions: o.q ?? 0, sentences: o.sent });
+const ms = L.milestones([
+  lessonRow("2026-09-01", { sent: 0, q: 1 }), lessonRow("2026-09-08", { sent: 1, q: 1 }), lessonRow("2026-09-15", { sent: 8, q: 1 }),
+  lessonRow("2026-09-22", { sent: 2, q: 1 }), lessonRow("2026-09-29", { sent: 3, q: 1 }), lessonRow("2026-10-06", { sent: 0, q: 0 }),
+], [
+  { kind: "words", item_date: "2026-09-10", class_id: null, title: "20 new words", detail: { count: 20 } },
+  { kind: "words", item_date: "2026-09-20", class_id: null, title: "6 new words", detail: { count: 6 } },
+  { kind: "level", item_date: "2026-09-02", class_id: null, title: "Level A1", detail: { level: "A1" } },
+  { kind: "level", item_date: "2026-10-01", class_id: null, title: "Level A1", detail: { level: "A1" } },
+  { kind: "level", item_date: "2026-11-01", class_id: null, title: "Level A2", detail: { level: "A2" } },
+  { kind: "highlight", item_date: "2026-10-02", class_id: null, title: "question", detail: { quote: "Why?" } },
+]);
+const at = (id) => { const m = ms.find((x) => x.id === id); return m ? [m.reached, m.have, m.need] : null; };
+eq("first full sentence: the lesson it was first heard", at("sentences-1"), ["2026-09-08", 1, 1]);
+eq("10 sentences: the lesson the total crossed 10", at("sentences-10"), ["2026-09-22", 10, 10]);
+eq("50 sentences: ahead, with progress", at("sentences-50"), [null, 14, 50]);
+eq("25 new words: the day the words added up", at("words-25"), ["2026-09-20", 25, 25]);
+eq("100 new words: ahead", at("words-100"), [null, 26, 100]);
+eq("a question in 5 lessons in a row", at("questions-5"), ["2026-09-29", 5, 5]);
+eq("each new level once: A1 then A2, not A1 again", ms.filter((m) => m.group === "level").map((m) => [m.en, m.reached]), [["New level: A1", "2026-09-02"], ["New level: A2", "2026-11-01"]]);
+eq("first highlight", at("highlight-1"), ["2026-10-02", 1, 1]);
+eq("reached, newest first", L.reachedMilestones(ms).slice(0, 3).map((m) => m.id), ["level-a2", "highlight-1", "questions-5"]);
+eq("next up: the smallest of each group still ahead", L.nextMilestones(ms).map((m) => m.id), ["sentences-50", "words-100"]);
+eq("no sentence milestones before the database counts them", L.milestones([jr("r1", "2026-09-01")], []).some((m) => m.group === "sentences"), false);
+const streak = L.milestones([lessonRow("2026-09-01", { q: 1 }), lessonRow("2026-09-02", { q: 1, att: false, s: 0 }), lessonRow("2026-09-03", { q: 0 }), lessonRow("2026-09-04", { q: 1 })], []);
+eq("a lesson the child missed does not break or count in the streak; a lesson without a question restarts it",
+  streak.find((m) => m.id === "questions-5").have, 1);
+ok("every milestone has Vietnamese", ms.every((m) => m.en && m.vi));
+
+// ---- step 4: the page and the ways to it
+const copy = await load("src/lib/copy/journey.ts");
+ok("every journey line has Vietnamese, marked draft", Object.values(copy.journeyCopy).every((e) => e.en && e.vi && e.draft === true));
+ok("no journey line ranks a child against classmates", !Object.values(copy.journeyCopy).some((e) => /classmate|class average|best in|top of|rank/i.test(e.en)));
+const view = readFileSync(resolve(repo, "src/components/journey/MyJourneyView.tsx"), "utf8");
+ok("the page reads only through the child's own readers", /speaking_journey_for_student/.test(view) && /learning_journey_evidence/.test(view) && !/speaking_journey_lessons/.test(view));
+ok("the family's speaking view never shows the engine's guess", /JourneyDetail audience="family"/.test(view));
+ok("motion follows the person's motion level", /useMotionLevel\(\)/.test(view) && /springs \? /.test(view));
+ok("a child is told only of growth or the same", /return audience === "family" \? "cmp\.fewer" : null/.test(view));
+ok("the route is there", /path="\/student\/journey" element=\{<MyJourney \/>\}/.test(readFileSync(resolve(repo, "src/App.tsx"), "utf8")));
+const nav = readFileSync(resolve(repo, "src/lib/navSections.ts"), "utf8");
+ok("menu: the child's My journey, under Me on the desktop", /\{ id: "journey", copy: "nav\.journey", path: "\/student\/journey" \}/.test(nav) && /ids: \["journey", "achievements", "reports", "schedule"\]/.test(nav));
+ok("menu: the family's Journey", /\{ id: "journey", copy: "family\.journey", path: "\/student\/journey"/.test(nav));
+ok("home: the family portrait opens this child's journey", /to=\{`\/student\/journey\?student=\$\{child\.id\}`\}/.test(readFileSync(resolve(repo, "src/components/family/portrait/ChildPortrait.tsx"), "utf8")));
+ok("home: the child's junior and teen homes link to it", ["JuniorHome", "TeenHome"].every((f) => /<JourneyLink \/>/.test(readFileSync(resolve(repo, `src/components/student/home/${f}.tsx`), "utf8"))));
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

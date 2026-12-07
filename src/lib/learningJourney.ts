@@ -212,3 +212,109 @@ export function needsYouLine(drafts: number, voiceLessons: number, voiceGroups: 
   if (voiceGroups) parts.push(`${voiceGroups} voice group${voiceGroups === 1 ? "" : "s"} to name in ${voiceLessons} lesson${voiceLessons === 1 ? "" : "s"}`);
   return parts.length ? parts.join(" and ") + "." : null;
 }
+
+// ---------------------------------------------------------------- milestones (step 4: the child's and family's view)
+
+export type MilestoneGroup = "sentences" | "words" | "questions" | "level" | "highlight";
+
+export interface Milestone {
+  id: string;
+  group: MilestoneGroup;
+  en: string;
+  vi: string;
+  /** The day it was reached (YYYY-MM-DD), or null while it is still ahead. */
+  reached: string | null;
+  /** Progress towards it: have of need (need 1 for a one-off). */
+  have: number;
+  need: number;
+}
+
+const CEFR_ORDER = ["pre-a1", "a1", "a2", "b1", "b2", "c1", "c2"];
+const cefrRank = (level: unknown): number => CEFR_ORDER.indexOf(String(level ?? "").trim().toLowerCase().replace(/\s+/g, "-"));
+
+/** Cumulative count crossing each threshold, in date order: the day each was first reached. */
+function crossings(points: { date: string; n: number }[], thresholds: number[]): { need: number; reached: string | null; have: number }[] {
+  const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
+  let total = 0;
+  const reached = new Map<number, string>();
+  for (const p of sorted) {
+    total += p.n;
+    for (const t of thresholds) if (!reached.has(t) && total >= t) reached.set(t, p.date);
+  }
+  return thresholds.map((t) => ({ need: t, reached: reached.get(t) ?? null, have: Math.min(total, t) }));
+}
+
+/**
+ * Every milestone the owner chose (7 Dec 2026), reached or ahead, from the child's whole time here: first full
+ * English sentence; 10, 50 and 100 English sentences; 25 and 100 new words; a question in 5 lessons in a row; each new
+ * CEFR level a teacher confirmed; the first highlight a teacher approved. Only the child's own record counts: never a
+ * classmate's. Sentences only once the database counts them (rows carry `sentences`).
+ */
+export function milestones(rows: readonly JourneyRow[], evidence: readonly EvidenceRow[]): Milestone[] {
+  const out: Milestone[] = [];
+  const lessons = [...rows].sort((a, b) => a.session_date.localeCompare(b.session_date) || a.report_id.localeCompare(b.report_id));
+
+  if (rows.some((r) => r.sentences !== undefined && r.sentences !== null)) {
+    const s = crossings(lessons.map((r) => ({ date: r.session_date, n: Number(r.sentences) || 0 })), [1, 10, 50, 100]);
+    s.forEach((c) => out.push({
+      id: `sentences-${c.need}`, group: "sentences", reached: c.reached, have: c.have, need: c.need,
+      en: c.need === 1 ? "First full English sentence" : `${c.need} English sentences`,
+      vi: c.need === 1 ? "Câu tiếng Anh hoàn chỉnh đầu tiên" : `${c.need} câu tiếng Anh`,
+    }));
+  }
+
+  const wordPoints = evidence.filter((e) => e.kind === "words" && isIsoDate(e.item_date))
+    .map((e) => ({ date: e.item_date, n: Number((e.detail as any)?.count) || 0 }));
+  crossings(wordPoints, [25, 100]).forEach((c) => out.push({
+    id: `words-${c.need}`, group: "words", reached: c.reached, have: c.have, need: c.need,
+    en: `${c.need} new words`, vi: `${c.need} từ mới`,
+  }));
+
+  // A question in 5 lessons in a row: lessons the child was in (marked present or heard), in date order.
+  let run = 0, best = 0;
+  let streakDay: string | null = null;
+  for (const r of lessons) {
+    if (!(r.attended || Number(r.confirmed_s) > 0)) continue;
+    run = (r.questions || 0) > 0 ? run + 1 : 0;
+    best = Math.max(best, run);
+    if (run >= 5 && !streakDay) streakDay = r.session_date;
+  }
+  out.push({ id: "questions-5", group: "questions", reached: streakDay, have: streakDay ? 5 : Math.min(run, 5), need: 5,
+    en: "A question in 5 lessons in a row", vi: "Đặt câu hỏi trong 5 buổi liên tiếp" });
+
+  // Each new level a teacher confirmed: the first one, then each one higher than every one before it.
+  const levels = evidence.filter((e) => e.kind === "level" && isIsoDate(e.item_date))
+    .map((e) => ({ date: e.item_date, level: String((e.detail as any)?.level ?? "").trim() }))
+    .filter((l) => cefrRank(l.level) >= 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  let top = -1;
+  for (const l of levels) {
+    const r = cefrRank(l.level);
+    if (r > top) {
+      top = r;
+      out.push({ id: `level-${l.level.toLowerCase()}`, group: "level", reached: l.date, have: 1, need: 1,
+        en: `New level: ${l.level}`, vi: `Trình độ mới: ${l.level}` });
+    }
+  }
+
+  const firstHighlight = evidence.filter((e) => e.kind === "highlight" && isIsoDate(e.item_date)).map((e) => e.item_date).sort()[0] ?? null;
+  out.push({ id: "highlight-1", group: "highlight", reached: firstHighlight, have: firstHighlight ? 1 : 0, need: 1,
+    en: "First highlight approved by a teacher", vi: "Khoảnh khắc nổi bật đầu tiên được giáo viên duyệt" });
+
+  return out;
+}
+
+/** Reached milestones, newest first. */
+export const reachedMilestones = (ms: readonly Milestone[]) =>
+  ms.filter((m) => m.reached).sort((a, b) => b.reached!.localeCompare(a.reached!) || a.id.localeCompare(b.id));
+
+/** The next milestone of each group that is still ahead (the smallest one), in a fixed group order. */
+export function nextMilestones(ms: readonly Milestone[]): Milestone[] {
+  const order: MilestoneGroup[] = ["sentences", "words", "questions", "highlight"];
+  const out: Milestone[] = [];
+  for (const g of order) {
+    const ahead = ms.filter((m) => m.group === g && !m.reached).sort((a, b) => a.need - b.need);
+    if (ahead[0]) out.push(ahead[0]);
+  }
+  return out;
+}

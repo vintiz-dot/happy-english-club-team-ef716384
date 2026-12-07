@@ -109,6 +109,7 @@ const StudentPictureReader = lazy(() => import("./pages/StudentPictureReader"));
 const StudentLessons = lazy(() => import("./pages/StudentLessons"));
 const StudentLessonDetail = lazy(() => import("./pages/StudentLessonDetail"));
 const StudentLessonReports = lazy(() => import("./pages/StudentLessonReports"));
+const MyJourney = lazy(() => import("./pages/MyJourney"));
 const StudentDefendLevel = lazy(() => import("./pages/StudentDefendLevel"));
 const FamilyDashboard = lazy(() => import("./pages/FamilyDashboard"));
 const TuitionReviewQueue = lazy(() =>
@@ -263,6 +264,7 @@ function AppContent() {
                   <Route path="/student/lessons" element={<StudentLessons />} />
                   <Route path="/student/lessons/:id" element={<StudentLessonDetail />} />
                   <Route path="/student/lesson-reports" element={<StudentLessonReports />} />
+                  <Route path="/student/journey" element={<MyJourney />} />
                   <Route path="/student/defend-level" element={<StudentDefendLevel />} />
                   <Route path="/family/dashboard" element={<FamilyDashboard />} />
 

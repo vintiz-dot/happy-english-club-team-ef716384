@@ -315,6 +315,8 @@ export const FAMILY_NAV: FamilyNavItem[] = [
   { id: "homework", copy: "family.homework", path: "/student/assignments", icon: "BookOpenCheck", place: "bar" },
   { id: "reports", copy: "family.reports", barCopy: "family.reports.bar", path: "/student/lesson-reports", icon: "ClipboardList", place: "bar" },
   { id: "tuition", copy: "family.tuition", path: "/tuition", icon: "Wallet", place: "row" },
+  // The learning journey (owner, 7 Dec 2026): speaking, milestones and everything a teacher checked, over time.
+  { id: "journey", copy: "family.journey", path: "/student/journey", icon: "Sprout", place: "row" },
   { id: "exam-reports", copy: "family.examReports", path: "/student/dashboard?tab=reports", icon: "FileBarChart2", place: "more" },
   { id: "journal", copy: "family.journal", path: "/student/journal", icon: "NotebookPen", place: "more" },
   { id: "videos", copy: "family.videos", path: "/student/videos", icon: "Video", place: "more" },
@@ -374,6 +376,7 @@ export const STUDENT_NAV: StudentNavEntry[] = [
   { id: "videos", copy: "nav.videos", path: "/student/videos" },
   { id: "picture-reader", copy: "nav.pictureReader", path: "/student/language-support" },
   { id: "defend", copy: "nav.defend", path: "/student/defend-level" },
+  { id: "journey", copy: "nav.journey", path: "/student/journey" },
 ];
 
 // Two entries that exist only for the younger bands.
@@ -407,7 +410,7 @@ export const STUDENT_RAIL: StudentRailSlot[] = [
   { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "vocabulary", "resources", "picture-reader", "defend"] },
   { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
   { kind: "group", id: "class", copy: "student.group.class", ids: ["class-reports", "class-gallery"] },
-  { kind: "group", id: "me", copy: "student.group.me", ids: ["achievements", "reports", "schedule"] },
+  { kind: "group", id: "me", copy: "student.group.me", ids: ["journey", "achievements", "reports", "schedule"] },
   { kind: "link", id: "tuition" },
   { kind: "link", id: "grownups" },
 ];

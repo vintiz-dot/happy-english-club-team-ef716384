@@ -23,7 +23,7 @@ import { ClassBlocks } from "@/components/student/home/ClassBlocks";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { HomeGreeting } from "./HomeGreeting";
 import { LevelJourney, ProgressRing } from "./ProgressPanel";
-import { OtherWork, StreakLine, UpNext } from "./HomeSections";
+import { JourneyLink, OtherWork, StreakLine, UpNext } from "./HomeSections";
 import { WeekStrip } from "./WeekStrip";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
@@ -66,6 +66,7 @@ export function JuniorHome({ data }: { data: HomeData }) {
                 <LevelJourney data={data} band="junior" />
               </Section>
             )}
+            <JourneyLink />
             <WeekStrip
               week={data.weekActivity}
               bare

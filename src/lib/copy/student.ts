@@ -48,6 +48,7 @@ export const studentCopy = {
   "nav.videos": { en: "My videos", vi: "Video của con", draft: true },
   "nav.pictureReader": { en: "Picture reader", vi: "Đọc qua hình", draft: true },
   "nav.defend": { en: "Defend my level", vi: "Bảo vệ cấp độ", draft: true },
+  "nav.journey": { en: "My journey", vi: "Hành trình của em", draft: true },
   "nav.me": { en: "Me", vi: "Của con", draft: true },
   "nav.grownups": { en: "Grown-ups", vi: "Người lớn", draft: true },
   "nav.more": { en: "More", vi: "Thêm", draft: true },

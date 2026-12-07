@@ -32,7 +32,7 @@ import { useFamilyRoster } from "@/components/family/useFamilyRoster";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 import { navCopy } from "@/lib/copy/navigation";
 
-export type NoChildPage = Exclude<FamilyPage, "home" | "reports">;
+export type NoChildPage = Exclude<FamilyPage, "home" | "reports" | "journey">;
 
 /** The page's name as the family menu says it (the bar, the row, the header), English over Vietnamese. */
 const TITLE: Record<NoChildPage, { en: string; vi: string }> = {

@@ -37,6 +37,8 @@ export interface JourneyRow {
   words: number;
   distinct_words: number;
   questions: number;
+  /** Lines that were a full English sentence (20261207150000; absent before it). */
+  sentences?: number | null;
   longest_turn_s: number | string;
   other_lang_turns: number;
   /** Staff only (the table); the family function never sends it. */
@@ -203,6 +205,7 @@ export interface LessonPoint {
   turns: number;
   words: number;
   questions: number;
+  sentences: number;
   likely: number;
   /** This lesson's coverage, 0..1 or null. */
   coverage: number | null;
@@ -218,6 +221,7 @@ export interface Summary {
   turns: number;
   words: number;
   questions: number;
+  sentences: number;
   otherLangTurns: number;
   longestTurn: number;
   likelySeconds: number;
@@ -241,7 +245,7 @@ export function summarize(rows: JourneyRow[]): Summary {
   const points: LessonPoint[] = sorted.map((r) => ({
     date: r.session_date, reportId: r.report_id, classId: r.class_id, attended: r.attended,
     seconds: n(r.confirmed_s), named: n(r.named_s), tapped: n(r.tapped_s), seat: n(r.seat_s), turns: r.turns || 0, words: r.words || 0,
-    questions: r.questions || 0, likely: n(r.likely_s),
+    questions: r.questions || 0, sentences: n(r.sentences), likely: n(r.likely_s),
     coverage: n(r.lesson_child_s) > 0 ? Math.min(1, n(r.lesson_attributed_s) / n(r.lesson_child_s)) : null,
   }));
   const observed = points.filter((p) => p.attended || p.seconds > 0);
@@ -256,7 +260,7 @@ export function summarize(rows: JourneyRow[]): Summary {
     lessonsObserved: observed.length,
     lessonsHeard: heard.length,
     seconds, namedSeconds: sum((p) => p.named), tappedSeconds: sum((p) => p.tapped), seatSeconds: sum((p) => p.seat),
-    turns, words, questions: sum((p) => p.questions), otherLangTurns: otherLang,
+    turns, words, questions: sum((p) => p.questions), sentences: sum((p) => p.sentences), otherLangTurns: otherLang,
     longestTurn: rows.reduce((a, r) => Math.max(a, n(r.longest_turn_s)), 0),
     likelySeconds: sum((p) => p.likely),
     secondsPerLesson: per(seconds), turnsPerLesson: per(turns), questionsPerLesson: per(sum((p) => p.questions)),
