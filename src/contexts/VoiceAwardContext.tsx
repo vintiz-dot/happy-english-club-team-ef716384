@@ -71,7 +71,7 @@ import {
   type PendingAward,
   type SavedAward,
 } from "@/lib/voiceAward/flow";
-import type { CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
+import type { CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
 import {
   VOICE_AWARD_CANCEL_MS,
   VOICE_AWARD_NOTE_PREFIX,
@@ -110,6 +110,8 @@ import {
 } from "@/lib/voiceAward/device";
 import { deleteProfile, loadProfileStatus, saveProfile } from "@/lib/voiceAward/listener/profileStore";
 import { learnFromConfirmed } from "@/lib/voiceAward/listener/adapt";
+import { looksLikeClipOn, sameMicLabel } from "@/lib/voiceAward/listener/closeMic";
+import { loadProfile as loadRecorderMics } from "@/lib/recorder/devices";
 import { PHONE_NO_AUDIO_MS, ScreenKeeper } from "@/lib/recorder/phoneWake";
 import { VoiceAwardCard } from "@/components/voiceAward/VoiceAwardCard";
 import { VoiceAwardStatusPill } from "@/components/voiceAward/VoiceAwardStatusPill";
@@ -313,6 +315,21 @@ async function deviceIdForLabel(label: string | null): Promise<string | undefine
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Is this microphone the teacher's clip-on (owner, 7 Dec 2026: "listen through the lapel mic")?
+ * The class recorder's saved teacher microphone on this laptop says so first (the GCK lapel's
+ * name says nothing), its room microphone says no, else the name decides.
+ */
+function isClipOnFor(userId: string | null) {
+  return (label: string | null): boolean => {
+    if (!label) return false;
+    const rec = userId ? loadRecorderMics(userId) : null;
+    if (rec && !rec.teacherOnPhone && sameMicLabel(label, rec.teacher?.label)) return true;
+    if (rec && sameMicLabel(label, rec.room?.label)) return false;
+    return looksLikeClipOn(label);
+  };
 }
 
 /** The reason a start failed, in the state machine's words. */
@@ -1138,10 +1155,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   // The listener holds this one function and always calls the newest.
   const commandRef = useRef(handleCommand);
   commandRef.current = handleCommand;
-  const rejectedRef = useRef<(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number) => void>(() => {});
-  rejectedRef.current = (reason, score, threshold) => {
+  const rejectedRef = useRef<(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number, closeMic?: CloseMicInfo) => void>(() => {});
+  rejectedRef.current = (reason, score, threshold, closeMic) => {
     if (reason === "not_teacher") {
-      const fig = typeof score === "number" && typeof threshold === "number" ? ` (voice match ${Math.round(score * 100)}%, needs ${Math.round(threshold * 100)}%)` : "";
+      const voice = typeof score === "number" && typeof threshold === "number" ? `voice match ${Math.round(score * 100)}%, needs ${Math.round(threshold * 100)}%` : "";
+      // On the clip-on, say how much quieter it was than the wearer (7 Dec 2026).
+      const gap = closeMic && closeMic.clipDb !== null && closeMic.refDb !== null ? Math.round(closeMic.refDb - closeMic.clipDb) : null;
+      const quiet = gap !== null && gap > 0 ? `${gap} dB quieter than you on your clip-on mic` : "";
+      const parts = [quiet, voice].filter(Boolean).join("; ");
+      const fig = parts ? ` (${parts})` : "";
       const p = profileRef.current.profile;
       const now = handleRef.current?.stats().label ?? null;
       const otherMic = !!(p?.micLabel && now && p.micLabel !== now);
@@ -1261,8 +1283,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       onCommand: (clip) => {
         if (token === startToken.current) void commandRef.current(clip);
       },
-      onRejected: (reason, score, threshold) => {
-        if (token === startToken.current) rejectedRef.current(reason, score, threshold);
+      onRejected: (reason, score, threshold, closeMic) => {
+        if (token === startToken.current) rejectedRef.current(reason, score, threshold, closeMic);
       },
       onLevel: (rms) => {
         if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));
@@ -1308,6 +1330,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const h = await mod.startListener(p, makeEvents(token), {
         ctx,
         deviceId,
+        isCloseMic: isClipOnFor(userId),
         signal: ac.signal,
         onWaitingFocus: () => {
           if (token === startToken.current) dispatch({ type: "FOCUS_WAIT" });
@@ -1345,7 +1368,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) startBusy.current = false;
     }
-  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed]);
+  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed, userId]);
 
   /** Get the capture back after the phone took it (or after a pause on an iPhone). */
   const recoveredAt = useRef<number[]>([]);

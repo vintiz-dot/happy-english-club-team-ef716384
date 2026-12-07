@@ -7,7 +7,7 @@
 //      website's own import (src/components/recorder/DesktopLarkAutopilot.tsx);
 //   4. run the reception TV helper (lib/tvHelper.cjs).
 // Teachers, students and families keep using the website everywhere else; nothing here changes it for them.
-const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, nativeImage, powerSaveBlocker, session, shell } = require("electron");
+const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadSettings, saveSettings, sameSite } = require("./lib/settings.cjs");
@@ -236,7 +236,9 @@ function refreshTray() {
       click: (item) => { settings.keepRunningLidClosed = item.checked; save(); power.setLidWanted(item.checked); },
     },
     { label: `Version ${app.getVersion()}${updater.state() === "off" || updater.state() === "dev" ? "" : ` (updates: ${updater.state()})`}`, enabled: false },
-    ...(updater.check ? [{ label: "Check for a new version", click: () => updater.check() }] : []),
+    ...(updater.ready && updater.ready()
+      ? [{ label: `Restart to update to ${updater.ready()}`, click: () => void updateAsked() }]
+      : updater.check ? [{ label: "Check for a new version", click: () => updater.check() }] : []),
     { label: "Open the app's log", click: () => void shell.openPath(LOGFILE) },
     { label: "Reload the page", click: () => win && win.webContents.reload() },
     { type: "separator" },
@@ -255,6 +257,19 @@ async function importTvSettings() {
     dialog.showMessageBox({ type: "error", message: "Those settings were not imported.", detail: String(e && e.message) });
   }
   refreshTray();
+}
+
+async function updateAsked() {
+  if (power.busy()) {
+    const r = await dialog.showMessageBox({
+      type: "warning", buttons: ["Later", "Restart anyway"], defaultId: 0, cancelId: 0,
+      message: "HEC Classroom is still working.",
+      detail: `${statusLine()}\n\nRestarting pauses it for a minute; nothing is lost, and it carries on when the app comes back. Otherwise the update installs by itself once the work is done.`,
+    });
+    if (r.response !== 1) return;
+  }
+  quitting = true;
+  updater.installNow();
 }
 
 async function quitAsked() {
@@ -292,7 +307,11 @@ app.whenReady().then(async () => {
   refreshTray();
   if (tvWanted()) void tv.start();
   void scanDrives();
-  updater = startUpdater({ app, log, isBusy: () => power.busy(), windowVisible: () => !!win && !win.isDestroyed() && win.isVisible(), onState: () => refreshTray() });
+  updater = startUpdater({ app, log, isBusy: () => power.busy(), windowVisible: () => !!win && !win.isDestroyed() && win.isVisible(),
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
+    onState: () => refreshTray(),
+    onReady: (v) => notify(`HEC Classroom ${v} is ready`, "It installs by itself when no lesson or upload is going. To install now, right-click the tray icon and choose Restart to update."),
+  });
   refreshTray();
 });
 

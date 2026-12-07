@@ -9,6 +9,7 @@ import { wakeScore } from "./dtw";
 import type { Embedder } from "./embedding";
 import { MFCC_HOP, mfccFrames, withDeltas } from "./mfcc";
 import { speechBounds, speechFlags } from "./vad";
+import { percentileOf, WEARER_PERCENTILE } from "./closeMic";
 
 export const RATE = 16000;
 const WINDOW = 3 * RATE, HOP = Math.floor(1.5 * RATE);
@@ -144,7 +145,7 @@ export async function buildProfileCore(
   onProgress?: (fraction: number) => void,
 ): Promise<{ profile: VoiceprintProfile | null; quality: EnrolmentQuality }> {
   const fail = (message: string) => ({ profile: null, quality: { ok: false, message } });
-  const { flags } = speechFlags(reading);
+  const { flags, energies } = speechFlags(reading);
   const speechS = flags.filter(Boolean).length * 0.01;
   if (speechS < MIN_READING_SPEECH_S) {
     return fail(`I only heard ${Math.round(speechS)} seconds of speech. Please read the whole text aloud, about 30 seconds, without long pauses.`);
@@ -203,6 +204,11 @@ export async function buildProfileCore(
     onProgress?.(0.65 + (0.3 * (i + 1)) / shortWins.length);
   }
   const shortThreshold = shortThresholdFrom(shortScores, threshold);
+  // The teacher's level on this microphone, for the close-mic check (7 Dec 2026).
+  const spoken: number[] = [];
+  for (let f = 0; f < flags.length; f++) if (flags[f]) spoken.push(energies[f]);
+  const level = percentileOf(spoken, WEARER_PERCENTILE);
+  const speechDb = level === null ? null : Math.round(level * 10) / 10;
 
   const profile: VoiceprintProfile = {
     version: 2,
@@ -214,6 +220,7 @@ export async function buildProfileCore(
     wakeTemplates: wake.templates.map(toStored),
     wakeThreshold: wake.threshold,
     micLabel,
+    ...(speechDb !== null ? { speechDb } : {}),
   };
   onProgress?.(1);
   return { profile, quality: { ok: true, message: "Voice saved on this device." } };

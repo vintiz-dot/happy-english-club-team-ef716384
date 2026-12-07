@@ -55,6 +55,7 @@ const SUITES = [
   { name: "voice learn from confirm", file: "voice-learn.test.mjs", migrations: [] },
   { name: "voice award flow", file: "voice-award-flow.test.mjs", migrations: [] },
   { name: "voice listener", file: "voice-listener.test.mjs", migrations: [] },
+  { name: "voice close-mic check", file: "voice-close-mic.test.mjs", migrations: [] },
   // Voice points always on (1 Dec 2026): the state machine, microphone claims, the lesson-now rule, the resampler.
   { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },
