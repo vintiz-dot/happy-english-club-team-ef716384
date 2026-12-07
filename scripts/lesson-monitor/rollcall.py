@@ -135,6 +135,13 @@ def turns_from_marks(marks: list[dict], duration_s: float, s: dict = SETTINGS) -
     return out
 
 
+def turns_ended_by_done(plain: list[dict], rc: list[dict], duration_s: float, s: dict = SETTINGS) -> list[tuple]:
+    """turns_from_marks for split_marks' two lists: the roll-call marks plus the teacher's Done ("stop") marks, so a
+    part ends at Done (until 8 Dec 2026 only the roll-call marks were passed, and a part ran to the next roll-call tap
+    or max_part_s). Other ordinary taps do not end a part."""
+    return turns_from_marks(list(rc) + [m for m in plain or [] if m.get("kind") == "stop"], duration_s, s)
+
+
 def script_id(v) -> str | None:
     """A script id as the database allows it (^(picture|junior|teen)-[0-9]{2}$), else None."""
     import re

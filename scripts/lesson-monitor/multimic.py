@@ -839,7 +839,9 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     # refuses the others' marks).
     plain, rc_marks = rollcall.split_marks(read_marks(api, row, window))
     turns = enrol.tap_turns_from_marks(plain, body["lesson"]["duration_s"], lk.act)
-    rturns = [t for t in rollcall.turns_from_marks(rc_marks, body["lesson"]["duration_s"]) if t[0] in allowed]
+    # the teacher's Done (a "stop" mark) ends a roll-call part too; without it a part ran to the next roll-call tap or
+    # max_part_s (SKY 1 5 Dec: a talk part ran 94 s past Done and took in the teacher's voice)
+    rturns = [t for t in rollcall.turns_ended_by_done(plain, rc_marks, body["lesson"]["duration_s"]) if t[0] in allowed]
     # no board: the teacher's taps say roughly where the children were (offered first in the groups, never a name)
     hints = seats_from_taps(turns + [(t[0], t[1], t[2]) for t in rturns], lk.act) if seats.empty() else None
     if hints is not None:
