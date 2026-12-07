@@ -18,7 +18,7 @@ The marketing skills in `.claude/skills` (cro, copywriting, marketing-psychology
 - Decision maker: usually the mother; first contact is Zalo, then a free trial class.
 
 ## Proof (usable)
-- Teacher certified by the State of New Jersey, USA; foreign and Vietnamese TAs with degrees in English or education.
+- Teacher (Victor) holds a Washington, D.C. (USA) teaching licence (owner, 7 Dec 2026; earlier copy wrongly said New Jersey); foreign and Vietnamese TAs with degrees in English or education.
 - Licensed by the Hanoi Department of Education and Training.
 - 12 children at most per term class (check the app: Mars is set to 14).
 - ★5.0 from 47 parent reviews on KiddiHub (quotes from Thu Nguyệt, Uyên, Thai Td; translated).
