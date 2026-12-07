@@ -317,20 +317,22 @@ export function useAdminQueues(month: string) {
         }
       };
       const head = { count: "exact" as const, head: true };
-      const [review, recon, feedback, enrol] = await Promise.all([
+      const [review, recon, feedback, enrol, web] = await Promise.all([
         count(supabase.from("invoices").select("id", head).eq("month", month).eq("confirmation_status", "needs_review")),
         count(db.from("tuition_reconciliation_items").select("id", head).eq("status", "open")),
         count(db.from("reception_feedback").select("id", head).is("approved_at", null)),
         count(supabase.from("enrollment_requests").select("id", head).eq("status", "pending")),
+        // hanoienglish.com's camp and enquiry forms (20261207180000); before that migration this is "unavailable".
+        count(db.from("website_signups").select("id", head).eq("status", "new")),
       ]);
-      return { month, review, recon, feedback, enrol };
+      return { month, review, recon, feedback, enrol, web };
     },
     // C2 H3: a request just approved, or a bill just reviewed, leaves the queue when the admin comes back.
     ...FRESH_ON_RETURN,
   });
 }
 
-type QueueData = { month: string; review: number | null; recon: number | null; feedback: number | null; enrol: number | null };
+type QueueData = { month: string; review: number | null; recon: number | null; feedback: number | null; enrol: number | null; web?: number | null };
 export type GroupKey = "money" | "admissions" | "teaching" | "front-desk";
 
 /** Where the Reports badge in the menu opens when it has problems (Layout's Reports entry): the same page. */
@@ -411,10 +413,13 @@ function queueRowsOf(queues: QueueData): DecisionRow[] {
     { id: "q-review", group: "money", title: "Bills needing review", detail: `${monthLabel} bills`, count: queues.review, icon: ClipboardCheck, link: `/admin/tuition-review?month=${queues.month}` },
     { id: "q-recon", group: "money", title: "Open audit items", detail: "Finance > Audit", count: queues.recon, icon: Scale, link: "/admin?tab=finance&sub=audit" },
     { id: "q-enrol", group: "admissions", title: "Pending enrolment requests", count: queues.enrol, icon: UserPlus, link: "/admin/enrollment-requests" },
+    { id: "q-web", group: "admissions", title: "New website sign-ups", detail: "Summer camp and enquiries", count: queues.web ?? null, icon: UserPlus, link: "/admin/website-signups" },
     { id: "q-feedback", group: "front-desk", title: "Unread reception feedback", detail: "Reception TV", count: queues.feedback, icon: MessageSquare, link: "/admin?tab=reception" },
   ];
   const rows: DecisionRow[] = [];
   for (const d of defs) {
+    // The website sign-ups table arrives with a migration the owner pastes; until then its count is not a failure.
+    if (d.id === "q-web" && d.count === null) continue;
     if (d.count === null) {
       rows.push({
         id: d.id,
