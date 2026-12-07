@@ -345,8 +345,31 @@ async function relocate() {
   log(`TV found at a new address ${moved} (was ${cfg.tvIp})`);
   cfg.tvIp = moved;
   saveCfg();
-  try { ares("ares-setup-device", ["--modify", DEVICE, "--info", `host=${moved}`]); } catch (err) { log(`could not update the LG tools: ${err.message}`); }
+  try { ensureDevice(); } catch (err) { log(`could not update the LG tools: ${err.message}`); }
   return true;
+}
+
+/**
+ * Make sure the LG tools know the TV as DEVICE, at the address the helper
+ * knows. From 29 Nov 2026 the LG tools at times had no "hec-reception" at
+ * all ("No matched device"), and every install of the update failed for
+ * days while the TV was on; the TV kept the old app and its highlights
+ * stayed black. So the helper adds the TV back itself, with the key
+ * `setup` saved, and moves it to the TV's current address.
+ */
+function ensureDevice() {
+  const list = ares("ares-setup-device", ["--list"], { allowFail: true });
+  const line = list.split(/\r?\n/).find((l) => l.trim().split(/\s+/)[0] === DEVICE);
+  if (!line) {
+    ares("ares-setup-device", ["--add", DEVICE, "--info", `host=${cfg.tvIp}`, "--info", "port=9922", "--info", "username=prisoner"]);
+    if (cfg.devPassphrase && existsSync(join(homedir(), ".ssh", `${DEVICE}_webos`))) {
+      ares("ares-setup-device", ["--modify", DEVICE, "--info", `privatekey=${DEVICE}_webos`, "--info", `passphrase=${cfg.devPassphrase}`]);
+    }
+    log(`the LG tools had lost the TV: added ${DEVICE} again at ${cfg.tvIp} (their device list is under ${process.env.APPDATA || process.env.HOME || process.env.USERPROFILE})`);
+  } else if (!line.includes(`@${cfg.tvIp}:`)) {
+    ares("ares-setup-device", ["--modify", DEVICE, "--info", `host=${cfg.tvIp}`]);
+    log(`LG tools: ${DEVICE} moved to ${cfg.tvIp}`);
+  }
 }
 
 async function tvAnswers() {
@@ -452,6 +475,7 @@ async function runAdminCommand() {
 function installPending() {
   if (!state.pendingInstall || !existsSync(state.pendingInstall)) return false;
     try {
+      ensureDevice();
       ares("ares-install", ["--device", DEVICE, state.pendingInstall], { timeout: 300000 });
       ares("ares-launch", ["--device", DEVICE, APP_ID]);
       log(`display updated (${state.pendingInstall.split(/[\\/]/).pop()})`);
