@@ -8,7 +8,7 @@
  * from the drive (owner, 7 Dec: "the laptop has no space!"). The page's own upload is used instead when:
  *   - the app is from before this (no `rclone` in the bridge), or the Worker is not set up for it (501);
  *   - the file is not on a plugged-in transmitter (the two-channel kit's students' mic, kept in the browser);
- *   - rclone could not start.
+ *   - rclone could not start, or failed (after its own retries) on this file.
  * Pure: no browser, no network (scripts/pgtest/lark-rclone.test.mjs runs it with stand-ins).
  */
 import type { PartsOptions } from "../fileStore";
@@ -40,8 +40,6 @@ export interface RcloneUploaderOptions {
 }
 
 const NOT_SET_UP = /direct upload not set up/i;
-/** rclone never began on this file: the page's own upload sends it, nothing is lost. */
-const NOT_STARTED = /not plugged in|rclone did not start|no upload keys|not an r2 address|not the app's window/i;
 
 export function makeRcloneUploader(opt: RcloneUploaderOptions) {
   let workerReady = true;
@@ -69,8 +67,10 @@ export function makeRcloneUploader(opt: RcloneUploaderOptions) {
       if (r.ok) { upTo(of); return; }
       const why = r.error || "rclone stopped";
       if (stopped || why === "paused") throw new Error("paused");
-      if (NOT_STARTED.test(why)) { log(`rclone: ${why}; the page's own upload`); return opt.fallback(path, file, o); }
-      throw new Error(why);
+      // Any other failure (keys refused, rclone gave up after its own retries): this file goes the page's own way
+      // now, so a Lark upload is never worse than before rclone.
+      log(`rclone: ${why}; the page's own upload`);
+      return opt.fallback(path, file, o);
     } finally {
       clearInterval(poll);
       off();

@@ -2,7 +2,7 @@
 // The page side (src/lib/larkImports/rclone.ts) inside the REAL runLarkRaw, with a stand-in app bridge:
 //   - each file gets its own keys and goes through rclone; the panel's part count follows rclone's bytes;
 //   - a file already up is skipped; a Worker not set up (501) or a file on no plugged-in transmitter (the
-//     students' mic kept in the browser) goes the page's own way; Pause stops rclone; rclone's error pauses.
+//     students' mic kept in the browser) goes the page's own way; Pause stops rclone; an rclone failure sends that file the page's own way.
 import { makeRcloneUploader } from "../../src/lib/larkImports/rclone.ts";
 import { runLarkRaw, FairGate, LARK_RAW_PART_BYTES } from "../../src/lib/recorder/larkRaw.ts";
 
@@ -109,7 +109,7 @@ console.log("=== Pause and errors ===");
   const bad = bridge({ result: () => ({ ok: false, error: "Failed to copy: AccessDenied" }) });
   err = null;
   try { await uploader(bad, { fallbacks })("p7", blob(P), {}, local); } catch (e) { err = e.message; }
-  eq("rclone's error is the transmitter's error (it pauses, tries again later)", [err, fallbacks], ["Failed to copy: AccessDenied", []]);
+  eq("rclone fails (keys refused, gave up): that file goes the page's own way", [err, fallbacks], [null, ["p7"]]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

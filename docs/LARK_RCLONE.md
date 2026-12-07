@@ -16,7 +16,8 @@ has no free disk for a copy). Raw WAV files stay raw.
 4. Then `lark_raw_uploaded` and the VM as before. Nothing changes in the database or on the VM.
 
 The page's own upload (Worker multipart) is still used when: the app is older or has no rclone; the Worker is not set
-up (answers 501); the file is not on a plugged-in transmitter (the two-channel kit's students' mic); rclone cannot start.
+up (answers 501); the file is not on a plugged-in transmitter (the two-channel kit's students' mic); rclone cannot start
+or fails on that file after its own retries (for example keys refused). So it is never worse than before.
 
 Known limit (rclone's own): a file cut off half way (app quit, laptop off) starts that file again from its first part.
 Lark files are a few hundred MB each, so this costs minutes.
