@@ -1,5 +1,6 @@
 // Admin > Fix it, "Is everything on main's code?" (src/lib/ops/versions.ts, 8 Dec 2026).
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   DEPLOYS_GUIDE_URL, DEPLOYS_URL, LAPTOP_INSTALLER_URL, MAIN_CHECKS_URL, WORKER_DEPLOY_COMMAND, cleanVm, compareVersions, deployErrors,
   deploysLine, laptopLines, parseWorkerTag, serverUpdateCommand, serverVersionLine, versionLines, versionsSummary, websiteLine,
@@ -175,6 +176,14 @@ describe("summary", () => {
 });
 
 describe("automatic deploys", () => {
+  test("the key guide link points at a heading that exists in docs/DEPLOYS.md", () => {
+    const anchor = DEPLOYS_GUIDE_URL.split("#")[1];
+    // GitHub's heading anchor: lower case, punctuation dropped, spaces to dashes.
+    const slugs = readFileSync(new URL("../docs/DEPLOYS.md", import.meta.url), "utf8")
+      .split("\n").filter((l) => /^#{1,6} /.test(l))
+      .map((l) => l.replace(/^#+ /, "").trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-"));
+    expect(slugs).toContain(anchor);
+  });
   const run = (over: Partial<DeployRun> = {}): DeployRun => ({
     id: 7, status: "completed", conclusion: "success", sha: A, at: ago(H), url: "https://github.com/x/actions/runs/7", jobs: null, errors: [], ...over,
   });

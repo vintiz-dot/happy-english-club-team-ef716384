@@ -134,12 +134,24 @@ export interface DbWords {
 }
 
 /** The headline for the database line. */
-export function dbCheckWords(check: DbCheck): DbWords {
+/**
+ * The line's words. `auto`: the automatic deploy applies database updates (its record, ops_migration_ledger, is
+ * there; 8 Dec 2026), so a missing file is on its way rather than for the owner to paste.
+ */
+export function dbCheckWords(check: DbCheck, auto = false): DbWords {
   const n = check.missing.length;
   const parts = [`${check.recorded + check.found} files found in the database`];
   if (check.replaced) parts.push(`${check.replaced} replaced by later ones`);
   if (check.unchecked.length) parts.push(`${check.unchecked.length} change only data or permissions`);
   const checked = parts.join(", ");
+  if (n && auto) {
+    return {
+      level: "act",
+      title: n === 1 ? "1 database update from main is not in yet" : `${n} database updates from main are not in yet`,
+      why: "Database updates are applied automatically once main's checks pass, about 10 minutes after a merge. Until then the parts of the app that need them may fail.",
+      fix: "Press Check again in a few minutes. If it is still missing after that, the Automatic deploys line below says why. Do not paste it by hand unless that line says to: the deploy would then try to apply it again.",
+    };
+  }
   if (n) {
     return {
       level: "act",

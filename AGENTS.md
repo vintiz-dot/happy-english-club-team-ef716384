@@ -16,14 +16,14 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 # Deploying: you ship it, nobody else does (owner, 21 Nov 2026)
 - Lovable is no longer used. Nothing publishes on its own, so a change is live only when you push it AND deploy it. Never leave a function "for the next Lovable publish"; that publish will not come.
 - After a change is committed and its checks pass, push to main (`git push origin HEAD:main`; Cloudflare builds the site from main). In the same session, redeploy every edge function the change touched, including any function whose `_lib` import changed.
-- Automatic deploys (8 Dec 2026, `docs/DEPLOYS.md`): once main's checks pass, `.github/workflows/deploy.yml` deploys the file service Worker and every edge function the merged change touched (its folder, a `_lib` file it imports, its `verify_jwt`). After your merge, check that run (Actions > deploy, or Admin > Fix it > Automatic deploys) instead of deploying again; deploy by hand only what a red run left out, and say why. It never applies migrations.
+- Automatic deploys (8 Dec 2026, `docs/DEPLOYS.md`): once main's checks pass, `.github/workflows/deploy.yml` deploys the file service Worker and every edge function the merged change touched (its folder, a `_lib` file it imports, its `verify_jwt`). After your merge, check that run (Actions > deploy, or Admin > Fix it > Automatic deploys) instead of deploying again; deploy by hand only what a red run left out, and say why. It also applies the new migrations (below), before the functions.
 - Deploy from the files with the Supabase CLI when it is signed in on the machine: `npx supabase functions deploy <name> --project-ref aswgmbefikhsnhogtryv`. Otherwise use the Supabase MCP `deploy_edge_function`:
   - files: the function's `index.ts` and every file it imports relatively, followed recursively through `../_lib/*`, named by their path relative to the function folder;
   - `verify_jwt` as in `supabase/config.toml`;
   - every file's content copied exactly.
 - Then confirm it: the version went up in `list_edge_functions`, and the function boots (a request without a token answers 401, not 5xx).
 - A function that reads a column a pending migration adds is deployed only if it works without that column (read with `select("*")`, treat it as absent), or after the migration is applied.
-- Migrations are still pasted into the Supabase SQL editor by the owner. Hand over the file names and the paste order; never apply one yourself.
+- Migrations are applied by that deploy once merged (owner, 8 Dec 2026: "Apply them on merge"; `scripts/ci/apply-migrations.mjs`, record `public.ops_migration_ledger`): each new file on main, once, in name order. Never apply one yourself, and do not ask the owner to paste one unless the deploy failed on it or it starts with `-- deploy: by hand` (for a change that must go in at a chosen time). Never change a file once it is on main and applied; a file the deploy failed on never ran and may be fixed in place.
 
 # Topic rules: read the one your task touches (7 Dec 2026)
 - The rules for each part of the app are in `docs/agents/`, not here, so a session loads only what it needs. Before you change anything in a topic below, read its file in full. A rule there binds exactly as if it were written here.
@@ -37,7 +37,7 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 - `docs/agents/files-docs-reception.md`: src/lib/files.ts, hec-files/, hec-docs/, any PDF the app makes, public/reception-tv/. Sections: "Documents (HEC Docs)"; "Reception TV display"; "File storage (R2 move, Nov 2026)".
 
 # Database migrations
-- Migrations under `supabase/migrations/` are the authoritative tree: the owner applies them by pasting into the Supabase SQL editor. A DB change that exists only under `drizzle/migrations/` has not reached that tree.
+- Migrations under `supabase/migrations/` are the authoritative tree: the automatic deploy applies each new one after it is merged (above; before 8 Dec 2026 the owner pasted them into the SQL editor). A DB change that exists only under `drizzle/migrations/` has not reached that tree.
 - So port every new `drizzle/migrations/*.sql` into `supabase/migrations/` as soon as it appears, and point its test at the ported copy. Twice now a guard has been written, tested and committed while being inert: 20261022091000 and 20261027090000. A test that reads its SQL out of `drizzle/` is the tell.
 - A new table needs `GRANT SELECT, INSERT, UPDATE, DELETE ... TO authenticated` and `GRANT ALL ... TO service_role` explicitly, because 20260712023825 revoked the defaults on public. Without them PostgREST reports the table as missing from the schema cache, not as forbidden.
 - A PARTIAL unique index cannot serve as an `ON CONFLICT` target; PostgREST upserts against one fail with 42P10 at plan time. Use a plain UNIQUE index - NULLs are distinct in one anyway.

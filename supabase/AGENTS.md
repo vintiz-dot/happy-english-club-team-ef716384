@@ -18,3 +18,9 @@
 
 # Admin > Fix it checks which migrations are pasted (8 Dec 2026)
 - Fix it compares what each migration file makes with the database (`scripts/vite/migration-check.mjs`, `ops_schema_check`). It sees CREATE FUNCTION bodies, tables, columns, views, indexes, triggers, policies and types written as plain statements. A migration that patches a function from `pg_get_functiondef` inside a DO block ends with `IF pg_get_functiondef('public.f(args)'::regprocedure) NOT LIKE '%text it added%' THEN RAISE ...`: that check is how the page tells the file was pasted. Objects made only inside EXECUTE strings, and data changes, cannot be seen.
+
+# Migrations are applied on merge (owner, 8 Dec 2026: "Apply them on merge")
+- `.github/workflows/deploy.yml` applies every file of `supabase/migrations` that is not in `public.ops_migration_ledger`, in name order, once, after main's checks pass (`scripts/ci/apply-migrations.mjs`, psql as the database owner). A file without its own BEGIN/COMMIT runs in one transaction with its ledger row; write a file so that it can run as one transaction (no CREATE INDEX CONCURRENTLY, no VACUUM). Each statement waits at most 15 s for a lock.
+- The first failure stops the run. A file the deploy failed on never ran, so it may be fixed in place; a file that ran is never changed (add a new one).
+- Name a file later than every file on main, as always: one merged with an older name is still applied, but after the newer ones.
+- A file that must not go in on merge (timed data changes) starts with `-- deploy: by hand` in its first 10 lines; the owner pastes it and records it with Run workflow, "already in" (`docs/DEPLOYS.md`).

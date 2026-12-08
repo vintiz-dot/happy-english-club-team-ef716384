@@ -6,13 +6,16 @@ run-name: Deploy ${{ github.event.workflow_run.head_sha || github.sha }}
 #   - "File service": the hec-files Worker, when the running one's code fingerprint is not main's
 #     (scripts/ci/worker-needs-deploy.mjs). Needs the secret CLOUDFLARE_WORKERS_TOKEN (Workers Scripts: Edit), or
 #     CLOUDFLARE_API_TOKEN if that token also has it.
-#   - "Edge functions": only the Supabase functions whose code changed since the last deploy that worked
-#     (scripts/ci/deploy-base.mjs, scripts/ci/function-deploys.mjs), one at a time, each checked to start after; one
-#     that does not start is put back as it was. Needs the secret SUPABASE_ACCESS_TOKEN.
-# A missing secret turns the job red with the reason, which Admin > Fix it shows. Database updates
-# (supabase/migrations) are NOT applied here: the owner pastes them. docs/DEPLOYS.md says how to add the secrets.
+#   - "Database updates": every file of supabase/migrations not in the record public.ops_migration_ledger, in name
+#     order, each once (scripts/ci/apply-migrations.mjs; owner, 8 Dec 2026: "Apply them on merge"). The first failure
+#     stops it. Needs the secret SUPABASE_DB_URL.
+#   - "Edge functions", after the database updates: only the Supabase functions whose code changed since the last
+#     deploy that worked (scripts/ci/deploy-base.mjs, scripts/ci/function-deploys.mjs), one at a time, each checked to
+#     start after; one that does not start is put back as it was. Needs the secret SUPABASE_ACCESS_TOKEN.
+# A missing secret turns the job red with the reason, which Admin > Fix it shows. docs/DEPLOYS.md says how to add them.
 #
-# Run workflow (Actions > deploy, branch main) deploys main's newest commit; type function names to deploy those too.
+# Run workflow (Actions > deploy, branch main) deploys main's newest commit; type function names to deploy those too,
+# or database files that were pasted by hand to record them as in without running them.
 on:
   workflow_run:
     workflows: [website]
@@ -22,6 +25,10 @@ on:
     inputs:
       functions:
         description: "Also deploy these edge functions (names, separated by spaces). Leave empty for only what changed."
+        required: false
+        default: ""
+      already_in:
+        description: "Database update files already pasted by hand: recorded as in, not run (file names, separated by spaces)."
         required: false
         default: ""
 
@@ -89,8 +96,40 @@ jobs:
             exit 1
           fi
 
+  database:
+    name: Database updates
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET }}
+          persist-credentials: false
+      - name: Still main's newest commit?
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/main-newest.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.newest.outputs.go == 'yes'
+        with:
+          node-version: 22
+      - name: Apply the database updates not in yet
+        if: steps.newest.outputs.go == 'yes'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          ALREADY_IN: ${{ inputs.already_in }}
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          node scripts/ci/apply-migrations.mjs --already-in "$ALREADY_IN"
+
   functions:
     name: Edge functions
+    # After the database updates: a function may need what they add. If they fail, the functions wait too.
+    needs: database
     if: >-
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
       || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
