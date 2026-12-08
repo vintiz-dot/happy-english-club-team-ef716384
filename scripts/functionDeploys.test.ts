@@ -201,8 +201,8 @@ exit 0
     const r = await run(["good", "broken"]);
     expect(r.code).toBe(0);
     expect(r.calls).toEqual([
-      "functions deploy good --project-ref testref --use-api | v1",
-      "functions deploy broken --project-ref testref --use-api | v2",
+      "functions deploy good --project-ref testref --use-api --yes | v1",
+      "functions deploy broken --project-ref testref --use-api --yes | v2",
     ]);
     expect(r.out).toContain("good starts (HTTP 200).");
     expect(r.summary).toContain("Deployed and started: good broken");
@@ -219,8 +219,8 @@ exit 0
     const r = await run(["broken"], { bootFail: ["broken"], healOnPutBack: true });
     expect(r.code).toBe(1);
     expect(r.calls).toEqual([
-      "functions deploy broken --project-ref testref --use-api | v2",
-      "functions deploy broken --project-ref testref --use-api | v1",
+      "functions deploy broken --project-ref testref --use-api --yes | v2",
+      "functions deploy broken --project-ref testref --use-api --yes | v1",
     ]);
     expect(r.out).toContain("::error title=Edge function put back::broken was deployed from main but did not start, so it was put back");
   });
@@ -234,7 +234,7 @@ exit 0
   test("an empty function or a name that is not a folder is never deployed", async () => {
     const r = await run(["empty", "../etc", "good"]);
     expect(r.code).toBe(1);
-    expect(r.calls).toEqual(["functions deploy good --project-ref testref --use-api | v1"]);
+    expect(r.calls).toEqual(["functions deploy good --project-ref testref --use-api --yes | v1"]);
     expect(r.out).toContain("empty is not a function folder with code");
   });
 });

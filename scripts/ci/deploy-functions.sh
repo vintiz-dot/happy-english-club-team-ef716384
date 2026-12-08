@@ -38,7 +38,9 @@ starts() {
   return 1
 }
 
-deploy() { "$cli" functions deploy "$1" --project-ref "$ref" --use-api; }
+# --yes: Supabase CLI 3.x asks before deploying to a project and refuses when nothing can answer (first live run,
+# 8 Dec 2026: "Confirmation required ... Re-run with --yes to confirm. Nothing was changed").
+deploy() { "$cli" functions deploy "$1" --project-ref "$ref" --use-api --yes; }
 
 # Deploys the function again from $BASE's code. 1 when there is nothing to put back.
 put_back() {
