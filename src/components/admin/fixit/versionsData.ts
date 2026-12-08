@@ -2,12 +2,13 @@
  * Admin > Fix it, "Is everything on main's code?": the reads (the rules are in src/lib/ops/versions.ts, pure).
  *
  * GitHub's public API, without signing in (the repository is public; 60 reads an hour from one network, and one check
- * makes at most three): main's newest commit, Cloudflare's check on it, and the newest classroom app published from
- * main. The file service Worker's /healthz. The laptops' check-ins (ops_device_checkins, admins only). Each read
- * fails on its own: what could not be read is said on its line, and nothing here throws.
+ * makes at most seven): main's newest commit, Cloudflare's check on it, the newest classroom app published from
+ * main, and the newest automatic deploy (with what its failed steps said). The file service Worker's /healthz. The
+ * laptops' check-ins (ops_device_checkins, admins only). Each read fails on its own: what could not be read is said on
+ * its line, and nothing here throws.
  */
 import type { ServerCheckin } from "@/lib/ops/lessonHealth";
-import type { BuildStamp, DeviceCheckin, LaptopRelease, MainInfo, PagesCheck, VersionsInput, WorkerHealth } from "@/lib/ops/versions";
+import { DEPLOYS_URL, deployErrors, type BuildStamp, type DeployRun, type DeploysInfo, type DeviceCheckin, type LaptopRelease, type MainInfo, type PagesCheck, type VersionsInput, type WorkerHealth } from "@/lib/ops/versions";
 import { isMissingFunction } from "./data";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,12 +26,16 @@ export function buildStamp(): BuildStamp {
     : { sha: null, branch: null, at: null, server: null, worker: null };
 }
 
+class HttpError extends Error {
+  constructor(readonly status: number) { super(`HTTP ${status}`); }
+}
+
 async function getJson(url: string, ms = 10_000): Promise<unknown> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store", signal: ctl.signal });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw new HttpError(r.status);
     return await r.json();
   } finally {
     clearTimeout(timer);
@@ -54,6 +59,37 @@ export async function readRelease(): Promise<LaptopRelease | null> {
   const j: any = await getJson(`${GH}/actions/workflows/classroom-laptop.yml/runs?branch=main&status=success&per_page=1`);
   const run = (j?.workflow_runs ?? [])[0];
   return run && Number.isInteger(run.run_number) ? { version: `1.0.${run.run_number}`, at: run.updated_at ?? null } : null;
+}
+
+/** The newest automatic deploy on main; null when the workflow is not on main yet (GitHub answers 404). */
+export async function readDeploys(): Promise<DeploysInfo | null> {
+  let j: any;
+  try {
+    j = await getJson(`${GH}/actions/workflows/deploy.yml/runs?branch=main&per_page=1`);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return null;
+    throw e;
+  }
+  const r = (j?.workflow_runs ?? [])[0];
+  if (!r) return { run: null };
+  const sha = /\b([0-9a-f]{40})\b/.exec(String(r.display_title ?? ""))?.[1] ?? (typeof r.head_sha === "string" ? r.head_sha : null);
+  const run: DeployRun = {
+    id: Number(r.id), status: String(r.status ?? ""), conclusion: r.conclusion ?? null, sha,
+    at: r.updated_at ?? r.run_started_at ?? null, jobs: null, errors: [],
+    url: typeof r.html_url === "string" && r.html_url.startsWith("https://github.com/") ? r.html_url : DEPLOYS_URL,
+  };
+  if (run.status === "completed" && run.conclusion !== "success" && Number.isFinite(run.id)) {
+    try {
+      const jobs: any = await getJson(`${GH}/actions/runs/${run.id}/jobs?per_page=20`);
+      run.jobs = (jobs?.jobs ?? []).map((x: any) => ({ name: String(x.name ?? ""), conclusion: x.conclusion ?? null }));
+      const failed = (jobs?.jobs ?? []).filter((x: any) => x.conclusion === "failure" || x.conclusion === "timed_out").slice(0, 3);
+      const notes = await Promise.all(failed.map((x: any) => getJson(`${GH}/check-runs/${x.id}/annotations?per_page=20`).catch(() => [])));
+      run.errors = deployErrors(notes.flat() as any[]);
+    } catch {
+      // The run's own page says it all; the line links to it.
+    }
+  }
+  return { run };
 }
 
 export async function readWorkerHealth(base = WORKER): Promise<WorkerHealth> {
@@ -95,7 +131,7 @@ export type VersionsRead = Omit<VersionsInput, "server" | "vm" | "now"> & { devi
 /** Everything but the lesson server (the page already reads it every minute) and the typed address. */
 export async function readVersions(c: Client): Promise<VersionsRead> {
   const build = buildStamp();
-  const [main, worker, devices, release] = await Promise.allSettled([readMain(), readWorkerHealth(), readDevices(c), readRelease()]);
+  const [main, worker, devices, release, deploys] = await Promise.allSettled([readMain(), readWorkerHealth(), readDevices(c), readRelease(), readDeploys()]);
   const m = main.status === "fulfilled" ? main.value : null;
   let pages: PagesCheck | null = null;
   if (m && build.sha && m.sha !== build.sha) {
@@ -109,6 +145,7 @@ export async function readVersions(c: Client): Promise<VersionsRead> {
     devices: devices.status === "fulfilled" ? devices.value.rows : null,
     devicesMissing: devices.status === "fulfilled" && devices.value.missing,
     release: release.status === "fulfilled" ? release.value : null,
+    deploys: deploys.status === "fulfilled" ? deploys.value : undefined,
   };
 }
 

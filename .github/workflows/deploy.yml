@@ -1,0 +1,168 @@
+name: deploy
+run-name: Deploy ${{ github.event.workflow_run.head_sha || github.sha }}
+
+# Puts main's code live without anyone running a command (owner, 8 Dec 2026: "i need every fix available through the
+# app"). It starts when the website checks (website.yml) pass on a push to main, and deploys that commit:
+#   - "File service": the hec-files Worker, when the running one's code fingerprint is not main's
+#     (scripts/ci/worker-needs-deploy.mjs). Needs the secret CLOUDFLARE_WORKERS_TOKEN (Workers Scripts: Edit), or
+#     CLOUDFLARE_API_TOKEN if that token also has it.
+#   - "Edge functions": only the Supabase functions whose code changed since the last deploy that worked
+#     (scripts/ci/deploy-base.mjs, scripts/ci/function-deploys.mjs), one at a time, each checked to start after; one
+#     that does not start is put back as it was. Needs the secret SUPABASE_ACCESS_TOKEN.
+# A missing secret turns the job red with the reason, which Admin > Fix it shows. Database updates
+# (supabase/migrations) are NOT applied here: the owner pastes them. docs/DEPLOYS.md says how to add the secrets.
+#
+# Run workflow (Actions > deploy, branch main) deploys main's newest commit; type function names to deploy those too.
+on:
+  workflow_run:
+    workflows: [website]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: "Also deploy these edge functions (names, separated by spaces). Leave empty for only what changed."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ github.event.workflow_run.head_sha || github.sha }}
+  CLOUDFLARE_ACCOUNT_ID: f677f0174394a2cc2bdd5db598551083
+  SUPABASE_PROJECT_REF: aswgmbefikhsnhogtryv
+
+# Each job runs only for a push to main whose checks passed, or a run started by hand on main, and first asks whether
+# the commit is still main's newest (scripts/ci/main-newest.sh), also when a failed job is re-run later.
+jobs:
+  worker:
+    name: File service
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET }}
+          persist-credentials: false
+      - name: Still main's newest commit?
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/main-newest.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.newest.outputs.go == 'yes'
+        with:
+          node-version: 22
+      - name: Does the file service run main's code?
+        id: need
+        if: steps.newest.outputs.go == 'yes'
+        run: node scripts/ci/worker-needs-deploy.mjs >> "$GITHUB_OUTPUT"
+      - name: Deploy the file service
+        if: steps.need.outputs.deploy == 'yes'
+        working-directory: hec-files/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error title=No Cloudflare token::The file service was not deployed: add the repository secret CLOUDFLARE_WORKERS_TOKEN (a Cloudflare API token with Workers Scripts: Edit), then press Re-run failed jobs. docs/DEPLOYS.md"
+            exit 1
+          fi
+          npm ci --no-audit --no-fund
+          if ! npm run deploy; then
+            echo "::error title=File service deploy failed::Cloudflare refused the deploy. If the log says Authentication error or 10000, the token lacks Workers Scripts: Edit for this account. The old version keeps running."
+            exit 1
+          fi
+      - name: The file service now runs main's code
+        if: steps.need.outputs.deploy == 'yes'
+        run: |
+          if ! node scripts/ci/worker-needs-deploy.mjs --after; then
+            echo "::error title=File service not updated::The deploy finished but /healthz does not say main's code after 90 seconds. Press Re-run failed jobs; if it repeats, open Cloudflare, Workers & Pages, hec-files, Deployments."
+            exit 1
+          fi
+
+  functions:
+    name: Edge functions
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET }}
+          # The planner compares with the commit of the last deploy that worked, so it needs the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Still main's newest commit?
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/main-newest.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.newest.outputs.go == 'yes'
+        with:
+          node-version: 22
+      - name: Which functions changed since the last deploy
+        id: plan
+        if: steps.newest.outputs.go == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.functions }}
+        run: |
+          base=$(node scripts/ci/deploy-base.mjs)
+          if [ -z "$base" ]; then
+            base=$(git rev-parse "$TARGET^" 2>/dev/null || true)
+            echo "First automatic deploy: comparing with the commit before (${base:0:7})."
+          fi
+          if [ -n "$base" ] && ! git merge-base --is-ancestor "$base" "$TARGET" 2>/dev/null; then
+            base=$(git merge-base "$base" "$TARGET" 2>/dev/null || true)
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          refused=no
+          : > names.txt
+          if [ -n "$base" ]; then
+            code=0; node scripts/ci/function-deploys.mjs "$base" "$TARGET" --explain >> names.txt || code=$?
+            if [ "$code" = 3 ]; then refused=yes; elif [ "$code" != 0 ]; then exit "$code"; fi
+          fi
+          if [ -n "$ASKED" ]; then
+            code=0; node scripts/ci/function-deploys.mjs --only "$ASKED" >> names.txt || code=$?
+            if [ "$code" != 0 ]; then refused=yes; fi
+          fi
+          sort -u names.txt -o names.txt
+          echo "count=$(grep -c . names.txt || true)" >> "$GITHUB_OUTPUT"
+          echo "refused=$refused" >> "$GITHUB_OUTPUT"
+          if [ -s names.txt ]; then echo "To deploy:"; cat names.txt; else echo "No edge function changed."; fi
+      - name: Supabase token
+        if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error title=No Supabase token::$(paste -sd' ' names.txt) not deployed: add the repository secret SUPABASE_ACCESS_TOKEN (supabase.com, Account, Access Tokens), then press Re-run failed jobs. docs/DEPLOYS.md"
+            exit 1
+          fi
+      - uses: supabase/setup-cli@v1
+        if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
+        with:
+          version: latest
+      - name: Deploy, one function at a time
+        if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BASE: ${{ steps.plan.outputs.base }}
+        run: bash scripts/ci/deploy-functions.sh names.txt
+      - name: A function was left out
+        if: steps.plan.outputs.refused == 'yes'
+        run: |
+          echo "::error title=Edge function left out::One or more functions were not deployed; the errors above say which and why."
+          exit 1

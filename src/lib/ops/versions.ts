@@ -14,7 +14,9 @@
  *     Worker says its own at /healthz (its version tag, set by `npm run deploy`), the server in its check-in
  *     (detail.code, checkin.py). Equal = same code, whatever commit or route it came by;
  *   - laptop app: the version each laptop checked in with (ops_device_checkins) against the newest the
- *     classroom-laptop workflow published from main (1.0.<run number>).
+ *     classroom-laptop workflow published from main (1.0.<run number>);
+ *   - automatic deploys: the newest run of .github/workflows/deploy.yml, which deploys the Worker and the edge
+ *     functions a change touched once main's checks pass. A failed run says why (its ::error:: lines).
  */
 import { hanoiWhen, span, versionWords, type ServerCheckin } from "./lessonHealth";
 
@@ -32,7 +34,7 @@ export interface VersionAction {
 
 export interface VersionLine {
   key: string;
-  part: "website" | "worker" | "server" | "laptop";
+  part: "website" | "worker" | "server" | "laptop" | "deploys";
   level: VersionLevel;
   title: string;
   why: string;
@@ -79,6 +81,27 @@ export interface LaptopRelease {
   at: string | null;
 }
 
+/** The newest run of the automatic deploy (.github/workflows/deploy.yml) on main. */
+export interface DeployRun {
+  id: number;
+  /** queued, in_progress, completed... */
+  status: string;
+  conclusion: string | null;
+  /** The commit it deploys (its name is "Deploy <commit>"). */
+  sha: string | null;
+  at: string | null;
+  url: string;
+  /** Its jobs ("File service", "Edge functions"); null when not read. */
+  jobs: { name: string; conclusion: string | null }[] | null;
+  /** What its failed steps said (their ::error:: lines). */
+  errors: string[];
+}
+
+/** null run: the workflow is on main but has not run yet. */
+export interface DeploysInfo {
+  run: DeployRun | null;
+}
+
 export interface VersionsInput {
   build: BuildStamp;
   /** null: GitHub could not be reached. */
@@ -90,6 +113,8 @@ export interface VersionsInput {
   /** null: the laptops' table is not there yet (its migration) or could not be read. */
   devices: DeviceCheckin[] | null;
   release: LaptopRelease | null;
+  /** undefined: not read (GitHub could not be reached); null: there is no automatic deploy on main yet. */
+  deploys?: DeploysInfo | null;
   /** The lesson server's ssh address as the admin typed it ("ubuntu@1.2.3.4"), or "" when not typed. */
   vm: string;
   now: number;
@@ -102,6 +127,12 @@ export const LAPTOP_QUIET_MS = 24 * 3600_000;
 export const LAPTOP_FORGET_MS = 30 * 24 * 3600_000;
 /** An app this long behind the newest release has had its chance to update itself. */
 export const LAPTOP_UPDATE_GRACE_MS = 2 * 3600_000;
+export const DEPLOYS_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/actions/workflows/deploy.yml";
+export const MAIN_CHECKS_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/actions/workflows/website.yml?query=branch%3Amain";
+/** docs/DEPLOYS.md on GitHub: how to make and add each key the deploy needs. */
+export const DEPLOYS_GUIDE_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/blob/main/docs/DEPLOYS.md#the-two-keys-it-needs-once";
+/** A deploy starts when main's checks pass, about 10 minutes after a merge; past this, a missing one is a problem. */
+export const DEPLOY_LATE_MS = 45 * 60_000;
 const VM_PLACEHOLDER = "ubuntu@<server address>";
 const VM_SCRIPT = "/opt/hec-monitor/code/scripts/lesson-monitor/server/setup_oracle_vm.sh";
 
@@ -198,11 +229,17 @@ export function websiteLine(i: Pick<VersionsInput, "build" | "main" | "pages" | 
   };
 }
 
-export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now">): VersionLine {
+export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now" | "deploys">): VersionLine {
   const { build, worker, now } = i;
   const base = { key: "worker", part: "worker" as const };
-  const deploy: VersionAction = { kind: "copy", label: "Copy the deploy command", text: WORKER_DEPLOY_COMMAND };
-  const how = "On Victor, open PowerShell in the repo folder, paste the command and press Enter. It takes about a minute.";
+  // Once the automatic deploy is on main, it is the way: one press on GitHub instead of a command on Victor.
+  const auto = !!i.deploys;
+  const deploy: VersionAction = auto
+    ? { kind: "link", label: "Open the automatic deploy", href: DEPLOYS_URL }
+    : { kind: "copy", label: "Copy the deploy command", text: WORKER_DEPLOY_COMMAND };
+  const how = auto
+    ? "Open the automatic deploy, press Run workflow, then the green Run workflow (branch main). It deploys the file service in about 2 minutes; then press Check again here."
+    : "On Victor, open PowerShell in the repo folder, paste the command and press Enter. It takes about a minute.";
   if (!worker) return { ...base, level: "info", title: "File service: not checked", why: "Its check did not run.", fix: "Press Check again." };
   if (!worker.reached) return {
     ...base, level: "act", title: "File service: did not answer",
@@ -217,7 +254,7 @@ export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now">): 
     why: worker.version
       ? `It was deployed${when ? ` at ${when}` : ""} without its version (not with npm run deploy).`
       : "It was deployed before it could say its version (8 Dec 2026).",
-    fix: `Deploy it once with the command below and this line will compare it with main from then on. ${how}`,
+    fix: `Deploy it once and this line will compare it with main from then on. ${how}`,
     action: deploy,
   };
   if (!build.worker) return {
@@ -304,9 +341,90 @@ export function laptopLines(i: Pick<VersionsInput, "devices" | "release" | "now"
   });
 }
 
+const MISSING_SECRET = /add the repository secret/i;
+/** GitHub's own line at the end of a failed step; it says nothing the step's ::error:: did not. */
+const EXIT_LINE = /^Process completed with exit code \d+\.?$/;
+
+/** What a deploy's failed jobs said: their ::error:: annotations (GitHub's check-run annotations), without the
+ * "exit code" lines, each once, at most 400 characters. */
+export function deployErrors(annotations: ReadonlyArray<{ annotation_level?: unknown; message?: unknown } | null | undefined>): string[] {
+  const out: string[] = [];
+  for (const a of annotations ?? []) {
+    const msg = String(a?.message ?? "").trim();
+    if (a?.annotation_level !== "failure" || !msg || EXIT_LINE.test(msg) || out.includes(msg.slice(0, 400))) continue;
+    out.push(msg.slice(0, 400));
+  }
+  return out;
+}
+
+export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">): VersionLine {
+  const { deploys, main, now } = i;
+  const base = { key: "deploys", part: "deploys" as const };
+  const open: VersionAction = { kind: "link", label: "Open the automatic deploy", href: DEPLOYS_URL };
+  const runNow = "To start one now: open the automatic deploy, press Run workflow, then the green Run workflow (branch main).";
+  if (deploys === undefined) return {
+    ...base, level: "info", title: "Automatic deploys: not checked", why: "GitHub could not be reached.", fix: "Press Check again in a few minutes.",
+  };
+  if (deploys === null) return {
+    ...base, level: "info", title: "Automatic deploys: not on main yet",
+    why: "Until they are, a change to the file service or to an edge function is live only after someone deploys it by hand.", fix: "",
+  };
+  const run = deploys.run;
+  if (!run) return {
+    ...base, level: "info", title: "Automatic deploys: none yet",
+    why: "The first one starts when main's next change passes its checks, about 10 minutes after the merge.", fix: runNow, action: open,
+  };
+  const of = run.sha ? short(run.sha) : "main";
+  const when = run.at ? hanoiWhen(run.at, now) : "";
+  const link: VersionAction = { kind: "link", label: "Open this deploy", href: run.url };
+  if (run.status !== "completed") return {
+    ...base, level: "wait", title: `Automatic deploys: deploying ${of} now`,
+    why: "It deploys the file service and the edge functions that changed. It takes a few minutes.", fix: "Press Check again when it is done.", action: link,
+  };
+  if (run.conclusion === "success") {
+    if (main && run.sha && main.sha !== run.sha) {
+      const since = ageOf(main.at, now);
+      const done = `The last deploy (${of}${when ? `, ${when}` : ""}) worked. Main is now ${short(main.sha)}`;
+      if (since !== null && since < DEPLOY_LATE_MS) return {
+        ...base, level: "wait", title: "Automatic deploys: main's newest change is on its way",
+        why: `${done}: it is deployed once its checks pass, about 10 minutes after the merge.`, fix: "Press Check again in a few minutes.",
+      };
+      return {
+        ...base, level: "act", title: "Automatic deploys: main's newest change was not deployed",
+        why: `${done}${since !== null ? `, changed ${span(since)} ago` : ""}. A deploy starts only when main's checks pass, so they probably failed.`,
+        fix: `Open main's checks: the red one names the error, and the fix goes to main like any other. ${runNow}`,
+        action: { kind: "link", label: "Open main's checks", href: MAIN_CHECKS_URL },
+      };
+    }
+    return {
+      ...base, level: "ok", title: "Automatic deploys: the last one worked",
+      why: `${of}${when ? `, ${when}` : ""}: the file service and the edge functions that changed are live.`, fix: "",
+    };
+  }
+  if (run.conclusion === "failure" || run.conclusion === "timed_out") {
+    const failed = (run.jobs ?? []).filter((j) => j.conclusion === "failure" || j.conclusion === "timed_out").map((j) => j.name);
+    const said = run.errors.slice(0, 3).join(" ");
+    const why = said || (failed.length ? `The ${failed.join(" and ")} part failed.` : "It failed.");
+    if (run.errors.some((e) => MISSING_SECRET.test(e))) return {
+      ...base, level: "act", title: "Automatic deploys: a key is missing",
+      why, fix: "Make the key it names and add it on GitHub (Settings, Secrets and variables, Actions, New repository secret): the guide shows each step. Then on GitHub open Actions, deploy, the newest run, and press Re-run failed jobs.",
+      action: { kind: "link", label: "How to add the key", href: DEPLOYS_GUIDE_URL },
+    };
+    return {
+      ...base, level: "act", title: `Automatic deploys: the deploy of ${of} failed`,
+      why, fix: "Open the deploy: the red step says what went wrong. What did not deploy keeps running its older version. Press Re-run failed jobs there once it is fixed, or if it was a hiccup.",
+      action: link,
+    };
+  }
+  return {
+    ...base, level: "info", title: `Automatic deploys: the last one ended "${run.conclusion ?? "unknown"}"`,
+    why: `${of}${when ? `, ${when}` : ""}.`, fix: runNow, action: open,
+  };
+}
+
 /** Every part, in the order they are listed. */
 export function versionLines(i: VersionsInput): VersionLine[] {
-  return [websiteLine(i), workerLine(i), serverVersionLine(i), ...laptopLines(i)];
+  return [websiteLine(i), workerLine(i), deploysLine(i), serverVersionLine(i), ...laptopLines(i)];
 }
 
 /** The panel's headline. */
