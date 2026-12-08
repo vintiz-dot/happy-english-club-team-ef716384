@@ -31,7 +31,8 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { connect as netConnect } from "node:net";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -178,7 +179,51 @@ function install() {
   }
   console.log(ares("ares-launch", ["--device", DEVICE, APP_ID]));
   state.installedAt = new Date().toISOString();
+  state.installedFp = displayFingerprint();
   saveState();
+}
+
+// ------------------------------------------------------------------ automatic display updates
+// The display's files, fingerprinted. The HEC Classroom app ships them beside
+// this script and updates itself from main, so when they change the helper
+// packages them and installs them on the TV by itself (8 Dec 2026: twice a fix
+// was merged and never reached the TV, because installing it was a command
+// somebody had to run). null where the files are not beside the script (the
+// copy in ~/.hec-reception that `autostart` runs).
+function displayFingerprint(dir = SRC) {
+  if (!existsSync(join(dir, "app.js"))) return null;
+  const h = createHash("sha256");
+  const walk = (d, rel) => {
+    for (const name of readdirSync(d, { withFileTypes: true }).map((e) => e).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = rel ? `${rel}/${name.name}` : name.name;
+      if (name.isDirectory()) { if (name.name !== "music") walk(join(d, name.name), r); continue; }
+      if (/demo-(feed\.js|video\.mp4|loader\.js)$/.test(r)) continue;
+      h.update(r).update("\0").update(readFileSync(join(d, name.name))).update("\0");
+    }
+  };
+  walk(dir, "");
+  return h.digest("hex").slice(0, 16);
+}
+
+/** Package new display files for installPending(); at most one try an hour. */
+async function autoUpdate() {
+  const fp = displayFingerprint();
+  if (!fp || fp === state.installedFp || fp === state.pendingFp) return;
+  if (state.autoTriedAt && Date.now() - Date.parse(state.autoTriedAt) < 60 * 60 * 1000) return;
+  state.autoTriedAt = new Date().toISOString();
+  saveState();
+  try {
+    await bundleMusic();
+    const ipk = pkg();
+    const keep = join(HOME, "pending.ipk");
+    cpSync(ipk, keep);
+    state.pendingInstall = keep;
+    state.pendingFp = fp;
+    saveState();
+    log(`new display files (${fp}): packaged, installing on the TV`);
+  } catch (e) {
+    log(`new display files (${fp}) could not be packaged, will retry in an hour: ${String(e.message).split("\n")[0]}`);
+  }
 }
 
 // ------------------------------------------------------------------ talking to the TV
@@ -480,7 +525,9 @@ function installPending() {
       ares("ares-launch", ["--device", DEVICE, APP_ID]);
       log(`display updated (${state.pendingInstall.split(/[\\/]/).pop()})`);
       state.installedAt = new Date().toISOString();
+      if (state.pendingFp) state.installedFp = state.pendingFp;
       delete state.pendingInstall;
+      delete state.pendingFp;
       saveState();
       return true;
     } catch (e) {
@@ -516,7 +563,9 @@ async function check() {
     saveState();
     return; // the next pass launches the app once the TV is up
   }
-  // An update packaged while the TV was off (`install-later`) goes on now.
+  // New display files (the HEC Classroom app updated itself) are packaged,
+  // and an update packaged while the TV was off (`install-later`) goes on now.
+  await autoUpdate();
   if (installPending()) return;
   if (front !== APP_ID) {
     try { await ssap([["ssap://system.launcher/launch", { id: APP_ID }]]); log(`display relaunched (was: ${front || "home screen"})`); }
@@ -694,6 +743,7 @@ try {
     const keep = join(HOME, "pending.ipk");
     cpSync(ipk, keep);
     state.pendingInstall = keep;
+    state.pendingFp = displayFingerprint();
     saveState();
     console.log(`The helper installs this on the TV when it next comes on: ${keep}`);
   }
