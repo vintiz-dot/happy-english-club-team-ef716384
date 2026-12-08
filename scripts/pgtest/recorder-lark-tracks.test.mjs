@@ -38,6 +38,7 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "20261124120000_lesson_monitor_voiceprints", "recorder_delete_after_transcribed", "recorder_byte_floor_16khz",
   "recorder_import_recording", "recorder_audio_grace_3h", "recorder_audio_in_r2", "recorder_audio_kept_for_voice_groups",
   "recorder_lark_tracks", "lark_mics_for_late_stopped"].map(find);
+const FREE_SQL = find("lark_chunk_path_free"); // 20261209130000 (Jupiter 8 Dec 2026: mic5's parts kept .../mic4/ paths)
 const CUT_SQL = find("recorder_lark_cut");   // 20261208090000 (7 Dec 2026: Mars's hour out of Venus mic 4)
 if (CHAIN.some((f) => !f)) { console.log("usage: recorder-lark-tracks.test.mjs <its 14 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
@@ -314,6 +315,25 @@ console.log("=== a recording stopped late takes microphones (20261130160000) ===
   await callAs(ADMIN, `SELECT public.recorder_set_class_recording($1, false, 'v1-2026-11', 'ZALO')`, [MARS]);
   refused("a class switched off is still refused", await tryAs(VICTOR, BEGIN, [OFF, 1, MIC_MS, SRC()]), /switched off/);
   await callAs(ADMIN, `SELECT public.recorder_set_class_recording($1, true, 'v1-2026-11', 'ZALO')`, [MARS]);
+}
+
+console.log("=== a part whose path another track already uses gets its own (20261209130000) ===");
+if (!FREE_SQL) ok("20261209130000_lark_chunk_path_free.sql is passed to this test", false);
+else {
+  const P = await recording();
+  await raw(`UPDATE public.class_recordings SET scheduled_end = scheduled_start + interval '20 minutes' WHERE id = $1`, [P]);
+  await callAs(VICTOR, BEGIN, [P, 2, MIC_MS, SRC()]);
+  const taken = `${MARS}/${P}/mic2/000000.flac`;
+  // The students' mic moved from mic4 to mic5 kept its paths: here a mic5-like part sits on mic2's first path.
+  await raw(`INSERT INTO public.class_recording_chunks (recording_id, track, seq, storage_path, byte_size, sha256, t_start_ms, t_end_ms, registered_by, registered_at)
+             VALUES ($1, 'teacher', 0, $2, 9000, $3, 0, 240000, $4, now())`, [P, taken, sha(audio(7)), VICTOR]);
+  refused("before: the part cannot be registered", await tryAs(VICTOR, CH, [P, 2, 0, audio(0).length, sha(audio(0)), 0, 240000]), /storage_path/);
+  await db.exec(readFileSync(FREE_SQL, "utf8"));
+  const got = await reg(VICTOR, P, 2, 0, audio(0), 0, 240000);
+  ok("after: it is registered under a path of its own", got.storage_path !== taken && got.storage_path.startsWith(`${MARS}/${P}/mic2/000000-`) && got.storage_path.endsWith(".flac"), got.storage_path);
+  const again = await reg(VICTOR, P, 2, 0, audio(0), 0, 240000);
+  ok("the same part again keeps that path", again.already_registered === true && again.storage_path === got.storage_path, JSON.stringify(again));
+  eq("a part with a free path keeps the usual name", (await reg(VICTOR, P, 2, 1, audio(1), 240000, 480000)).storage_path, `${MARS}/${P}/mic2/000001.flac`);
 }
 
 console.log("=== cutting a finished track short (20261208090000) ===");

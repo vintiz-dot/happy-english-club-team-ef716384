@@ -107,8 +107,9 @@ function keeper(kind) {
 }
 
 /** One tab's queue. `lockFree`: what the Web Lock answers this tab. */
-function tab({ store, keep, srv, lockFree = true, busy, alreadyThere, raw }) {
+function tab({ store, keep, srv, lockFree = true, busy, alreadyThere, raw, now }) {
   return Q.makeLarkQueue({
+    ...(now ? { now } : {}),
     ...(alreadyThere ? { alreadyThere } : {}),
     ...(raw ? { raw } : {}),
     store, keeper: keep.api, runPipeline: Q.runLarkPipeline,
@@ -249,6 +250,50 @@ for (const mode of ["checked", "old store", "wrong answer"]) {
   ok(`${mode}: done`, await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
   eq(`${mode}: every part confirmed`, srv.confirms, 2 * PARTS);
   eq(`${mode}: parts read back`, readBacks, mode === "checked" ? 0 : 2 * PARTS);
+  q.stop();
+}
+
+// ---- 1d. an upload that finished but never let go of the line (Jupiter, 8 Dec 2026) --------------------------------
+console.log("=== a job that holds the line with nothing left to send is let go, and the next one runs ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  let clock = 1_000_000;
+  const REC2 = "rrrrrrrr-0000-0000-0000-000000000002";
+  const hung = new Set([REC]);
+  const raw = {
+    async run(job, layouts, blobs, o) {
+      for (const l of layouts) o.onState(l.transmitter, { kind: "done", chunks: 1, minutes: 1, raw: true });
+      if (hung.has(job.recordingId)) { hung.delete(job.recordingId); await new Promise(() => {}); }
+      return {};
+    },
+  };
+  const q = tab({ store, keep, srv, raw, now: () => clock });
+  await q.start(ME);
+  await q.add({ ...addInput([2]), label: "SKY 1, 8 Dec" });
+  ok("the first job's files are all on the server", await until(() => jobOf(q)?.states?.[2]?.kind === "done"));
+  await q.add({ recordingId: REC2, label: "Jupiter, 8 Dec", layouts: [layout(4)], files: [picked(4)] });
+  const second = () => q.snapshot().find((j) => j.recordingId === REC2);
+  ok("the second waits behind it", second()?.phase === "queued", second()?.phase);
+  clock += 60_000;
+  ok("one minute: left alone", q.tick() === false);
+  clock += Q.STUCK_ENDED_MS;
+  ok("after the limit: the queue starts again", q.tick() === true);
+  ok("the second runs to done", await until(() => second()?.phase === "done"), second()?.phase);
+  ok("the first shows done too", await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  q.stop();
+}
+{
+  // A job still sending (a transmitter not finished) is not cut off, even after a long quiet spell.
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  let clock = 1_000_000;
+  const raw = { async run(job, layouts, blobs, o) { for (const l of layouts) o.onState(l.transmitter, { kind: "working", done: 0, total: 9, note: "" }); await new Promise(() => {}); } };
+  const q = tab({ store, keep, srv, raw, now: () => clock });
+  await q.start(ME);
+  await q.add(addInput([1]));
+  await until(() => jobOf(q)?.phase === "running");
+  await q.add({ recordingId: "rrrrrrrr-0000-0000-0000-000000000003", label: "Venus", layouts: [layout(3)], files: [picked(3)] });
+  clock += 60 * 60_000;
+  ok("a slow upload still sending is left alone after an hour", q.tick() === false);
   q.stop();
 }
 
@@ -461,6 +506,7 @@ console.log("=== the wiring ===");
   ok("the panel no longer blocks leaving it", !/beforeunload/.test(panel));
   const boot = readFileSync(resolve(repo, "src/components/recorder/LarkImportsBoot.tsx"), "utf8");
   ok("the Boot retries on online and visibilitychange and warns before closing a running import", /"online"/.test(boot) && /visibilitychange/.test(boot) && /beforeunload/.test(boot));
+  ok("the Boot lets a stuck job go every minute", /setInterval\(\(\) => larkImports\.tick\(\), 60_000\)/.test(boot));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

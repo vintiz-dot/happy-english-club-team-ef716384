@@ -179,6 +179,15 @@ export interface AddInput {
 /** How long a finished import stays on the panel. */
 export const DONE_KEPT_MS = 7 * 24 * 3600 * 1000;
 
+/**
+ * How long a job may hold the line without moving before the queue starts itself again (what a reload does).
+ * 8 Dec 2026, Jupiter: transmitter 4 was found at 23:29 and sat "next" behind SKY 1, whose files had all been on the
+ * server since 23:13; nothing moved until the page was reloaded. A job still sending (some transmitter not finished)
+ * is never cut off: on a slow line 12 parts in flight can take 15 min before one lands (Mars, 7 Dec 2026).
+ */
+export const STUCK_ENDED_MS = 2 * 60 * 1000;
+export const STUCK_CHECKING_MS = 10 * 60 * 1000;
+
 /** A transmitter that needs no more work. */
 export const txEnded = (s: TxState | undefined) => s?.kind === "done" || s?.kind === "refused";
 
@@ -208,6 +217,8 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
   /** While a job's whole-file run goes on: takes a joining transmitter into it at once (no stop, no restart). */
   const rawJoin = new Map<string, () => void>();
   let running: string | null = null;
+  /** When the running job last changed (a part landed, a state moved): see `tick`. */
+  let lastMove = 0;
   const listeners = new Set<() => void>();
   let chain: Promise<unknown> = Promise.resolve();
 
@@ -221,6 +232,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     if (!cur) return null;
     const next = { ...cur, ...p };
     items = items.map((i) => (i.id === id ? next : i));
+    if (id === running) lastMove = nowFn();
     emit();
     return next;
   };
@@ -270,6 +282,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     let job = get(id);
     if (!job || running) return;
     running = id;
+    lastMove = nowFn();
     patch(id, { phase: "checking_files", error: null, missing: [] });
     try {
       let files = await gather(job);
@@ -647,6 +660,28 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     if (any) pump();
   }
 
+  /**
+   * Called every minute: a job that holds the line while another waits, and has not moved for a while although it has
+   * nothing left to send (or is stuck checking its files), is let go: the queue starts again from what this device
+   * saved, exactly as a reload does, so the waiting job runs. Returns true when it did.
+   */
+  function tick(): boolean {
+    if (!active || !holder || !running || !userId) return false;
+    if (!items.some((i) => i.phase === "queued")) return false;
+    const cur = get(running);
+    const idle = nowFn() - lastMove;
+    const stuck = !cur
+      || (cur.phase !== "running" && cur.phase !== "checking_files" && idle >= STUCK_ENDED_MS)
+      || (allEnded(cur) && idle >= STUCK_ENDED_MS)
+      || (cur.phase === "checking_files" && idle >= STUCK_CHECKING_MS);
+    if (!stuck) return false;
+    console.warn(`lark import: ${cur?.label ?? running} held the queue for ${Math.round(idle / 1000)} s without moving; starting the queue again`);
+    const uid = userId;
+    stopInternal();
+    void start(uid);
+    return true;
+  }
+
   /** Take a job off this device (done, or the teacher starts over). Not while it runs. */
   async function dismiss(id: string): Promise<void> {
     const cur = get(id);
@@ -668,6 +703,7 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     pause,
     resume,
     retryAll,
+    tick,
     dismiss,
     /** Transmitters plugged in while this lesson's upload runs, about to be taken into it. */
     joiningOf: (id: string): number[] => (joining.get(id)?.layouts ?? []).map((l) => l.transmitter),
