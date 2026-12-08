@@ -1291,6 +1291,17 @@ def upload_drafts(api) -> dict:
 
 
 # ------------------------------------------------------------------ main
+HICCUPS_MAX = 10  # with --watch: this many failed rounds in a row (about 30 min) and the service restarts itself
+
+
+def _hiccup(e) -> bool:
+    """A database refusal that says nothing about our data: the network or the database timed out or was busy
+    (no answer, 408, 429, 5xx). Worth trying again at the next look rather than ending the service."""
+    st = getattr(e, "status", None)
+    return st == 0 or st in (408, 429) or (isinstance(st, int) and st >= 500)
+
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--max-lessons", type=int, default=3)
@@ -1369,46 +1380,70 @@ def main(argv=None) -> int:
         global CHECKIN
         CHECKIN = checkin.Checkin(api, pc.log)
         _say("idle")
+    hiccups = 0  # database calls that failed in a row (timeouts, 5xx): see _hiccup
     while True:
-        _BATCH_WORK[0] = 0
-        if CHECKIN is not None and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
-            # An update asked from Admin > Fix it is taken here, between lessons, before any new work (self_update.py).
-            import self_update
-            self_update.look(api, pc.log, _say, CHECKIN.version)
-        if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
-            _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
-        model = _run_batch(api, a, step0, model, progress, transcribe)
-        if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
-            model = _phone_uploads(api, model, transcribe)
-        if not a.watch or a.list or pc.stopped():
+        try:
+            _BATCH_WORK[0] = 0
+            if CHECKIN is not None and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+                # An update asked from Admin > Fix it is taken here, between lessons, before any new work (self_update.py).
+                import self_update
+                self_update.look(api, pc.log, _say, CHECKIN.version)
+            if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+                _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
+            model = _run_batch(api, a, step0, model, progress, transcribe)
+            if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+                model = _phone_uploads(api, model, transcribe)
+            if not a.watch or a.list or pc.stopped():
+                if pc.stopped():
+                    _say("stopping")
+                return 0
+            if a.watch and not a.list:
+                if VOICE is None:  # the consent list could not be read at the start: tried again every 15 minutes
+                    now = time.monotonic()
+                    if _UPKEEP.get("at") is None or now - _UPKEEP["at"] >= UPKEEP_EVERY_S:
+                        _UPKEEP["at"] = now
+                        VOICE = prepare_voice(api)
+                else:
+                    voice_upkeep(api, VOICE)
+            if a.stop_after_done and _BATCH_WORK[0]:
+                pc.log("watch: the matching recording has been handled; stopping")
+                return 0
+            if stop_at is not None and datetime.now().astimezone() >= stop_at:
+                pc.log(f"watch: {a.stop_at} has passed with nothing more to do; stopping")
+                return 0
+            _say("idle")
+            try:
+                time.sleep(max(1, a.poll_minutes) * 60)
+            except KeyboardInterrupt:
+                pc.log("watch: stopped by the person at the keyboard")
+                return 0
             if pc.stopped():
                 _say("stopping")
-            return 0
-        if a.watch and not a.list:
-            if VOICE is None:  # the consent list could not be read at the start: tried again every 15 minutes
-                now = time.monotonic()
-                if _UPKEEP.get("at") is None or now - _UPKEEP["at"] >= UPKEEP_EVERY_S:
-                    _UPKEEP["at"] = now
-                    VOICE = prepare_voice(api)
-            else:
-                voice_upkeep(api, VOICE)
-        if a.stop_after_done and _BATCH_WORK[0]:
-            pc.log("watch: the matching recording has been handled; stopping")
-            return 0
-        if stop_at is not None and datetime.now().astimezone() >= stop_at:
-            pc.log(f"watch: {a.stop_at} has passed with nothing more to do; stopping")
-            return 0
-        _say("idle")
-        try:
-            time.sleep(max(1, a.poll_minutes) * 60)
-        except KeyboardInterrupt:
-            pc.log("watch: stopped by the person at the keyboard")
-            return 0
-        if pc.stopped():
-            _say("stopping")
-            return 0
-        api.rpc("lesson_monitor_expire")  # also keeps the sign-in warm; the session renews itself
-        look_after_class_reports(api)
+                return 0
+            api.rpc("lesson_monitor_expire")  # also keeps the sign-in warm; the session renews itself
+            look_after_class_reports(api)
+            hiccups = 0
+        except supa.ApiError as e:
+            # 6 and 7 Dec 2026: one slow database call (statement timeout, network timeout) ended the whole service
+            # four times; systemd restarted it 2 minutes later. Only --watch carries on: the round is tried again at
+            # the next look, as a restart would, and a lesson half done is taken up again from the database.
+            if not (a.watch and _hiccup(e)):
+                raise
+            hiccups += 1
+            if hiccups > HICCUPS_MAX:
+                pc.log(f"watch: {hiccups} database calls failed in a row; stopping so the service starts afresh")
+                raise
+            pc.log(f"watch: a database call failed ({e}); trying again in {max(1, a.poll_minutes)} min "
+                   f"({hiccups} of {HICCUPS_MAX} in a row)")
+            _say("idle")
+            try:
+                time.sleep(max(1, a.poll_minutes) * 60)
+            except KeyboardInterrupt:
+                pc.log("watch: stopped by the person at the keyboard")
+                return 0
+            if pc.stopped():
+                _say("stopping")
+                return 0
 
 
 _UUIDISH = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
