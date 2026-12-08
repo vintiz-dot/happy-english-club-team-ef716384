@@ -313,3 +313,7 @@ verify_jwt = true
 # Authorization is checked against bank_feed_key's hash in the function.
 [functions.bank-inflow]
 verify_jwt = false
+
+# Admin > Fix it, the database server's memory line (owner, 8 Dec 2026). Admin JWT only; reads Supabase's metrics.
+[functions.ops-db-memory]
+verify_jwt = true
