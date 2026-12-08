@@ -8,7 +8,11 @@
  * from the drive (owner, 7 Dec: "the laptop has no space!"). The page's own upload is used instead when:
  *   - the app is from before this (no `rclone` in the bridge), or the Worker is not set up for it (501);
  *   - the file is not on a plugged-in transmitter (the two-channel kit's students' mic, kept in the browser);
+ *   - the Worker could not give keys (SKY 1, 8 Dec 2026: Cloudflare refused them and the page PAUSED at 0 of 56
+ *     parts instead of uploading; now any refusal sends the file the page's own way);
  *   - rclone could not start, or failed (after its own retries) on this file.
+ * After the Worker refuses keys, or rclone fails on a file, the rest of this page's uploads skip rclone, so a broken
+ * fast way costs one file's retries at most, never every file's.
  * Pure: no browser, no network (scripts/pgtest/lark-rclone.test.mjs runs it with stand-ins).
  */
 import type { PartsOptions } from "../fileStore";
@@ -40,18 +44,24 @@ export interface RcloneUploaderOptions {
 }
 
 const NOT_SET_UP = /direct upload not set up/i;
+/** Errors the page's own upload would hit too: pass them on (the panel pauses and says them). */
+const NOT_PLUGGED = /not plugged in/i;
+const PASS_ON = /^paused$|sign in again/i;
 
 export function makeRcloneUploader(opt: RcloneUploaderOptions) {
   let workerReady = true;
   const log = opt.log ?? (() => {});
+  const off = (why: string) => { workerReady = false; log(`rclone: ${why}; the page's own upload from now on`); };
   return async function uploadParts(path: string, file: Blob, o: PartsOptions, local: LocalFile | null): Promise<void> {
     if (!opt.bridge || !workerReady || !local) return opt.fallback(path, file, o);
     if (o.shouldStop?.()) throw new Error("paused");
     let keys: Awaited<ReturnType<RcloneUploaderOptions["keys"]>>;
     try { keys = await opt.keys(path, local.bytes); }
     catch (e) {
-      if (NOT_SET_UP.test(String((e as Error)?.message ?? e))) { workerReady = false; log("rclone: the Worker is not set up for it; the page's own upload"); return opt.fallback(path, file, o); }
-      throw e;
+      const msg = String((e as Error)?.message ?? e);
+      if (PASS_ON.test(msg) || o.shouldStop?.()) throw e;
+      off(NOT_SET_UP.test(msg) ? "the Worker is not set up for it" : `no keys (${msg})`);
+      return opt.fallback(path, file, o);
     }
     const of = Math.max(1, Math.ceil(local.bytes / opt.partBytes));
     if ("there" in keys) { o.onPart?.(1, 1); return; }
@@ -59,7 +69,7 @@ export function makeRcloneUploader(opt: RcloneUploaderOptions) {
     let landed = 0;
     // (++landed outside the call: `o.onPart?.(++landed)` skips the ++ when there is no onPart, and never ends.)
     const upTo = (n: number) => { while (landed < Math.min(n, of)) { landed++; o.onPart?.(landed, of); } };
-    const off = opt.bridge.onProgress((p) => { if (p.id === path) upTo(Math.floor(p.bytes / opt.partBytes)); });
+    const unsub = opt.bridge.onProgress((p) => { if (p.id === path) upTo(Math.floor(p.bytes / opt.partBytes)); });
     let stopped = false;
     const poll = setInterval(() => { if (!stopped && o.shouldStop?.()) { stopped = true; opt.bridge!.stop(path); } }, opt.pollMs ?? 1000);
     try {
@@ -69,11 +79,13 @@ export function makeRcloneUploader(opt: RcloneUploaderOptions) {
       if (stopped || why === "paused") throw new Error("paused");
       // Any other failure (keys refused, rclone gave up after its own retries): this file goes the page's own way
       // now, so a Lark upload is never worse than before rclone.
-      log(`rclone: ${why}; the page's own upload`);
+      // A file whose transmitter was unplugged says nothing about rclone: only that file goes the other way.
+      if (NOT_PLUGGED.test(why)) log(`rclone: ${why}; the page's own upload for this file`);
+      else off(why);
       return opt.fallback(path, file, o);
     } finally {
       clearInterval(poll);
-      off();
+      unsub();
     }
   };
 }
