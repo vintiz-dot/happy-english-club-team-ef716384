@@ -269,6 +269,7 @@ console.log('\n2. every RPC called is pinned');
     ops_lark_retry: 'no (admin only: a failed Lark upload row back to uploaded)',
     ops_fix_note: 'no (admin only: one row in ops_fix_log)',
     ops_lark_hand_to_server: 'no (admin only: an unfinished Lark track to the lesson server\'s account, its row back to uploaded)',
+    ops_schema_check: 'read (admin only: which migration files are in the database, from the catalog; 20261208180000)',
     lesson_monitor_record_child_consent: 'no (admin only: a child\'s lesson monitor consent; Fix it sends granted only)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',

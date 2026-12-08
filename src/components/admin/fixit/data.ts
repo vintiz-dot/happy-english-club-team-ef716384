@@ -3,6 +3,7 @@
  * and the server's own functions; the decisions are in src/lib/ops/lessonHealth.ts (pure).
  */
 import type { FixLogRow, ServerCheckin, HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
+import { assessDb, markersToAsk, type DbCheck } from "@/lib/ops/dbCheck";
 import { files } from "@/lib/files";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -11,23 +12,28 @@ type Client = any;
 /** How far back the page looks (Hanoi days). */
 export const FIX_IT_DAYS = 14;
 
-/** The migrations this page's buttons need, for the "paste this" note. Independent of each other; any order. */
-export type FixItMigration = "lessons" | "uploads" | "server";
+/** The migrations this page's buttons need, for the "paste this" note, in paste order (server and schema need uploads). */
+export type FixItMigration = "lessons" | "uploads" | "server" | "schema";
 export const MIGRATIONS: Record<FixItMigration, { file: string; adds: string; sql: () => Promise<string> }> = {
   lessons: {
     file: "20261208140000_ops_fix_it_lessons.sql",
     adds: "two functions, for the consent and refused-report buttons",
-    sql: () => import("../../../../supabase/migrations/20261208140000_ops_fix_it_lessons.sql?raw").then((m) => m.default),
+    sql: () => migrationSql("20261208140000_ops_fix_it_lessons.sql"),
   },
   uploads: {
     file: "20261208150000_ops_fix_it_uploads.sql",
     adds: "the Lark upload buttons and the history of presses",
-    sql: () => import("../../../../supabase/migrations/20261208150000_ops_fix_it_uploads.sql?raw").then((m) => m.default),
+    sql: () => migrationSql("20261208150000_ops_fix_it_uploads.sql"),
   },
   server: {
     file: "20261208160000_ops_server_checkin.sql",
     adds: "the lesson server's check-in and the button that hands a mic to it (paste after the uploads one)",
-    sql: () => import("../../../../supabase/migrations/20261208160000_ops_server_checkin.sql?raw").then((m) => m.default),
+    sql: () => migrationSql("20261208160000_ops_server_checkin.sql"),
+  },
+  schema: {
+    file: "20261208180000_ops_schema_check.sql",
+    adds: "the database check, which lists any other update not pasted yet (paste after the uploads one)",
+    sql: () => migrationSql("20261208180000_ops_schema_check.sql"),
   },
 };
 /** Which migration a button's function comes from (start now, make again and try again already exist). */
@@ -209,3 +215,40 @@ export async function readFixLog(c: Client): Promise<{ rows: FixLogRow[]; missin
 }
 
 export const SQL_EDITOR_URL = "https://supabase.com/dashboard/project/aswgmbefikhsnhogtryv/sql/new";
+
+export interface DbCheckRead {
+  check: DbCheck | null;
+  /** ops_schema_check is not in the database yet (20261208180000 not pasted). */
+  missing: boolean;
+}
+
+/**
+ * The database check: Supabase's own list first, then one question per marker of every file that list does not
+ * have. The manifest is loaded only here (its own chunk).
+ */
+export async function readDbCheck(c: Client): Promise<DbCheckRead> {
+  const { files } = await import("virtual:hec-migration-check");
+  const first = await c.rpc("ops_schema_check", { p_markers: [] });
+  if (first.error) {
+    if (isMissingFunction(first.error)) return { check: null, missing: true };
+    throw new Error(err(first.error));
+  }
+  const recorded = new Set<string>(((first.data as { recorded?: string[] } | null)?.recorded ?? []).map(String));
+  const { ask } = markersToAsk(files, recorded);
+  let answers: (number | null)[] = [];
+  if (ask.length) {
+    const second = await c.rpc("ops_schema_check", { p_markers: ask });
+    if (second.error) throw new Error(err(second.error));
+    answers = ((second.data as { ok?: (number | null)[] } | null)?.ok ?? []);
+    if (answers.length !== ask.length) throw new Error(`The database answered ${answers.length} of ${ask.length} questions; press Check again.`);
+  }
+  return { check: assessDb(files, recorded, answers), missing: false };
+}
+
+/** One migration file's SQL, for Copy SQL. */
+export async function migrationSql(file: string): Promise<string> {
+  const { loadSql } = await import("virtual:hec-migration-check");
+  const sql = await loadSql(file);
+  if (sql == null) throw new Error(`${file} is not in this version of the app`);
+  return sql;
+}
