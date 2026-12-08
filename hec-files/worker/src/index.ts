@@ -436,23 +436,16 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
       const refused = await addRow(env, token, bucket, path, size, "audio/wav", h);
       if (refused) return refused;
     }
-    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/r2/temp-access-credentials`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.R2_PARENT_TOKEN}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        bucket: env.R2_S3_BUCKET, parentAccessKeyId: env.R2_PARENT_KEY_ID,
-        permission: "object-read-write", ttlSeconds: S3_KEY_SECONDS, objects: [key],
-      }),
-    }).catch(() => null);
-    const k: any = r ? await r.json().catch(() => null) : null;
-    const res = k?.result;
-    if (!r?.ok || !k?.success || !res?.accessKeyId || !res?.secretAccessKey || !res?.sessionToken) {
-      return json({ error: "Could not get upload keys" }, 502, h);
+    const got = await s3Keys(env, key, now);
+    if (!got.ok) {
+      console.error(`s3-keys refused: ${got.reason}`);
+      return json({ error: "Could not get upload keys", reason: got.reason }, 502, h);
     }
+    const res = got.keys;
     return json({
       endpoint: `https://${env.CF_ACCOUNT_ID}.r2.cloudflarestorage.com`, bucket: env.R2_S3_BUCKET, key,
       accessKeyId: res.accessKeyId, secretAccessKey: res.secretAccessKey, sessionToken: res.sessionToken,
-      expiresAt: now + S3_KEY_SECONDS * 1000,
+      expiresAt: now + S3_KEY_SECONDS * 1000, via: got.via,
     }, 200, h);
   }
 
@@ -589,12 +582,85 @@ async function handleComplete(req: Request, env: Env, url: URL, now: number, h: 
   return json({ stored: true, size: obj.size }, 200, h);
 }
 
+type S3KeySet = { accessKeyId: string; secretAccessKey: string; sessionToken: string };
+
+/** Cloudflare's own words when it refuses keys (its errors[]), else the HTTP status. */
+function cfReason(r: Response | null, k: any): string {
+  if (!r) return "Cloudflare's key service did not answer";
+  const e = Array.isArray(k?.errors) ? k.errors.map((x: any) => [x?.code, x?.message].filter(Boolean).join(" ")).filter(Boolean).join("; ") : "";
+  return e ? `Cloudflare said: ${e} (HTTP ${r.status})` : `Cloudflare answered HTTP ${r.status}`;
+}
+
+/**
+ * Keys for ONE object of R2_S3_BUCKET, read-write, S3_KEY_SECONDS. First Cloudflare's Temporary Credentials API.
+ * If Cloudflare refuses (SKY 1, 8 Dec 2026, the first real lesson: "Could not get upload keys"), the same keys are
+ * made here instead, the documented local way (developers.cloudflare.com/r2/examples/authenticate-r2-temp-credentials):
+ * an HS256 JWT signed with the parent token's Secret Access Key, which is the SHA-256 of the token value (or the
+ * value itself, when the Secret Access Key was what got pasted into R2_PARENT_TOKEN). R2 checks those keys when
+ * rclone uses them; if it refuses them too, the page sends the file its own way.
+ */
+export async function s3Keys(env: Env, key: string, now: number, ttl = S3_KEY_SECONDS):
+  Promise<{ ok: true; keys: S3KeySet; via: "cloudflare" | "local"; refused?: string } | { ok: false; reason: string }> {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/r2/temp-access-credentials`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.R2_PARENT_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      bucket: env.R2_S3_BUCKET, parentAccessKeyId: env.R2_PARENT_KEY_ID,
+      permission: "object-read-write", ttlSeconds: ttl, objects: [key],
+    }),
+  }).catch(() => null);
+  const k: any = r ? await r.json().catch(() => null) : null;
+  const res = k?.result;
+  if (r?.ok && k?.success && res?.accessKeyId && res?.secretAccessKey && res?.sessionToken) {
+    return { ok: true, keys: { accessKeyId: res.accessKeyId, secretAccessKey: res.secretAccessKey, sessionToken: res.sessionToken }, via: "cloudflare" };
+  }
+  const refused = cfReason(r, k);
+  try {
+    return { ok: true, keys: await localS3Keys(env, key, now, ttl), via: "local", refused };
+  } catch (e) {
+    return { ok: false, reason: `${refused}; made here instead: ${(e as Error)?.message ?? e}` };
+  }
+}
+
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+const b64urlText = (t: string) => b64url(new TextEncoder().encode(t).buffer as ArrayBuffer);
+
+export async function localS3Keys(env: Env, key: string, now: number, ttl = S3_KEY_SECONDS): Promise<S3KeySet> {
+  const token = (env.R2_PARENT_TOKEN ?? "").trim(), keyId = (env.R2_PARENT_KEY_ID ?? "").trim();
+  if (!token || !keyId || !env.CF_ACCOUNT_ID || !env.R2_S3_BUCKET) throw new Error("not set up");
+  const enc = new TextEncoder();
+  const secret = /^[0-9a-f]{64}$/i.test(token) ? token.toLowerCase() : hex(await crypto.subtle.digest("SHA-256", enc.encode(token)));
+  const iat = Math.floor(now / 1000);
+  const claims = {
+    bucket: env.R2_S3_BUCKET, scope: "object-read-write", paths: { prefixPaths: [], objectPaths: [key] },
+    sub: env.CF_ACCOUNT_ID, iss: keyId, aud: `${env.CF_ACCOUNT_ID}.r2.cloudflarestorage.com`, iat, exp: iat + ttl,
+  };
+  const body = `${b64urlText(JSON.stringify({ alg: "HS256", typ: "JWT" }))}.${b64urlText(JSON.stringify(claims))}`;
+  const hk = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const jwt = `${body}.${b64url(await crypto.subtle.sign("HMAC", hk, enc.encode(body)))}`;
+  return { accessKeyId: keyId, secretAccessKey: hex(await crypto.subtle.digest("SHA-256", enc.encode(jwt))), sessionToken: btoa(`jwt/${jwt}`) };
+}
+
+/**
+ * /healthz?keys=1, for Admin > Fix it (8 Dec 2026): can the Worker get keys for the fast Lark upload? Asks
+ * Cloudflare for 15-minute keys to a name no file uses and gives back only the outcome, never the keys.
+ */
+export async function keysCheck(env: Env, now: number) {
+  if (!env.R2_PARENT_TOKEN || !env.R2_PARENT_KEY_ID || !env.CF_ACCOUNT_ID || !env.R2_S3_BUCKET) return { state: "not_set_up" as const };
+  const got = await s3Keys(env, "lark-raw/_fix-it-check", now, 900);
+  if (!got.ok) return { state: "refused" as const, reason: got.reason };
+  return got.via === "cloudflare" ? { state: "ok" as const } : { state: "local" as const, reason: got.refused };
+}
+
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   const h = cors(req, env);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (!env.LINK_SECRET || env.LINK_SECRET.length < 32) return json({ error: "Worker not set up (LINK_SECRET)" }, 500, h);
-  if (url.pathname === "/healthz") return json({ ok: true, version: versionOf(env) }, 200, h);
+  if (url.pathname === "/healthz") {
+    if (url.searchParams.get("keys") === "1") return json({ ok: true, version: versionOf(env), keys: await keysCheck(env, now) }, 200, h);
+    return json({ ok: true, version: versionOf(env) }, 200, h);
+  }
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
   if (url.pathname.startsWith("/f/")) {
     if (req.method === "GET" || req.method === "HEAD") return handleGet(req, env, url, now, h);

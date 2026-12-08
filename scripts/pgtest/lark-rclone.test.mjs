@@ -112,5 +112,40 @@ console.log("=== Pause and errors ===");
   eq("rclone fails (keys refused, gave up): that file goes the page's own way", [err, fallbacks], [null, ["p7"]]);
 }
 
+console.log("=== the Worker cannot give keys (SKY 1, 8 Dec 2026: paused at 0 of 56) ===");
+{
+  const fallbacks = [], logs = [];
+  const local = { relativePath: "LARK2/REC/A.wav", transmitter: 2, bytes: P };
+  const b = bridge();
+  let keyCalls = 0;
+  const up = makeRcloneUploader({
+    bridge: b, partBytes: P, pollMs: 5, log: (m) => logs.push(m),
+    keys: async () => { keyCalls++; throw new Error("Could not get upload keys"); },
+    fallback: async (path, file, o) => { fallbacks.push(path); o.onPart?.(1, 1); },
+  });
+  let err = null;
+  try { await up("q1", blob(P), {}, local); await up("q2", blob(P), {}, local); } catch (e) { err = e.message; }
+  eq("keys refused: no pause, the page's own upload, keys asked once, rclone never run", [err, fallbacks, keyCalls, b.calls.length], [null, ["q1", "q2"], 1, 0]);
+  ok("the reason is in the log", logs.some((m) => m.includes("Could not get upload keys")));
+
+  const fb2 = [];
+  const signIn = makeRcloneUploader({ bridge: bridge(), partBytes: P, keys: async () => { throw new Error("Sign in again"); }, fallback: async (p) => { fb2.push(p); } });
+  err = null;
+  try { await signIn("q3", blob(P), {}, local); } catch (e) { err = e.message; }
+  eq("signed out: passed on (the page's own upload would be refused too)", [err, fb2], ["Sign in again", []]);
+
+  const fb3 = [];
+  const b3 = bridge({ result: () => ({ ok: false, error: "Failed to copy: AccessDenied" }) });
+  const up3 = makeRcloneUploader({ bridge: b3, partBytes: P, pollMs: 5, keys: async () => KEYS, fallback: async (p) => { fb3.push(p); } });
+  await up3("q4", blob(P), {}, local); await up3("q5", blob(P), {}, local);
+  eq("rclone failed once: later files skip it", [fb3, b3.calls.length], [["q4", "q5"], 1]);
+
+  const fb4 = [];
+  const b4 = bridge({ result: () => ({ ok: false, error: "The transmitter with that file is not plugged in" }) });
+  const up4 = makeRcloneUploader({ bridge: b4, partBytes: P, pollMs: 5, keys: async () => KEYS, fallback: async (p) => { fb4.push(p); } });
+  await up4("q6", blob(P), {}, local); await up4("q7", blob(P), {}, local);
+  eq("an unplugged transmitter: rclone still tried for the next file", [fb4, b4.calls.length], [["q6", "q7"], 2]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

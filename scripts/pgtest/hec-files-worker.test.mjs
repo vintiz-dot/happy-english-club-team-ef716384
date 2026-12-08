@@ -89,6 +89,7 @@ globalThis.fetch = async (url, init) => {
   }
   if (u.startsWith("https://api.cloudflare.com/")) {
     if (db.cf === "down") return new Response('{"success":false}', { status: 500 });
+    if (db.cf === "refused") return new Response('{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}', { status: 403 });
     return Response.json({ success: true, result: { accessKeyId: "AK", secretAccessKey: "SK", sessionToken: "ST" } });
   }
   if (u.includes("/file_objects") && init.method === "POST") return new Response("", { status: db.insert });
@@ -311,9 +312,37 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
   eq("keys asked for this ONE object, read-write, 12 hours, from the parent token",
     [cf.url, cf.auth, cf.body.objects, cf.body.permission, cf.body.ttlSeconds, cf.body.bucket, cf.body.parentAccessKeyId],
     ["https://api.cloudflare.com/client/v4/accounts/acct/r2/temp-access-credentials", "Bearer parent", [`lark-raw/${path}`], "object-read-write", 43200, "hec-files", "pk"]);
-  db.cf = "down";
-  eq("Cloudflare refuses: 502", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size })).status, 502);
+  // SKY 1, 8 Dec 2026: Cloudflare refused. The keys are made here instead (documented local signing).
+  db.cf = "refused";
+  r = await keys({ op: "s3-keys", bucket: "lark-raw", path, size });
+  j = await r.json();
+  eq("Cloudflare refuses: keys made here, the parent's key id", [r.status, j.via, j.accessKeyId, j.key], [200, "local", "pk", `lark-raw/${path}`]);
+  {
+    const jwt = atob(j.sessionToken).replace(/^jwt\//, "");
+    const [hd, pl, sig] = jwt.split(".");
+    const dec = (x) => JSON.parse(Buffer.from(x, "base64url").toString());
+    const c = dec(pl);
+    eq("the JWT: HS256, this bucket, read-write, ONE object, account, parent, R2 host, 12 hours",
+      [dec(hd).alg, c.bucket, c.scope, c.paths.objectPaths, c.paths.prefixPaths, c.sub, c.iss, c.aud, c.exp - c.iat],
+      ["HS256", "hec-files", "object-read-write", [`lark-raw/${path}`], [], "acct", "pk", "acct.r2.cloudflarestorage.com", 43200]);
+    const { createHash, createHmac } = await import("node:crypto");
+    const parentSecret = createHash("sha256").update("parent").digest("hex");
+    eq("signed with the SHA-256 of the token value", sig, createHmac("sha256", parentSecret).update(`${hd}.${pl}`).digest("base64url"));
+    eq("the secret is the SHA-256 of the JWT", j.secretAccessKey, createHash("sha256").update(jwt).digest("hex"));
+    const hexSecret = "ab".repeat(32);
+    const r2 = await keys({ op: "s3-keys", bucket: "lark-raw", path, size }, TEACHER, { ...s3env, R2_PARENT_TOKEN: hexSecret });
+    const jwt2 = atob((await r2.json()).sessionToken).replace(/^jwt\//, "");
+    const [h2, p2, s2] = jwt2.split(".");
+    eq("a Secret Access Key pasted as the token is used as it is", s2, createHmac("sha256", hexSecret).update(`${h2}.${p2}`).digest("base64url"));
+  }
+  r = await handle(new Request(`${W}/healthz?keys=1`), s3env);
+  eq("Fix it's check, Cloudflare refusing: made here, with Cloudflare's words", (await r.json()).keys,
+    { state: "local", reason: "Cloudflare said: 10000 Authentication error (HTTP 403)" });
   db.cf = undefined;
+  r = await handle(new Request(`${W}/healthz?keys=1`), s3env);
+  eq("Fix it's check: Cloudflare gives keys, and none are shown", (await r.json()).keys, { state: "ok" });
+  r = await handle(new Request(`${W}/healthz?keys=1`), env);
+  eq("Fix it's check: not set up", (await r.json()).keys, { state: "not_set_up" });
   store.set(`lark-raw/${path}`, { bytes: new Uint8Array(size), type: "audio/wav" });
   db.rows = [{ owner: "22222222-2222-2222-2222-222222222222", size_bytes: size, mime_type: "audio/wav" }];
   calls.length = 0;

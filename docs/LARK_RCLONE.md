@@ -41,3 +41,13 @@ Lark files are a few hundred MB each, so this costs minutes.
   finding the file, a stand-in rclone).
 - Not yet run on the real laptop with real transmitters. The app's log (tray > Open the app's log) has a line per file:
   `rclone: E:\...\x.wav -> lark-raw/... (bytes)` and `... done` or the reason it stopped.
+
+## When Cloudflare refuses the keys (SKY 1, 8 Dec 2026)
+
+The first real lesson paused at 0 of 56 parts with "Could not get upload keys". Since then:
+
+- The page never pauses for that: if the file service cannot give keys, or rclone fails on a file, that file and the
+  rest of the page's uploads go the page's own way.
+- If Cloudflare's key service refuses, the file service makes the same one-object keys itself (Cloudflare's documented
+  local signing), and says Cloudflare's reason in its answer and its log.
+- Admin > Fix it has a "Fast Lark upload" line (from `/healthz?keys=1`) with the reason and what to do.
