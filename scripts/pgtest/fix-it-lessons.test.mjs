@@ -177,7 +177,7 @@ console.log("=== the lesson server ===");
   eq("making Lark tracks", H.serverHealth(c({ state: "working", detail: { doing: "lark" } }), NOW).title, "Lesson server: running, making Lark mic tracks");
   eq("working, silent for 5 h: not running", H.serverHealth(c({ lastSeen: ago(300), state: "working" }), NOW).level, "act");
   ok("stopped by the kill switch: said so", /kill switch/.test(H.serverHealth(c({ state: "stopping" }), NOW).why));
-  eq("its code in words", [H.versionWords("abcdef1234 2026-12-07T16:31:00Z", NOW), H.versionWords("abcdef1234", NOW), H.versionWords(null, NOW)], ["abcdef1 from 7 Dec 23:31", "abcdef1", "unknown"]);
+  eq("its code in words", [H.versionWords("abcdef1234 2026-12-07T16:31:00Z", NOW), H.versionWords("abcdef1234", NOW), H.versionWords(null, NOW)], ["the version from 7 Dec 23:31", "an older version", "unknown"]); // the owner reads it: no commit numbers (8 Dec)
 }
 
 console.log("=== the history of presses ===");
