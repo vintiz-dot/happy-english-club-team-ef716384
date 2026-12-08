@@ -7,6 +7,11 @@
  * still ran the old code. These rules say, for each part, whether it runs main's code, and if not, why and the exact
  * step that brings it up. Pure: the reads are in src/components/admin/fixit/versionsData.ts.
  *
+ * The words are for the owner, not an engineer (owner, 8 Dec 2026, at the first version: "what?"): no commits or
+ * fingerprints, "the newest version" for main, "automatic updates" for the deploy workflow, and a part that is on its
+ * way by itself says so ("Updating, nothing to do") instead of asking for anything. The lesson server's update command
+ * is filled in with the address it checked in from (ops_server_checkins.addr), never typed.
+ *
  * How each part is compared:
  *   - website: the commit this page was built from (__HEC_BUILD__) against main's newest on GitHub, and Cloudflare's
  *     own check on that commit (building, failed, live);
@@ -19,7 +24,7 @@
  *     deploys the Worker and the edge functions a change touched once main's checks pass. A failed run says why
  *     (its ::error:: lines).
  */
-import { hanoiWhen, span, versionWords, type ServerCheckin } from "./lessonHealth";
+import { hanoiWhen, span, versionWhen, type ServerCheckin } from "./lessonHealth";
 
 export type VersionLevel = "ok" | "act" | "wait" | "info";
 
@@ -29,8 +34,6 @@ export interface VersionAction {
   /** copy: the text copied; link: the address. */
   text?: string;
   href?: string;
-  /** copy: the text needs the lesson server's address typed in first. */
-  needsVm?: boolean;
 }
 
 export interface VersionLine {
@@ -116,8 +119,6 @@ export interface VersionsInput {
   release: LaptopRelease | null;
   /** undefined: not read (GitHub could not be reached); null: there is no automatic deploy on main yet. */
   deploys?: DeploysInfo | null;
-  /** The lesson server's ssh address as the admin typed it ("ubuntu@1.2.3.4"), or "" when not typed. */
-  vm: string;
   now: number;
 }
 
@@ -137,7 +138,6 @@ export const DEPLOY_LATE_MS = 45 * 60_000;
 const VM_PLACEHOLDER = "ubuntu@<server address>";
 const VM_SCRIPT = "/opt/hec-monitor/code/scripts/lesson-monitor/server/setup_oracle_vm.sh";
 
-const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "unknown");
 const ageOf = (iso: string | null | undefined, now: number) => {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(t) ? now - t : null;
@@ -184,122 +184,128 @@ export function serverUpdateCommand(vm: string): string {
   ].join("; ");
 }
 
+const reload: VersionAction = { kind: "reload", label: "Reload this page" };
+
 export function websiteLine(i: Pick<VersionsInput, "build" | "main" | "pages" | "now">): VersionLine {
   const { build, main, pages, now } = i;
   const base = { key: "website", part: "website" as const };
-  const built = build.at ? hanoiWhen(build.at, now) : "";
   if (!build.sha) return {
-    ...base, level: "info", title: "Website: this build does not say its commit",
-    why: "It was built without git (a local preview), so it cannot be compared with main.", fix: "",
+    ...base, level: "info", title: "Website: can't tell its version",
+    why: "This is a test copy of the site, not the live one.", fix: "",
   };
   if (build.branch && build.branch !== "main") return {
-    ...base, level: "info", title: `Website: a preview of the branch ${build.branch}`,
-    why: `Built from ${short(build.sha)}${built ? ` at ${built}` : ""}. The lines below compare the other parts with this branch, not with main.`,
-    fix: "Open the live site (user.hanoienglish.com) to check against main.",
+    ...base, level: "info", title: "Website: this is a test copy",
+    why: "It shows a change that isn't live yet, so the lines below compare with that change.",
+    fix: "Open user.hanoienglish.com to check the live site.",
   };
   if (!main) return {
-    ...base, level: "info", title: `Website: built from ${short(build.sha)}${built ? ` at ${built}` : ""}`,
-    why: "GitHub could not be reached, so this page cannot tell whether main has changed since.", fix: "Press Check again in a few minutes.",
+    ...base, level: "info", title: "Website: can't check right now",
+    why: "GitHub didn't answer.", fix: "Press Check again in a few minutes.",
   };
   if (main.sha === build.sha) return {
     ...base, level: "ok", title: "Website: up to date",
-    why: `Built from main's newest commit (${short(main.sha)}${main.at ? `, ${hanoiWhen(main.at, now)}` : ""}).`, fix: "",
+    why: main.at ? `The newest version, from ${hanoiWhen(main.at, now)}.` : "The newest version.", fix: "",
   };
-  const changed = main.at ? ` (changed ${span(Math.max(0, now - (Date.parse(main.at) || now)))} ago)` : "";
-  const older = `This page was built from ${short(build.sha)}; main is now ${short(main.sha)}${changed}.`;
-  const reload: VersionAction = { kind: "reload", label: "Reload this page" };
+  const out = main.at ? ` It came out ${span(Math.max(0, now - (Date.parse(main.at) || now)))} ago.` : "";
   if (!pages) return {
-    ...base, level: "act", title: "Website: older than main", why: older,
-    fix: "Reload this page. If it is still older 10 minutes after main changed, Cloudflare has not built main: open Cloudflare Pages and look at the newest deployment.",
+    ...base, level: "act", title: "Website: a newer version is out",
+    why: `This page is an older version.${out}`,
+    fix: "Reload this page. If it is still older 10 minutes later, the new version did not build: open Cloudflare Pages.",
     action: reload,
   };
   if (pages.status !== "completed") return {
-    ...base, level: "wait", title: "Website: Cloudflare is building main now", why: `${older} A build takes about 5 minutes.`,
-    fix: "Reload this page in a few minutes.", action: reload,
+    ...base, level: "wait", title: "Website: the newer version is being built",
+    why: `It takes about 5 minutes; reload this page afterwards.${out}`, fix: "",
   };
   if (pages.conclusion === "success") return {
-    ...base, level: "act", title: "Website: a newer version is live", why: `${older} Cloudflare has built it.`,
-    fix: "Reload this page to use it. Other open pages (the classroom laptop, the TV) take it when they are reloaded or reopened.",
+    ...base, level: "act", title: "Website: a newer version is ready",
+    why: `This page is an older version.${out}`,
+    fix: "Reload this page. The classroom laptop and the TV get it when they are reloaded or reopened.",
     action: reload,
   };
   return {
-    ...base, level: "act", title: "Website: Cloudflare could not build main",
-    why: `${older} Its build ${pages.conclusion ? `ended "${pages.conclusion}"` : "did not finish"}, so the site still runs the older version.`,
-    fix: "Open the build log: it names the error. The site keeps working on the older version until a fix is merged to main.",
+    ...base, level: "act", title: "Website: the newer version didn't build",
+    why: `The site keeps working on the version before it.${out}`,
+    fix: "It needs a fix in the code. Open the build log and pass it on: it names the error.",
     action: { kind: "link", label: "Open the build log", href: pages.url || PAGES_DEPLOYMENTS_URL },
   };
 }
 
-export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now" | "deploys">): VersionLine {
+/** On GitHub: the automatic updates' page, then Run workflow. Said the same way on each line that needs it. */
+const RUN_IT = "Open the automatic updates, press Run workflow, then the green Run workflow button. It takes a few minutes; then press Check again here.";
+const openUpdates: VersionAction = { kind: "link", label: "Open the automatic updates", href: DEPLOYS_URL };
+
+export function workerLine(i: Pick<VersionsInput, "build" | "worker" | "now" | "deploys" | "main">): VersionLine {
   const { build, worker, now } = i;
   const base = { key: "worker", part: "worker" as const };
-  // Once the automatic deploy is on main, it is the way: one press on GitHub instead of a command on Victor.
+  // Before the automatic updates were on main, the only way was a command on Victor.
   const auto = !!i.deploys;
-  const deploy: VersionAction = auto
-    ? { kind: "link", label: "Open the automatic deploy", href: DEPLOYS_URL }
-    : { kind: "copy", label: "Copy the deploy command", text: WORKER_DEPLOY_COMMAND };
-  const how = auto
-    ? "Open the automatic deploy, press Run workflow, then the green Run workflow (branch main). It deploys the file service in about 2 minutes; then press Check again here."
-    : "On Victor, open PowerShell in the repo folder, paste the command and press Enter. It takes about a minute.";
-  if (!worker) return { ...base, level: "info", title: "File service: not checked", why: "Its check did not run.", fix: "Press Check again." };
+  const action: VersionAction = auto ? openUpdates : { kind: "copy", label: "Copy the update command", text: WORKER_DEPLOY_COMMAND };
+  const how = auto ? RUN_IT : "On Victor, open PowerShell in the HEC folder, paste the command and press Enter. It takes about a minute.";
+  if (!worker) return { ...base, level: "info", title: "File service: not checked", why: "", fix: "Press Check again." };
   if (!worker.reached) return {
-    ...base, level: "act", title: "File service: did not answer",
-    why: "Uploads and downloads of recordings, homework and media go through it (Cloudflare Worker hec-files).",
-    fix: `Open Cloudflare, Workers & Pages, hec-files, and look at its errors. If it was changed by mistake, deploy main again: ${how}`,
-    action: deploy,
+    ...base, level: "act", title: "File service: not answering",
+    why: "Recordings, homework and photos are uploaded and downloaded through it.",
+    fix: `Update it again: ${how} If it still does not answer, open Cloudflare, Workers & Pages, hec-files, and look at its errors.`,
+    action,
   };
   const tag = parseWorkerTag(worker.version?.tag);
   const when = worker.version?.at ? hanoiWhen(worker.version.at, now) : "";
   if (!tag) return {
-    ...base, level: "info", title: "File service: running, version not known yet",
-    why: worker.version
-      ? `It was deployed${when ? ` at ${when}` : ""} without its version (not with npm run deploy).`
-      : "It was deployed before it could say its version (8 Dec 2026).",
-    fix: `Deploy it once and this line will compare it with main from then on. ${how}`,
-    action: deploy,
+    ...base, level: "info", title: "File service: version not known yet",
+    why: "It says its version after its next update.", fix: how, action,
   };
   if (!build.worker) return {
-    ...base, level: "info", title: `File service: deployed${when ? ` at ${when}` : ""} from ${tag.commit ?? "unknown"}`,
-    why: "This build of the page does not carry main's fingerprint, so it cannot compare.", fix: "",
+    ...base, level: "info", title: "File service: running", why: "This copy of the page can't compare versions.", fix: "",
   };
   if (tag.code === build.worker) return {
-    ...base, level: "ok", title: "File service: up to date",
-    why: `Same code as main${when ? `, deployed ${when}` : ""}${tag.commit ? ` from ${tag.commit}` : ""}.`, fix: "",
+    ...base, level: "ok", title: "File service: up to date", why: when ? `Updated at ${when}.` : "", fix: "",
+  };
+  // A change to it was merged: the automatic update puts it out by itself, unless that is late or failed.
+  if (auto && deploysLine(i).level === "wait") return {
+    ...base, level: "wait", title: "File service: updating by itself", why: "A newer version is on its way with the automatic update.", fix: "",
   };
   return {
-    ...base, level: "act", title: "File service: not on main's code",
-    why: `It was deployed${when ? ` at ${when}` : ""}${tag.commit ? ` from ${tag.commit}` : ""}, and its code differs from main's. Usually a change to it was merged and not deployed yet.`,
-    fix: how, action: deploy,
+    ...base, level: "act", title: "File service: an older version is running",
+    why: "A newer version is out and it was not updated.", fix: how, action,
   };
 }
 
-export function serverVersionLine(i: Pick<VersionsInput, "build" | "server" | "vm" | "now">): VersionLine {
-  const { build, server, vm, now } = i;
+/** "ubuntu@1.2.3.4" from the address the lesson server checked in from; "" when it has not said one. */
+export function serverAddress(server: ServerCheckin | null | undefined): string {
+  const a = String(server?.addr ?? "").trim();
+  return /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(a) && a.split(".").every((n) => Number(n) <= 255) ? `ubuntu@${a}` : "";
+}
+
+export function serverVersionLine(i: Pick<VersionsInput, "build" | "server" | "now">): VersionLine {
+  const { build, server, now } = i;
   const base = { key: "server", part: "server" as const };
-  if (server === undefined) return { ...base, level: "info", title: "Lesson server's code: not checked", why: "Its check-in could not be read.", fix: "Press Check again." };
+  if (server === undefined) return { ...base, level: "info", title: "Lesson server: not checked", why: "Its report could not be read.", fix: "Press Check again." };
+  const once = "Update it once from Victor; after that it reports here and this line says when it needs an update.";
   if (server === null) return {
-    ...base, level: "info", title: "Lesson server's code: not known yet",
-    why: "It says which code it runs once it runs the code from 8 Dec 2026 or later.",
-    fix: `Update it once: on Victor, open PowerShell in the repo folder, paste the command and press Enter (first type the server's address below). Do it between lessons.`,
-    action: { kind: "copy", label: "Copy the update command", text: serverUpdateCommand(vm), needsVm: true },
+    ...base, level: "info", title: "Lesson server: not reporting yet",
+    why: "It starts reporting here after one update.", fix: once,
   };
-  const runs = server.version ? versionWords(server.version, now) : "unknown code";
-  const code = typeof server.detail?.code === "string" ? server.detail.code : null;
-  const update: VersionAction = { kind: "copy", label: "Copy the update command", text: serverUpdateCommand(vm), needsVm: true };
+  const vm = serverAddress(server);
+  const update: VersionAction | undefined = vm ? { kind: "copy", label: "Copy the update command", text: serverUpdateCommand(vm) } : undefined;
   const busy = server.state === "working";
-  const fix = busy
-    ? "It is working on something now. Wait until it says it is waiting for work (a lesson takes up to 2 hours), then on Victor open PowerShell in the repo folder, paste the command and press Enter."
-    : "On Victor, open PowerShell in the repo folder, paste the command and press Enter: it sends main's code and restarts the server (about 2 minutes). Do it between lessons.";
+  const steps = "on Victor open PowerShell in the HEC folder, paste the command and press Enter. It takes about 2 minutes.";
+  const fix = !vm
+    ? once
+    : busy
+      ? `It is making a lesson's report now. When that is done (up to 2 hours), ${steps}`
+      : `Between lessons, ${steps}`;
+  const code = typeof server.detail?.code === "string" ? server.detail.code : null;
   if (!code) return {
-    ...base, level: "info", title: `Lesson server runs ${runs}`,
-    why: "That code does not say its fingerprint yet, so it cannot be compared with main. Updating once makes it say it.",
-    fix, action: update,
+    ...base, level: "info", title: "Lesson server: version not known yet",
+    why: "It says its version after its next update.", fix, action: update,
   };
-  if (!build.server) return { ...base, level: "info", title: `Lesson server runs ${runs}`, why: "This build of the page does not carry main's fingerprint, so it cannot compare.", fix: "" };
-  if (code === build.server) return { ...base, level: "ok", title: "Lesson server: up to date", why: `Same code as main (${runs}).`, fix: "" };
+  if (!build.server) return { ...base, level: "info", title: "Lesson server: running", why: "This copy of the page can't compare versions.", fix: "" };
+  const since = server.version ? versionWhen(server.version, now) : "";
+  if (code === build.server) return { ...base, level: "ok", title: "Lesson server: up to date", why: since ? `Its version is from ${since}.` : "", fix: "" };
   return {
-    ...base, level: busy ? "wait" : "act", title: "Lesson server: not on main's code",
-    why: `It runs ${runs}, which differs from main. Fixes to transcripts, reports and Lark mic tracks reach it only after an update.`,
+    ...base, level: "act", title: busy ? "Lesson server: an older version, busy now" : "Lesson server: an older version is running",
+    why: "Fixes to transcripts, reports and Lark mics reach it only after an update.",
     fix, action: update,
   };
 }
@@ -309,34 +315,36 @@ export function laptopLines(i: Pick<VersionsInput, "devices" | "release" | "now"
   if (devices === null) return [];
   const recent = devices.filter((d) => (ageOf(d.lastSeen, now) ?? Infinity) < LAPTOP_FORGET_MS);
   if (!recent.length) return [{
-    key: "laptop", part: "laptop", level: "info", title: "Classroom laptop: has not checked in yet",
-    why: "The HEC Classroom app says its version once it is open and signed in, after this update reaches it.",
-    fix: "",
+    key: "laptop", part: "laptop", level: "info", title: "Classroom laptop: not reporting yet",
+    why: "The HEC Classroom app reports here once it is open and signed in.", fix: "",
   }];
   const sorted = [...recent].sort((a, b) => (Date.parse(b.lastSeen) || 0) - (Date.parse(a.lastSeen) || 0));
   return sorted.map((d, n) => {
     const name = sorted.length > 1 ? `Classroom laptop ${n + 1}` : "Classroom laptop";
     const seen = ageOf(d.lastSeen, now) ?? 0;
-    const lastOpen = seen < 15 * 60_000 ? "open now" : `last open ${span(seen)} ago`;
+    const openNow = seen < 15 * 60_000;
+    const lastOpen = openNow ? "The app is open now." : `The app was last open ${span(seen)} ago.`;
     const key = `laptop:${d.device}`;
     const v = d.version ?? "unknown";
     const cmp = release ? compareVersions(d.version, release.version) : null;
     if (!release || cmp === null) return {
-      key, part: "laptop" as const, level: "info" as const, title: `${name}: app ${v}, ${lastOpen}`,
-      why: release ? "Its version could not be compared." : "GitHub could not be reached, so the newest version is not known.", fix: "",
+      key, part: "laptop" as const, level: "info" as const, title: `${name}: app ${v}`,
+      why: `${lastOpen} ${release ? "Its version could not be compared." : "GitHub didn't answer, so the newest version is not known."}`, fix: "",
     };
     if (cmp >= 0) return {
-      key, part: "laptop" as const, level: "ok" as const, title: `${name}: app up to date (${v})`,
-      why: lastOpen === "open now" ? "The app is open now." : `The app was ${lastOpen}.`, fix: "",
+      key, part: "laptop" as const, level: "ok" as const, title: `${name}: app up to date (${v})`, why: lastOpen, fix: "",
     };
     const sinceRelease = release.at ? ageOf(release.at, now) ?? 0 : Infinity;
-    const level = sinceRelease < LAPTOP_UPDATE_GRACE_MS || seen > LAPTOP_QUIET_MS ? "wait" as const : "act" as const;
+    const itself = sinceRelease < LAPTOP_UPDATE_GRACE_MS || seen > LAPTOP_QUIET_MS;
+    const behind = `It has ${v}; ${release.version} is out.`;
+    if (itself) return {
+      key, part: "laptop" as const, level: "wait" as const, title: `${name}: app updating by itself`,
+      why: `${behind} It updates when no lesson or upload is running and nobody has used the laptop for 10 minutes. ${lastOpen}`, fix: "",
+    };
     return {
-      key, part: "laptop" as const, level, title: `${name}: app ${v}, the newest is ${release.version}`,
-      why: seen > LAPTOP_QUIET_MS
-        ? `The app was ${lastOpen}; it updates itself the next time it is open and nobody uses it for 10 minutes.`
-        : "It updates itself when no lesson or upload is going and its window is closed or nobody has used the laptop for 10 minutes.",
-      fix: "To update now, on the laptop: right-click the HEC icon by the clock and choose Restart to update. If that is not there yet, download and run the newest installer.",
+      key, part: "laptop" as const, level: "act" as const, title: `${name}: app needs an update`,
+      why: `${behind} ${lastOpen}`,
+      fix: "On the laptop: right-click the HEC icon by the clock and choose Restart to update. If that is not there, download and run the newest installer.",
       action: { kind: "link", label: "Download the newest installer", href: LAPTOP_INSTALLER_URL },
     };
   });
@@ -361,45 +369,40 @@ export function deployErrors(annotations: ReadonlyArray<{ annotation_level?: unk
 export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">): VersionLine {
   const { deploys, main, now } = i;
   const base = { key: "deploys", part: "deploys" as const };
-  const open: VersionAction = { kind: "link", label: "Open the automatic deploy", href: DEPLOYS_URL };
-  const runNow = "To start one now: open the automatic deploy, press Run workflow, then the green Run workflow (branch main).";
   if (deploys === undefined) return {
-    ...base, level: "info", title: "Automatic deploys: not checked", why: "GitHub could not be reached.", fix: "Press Check again in a few minutes.",
+    ...base, level: "info", title: "Automatic updates: can't check right now", why: "GitHub didn't answer.", fix: "Press Check again in a few minutes.",
   };
   if (deploys === null) return {
-    ...base, level: "info", title: "Automatic deploys: not on main yet",
-    why: "Until they are, a database update, or a change to the file service or an edge function, is live only after someone puts it there by hand.", fix: "",
+    ...base, level: "info", title: "Automatic updates: not set up yet",
+    why: "Until they are, database changes, the file service and the server functions are updated by hand.", fix: "",
   };
   const run = deploys.run;
   if (!run) return {
-    ...base, level: "info", title: "Automatic deploys: none yet",
-    why: "The first one starts when main's next change passes its checks, about 10 minutes after the merge.", fix: runNow, action: open,
+    ...base, level: "info", title: "Automatic updates: none yet",
+    why: "The first one starts by itself about 10 minutes after the next change.", fix: "",
   };
-  const of = run.sha ? short(run.sha) : "main";
   const when = run.at ? hanoiWhen(run.at, now) : "";
-  const link: VersionAction = { kind: "link", label: "Open this deploy", href: run.url };
+  const link: VersionAction = { kind: "link", label: "Open this update", href: run.url };
   if (run.status !== "completed") return {
-    ...base, level: "wait", title: `Automatic deploys: deploying ${of} now`,
-    why: "It applies the new database updates and deploys the file service and the edge functions that changed. It takes a few minutes.", fix: "Press Check again when it is done.", action: link,
+    ...base, level: "wait", title: "Automatic updates: updating now",
+    why: "The database, the file service and the server functions. It takes a few minutes.", fix: "",
   };
   if (run.conclusion === "success") {
     if (main && run.sha && main.sha !== run.sha) {
       const since = ageOf(main.at, now);
-      const done = `The last deploy (${of}${when ? `, ${when}` : ""}) worked. Main is now ${short(main.sha)}`;
       if (since !== null && since < DEPLOY_LATE_MS) return {
-        ...base, level: "wait", title: "Automatic deploys: main's newest change is on its way",
-        why: `${done}: it is deployed once its checks pass, about 10 minutes after the merge.`, fix: "Press Check again in a few minutes.",
+        ...base, level: "wait", title: "Automatic updates: a new change is on its way",
+        why: "It goes out by itself about 10 minutes after it was made.", fix: "",
       };
       return {
-        ...base, level: "act", title: "Automatic deploys: main's newest change was not deployed",
-        why: `${done}${since !== null ? `, changed ${span(since)} ago` : ""}. A deploy starts only when main's checks pass, so they probably failed.`,
-        fix: `Open main's checks: the red one names the error, and the fix goes to main like any other. ${runNow}`,
-        action: { kind: "link", label: "Open main's checks", href: MAIN_CHECKS_URL },
+        ...base, level: "act", title: "Automatic updates: the newest change did not go out",
+        why: `A change goes out only when its checks pass${since !== null ? `, and the one from ${span(since)} ago` : ", and the newest"} did not pass.`,
+        fix: "It needs a fix in the code. Open the checks: the red one names the error; pass it on.",
+        action: { kind: "link", label: "Open the checks", href: MAIN_CHECKS_URL },
       };
     }
     return {
-      ...base, level: "ok", title: "Automatic deploys: the last one worked",
-      why: `${of}${when ? `, ${when}` : ""}: its database updates, the file service and the edge functions that changed are live.`, fix: "",
+      ...base, level: "ok", title: "Automatic updates: working", why: when ? `The last one went out at ${when}.` : "", fix: "",
     };
   }
   if (run.conclusion === "failure" || run.conclusion === "timed_out") {
@@ -407,19 +410,20 @@ export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">):
     const said = run.errors.slice(0, 3).join(" ");
     const why = said || (failed.length ? `The ${failed.join(" and ")} part failed.` : "It failed.");
     if (run.errors.some((e) => MISSING_SECRET.test(e))) return {
-      ...base, level: "act", title: "Automatic deploys: a key is missing",
-      why, fix: "Make the key it names and add it on GitHub (Settings, Secrets and variables, Actions, New repository secret): the guide shows each step. Then on GitHub open Actions, deploy, the newest run, and press Re-run failed jobs.",
+      ...base, level: "act", title: "Automatic updates: a key is missing",
+      why, fix: "Add the key it names on GitHub (the guide shows each step). Then open the update and press Re-run failed jobs.",
       action: { kind: "link", label: "How to add the key", href: DEPLOYS_GUIDE_URL },
     };
     return {
-      ...base, level: "act", title: `Automatic deploys: the deploy of ${of} failed`,
-      why, fix: "Open the deploy: the red step says what went wrong. What did not deploy keeps running its older version. Press Re-run failed jobs there once it is fixed, or if it was a hiccup.",
+      ...base, level: "act", title: "Automatic updates: the last one failed",
+      why: `${why} What it did not update keeps running the version before.`,
+      fix: "Open the update and press Re-run failed jobs. If it fails again, it needs a fix: the red step says why; pass it on.",
       action: link,
     };
   }
   return {
-    ...base, level: "info", title: `Automatic deploys: the last one ended "${run.conclusion ?? "unknown"}"`,
-    why: `${of}${when ? `, ${when}` : ""}.`, fix: runNow, action: open,
+    ...base, level: "info", title: "Automatic updates: the last one was stopped",
+    why: when ? `It started ${when}.` : "", fix: RUN_IT, action: openUpdates,
   };
 }
 
@@ -428,12 +432,15 @@ export function versionLines(i: VersionsInput): VersionLine[] {
   return [websiteLine(i), workerLine(i), deploysLine(i), serverVersionLine(i), ...laptopLines(i)];
 }
 
+/** What a level means, on its badge. */
+export const LEVEL_WORDS: Record<VersionLevel, string> = { ok: "Up to date", act: "Needs you", wait: "Updating, nothing to do", info: "Not known yet" };
+
 /** The panel's headline. */
 export function versionsSummary(lines: VersionLine[]): { level: VersionLevel; title: string } {
   const act = lines.filter((l) => l.level === "act").length;
   const wait = lines.filter((l) => l.level === "wait").length;
-  if (act) return { level: "act", title: act === 1 ? "One part is not on main's code" : `${act} parts are not on main's code` };
-  if (wait) return { level: "wait", title: wait === 1 ? "One part is catching up with main" : `${wait} parts are catching up with main` };
-  if (lines.every((l) => l.level === "ok")) return { level: "ok", title: "Everything runs main's code" };
-  return { level: "info", title: "Some parts cannot be compared yet" };
+  if (act) return { level: "act", title: act === 1 ? "One part needs you" : `${act} parts need you` };
+  if (wait) return { level: "wait", title: wait === 1 ? "One part is updating by itself" : `${wait} parts are updating by themselves` };
+  if (lines.every((l) => l.level === "ok")) return { level: "ok", title: "Everything is on the newest version" };
+  return { level: "info", title: "Some parts can't be checked yet" };
 }

@@ -1,13 +1,16 @@
 /**
- * Admin > Fix it, the database line (owner, 8 Dec 2026): which database updates from main are not pasted yet, each
- * with Copy SQL, in the order to paste them. The rules are in src/lib/ops/dbCheck.ts (pure); the read is readDbCheck
- * in ./data.ts. Copy SQL loads only the file asked for.
+ * Admin > Fix it, the database line (owner, 8 Dec 2026): whether every database change is in. Since the automatic
+ * update applies them (data.auto), a missing one is on its way and nothing is offered for pasting; the file names are
+ * kept in a details list for a developer. Before that, each missing file came with Copy SQL, in the order to paste
+ * them. The rules are in src/lib/ops/dbCheck.ts (pure); the read is readDbCheck in ./data.ts. Copy SQL loads only the
+ * file asked for.
  */
 import { useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { dbCheckWords, fileDay, makesWords, partlyWords, recentUnchecked, type FileCheck } from "@/lib/ops/dbCheck";
+import { LEVEL_WORDS } from "@/lib/ops/versions";
 import { migrationSql, SQL_EDITOR_URL, type DbCheckRead } from "./data";
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
@@ -51,17 +54,45 @@ export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | un
   }
 
   const check = data.check;
-  const w = dbCheckWords(check, !!data.auto);
+  const auto = !!data.auto;
+  const w = dbCheckWords(check, auto);
   const recent = recentUnchecked(check, Date.now());
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";
-  return (
-    <Surface padding="sm" className="mb-6" role={w.level === "act" ? "alert" : "status"} aria-label="Database">
+  const head = (
+    <>
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={tone}>{w.level === "ok" ? "Up to date" : w.level === "act" ? (data.auto ? "Not in yet" : "Not pasted") : "Partly"}</StatusBadge>
+        <StatusBadge tone={tone}>{LEVEL_WORDS[w.level]}</StatusBadge>
         <span className="font-medium">{w.title}</span>
         <span className="text-sm text-hec-ink-soft">{w.why}</span>
       </div>
       {w.fix ? <p className="mt-1 text-sm"><span className="text-hec-ink-soft">What to do: </span>{w.fix}</p> : null}
+    </>
+  );
+
+  if (auto) {
+    // Nothing here is for pasting: the automatic update applies what is missing, and a pasted file would make it stop.
+    const listed = [...check.missing.map((f) => ({ f, words: f.makes.length ? `on its way; adds ${makesWords(f.makes)}` : "on its way" })),
+      ...check.partly.map((f) => ({ f, words: partlyWords(f) }))];
+    return (
+      <Surface padding="sm" className="mb-6" role="status" aria-label="Database">
+        {head}
+        {listed.length ? (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-hec-ink-soft">Details, for a developer</summary>
+            <ul className="mt-2 space-y-1">
+              {listed.map(({ f, words }) => (
+                <li key={f.file}><span className="break-all font-medium">{f.file}</span> <span className="text-hec-ink-soft">({fileDay(f.version)}): {words}</span></li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </Surface>
+    );
+  }
+
+  return (
+    <Surface padding="sm" className="mb-6" role={w.level === "act" ? "alert" : "status"} aria-label="Database">
+      {head}
 
       {check.missing.length ? (
         <ol className="mt-3 space-y-2">
@@ -70,15 +101,15 @@ export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | un
       ) : null}
 
       {check.partly.length ? (
-        <div className="mt-3">
-          <p className="text-sm font-medium">Partly in the database</p>
-          <ul className="mt-1 space-y-2">
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-hec-ink-soft">Details, for a developer: partly in the database</summary>
+          <ul className="mt-2 space-y-2">
             {check.partly.map((f) => <FileRow key={f.file} f={f} words={partlyWords(f)} onCopy={copy} quiet={!f.absent.length} />)}
           </ul>
-        </div>
+        </details>
       ) : null}
 
-      {check.missing.length || check.partly.length ? (
+      {check.missing.length ? (
         <div className="mt-3">
           <Button size="sm" variant="outline" asChild>
             <a href={SQL_EDITOR_URL} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" className="h-4 w-4" />Open SQL editor</a>
@@ -89,7 +120,7 @@ export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | un
       {recent.length ? (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-hec-ink-soft">
-            {recent.length === 1 ? "1 recent update" : `${recent.length} recent updates`} only change{recent.length === 1 ? "s" : ""} data or permissions, which leaves nothing to check here
+            {recent.length === 1 ? "1 recent change" : `${recent.length} recent changes`} only change{recent.length === 1 ? "s" : ""} data or permissions, which leaves nothing to check here
           </summary>
           <p className="mt-1 text-hec-ink-soft">Paste one of these only if you know it was never pasted: some change data that must change only once.</p>
           <ul className="mt-2 space-y-2">

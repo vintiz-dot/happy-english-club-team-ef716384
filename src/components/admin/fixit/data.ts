@@ -176,16 +176,24 @@ export const larkResend = async (c: Client, uploadId: string) => answer(await c.
 export const larkRetry = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_retry", { p_upload: uploadId }));
 export const larkHandToServer = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_hand_to_server", { p_upload: uploadId }));
 
+const SERVER_COLUMNS = "last_seen, state, version, started_at, detail";
+/** The row with the address it checked in from (20261208210000); without it while that update is not in yet. */
+async function selectServer(c: Client) {
+  const q = (cols: string) => c.from("ops_server_checkins").select(cols).eq("server", "lesson-monitor").limit(1);
+  const first = await q(`${SERVER_COLUMNS}, addr`);
+  return first.error && /addr/.test(String(first.error.message ?? "")) ? q(SERVER_COLUMNS) : first;
+}
+
 /** The lesson server's last check-in. `missing`: the server migration is not pasted yet. */
 export async function readServer(c: Client): Promise<{ row: ServerCheckin | null; missing: boolean }> {
-  const { data, error } = await c.from("ops_server_checkins").select("last_seen, state, version, started_at, detail").eq("server", "lesson-monitor").limit(1);
+  const { data, error } = await selectServer(c);
   if (error) {
     if (isMissingFunction(error)) return { row: null, missing: true };
     throw new Error(err(error));
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r: any = (data ?? [])[0];
-  return { row: r ? { lastSeen: String(r.last_seen), state: String(r.state), version: r.version ?? null, startedAt: r.started_at ?? null, detail: r.detail ?? {} } : null, missing: false };
+  return { row: r ? { lastSeen: String(r.last_seen), state: String(r.state), version: r.version ?? null, startedAt: r.started_at ?? null, detail: r.detail ?? {}, addr: r.addr ?? null } : null, missing: false };
 }
 
 /**

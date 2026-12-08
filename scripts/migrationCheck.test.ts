@@ -175,8 +175,12 @@ describe("the repository's own migrations", () => {
   test("the Fix it parts are checkable: each has its functions and tables", () => {
     const of = (f: string) => manifest.find((m) => m.file === f)!;
     expect(of("20261208140000_ops_fix_it_lessons.sql").makes).toEqual(["ops_consent_gaps", "ops_retry_refused"]);
+    // ops_server_checkin's body was replaced by 20261208210000 (it records the address), so that file carries it now.
     expect(of("20261208160000_ops_server_checkin.sql").markers.map((x) => x.slice(0, 3).join("|"))).toEqual([
-      "f|public|ops_lark_hand_to_server", "f|public|ops_server_checkin", "p|public|ops_server_checkins", "t|public|ops_server_checkins",
+      "f|public|ops_lark_hand_to_server", "p|public|ops_server_checkins", "t|public|ops_server_checkins",
+    ]);
+    expect(of("20261208210000_ops_server_address.sql").markers.map((x) => x.slice(0, 3).join("|"))).toEqual([
+      "c|public|ops_server_checkins", "f|public|ops__caller_addr", "f|public|ops_server_checkin",
     ]);
     expect(of("20261208180000_ops_schema_check.sql").markers.map((x) => x.slice(0, 3).join("|"))).toEqual(["f|public|ops_schema_check"]);
   });

@@ -1,50 +1,36 @@
 /**
  * Admin > Fix it, "Is everything on main's code?" (owner, 8 Dec 2026): the website, the file service Worker, the
  * lesson server and the classroom laptop's app, each with whether it runs main's code and, when not, the step that
- * brings it up (reload, a command to paste on Victor, the laptop's tray). The rules are in src/lib/ops/versions.ts;
- * the reads in ./versionsData.ts. The lesson server's address is typed once and kept in this browser only.
+ * brings it up (reload, the automatic updates on GitHub, a command to paste on Victor, the laptop's tray), in plain
+ * words. The rules are in src/lib/ops/versions.ts; the reads in ./versionsData.ts. The lesson server's update command
+ * comes filled in with the address it checked in from: nothing is typed here.
  */
 import { useMemo, useState } from "react";
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { ServerCheckin } from "@/lib/ops/lessonHealth";
-import { cleanVm, serverUpdateCommand, versionLines, versionsSummary, type VersionLevel, type VersionLine } from "@/lib/ops/versions";
+import { LEVEL_WORDS, versionLines, versionsSummary, type VersionLevel, type VersionLine } from "@/lib/ops/versions";
 import type { VersionsRead } from "./versionsData";
 
-const VM_KEY = "hec-fixit-vm";
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
 const TONE: Record<VersionLevel, "success" | "danger" | "neutral"> = { ok: "success", act: "danger", wait: "neutral", info: "neutral" };
-const BADGE: Record<VersionLevel, string> = { ok: "Up to date", act: "Behind", wait: "Catching up", info: "Not known" };
-
-function readVm(): string {
-  try { return localStorage.getItem(VM_KEY) ?? ""; } catch { return ""; }
-}
 
 export function VersionsCheck({ data, loading, error, server }: {
   data: VersionsRead | undefined; loading: boolean; error: unknown; server: ServerCheckin | null | undefined;
 }) {
-  const [vm, setVm] = useState(readVm);
   const [said, setSaid] = useState<Record<string, string>>({});
   const lines = useMemo(
-    () => (data ? versionLines({ ...data, server, vm, now: Date.now() }) : []),
-    [data, server, vm],
+    () => (data ? versionLines({ ...data, server, now: Date.now() }) : []),
+    [data, server],
   );
   const summary = versionsSummary(lines);
-  const needsVm = lines.some((l) => l.action?.needsVm && l.level !== "ok");
 
-  const saveVm = (v: string) => {
-    setVm(v);
-    try { localStorage.setItem(VM_KEY, v.trim()); } catch { /* kept for this visit only */ }
-  };
   const copy = async (l: VersionLine) => {
-    const text = l.action?.needsVm ? serverUpdateCommand(vm) : l.action?.text ?? "";
     try {
-      await navigator.clipboard.writeText(text);
-      setSaid((m) => ({ ...m, [l.key]: "Copied. Paste it in PowerShell on Victor, in the repo folder, and press Enter. Then press Check again here." }));
+      await navigator.clipboard.writeText(l.action?.text ?? "");
+      setSaid((m) => ({ ...m, [l.key]: "Copied. Paste it in PowerShell on Victor, in the HEC folder, and press Enter. Then press Check again here." }));
     } catch (e) {
       setSaid((m) => ({ ...m, [l.key]: `Could not copy: ${errText(e)}` }));
     }
@@ -53,7 +39,7 @@ export function VersionsCheck({ data, loading, error, server }: {
   if (loading) {
     return (
       <Surface padding="sm" className="mb-6" role="status" aria-label="Versions">
-        <p className="text-sm text-hec-ink-soft">Checking whether every part runs main's code…</p>
+        <p className="text-sm text-hec-ink-soft">Checking whether every part has the newest version…</p>
       </Surface>
     );
   }
@@ -68,7 +54,7 @@ export function VersionsCheck({ data, loading, error, server }: {
   return (
     <Surface padding="sm" className="mb-6" role={summary.level === "act" ? "alert" : "status"} aria-label="Versions">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={TONE[summary.level]}>{summary.level === "ok" ? "Up to date" : summary.level === "act" ? "Behind" : summary.level === "wait" ? "Catching up" : "Partly known"}</StatusBadge>
+        <StatusBadge tone={TONE[summary.level]}>{LEVEL_WORDS[summary.level]}</StatusBadge>
         <span className="font-medium">{summary.title}</span>
       </div>
       <ul className="mt-3 divide-y divide-hec-line">
@@ -77,32 +63,23 @@ export function VersionsCheck({ data, loading, error, server }: {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-0.5">
                 <p className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={TONE[l.level]} icon={null}>{BADGE[l.level]}</StatusBadge>
+                  <StatusBadge tone={TONE[l.level]} icon={null}>{LEVEL_WORDS[l.level]}</StatusBadge>
                   <span className="text-sm font-medium">{l.title}</span>
                 </p>
                 {l.why ? <p className="text-sm text-hec-ink-soft">{l.why}</p> : null}
                 {l.fix && l.level !== "ok" ? <p className="text-sm"><span className="text-hec-ink-soft">What to do: </span>{l.fix}</p> : null}
                 {said[l.key] ? <p className="text-sm font-medium" role="status">{said[l.key]}</p> : null}
               </div>
-              {l.action && l.level !== "ok" ? <LineAction line={l} vmOk={!!cleanVm(vm)} onCopy={() => copy(l)} /> : null}
+              {l.action && l.level !== "ok" ? <LineAction line={l} onCopy={() => copy(l)} /> : null}
             </div>
           </li>
         ))}
       </ul>
-      {needsVm ? (
-        <div className="mt-3 max-w-sm space-y-1">
-          <Label htmlFor="fixit-vm">The lesson server's address, for the update command</Label>
-          <Input id="fixit-vm" value={vm} onChange={(e) => saveVm(e.target.value)} placeholder="ubuntu@…" autoComplete="off" spellCheck={false} />
-          <p className="text-xs text-hec-ink-soft">
-            {cleanVm(vm) ? "Kept in this browser only." : "As in your earlier commands: ubuntu@ and the server's public IP (Oracle Cloud, Compute, Instances). Kept in this browser only."}
-          </p>
-        </div>
-      ) : null}
     </Surface>
   );
 }
 
-function LineAction({ line, vmOk, onCopy }: { line: VersionLine; vmOk: boolean; onCopy: () => void }) {
+function LineAction({ line, onCopy }: { line: VersionLine; onCopy: () => void }) {
   const a = line.action!;
   if (a.kind === "reload") {
     return (
@@ -118,10 +95,9 @@ function LineAction({ line, vmOk, onCopy }: { line: VersionLine; vmOk: boolean; 
       </Button>
     );
   }
-  const blocked = !!a.needsVm && !vmOk;
   return (
-    <Button size="sm" className="shrink-0 self-start" onClick={onCopy} disabled={blocked} title={blocked ? "Type the server's address below first" : undefined}>
-      <Copy aria-hidden="true" className="h-4 w-4" />{blocked ? "Type the address below" : a.label}
+    <Button size="sm" className="shrink-0 self-start" onClick={onCopy}>
+      <Copy aria-hidden="true" className="h-4 w-4" />{a.label}
     </Button>
   );
 }
