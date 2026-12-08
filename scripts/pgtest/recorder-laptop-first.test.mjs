@@ -213,16 +213,22 @@ eq("complete", (await one(`SELECT status FROM public.class_recordings WHERE id =
 eq("never evidence that the lesson ran", (await one(`SELECT recording_ran_evidence FROM public.recorder_session_evidence WHERE recording_id = $1`, [RID])).recording_ran_evidence, false);
 
 console.log("=== an armed row of the teacher's is taken up; nobody else's ===");
+// A lesson running now, kept inside today's Hanoi date: near midnight a plain now-30..now+30 window wraps (end before
+// start), which no real lesson does, and arming refuses it (main went red at 23:57 Hanoi, 8 Dec 2026).
 const T = (await one(`INSERT INTO public.sessions (class_id, teacher_id, date, start_time, end_time, status)
-  SELECT $1, $2, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
-         ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '30 minutes')::time,
-         ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '30 minutes')::time, 'Scheduled' RETURNING id`, [MARS, tVictor])).id;
+  SELECT $1, $2, h::date,
+         greatest(h - interval '30 minutes', h::date::timestamp)::time,
+         least(h + interval '30 minutes', h::date + time '23:59:59.999999')::time, 'Scheduled'
+    FROM (SELECT now() AT TIME ZONE 'Asia/Ho_Chi_Minh' AS h) n RETURNING id`, [MARS, tVictor])).id;
 const AID = await newId();
 await as(VICTOR, () => db.query(`INSERT INTO public.class_recordings (id, session_id, format, chunk_ms, class_id) VALUES ($1, $2, 'flac', 30000, $3)`, [AID, T, MARS]));
 eq("the teacher armed it with the laptop's id", (await one(`SELECT status FROM public.class_recordings WHERE id = $1`, [AID])).status, "armed");
-const ta = new Date(Date.now() - 20 * 60000);
-refused("another teacher cannot take it up", await tryAs(OTHER, () => db.query(LATE, [AID, T, ta, 10 * 60000, TRACKS])), /Only a teacher of this class|Not your recording/);
-{ const a = (await callAs(VICTOR, LATE, [AID, T, ta, 10 * 60000, TRACKS])).r; eq("its teacher can", [a.recording_id, a.resumed], [AID, false]); }
+// The audio starts 20 minutes ago, or at the lesson's start when that is later (just after midnight), and ends before now.
+const tStart = (await one(`SELECT (date + start_time) AT TIME ZONE 'Asia/Ho_Chi_Minh' AS t FROM public.sessions WHERE id = $1`, [T])).t;
+const ta = new Date(Math.max(Date.now() - 20 * 60000, new Date(tStart).getTime()));
+const tms = Math.max(1000, Math.min(10 * 60000, Date.now() - ta.getTime() - 1000));
+refused("another teacher cannot take it up", await tryAs(OTHER, () => db.query(LATE, [AID, T, ta, tms, TRACKS])), /Only a teacher of this class|Not your recording/);
+{ const a = (await callAs(VICTOR, LATE, [AID, T, ta, tms, TRACKS])).r; eq("its teacher can", [a.recording_id, a.resumed], [AID, false]); }
 eq("now stopped and sent late", await one(`SELECT status, imported_at IS NOT NULL AS imported, pre_start_ms FROM public.class_recordings WHERE id = $1`, [AID]),
   { status: "uploading", imported: true, pre_start_ms: 0 });
 refused("a flag for an armed row without the take-up still changes nothing",
