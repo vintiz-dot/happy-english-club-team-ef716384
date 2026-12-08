@@ -11,7 +11,7 @@ import {
 import { PAUSED_BY_TEACHER, type TxState } from "@/lib/recorder/larkPipeline";
 import { larkImports, loadLarkMemory, useLarkImports } from "@/lib/larkImports";
 import { txEnded, type LarkJobItem } from "@/lib/larkImports/queue";
-import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
+import { LARK_KEEP_APP_OPEN, jobLine, shownPath } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
 import { lessonWindow } from "@/lib/larkImports/drives";
 import { lastPartText, mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
@@ -313,7 +313,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
           {job.phase === "needs_files" && (
             <div className="space-y-2" data-lark-missing="">
               <p className="text-amber-700">Choose these files again (the same files: matched by name and size):</p>
-              <ul className="list-disc pl-5 text-xs break-all">{job.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+              <ul className="list-disc pl-5 text-xs break-all">{job.missing.map((m) => <li key={m}>{shownPath(m)}</li>)}</ul>
               <PickButtons onPick={onPickAgain} />
             </div>
           )}

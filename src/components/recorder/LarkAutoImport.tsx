@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shownDrive } from "@/lib/larkImports/words";
 import { HardDrive, Loader2, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -291,7 +292,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
         <ul className="space-y-1">
           {verdicts.map(({ slot, name, v }) => (
             <li key={slot} data-lark-drive={v.kind} className={v.kind === "refused" || v.kind === "clash" ? "text-rose-700" : v.kind === "old_files" ? "text-amber-700" : ""}>
-              <span className="text-muted-foreground">{name}: </span>
+              {shownDrive(name) ? <span className="text-muted-foreground">{shownDrive(name)}: </span> : null}
               {v.kind === "ready" && jobRuns ? `Transmitter ${v.transmitter}: found. It joins the upload under way in a moment; keep it plugged in.`
                 : v.kind === "ready" && jobBusy ? `Transmitter ${v.transmitter}: found. It starts when this lesson's upload carries on; keep it plugged in.`
                 : (v.kind === "already" || v.kind === "old_files") && needsWrite.includes(v.transmitter)

@@ -35,7 +35,7 @@ export function jobLine(j: LarkJobItem): string {
     case "queued": return `The Lark mics for ${j.label} are next${of}.`;
     case "checking_files": return `Reading the Lark files for ${j.label} again${of}.`;
     case "needs_permission": return `The Lark mics for ${j.label} stopped when the page reloaded${of}. Press Allow so the browser lets the app read the files again.`;
-    case "needs_files": return `The Lark mics for ${j.label} stopped${of}. This browser could not keep the files: choose ${plural(j.missing.length, "file")} again in "Add Lark mics" (${j.missing.join(", ")}).`;
+    case "needs_files": return `The Lark mics for ${j.label} stopped${of}. This browser could not keep the files: choose ${plural(j.missing.length, "file")} again in "Add Lark mics" (${j.missing.map(shownPath).join(", ")}).`;
     case "paused": return j.error ? `The Lark mics for ${j.label} stopped${of}: ${j.error}. Press Continue; nothing is lost.` : `The Lark mics for ${j.label} are paused${of}. Press Continue; nothing is lost.`;
     case "elsewhere": return `The Lark mics for ${j.label} are being added in another tab of this browser: carry on there.`;
     case "done": {
@@ -67,3 +67,12 @@ export function toastFor(j: LarkJobItem, onPage: boolean): ToastPlan | null {
 
 /** The key a toast is shown once for: a new phase (or a new error) is a change; parts landing are not. */
 export const toastKey = (j: LarkJobItem) => `${j.id}:${j.phase}:${j.error ?? ""}:${j.missing.length}`;
+
+/**
+ * A file's place as people read it. A transmitter picked as a whole Windows drive is named "\\" by the browser, so
+ * its files read "\\/20261208_1746.wav" (SKY 1, 8 Dec 2026): the drive-root prefix is dropped.
+ */
+export const shownPath = (p: string) => p.replace(/^(?:[A-Za-z]:)?[\\/]+/, "").replace(/^[\\/]+/, "");
+
+/** A drive's name as people read it: a bare drive root ("\\", "E:\\") says nothing, so it is left out. */
+export const shownDrive = (name: string) => (/^(?:[A-Za-z]:)?[\\/]*$/.test(name) ? "" : name);
