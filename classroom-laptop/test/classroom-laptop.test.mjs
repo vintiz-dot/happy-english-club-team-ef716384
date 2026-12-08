@@ -135,6 +135,26 @@ eq("idle but a lesson is going", U.mayInstall({ downloaded: "1.0.9", busy: true,
   eq("shortcut: a correct one is left alone", SC.needsRepair({ ...want, target: "c:\\p\\hec classroom.exe" }, want), false);
   eq("shortcut: a broken icon path is repaired", SC.needsRepair({ ...want, icon: "sers\\Dell\\HEC Classroom.exe?" }, want), true);
   eq("shortcut: a missing app id is repaired", SC.needsRepair({ ...want, appUserModelId: undefined }, want), true);
+  const ico = "C:\\Users\\Dell\\AppData\\Roaming\\HEC Classroom\\taskbar-icon.ico";
+  const stable = SC.wantedLink({ exe: "C:\\P\\HEC Classroom.exe", appId: "club.happyenglish.classroom", icon: ico });
+  eq("shortcut: icon comes from the kept copy, not the exe an update replaces", stable.icon, ico);
+  eq("shortcut: an old one pointing at the exe is moved to the kept icon", SC.needsRepair(want, stable), true);
+  eq("taskbar pin: ours by exe", SC.isOurs({ target: "c:\\p\\hec classroom.exe" }, { exe: "C:\\P\\HEC Classroom.exe", appId: "x" }), true);
+  eq("taskbar pin: ours by app id", SC.isOurs({ target: "D:\\old.exe", appUserModelId: "club.happyenglish.classroom" }, { exe: "C:\\P\\HEC Classroom.exe", appId: "club.happyenglish.classroom" }), true);
+  eq("taskbar pin: someone else's is left alone", SC.isOurs({ target: "C:\\Chrome\\chrome.exe" }, { exe: "C:\\P\\HEC Classroom.exe", appId: "club.happyenglish.classroom" }), false);
+  eq("icon cache: refreshed on the first start of a new version", SC.shouldRefresh({ rewritten: 0, version: "1.0.40", lastRefreshed: "1.0.33" }), true);
+  eq("icon cache: not again on the next start", SC.shouldRefresh({ rewritten: 0, version: "1.0.40", lastRefreshed: "1.0.40\n" }), false);
+  eq("icon cache: always when the tray button asks", SC.shouldRefresh({ rewritten: 0, version: "1.0.40", lastRefreshed: "1.0.40", force: true }), true);
+  {
+    const { mkdtempSync, readFileSync: rf, writeFileSync: wf } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "hec-ico-"));
+    const src = join(dir, "icon.ico");
+    wf(src, Buffer.from([0, 0, 1, 0, 9]));
+    const dest = join(dir, "data", "taskbar-icon.ico");
+    eq("kept icon: copied into the data folder", [SC.stableIcon({ source: src, dest }), rf(dest).length], [dest, 5]);
+    eq("kept icon: a missing logo falls back (null)", SC.stableIcon({ source: join(dir, "nope.ico"), dest: join(dir, "x.ico") }), null);
+  }
 }
 eq("nothing downloaded", U.mayInstall({ downloaded: null, busy: false, windowVisible: false }), false);
 eq("a real https address", U.feedUsable("https://pub-abc.r2.dev/"), true);
