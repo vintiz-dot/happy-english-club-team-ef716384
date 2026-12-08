@@ -119,14 +119,34 @@
     (document.head || document.body).appendChild(s);
   })();
 
-  var FETCH_MS = 5 * 60 * 1000, CHECK_MS = 2000, FADE_MS = 2500, QUICK_FADE_MS = 400, STEP_MS = 100, STUCK_MS = 30000;
+  // Songs play through the Web Audio API, NEVER an <audio> element (8 Dec
+  // 2026). This TV plays one HTML media element at a time: an <audio>
+  // element playing music took the media pipeline from every <video>, so
+  // class highlights showed black while the music played, and the black
+  // keep-awake clip stopped too, so the screensaver came on. LG's answer:
+  // "only one video or audio can play at a time; use the Web Audio API for
+  // background music". A song is downloaded, decoded into memory and played
+  // from there; the one media element stays free for #keepawake and the
+  // videos. One song is held at a time (a 4-minute song is about 90 MB
+  // decoded), and a file over MAX_BYTES is skipped.
+  var FETCH_MS = 5 * 60 * 1000, CHECK_MS = 2000, FADE_MS = 2500, QUICK_FADE_MS = 400, STEP_MS = 100;
+  var LOAD_MS = 90000, MAX_BYTES = 15 * 1024 * 1024;
   var state = { loaded: false, enabled: false, volume: 35, tracks: [], lessons: [], day: "", hidden: false, videoSound: false };
-  var audio = null, pill = null, order = [], pos = -1, current = null, fading = null, stopping = false;
-  var failures = 0, lastKey = "", target = 0.35, lastT = -1, stuckFor = 0;
+  var AC = root.AudioContext || root.webkitAudioContext;
+  var ctx = null, gain = null, pill = null, order = [], pos = -1, current = null, fading = null;
+  var failures = 0, lastKey = "", target = 0.35;
+  // The song in memory: buffer, the playing source, where it is (offset s),
+  // when it (re)started on ctx's clock, and a counter that tells a stale
+  // callback (a song that was dropped while it downloaded) from a live one.
+  var buffer = null, source = null, offset = 0, startedAt = 0, loading = false, gen = 0;
+  // What the player is doing, for Admin > Reception ("Now on the TV").
+  root.HEC_MUSIC_STATE = AC ? "starting" : "no-web-audio";
+  function say(s) { root.HEC_MUSIC_STATE = s; }
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
+
 
   function fetchMusic() {
     var xhr = new XMLHttpRequest();
@@ -162,60 +182,124 @@
       order = shuffle(tracks.length, Math.random, -1);
       pos = -1;
       // A song an admin removed stops now; one still listed plays on.
-      if (current && urls.join("|").indexOf(current.url) < 0) { current = null; if (audio) { audio.pause(); hideCredit(); } }
+      if (current && urls.join("|").indexOf(current.url) < 0) { dropSong(); }
     }
   }
 
-  function playSafe(a) {
-    try { var p = a.play(); if (p && p["catch"]) p["catch"](function () {}); } catch (e) {}
+  function ensureCtx() {
+    if (ctx || !AC) return ctx;
+    try {
+      ctx = new AC();
+      gain = ctx.createGain ? ctx.createGain() : ctx.createGainNode();
+      gain.gain.value = 0;
+      gain.connect(ctx.destination);
+    } catch (e) { ctx = null; say("no-web-audio"); }
+    return ctx;
   }
 
   function fadeTo(v, ms, then) {
     if (fading) { clearInterval(fading); fading = null; }
-    var a = audio, from = a.volume, steps = Math.max(1, Math.round(ms / STEP_MS)), k = 0;
+    if (!gain) { if (then) then(); return; }
+    var from = gain.gain.value, steps = Math.max(1, Math.round(ms / STEP_MS)), k = 0;
     fading = setInterval(function () {
       k++;
-      try { a.volume = Math.max(0, Math.min(1, from + (v - from) * (k / steps))); } catch (e) {}
+      try { gain.gain.value = Math.max(0, Math.min(1, from + (v - from) * (k / steps))); } catch (e) {}
       if (k >= steps) { clearInterval(fading); fading = null; if (then) then(); }
     }, STEP_MS);
   }
 
-  function ensureAudio() {
-    if (audio) return audio;
-    audio = document.createElement("audio");
-    audio.preload = "auto";
-    audio.style.display = "none";
-    audio.addEventListener("ended", function () { current = null; failures = 0; tick(); }, false);
-    audio.addEventListener("error", function () {
-      if (!current) return;
-      // A bundled file that will not play: stream that song from now on.
-      if (current.local) { current.local = false; current.src = current.url; audio.src = current.url; try { audio.load(); } catch (e) {} playSafe(audio); return; }
-      current = null; failures++;
-    }, false);
-    document.body.appendChild(audio);
-    return audio;
+  // Stop the source, keeping the place in the song.
+  function halt() {
+    if (!source) return;
+    offset = Math.max(0, ctx.currentTime - startedAt);
+    var s = source; source = null;
+    s.onended = null;
+    try { s.stop ? s.stop(0) : s.noteOff(0); } catch (e) {}
+    try { s.disconnect(); } catch (e) {}
   }
 
-  function startNext() {
-    var n = state.tracks.length;
-    pos++;
-    if (pos >= order.length || order.length !== n) { order = shuffle(n, Math.random, order[pos - 1]); pos = 0; }
-    current = state.tracks[order[pos]];
-    var a = ensureAudio();
-    stopping = false; lastT = -1; stuckFor = 0;
-    a.volume = 0;
-    a.src = current.src || current.url;
-    try { a.load(); } catch (e) {}
-    playSafe(a);
+  // Play the song in memory from `offset`.
+  function resume() {
+    if (!buffer || source || !ensureCtx()) return;
+    if (offset >= buffer.duration - 0.5) offset = 0;
+    var s = ctx.createBufferSource(), mine = gen;
+    s.buffer = buffer;
+    s.connect(gain);
+    s.onended = function () {
+      if (mine !== gen || source !== s) return; // stopped on purpose, or an older song
+      source = null; dropSong(); failures = 0; tick();
+    };
+    startedAt = ctx.currentTime - offset;
+    try { s.start ? s.start(0, offset) : s.noteGrainOn(0, offset, buffer.duration - offset); } catch (e) { s.disconnect(); return; }
+    source = s;
+    say("playing");
     fadeTo(target, FADE_MS);
     showCredit(current);
   }
 
-  // Fade out and pause, keeping the place in the song for later.
-  function quiet(ms) {
-    if (!audio || audio.paused || stopping) return;
-    stopping = true;
-    fadeTo(0, ms, function () { audio.pause(); stopping = false; hideCredit(); });
+  // Forget the song (it ended, failed, or an admin removed it).
+  function dropSong() {
+    gen++;
+    halt();
+    buffer = null; current = null; offset = 0; loading = false;
+    hideCredit();
+  }
+
+  // Download and decode the next song, then play it.
+  function startNext() {
+    var n = state.tracks.length;
+    if (!n || loading || !ensureCtx()) return;
+    pos++;
+    if (pos >= order.length || order.length !== n) { order = shuffle(n, Math.random, order[pos - 1]); pos = 0; }
+    dropSong();
+    current = state.tracks[order[pos]];
+    loading = true;
+    say("loading");
+    load(current, gen);
+  }
+
+  function load(song, mine) {
+    var failed = function (why) {
+      if (mine !== gen) return;
+      // A bundled file that will not load: stream that song from now on.
+      if (song.local && song.url) { song.local = false; song.src = song.url; load(song, mine); return; }
+      loading = false; current = null; failures++;
+      say("failed: " + why);
+    };
+    if (song.bytes && song.bytes > MAX_BYTES) { failed("too big"); return; }
+    var xhr = new XMLHttpRequest();
+    try {
+      xhr.open("GET", song.src || song.url, true);
+      xhr.responseType = "arraybuffer";
+      xhr.timeout = LOAD_MS;
+    } catch (e) { failed("open"); return; }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4 || mine !== gen) return;
+      // A packaged app's own file answers with status 0.
+      var data = xhr.response;
+      if ((xhr.status !== 200 && xhr.status !== 0) || !data || !data.byteLength) { failed("download " + xhr.status); return; }
+      if (data.byteLength > MAX_BYTES) { failed("too big"); return; }
+      var ok = function (b) {
+        if (mine !== gen) return;
+        loading = false; buffer = b; offset = 0;
+        tick();
+      };
+      try {
+        var p = ctx.decodeAudioData(data, ok, function () { failed("decode"); });
+        if (p && p["catch"]) p["catch"](function () {});
+      } catch (e) { failed("decode"); }
+    };
+    xhr.ontimeout = function () { failed("timeout"); };
+    try { xhr.send(); } catch (e) { failed("send"); }
+  }
+
+  // Fade out and stop, keeping the place in the song for later.
+  var quieting = false;
+  function quiet(ms, why) {
+    say("quiet: " + why);
+    if (!source || quieting) return;
+    quieting = true;
+    fadeTo(0, ms, function () { quieting = false; halt(); hideCredit(); });
   }
 
   function videoWithSound() {
@@ -242,26 +326,18 @@
   }
   function hideCredit() { if (pill) pill.style.display = "none"; }
 
+
   function tick() {
     state.hidden = !!(document.hidden || document.webkitHidden);
     state.videoSound = videoWithSound();
     var d = decide(state, hanoiNow(Date.now()));
-    if (d !== "play") { quiet(d === "video" ? QUICK_FADE_MS : FADE_MS); return; }
-    if (failures >= state.tracks.length) return; // every song failed: wait for the next list
-    if (!current) { startNext(); return; }
-    if (audio.paused || stopping) {
-      stopping = false;
-      playSafe(audio);
-      fadeTo(target, FADE_MS);
-      showCredit(current);
-      return;
-    }
-    if (!fading && Math.abs(audio.volume - target) > 0.01) audio.volume = target; // the admin changed the volume
-    // A song that stops moving for 30 s (a dropped download) is skipped.
-    if (audio.currentTime === lastT) {
-      stuckFor += CHECK_MS;
-      if (stuckFor >= STUCK_MS) { current = null; failures++; stuckFor = 0; }
-    } else { lastT = audio.currentTime; stuckFor = 0; }
+    if (d !== "play") { quiet(d === "video" ? QUICK_FADE_MS : FADE_MS, d); return; }
+    if (!AC) return;
+    if (failures >= state.tracks.length) { say("every song failed"); return; } // wait for the next list
+    if (loading) return;
+    if (!buffer) { startNext(); return; }
+    if (!source || quieting) { quieting = false; if (fading) { clearInterval(fading); fading = null; } resume(); fadeTo(target, FADE_MS); return; }
+    if (!fading && gain && Math.abs(gain.gain.value - target) > 0.01) gain.gain.value = target; // the admin changed the volume
   }
 
   function begin() {

@@ -51,6 +51,9 @@ function cleanNow(raw: unknown): Record<string, unknown> | null {
     video: s(r.video, 20),
     started: s(r.started, 40),
     build: s(r.build, 40),
+    // What the background music is doing, and whether the black keep-awake clip is moving (8 Dec 2026).
+    music: s(r.music, 40),
+    awake: s(r.awake, 20),
     focus: Array.isArray(r.focus)
       ? r.focus.slice(0, 6).map((f) => ({ c: s((f as Record<string, unknown>)?.c, 80), m: s((f as Record<string, unknown>)?.m, 10) }))
       : [],

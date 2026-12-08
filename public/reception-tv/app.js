@@ -1133,7 +1133,8 @@
     for (i = 0; i < scenes.length && i < 100; i++) list.push([scenes[i].k, scenes[i].t[0]]);
     for (i = 0; i < focusNow.length; i++) f.push({ c: focusNow[i].class_name, m: focusNow[i].mode });
     post({ op: "now", now: { k: shown.k, i: idx, n: scenes.length, t: shown.t, kind: shown.kind || "scene", video: lastVideo || null,
-      started: new Date(shownAt).toISOString(), build: CFG.build || null, focus: f, list: list } });
+      started: new Date(shownAt).toISOString(), build: CFG.build || null, focus: f, list: list,
+      music: window.HEC_MUSIC_STATE || null, awake: awakeState() } });
   }
 
   // Admin preview (#follow=1): no loop of its own. Every 4 s it asks what the
@@ -1235,6 +1236,14 @@
   // decoder, and every class highlight stayed black behind it (found on the
   // TV 3 Dec 2026: with the clip paused no highlight got a picture; with its
   // src taken away they all played).
+  // For the "now" report: is the black clip moving ("playing"), handed its
+  // decoder to a real video ("video"), or stuck ("stopped")?
+  function awakeState() {
+    var k = $("keepawake");
+    if (!k) return null;
+    if (!k.getAttribute("src")) return "video";
+    return !k.paused && !k.ended && k.readyState > 0 ? "playing" : "stopped";
+  }
   var awakeWanted = true, awakeLastT = -1, awakeStuck = 0, awakeSrc = null;
   function keepAwake(on) {
     var k = $("keepawake");
