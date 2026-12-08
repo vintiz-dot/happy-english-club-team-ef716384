@@ -496,6 +496,8 @@ const LOG_NAMES: Record<string, string> = {
   lark_resend: "Ask the laptop to send again",
   lark_retry: "Try again (mic)",
   lark_hand_to_server: "Let the server finish a mic",
+  server_update: "Update the server",
+  server_update_done: "The server's update",
 };
 
 /** "8 Dec 10:31 · Venus, 7 Dec · mic 3", "Delete leftover files", "2 of 2 files deleted" for the page's history. */
@@ -507,6 +509,9 @@ export function fixLogWords(row: FixLogRow, lessons: Record<string, string>, now
   if (row.action === "lark_tidy_files") {
     const n = Number(d.deleted) || 0, of = Number(d.of) || 0;
     return { when, what, ok: row.ok, result: `${n} of ${of} file${of === 1 ? "" : "s"} deleted` };
+  }
+  if (row.action === "server_update" || row.action === "server_update_done") {
+    return { when, what, ok: row.ok, result: updateLogWords(row.action, row.ok, typeof d.reason === "string" ? d.reason : undefined, typeof d.doing === "string" ? d.doing : undefined) };
   }
   if (row.action === "lark_tidy" && row.ok) {
     const paths = Array.isArray(d.paths) ? d.paths.length : 0;
@@ -569,7 +574,79 @@ export function serverHealth(c: ServerCheckin | null, now: number): { level: "ok
     fix: "Restart its machine: Oracle Cloud console, Compute, Instances, the lesson server's instance, Reboot. It starts by itself and checks in within 5 minutes.",
   };
   const what = c.state === "working"
-    ? doing === "lark" ? "making Lark mic tracks" : doing === "phone" ? "transcribing phone recordings" : "working on a lesson"
+    ? doing === "lark" ? "making Lark mic tracks" : doing === "phone" ? "transcribing phone recordings" : doing === "update" ? "updating itself" : "working on a lesson"
     : "waiting for work";
   return { level: "ok", title: `Lesson server: running, ${what}`, why: `Last checked in ${span(a)} ago.`, fix: "" };
+}
+
+/*
+ * Admin > Fix it, "Update the server" (owner, 8 Dec 2026): the words for the button's answers and for how an update
+ * went. The flow is in supabase/migrations/20261208220000_ops_server_update.sql (the page asks, the server takes the
+ * ask between lessons) and scripts/lesson-monitor/self_update.py (the server's side). Here, because this file
+ * imports nothing (fix-it-lessons.test.mjs runs it alone) and its history lines use them.
+ */
+
+/** The newest ask (ops_server_updates). */
+export interface ServerUpdate {
+  id: string;
+  state: "waiting" | "taken" | "done" | "failed" | "expired" | string;
+  askedAt: string;
+  takenAt: string | null;
+  finishedAt: string | null;
+  note: string | null;
+}
+
+/** What ops_server_update_request answered. */
+export interface ServerUpdateAnswer {
+  ok: boolean;
+  already?: boolean;
+  id?: string;
+  state?: string;
+  reason?: string;
+  doing?: string;
+}
+
+const DOING: Record<string, string> = {
+  lesson: "making a lesson's report",
+  lark: "making Lark mic tracks",
+  phone: "transcribing phone recordings",
+  update: "updating itself",
+};
+
+/** The button's answer, for the line under it. */
+export function updateAnswerWords(a: ServerUpdateAnswer): { ok: boolean; text: string } {
+  if (a.ok) {
+    return a.already
+      ? { ok: true, text: a.state === "taken" ? "It is updating now. This line changes when it is back." : "It is already asked. It starts when the server is between lessons." }
+      : { ok: true, text: "Asked. The server updates itself between lessons, usually within 5 minutes, and lessons are not interrupted. This line changes when it is done." };
+  }
+  switch (a.reason) {
+    case "busy": return { ok: false, text: `Not now: the server is ${DOING[a.doing ?? ""] ?? "working"}. Press again when it is done (a lesson takes up to 2 hours).` };
+    case "stopped": return { ok: false, text: "Not now: the server's kill switch is on, so it is stopped on purpose." };
+    case "not_reporting": return { ok: false, text: "Not now: the server has not reported for a while. See the Lesson server line at the top of this page." };
+    case "no_updater":
+    case "never_checked_in": return { ok: false, text: "This server can't update itself yet. Update it once from Victor; after that, this button works." };
+    default: return { ok: false, text: `Not done (${a.reason ?? "no reason given"}).` };
+  }
+}
+
+/** Why an update did not work, from its note. */
+export function updateNoteWords(note: string | null | undefined): string {
+  switch (note) {
+    case "download_failed": return "it could not download the newest version from GitHub, so it kept the one it had";
+    case "bad_download": return "the download did not check out, so it kept the version it had";
+    case "install_failed": return "installing the new version failed, so it went back to the one it had";
+    case "updater_missing": return "its updater did not start";
+    case "no_answer": return "it did not say how the update went";
+    case "not_taken": return "the server did not pick it up within 4 hours";
+    default: return "something went wrong";
+  }
+}
+
+/** The history line's result for a press ("server_update") or an outcome ("server_update_done"). */
+export function updateLogWords(action: string, ok: boolean, reason: string | undefined, doing: string | undefined): string {
+  if (action === "server_update") return ok ? "Asked" : updateAnswerWords({ ok, reason, doing }).text;
+  if (ok) return reason === "already" ? "It already had the newest version" : "Updated";
+  const w = updateNoteWords(reason);
+  return w.charAt(0).toUpperCase() + w.slice(1);
 }

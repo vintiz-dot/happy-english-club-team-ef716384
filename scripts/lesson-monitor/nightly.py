@@ -1371,6 +1371,10 @@ def main(argv=None) -> int:
         _say("idle")
     while True:
         _BATCH_WORK[0] = 0
+        if CHECKIN is not None and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
+            # An update asked from Admin > Fix it is taken here, between lessons, before any new work (self_update.py).
+            import self_update
+            self_update.look(api, pc.log, _say, CHECKIN.version)
         if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
             _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
         model = _run_batch(api, a, step0, model, progress, transcribe)

@@ -15,6 +15,10 @@
 #   sudo bash setup_oracle_vm.sh enable-highlights    # lesson highlights: install, start now and at every boot (again after a push)
 #   sudo bash setup_oracle_vm.sh split-lark <from> <mic> <at ms> <to>   # move a mic track's end to the next lesson
 #
+# Updates after the first install come from Admin > Fix it, "Update the server" (8 Dec 2026): `install` also sets up
+# the updater (hec-monitor-update.path + .service, self_update.sh), which installs main's newest code from GitHub
+# between lessons. push_to_vm.ps1 still works, and is needed once to bring the updater to a server without it.
+#
 # `install` expects what push_to_vm.ps1 copied to /opt/hec-monitor/incoming: code.tar (scripts/lesson-monitor and
 # scripts/lesson-eval/common.py from the repo), models/ (faster-whisper large-v3-turbo and the six voice models),
 # step0.json (step 0's numbers) and env (the two PUBLIC Supabase values). See README.md next to this file.
@@ -26,6 +30,8 @@ PILOT=$DATA/pilot
 ETC=/etc/hec-monitor
 CRED=/etc/credstore.encrypted
 UNIT=/etc/systemd/system/hec-lesson-monitor.service
+UPATH=/etc/systemd/system/hec-monitor-update.path         # the updater (8 Dec 2026): Admin > Fix it, "Update the server"
+USVC=/etc/systemd/system/hec-monitor-update.service
 HUNIT=/etc/systemd/system/hec-lesson-highlights.service   # lesson highlights (1 Dec 2026), its own service
 HL=$DATA/highlights                                        # its own sign-in, quota books and logs
 USR=hecmon
@@ -63,7 +69,7 @@ cmd_install() {
   say "the job's user and folders"
   id $USR >/dev/null 2>&1 || useradd --system --home-dir $DATA --shell /usr/sbin/nologin $USR
   install -d -m 0755 $BASE
-  install -d -m 0700 -o $USR -g $USR $DATA $PILOT $PILOT/audio $PILOT/step0 $PILOT/state $DATA/models
+  install -d -m 0700 -o $USR -g $USR $DATA $PILOT $PILOT/audio $PILOT/step0 $PILOT/state $DATA/models $DATA/update
   install -d -m 0755 $ETC
   # Audio lives in memory only: a tmpfs over the audio folder, owned by the job, readable by nobody else.
   if ! grep -q " $PILOT/audio " /etc/fstab; then
@@ -75,7 +81,7 @@ cmd_install() {
   rm -rf $BASE/code.new && install -d $BASE/code.new
   tar -xf $BASE/incoming/code.tar -C $BASE/code.new
   # A code.tar made before .gitattributes (27 Nov 2026) on a Windows checkout carries CRLF: bash and systemd refuse it.
-  find $BASE/code.new -type f \( -name '*.sh' -o -name '*.service' \) -exec sed -i 's/\r$//' {} +
+  find $BASE/code.new -type f \( -name '*.sh' -o -name '*.service' -o -name '*.path' \) -exec sed -i 's/\r$//' {} +
   rm -rf $BASE/code && mv $BASE/code.new $BASE/code
   chown -R root:root $BASE/code && chmod -R go-w $BASE/code
 
@@ -109,7 +115,11 @@ cmd_install() {
 
   say "service"
   install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-lesson-monitor.service $UNIT
+  # The updater: the monitor asks it (update/request) between lessons when Admin > Fix it pressed "Update the server".
+  install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-monitor-update.service $USVC
+  install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-monitor-update.path $UPATH
   systemctl daemon-reload
+  systemctl enable --now hec-monitor-update.path
 
   say "SSH and firewall"
   if sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes'; then
@@ -230,7 +240,8 @@ cmd_delete_everything() {
   [ "$ok" = DELETE ] || { echo "nothing deleted"; exit 1; }
   systemctl disable --now hec-lesson-monitor 2>/dev/null || true
   systemctl disable --now hec-lesson-highlights 2>/dev/null || true
-  rm -f $UNIT $HUNIT; systemctl daemon-reload
+  systemctl disable --now hec-monitor-update.path 2>/dev/null || true
+  rm -f $UNIT $HUNIT $UPATH $USVC; systemctl daemon-reload
   if mountpoint -q $PILOT/audio && ! umount $PILOT/audio; then
     echo "Could not unmount $PILOT/audio (something still uses it). Nothing was removed; stop what uses it and run again."
     exit 1
