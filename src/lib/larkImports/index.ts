@@ -85,14 +85,16 @@ export const larkImports = makeLarkQueue({
       const jobs = layouts.map((l) => {
         const lay = rawLayout(job.recordingId, l, encodePlan(l));
         return { transmitter: l.transmitter, layout: l, lay,
-          files: lay.files.map((f) => ({ key: f.key, path: f.path, blob: blobs.get(f.key)! })).filter((f) => f.blob) };
+          // A file cut 15 min after the lesson (lessonCut.ts): only its first `bytes` go up.
+          files: lay.files.map((f) => { const b = blobs.get(f.key); return { key: f.key, path: f.path, blob: b && b.size > f.bytes ? b.slice(0, f.bytes) : b! }; }).filter((f) => f.blob) };
       });
       // Where each file lies on its transmitter, for rclone in the app (none for a file kept in the browser).
       const byKey = new Map(job.files.map((f) => [f.key, f]));
       const local = new Map<string, { relativePath: string; transmitter: number; bytes: number }>();
       for (const j of jobs) for (const f of j.files) {
         const src = byKey.get(f.key);
-        if (src && src.relativePath.includes("/")) local.set(f.path, { relativePath: src.relativePath, transmitter: src.transmitter, bytes: src.bytes });
+        // rclone copies the whole file from the transmitter, so a cut file goes the page's own way (only its first bytes).
+        if (src && src.relativePath.includes("/") && f.blob.size === src.bytes) local.set(f.path, { relativePath: src.relativePath, transmitter: src.transmitter, bytes: src.bytes });
       }
       return runLarkRaw(jobs, {
         begin: (tx) => {

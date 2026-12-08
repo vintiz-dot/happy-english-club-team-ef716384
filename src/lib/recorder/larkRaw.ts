@@ -38,7 +38,7 @@ export function rawLayout(recordingId: string, l: TransmitterLayout, plan: Encod
     sampleRate: plan.sampleRate, timelineFrames: plan.timelineFrames, outFrames: l.outFrames, durationMs: l.durationMs,
     files: plan.files.map((f, i) => {
       const src = l.files.find((x) => x.key === f.key)!;
-      return { ...f, name: src.name, bytes: src.bytes, path: rawPath(recordingId, l.transmitter, i, src.name) };
+      return { ...f, name: src.name, bytes: src.keepBytes ?? src.bytes, path: rawPath(recordingId, l.transmitter, i, src.name) };
     }),
   };
 }

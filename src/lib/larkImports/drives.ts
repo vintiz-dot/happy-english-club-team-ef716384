@@ -300,8 +300,11 @@ export async function forgetPlace(slot: string): Promise<void> {
 export const LESSON_SLACK_MS = 15 * 60_000;
 
 /** When a file was recorded (ms since 1970), from its last-written time and its length; null if unknown. */
-export function fileSpanMs(f: { lastModified?: number; info: { frames: number; sampleRate: number } }): { start: number; end: number } | null {
-  if (!f.lastModified || !(f.info.sampleRate > 0) || !(f.info.frames >= 0)) return null;
+export function fileSpanMs(f: { lastModified?: number; startMs?: number; info: { frames: number; sampleRate: number } }): { start: number; end: number } | null {
+  if (!(f.info.sampleRate > 0) || !(f.info.frames >= 0)) return null;
+  // A file cut 15 min after the lesson (lessonCut.ts) keeps its start; lastModified is still the whole file's end.
+  if (f.startMs != null && Number.isFinite(f.startMs)) return { start: f.startMs, end: f.startMs + (f.info.frames / f.info.sampleRate) * 1000 };
+  if (!f.lastModified) return null;
   const end = f.lastModified;
   return { start: end - (f.info.frames / f.info.sampleRate) * 1000, end };
 }
@@ -316,7 +319,7 @@ export function lessonWindow(r: { scheduled_start?: string | null; scheduled_end
 }
 
 /** Was this file recorded during the lesson? (No lesson time, or no file time: yes.) */
-export function recordedInLesson(f: { lastModified?: number; info: { frames: number; sampleRate: number } }, win: { start: number; end: number } | null): boolean {
+export function recordedInLesson(f: { lastModified?: number; startMs?: number; info: { frames: number; sampleRate: number } }, win: { start: number; end: number } | null): boolean {
   if (!win) return true;
   const s = fileSpanMs(f);
   if (!s) return true;

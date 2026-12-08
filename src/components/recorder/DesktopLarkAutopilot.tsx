@@ -8,6 +8,7 @@ import { desktop, recordedHere, type DesktopDrive } from "@/lib/desktop";
 import { useLarkImports } from "@/lib/larkImports";
 import { pickTargets, shouldStartNow, unknownDrives, type LessonRow } from "@/lib/larkImports/autopilot";
 import { lessonWindow } from "@/lib/larkImports/drives";
+import { lessonCutAt } from "@/lib/larkImports/lessonCut";
 import { larkPanelIsOpen, subscribeLarkPanel } from "@/lib/larkImports/panelOpen";
 import { LARK_PAGE } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
@@ -251,7 +252,7 @@ function LessonMics({ lesson, plugged, titled, onScan }: { lesson: LessonRow; pl
   return (
     <div className="space-y-1">
       {titled && <p className="font-medium">{lesson.label}</p>}
-      <LarkAutoImport recordingId={lesson.id} label={lesson.label} doneOnServer={doneSet} onScan={scan} window={lessonWindow(lesson)}
+      <LarkAutoImport recordingId={lesson.id} label={lesson.label} doneOnServer={doneSet} onScan={scan} window={lessonWindow(lesson)} cutAt={lessonCutAt(lesson.scheduled_end)}
         lessonMs={Date.parse(lesson.scheduled_end!) - Date.parse(lesson.scheduled_start!)} />
       {doneSet.size === 4 && <p className="text-emerald-700">All four mics are on the server; the lesson goes to the transcription now.</p>}
     </div>

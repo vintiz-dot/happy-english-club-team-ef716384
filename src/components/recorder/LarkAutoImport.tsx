@@ -7,6 +7,7 @@ import {
 } from "@/lib/recorder/larkImport";
 import { larkImports, useLarkImports } from "@/lib/larkImports";
 import { txEnded } from "@/lib/larkImports/queue";
+import { cutAfterLesson, cutNote } from "@/lib/larkImports/lessonCut";
 import { toast } from "sonner";
 import {
   allowDrives, allowWriting, canWrite, clearFiles, clearSig, decideDrives, fileSig, filesToClear, sourceSigs, listPlaces, probeDrive, readDrive, readySignature, recordedInLesson, rememberPlace, verdictLine, writeTag,
@@ -90,8 +91,10 @@ function tellTeacher(text: string) {
   } catch { /* some browsers refuse page notifications */ }
 }
 
-export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onScan, window: lessonTime = null }: {
+export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onScan, window: lessonTime = null, cutAt = null }: {
   recordingId: string; lessonMs: number; label: string; doneOnServer: Set<number>;
+  /** Audio after this (ms since 1970; lessonCut.ts lessonCutAt: scheduled end + 15 min) is not sent (owner, 8 Dec 2026). */
+  cutAt?: number | null;
   /** The lesson's time (drives.ts lessonWindow): only files recorded during it are taken (Venus and Mars, 7 Dec 2026). */
   window?: { start: number; end: number } | null;
   /** After each look at the drives: the tag ids read and the teacher's line per drive (the desktop app's tray). */
@@ -172,9 +175,14 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
           if (!recordedInLesson({ lastModified: w.file.lastModified, info }, lessonTime)) continue;
           files.push({ key, name: w.file.name, relativePath: w.relativePath, bytes: w.file.size, lastModified: w.file.lastModified, info, file: w.file, handle: w.handle });
         }
+        // A transmitter left on after class: everything after the lesson's end + 15 min stays off the upload.
+        const cut = cutAfterLesson(files, cutAt, lessonTime?.start ?? null);
+        files.splice(0, files.length, ...cut.files);
         let layout: TransmitterLayout | null = null;
         if (probe.drive.tag && files.length) {
           layout = layoutTransmitter(probe.drive.tag.transmitter, files);
+          const note = cutNote(cut);
+          if (note) layout.notes.push(note);
           const len = checkLength(layout.durationMs, lessonMs);
           problems.push(...layout.problems, ...(len ? [len] : []));
         }
@@ -230,7 +238,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
     } finally {
       busy.current = false;
     }
-  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size, onScan, lessonTime?.start, lessonTime?.end, staleJob]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [places, recordingId, lessonMs, label, doneOnServer, jobBusy, jobRuns, inFlight.size, onScan, lessonTime?.start, lessonTime?.end, cutAt, staleJob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // An upload begun before files were matched to their lesson by time (Venus and Mars, 7 Dec 2026) that carries
   // files recorded during ANOTHER lesson: stopped and taken off this device, so the next look starts it again with

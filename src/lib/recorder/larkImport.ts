@@ -273,6 +273,10 @@ export interface LarkFile {
   bytes: number;
   lastModified?: number;
   info: WavInfo;
+  /** Set when the audio after the lesson's end + 15 min was cut off (larkImports/lessonCut.ts): only these first bytes are sent; `bytes` stays the file's own size. */
+  keepBytes?: number;
+  /** When a cut file began recording (ms since 1970): its span no longer follows from lastModified and its shortened length. */
+  startMs?: number;
 }
 
 export interface LaidOutFile extends LarkFile {
@@ -395,6 +399,7 @@ export function sourceForServer(l: TransmitterLayout) {
     files: l.files.map((f) => ({
       name: f.name,
       bytes: f.bytes,
+      ...(f.keepBytes != null ? { sent_bytes: f.keepBytes, cut_after_lesson: true } : {}),
       last_modified: f.lastModified != null ? new Date(f.lastModified).toISOString() : null,
       offset_ms: f.offsetMs,
       duration_ms: f.info.durationMs,
