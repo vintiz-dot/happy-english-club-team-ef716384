@@ -9,8 +9,10 @@
  *
  * The words are for the owner, not an engineer (owner, 8 Dec 2026, at the first version: "what?"): no commits or
  * fingerprints, "the newest version" for main, "automatic updates" for the deploy workflow, and a part that is on its
- * way by itself says so ("Updating, nothing to do") instead of asking for anything. The lesson server's update command
- * is filled in with the address it checked in from (ops_server_checkins.addr), never typed.
+ * way by itself says so ("Updating, nothing to do") instead of asking for anything. The lesson server updates itself
+ * from a button here ("Update the server", ops_server_update_request, owner 8 Dec 2026), refused while it is busy;
+ * a server without its updater yet gets the command for Victor, filled in with the address it checked in from
+ * (ops_server_checkins.addr), never typed.
  *
  * How each part is compared:
  *   - website: the commit this page was built from (__HEC_BUILD__) against main's newest on GitHub, and Cloudflare's
@@ -24,12 +26,13 @@
  *     deploys the Worker and the edge functions a change touched once main's checks pass. A failed run says why
  *     (its ::error:: lines).
  */
-import { hanoiWhen, span, versionWhen, type ServerCheckin } from "./lessonHealth";
+import { hanoiWhen, span, updateNoteWords, versionWhen, type ServerCheckin, type ServerUpdate } from "./lessonHealth";
 
 export type VersionLevel = "ok" | "act" | "wait" | "info";
 
 export interface VersionAction {
-  kind: "reload" | "copy" | "link";
+  /** update: the lesson server's "Update the server" (ops_server_update_request). */
+  kind: "reload" | "copy" | "link" | "update";
   label: string;
   /** copy: the text copied; link: the address. */
   text?: string;
@@ -114,6 +117,8 @@ export interface VersionsInput {
   worker: WorkerHealth | null;
   /** undefined: the server row could not be read; null: it never checked in. */
   server: ServerCheckin | null | undefined;
+  /** The newest "Update the server" ask; null: none (or its table is not there yet); undefined: not read. */
+  update?: ServerUpdate | null;
   /** null: the laptops' table is not there yet (its migration) or could not be read. */
   devices: DeviceCheckin[] | null;
   release: LaptopRelease | null;
@@ -277,36 +282,64 @@ export function serverAddress(server: ServerCheckin | null | undefined): string 
   return /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(a) && a.split(".").every((n) => Number(n) <= 255) ? `ubuntu@${a}` : "";
 }
 
-export function serverVersionLine(i: Pick<VersionsInput, "build" | "server" | "now">): VersionLine {
-  const { build, server, now } = i;
+/** An update that went wrong is mentioned on the line for this long. */
+export const UPDATE_FAILED_SHOWN_MS = 24 * 3600_000;
+
+export function serverVersionLine(i: Pick<VersionsInput, "build" | "server" | "now" | "update">): VersionLine {
+  const { build, server, now, update } = i;
   const base = { key: "server", part: "server" as const };
   if (server === undefined) return { ...base, level: "info", title: "Lesson server: not checked", why: "Its report could not be read.", fix: "Press Check again." };
-  const once = "Update it once from Victor; after that it reports here and this line says when it needs an update.";
+  const once = "Update it once from Victor; after that it reports here, and a button here updates it.";
   if (server === null) return {
     ...base, level: "info", title: "Lesson server: not reporting yet",
     why: "It starts reporting here after one update.", fix: once,
   };
+  const busy = server.state === "working" && server.detail?.doing !== "update";
+  // An ask on its way: nothing to do but wait.
+  if (update && (update.state === "waiting" || update.state === "taken")) {
+    return update.state === "taken" || server.detail?.doing === "update"
+      ? { ...base, level: "wait", title: "Lesson server: updating itself", why: "It is installing the newest version and will restart. This takes a few minutes; this line changes when it is back.", fix: "" }
+      : {
+        ...base, level: "wait", title: "Lesson server: update asked for",
+        why: busy
+          ? `Asked at ${hanoiWhen(update.askedAt, now)}. It starts after the work it is doing now (a lesson takes up to 2 hours).`
+          : `Asked at ${hanoiWhen(update.askedAt, now)}. It starts when the server next looks for work, within a few minutes.`,
+        fix: "",
+      };
+  }
+  const updater = server.detail?.updater === true;
   const vm = serverAddress(server);
-  const update: VersionAction | undefined = vm ? { kind: "copy", label: "Copy the update command", text: serverUpdateCommand(vm) } : undefined;
-  const busy = server.state === "working";
+  const copy: VersionAction | undefined = vm ? { kind: "copy", label: "Copy the update command", text: serverUpdateCommand(vm) } : undefined;
   const steps = "on Victor open PowerShell in the HEC folder, paste the command and press Enter. It takes about 2 minutes.";
-  const fix = !vm
+  const viaVictor = !vm
     ? once
     : busy
-      ? `It is making a lesson's report now. When that is done (up to 2 hours), ${steps}`
-      : `Between lessons, ${steps}`;
+      ? `It is making a lesson's report now. When that is done (up to 2 hours), ${steps} After this one update, a button here does it.`
+      : `Between lessons, ${steps} After this one update, a button here does it.`;
+  const press: { fix: string; action?: VersionAction } = busy
+    ? { fix: "It is busy now, so it can't update. The Update button comes back when it is done (a lesson takes up to 2 hours)." }
+    : { fix: "Press Update the server. It installs the newest version and restarts by itself, between lessons, in a few minutes.", action: { kind: "update", label: "Update the server" } };
+  const how = updater ? press : { fix: viaVictor, action: copy };
+  const failed = update && (update.state === "failed" || update.state === "expired")
+    && (ageOf(update.finishedAt ?? update.askedAt, now) ?? Infinity) < UPDATE_FAILED_SHOWN_MS
+    ? `The last update did not work: ${updateNoteWords(update.note)}. `
+    : "";
   const code = typeof server.detail?.code === "string" ? server.detail.code : null;
   if (!code) return {
     ...base, level: "info", title: "Lesson server: version not known yet",
-    why: "It says its version after its next update.", fix, action: update,
+    why: `${failed}It says its version after its next update.`, ...how,
   };
   if (!build.server) return { ...base, level: "info", title: "Lesson server: running", why: "This copy of the page can't compare versions.", fix: "" };
   const since = server.version ? versionWhen(server.version, now) : "";
-  if (code === build.server) return { ...base, level: "ok", title: "Lesson server: up to date", why: since ? `Its version is from ${since}.` : "", fix: "" };
+  if (code === build.server) {
+    const updated = update?.state === "done" && (ageOf(update.finishedAt, now) ?? Infinity) < UPDATE_FAILED_SHOWN_MS
+      ? ` It updated itself at ${hanoiWhen(update.finishedAt, now)}.` : "";
+    return { ...base, level: "ok", title: "Lesson server: up to date", why: `${since ? `Its version is from ${since}.` : ""}${updated}`.trim(), fix: "" };
+  }
   return {
     ...base, level: "act", title: busy ? "Lesson server: an older version, busy now" : "Lesson server: an older version is running",
-    why: "Fixes to transcripts, reports and Lark mics reach it only after an update.",
-    fix, action: update,
+    why: `${failed}Fixes to transcripts, reports and Lark mics reach it only after an update.`,
+    ...how,
   };
 }
 

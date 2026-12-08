@@ -2,7 +2,7 @@
  * Admin > Fix it: the reads and the buttons' calls. Everything is read and done as the signed-in admin through RLS
  * and the server's own functions; the decisions are in src/lib/ops/lessonHealth.ts (pure).
  */
-import type { FixLogRow, ServerCheckin, HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
+import type { FixLogRow, ServerCheckin, ServerUpdate, ServerUpdateAnswer, HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
 import { assessDb, markersToAsk, type DbCheck } from "@/lib/ops/dbCheck";
 import { files } from "@/lib/files";
 
@@ -194,6 +194,29 @@ export async function readServer(c: Client): Promise<{ row: ServerCheckin | null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r: any = (data ?? [])[0];
   return { row: r ? { lastSeen: String(r.last_seen), state: String(r.state), version: r.version ?? null, startedAt: r.started_at ?? null, detail: r.detail ?? {}, addr: r.addr ?? null } : null, missing: false };
+}
+
+/** The newest "Update the server" ask (20261208220000); null when there is none or its table is not there yet. */
+export async function readServerUpdate(c: Client): Promise<ServerUpdate | null> {
+  const { data, error } = await c.from("ops_server_updates").select("id, state, asked_at, taken_at, finished_at, note")
+    .eq("server", "lesson-monitor").order("asked_at", { ascending: false }).limit(1);
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    throw new Error(err(error));
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const r: any = (data ?? [])[0];
+  return r ? { id: String(r.id), state: String(r.state), askedAt: String(r.asked_at), takenAt: r.taken_at ?? null, finishedAt: r.finished_at ?? null, note: r.note ?? null } : null;
+}
+
+/** "Update the server": an ask the server takes between lessons; refused (with a reason) while it is busy. */
+export async function requestServerUpdate(c: Client): Promise<ServerUpdateAnswer> {
+  const { data, error } = await c.rpc("ops_server_update_request", { p_server: "lesson-monitor" });
+  if (error) {
+    if (isMissingFunction(error)) return { ok: false, reason: "no_updater" };
+    throw new Error(err(error));
+  }
+  return (data ?? { ok: false }) as ServerUpdateAnswer;
 }
 
 /**

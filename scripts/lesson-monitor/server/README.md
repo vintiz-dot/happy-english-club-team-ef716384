@@ -136,6 +136,30 @@ in a row and systemd tries again a minute later): run `signin-highlights` again.
 `HEC_PROVIDERS=groq` in `/etc/hec-monitor/highlights.env` makes it use Groq only (then no word is "agreed" and the
 judge makes no card: keep both).
 
+## Updates from Admin > Fix it (owner, 8 Dec 2026)
+
+After the server has its updater, an update is one button: Admin > System > Fix it, the Lesson server line, **Update
+the server**. Nothing is typed and Victor is not needed.
+
+- The page asks (`ops_server_update_request`, `20261208220000_ops_server_update.sql`). It is refused, with the reason
+  in words, while the server works on a lesson, Lark mics or phone recordings, is stopped by its kill switch, has not
+  reported for 20 minutes, or has no updater yet. A second press answers the ask already open.
+- The lesson monitor takes the ask at the top of its next look for work, before starting anything new
+  (`self_update.py`): it writes the ask's id to `/var/lib/hec-monitor/update/request`, says it is updating, and waits.
+- `hec-monitor-update.path` sees the file and starts `hec-monitor-update.service`, which runs `self_update.sh` as root:
+  it asks GitHub for main's newest commit, downloads that commit's `scripts/lesson-monitor` and
+  `scripts/lesson-eval/common.py` (the repository is public; no key), stops the monitor (and lesson highlights when it
+  runs), keeps the old code as `/opt/hec-monitor/code.prev`, runs the NEW code's `setup_oracle_vm.sh install`, and
+  starts the services again. If the install fails, the old code goes back. Models, keys and the sign-in are not
+  touched.
+- The restarted monitor tells the page how it went (`update/result.json` -> `ops_server_update_done`): "Updated", "It
+  already had the newest version", or why not (download failed, install failed). An ask the server never took expires
+  after 4 hours; one taken and never answered is settled after 30 minutes from the server's own check-in.
+
+Its log: `journalctl -u hec-monitor-update --no-pager -n 80`. `setup_oracle_vm.sh install` sets the updater up, so a
+server gets it from one last `push_to_vm.ps1` (above); after that the button does every update. `push_to_vm.ps1` keeps
+working the same way, and is the way back if the updater itself is ever broken.
+
 ## Retiring the laptop pilot (owner, 27 Nov 2026: no laptop fallback)
 
 Once the server has saved its first real report (`sudo bash $S logs` shows "report saved"), on the PC, in PowerShell as

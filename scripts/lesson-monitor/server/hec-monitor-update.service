@@ -1,0 +1,14 @@
+# The lesson server's updater, part 2 (owner, 8 Dec 2026): installs main's newest code from GitHub and restarts the
+# lesson monitor (self_update.sh). Root, because the monitor's own service may not change its code. Started only by
+# hec-monitor-update.path; installed by `setup_oracle_vm.sh install`. Its log: journalctl -u hec-monitor-update
+[Unit]
+Description=HEC lesson monitor: install main's newest code
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/hec-monitor/code/scripts/lesson-monitor/server/self_update.sh
+TimeoutStartSec=40min
+StandardOutput=journal
+StandardError=journal

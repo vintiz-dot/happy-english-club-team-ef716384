@@ -6,6 +6,7 @@ import {
   deploysLine, laptopLines, parseWorkerTag, serverAddress, serverUpdateCommand, serverVersionLine, versionLines, versionsSummary, websiteLine,
   workerLine, type BuildStamp, type DeployRun, type VersionsInput,
 } from "../src/lib/ops/versions";
+import { updateAnswerWords, updateLogWords, type ServerUpdate } from "../src/lib/ops/lessonHealth";
 
 const NOW = Date.parse("2026-12-08T03:00:00Z");
 const A = "a".repeat(40), B = "b".repeat(40);
@@ -115,7 +116,7 @@ describe("lesson server", () => {
     const l = serverVersionLine({ build, server: row("999999999999"), now: NOW });
     expect([l.level, l.title, l.action?.kind]).toEqual(["act", "Lesson server: an older version is running", "copy"]);
     expect(l.action?.text).toContain("-Vm ubuntu@168.1.2.3");
-    expect(l.fix).toBe("Between lessons, on Victor open PowerShell in the HEC folder, paste the command and press Enter. It takes about 2 minutes.");
+    expect(l.fix).toBe("Between lessons, on Victor open PowerShell in the HEC folder, paste the command and press Enter. It takes about 2 minutes. After this one update, a button here does it.");
     expect(words(l)).not.toMatch(HASHY);
   });
   test("different while making a report: wait for it, then the same command", () => {
@@ -136,6 +137,68 @@ describe("lesson server", () => {
   test("never checked in, or not readable", () => {
     expect(serverVersionLine({ build, server: null, now: NOW }).title).toBe("Lesson server: not reporting yet");
     expect(serverVersionLine({ build, server: undefined, now: NOW }).title).toBe("Lesson server: not checked");
+  });
+
+  // "Update the server" (20261208220000): the button where the server has its updater, refused while it is busy.
+  const withUpdater = (code: string | null, state = "idle", doing?: string) => {
+    const r = row(code, state);
+    return { ...r, detail: { ...r.detail, updater: true, ...(doing ? { doing } : {}) } };
+  };
+  const ask = (state: string, extra: Partial<ServerUpdate> = {}): ServerUpdate => ({
+    id: "u1", state, askedAt: ago(5 * 60_000), takenAt: null, finishedAt: null, note: null, ...extra,
+  });
+  test("an older version on a server with its updater: the Update button, not the command", () => {
+    const l = serverVersionLine({ build, server: withUpdater("999999999999"), now: NOW, update: null });
+    expect([l.level, l.title, l.action?.kind, l.action?.label]).toEqual(["act", "Lesson server: an older version is running", "update", "Update the server"]);
+    expect(l.fix).toStartWith("Press Update the server.");
+    expect(words(l)).not.toMatch(HASHY);
+  });
+  test("busy with a lesson: no button, and why", () => {
+    const l = serverVersionLine({ build, server: withUpdater("999999999999", "working", "lesson"), now: NOW, update: null });
+    expect([l.level, l.title, l.action]).toEqual(["act", "Lesson server: an older version, busy now", undefined]);
+    expect(l.fix).toStartWith("It is busy now, so it can't update.");
+  });
+  test("version not known yet but the updater is there: the button too", () => {
+    expect(serverVersionLine({ build, server: withUpdater(null), now: NOW, update: null }).action?.kind).toBe("update");
+  });
+  test("asked: updating by itself, nothing to do", () => {
+    const w = serverVersionLine({ build, server: withUpdater("999999999999"), now: NOW, update: ask("waiting") });
+    expect([w.level, w.title, w.action, w.fix]).toEqual(["wait", "Lesson server: update asked for", undefined, ""]);
+    expect(w.why).toBe("Asked at 09:55. It starts when the server next looks for work, within a few minutes.");
+    const busy = serverVersionLine({ build, server: withUpdater("999999999999", "working", "lesson"), now: NOW, update: ask("waiting") });
+    expect(busy.why).toContain("after the work it is doing now");
+    const t = serverVersionLine({ build, server: withUpdater("999999999999", "working", "update"), now: NOW, update: ask("taken") });
+    expect([t.level, t.title, t.action]).toEqual(["wait", "Lesson server: updating itself", undefined]);
+    expect(LEVEL_WORDS[t.level]).toBe("Updating, nothing to do");
+  });
+  test("an update that did not work says why, and the button is back", () => {
+    const l = serverVersionLine({ build, server: withUpdater("999999999999"), now: NOW, update: ask("failed", { finishedAt: ago(60_000), note: "download_failed" }) });
+    expect(l.why).toStartWith("The last update did not work: it could not download the newest version from GitHub");
+    expect(l.action?.kind).toBe("update");
+    const old = serverVersionLine({ build, server: withUpdater("999999999999"), now: NOW, update: ask("failed", { finishedAt: ago(25 * H), note: "download_failed" }) });
+    expect(old.why).not.toContain("did not work");
+  });
+  test("after an update: up to date, and when it updated", () => {
+    const l = serverVersionLine({ build, server: withUpdater("111111111111"), now: NOW, update: ask("done", { finishedAt: ago(10 * 60_000) }) });
+    expect([l.level, l.why]).toEqual(["ok", "Its version is from 7 Dec 10:00. It updated itself at 09:50."]);
+  });
+});
+
+describe("the Update button's words (src/lib/ops/lessonHealth.ts)", () => {
+  test("each answer in plain words", () => {
+    expect(updateAnswerWords({ ok: true, id: "u" }).text).toStartWith("Asked.");
+    expect(updateAnswerWords({ ok: true, already: true, state: "taken" }).text).toStartWith("It is updating now.");
+    expect(updateAnswerWords({ ok: false, reason: "busy", doing: "lesson" }).text).toBe("Not now: the server is making a lesson's report. Press again when it is done (a lesson takes up to 2 hours).");
+    expect(updateAnswerWords({ ok: false, reason: "busy", doing: "lark" }).text).toContain("making Lark mic tracks");
+    expect(updateAnswerWords({ ok: false, reason: "no_updater" }).text).toStartWith("This server can't update itself yet.");
+    expect(updateAnswerWords({ ok: false, reason: "stopped" }).ok).toBe(false);
+  });
+  test("the history says what happened", () => {
+    expect(updateLogWords("server_update", true, undefined, undefined)).toBe("Asked");
+    expect(updateLogWords("server_update", false, "busy", "lesson")).toStartWith("Not now: the server is making");
+    expect(updateLogWords("server_update_done", true, undefined, undefined)).toBe("Updated");
+    expect(updateLogWords("server_update_done", true, "already", undefined)).toBe("It already had the newest version");
+    expect(updateLogWords("server_update_done", false, "install_failed", undefined)).toBe("Installing the new version failed, so it went back to the one it had");
   });
 });
 
