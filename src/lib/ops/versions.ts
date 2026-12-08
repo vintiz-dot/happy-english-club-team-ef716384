@@ -15,8 +15,9 @@
  *     (detail.code, checkin.py). Equal = same code, whatever commit or route it came by;
  *   - laptop app: the version each laptop checked in with (ops_device_checkins) against the newest the
  *     classroom-laptop workflow published from main (1.0.<run number>);
- *   - automatic deploys: the newest run of .github/workflows/deploy.yml, which deploys the Worker and the edge
- *     functions a change touched once main's checks pass. A failed run says why (its ::error:: lines).
+ *   - automatic deploys: the newest run of .github/workflows/deploy.yml, which applies the database updates and
+ *     deploys the Worker and the edge functions a change touched once main's checks pass. A failed run says why
+ *     (its ::error:: lines).
  */
 import { hanoiWhen, span, versionWords, type ServerCheckin } from "./lessonHealth";
 
@@ -130,7 +131,7 @@ export const LAPTOP_UPDATE_GRACE_MS = 2 * 3600_000;
 export const DEPLOYS_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/actions/workflows/deploy.yml";
 export const MAIN_CHECKS_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/actions/workflows/website.yml?query=branch%3Amain";
 /** docs/DEPLOYS.md on GitHub: how to make and add each key the deploy needs. */
-export const DEPLOYS_GUIDE_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/blob/main/docs/DEPLOYS.md#the-two-keys-it-needs-once";
+export const DEPLOYS_GUIDE_URL = "https://github.com/vintiz-dot/happy-english-club-team-ef716384/blob/main/docs/DEPLOYS.md#the-three-keys-it-needs-once";
 /** A deploy starts when main's checks pass, about 10 minutes after a merge; past this, a missing one is a problem. */
 export const DEPLOY_LATE_MS = 45 * 60_000;
 const VM_PLACEHOLDER = "ubuntu@<server address>";
@@ -367,7 +368,7 @@ export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">):
   };
   if (deploys === null) return {
     ...base, level: "info", title: "Automatic deploys: not on main yet",
-    why: "Until they are, a change to the file service or to an edge function is live only after someone deploys it by hand.", fix: "",
+    why: "Until they are, a database update, or a change to the file service or an edge function, is live only after someone puts it there by hand.", fix: "",
   };
   const run = deploys.run;
   if (!run) return {
@@ -379,7 +380,7 @@ export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">):
   const link: VersionAction = { kind: "link", label: "Open this deploy", href: run.url };
   if (run.status !== "completed") return {
     ...base, level: "wait", title: `Automatic deploys: deploying ${of} now`,
-    why: "It deploys the file service and the edge functions that changed. It takes a few minutes.", fix: "Press Check again when it is done.", action: link,
+    why: "It applies the new database updates and deploys the file service and the edge functions that changed. It takes a few minutes.", fix: "Press Check again when it is done.", action: link,
   };
   if (run.conclusion === "success") {
     if (main && run.sha && main.sha !== run.sha) {
@@ -398,7 +399,7 @@ export function deploysLine(i: Pick<VersionsInput, "deploys" | "main" | "now">):
     }
     return {
       ...base, level: "ok", title: "Automatic deploys: the last one worked",
-      why: `${of}${when ? `, ${when}` : ""}: the file service and the edge functions that changed are live.`, fix: "",
+      why: `${of}${when ? `, ${when}` : ""}: its database updates, the file service and the edge functions that changed are live.`, fix: "",
     };
   }
   if (run.conclusion === "failure" || run.conclusion === "timed_out") {

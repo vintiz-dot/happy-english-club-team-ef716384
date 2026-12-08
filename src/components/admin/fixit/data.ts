@@ -225,6 +225,8 @@ export interface DbCheckRead {
   check: DbCheck | null;
   /** ops_schema_check is not in the database yet (20261208180000 not pasted). */
   missing: boolean;
+  /** The automatic deploy applies database updates (its record, ops_migration_ledger, is there). */
+  auto?: boolean;
 }
 
 /**
@@ -247,7 +249,9 @@ export async function readDbCheck(c: Client): Promise<DbCheckRead> {
     answers = ((second.data as { ok?: (number | null)[] } | null)?.ok ?? []);
     if (answers.length !== ask.length) throw new Error(`The database answered ${answers.length} of ${ask.length} questions; press Check again.`);
   }
-  return { check: assessDb(files, recorded, answers), missing: false };
+  // The automatic deploy's record (20261208200000): when it is there, missing files are on their way.
+  const ledger = await c.from("ops_migration_ledger").select("file", { count: "exact", head: true });
+  return { check: assessDb(files, recorded, answers), missing: false, auto: !ledger.error };
 }
 
 /** One migration file's SQL, for Copy SQL. */

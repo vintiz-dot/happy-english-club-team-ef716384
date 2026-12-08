@@ -274,7 +274,10 @@ describe("deploy.yml", () => {
   test("every script it runs is in the repo", () => {
     for (const m of yml.matchAll(/(scripts\/ci\/[\w.-]+)/g)) expect(existsSync(join(repoRoot, m[1]))).toBe(true);
   });
-  test("never applies database updates", () => {
+  test("database updates go only through apply-migrations.mjs, before the functions; never supabase db push", () => {
     expect(yml).not.toMatch(/supabase (db|migration)/);
+    expect(yml).toContain("name: Database updates\n");
+    expect(yml).toContain('node scripts/ci/apply-migrations.mjs --already-in "$ALREADY_IN"');
+    expect(yml).toMatch(/name: Edge functions\n(?:\s*#.*\n)*\s*needs: database\n/);
   });
 });

@@ -62,6 +62,14 @@ describe("words", () => {
     const partly = assessDb([files[3]], new Set(), [1, 1, 0]);
     expect(dbCheckWords(partly).level).toBe("info");
   });
+  test("once updates are applied automatically, a missing one is on its way, not for pasting", () => {
+    const c = assessDb([F("20261208000000_missing.sql", [["t", "public", "z"]], ["z"])], new Set(), [0]);
+    const w = dbCheckWords(c, true);
+    expect([w.level, w.title]).toEqual(["act", "1 database update from main is not in yet"]);
+    expect(w.why).toContain("applied automatically once main's checks pass");
+    expect(w.fix).toContain("Do not paste it by hand unless that line says to");
+    expect(dbCheckWords(c, false).title).toBe("1 database update from main is not pasted yet");
+  });
   test("partly: something absent says pasting re-runs the file; only a changed body says nothing needs doing", () => {
     const c = assessDb(files, recorded, [1, 1, 2, 1, 0, 2, 0, 2, 1]);
     expect(partlyWords(c.partly[0])).toBe("Most of it is in, but not there: access rule \"Admins read\" on storage.objects; another version in the database: function b. Pasting it again runs the whole file again.");

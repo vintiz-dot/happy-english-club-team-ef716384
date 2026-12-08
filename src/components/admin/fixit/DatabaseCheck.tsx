@@ -51,13 +51,13 @@ export function DatabaseCheck({ data, loading, error }: { data: DbCheckRead | un
   }
 
   const check = data.check;
-  const w = dbCheckWords(check);
+  const w = dbCheckWords(check, !!data.auto);
   const recent = recentUnchecked(check, Date.now());
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";
   return (
     <Surface padding="sm" className="mb-6" role={w.level === "act" ? "alert" : "status"} aria-label="Database">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={tone}>{w.level === "ok" ? "Up to date" : w.level === "act" ? "Not pasted" : "Partly"}</StatusBadge>
+        <StatusBadge tone={tone}>{w.level === "ok" ? "Up to date" : w.level === "act" ? (data.auto ? "Not in yet" : "Not pasted") : "Partly"}</StatusBadge>
         <span className="font-medium">{w.title}</span>
         <span className="text-sm text-hec-ink-soft">{w.why}</span>
       </div>
