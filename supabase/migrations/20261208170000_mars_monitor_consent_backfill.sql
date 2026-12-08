@@ -1,5 +1,5 @@
 -- Mars: backfill the lesson monitor's per-child consent, then put the
--- 7 Dec 2026 lesson back in the monitor's queue (the same fix as Mars,
+-- 7 Dec 2026 lesson back in the monitor's queue (the same fix as Venus,
 -- 20261207200000).
 --
 -- Why: re-making Mars's 7 Dec report with all four mics (8 Dec 2026, 00:18 UTC)
