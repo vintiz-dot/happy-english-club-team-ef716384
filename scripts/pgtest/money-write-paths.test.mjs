@@ -271,6 +271,7 @@ console.log('\n2. every RPC called is pinned');
     ops_lark_hand_to_server: 'no (admin only: an unfinished Lark track to the lesson server\'s account, its row back to uploaded)',
     ops_schema_check: 'read (admin only: which migration files are in the database, from the catalog; 20261208180000)',
     ops_device_checkin: 'write (the classroom laptop app says its version: ops_device_checkins only, teachers and admins; 20261208190000)',
+    ops_server_update_request: 'no (admin only: one ask in ops_server_updates for the lesson server to update itself between lessons; 20261208220000)',
     lesson_monitor_record_child_consent: 'no (admin only: a child\'s lesson monitor consent; Fix it sends granted only)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',

@@ -25,7 +25,7 @@ import {
 } from "@/lib/ops/lessonHealth";
 import {
   FIX_IT_DAYS, MIGRATIONS, MIGRATION_OF, SQL_EDITOR_URL, consentGaps, deleteKeptFiles, grantConsent, isMissingFunction,
-  larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, retryRefused, startNow, type ConsentGap, type FixItMigration,
+  larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, readServerUpdate, requestServerUpdate, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
@@ -39,6 +39,7 @@ const LOG_KEY = ["fix-it", "log"] as const;
 const SERVER_KEY = ["fix-it", "server"] as const;
 const DB_KEY = ["fix-it", "database"] as const;
 const VERSIONS_KEY = ["fix-it", "versions"] as const;
+const UPDATE_KEY = ["fix-it", "server-update"] as const;
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
@@ -56,6 +57,16 @@ export default function FixItTab() {
   const q = useQuery({ queryKey: KEY, queryFn: () => readFixIt(db, Date.now()), staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const log = useQuery({ queryKey: LOG_KEY, queryFn: () => readFixLog(db), staleTime: 30_000, retry: false });
   const server = useQuery({ queryKey: SERVER_KEY, queryFn: () => readServer(db), staleTime: 30_000, refetchInterval: 60_000, retry: false });
+  // "Update the server": looked at every 20 s while an update is on its way, else every 2 minutes.
+  const upd = useQuery({
+    queryKey: UPDATE_KEY, queryFn: () => readServerUpdate(db), staleTime: 15_000, retry: false,
+    refetchInterval: (query) => (["waiting", "taken"].includes(String(query.state.data?.state)) ? 20_000 : 120_000),
+  });
+  const askUpdate = async () => {
+    const a = await requestServerUpdate(db);
+    await Promise.all([qc.invalidateQueries({ queryKey: UPDATE_KEY }), qc.invalidateQueries({ queryKey: SERVER_KEY }), qc.invalidateQueries({ queryKey: LOG_KEY })]);
+    return a;
+  };
   // The database changes only when someone pastes: checked on opening and on Check again, not every minute.
   const dbq = useQuery({ queryKey: DB_KEY, queryFn: () => readDbCheck(db), staleTime: 5 * 60_000, retry: false });
   // GitHub allows 60 reads an hour without signing in: on opening and on Check again only.
@@ -177,7 +188,7 @@ export default function FixItTab() {
         actionsPlacement="title"
         actions={(
           <div className="flex">
-            <Button variant="outline" size="sm" onClick={() => { q.refetch(); dbq.refetch(); server.refetch(); vq.refetch(); }} disabled={q.isFetching || dbq.isFetching || vq.isFetching} aria-busy={q.isFetching || dbq.isFetching || vq.isFetching || undefined}>
+            <Button variant="outline" size="sm" onClick={() => { q.refetch(); dbq.refetch(); server.refetch(); upd.refetch(); vq.refetch(); }} disabled={q.isFetching || dbq.isFetching || vq.isFetching} aria-busy={q.isFetching || dbq.isFetching || vq.isFetching || undefined}>
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               {(q.isFetching && !q.isLoading) || (dbq.isFetching && !dbq.isLoading) || (vq.isFetching && !vq.isLoading) ? "Checking…" : "Check again"}
             </Button>
@@ -188,7 +199,8 @@ export default function FixItTab() {
       {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
-      <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)} />
+      <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
+        update={upd.isError ? undefined : upd.data} onUpdate={askUpdate} />
       {/* Money: bank transfers waiting to be recorded, and bills paid short (owner, 8 Dec 2026). */}
       <div className="mb-10 space-y-10">
         <BankTransfers />

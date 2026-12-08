@@ -6,7 +6,8 @@ the recording when it starts a lesson (a lesson takes 1-2 hours, so the page all
 kill switch stops it. The row also names the code it runs (CODE_VERSION, stamped by `git archive`, which is how
 push_to_vm.ps1 sends the code, and the fingerprint of its files, detail.code, which the page compares with main's)
 and the account it signs in with: Fix it hands a Lark mic to that account when the
-laptop had begun it in parts ("Someone else is adding transmitter N", Mars, 7 Dec 2026).
+laptop had begun it in parts ("Someone else is adding transmitter N", Mars, 7 Dec 2026). detail.updater says the
+updater is installed here (self_update.py), so Fix it offers its "Update the server" button only where it works.
 
 A check-in never stops the work: every error is swallowed, and said once in the log as a code.
 """
@@ -89,11 +90,20 @@ def code_hash(root: Path = CODE_ROOT) -> str | None:
         return None
 
 
+def _updater_ready() -> bool:
+    try:
+        import self_update
+        return self_update.ready()
+    except Exception:  # noqa: BLE001 - never stops the work
+        return False
+
+
 class Checkin:
     def __init__(self, api, log=print, clock=time.monotonic, server: str = SERVER):
         self.api, self.log, self.clock, self.server = api, log, clock, server
         self.version = code_version()
         self.code = code_hash()
+        self.updater = _updater_ready()
         self.started_at = datetime.now(timezone.utc).isoformat()
         self._last: tuple[str, str] | None = None
         self._at = None
@@ -108,7 +118,8 @@ class Checkin:
         try:
             self.api.rpc("ops_server_checkin", {
                 "p_server": self.server, "p_version": self.version, "p_started_at": self.started_at,
-                "p_state": state, "p_detail": {**(detail or {}), **({"code": self.code} if self.code else {})}})
+                "p_state": state, "p_detail": {**(detail or {}), **({"code": self.code} if self.code else {}),
+                                                **({"updater": True} if self.updater else {})}})
         except Exception as e:  # noqa: BLE001 - no migration yet, a dropped line: the work goes on
             if not self._failed:
                 self._failed = True

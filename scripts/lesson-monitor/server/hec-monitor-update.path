@@ -1,0 +1,12 @@
+# The lesson server's updater, part 1 (owner, 8 Dec 2026: "Update the server" in Admin > Fix it). The lesson monitor
+# writes update/request between lessons when the page asked; this starts hec-monitor-update.service for it.
+# Installed and enabled by `setup_oracle_vm.sh install`.
+[Unit]
+Description=HEC lesson monitor: an update asked from Admin > Fix it
+
+[Path]
+PathExists=/var/lib/hec-monitor/update/request
+Unit=hec-monitor-update.service
+
+[Install]
+WantedBy=multi-user.target

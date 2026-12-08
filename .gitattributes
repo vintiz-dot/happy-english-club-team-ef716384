@@ -2,5 +2,6 @@
 # A Windows checkout with core.autocrlf=true wrote CRLF and bash refused them ("set: pipefail: invalid option name").
 *.sh text eol=lf
 *.service text eol=lf
+*.path text eol=lf
 # The lesson server's code version: `git archive` (push_to_vm.ps1) writes the commit into it; checkin.py reads it.
 scripts/lesson-monitor/CODE_VERSION export-subst
