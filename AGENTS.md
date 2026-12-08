@@ -16,6 +16,7 @@ Several sessions and many subagents work in this repo at the same time. Every ag
 # Deploying: you ship it, nobody else does (owner, 21 Nov 2026)
 - Lovable is no longer used. Nothing publishes on its own, so a change is live only when you push it AND deploy it. Never leave a function "for the next Lovable publish"; that publish will not come.
 - After a change is committed and its checks pass, push to main (`git push origin HEAD:main`; Cloudflare builds the site from main). In the same session, redeploy every edge function the change touched, including any function whose `_lib` import changed.
+- Automatic deploys (8 Dec 2026, `docs/DEPLOYS.md`): once main's checks pass, `.github/workflows/deploy.yml` deploys the file service Worker and every edge function the merged change touched (its folder, a `_lib` file it imports, its `verify_jwt`). After your merge, check that run (Actions > deploy, or Admin > Fix it > Automatic deploys) instead of deploying again; deploy by hand only what a red run left out, and say why. It never applies migrations.
 - Deploy from the files with the Supabase CLI when it is signed in on the machine: `npx supabase functions deploy <name> --project-ref aswgmbefikhsnhogtryv`. Otherwise use the Supabase MCP `deploy_edge_function`:
   - files: the function's `index.ts` and every file it imports relatively, followed recursively through `../_lib/*`, named by their path relative to the function folder;
   - `verify_jwt` as in `supabase/config.toml`;

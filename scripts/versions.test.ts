@@ -1,8 +1,9 @@
 // Admin > Fix it, "Is everything on main's code?" (src/lib/ops/versions.ts, 8 Dec 2026).
 import { describe, expect, test } from "bun:test";
 import {
-  LAPTOP_INSTALLER_URL, WORKER_DEPLOY_COMMAND, cleanVm, compareVersions, laptopLines, parseWorkerTag, serverUpdateCommand,
-  serverVersionLine, versionLines, versionsSummary, websiteLine, workerLine, type BuildStamp, type VersionsInput,
+  DEPLOYS_GUIDE_URL, DEPLOYS_URL, LAPTOP_INSTALLER_URL, MAIN_CHECKS_URL, WORKER_DEPLOY_COMMAND, cleanVm, compareVersions, deployErrors,
+  deploysLine, laptopLines, parseWorkerTag, serverUpdateCommand, serverVersionLine, versionLines, versionsSummary, websiteLine,
+  workerLine, type BuildStamp, type DeployRun, type VersionsInput,
 } from "../src/lib/ops/versions";
 
 const NOW = Date.parse("2026-12-08T03:00:00Z");
@@ -156,17 +157,85 @@ describe("summary", () => {
     server: { lastSeen: ago(60_000), state: "idle", version: A, startedAt: null, detail: { code: "111111111111" } },
     devices: [{ device: "d-12345678", version: "1.0.33", lastSeen: ago(60_000), firstSeen: null, detail: {} }],
     release: { version: "1.0.33", at: ago(5 * H) }, vm: "", now: NOW,
+    deploys: { run: { id: 1, status: "completed", conclusion: "success", sha: A, at: ago(H), url: "https://github.com/run/1", jobs: null, errors: [] } },
   };
   test("all on main", () => {
     const lines = versionLines(input);
-    expect(lines.map((l) => l.part)).toEqual(["website", "worker", "server", "laptop"]);
+    expect(lines.map((l) => l.part)).toEqual(["website", "worker", "deploys", "server", "laptop"]);
     expect(versionsSummary(lines)).toEqual({ level: "ok", title: "Everything runs main's code" });
   });
   test("counts what is behind first, then what is catching up", () => {
     const behind = versionLines({ ...input, worker: { reached: true, version: { id: "v", tag: "333333333333", at: null } }, server: { ...input.server!, detail: { code: "x".repeat(12) } } });
     expect(versionsSummary(behind)).toEqual({ level: "act", title: "2 parts are not on main's code" });
     const catching = versionLines({ ...input, main: { sha: B, at: ago(60_000) }, pages: { status: "queued", conclusion: null, url: null } });
-    expect(versionsSummary(catching)).toEqual({ level: "wait", title: "One part is catching up with main" });
+    // The website is building main and the deploy waits for main's checks: both catching up.
+    expect(versionsSummary(catching)).toEqual({ level: "wait", title: "2 parts are catching up with main" });
     expect(versionsSummary(versionLines({ ...input, main: null })).level).toBe("info");
+  });
+});
+
+describe("automatic deploys", () => {
+  const run = (over: Partial<DeployRun> = {}): DeployRun => ({
+    id: 7, status: "completed", conclusion: "success", sha: A, at: ago(H), url: "https://github.com/x/actions/runs/7", jobs: null, errors: [], ...over,
+  });
+  const main = { sha: A, at: ago(2 * H) };
+
+  test("not read, not on main yet, never ran: said plainly, nothing to do", () => {
+    expect(deploysLine({ deploys: undefined, main, now: NOW })).toMatchObject({ level: "info", title: "Automatic deploys: not checked" });
+    expect(deploysLine({ deploys: null, main, now: NOW })).toMatchObject({ level: "info", title: "Automatic deploys: not on main yet" });
+    const none = deploysLine({ deploys: { run: null }, main, now: NOW });
+    expect([none.level, none.action?.href]).toEqual(["info", DEPLOYS_URL]);
+  });
+  test("the last deploy is main's newest and worked: ok", () => {
+    const l = deploysLine({ deploys: { run: run() }, main, now: NOW });
+    expect([l.level, l.title]).toEqual(["ok", "Automatic deploys: the last one worked"]);
+    expect(l.why).toStartWith("aaaaaaa");
+  });
+  test("running now: wait, with a link to it", () => {
+    const l = deploysLine({ deploys: { run: run({ status: "in_progress", conclusion: null }) }, main, now: NOW });
+    expect([l.level, l.title, l.action?.href]).toEqual(["wait", "Automatic deploys: deploying aaaaaaa now", "https://github.com/x/actions/runs/7"]);
+  });
+  test("main moved on: on its way for 45 minutes, then main's checks probably failed", () => {
+    const soon = deploysLine({ deploys: { run: run() }, main: { sha: B, at: ago(10 * 60_000) }, now: NOW });
+    expect([soon.level, soon.title]).toEqual(["wait", "Automatic deploys: main's newest change is on its way"]);
+    const late = deploysLine({ deploys: { run: run() }, main: { sha: B, at: ago(2 * H) }, now: NOW });
+    expect([late.level, late.title, late.action?.href]).toEqual(["act", "Automatic deploys: main's newest change was not deployed", MAIN_CHECKS_URL]);
+    expect(late.why).toContain("bbbbbbb");
+  });
+  test("a missing key: what the deploy said, and the guide to adding it", () => {
+    const said = "The file service was not deployed: add the repository secret CLOUDFLARE_WORKERS_TOKEN (a Cloudflare API token with Workers Scripts: Edit), then press Re-run failed jobs. docs/DEPLOYS.md";
+    const l = deploysLine({
+      deploys: { run: run({ conclusion: "failure", jobs: [{ name: "File service", conclusion: "failure" }, { name: "Edge functions", conclusion: "success" }], errors: [said] }) },
+      main, now: NOW,
+    });
+    expect([l.level, l.title, l.why, l.action?.href]).toEqual(["act", "Automatic deploys: a key is missing", said, DEPLOYS_GUIDE_URL]);
+  });
+  test("any other failure: what it said, else which part, and the run", () => {
+    const l = deploysLine({ deploys: { run: run({ conclusion: "failure", errors: ["chat: Supabase refused the deploy."] }) }, main, now: NOW });
+    expect([l.level, l.title, l.why, l.action?.href]).toEqual(["act", "Automatic deploys: the deploy of aaaaaaa failed", "chat: Supabase refused the deploy.", "https://github.com/x/actions/runs/7"]);
+    const bare = deploysLine({ deploys: { run: run({ conclusion: "failure", jobs: [{ name: "Edge functions", conclusion: "failure" }] }) }, main, now: NOW });
+    expect(bare.why).toBe("The Edge functions part failed.");
+  });
+  test("cancelled: said, with a way to start one", () => {
+    expect(deploysLine({ deploys: { run: run({ conclusion: "cancelled" }) }, main, now: NOW })).toMatchObject({ level: "info", title: 'Automatic deploys: the last one ended "cancelled"' });
+  });
+  test("the deploy's ::error:: lines, without GitHub's exit-code line, each once", () => {
+    expect(deployErrors([
+      { annotation_level: "failure", message: "Process completed with exit code 1." },
+      { annotation_level: "failure", message: " chat: refused. " },
+      { annotation_level: "failure", message: "chat: refused." },
+      { annotation_level: "warning", message: "a warning" },
+      null,
+      { annotation_level: "failure", message: "x".repeat(500) },
+    ])).toEqual(["chat: refused.", "x".repeat(400)]);
+  });
+  test("the file service line points to the automatic deploy once it is on main", () => {
+    const worker = { reached: true, version: { id: "v", tag: "333333333333-abcdef0", at: null } };
+    const byHand = workerLine({ build, worker, now: NOW });
+    expect(byHand.action).toEqual({ kind: "copy", label: "Copy the deploy command", text: WORKER_DEPLOY_COMMAND });
+    const auto = workerLine({ build, worker, now: NOW, deploys: { run: null } });
+    expect(auto.action).toEqual({ kind: "link", label: "Open the automatic deploy", href: DEPLOYS_URL });
+    expect(auto.fix).toContain("Run workflow");
+    expect(workerLine({ build, worker, now: NOW, deploys: null }).action?.kind).toBe("copy");
   });
 });
