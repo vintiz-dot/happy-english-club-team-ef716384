@@ -550,6 +550,10 @@ const SUITES = [
   { name: "student progress report", file: "student-report.test.mjs", migrations: [] },
   { name: "voice admin page", file: "voice-admin.test.mjs", migrations: ["20261126090000_voice_admin_overview.sql", "20261128190000_voice_stats_health.sql"] },
   { name: "recorded lesson state", file: "recorded-lesson-state.test.mjs", migrations: [] },
+  // Admin > Fix it (owner, 8 Dec 2026): each recent lesson's problem, its reason and its button; and the two server
+  // functions behind the consent and "Try again" buttons, on the real recorder + lesson monitor chain.
+  { name: "fix it lessons", file: "fix-it-lessons.test.mjs", migrations: [] },
+  { name: "ops fix it lessons", file: "ops-fix-it-lessons.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261208140000_ops_fix_it_lessons.sql"] },
   // The left-out Lark files on the lesson report page, in words, and which buttons each gets (30 Nov 2026).
   { name: "lark left out files", file: "lark-left-out-files.test.mjs", migrations: [] },
   // Voice roll call (30 Nov 2026, docs/VOICE_ROLL_CALL.md): the screen's marks, published figures, roster and print

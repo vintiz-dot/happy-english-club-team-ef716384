@@ -260,6 +260,11 @@ console.log('\n2. every RPC called is pinned');
     lesson_voice_reading_today: 'read',
     // Lesson highlights (20261201180000): staff of the lesson approve or remove highlight cards for the reception TV; no money.
     lesson_highlights_decide: 'no (staff of the lesson approve or remove lesson highlight cards; 20261201180000)',
+    // Admin > Fix it (20261208140000, 8 Dec 2026): read before pinning; none touches money. Consent is only ever
+    // recorded as 'granted' from that page; a refused lesson goes back in the lesson monitor's queue.
+    ops_consent_gaps: 'read (admin only: children without current lesson monitor consent)',
+    ops_retry_refused: 'no (admin only: a refused lesson monitor run back to failed / rerun_requested)',
+    lesson_monitor_record_child_consent: 'no (admin only: a child\'s lesson monitor consent; Fix it sends granted only)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',
     // Pinned 5 Dec 2026 (read before pinning: STABLE, a child's own published reports, no money; 20261117152000).
