@@ -113,7 +113,7 @@ console.log("=== the site's function, in front of the real Worker code ===");
 
   for (const base of [OWN, PAGES]) {
     const name = base === OWN ? "the site" : "pages.dev";
-    eq(`${name}: the health check answers as the Worker (by POST, with a body)`, await (await via(base, "/healthz", { method: "POST", body: "x".repeat(1000) })).json(), { ok: true });
+    eq(`${name}: the health check answers as the Worker (by POST, with a body)`, await (await via(base, "/healthz", { method: "POST", body: "x".repeat(1000) })).json(), { ok: true, version: null }); // version: Admin > Fix it (8 Dec 2026)
     let r = await via(base, "/v1/sign", {
       method: "POST", body: JSON.stringify({ op: "write", bucket: "homework", path: `${name}/a.flac`, size: 3, type: "audio/flac" }),
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}`, Origin: SITE },

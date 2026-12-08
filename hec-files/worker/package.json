@@ -5,7 +5,7 @@
   "description": "HEC Files: the school app's files in Cloudflare R2, with access decided by the school database as the signed-in person.",
   "type": "module",
   "scripts": {
-    "deploy": "node node_modules/wrangler/bin/wrangler.js deploy",
+    "deploy": "node deploy.mjs",
     "dev": "node node_modules/wrangler/bin/wrangler.js dev",
     "typecheck": "node ../../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit"
   },

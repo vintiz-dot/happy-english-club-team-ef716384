@@ -28,12 +28,15 @@ import {
   larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
+import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
+import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
 const db = supabase as unknown;
 const KEY = ["fix-it", "lessons"] as const;
 const LOG_KEY = ["fix-it", "log"] as const;
 const SERVER_KEY = ["fix-it", "server"] as const;
 const DB_KEY = ["fix-it", "database"] as const;
+const VERSIONS_KEY = ["fix-it", "versions"] as const;
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
@@ -53,6 +56,8 @@ export default function FixItTab() {
   const server = useQuery({ queryKey: SERVER_KEY, queryFn: () => readServer(db), staleTime: 30_000, refetchInterval: 60_000, retry: false });
   // The database changes only when someone pastes: checked on opening and on Check again, not every minute.
   const dbq = useQuery({ queryKey: DB_KEY, queryFn: () => readDbCheck(db), staleTime: 5 * 60_000, retry: false });
+  // GitHub allows 60 reads an hour without signing in: on opening and on Check again only.
+  const vq = useQuery({ queryKey: VERSIONS_KEY, queryFn: () => readVersions(db), staleTime: 10 * 60_000, retry: false, refetchOnWindowFocus: false });
   const health = useMemo(() => (q.data ? lessonHealth({ ...q.data, now: Date.now() }) : null), [q.data]);
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -63,9 +68,10 @@ export default function FixItTab() {
     if (log.data?.missing) s.add("uploads");
     if (server.data?.missing) s.add("server");
     if (dbq.data?.missing) s.add("schema");
-    const order: FixItMigration[] = ["lessons", "uploads", "server", "schema"];
+    if (vq.data?.devicesMissing) s.add("devices");
+    const order: FixItMigration[] = ["lessons", "uploads", "server", "schema", "devices"];
     return order.filter((m) => s.has(m));
-  }, [asked, log.data?.missing, server.data?.missing, dbq.data?.missing]);
+  }, [asked, log.data?.missing, server.data?.missing, dbq.data?.missing, vq.data?.devicesMissing]);
   const stopAll = useRef(false);
   const [remake, setRemake] = useState<Issue | null>(null);
   const [consentFor, setConsentFor] = useState<Issue | null>(null);
@@ -169,9 +175,9 @@ export default function FixItTab() {
         actionsPlacement="title"
         actions={(
           <div className="flex">
-            <Button variant="outline" size="sm" onClick={() => { q.refetch(); dbq.refetch(); server.refetch(); }} disabled={q.isFetching || dbq.isFetching} aria-busy={q.isFetching || dbq.isFetching || undefined}>
+            <Button variant="outline" size="sm" onClick={() => { q.refetch(); dbq.refetch(); server.refetch(); vq.refetch(); }} disabled={q.isFetching || dbq.isFetching || vq.isFetching} aria-busy={q.isFetching || dbq.isFetching || vq.isFetching || undefined}>
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
-              {(q.isFetching && !q.isLoading) || (dbq.isFetching && !dbq.isLoading) ? "Checking…" : "Check again"}
+              {(q.isFetching && !q.isLoading) || (dbq.isFetching && !dbq.isLoading) || (vq.isFetching && !vq.isLoading) ? "Checking…" : "Check again"}
             </Button>
           </div>
         )}
@@ -180,6 +186,7 @@ export default function FixItTab() {
       {needsSql.length ? <MigrationNote which={needsSql} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
+      <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)} />
 
       {q.isLoading ? (
         <SkeletonRows rows={4} label="Checking recent lessons" />

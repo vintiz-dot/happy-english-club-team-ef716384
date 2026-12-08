@@ -13,7 +13,7 @@ type Client = any;
 export const FIX_IT_DAYS = 14;
 
 /** The migrations this page's buttons need, for the "paste this" note, in paste order (server and schema need uploads). */
-export type FixItMigration = "lessons" | "uploads" | "server" | "schema";
+export type FixItMigration = "lessons" | "uploads" | "server" | "schema" | "devices";
 export const MIGRATIONS: Record<FixItMigration, { file: string; adds: string; sql: () => Promise<string> }> = {
   lessons: {
     file: "20261208140000_ops_fix_it_lessons.sql",
@@ -34,6 +34,11 @@ export const MIGRATIONS: Record<FixItMigration, { file: string; adds: string; sq
     file: "20261208180000_ops_schema_check.sql",
     adds: "the database check, which lists any other update not pasted yet (paste after the uploads one)",
     sql: () => migrationSql("20261208180000_ops_schema_check.sql"),
+  },
+  devices: {
+    file: "20261208190000_ops_device_checkin.sql",
+    adds: "the classroom laptop's check-in, so this page can show which app version it runs",
+    sql: () => migrationSql("20261208190000_ops_device_checkin.sql"),
   },
 };
 /** Which migration a button's function comes from (start now, make again and try again already exist). */

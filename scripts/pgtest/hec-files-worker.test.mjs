@@ -326,6 +326,14 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
 
 console.log("=== set-up and CORS ===");
 eq("no LINK_SECRET, nothing served", (await handle(new Request(`${W}/healthz`), { ...env, LINK_SECRET: "" })).status, 500);
+// Admin > Fix it reads the running version here (8 Dec 2026); the page's speed probe reads only ok.
+r = await handle(new Request(`${W}/healthz`), env);
+eq("healthz without the version binding: ok, version null", await r.json(), { ok: true, version: null });
+r = await handle(new Request(`${W}/healthz`, { method: "POST", body: "x".repeat(64) }),
+  { ...env, CF_VERSION_METADATA: { id: "v-1", tag: "0123456789ab", timestamp: "2026-12-08T02:00:00Z" } });
+eq("healthz says the deployed commit and when", await r.json(), { ok: true, version: { id: "v-1", tag: "0123456789ab", at: "2026-12-08T02:00:00Z" } });
+eq("an untagged deploy says no tag", (await (await handle(new Request(`${W}/healthz`), { ...env, CF_VERSION_METADATA: { id: "v-2", tag: "", timestamp: "2026-12-08T03:00:00Z" } })).json()).version,
+  { id: "v-2", tag: null, at: "2026-12-08T03:00:00Z" });
 r = await handle(new Request(`${W}/v1/sign`, { method: "OPTIONS", headers: { Origin: "https://user.hanoienglish.com" } }), env);
 eq("the app's origin may call", r.headers.get("Access-Control-Allow-Origin"), "https://user.hanoienglish.com");
 r = await handle(new Request(`${W}/v1/sign`, { method: "OPTIONS", headers: { Origin: "https://evil.example" } }), env);
