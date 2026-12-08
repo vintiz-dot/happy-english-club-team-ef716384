@@ -45,7 +45,10 @@ export function LarkImportsBoot() {
     const visible = () => { if (document.visibilityState === "visible") again(); };
     window.addEventListener("online", again);
     document.addEventListener("visibilitychange", visible);
+    // 8 Dec 2026, Jupiter: an upload that finished but never let go of the line kept the next one waiting until a reload.
+    const watch = window.setInterval(() => larkImports.tick(), 60_000);
     return () => {
+      window.clearInterval(watch);
       window.removeEventListener("online", again);
       document.removeEventListener("visibilitychange", visible);
     };
