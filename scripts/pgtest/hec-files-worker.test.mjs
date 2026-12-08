@@ -3,7 +3,7 @@
 //
 // Runs hec-files/worker/src/index.ts directly (Node strips the types) against
 // a stand-in R2 bucket and a stand-in PostgREST that records every call.
-import { handle, signLink, pathOk, tokenSubject, READ_SECONDS, PART_BYTES } from "../../hec-files/worker/src/index.ts";
+import { handle, sigV4, signLink, pathOk, tokenSubject, READ_SECONDS, PART_BYTES } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -86,6 +86,10 @@ globalThis.fetch = async (url, init) => {
   if (u.endsWith("/rpc/file_access_can_many")) {
     const b = JSON.parse(init.body);
     return Response.json(b._paths.filter((p) => db.allowedRead.includes(p)));
+  }
+  if (u.includes(".r2.cloudflarestorage.com/")) {
+    calls[calls.length - 1].token = init.headers["x-amz-security-token"];
+    return new Response(null, { status: db.r2 ?? 404 });
   }
   if (u.startsWith("https://api.cloudflare.com/")) {
     if (db.cf === "down") return new Response('{"success":false}', { status: 500 });
@@ -335,9 +339,18 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
     const [h2, p2, s2] = jwt2.split(".");
     eq("a Secret Access Key pasted as the token is used as it is", s2, createHmac("sha256", hexSecret).update(`${h2}.${p2}`).digest("base64url"));
   }
+  calls.length = 0;
   r = await handle(new Request(`${W}/healthz?keys=1`), s3env);
   eq("Fix it's check, Cloudflare refusing: made here, with Cloudflare's words", (await r.json()).keys,
     { state: "local", reason: "Cloudflare said: 10000 Authentication error (HTTP 403)" });
+  const head = calls.find((c) => c.url.includes("r2.cloudflarestorage.com"));
+  eq("the check tries the keys on storage: the unused name, signed, with the session token",
+    [head?.url, head?.auth?.startsWith("AWS4-HMAC-SHA256 Credential=pk/"), head?.auth?.includes("SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token"), !!head?.token],
+    ["https://acct.r2.cloudflarestorage.com/hec-files/lark-raw/_fix-it-check", true, true, true]);
+  db.r2 = 403;
+  eq("Fix it's check: storage refuses the keys made here too", (await (await handle(new Request(`${W}/healthz?keys=1`), s3env)).json()).keys,
+    { state: "refused", reason: "Cloudflare said: 10000 Authentication error (HTTP 403); keys made here: storage answered HTTP 403" });
+  db.r2 = undefined;
   db.cf = undefined;
   r = await handle(new Request(`${W}/healthz?keys=1`), s3env);
   eq("Fix it's check: Cloudflare gives keys, and none are shown", (await r.json()).keys, { state: "ok" });
@@ -352,6 +365,14 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
   eq("already up, someone else's: 409", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size })).status, 409);
   db.rows = undefined;
 }
+
+console.log("=== AWS Signature V4 (AWS's own GET example) ===");
+eq("matches the signature in AWS's S3 documentation", await sigV4({
+  method: "GET", host: "examplebucket.s3.amazonaws.com", path: "/test.txt",
+  headers: { host: "examplebucket.s3.amazonaws.com", range: "bytes=0-9", "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "x-amz-date": "20130524T000000Z" },
+  payloadHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  accessKeyId: "AKIAIOSFODNN7EXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", region: "us-east-1", amzDate: "20130524T000000Z",
+}), "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
 
 console.log("=== set-up and CORS ===");
 eq("no LINK_SECRET, nothing served", (await handle(new Request(`${W}/healthz`), { ...env, LINK_SECRET: "" })).status, 500);
