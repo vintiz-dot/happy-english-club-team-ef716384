@@ -321,11 +321,18 @@ function wake() {
     const s = createSocket("udp4");
     s.bind(() => {
       s.setBroadcast(true);
+      // Broadcast AND straight to the TV's own address, ports 9 and 7, three
+      // times: a sleeping TV on Wi-Fi does not always hear a broadcast (it
+      // ignored nine at 22:04 on 8 Dec 2026 while it had power). The direct
+      // packet leaves only while this computer still remembers the TV's MAC
+      // (the ESP32 pins it; Windows needs admin rights for that).
       const bcast = cfg.tvIp.replace(/\.\d+$/, ".255");
-      let left = 2;
+      const targets = [bcast, "255.255.255.255", cfg.tvIp];
+      let left = targets.length * 2 * 3;
       const fin = () => { if (--left === 0) { s.close(); done(); } };
-      s.send(packet, 9, bcast, fin);
-      s.send(packet, 9, "255.255.255.255", fin);
+      for (let burst = 0; burst < 3; burst++) {
+        setTimeout(() => { for (const t of targets) for (const port of [9, 7]) s.send(packet, port, t, fin); }, burst * 100);
+      }
     });
   });
 }

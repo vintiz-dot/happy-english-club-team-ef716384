@@ -32,6 +32,7 @@
 extern "C" {
 #include "lwip/etharp.h"
 #include "lwip/ip4_addr.h"
+#include "lwip/tcpip.h"
 }
 #include "secrets.h"
 #include "root_ca.h"
@@ -120,18 +121,40 @@ static void parseMac(const char *s, uint8_t out[6]) {
   for (int i = 0; i < 6; i++) out[i] = (uint8_t)v[i];
 }
 
+// A sleeping TV on Wi-Fi does not always hear a broadcast: the access point may
+// hold or drop broadcasts for a station in power save, and the TV ignored nine
+// broadcast wakes at 22:04 on 8 Dec 2026 while it had power. So the packet also
+// goes straight to the TV's own address. A sleeping TV cannot answer "who has
+// this address?", so the TV's MAC is pinned in the ARP table first (a static
+// entry, added in lwIP's own thread); otherwise the unicast would never leave.
+// Each wake is a burst of 3, to ports 9 and 7.
+static ip4_addr_t pinIp;
+static struct eth_addr pinMac;
+static void pinArp(void *) { etharp_remove_static_entry(&pinIp); etharp_add_static_entry(&pinIp, &pinMac); }
+
 static void wake() {
   uint8_t mac[6]; parseMac(TV_MAC, mac);
   uint8_t pkt[102];
   memset(pkt, 0xff, 6);
   for (int i = 0; i < 16; i++) memcpy(pkt + 6 + i * 6, mac, 6);
-  WiFiUDP udp;
-  IPAddress targets[2] = {WiFi.broadcastIP(), IPAddress(255, 255, 255, 255)};
-  for (auto &ip : targets) {
-    udp.beginPacket(ip, 9); udp.write(pkt, sizeof pkt); udp.endPacket();
-    udp.beginPacket(ip, 7); udp.write(pkt, sizeof pkt); udp.endPacket();
+  IPAddress tv;
+  bool direct = tv.fromString(tvIp);
+  if (direct) {
+    IP4_ADDR(&pinIp, tv[0], tv[1], tv[2], tv[3]);
+    memcpy(pinMac.addr, mac, 6);
+    tcpip_callback(pinArp, nullptr);
+    delay(20);
   }
-  logf("Wake-on-LAN sent");
+  WiFiUDP udp;
+  IPAddress targets[3] = {WiFi.broadcastIP(), IPAddress(255, 255, 255, 255), tv};
+  for (int burst = 0; burst < 3; burst++) {
+    for (int t = 0; t < (direct ? 3 : 2); t++) {
+      udp.beginPacket(targets[t], 9); udp.write(pkt, sizeof pkt); udp.endPacket();
+      udp.beginPacket(targets[t], 7); udp.write(pkt, sizeof pkt); udp.endPacket();
+    }
+    delay(100);
+  }
+  logf("Wake-on-LAN sent (broadcast%s)", direct ? " and direct to the TV" : "");
 }
 
 // ------------------------------------------------------------------ finding the TV after a new DHCP address
