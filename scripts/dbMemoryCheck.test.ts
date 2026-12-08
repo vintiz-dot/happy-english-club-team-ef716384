@@ -1,0 +1,34 @@
+import { describe, expect, test } from "bun:test";
+import { dbMemoryWords, parseMemoryMetrics } from "../src/lib/ops/dbMemoryCheck";
+
+const MB = 1048576;
+const mem = (swapUsedMb: number) => ({ memTotal: 400 * MB, memAvailable: 60 * MB, swapTotal: 1024 * MB, swapFree: (1024 - swapUsedMb) * MB });
+
+describe("Fix it database memory line", () => {
+  test("little borrowed disk is fine", () => {
+    expect(dbMemoryWords(mem(20)).level).toBe("ok");
+  });
+  test("150 MB or more borrowed: short of memory", () => {
+    const w = dbMemoryWords(mem(200));
+    expect(w.level).toBe("watch");
+    expect(w.why).toContain("200 MB");
+  });
+  test("the 8 Dec freeze (about 900 MB borrowed) asks for a restart", () => {
+    const w = dbMemoryWords(mem(900));
+    expect(w.level).toBe("act");
+    expect(w.fix).toContain("Restart project");
+  });
+  test("reads the node_exporter figures, with or without labels", () => {
+    const text = [
+      "# HELP node_memory_MemTotal_bytes Memory information field MemTotal_bytes.",
+      'node_memory_MemTotal_bytes{service_type="db"} 4.0e+08',
+      "node_memory_MemAvailable_bytes 6.0e+07",
+      'node_memory_SwapTotal_bytes{service_type="db"} 1073741824',
+      "node_memory_SwapFree_bytes 1.5e+08",
+    ].join("\n");
+    expect(parseMemoryMetrics(text)).toEqual({ memTotal: 4e8, memAvailable: 6e7, swapTotal: 1073741824, swapFree: 1.5e8 });
+  });
+  test("a missing figure gives null", () => {
+    expect(parseMemoryMetrics("node_memory_MemTotal_bytes 1")).toBeNull();
+  });
+});

@@ -29,6 +29,7 @@ import {
 } from "@/components/admin/fixit/data";
 import { BackupCheck } from "@/components/admin/fixit/BackupCheck";
 import { LarkKeysCheck } from "@/components/admin/fixit/LarkKeysCheck";
+import { DbMemoryCheck } from "@/components/admin/fixit/DbMemoryCheck";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
 import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
@@ -200,6 +201,7 @@ export default function FixItTab() {
 
       {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
+      <DbMemoryCheck />
       <BackupCheck />
       <LarkKeysCheck />
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />

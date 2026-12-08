@@ -26,3 +26,8 @@ free plan keeps no backups of its own.
      --dbname "$NEW_DB_URL"
    ```
 3. Check students, bills and sign-in there before pointing anything at it.
+
+## Nightly database restart (8 Dec 2026)
+- `.github/workflows/db-restart.yml` restarts the database server right after each nightly backup (about 03:05 Hanoi), because the free Nano server (0.5 GB) slowly fills its swap and froze on 8 Dec at 19:20. The owner chose this over a bigger paid server.
+- It skips a night when a lesson is recording or a Lark upload moved in the last 30 minutes, and waits until the project is ACTIVE_HEALTHY and answers SQL again (about 4 minutes).
+- Restart now: Actions > Database restart > Run workflow, or Supabase > Settings > General > Restart project. Admin > Fix it shows the server's memory (ops-db-memory).
