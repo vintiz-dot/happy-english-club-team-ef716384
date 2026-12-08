@@ -18,8 +18,6 @@ on:
   schedule:
     - cron: "0 20 * * *"
   workflow_dispatch:
-  push:  # TEMPORARY: one test run from the branch, removed before review
-    branches: [claude/project-thread-rjx0lr]
 
 permissions:
   contents: read
@@ -81,8 +79,11 @@ jobs:
           put "daily/$day.tar.gz"
           echo "key=daily/$day.tar.gz" >> "$GITHUB_ENV"
           if [ "$(echo "$day" | cut -c9-10)" = "01" ]; then put "monthly/$(echo "$day" | cut -c1-7).tar.gz"; fi
-          # Keep 14 daily copies. Adding the rule again when it is there already fails harmlessly.
-          npx --yes wrangler@4 r2 bucket lifecycle add "$BUCKET" daily-14-days daily/ --expire-days 14 -y >/dev/null 2>&1 || true
+          # Keep 14 daily copies: the rule is added once, then left alone.
+          if ! npx --yes wrangler@4 r2 bucket lifecycle list "$BUCKET" 2>/dev/null | grep -q daily-14-days; then
+            npx --yes wrangler@4 r2 bucket lifecycle add "$BUCKET" daily-14-days daily/ --expire-days 14 -y \
+              || echo "::warning title=Old copies are not deleted::Could not add the 14-day rule to $BUCKET; copies pile up until it is added"
+          fi
 
       - name: Write down how it went (Admin > Fix it)
         if: always()
