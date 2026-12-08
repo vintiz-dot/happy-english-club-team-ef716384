@@ -35,7 +35,7 @@ import numpy as np
 SR = 16000
 HOP = 512                 # 32 ms: Silero v6's window at 16 kHz
 FRAME_S = HOP / SR
-MICS = ("mic1", "mic2", "mic3", "mic4")
+MICS = ("mic1", "mic2", "mic3", "mic4", "mic5", "mic6", "mic7", "mic8")
 
 SETTINGS = {
     "band_hz": (300.0, 3400.0),

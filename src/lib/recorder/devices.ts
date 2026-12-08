@@ -16,7 +16,7 @@
 // "Microphone (3- USB Audio Device)" when the receiver moves to another port,
 // and the S500 shows as "Echo Cancelling Speakerphone (Anker PowerConf S500)".
 
-import type { TwoChannelSetup } from "./twoChannel";
+import { readSetup, type TwoChannelSetup } from "./twoChannel";
 import type { TrackRole } from "./types";
 import { sha256Hex, randomUuid } from "./hash";
 
@@ -194,7 +194,10 @@ export function loadProfile(userId: string): DeviceProfile | null {
     const raw = ls()?.getItem(PROFILE_KEY(userId));
     if (!raw) return null;
     const p = JSON.parse(raw);
-    return p && p.version === 1 && p.teacher && p.room ? p : null;
+    if (!(p && p.version === 1 && p.teacher && p.room)) return null;
+    // The students' mic number saved before 8 Dec 2026 (4, a Lark transmitter's number) reads as 5 (readSetup).
+    if (p.twoChannel) p.twoChannel = readSetup(p.twoChannel) ?? undefined;
+    return p;
   } catch { return null; }
 }
 

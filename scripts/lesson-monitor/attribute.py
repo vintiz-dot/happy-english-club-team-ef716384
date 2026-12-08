@@ -68,7 +68,7 @@ def norm_mic(m) -> str | None:
     if m is None:
         return None
     d = "".join(ch for ch in str(m) if ch.isdigit())
-    return f"mic{int(d)}" if d and 1 <= int(d) <= 4 else None
+    return f"mic{int(d)}" if d and 1 <= int(d) <= 8 else None
 
 
 class Seats:

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { decideSide, sideName, otherChannel, type SideVerdict, type TwoChannelSetup } from "@/lib/recorder";
+import { decideSide, sideName, otherChannel, STUDENT_MICS, type SideVerdict, type TwoChannelSetup } from "@/lib/recorder";
 import type { Probe, SideLevels } from "./engine";
 import { LevelMeter, Notice, Status } from "./pieces";
 
@@ -142,9 +142,9 @@ export function TwoChannelCheck({ probe, draft, onChange, onRetry }: {
             value={draft.studentMic}
             onChange={(e) => onChange({ ...draft, studentMic: Number(e.target.value) as TwoChannelDraft["studentMic"] })}
           >
-            {[1, 2, 3, 4].map((n) => <option key={n} value={n}>Mic {n}</option>)}
+            {STUDENT_MICS.map((n) => <option key={n} value={n}>Mic {n}</option>)}
           </select>
-          <p className="text-sm text-hec-ink-soft">It is sent after class like a Lark mic with this number. Pick a number no Lark transmitter uses.</p>
+          <p className="text-sm text-hec-ink-soft">It is sent after class like a Lark mic with this number. Lark transmitters are 1 to 4, so it is 5 or more.</p>
         </div>
         <Label htmlFor="two-lark" className="flex items-start gap-3 rounded-hec-lg border border-hec-line p-3 min-h-12 cursor-pointer has-[:checked]:border-hec-brass">
           <input id="two-lark" type="checkbox" className="mt-1 h-5 w-5" checked={draft.larkToo} onChange={(e) => onChange({ ...draft, larkToo: e.target.checked })} />

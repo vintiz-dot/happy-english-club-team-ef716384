@@ -29,7 +29,7 @@ import { fileStoreEnvFromDeno, DEFAULT_FILES_WORKER, type FileStoreEnv } from ".
 /** The recorder's own bucket (same constant as recorder-retention). */
 export const BUCKET = "class-recorder-audio";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const TRACKS = ["mic1", "mic2", "mic3", "mic4"];
+const TRACKS = ["mic1", "mic2", "mic3", "mic4", "mic5", "mic6", "mic7", "mic8"];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

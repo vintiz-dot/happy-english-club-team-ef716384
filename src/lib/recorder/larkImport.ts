@@ -225,13 +225,13 @@ export function deviceIdentity(info: WavInfo, name = ""): string | null {
   return parts.length ? parts.join("; ") : null;
 }
 
-/** Which sticker number each device identity has been: 1-4, or 0 once it has been two different numbers. */
+/** Which sticker number each device identity has been: 1-8, or 0 once it has been two different numbers. */
 export type DeviceMemory = Record<string, number>;
 
 /** The number this identity was before, when it has only ever been one. */
-export function rememberedTransmitter(mem: DeviceMemory, id: string | null): 1 | 2 | 3 | 4 | null {
+export function rememberedTransmitter(mem: DeviceMemory, id: string | null): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | null {
   const n = id ? mem[id] : undefined;
-  return n && n >= 1 && n <= 4 ? (n as 1 | 2 | 3 | 4) : null;
+  return n && n >= 1 && n <= 8 ? (n as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) : null;
 }
 
 /** After a transmitter is uploaded and checked: remember its identities' number (two numbers = not an identity). */
@@ -248,18 +248,18 @@ export function deviceWarning(mem: DeviceMemory, id: string | null, chosen: numb
   return `This file's device was transmitter ${was} last time, and you chose ${chosen}: check the sticker before uploading`;
 }
 
-export function guessTransmitter(name: string, relativePath = ""): 1 | 2 | 3 | 4 | null {
+export function guessTransmitter(name: string, relativePath = ""): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | null {
   const pats = [
-    /(?<![A-Za-z0-9])(?:TX|RX)[\s_-]*([1-4])(?![0-9])/i,
-    /(?<![A-Za-z0-9])(?:MIC|MICRO|MICROPHONE|CH|CHANNEL|TRANSMITTER|LARK|KID|STICKER)[\s_#-]*([1-4])(?![0-9])/i,
-    /^(?:T|M|L)?([1-4])$/i,
+    /(?<![A-Za-z0-9])(?:TX|RX)[\s_-]*([1-8])(?![0-9])/i,
+    /(?<![A-Za-z0-9])(?:MIC|MICRO|MICROPHONE|CH|CHANNEL|TRANSMITTER|LARK|KID|STICKER)[\s_#-]*([1-8])(?![0-9])/i,
+    /^(?:T|M|L)?([1-8])$/i,
   ];
   const dirs = relativePath.split("/").slice(0, -1).reverse();
   const base = name.replace(/\.[^.]+$/, "");
   for (const part of [...dirs, base]) {
     for (const re of pats) {
       const m = re.exec(part);
-      if (m) return Number(m[1]) as 1 | 2 | 3 | 4;
+      if (m) return Number(m[1]) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
     }
   }
   return null;
@@ -361,7 +361,8 @@ export function checkLength(durationMs: number, lessonMs: number): string | null
 export function transmittersLeftOut(withFiles: number[], onServer: number[], seated: number[] = []): { missing: number[]; seatedMissing: number[] } {
   if (!withFiles.length) return { missing: [], seatedMissing: [] };
   const have = new Set([...withFiles, ...onServer]);
-  const missing = [1, 2, 3, 4].filter((n) => !have.has(n));
+  // Mics 1-4 are the usual set; 5-8 count only when the board seats a child there (owner, 8 Dec 2026).
+  const missing = [...new Set([1, 2, 3, 4, ...seated.filter((n) => n >= 5 && n <= 8)])].sort((a, b) => a - b).filter((n) => !have.has(n));
   return { missing, seatedMissing: missing.filter((n) => seated.includes(n)) };
 }
 

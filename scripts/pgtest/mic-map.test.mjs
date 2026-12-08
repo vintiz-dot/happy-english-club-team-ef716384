@@ -35,7 +35,7 @@ eq("seat at a moment: before any row = unknown", M.seatsAt([{ student_id: "a", m
 eq("a bad mic number is ignored", M.seatsAt([{ student_id: "a", mic: 9, at: T(1) }]), {});
 eq("prefill from the last lesson, new child unseated", M.prefill(["a", "b"], [{ student_id: "a", mic: 2, at: T(1) }, { student_id: "z", mic: 4, at: T(1) }]), { a: 2, b: null });
 eq("prefill with nothing before", M.prefill(["a"], null), { a: null });
-eq("byMic groups and lists the unseated", M.byMic(["a", "b", "c"], { a: 2, b: 2, c: null }), { mics: { 1: [], 2: ["a", "b"], 3: [], 4: [] }, unseated: ["c"] });
+eq("byMic groups and lists the unseated", M.byMic(["a", "b", "c"], { a: 2, b: 2, c: null }), { mics: { 1: [], 2: ["a", "b"], 3: [], 4: [], 5: [], 6: [], 7: [], 8: [] }, unseated: ["c"] });
 eq("confirm writes one row per seated child", M.confirmRows("S", { a: 2, b: null }), [{ session_id: "S", student_id: "a", mic: 2 }]);
 eq("tapping the same mic clears it", M.setSeat({ a: 2 }, "a", 2), { a: null });
 eq("tapping another mic moves it", M.setSeat({ a: 2 }, "a", 3), { a: 3 });
