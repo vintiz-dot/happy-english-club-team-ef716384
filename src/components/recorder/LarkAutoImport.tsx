@@ -28,6 +28,8 @@ const SCAN_MS = 4000;
 type PickerWindow = { showDirectoryPicker?: (o: { id: string; mode: "read" | "readwrite" }) => Promise<DirEntry> };
 const pickerWindow = (): PickerWindow | null => (typeof window !== "undefined" ? (window as unknown as PickerWindow) : null);
 const supported = () => !!pickerWindow()?.showDirectoryPicker;
+/** A drive's name worth showing: the top of a drive on Windows is called "\\" (8 Dec 2026 showed "\\: Transmitter 3"). */
+export const driveLabel = (name: string) => (/^[\\/.:\s]*$/.test(name) ? "" : name);
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "error");
 
 async function headerOf(file: File): Promise<LarkFile["info"]> {
@@ -76,7 +78,7 @@ async function completeHere(recordingId: string): Promise<Map<number, Set<string
   if (error) throw new Error(String(error.message ?? error));
   const out = new Map<number, Set<string>>();
   for (const t of (data ?? []) as { track: string; import_state: string | null; source: unknown }[]) {
-    if (t.import_state === "complete" && /^mic[1-4]$/.test(t.track)) out.set(Number(t.track.slice(3)), new Set(sourceSigs(t.source)));
+    if (t.import_state === "complete" && /^mic[1-8]$/.test(t.track)) out.set(Number(t.track.slice(3)), new Set(sourceSigs(t.source)));
   }
   return out;
 }
@@ -106,6 +108,8 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
   const [problem, setProblem] = useState<string | null>(null);
   const [needsWrite, setNeedsWrite] = useState<number[]>([]);
   const [numberFor, setNumberFor] = useState<Record<string, string>>({});
+  /** The drive whose number the teacher is correcting ("Wrong number?"). */
+  const [renumber, setRenumber] = useState<string | null>(null);
   const lastSig = useRef("");
   const headers = useRef(new Map<string, LarkFile["info"] | Error>());
   const elsewhere = useRef(new Map<string, boolean>());          // fileSig -> sent to another lesson
@@ -263,7 +267,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
       await rememberPlace(dir);
       await loadPlaces();
       const d = await readDrive(dir);
-      if (!d.tag) setProblem(`"${d.name}" has no number yet: choose its sticker number below.`);
+      if (!d.tag) setProblem(`${driveLabel(d.name) ? `"${driveLabel(d.name)}"` : "This transmitter"} has no number yet: choose its sticker number below.`);
     } catch (e) {
       if ((e as { name?: string } | null)?.name !== "AbortError") setProblem(errText(e));
     }
@@ -272,11 +276,13 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
   const giveNumber = async (slot: string) => {
     const n = Number(numberFor[slot]);
     const place = places.find((p) => p.slot === slot);
-    if (!place || !(n >= 1 && n <= 4)) return;
+    if (!place || !(n >= 1 && n <= 8)) return;
     setProblem(null);
     try {
       const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
       await writeTag(place.handle, n, id);
+      setRenumber(null);
+      setNumberFor((o) => ({ ...o, [slot]: "" }));
       lastSig.current = "";
       void scan();
     } catch (e) { setProblem(errText(e)); }
@@ -299,18 +305,23 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
         <ul className="space-y-1">
           {verdicts.map(({ slot, name, v }) => (
             <li key={slot} data-lark-drive={v.kind} className={v.kind === "refused" || v.kind === "clash" ? "text-rose-700" : v.kind === "old_files" ? "text-amber-700" : ""}>
-              <span className="text-muted-foreground">{name}: </span>
+              {driveLabel(name) && <span className="text-muted-foreground">{driveLabel(name)}: </span>}
               {v.kind === "ready" && jobRuns ? `Transmitter ${v.transmitter}: found. It joins the upload under way in a moment; keep it plugged in.`
                 : v.kind === "ready" && jobBusy ? `Transmitter ${v.transmitter}: found. It starts when this lesson's upload carries on; keep it plugged in.`
                 : (v.kind === "already" || v.kind === "old_files") && needsWrite.includes(v.transmitter)
                   ? `Transmitter ${v.transmitter}: uploaded and checked. Press "Free the space" below to delete its files from it.`
                   : verdictLine(v)}
-              {v.kind === "needs_number" && (
+              {"transmitter" in v && v.transmitter && v.kind !== "uploading" && renumber !== slot && (
+                <button type="button" className="ml-2 underline text-xs text-muted-foreground min-h-9" onClick={() => setRenumber(slot)}>
+                  Wrong number?
+                </button>
+              )}
+              {(v.kind === "needs_number" || renumber === slot) && (
                 <span className="ml-2 inline-flex gap-1 items-center">
                   <select aria-label={`Sticker number for ${name}`} className="border rounded px-2 min-h-9" value={numberFor[slot] ?? ""}
                     onChange={(e) => setNumberFor((o) => ({ ...o, [slot]: e.target.value }))}>
-                    <option value="">Number?</option>
-                    {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+                    <option value="">{v.kind === "needs_number" ? "Number?" : "Right number?"}</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                   <Button size="sm" className="min-h-9" disabled={!numberFor[slot]} onClick={() => void giveNumber(slot)}>Save on the transmitter</Button>
                 </span>

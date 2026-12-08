@@ -211,7 +211,7 @@ export function useLessonWorkspace(sessionId: string | undefined) {
           id: rec.id, status: rec.status, audioDeleted: rec.status === "deleted" || !!rec.audio_deleted_at,
           scheduledStart: rec.scheduled_start ?? null, scheduledEnd: rec.scheduled_end ?? null, recordedS,
         };
-        const mic = (tracks.data ?? []).filter((t: any) => typeof t.track === "string" && /^mic[1-4]$/.test(t.track));
+        const mic = (tracks.data ?? []).filter((t: any) => typeof t.track === "string" && /^mic[1-8]$/.test(t.track));
         lark = mic.length
           ? { importing: mic.filter((t: any) => t.import_state === "importing").length, complete: mic.filter((t: any) => t.import_state === "complete").length }
           : null;

@@ -143,7 +143,7 @@ def cut(api, parts: Parts | None, from_rec: str, track: str, at_ms: int, work_di
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("from_recording")
-    ap.add_argument("track", choices=["mic1", "mic2", "mic3", "mic4"])
+    ap.add_argument("track", choices=["mic1", "mic2", "mic3", "mic4", "mic5", "mic6", "mic7", "mic8"])
     ap.add_argument("at_ms", type=int)
     ap.add_argument("to_recording")
     ap.add_argument("--work-dir", default=None, help="where the new last part waits (default: the pilot's audio folder)")

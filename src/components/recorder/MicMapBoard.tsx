@@ -92,7 +92,7 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
                 </span>
               ) : null}
             </span>
-            <div className="flex gap-2" role="group" aria-label={`Mic for ${k.full_name}`}>
+            <div className="flex flex-wrap gap-2" role="group" aria-label={`Mic for ${k.full_name}`}>
               {MICS.map((m) => (
                 <button key={m} type="button" aria-pressed={draft[k.student_id] === m}
                   onClick={() => setDraft((d) => setSeat(d, k.student_id, m))}

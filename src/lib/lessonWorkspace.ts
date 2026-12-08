@@ -28,7 +28,7 @@ const obj = (v: unknown): Record<string, unknown> =>
 const isObj = (v: unknown): boolean => !!v && typeof v === "object" && !Array.isArray(v);
 const uuid = (v: unknown): string | null => (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 const groupKey = (v: unknown): string | null => (typeof v === "string" && /^G[0-9]{1,3}$/.test(v) ? v : null);
-const micKey = (v: unknown): string | null => (typeof v === "string" && /^mic[1-4]$/.test(v) ? v : null);
+const micKey = (v: unknown): string | null => (typeof v === "string" && /^mic[1-8]$/.test(v) ? v : null);
 const pair = (v: unknown): [number, number] | null => {
   const a = arr(v);
   return a.length === 2 && num(a[0]) !== null && num(a[1]) !== null ? [a[0] as number, a[1] as number] : null;
@@ -37,7 +37,7 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
 
 /** "mic2" -> "mic 2"; other track names as stored. */
 export function micLabel(track: string): string {
-  return /^mic[1-4]$/.test(track) ? `mic ${track.slice(3)}` : track;
+  return /^mic[1-8]$/.test(track) ? `mic ${track.slice(3)}` : track;
 }
 
 // ---------------------------------------------------------------- 1. processing lifecycle
@@ -2005,7 +2005,7 @@ const ALIGN_REASON: Record<string, string> = {
 
 export function alignReasonWord(code: string | null | undefined): string {
   if (!code) return "no reason was stored";
-  return ALIGN_REASON[code] ?? ALIGN_REASON[code.replace(/_mic[1-4]$/, "")] ?? "another reason the report names";
+  return ALIGN_REASON[code] ?? ALIGN_REASON[code.replace(/_mic[1-8]$/, "")] ?? "another reason the report names";
 }
 
 /**

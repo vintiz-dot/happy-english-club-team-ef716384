@@ -91,6 +91,23 @@ console.log("=== the SQL ===");
   ok("a transmitter already complete on the lesson is refused", /already added/.test((await begin(2, { files: [{ path: `${REC}/2/1-A.wav`, bytes: 1 }] })).error ?? ""));
   eq("storage policies are there", (await db.query(`SELECT count(*)::int AS n FROM pg_policies WHERE tablename = 'objects' AND policyname LIKE 'lark_raw_%'`)).rows[0].n, 3);
   eq("the bucket takes 4 GB WAVs", (await db.query(`SELECT file_size_limit FROM storage.buckets WHERE id = 'lark-raw'`)).rows[0].file_size_limit, 4294967296);
+
+  // 8 Dec 2026, Jupiter: a fifth transmitter (Robot's) could only be numbered 1-4 and was refused. Mics go to 8.
+  const UP8 = process.argv.slice(2).find((f) => f.includes("lark_mics_up_to_8"));
+  if (UP8) {
+    const S8 = readFileSync(UP8, "utf8");
+    await as("");
+    await db.exec(S8);
+    let again8 = null; try { await db.exec(S8); } catch (e) { again8 = e.message; }
+    ok("up-to-8 applies, and applies a second time", again8 === null, again8 ?? "");
+    await as(TEACHER);
+    const lay5 = { files: [{ path: `${REC}/5/1-R.wav`, bytes: 10 }] };
+    eq("transmitter 5 begins", (await begin(5, lay5)).rows?.[0]?.transmitter, 5);
+    eq("its folder may be written", await can(`${REC}/5/1-R.wav`, "write"), true);
+    ok("transmitter 9 is refused", /1 to 8/.test((await begin(9, lay5)).error ?? ""));
+    eq("the mic 4 slot still refuses a second mic 4", /already added/.test((await begin(2, { files: [{ path: `${REC}/2/1-A.wav`, bytes: 1 }] })).error ?? ""), true);
+    ok("tracks take mic5", (await call(`INSERT INTO class_recording_tracks VALUES ($1, 'mic5', 'complete')`, [REC])).error === undefined);
+  }
 }
 
 // ---------------------------------------------------------------- 2. the laptop side

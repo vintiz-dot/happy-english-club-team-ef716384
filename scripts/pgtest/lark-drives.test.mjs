@@ -34,7 +34,10 @@ const t = D.makeTag(3, "abc", Date.UTC(2026, 11, 5));
 eq("a tag reads back", D.parseTag(t), { id: "abc", transmitter: 3 });
 eq("not ours", D.parseTag(JSON.stringify({ id: "x", transmitter: 2 })), null);
 eq("broken", D.parseTag("{"), null);
-eq("number out of range", D.parseTag(JSON.stringify({ kind: "hec-lark-transmitter", id: "x", transmitter: 5 })), null);
+eq("number out of range", D.parseTag(JSON.stringify({ kind: "hec-lark-transmitter", id: "x", transmitter: 9 })), null);
+// 8 Dec 2026, Jupiter: a fifth transmitter could only be numbered 1-4. Mics now go to 8.
+eq("transmitter 5 is a number", D.parseTag(JSON.stringify({ kind: "hec-lark-transmitter", id: "x", transmitter: 5 })), { id: "x", transmitter: 5 });
+eq("transmitter 8 is a number", D.parseTag(D.makeTag(8, "y")), { id: "y", transmitter: 8 });
 let threw = false; try { D.makeTag(0, "x"); } catch { threw = true; }
 ok("no tag for number 0", threw);
 

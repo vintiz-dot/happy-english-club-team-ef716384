@@ -93,7 +93,7 @@ export async function readFixIt(c: Client, now: number): Promise<FixItRead> {
     soft("report states", c.rpc("lesson_monitor_recording_states", { p_recordings: ids.slice(0, 100) })),
     soft("report runs", c.from("lesson_monitor_runs").select("recording_id, outcome, reason, at").in("recording_id", ids)),
     soft("mic tracks", c.from("class_recording_tracks").select("recording_id, track, import_state, import_updated_at")
-      .in("recording_id", ids).in("track", ["mic1", "mic2", "mic3", "mic4"])),
+      .in("recording_id", ids).in("track", ["mic1", "mic2", "mic3", "mic4", "mic5", "mic6", "mic7", "mic8"])),
     soft("Lark uploads", c.from("lark_raw_uploads").select("id, recording_id, transmitter, state, error, updated_at").in("recording_id", ids)),
     // The whole-file uploads' files still kept ({recording}/{transmitter}/{file}); the server deletes them after
     // making a track, so there are few.

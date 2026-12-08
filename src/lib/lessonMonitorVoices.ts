@@ -72,7 +72,7 @@ export function groupHints(body: unknown): Map<string, GroupHint> {
     const g = obj(x);
     const k = key(g.key);
     if (!k) continue;
-    const mic = typeof g.mic === "string" && /^mic[1-4]$/.test(g.mic) ? `mic ${g.mic.slice(3)}` : null;
+    const mic = typeof g.mic === "string" && /^mic[1-8]$/.test(g.mic) ? `mic ${g.mic.slice(3)}` : null;
     const seated = arr(g.seated).map(id).filter((v): v is string => v !== null);
     if (mic || seated.length || g.enrol === true) {
       out.set(k, { mic, seated, enrol: g.enrol === true, seatedBy: g.seated_by === "taps" ? "taps" : "board" });

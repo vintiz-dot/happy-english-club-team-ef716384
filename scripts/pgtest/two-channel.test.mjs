@@ -19,7 +19,10 @@ const twoSrc = readFileSync(resolve(repo, "src/lib/recorder/twoChannel.ts"), "ut
 ok("twoChannel.ts imports nothing (pure)", !/^\s*import\s(?!type)/m.test(twoSrc));
 
 console.log("=== the saved setup ===");
-eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 2, larkToo: true, checkedAt: "x" }), { teacherChannel: 1, studentMic: 2, larkToo: true, checkedAt: "x" });
+eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" }), { teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" });
+// 8 Dec 2026, Jupiter: the students' mic was saved as mic 4 and took Lark transmitter 4's place. It is 5 now.
+eq("the default is mic 5", R.DEFAULT_STUDENT_MIC, 5);
+eq("a setup saved as mic 4 reads as mic 5", R.readSetup({ teacherChannel: 0, studentMic: 4 }).studentMic, 5);
 eq("a bad mic number falls back to the default", R.readSetup({ teacherChannel: 0, studentMic: 9 }).studentMic, R.DEFAULT_STUDENT_MIC);
 eq("no side, no setup", [R.readSetup({ studentMic: 2 }), R.readSetup(null), R.readSetup({ teacherChannel: 2 })], [null, null, null]);
 ok("BOYA receiver names look like a kit", ["BOYAMIC RX", "Microphone (BOYA BY-V20)", "USB Audio (BoyaLink)", "Wireless Mic Rx"].every(R.looksLikeTwoChannelKit));

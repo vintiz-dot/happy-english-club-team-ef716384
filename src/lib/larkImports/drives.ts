@@ -21,11 +21,12 @@
 export const LARK_TAG_FILE = "HEC-LARK-MIC.json";
 const TAG_KIND = "hec-lark-transmitter";
 
-export interface LarkTag { id: string; transmitter: 1 | 2 | 3 | 4 }
+export const MAX_TRANSMITTER = 8;
+export interface LarkTag { id: string; transmitter: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 }
 
 /** The tag file's text. */
 export function makeTag(transmitter: number, id: string, now = Date.now()): string {
-  if (!(transmitter >= 1 && transmitter <= 4)) throw new Error("A transmitter number is 1 to 4");
+  if (!(Number.isInteger(transmitter) && transmitter >= 1 && transmitter <= MAX_TRANSMITTER)) throw new Error(`A transmitter number is 1 to ${MAX_TRANSMITTER}`);
   return JSON.stringify({ kind: TAG_KIND, v: 1, id, transmitter, tagged_at: new Date(now).toISOString(),
     note: "Written by the HEC app so it knows which Lark mic this is. Leave it here; deleting it only means choosing the number again." }, null, 2);
 }
@@ -36,7 +37,7 @@ export function parseTag(text: string): LarkTag | null {
     const j = JSON.parse(text);
     if (j?.kind !== TAG_KIND || typeof j.id !== "string" || !j.id) return null;
     const n = Number(j.transmitter);
-    return n >= 1 && n <= 4 && Number.isInteger(n) ? { id: j.id, transmitter: n as LarkTag["transmitter"] } : null;
+    return n >= 1 && n <= MAX_TRANSMITTER && Number.isInteger(n) ? { id: j.id, transmitter: n as LarkTag["transmitter"] } : null;
   } catch { return null; }
 }
 
@@ -237,7 +238,7 @@ export function verdictLine(v: DriveVerdict): string {
     case "ready": return `Transmitter ${v.transmitter}: found, uploading starts by itself. Keep it plugged in.`;
     case "needs_number": return "A transmitter the app does not know yet: which sticker number is on it?";
     case "empty": return v.transmitter ? `Transmitter ${v.transmitter}: no recordings on it.` : "A drive with no recordings on it.";
-    case "already": return `Transmitter ${v.transmitter}: already added to this lesson. The files still on it are not part of that upload, so they were kept.`;
+    case "already": return `Transmitter ${v.transmitter}: this lesson already has a mic ${v.transmitter}, so nothing was taken and its files were kept. If its sticker shows another number, press "Wrong number?".`;
     case "uploading": return `Transmitter ${v.transmitter}: uploading. Keep it plugged in until it says you can wipe it.`;
     case "old_files": return `Transmitter ${v.transmitter}: its recordings were already added to another lesson, so nothing was taken. Wipe it before the next class.`;
     case "clash": return `Two plugged-in transmitters both say they are number ${v.transmitter}. Unplug one, or give it its right number.`;

@@ -141,7 +141,7 @@ def mic_name(v) -> str | None:
     """The board's mic as a track name: 3 / "3" / "mic3" -> "mic3"; None for anything else."""
     s = str(v).strip().lower() if v is not None else ""
     s = s[3:] if s.startswith("mic") else s
-    return f"mic{s}" if s in ("1", "2", "3", "4") else None
+    return f"mic{s}" if s in ("1", "2", "3", "4", "5", "6", "7", "8") else None
 
 
 def seated_mics(seats: list[dict] | None) -> list[str]:
