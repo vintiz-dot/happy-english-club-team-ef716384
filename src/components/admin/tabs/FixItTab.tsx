@@ -183,7 +183,7 @@ export default function FixItTab() {
         )}
       />
 
-      {needsSql.length ? <MigrationNote which={needsSql} /> : null}
+      {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)} />
@@ -303,7 +303,7 @@ function ServerLine({ row }: { row: ServerCheckin | null }) {
         <span className="text-sm text-hec-ink-soft">{h.why}</span>
       </div>
       {h.fix ? <p className="mt-1 text-sm"><span className="text-hec-ink-soft">What to do: </span>{h.fix}</p> : null}
-      {row?.version ? <p className="mt-1 text-xs text-hec-ink-soft">Code it runs: {versionWords(row.version, now)}</p> : null}
+      {row?.version ? <p className="mt-1 text-xs text-hec-ink-soft">It runs {versionWords(row.version, now)}.</p> : null}
     </Surface>
   );
 }
@@ -328,7 +328,7 @@ function History({ rows, lessons }: { rows: FixLogRow[]; lessons: Record<string,
 }
 
 /** A button's server function is not in the database yet: how to add it, without anyone's help. */
-function MigrationNote({ which }: { which: FixItMigration[] }) {
+function MigrationNote({ which, auto }: { which: FixItMigration[]; auto: boolean }) {
   const [said, setSaid] = useState<string | null>(null);
   const copy = async (m: FixItMigration) => {
     try {
@@ -338,6 +338,13 @@ function MigrationNote({ which }: { which: FixItMigration[] }) {
       setSaid(`Could not copy: ${errText(e)}`);
     }
   };
+  if (auto) return (
+    // The automatic update applies them; pasting would make it stop (8 Dec 2026).
+    <Surface tone="honey" padding="sm" className="mb-6" role="status">
+      <p className="font-medium">Some of this page's buttons are waiting for a database change that is going in by itself.</p>
+      <p className="mt-1 text-sm">Nothing to do: it goes in about 10 minutes after it was made. Press Check again then.</p>
+    </Surface>
+  );
   return (
     <Surface tone="honey" padding="sm" className="mb-6" role="alert">
       <p className="font-medium">{which.length === 1 ? "One database update is" : `${which.length} database updates are`} needed for some of this page's buttons.</p>

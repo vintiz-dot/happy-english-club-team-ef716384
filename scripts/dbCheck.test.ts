@@ -38,7 +38,7 @@ describe("markersToAsk / assessDb", () => {
     const c = assessDb([{ ...F("20261208000000_old_fn.sql", []), changes: 2 }, F("20261208010000_data.sql", [])], new Set(), []);
     expect(c.files.map((f) => f.state)).toEqual(["replaced", "unchecked"]);
     expect(c.replaced).toBe(1);
-    expect(dbCheckWords(c).why).toBe("0 files found in the database, 1 replaced by later ones, 1 change only data or permissions.");
+    expect(dbCheckWords(c)).toEqual({ level: "ok", title: "Database: up to date", why: "Every change is in." });
   });
   test("an answer the database does not know (null) is left out", () => {
     const c = assessDb([F("20261208000000_x.sql", [["zz", "public", "q"]])], new Set(), [null]);
@@ -56,19 +56,22 @@ describe("words", () => {
     const c = assessDb(files, recorded, [1, 1, 2, 1, 0, 2, 0, 2, 1]);
     const w = dbCheckWords(c);
     expect(w.level).toBe("act");
-    expect(w.title).toBe("1 database update from main is not pasted yet");
+    expect(w.title).toBe("Database: 1 change needs pasting");
     const none = assessDb(files.slice(0, 3), recorded, [1, 1]);
-    expect(dbCheckWords(none)).toEqual({ level: "ok", title: "Every database update from main is in", why: "2 files found in the database, 1 change only data or permissions." });
-    const partly = assessDb([files[3]], new Set(), [1, 1, 0]);
-    expect(dbCheckWords(partly).level).toBe("info");
+    expect(dbCheckWords(none)).toEqual({ level: "ok", title: "Database: up to date", why: "Every change is in." });
+    // Partly in: changed by hand later; up to date for the owner, the details are for a developer.
+    const partly = dbCheckWords(assessDb([files[3]], new Set(), [1, 1, 0]));
+    expect([partly.level, partly.title]).toEqual(["ok", "Database: up to date"]);
+    expect(partly.why).toContain("for a developer");
   });
   test("once updates are applied automatically, a missing one is on its way, not for pasting", () => {
     const c = assessDb([F("20261208000000_missing.sql", [["t", "public", "z"]], ["z"])], new Set(), [0]);
     const w = dbCheckWords(c, true);
-    expect([w.level, w.title]).toEqual(["act", "1 database update from main is not in yet"]);
-    expect(w.why).toContain("applied automatically once main's checks pass");
-    expect(w.fix).toContain("Do not paste it by hand unless that line says to");
-    expect(dbCheckWords(c, false).title).toBe("1 database update from main is not pasted yet");
+    expect([w.level, w.title]).toEqual(["wait", "Database: a new change is going in by itself"]);
+    expect(w.why).toContain("go in automatically about 10 minutes after they are made");
+    expect(w.why).toContain("Please don't paste anything by hand.");
+    expect(w.fix).toBeUndefined();
+    expect(dbCheckWords(c, false).title).toBe("Database: 1 change needs pasting");
   });
   test("partly: something absent says pasting re-runs the file; only a changed body says nothing needs doing", () => {
     const c = assessDb(files, recorded, [1, 1, 2, 1, 0, 2, 0, 2, 1]);

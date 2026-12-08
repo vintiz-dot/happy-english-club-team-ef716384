@@ -526,18 +526,24 @@ export interface ServerCheckin {
   version: string | null;
   startedAt: string | null;
   detail: Record<string, unknown>;
+  /** The address it last checked in from (20261208210000); null before that or when not known. */
+  addr?: string | null;
 }
 
 /** The lesson server checks in every few minutes between lessons; one lesson can take up to this long. */
 export const SERVER_IDLE_STALE_MS = 20 * 60_000;
 export const SERVER_WORK_STALE_MS = 4 * 3600_000;
 
-/** "a1b2c3d from 8 Dec 09:12" from "<commit> <ISO time>"; the commit alone when there is no time. */
+/** "8 Dec 09:12" from "<commit> <ISO time>" (the code's own date); "" when it has no time. */
+export function versionWhen(version: string | null | undefined, now: number): string {
+  const at = String(version ?? "").trim().split(/\s+/)[1];
+  return at && Number.isFinite(Date.parse(at)) ? hanoiWhen(at, now) : "";
+}
+
+/** "the version from 8 Dec 09:12" from "<commit> <ISO time>", for the owner (no commit numbers). */
 export function versionWords(version: string | null | undefined, now: number): string {
-  const [sha, at] = String(version ?? "").trim().split(/\s+/);
-  if (!sha) return "unknown";
-  const when = at ? hanoiWhen(at, now) : "";
-  return `${sha.slice(0, 7)}${when ? ` from ${when}` : ""}`;
+  const when = versionWhen(version, now);
+  return String(version ?? "").trim() ? (when ? `the version from ${when}` : "an older version") : "unknown";
 }
 
 /** Is the lesson server running? In words, with what to do when it is not. */

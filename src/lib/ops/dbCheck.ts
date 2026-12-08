@@ -127,38 +127,33 @@ export function recentUnchecked(check: DbCheck, now: number): FileCheck[] {
 }
 
 export interface DbWords {
-  level: "ok" | "act" | "info";
+  level: "ok" | "act" | "wait" | "info";
   title: string;
   why: string;
   fix?: string;
 }
 
-/** The headline for the database line. */
 /**
- * The line's words. `auto`: the automatic deploy applies database updates (its record, ops_migration_ledger, is
- * there; 8 Dec 2026), so a missing file is on its way rather than for the owner to paste.
+ * The line's words, for the owner (8 Dec 2026: no file names or counts in the headline). `auto`: the automatic update
+ * applies database changes (its record, ops_migration_ledger, is there), so a missing file is on its way by itself
+ * rather than for the owner to paste.
  */
 export function dbCheckWords(check: DbCheck, auto = false): DbWords {
   const n = check.missing.length;
-  const parts = [`${check.recorded + check.found} files found in the database`];
-  if (check.replaced) parts.push(`${check.replaced} replaced by later ones`);
-  if (check.unchecked.length) parts.push(`${check.unchecked.length} change only data or permissions`);
-  const checked = parts.join(", ");
   if (n && auto) {
     return {
-      level: "act",
-      title: n === 1 ? "1 database update from main is not in yet" : `${n} database updates from main are not in yet`,
-      why: "Database updates are applied automatically once main's checks pass, about 10 minutes after a merge. Until then the parts of the app that need them may fail.",
-      fix: "Press Check again in a few minutes. If it is still missing after that, the Automatic deploys line below says why. Do not paste it by hand unless that line says to: the deploy would then try to apply it again.",
+      level: "wait",
+      title: n === 1 ? "Database: a new change is going in by itself" : `Database: ${n} new changes are going in by themselves`,
+      why: "Database changes go in automatically about 10 minutes after they are made; until then the parts of the app that need them may not work. If this is still here in an hour, the Automatic updates line below says why. Please don't paste anything by hand.",
     };
   }
   if (n) {
     return {
       level: "act",
-      title: n === 1 ? "1 database update from main is not pasted yet" : `${n} database updates from main are not pasted yet`,
+      title: n === 1 ? "Database: 1 change needs pasting" : `Database: ${n} changes need pasting`,
       why: n === 1
-        ? "It was merged, but what it adds is not in the database, so the parts of the app that need it fail."
-        : "They were merged, but what they add is not in the database, so the parts of the app that need them fail.",
+        ? "It was made, but it is not in the database, so the parts of the app that need it fail."
+        : "They were made, but they are not in the database, so the parts of the app that need them fail.",
       fix: n === 1
         ? "Copy it, open the SQL editor, paste and press Run. Then press Check again."
         : "Copy each in this order (oldest first), paste it in the SQL editor and press Run. Then press Check again.",
@@ -166,12 +161,12 @@ export function dbCheckWords(check: DbCheck, auto = false): DbWords {
   }
   if (check.partly.length) {
     return {
-      level: "info",
-      title: "Every update from main is in the database, but some only partly",
-      why: `${checked}. The list below says what is not there.`,
+      level: "ok",
+      title: "Database: up to date",
+      why: "A few parts were changed by hand later (the details are below, for a developer). Nothing to do unless something misbehaves.",
     };
   }
-  return { level: "ok", title: "Every database update from main is in", why: `${checked}.` };
+  return { level: "ok", title: "Database: up to date", why: "Every change is in." };
 }
 
 /** One partly-there file in words. */

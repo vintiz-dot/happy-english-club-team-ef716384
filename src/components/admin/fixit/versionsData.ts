@@ -126,9 +126,9 @@ export async function readDevices(c: Client): Promise<{ rows: DeviceCheckin[] | 
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export type VersionsRead = Omit<VersionsInput, "server" | "vm" | "now"> & { devicesMissing: boolean };
+export type VersionsRead = Omit<VersionsInput, "server" | "now"> & { devicesMissing: boolean };
 
-/** Everything but the lesson server (the page already reads it every minute) and the typed address. */
+/** Everything but the lesson server (the page already reads it every minute). */
 export async function readVersions(c: Client): Promise<VersionsRead> {
   const build = buildStamp();
   const [main, worker, devices, release, deploys] = await Promise.allSettled([readMain(), readWorkerHealth(), readDevices(c), readRelease(), readDeploys()]);
