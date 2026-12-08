@@ -297,6 +297,7 @@ function refreshTray() {
       ? [{ label: `Restart to update to ${updater.ready()}`, click: () => void updateAsked() }]
       : updater.check ? [{ label: "Check for a new version", click: () => updater.check() }] : []),
     { label: "Open the app's log", click: () => void shell.openPath(LOGFILE) },
+    ...(process.platform === "win32" ? [{ label: "Fix the taskbar icon", click: fixTaskbarIcon }] : []),
     { label: "Reload the page", click: () => win && win.webContents.reload() },
     { type: "separator" },
     { label: busy ? "Quit (work is still going)..." : "Quit", click: () => void quitAsked() },
@@ -351,16 +352,25 @@ function applyLogin() {
 
 app.on("second-instance", () => show());
 
+let taskbarIcon = null;
+// Tray > "Fix the taskbar icon": rewrite the shortcuts (the pinned one too) and refresh Windows' icon cache now.
+function fixTaskbarIcon() {
+  const r = fixShortcuts({ app, shell, log, appId: APP_ID, name: "HEC Classroom", spawn: require("node:child_process").spawn, force: true });
+  taskbarIcon = r.icon || taskbarIcon;
+  setWindowDetails(win, { appId: APP_ID, name: "HEC Classroom", icon: taskbarIcon });
+  notify("Taskbar icon fixed", "If it is still blank in a few seconds, right-click the blank icon, choose Unpin, then open HEC Classroom from Start and pin it again.");
+}
+
 app.whenReady().then(async () => {
   app.setAppUserModelId(APP_ID);
-  fixShortcuts({ app, shell, log, appId: APP_ID, name: "HEC Classroom", spawn: require("node:child_process").spawn });
+  taskbarIcon = fixShortcuts({ app, shell, log, appId: APP_ID, name: "HEC Classroom", spawn: require("node:child_process").spawn }).icon;
   log(`app ${app.getVersion()} started (Electron ${process.versions.electron})`);
   await power.recover();
   setPermissions();
   applyLogin();
   Menu.setApplicationMenu(null);
   createWindow(process.argv.includes("--hidden"));
-  setWindowDetails(win, { appId: APP_ID, name: "HEC Classroom" });
+  setWindowDetails(win, { appId: APP_ID, name: "HEC Classroom", icon: taskbarIcon });
   tray = new Tray(icon());
   tray.on("click", show);
   refreshTray();

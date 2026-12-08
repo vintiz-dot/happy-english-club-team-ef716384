@@ -49,8 +49,13 @@ with no new install. What it adds:
 
 The icon is the school's gold logo in a deeper gold with a dark rim, on a transparent background (`assets/icon.ico` /
 `icon.png`), made by `scripts/make-icon.py` from `public/reception-tv/assets/logo-gold.png` (owner, 7 Dec 2026). At
-taskbar sizes it leaves out the small tagline. After an update changes the icon, a pinned taskbar button may keep the
-old picture or show a blank page: unpin it and pin the running app again.
+taskbar sizes it leaves out the small tagline.
+
+Taskbar icon and updates (8 Dec 2026): an update briefly removes the install folder and tells Explorer that icons
+changed before the new exe is in place, so a pinned button could turn blank. Every shortcut (Start, Desktop and the
+taskbar pin) therefore takes its icon from a copy kept in `%APPDATA%\HEC Classroom\taskbar-icon.ico`, which updates
+never touch, and the first start of each new version refreshes Windows' icon cache. Tray > "Fix the taskbar icon" does
+both on demand. If it is still blank after that: unpin it, open HEC Classroom from Start and pin it again.
 
 ## Build and check
 
