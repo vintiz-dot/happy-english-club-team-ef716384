@@ -279,6 +279,14 @@ console.log('\n2. every RPC called is pinned');
     get_my_published_reports: 'read',
     // Pinned 7 Dec 2026 (read before pinning: STABLE SECURITY INVOKER, the last chunk end per recording; no money; 20261207210000).
     recording_last_chunk_ends: 'read',
+    // Bank transfers in and bills paid short, on Admin > Fix it (20261208230000, 8 Dec 2026; bank-inflow.test.mjs).
+    // None writes money: a transfer becomes a payment only through smart-family-payment / record-payment with the
+    // transfer's id as the key; bank_transfer_recorded only marks the transfer once that payment exists.
+    bank_feed_status: 'read (admin only: whether SePay is connected and how many transfers wait)',
+    bank_feed_make_key: 'no (admin only: a new code for SePay; only its hash is kept)',
+    bank_transfer_recorded: 'no (admin only: marks a transfer recorded once the payments row with its id exists)',
+    bank_transfer_set_aside: 'no (admin only: a transfer set aside as not school fees, or back)',
+    bill_gap_answer: 'no (admin only: "they still owe it" for a bill paid short, in bill_gap_answers)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
