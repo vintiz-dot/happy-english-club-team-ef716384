@@ -33,6 +33,8 @@ interface Props {
   proposal: CheckedProposal;
   /** Called with one line per change saying what happened to it, when the card is closed. */
   onClose: (outcome: string[]) => void;
+  /** The line above the changes. The assistant's own card leaves it out ("For <child>, you asked me to:"). */
+  heading?: string;
 }
 
 const WAITING: ChangeState = { status: "waiting" };
@@ -48,7 +50,7 @@ async function readBody(error: any): Promise<any> {
   }
 }
 
-export function CheckedChangesCard({ proposal, onClose }: Props) {
+export function CheckedChangesCard({ proposal, onClose, heading }: Props) {
   const queryClient = useQueryClient();
   const [states, setStates] = useState<Record<string, ChangeState>>({});
   // The change whose dialog is open (or whose button was pressed last).
@@ -171,7 +173,7 @@ export function CheckedChangesCard({ proposal, onClose }: Props) {
     >
       <p className="flex items-center gap-2 text-hec-caption font-medium text-hec-ink">
         <ClipboardCheck className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
-        For {proposal.student.name}, you asked me to:
+        {heading ?? `For ${proposal.student.name}, you asked me to:`}
       </p>
       <ul className="space-y-3">
         {proposal.changes.map((c) => {

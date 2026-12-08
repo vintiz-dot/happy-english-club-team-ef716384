@@ -308,3 +308,8 @@ verify_jwt = true
 # the Recalculate button on Finance > Tuition. Admin JWT or the schedule_runner token.
 [functions.refresh-month-bills]
 verify_jwt = true
+
+# SePay sends each incoming bank transfer here (owner, 8 Dec 2026). It has no session: the code SePay sends in
+# Authorization is checked against bank_feed_key's hash in the function.
+[functions.bank-inflow]
+verify_jwt = false

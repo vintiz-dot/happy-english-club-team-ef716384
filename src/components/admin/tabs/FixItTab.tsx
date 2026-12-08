@@ -29,6 +29,8 @@ import {
 } from "@/components/admin/fixit/data";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
+import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
+import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
 import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
 const db = supabase as unknown;
@@ -199,6 +201,11 @@ export default function FixItTab() {
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
         update={upd.isError ? undefined : upd.data} onUpdate={askUpdate} />
+      {/* Money: bank transfers waiting to be recorded, and bills paid short (owner, 8 Dec 2026). */}
+      <div className="mb-10 space-y-10">
+        <BankTransfers />
+        <PaymentGaps />
+      </div>
 
       {q.isLoading ? (
         <SkeletonRows rows={4} label="Checking recent lessons" />
