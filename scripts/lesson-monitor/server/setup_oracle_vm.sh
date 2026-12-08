@@ -135,6 +135,9 @@ cmd_install() {
   echo "ssh: $(sshd -T 2>/dev/null | grep -i '^passwordauthentication')"
   echo "listening (should be only ssh on 22):"; ss -ltnp | awk 'NR>1{print "  "$4}'
   rm -rf $BASE/incoming
+
+  say "backup database (live copy of the main database; never stops this install)"
+  bash $BASE/code/scripts/lesson-monitor/standby/setup_standby.sh install || true
   echo
   echo "Installed. Next: seal-key, set-groq, set-cloudflare, signin, selftest, enable."
 }

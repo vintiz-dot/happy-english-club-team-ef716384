@@ -28,6 +28,7 @@ import {
   larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, readServerUpdate, requestServerUpdate, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
 import { BackupCheck } from "@/components/admin/fixit/BackupCheck";
+import { StandbyCheck } from "@/components/admin/fixit/StandbyCheck";
 import { LarkKeysCheck } from "@/components/admin/fixit/LarkKeysCheck";
 import { DbMemoryCheck } from "@/components/admin/fixit/DbMemoryCheck";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
@@ -203,6 +204,7 @@ export default function FixItTab() {
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DbMemoryCheck />
       <BackupCheck />
+      <StandbyCheck />
       <LarkKeysCheck />
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
