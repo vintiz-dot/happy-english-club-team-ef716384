@@ -2,7 +2,8 @@
  * Admin > Fix it: the reads and the buttons' calls. Everything is read and done as the signed-in admin through RLS
  * and the server's own functions; the decisions are in src/lib/ops/lessonHealth.ts (pure).
  */
-import type { HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
+import type { FixLogRow, HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
+import { files } from "@/lib/files";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Client = any;
@@ -10,8 +11,24 @@ type Client = any;
 /** How far back the page looks (Hanoi days). */
 export const FIX_IT_DAYS = 14;
 
-/** The migration this page's new buttons need, named for the "paste this" note. */
-export const LESSONS_MIGRATION = "20261208140000_ops_fix_it_lessons.sql";
+/** The migrations this page's buttons need, for the "paste this" note. Independent of each other; any order. */
+export type FixItMigration = "lessons" | "uploads";
+export const MIGRATIONS: Record<FixItMigration, { file: string; adds: string; sql: () => Promise<string> }> = {
+  lessons: {
+    file: "20261208140000_ops_fix_it_lessons.sql",
+    adds: "two functions, for the consent and refused-report buttons",
+    sql: () => import("../../../../supabase/migrations/20261208140000_ops_fix_it_lessons.sql?raw").then((m) => m.default),
+  },
+  uploads: {
+    file: "20261208150000_ops_fix_it_uploads.sql",
+    adds: "the Lark upload buttons and the history of presses",
+    sql: () => import("../../../../supabase/migrations/20261208150000_ops_fix_it_uploads.sql?raw").then((m) => m.default),
+  },
+};
+/** Which migration a button's function comes from (start now, make again and try again already exist). */
+export const MIGRATION_OF: Partial<Record<string, FixItMigration>> = {
+  consent: "lessons", retry_refused: "lessons", lark_tidy: "uploads", lark_resend: "uploads", lark_retry: "uploads",
+};
 
 const hanoiDay = (now: number, minusDays: number) => new Date(now + 7 * 3600_000 - minusDays * 86400_000).toISOString().slice(0, 10);
 
@@ -20,10 +37,11 @@ const err = (e: unknown) => {
   return String(o?.message ?? e ?? "unknown error");
 };
 
-/** The server has no such function yet: its migration is not pasted. */
+/** The server has no such function or table yet: its migration is not pasted. */
 export function isMissingFunction(e: unknown): boolean {
   const o = e as { code?: string; message?: string } | null;
-  return o?.code === "PGRST202" || /could not find the function|schema cache/i.test(String(o?.message ?? ""));
+  return o?.code === "PGRST202" || o?.code === "PGRST205" || o?.code === "42P01"
+    || /could not find the (function|table)|schema cache/i.test(String(o?.message ?? ""));
 }
 
 export interface FixItRead extends Omit<HealthInput, "now"> {
@@ -53,14 +71,24 @@ export async function readFixIt(c: Client, now: number): Promise<FixItRead> {
       return r.data ?? [];
     } catch { failed.push(what); return null; }
   };
-  const [cls, states, runs, tracks, raws] = await Promise.all([
+  const [cls, states, runs, tracks, raws, kept] = await Promise.all([
     soft("class names", c.from("classes").select("id, name").in("id", classIds)),
     soft("report states", c.rpc("lesson_monitor_recording_states", { p_recordings: ids.slice(0, 100) })),
     soft("report runs", c.from("lesson_monitor_runs").select("recording_id, outcome, reason, at").in("recording_id", ids)),
     soft("mic tracks", c.from("class_recording_tracks").select("recording_id, track, import_state, import_updated_at")
       .in("recording_id", ids).in("track", ["mic1", "mic2", "mic3", "mic4"])),
     soft("Lark uploads", c.from("lark_raw_uploads").select("id, recording_id, transmitter, state, error, updated_at").in("recording_id", ids)),
+    // The whole-file uploads' files still kept ({recording}/{transmitter}/{file}); the server deletes them after
+    // making a track, so there are few.
+    soft("Lark files kept", c.from("file_objects").select("path, size_bytes").eq("bucket_id", "lark-raw").limit(2000)),
   ]);
+  const keptBy = new Map<string, { n: number; bytes: number }>();
+  for (const f of kept ?? []) {
+    const [rec, tx] = String(f.path).split("/");
+    const k = `${rec}/${tx}`;
+    const was = keptBy.get(k) ?? { n: 0, bytes: 0 };
+    keptBy.set(k, { n: was.n + 1, bytes: was.bytes + (Number(f.size_bytes) || 0) });
+  }
   const name = new Map<string, string>((cls ?? []).map((x) => [String(x.id), String(x.name ?? "")]));
   const recordings: HealthRecording[] = rows.map((r) => ({
     id: String(r.id), className: name.get(String(r.class_id)) || "A class", sessionDate: String(r.session_date),
@@ -81,7 +109,13 @@ export async function readFixIt(c: Client, now: number): Promise<FixItRead> {
   const trackBy: Record<string, HealthTrack[]> = {};
   for (const t of tracks ?? []) (trackBy[String(t.recording_id)] ??= []).push({ track: String(t.track), importState: t.import_state ?? null, importUpdatedAt: t.import_updated_at ?? null });
   const rawBy: Record<string, HealthRaw[]> = {};
-  for (const u of raws ?? []) (rawBy[String(u.recording_id)] ??= []).push({ id: String(u.id), transmitter: Number(u.transmitter), state: String(u.state), error: u.error ?? null, updatedAt: u.updated_at ?? null });
+  for (const u of raws ?? []) {
+    const k = keptBy.get(`${u.recording_id}/${u.transmitter}`);
+    (rawBy[String(u.recording_id)] ??= []).push({
+      id: String(u.id), transmitter: Number(u.transmitter), state: String(u.state), error: u.error ?? null, updatedAt: u.updated_at ?? null,
+      filesKept: k?.n ?? 0, bytesKept: k?.bytes ?? 0,
+    });
+  }
   return { recordings, monitor, runs: runBy, tracks: trackBy, raws: rawBy, failed };
 }
 
@@ -113,10 +147,46 @@ export async function grantConsent(c: Client, studentId: string, note: string) {
   if (error) throw error;
 }
 
-/** The migration's text, for "Copy SQL" (bundled only when asked for). */
-export async function lessonsMigrationSql(): Promise<string> {
-  const m = await import("../../../../supabase/migrations/20261208140000_ops_fix_it_lessons.sql?raw");
-  return m.default;
+type Answer = { ok?: boolean; reason?: string; missing?: number; was?: string; paths?: string[]; bytes?: number } | null;
+
+const answer = ({ data, error }: { data: unknown; error: unknown }): Answer => {
+  if (error) throw error;
+  return data as Answer;
+};
+// Each call names its function in full, so the money-safety test (scripts/pgtest/money-write-paths.test.mjs) sees it.
+export const larkTidy = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_tidy", { p_upload: uploadId }));
+export const larkResend = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_resend", { p_upload: uploadId }));
+export const larkRetry = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_retry", { p_upload: uploadId }));
+
+/**
+ * Delete a tidied upload's files through the files Worker (op delete: an admin may in lark-raw), one at a time, then
+ * count what is still recorded. Never throws: what is left is said and can be pressed again.
+ */
+export async function deleteKeptFiles(c: Client, paths: string[]): Promise<{ deleted: number; of: number }> {
+  for (const p of paths) {
+    try { await files.remove("lark-raw", [p]); } catch { /* counted below */ }
+  }
+  const { data, error } = await c.from("file_objects").select("path").eq("bucket_id", "lark-raw").in("path", paths);
+  const left = error ? paths.length : (data ?? []).length;
+  return { deleted: paths.length - left, of: paths.length };
+}
+
+/** Log a press of a button that already existed (best effort: a log that cannot be written never stops a fix). */
+export async function noteFix(c: Client, action: string, recordingId: string | null, mic: number | null, answer: Record<string, unknown>) {
+  try {
+    await c.rpc("ops_fix_note", { p_action: action, p_recording: recordingId, p_mic: mic, p_answer: answer });
+  } catch { /* the press itself already happened */ }
+}
+
+/** The last presses on this page. `missing`: the uploads migration is not pasted yet. */
+export async function readFixLog(c: Client): Promise<{ rows: FixLogRow[]; missing: boolean }> {
+  const { data, error } = await c.from("ops_fix_log").select("at, action, recording_id, mic, ok, detail").order("at", { ascending: false }).limit(20);
+  if (error) {
+    if (isMissingFunction(error)) return { rows: [], missing: true };
+    throw new Error(err(error));
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { rows: ((data ?? []) as any[]).map((r) => ({ at: String(r.at), action: String(r.action), recordingId: r.recording_id ?? null, mic: r.mic ?? null, ok: !!r.ok, detail: r.detail ?? {} })), missing: false };
 }
 
 export const SQL_EDITOR_URL = "https://supabase.com/dashboard/project/aswgmbefikhsnhogtryv/sql/new";

@@ -4,10 +4,12 @@
  *
  * Every recent lesson with a problem, worst first: what happened, why, what to do, and one button. The rules are in
  * src/lib/ops/lessonHealth.ts (pure); the reads and calls in src/components/admin/fixit/data.ts. Every button is a
- * server function that checks everything again when pressed; none deletes audio or touches a transmitter. The one
- * that replaces a report asks first, because the old report and its voice answers go.
+ * server function that checks everything again when pressed; none deletes audio, a mic track or a report it was not
+ * asked to replace, or touches a transmitter. The one that replaces a report asks first, because the old report and
+ * its voice answers go. "Delete leftover files" deletes only a COMPLETE mic track's original WAVs, as the server does
+ * after making a track. Every press and its answer is logged (ops_fix_log) and listed at the bottom.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, ExternalLink, Loader2, RefreshCw, Wrench } from "lucide-react";
 import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, StatusBadge, Surface } from "@/components/aurelia";
@@ -18,14 +20,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { actionResultWords, lessonHealth, type Issue, type IssueLevel } from "@/lib/ops/lessonHealth";
+import { actionResultWords, dayLabel, fixLogWords, lessonHealth, sizeWords, type FixLogRow, type Issue, type IssueLevel } from "@/lib/ops/lessonHealth";
 import {
-  FIX_IT_DAYS, LESSONS_MIGRATION, SQL_EDITOR_URL, consentGaps, grantConsent, isMissingFunction, lessonsMigrationSql,
-  readFixIt, retryRefused, startNow, type ConsentGap,
+  FIX_IT_DAYS, MIGRATIONS, MIGRATION_OF, SQL_EDITOR_URL, consentGaps, deleteKeptFiles, grantConsent, isMissingFunction,
+  larkResend, larkRetry, larkTidy, noteFix, readFixIt, readFixLog, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
 
 const db = supabase as unknown;
 const KEY = ["fix-it", "lessons"] as const;
+const LOG_KEY = ["fix-it", "log"] as const;
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
@@ -34,28 +37,60 @@ type Note = { ok: boolean; text: string };
 const GROUPS: { level: IssueLevel; title: string; description: string }[] = [
   { level: "act", title: "Needs you", description: "Each of these is fixed by its button or by the step it names." },
   { level: "wait", title: "Waiting on the laptop or the server", description: "These carry on by themselves once the laptop or the server is back." },
+  { level: "tidy", title: "Tidy up", description: "Nothing is wrong with these mics: their tracks are made. Their original files are still kept on the server; deleting them frees space." },
   { level: "info", title: "For your information", description: "Nothing on this page can fix these; they explain what happened." },
 ];
 
 export default function FixItTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: () => readFixIt(db, Date.now()), staleTime: 30_000, refetchInterval: 60_000, retry: false });
+  const log = useQuery({ queryKey: LOG_KEY, queryFn: () => readFixLog(db), staleTime: 30_000, retry: false });
   const health = useMemo(() => (q.data ? lessonHealth({ ...q.data, now: Date.now() }) : null), [q.data]);
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [needsSql, setNeedsSql] = useState(false);
+  const [asked, setAsked] = useState<Set<FixItMigration>>(new Set());
+  const needSql = (m: FixItMigration | undefined) => { if (m) setAsked((s) => (s.has(m) ? s : new Set(s).add(m))); };
+  const needsSql = useMemo(() => {
+    const s = new Set(asked);
+    if (log.data?.missing) s.add("uploads");
+    return [...s].sort();
+  }, [asked, log.data?.missing]);
+  const stopAll = useRef(false);
   const [remake, setRemake] = useState<Issue | null>(null);
   const [consentFor, setConsentFor] = useState<Issue | null>(null);
 
   const note = (key: string, n: Note) => setNotes((m) => ({ ...m, [key]: n }));
-  const refresh = () => qc.invalidateQueries({ queryKey: KEY });
+  const refresh = () => { qc.invalidateQueries({ queryKey: KEY }); qc.invalidateQueries({ queryKey: LOG_KEY }); };
   const failedCall = (issue: Issue, e: unknown) => {
     if (isMissingFunction(e)) {
-      setNeedsSql(true);
+      needSql(MIGRATION_OF[issue.action?.kind ?? ""]);
       note(issue.key, { ok: false, text: "This button needs a database update first: see the note at the top of the page." });
     } else {
       note(issue.key, { ok: false, text: errText(e) });
     }
+  };
+
+  /** The upload is closed; delete the files it answered, and say how many went. */
+  const tidy = async (issue: Issue, uploadId: string): Promise<Note> => {
+    const j = await larkTidy(db, uploadId);
+    if (!j?.ok) return actionResultWords("lark_tidy", j, issue.mic);
+    const paths = j.paths ?? [];
+    if (!paths.length) return { ok: true, text: "Closed. It had no files left to delete." };
+    const d = await deleteKeptFiles(db, paths);
+    await noteFix(db, "lark_tidy_files", issue.recordingId, issue.mic ?? null, { ok: d.deleted === d.of, deleted: d.deleted, of: d.of });
+    return d.deleted === d.of
+      ? { ok: true, text: `Closed, and its ${d.of} file${d.of === 1 ? "" : "s"} (${sizeWords(j.bytes ?? 0)}) deleted.` }
+      : { ok: false, text: `Closed, but only ${d.deleted} of ${d.of} files could be deleted. Press the button again in a minute.` };
+  };
+
+  const run = async (issue: Issue): Promise<Note> => {
+    const a = issue.action!;
+    if (a.kind === "lark_tidy") return tidy(issue, a.uploadId!);
+    if (a.kind === "lark_resend") return actionResultWords(a.kind, await larkResend(db, a.uploadId!), issue.mic);
+    if (a.kind === "lark_retry") return actionResultWords(a.kind, await larkRetry(db, a.uploadId!), issue.mic);
+    const j = a.kind === "retry_refused" ? await retryRefused(db, issue.recordingId) : await startNow(db, issue.recordingId, false);
+    await noteFix(db, a.kind, issue.recordingId, null, { ok: !!j?.ok, reason: j?.reason ?? null });
+    return actionResultWords(a.kind, j);
   };
 
   const press = async (issue: Issue) => {
@@ -65,10 +100,29 @@ export default function FixItTab() {
     if (a.kind === "consent") { setConsentFor(issue); return; }
     setBusy(issue.key);
     try {
-      const j = a.kind === "retry_refused" ? await retryRefused(db, issue.recordingId) : await startNow(db, issue.recordingId, false);
-      note(issue.key, actionResultWords(a.kind, j));
+      note(issue.key, await run(issue));
     } catch (e) {
       failedCall(issue, e);
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+
+  /** "Delete all": each tidy card in turn; stops at the first one that needs the database update. */
+  const tidyAll = async (list: Issue[]) => {
+    stopAll.current = false;
+    setBusy("tidy-all");
+    try {
+      for (const i of list) {
+        if (stopAll.current || !i.action?.uploadId) continue;
+        try {
+          note(i.key, await tidy(i, i.action.uploadId));
+        } catch (e) {
+          failedCall(i, e);
+          if (isMissingFunction(e)) stopAll.current = true;
+        }
+      }
     } finally {
       setBusy(null);
       refresh();
@@ -79,19 +133,27 @@ export default function FixItTab() {
     const issue = remake;
     if (!issue) return;
     const j = await startNow(db, issue.recordingId, true); // a rejection keeps the dialog open and says so
+    await noteFix(db, "remake", issue.recordingId, null, { ok: !!j?.ok, reason: j?.reason ?? null });
     note(issue.key, actionResultWords("remake", j));
     refresh();
   };
 
   const issues = health?.issues ?? [];
   const working = health?.working ?? [];
+  const lessonNames = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const i of issues) m[i.recordingId] = i.lesson;
+    for (const w of working) m[w.recordingId] = w.lesson;
+    for (const r of q.data?.recordings ?? []) m[r.id] ??= `${r.className}, ${dayLabel(r.sessionDate)}`;
+    return m;
+  }, [issues, working, q.data?.recordings]);
 
   return (
     <Page variant="workspace" enter={false}>
       <PageHeader
         eyebrow="Admin"
         title="Fix it"
-        description={`Problems with lessons from the last ${FIX_IT_DAYS} days: what happened, why, and the button that fixes each. Nothing here deletes audio or touches a transmitter.`}
+        description={`Problems with lessons from the last ${FIX_IT_DAYS} days: what happened, why, and the button that fixes each. Every button checks again before it acts; none touches a transmitter or a finished mic track.`}
         actionsPlacement="title"
         actions={(
           <div className="flex">
@@ -103,7 +165,7 @@ export default function FixItTab() {
         )}
       />
 
-      {needsSql ? <MigrationNote /> : null}
+      {needsSql.length ? <MigrationNote which={needsSql} /> : null}
 
       {q.isLoading ? (
         <SkeletonRows rows={4} label="Checking recent lessons" />
@@ -121,8 +183,15 @@ export default function FixItTab() {
           ) : null}
           {GROUPS.filter((g) => issues.some((i) => i.level === g.level)).map((g, gi) => {
             const list = issues.filter((i) => i.level === g.level);
+            const tidyList = g.level === "tidy" ? list.filter((i) => i.action?.kind === "lark_tidy") : [];
+            const action = tidyList.length > 1 ? (
+              <Button size="sm" variant="outline" onClick={() => tidyAll(tidyList)} disabled={busy !== null} aria-busy={busy === "tidy-all" || undefined}>
+                {busy === "tidy-all" ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
+                {busy === "tidy-all" ? "Tidying…" : `Tidy all ${tidyList.length}`}
+              </Button>
+            ) : undefined;
             return (
-              <Section key={g.level} title={g.title} description={g.description} divided={gi > 0}>
+              <Section key={g.level} title={g.title} description={g.description} divided={gi > 0} action={action}>
                 <ul className="space-y-3">
                   {list.map((i) => (
                     <li key={i.key}>
@@ -140,6 +209,11 @@ export default function FixItTab() {
                   <li key={w.recordingId} className="text-sm"><span className="font-medium">{w.lesson}:</span> {w.text}</li>
                 ))}
               </ul>
+            </Section>
+          ) : null}
+          {log.data?.rows.length ? (
+            <Section title="Recent presses" description="Every button pressed on this page, newest first, with what the server answered.">
+              <History rows={log.data.rows} lessons={lessonNames} />
             </Section>
           ) : null}
         </div>
@@ -161,7 +235,7 @@ export default function FixItTab() {
           issue={consentFor}
           onClose={() => setConsentFor(null)}
           onDone={(n) => { note(consentFor.key, n); setConsentFor(null); refresh(); }}
-          onMissingSql={() => setNeedsSql(true)}
+          onMissingSql={() => needSql("lessons")}
         />
       ) : null}
     </Page>
@@ -195,28 +269,54 @@ function IssueCard({ issue, note, busy, disabled, onPress }: { issue: Issue; not
   );
 }
 
-/** The new buttons' functions are not in the database yet: how to add them, without anyone's help. */
-function MigrationNote() {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = async () => {
+/** Every press, newest first (ops_fix_log). */
+function History({ rows, lessons }: { rows: FixLogRow[]; lessons: Record<string, string> }) {
+  const now = Date.now();
+  return (
+    <ul className="divide-y divide-hec-line text-sm">
+      {rows.map((r, i) => {
+        const w = fixLogWords(r, lessons, now);
+        return (
+          <li key={`${r.at}-${i}`} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:gap-4">
+            <span className="shrink-0 text-hec-ink-soft sm:w-64">{w.when}</span>
+            <span className="font-medium sm:w-56">{w.what}</span>
+            <span className={w.ok ? "text-emerald-700" : "text-hec-ink-soft"}>{w.result}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A button's server function is not in the database yet: how to add it, without anyone's help. */
+function MigrationNote({ which }: { which: FixItMigration[] }) {
+  const [said, setSaid] = useState<string | null>(null);
+  const copy = async (m: FixItMigration) => {
     try {
-      await navigator.clipboard.writeText(await lessonsMigrationSql());
-      setCopied("Copied. Paste it in the SQL editor and press Run, then come back and press the button again.");
+      await navigator.clipboard.writeText(await MIGRATIONS[m].sql());
+      setSaid(`Copied ${MIGRATIONS[m].file}. Paste it in the SQL editor and press Run, then come back and press Check again.`);
     } catch (e) {
-      setCopied(`Could not copy: ${errText(e)}`);
+      setSaid(`Could not copy: ${errText(e)}`);
     }
   };
   return (
     <Surface tone="honey" padding="sm" className="mb-6" role="alert">
-      <p className="font-medium">One database update is needed for this page's new buttons.</p>
-      <p className="mt-1 text-sm">Copy the update, open the Supabase SQL editor, paste it and press Run. It only adds two functions; it changes nothing else. File: {LESSONS_MIGRATION}.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" onClick={copy}><Copy aria-hidden="true" className="h-4 w-4" />Copy SQL</Button>
+      <p className="font-medium">{which.length === 1 ? "One database update is" : `${which.length} database updates are`} needed for some of this page's buttons.</p>
+      <p className="mt-1 text-sm">Copy {which.length === 1 ? "it" : "each"}, open the Supabase SQL editor, paste and press Run. {which.length === 1 ? "It" : "They"} only add{which.length === 1 ? "s" : ""} what the buttons need and change nothing else; the order does not matter.</p>
+      <ul className="mt-3 space-y-2">
+        {which.map((m) => (
+          <li key={m} className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={() => copy(m)}><Copy aria-hidden="true" className="h-4 w-4" />Copy SQL</Button>
+            <span className="text-sm">{MIGRATIONS[m].file}: {MIGRATIONS[m].adds}.</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3">
         <Button size="sm" variant="outline" asChild>
           <a href={SQL_EDITOR_URL} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" className="h-4 w-4" />Open SQL editor</a>
         </Button>
       </div>
-      {copied ? <p className="mt-2 text-sm" role="status">{copied}</p> : null}
+      {said ? <p className="mt-2 text-sm" role="status">{said}</p> : null}
     </Surface>
   );
 }
@@ -245,6 +345,7 @@ function ConsentDialog({ issue, onClose, onDone, onMissingSql }: {
     try {
       for (const id of ticked) await grantConsent(db, id, how.trim());
       const j = await retryRefused(db, issue.recordingId);
+      await noteFix(db, "consent", issue.recordingId, null, { ok: !!j?.ok, reason: j?.reason ?? null, granted: ticked.size });
       const words = actionResultWords("consent", j);
       if (words.ok) onDone({ ok: true, text: `Consent recorded for ${ticked.size} child${ticked.size === 1 ? "" : "ren"}. ${words.text}` });
       else { setProblem(words.text); gaps.refetch(); setTicked(new Set()); }
