@@ -25,13 +25,15 @@ import {
 } from "@/lib/ops/lessonHealth";
 import {
   FIX_IT_DAYS, MIGRATIONS, MIGRATION_OF, SQL_EDITOR_URL, consentGaps, deleteKeptFiles, grantConsent, isMissingFunction,
-  larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readFixIt, readFixLog, readServer, retryRefused, startNow, type ConsentGap, type FixItMigration,
+  larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
+import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 
 const db = supabase as unknown;
 const KEY = ["fix-it", "lessons"] as const;
 const LOG_KEY = ["fix-it", "log"] as const;
 const SERVER_KEY = ["fix-it", "server"] as const;
+const DB_KEY = ["fix-it", "database"] as const;
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
@@ -49,6 +51,8 @@ export default function FixItTab() {
   const q = useQuery({ queryKey: KEY, queryFn: () => readFixIt(db, Date.now()), staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const log = useQuery({ queryKey: LOG_KEY, queryFn: () => readFixLog(db), staleTime: 30_000, retry: false });
   const server = useQuery({ queryKey: SERVER_KEY, queryFn: () => readServer(db), staleTime: 30_000, refetchInterval: 60_000, retry: false });
+  // The database changes only when someone pastes: checked on opening and on Check again, not every minute.
+  const dbq = useQuery({ queryKey: DB_KEY, queryFn: () => readDbCheck(db), staleTime: 5 * 60_000, retry: false });
   const health = useMemo(() => (q.data ? lessonHealth({ ...q.data, now: Date.now() }) : null), [q.data]);
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -58,9 +62,10 @@ export default function FixItTab() {
     const s = new Set(asked);
     if (log.data?.missing) s.add("uploads");
     if (server.data?.missing) s.add("server");
-    const order: FixItMigration[] = ["lessons", "uploads", "server"];
+    if (dbq.data?.missing) s.add("schema");
+    const order: FixItMigration[] = ["lessons", "uploads", "server", "schema"];
     return order.filter((m) => s.has(m));
-  }, [asked, log.data?.missing, server.data?.missing]);
+  }, [asked, log.data?.missing, server.data?.missing, dbq.data?.missing]);
   const stopAll = useRef(false);
   const [remake, setRemake] = useState<Issue | null>(null);
   const [consentFor, setConsentFor] = useState<Issue | null>(null);
@@ -164,9 +169,9 @@ export default function FixItTab() {
         actionsPlacement="title"
         actions={(
           <div className="flex">
-            <Button variant="outline" size="sm" onClick={() => q.refetch()} disabled={q.isFetching} aria-busy={q.isFetching || undefined}>
+            <Button variant="outline" size="sm" onClick={() => { q.refetch(); dbq.refetch(); server.refetch(); }} disabled={q.isFetching || dbq.isFetching} aria-busy={q.isFetching || dbq.isFetching || undefined}>
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
-              {q.isFetching && !q.isLoading ? "Checking…" : "Check again"}
+              {(q.isFetching && !q.isLoading) || (dbq.isFetching && !dbq.isLoading) ? "Checking…" : "Check again"}
             </Button>
           </div>
         )}
@@ -174,6 +179,7 @@ export default function FixItTab() {
 
       {needsSql.length ? <MigrationNote which={needsSql} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
+      <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
 
       {q.isLoading ? (
         <SkeletonRows rows={4} label="Checking recent lessons" />
@@ -328,7 +334,7 @@ function MigrationNote({ which }: { which: FixItMigration[] }) {
   return (
     <Surface tone="honey" padding="sm" className="mb-6" role="alert">
       <p className="font-medium">{which.length === 1 ? "One database update is" : `${which.length} database updates are`} needed for some of this page's buttons.</p>
-      <p className="mt-1 text-sm">Copy {which.length === 1 ? "it" : "each"}, open the Supabase SQL editor, paste and press Run. {which.length === 1 ? "It" : "They"} only add{which.length === 1 ? "s" : ""} what the buttons need and change nothing else; the order does not matter.</p>
+      <p className="mt-1 text-sm">Copy {which.length === 1 ? "it" : "each"}, open the Supabase SQL editor, paste and press Run. {which.length === 1 ? "It" : "They"} only add{which.length === 1 ? "s" : ""} what the buttons need and change nothing else{which.length === 1 ? "" : "; paste them in the order shown"}.</p>
       <ul className="mt-3 space-y-2">
         {which.map((m) => (
           <li key={m} className="flex flex-wrap items-center gap-2">
