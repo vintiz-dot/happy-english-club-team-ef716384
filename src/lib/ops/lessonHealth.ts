@@ -19,6 +19,9 @@
  *   lark_tidy     ops_lark_tidy(upload)  - the mic's track is complete: close the row; the page deletes its files
  *   lark_resend   ops_lark_resend(upload) - files counted as sent are missing: the laptop sends the row again
  *   lark_retry    ops_lark_retry(upload)  - the server refused the mic for a reason that is fixed: back in its queue
+ *   lark_hand_to_server ops_lark_hand_to_server(upload) (20261208160000) - the laptop began the mic in parts under
+ *                 its own account, so the server was refused ("Someone else is adding"): the track goes to the
+ *                 account the server checked in with, which carries on from the parts already there
  * None of them deletes audio, a mic track or a report, or touches a transmitter.
  */
 
@@ -72,7 +75,7 @@ export interface HealthInput {
 
 /** act: fix it now; wait: the laptop or the server carries on; tidy: nothing wrong, files to clear away; info: told only. */
 export type IssueLevel = "act" | "wait" | "tidy" | "info";
-export type IssueActionKind = "start_now" | "remake" | "retry_run" | "consent" | "retry_refused" | "lark_tidy" | "lark_resend" | "lark_retry";
+export type IssueActionKind = "start_now" | "remake" | "retry_run" | "consent" | "retry_refused" | "lark_tidy" | "lark_resend" | "lark_retry" | "lark_hand_to_server";
 export interface IssueAction {
   kind: IssueActionKind;
   label: string;
@@ -182,7 +185,7 @@ export function rawErrorWords(error: string | null | undefined): { kind: RawErro
   if (/someone else is (adding|sending) transmitter/i.test(e)) return {
     kind: "someone_else",
     why: "The laptop had started this mic in 4-minute parts under its own account, so the server, making it from the whole files, was refused.",
-    fix: "Since 8 Dec the laptop app no longer starts a mic both ways. A button to hand this mic to the server comes with the server check-in on this page; until then this mic needs help.",
+    fix: "Press the button: the mic goes to the lesson server, which carries on from the parts the laptop already sent. (Since 8 Dec the laptop app no longer starts a mic both ways.)",
   };
   if (/no such file|HTTP 404/i.test(e)) return {
     kind: "missing_file",
@@ -289,10 +292,12 @@ export function lessonHealth(input: HealthInput): LessonHealth {
       if (gone) continue;
       if (u.state === "failed" || stuckMissing) {
         const words = w ?? rawErrorWords(u.error);
+        const begun = tracks.some((t) => t.track === `mic${tx}` && t.importState === "importing");
         const action: IssueAction | null = words.kind === "missing_file" || words.kind === "partial"
           ? { kind: "lark_resend", label: "Ask the laptop to send it again", uploadId: u.id }
-          : words.kind === "someone_else" || words.kind === "wrong_files" ? null
-            : { kind: "lark_retry", label: "Try again", uploadId: u.id };
+          : words.kind === "someone_else" && begun && u.state === "failed" ? { kind: "lark_hand_to_server", label: "Let the server finish it", uploadId: u.id }
+            : words.kind === "wrong_files" ? null
+              : { kind: "lark_retry", label: "Try again", uploadId: u.id };
         add(`raw${tx}`, { level: "act", action, mic: tx, title: `Mic ${tx} upload failed`, why: words.why, fix: words.fix });
       } else if (u.state === "uploading" && a !== null && a > STALL_MS) {
         add(`raw${tx}`, {
@@ -423,9 +428,10 @@ export function lessonHealth(input: HealthInput): LessonHealth {
 export function actionResultWords(kind: IssueActionKind, j: { ok?: boolean; reason?: string; replaced?: boolean; missing?: number } | null | undefined, mic?: number): { ok: boolean; text: string } {
   if (!j) return { ok: false, text: "No answer from the server. Try again in a minute." };
   const tx = mic ? `transmitter ${mic}` : "the transmitter";
-  if (kind === "lark_tidy" || kind === "lark_resend" || kind === "lark_retry") {
+  if (kind === "lark_tidy" || kind === "lark_resend" || kind === "lark_retry" || kind === "lark_hand_to_server") {
     if (j.ok) {
       if (kind === "lark_tidy") return { ok: true, text: "Closed." };
+      if (kind === "lark_hand_to_server") return { ok: true, text: "Done. The lesson server has this mic now and carries on from the parts already sent, usually within the hour." };
       if (kind === "lark_resend") return { ok: true, text: `Done. Now plug ${tx} into the classroom laptop with HEC Classroom open: it sends the missing files, then the server makes the track.` };
       return { ok: true, text: "Done. It is back in the server's queue; the track is usually made within the hour." };
     }
@@ -433,13 +439,18 @@ export function actionResultWords(kind: IssueActionKind, j: { ok?: boolean; reas
       case "not_found": return { ok: false, text: "This upload is gone. Press Check again." };
       case "track_not_complete": return { ok: false, text: "This mic's track is not finished, so its files are still needed. Nothing was deleted." };
       case "track_complete": return { ok: false, text: "This mic's track is complete now. Nothing more to send." };
-      case "busy": return { ok: false, text: "The server is working on this mic right now. Check again in an hour." };
+      case "busy": return kind === "lark_hand_to_server"
+        ? { ok: false, text: "The laptop added to this mic in the last 30 minutes. Let it finish or stop, then try again." }
+        : { ok: false, text: "The server is working on this mic right now. Check again in an hour." };
       case "already_waiting": return { ok: false, text: `It is already waiting for the laptop: plug ${tx} in with HEC Classroom open.` };
       case "waiting_for_server": return { ok: false, text: "Its files are in, and the server has not looked at them yet. Check again in a few minutes." };
       case "done": return { ok: false, text: "This upload is finished. Press Check again." };
       case "not_failed": return { ok: false, text: "This upload is no longer failed. Press Check again." };
       case "audio_gone": return { ok: false, text: "The lesson's audio is deleted, so nothing more is added to it." };
       case "files_missing": return { ok: false, text: `${j.missing ?? "Some"} file${j.missing === 1 ? " is" : "s are"} not fully on the server, so the server cannot make the track. The laptop has to send ${j.missing === 1 ? "it" : "them"} again.` };
+      case "no_server": return { ok: false, text: "The lesson server has not checked in during the last day, so this page does not know its account. Get it running first (see Lesson server at the top), then try again." };
+      case "already_server": return { ok: false, text: "The lesson server already has this mic. Press Try again instead." };
+      case "no_track": return { ok: false, text: "Nobody has begun this mic's track, so there is nothing to hand over. Press Check again." };
       case "recording_off": return { ok: false, text: "Recording is switched off for this class. Record the missing consent and switch it back on under Record & transcripts, then try again." };
       case "consent_missing": return { ok: false, text: `${j.missing ?? "Some"} child${j.missing === 1 ? " has" : "ren have"} no recording consent for this class. Record it under Record & transcripts, then try again.` };
       default: return { ok: false, text: `The server said no (${j.reason ?? "no reason given"}).` };
@@ -484,6 +495,7 @@ const LOG_NAMES: Record<string, string> = {
   lark_tidy_files: "Delete leftover files",
   lark_resend: "Ask the laptop to send again",
   lark_retry: "Try again (mic)",
+  lark_hand_to_server: "Let the server finish a mic",
 };
 
 /** "8 Dec 10:31 · Venus, 7 Dec · mic 3", "Delete leftover files", "2 of 2 files deleted" for the page's history. */
@@ -500,9 +512,58 @@ export function fixLogWords(row: FixLogRow, lessons: Record<string, string>, now
     const paths = Array.isArray(d.paths) ? d.paths.length : 0;
     return { when, what, ok: true, result: paths ? `Closed; ${paths} file${paths === 1 ? "" : "s"} (${sizeWords(Number(d.bytes) || 0)}) to delete` : "Closed" };
   }
-  const kind = (["start_now", "remake", "retry_run", "consent", "retry_refused", "lark_tidy", "lark_resend", "lark_retry"] as const)
+  const kind = (["start_now", "remake", "retry_run", "consent", "retry_refused", "lark_tidy", "lark_resend", "lark_retry", "lark_hand_to_server"] as const)
     .find((k) => k === row.action);
   if (!kind) return { when, what, ok: row.ok, result: row.ok ? "Done" : String(d.reason ?? "Refused") };
   const words = actionResultWords(kind, { ok: row.ok, reason: typeof d.reason === "string" ? d.reason : undefined, missing: typeof d.missing === "number" ? d.missing : undefined }, row.mic ?? undefined);
   return { when, what, ok: row.ok, result: row.ok ? "Done" : words.text };
+}
+
+/** ops_server_checkins' row for the lesson server (20261208160000); null when it never checked in. */
+export interface ServerCheckin {
+  lastSeen: string;
+  state: string;
+  version: string | null;
+  startedAt: string | null;
+  detail: Record<string, unknown>;
+}
+
+/** The lesson server checks in every few minutes between lessons; one lesson can take up to this long. */
+export const SERVER_IDLE_STALE_MS = 20 * 60_000;
+export const SERVER_WORK_STALE_MS = 4 * 3600_000;
+
+/** "a1b2c3d from 8 Dec 09:12" from "<commit> <ISO time>"; the commit alone when there is no time. */
+export function versionWords(version: string | null | undefined, now: number): string {
+  const [sha, at] = String(version ?? "").trim().split(/\s+/);
+  if (!sha) return "unknown";
+  const when = at ? hanoiWhen(at, now) : "";
+  return `${sha.slice(0, 7)}${when ? ` from ${when}` : ""}`;
+}
+
+/** Is the lesson server running? In words, with what to do when it is not. */
+export function serverHealth(c: ServerCheckin | null, now: number): { level: "ok" | "act" | "info"; title: string; why: string; fix: string } {
+  if (!c) return {
+    level: "info", title: "The lesson server has not checked in yet",
+    why: "It checks in once it runs the code from 8 Dec 2026 or later. Until then this page cannot tell whether it is running.",
+    fix: "Nothing to do now; once the server is updated, this line shows whether it is running.",
+  };
+  const a = age(c.lastSeen, now) ?? Infinity;
+  const doing = String(c.detail?.doing ?? "");
+  if (c.state === "stopping") return {
+    level: "act", title: `The lesson server stopped itself ${span(a)} ago`,
+    why: "Its kill switch was turned on, which stops all transcripts and reports on purpose.",
+    fix: "It stays stopped until the kill switch is turned off on the server. If nobody meant to stop it, ask for help.",
+  };
+  const stale = c.state === "working" ? SERVER_WORK_STALE_MS : SERVER_IDLE_STALE_MS;
+  if (a > stale) return {
+    level: "act", title: `The lesson server has not checked in for ${span(a)}`,
+    why: c.state === "working"
+      ? "It said it was working on a lesson and has said nothing since, which is longer than any lesson takes. It has probably stopped."
+      : "It checks in every few minutes while it runs. It has probably stopped, or its machine is off.",
+    fix: "Restart its machine: Oracle Cloud console, Compute, Instances, the lesson server's instance, Reboot. It starts by itself and checks in within 5 minutes.",
+  };
+  const what = c.state === "working"
+    ? doing === "lark" ? "making Lark mic tracks" : doing === "phone" ? "transcribing phone recordings" : "working on a lesson"
+    : "waiting for work";
+  return { level: "ok", title: `Lesson server: running, ${what}`, why: `Last checked in ${span(a)} ago.`, fix: "" };
 }

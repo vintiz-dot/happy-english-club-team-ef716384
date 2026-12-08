@@ -75,6 +75,14 @@ VOICE: dict | None = None
 # The remote transcribers (27 Nov 2026, the Oracle server): [Groq, Cloudflare] when --remote and their credentials
 # are on this machine; None = the local transcriber only, as on the laptop. main() sets it; tests set it directly.
 REMOTE: list | None = None
+# --watch: the server's check-in for Admin > Fix it (checkin.py, 8 Dec 2026); None outside --watch.
+CHECKIN = None
+
+
+def _say(state: str, **detail) -> None:
+    """Tell Admin > Fix it where the server is (never raises, never stops the work)."""
+    if CHECKIN is not None:
+        CHECKIN.send(state, detail)
 
 FINAL_REFUSALS = ("consent_missing", "other_teacher", "no_teacher")
 
@@ -496,6 +504,7 @@ def _phone_uploads(api, model, transcribe):
         return model
     if not rows:
         return model
+    _say("working", doing="phone")
     try:
         if model is None:
             model = transcribe.load_model()
@@ -517,6 +526,7 @@ def _lark_raw(api) -> None:
         return
     if not rows:
         return
+    _say("working", doing="lark")
     try:
         n = lark_raw.run(api, pc.log, pc.stopped, rows)
         if n:
@@ -1354,6 +1364,11 @@ def main(argv=None) -> int:
     if a.cls or a.date:
         pc.log(f"filter: class {a.cls or 'any'}, day {a.day or 'any'}, {len(a.class_ids or [])} matching class(es)")
     model = None
+    if a.watch and not a.list:
+        import checkin
+        global CHECKIN
+        CHECKIN = checkin.Checkin(api, pc.log)
+        _say("idle")
     while True:
         _BATCH_WORK[0] = 0
         if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
@@ -1362,6 +1377,8 @@ def main(argv=None) -> int:
         if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
             model = _phone_uploads(api, model, transcribe)
         if not a.watch or a.list or pc.stopped():
+            if pc.stopped():
+                _say("stopping")
             return 0
         if a.watch and not a.list:
             if VOICE is None:  # the consent list could not be read at the start: tried again every 15 minutes
@@ -1377,12 +1394,14 @@ def main(argv=None) -> int:
         if stop_at is not None and datetime.now().astimezone() >= stop_at:
             pc.log(f"watch: {a.stop_at} has passed with nothing more to do; stopping")
             return 0
+        _say("idle")
         try:
             time.sleep(max(1, a.poll_minutes) * 60)
         except KeyboardInterrupt:
             pc.log("watch: stopped by the person at the keyboard")
             return 0
         if pc.stopped():
+            _say("stopping")
             return 0
         api.rpc("lesson_monitor_expire")  # also keeps the sign-in warm; the session renews itself
         look_after_class_reports(api)
@@ -1494,6 +1513,7 @@ def _run_batch(api, a, step0, model, progress, transcribe):
         if not a.watch and plan.lessons_that_fit(datetime.now().astimezone(), until) < 1:
             pc.log(f"stopping: another lesson would not finish before {a.until}")
             break
+        _say("working", doing="lesson", recording=r["recording_id"])
         outcomes.append(process_one(api, r, model, step0, a.no_upload, prog))
         _BATCH_WORK[0] += 1
         prog.finish(r["recording_id"], outcomes[-1])

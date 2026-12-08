@@ -1,0 +1,83 @@
+"""The lesson server says it is alive (owner, 8 Dec 2026: "i need every fix available through the app").
+
+Admin > Fix it could not tell a stopped server from a slow one, nor which code it runs: the owner had to ask. Now the
+--watch loop calls ops_server_checkin (migration 20261208160000) as it goes: 'idle' before each wait, 'working' with
+the recording when it starts a lesson (a lesson takes 1-2 hours, so the page allows that long), 'stopping' when the
+kill switch stops it. The row also names the code it runs (CODE_VERSION, stamped by `git archive`, which is how
+push_to_vm.ps1 sends the code) and the account it signs in with: Fix it hands a Lark mic to that account when the
+laptop had begun it in parts ("Someone else is adding transmitter N", Mars, 7 Dec 2026).
+
+A check-in never stops the work: every error is swallowed, and said once in the log as a code.
+"""
+from __future__ import annotations
+
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+SERVER = "lesson-monitor"
+EVERY_S = 60  # the same state is sent at most once a minute; a change of state is sent at once
+CODE_ROOT = Path(__file__).resolve().parent
+
+
+def code_version(root: Path = CODE_ROOT) -> str | None:
+    """'<commit> <commit time>' from CODE_VERSION (`git archive` fills it in), else the checkout's HEAD, else None."""
+    try:
+        v = (root / "CODE_VERSION").read_text(encoding="utf-8").strip()
+        if v and not v.startswith("$Format"):
+            return v[:80]
+    except OSError:
+        pass
+    # A git checkout (the file is not filled in there): read HEAD without running git.
+    for up in [root, *root.parents][:4]:
+        head = up / ".git" / "HEAD"
+        try:
+            ref = head.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if not ref.startswith("ref: "):
+            return ref[:40] or None
+        name = ref[5:]
+        try:
+            return (up / ".git" / name).read_text(encoding="utf-8").strip()[:40] or None
+        except OSError:
+            pass
+        try:
+            for line in (up / ".git" / "packed-refs").read_text(encoding="utf-8").splitlines():
+                if line.endswith(" " + name):
+                    return line.split(" ", 1)[0][:40]
+        except OSError:
+            pass
+        return None
+    return None
+
+
+class Checkin:
+    def __init__(self, api, log=print, clock=time.monotonic, server: str = SERVER):
+        self.api, self.log, self.clock, self.server = api, log, clock, server
+        self.version = code_version()
+        self.started_at = datetime.now(timezone.utc).isoformat()
+        self._last: tuple[str, str] | None = None
+        self._at = None
+        self._failed = False
+
+    def send(self, state: str, detail: dict | None = None) -> bool:
+        """Say where the server is. Returns whether it was sent; never raises."""
+        key = (state, repr(sorted((detail or {}).items())))
+        now = self.clock()
+        if self._last == key and self._at is not None and now - self._at < EVERY_S:
+            return False
+        try:
+            self.api.rpc("ops_server_checkin", {
+                "p_server": self.server, "p_version": self.version, "p_started_at": self.started_at,
+                "p_state": state, "p_detail": detail or {}})
+        except Exception as e:  # noqa: BLE001 - no migration yet, a dropped line: the work goes on
+            if not self._failed:
+                self._failed = True
+                self.log(f"checkin: not sent error_{type(e).__name__.lower()} (said once)")
+            return False
+        if self._failed:
+            self._failed = False
+            self.log("checkin: sent again")
+        self._last, self._at = key, now
+        return True
