@@ -264,6 +264,10 @@ console.log('\n2. every RPC called is pinned');
     // recorded as 'granted' from that page; a refused lesson goes back in the lesson monitor's queue.
     ops_consent_gaps: 'read (admin only: children without current lesson monitor consent)',
     ops_retry_refused: 'no (admin only: a refused lesson monitor run back to failed / rerun_requested)',
+    ops_lark_tidy: 'no (admin only: a complete Lark track\'s leftover upload row to done; answers file paths)',
+    ops_lark_resend: 'no (admin only: a Lark upload row back to uploading, its file records to the uploader)',
+    ops_lark_retry: 'no (admin only: a failed Lark upload row back to uploaded)',
+    ops_fix_note: 'no (admin only: one row in ops_fix_log)',
     lesson_monitor_record_child_consent: 'no (admin only: a child\'s lesson monitor consent; Fix it sends granted only)',
     // The guarded lesson report approval (20261202130000): approve_lesson_report only if the approval is the one the page read; no money.
     approve_lesson_report_if_unchanged: 'no (approves a lesson report only if its approval is unchanged; 20261202130000)',

@@ -15,7 +15,11 @@
  *   consent       ops_consent_gaps + lesson_monitor_record_child_consent('granted') per child the admin ticks,
  *                 then ops_retry_refused (20261208140000)
  *   retry_refused ops_retry_refused(rec)                - a refusal whose cause is now fixed goes back in the queue
- * None of them deletes audio or touches a transmitter.
+ * and for one Lark mic's whole-file upload (20261208150000):
+ *   lark_tidy     ops_lark_tidy(upload)  - the mic's track is complete: close the row; the page deletes its files
+ *   lark_resend   ops_lark_resend(upload) - files counted as sent are missing: the laptop sends the row again
+ *   lark_retry    ops_lark_retry(upload)  - the server refused the mic for a reason that is fixed: back in its queue
+ * None of them deletes audio, a mic track or a report, or touches a transmitter.
  */
 
 export interface HealthRecording {
@@ -45,7 +49,16 @@ export interface HealthMonitor {
 
 export interface HealthRun { outcome: string; reason: string | null; at: string | null }
 export interface HealthTrack { track: string; importState: string | null; importUpdatedAt: string | null }
-export interface HealthRaw { id: string; transmitter: number; state: string; error: string | null; updatedAt: string | null }
+export interface HealthRaw {
+  id: string;
+  transmitter: number;
+  state: string;
+  error: string | null;
+  updatedAt: string | null;
+  /** Of the row's files, how many the files Worker still records (file_objects, bucket lark-raw), and their bytes. */
+  filesKept?: number;
+  bytesKept?: number;
+}
 
 export interface HealthInput {
   recordings: HealthRecording[];
@@ -57,9 +70,15 @@ export interface HealthInput {
   now: number;
 }
 
-export type IssueLevel = "act" | "wait" | "info";
-export type IssueActionKind = "start_now" | "remake" | "retry_run" | "consent" | "retry_refused";
-export interface IssueAction { kind: IssueActionKind; label: string }
+/** act: fix it now; wait: the laptop or the server carries on; tidy: nothing wrong, files to clear away; info: told only. */
+export type IssueLevel = "act" | "wait" | "tidy" | "info";
+export type IssueActionKind = "start_now" | "remake" | "retry_run" | "consent" | "retry_refused" | "lark_tidy" | "lark_resend" | "lark_retry";
+export interface IssueAction {
+  kind: IssueActionKind;
+  label: string;
+  /** lark_*: the lark_raw_uploads row. */
+  uploadId?: string;
+}
 
 export interface Issue {
   /** Stable per lesson and problem, for React keys and the page's "done" notes. */
@@ -67,7 +86,6 @@ export interface Issue {
   recordingId: string;
   /** "Venus, 7 Dec". */
   lesson: string;
-  /** act: a button or a step fixes it now; wait: it needs the laptop, the server or time; info: nothing to fix. */
   level: IssueLevel;
   title: string;
   why: string;
@@ -156,33 +174,55 @@ export const REFUSALS: Record<string, { title: string; why: string; fix: string;
   },
 };
 
-/** What a whole-file upload's error means, and what to do. Unknown errors are shown as they are. */
-export function rawErrorWords(error: string | null | undefined): { why: string; fix: string } {
+export type RawErrorKind = "someone_else" | "missing_file" | "consent" | "recording_off" | "wrong_files" | "partial" | "other";
+
+/** What a whole-file upload's error means, what to do, and which button fits. Unknown errors are shown as they are. */
+export function rawErrorWords(error: string | null | undefined): { kind: RawErrorKind; why: string; fix: string } {
   const e = String(error ?? "");
   if (/someone else is (adding|sending) transmitter/i.test(e)) return {
-    why: "The server had started this mic under another account, so the laptop's upload was refused.",
-    fix: "Plug the transmitter into the laptop again. If it fails the same way, the mic has to be handed back to the teacher's account.",
+    kind: "someone_else",
+    why: "The laptop had started this mic in 4-minute parts under its own account, so the server, making it from the whole files, was refused.",
+    fix: "Since 8 Dec the laptop app no longer starts a mic both ways. A button to hand this mic to the server comes with the server check-in on this page; until then this mic needs help.",
   };
   if (/no such file|HTTP 404/i.test(e)) return {
-    why: "A file counted as sent never fully arrived in storage.",
-    fix: "That file has to be sent again from the transmitter: plug it into the laptop with HEC Classroom open.",
-  };
-  if (/recording consent/i.test(e)) return {
-    why: "A child in this lesson has no recording consent on record, so the server refused the mic.",
-    fix: "Record the child's consent under Record & transcripts, then plug the transmitter in again.",
-  };
-  if (/not this lesson|not the whole lesson/i.test(e)) return {
-    why: "The transmitter's files do not match this lesson's length.",
-    fix: "Check that the transmitter holds this lesson's recording, then plug it in again.",
+    kind: "missing_file",
+    why: "A file counted as sent never arrived in storage, so the server cannot read it.",
+    fix: "Press the button, then plug the transmitter into the classroom laptop with HEC Classroom open. It sends the missing files again and skips the ones already there.",
   };
   if (/not all on the server/i.test(e)) return {
+    kind: "partial",
     why: "Some of the transmitter's files had not finished uploading.",
-    fix: "Plug the transmitter into the laptop with HEC Classroom open; it sends the rest.",
+    fix: "Press the button, then plug the transmitter into the classroom laptop with HEC Classroom open. It sends the rest.",
   };
-  return { why: e ? `The upload stopped with: "${e.slice(0, 200)}".` : "The upload stopped without a reason.", fix: "Plug the transmitter into the laptop with HEC Classroom open to send it again." };
+  if (/switched off/i.test(e)) return {
+    kind: "recording_off",
+    why: "Recording was switched off for this class when the server tried (a child without consent joined, or the consent wording changed).",
+    fix: "Record the consent and switch recording back on under Record & transcripts, then press Try again.",
+  };
+  if (/recording consent/i.test(e)) return {
+    kind: "consent",
+    why: "A child in this lesson had no recording consent on record, so the server refused the mic.",
+    fix: "Record the child's consent under Record & transcripts, then press Try again.",
+  };
+  if (/not this lesson|not the whole lesson/i.test(e)) return {
+    kind: "wrong_files",
+    why: "The transmitter's files do not match this lesson's length, so they are probably from another lesson.",
+    fix: "Check which lesson the transmitter recorded. Nothing on this page can fix this one.",
+  };
+  return {
+    kind: "other",
+    why: e ? `The server stopped with: "${e.slice(0, 200)}".` : "The server stopped without a reason.",
+    fix: "Press Try again to put it back in the server's queue. If it fails the same way, press nothing more and ask for help.",
+  };
 }
 
-const LEVEL_ORDER: Record<IssueLevel, number> = { act: 0, wait: 1, info: 2 };
+/** "1.4 GB", "350 MB". */
+export function sizeWords(bytes: number): string {
+  const b = Math.max(0, Number(bytes) || 0);
+  return b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${b > 0 ? Math.max(1, Math.round(b / 1e6)) : 0} MB`;
+}
+
+const LEVEL_ORDER: Record<IssueLevel, number> = { act: 0, wait: 1, tidy: 2, info: 3 };
 
 /** Every problem of the given lessons, worst first, newest lesson first within a level. */
 export function lessonHealth(input: HealthInput): LessonHealth {
@@ -223,14 +263,37 @@ export function lessonHealth(input: HealthInput): LessonHealth {
     let rawComing = false;
     for (const u of input.raws[r.id] ?? []) {
       const tx = u.transmitter;
-      if (complete.has(`mic${tx}`) || u.state === "done") continue; // a leftover row; the mic is fine
+      const kept = u.filesKept ?? 0;
+      if (complete.has(`mic${tx}`)) {
+        // The mic is fine; its upload row was left open, or its original files are still kept (the server deletes
+        // them after making a track, unless the track was made another way).
+        if (u.state !== "done" || kept > 0) {
+          const open = u.state !== "done";
+          add(`tidy${tx}`, {
+            level: "tidy", mic: tx,
+            action: { kind: "lark_tidy", label: kept ? "Delete leftover files" : "Close it", uploadId: u.id },
+            title: kept ? `Mic ${tx}: ${kept} leftover file${kept === 1 ? "" : "s"} (${sizeWords(u.bytesKept ?? 0)})` : `Mic ${tx}: upload left open`,
+            why: `The mic's track is complete${open ? `, but its whole-file upload was left marked "${u.state}"` : ""}${kept ? `${open ? " and" : ", but"} its original files are still kept on the server` : ""}.`,
+            fix: kept ? "Press the button to delete those files and free the space. The mic's track stays as it is." : "Press the button to close it. Nothing else changes.",
+          });
+        }
+        continue;
+      }
+      if (u.state === "done") continue;
       rawMics.add(tx);
-      if (u.state !== "failed") rawComing = true;
-      if (gone) continue;
       const a = age(u.updatedAt, now);
-      if (u.state === "failed") {
-        const w = rawErrorWords(u.error);
-        add(`raw${tx}`, { level: "act", action: null, mic: tx, title: `Mic ${tx} upload failed`, ...w });
+      const w = u.error ? rawErrorWords(u.error) : null;
+      // The server puts a row back after an error it thinks will pass; a missing file never does (Venus, 7 Dec 2026).
+      const stuckMissing = !!w && (w.kind === "missing_file" || w.kind === "partial") && u.state !== "uploading";
+      if (u.state !== "failed" && !stuckMissing) rawComing = true;
+      if (gone) continue;
+      if (u.state === "failed" || stuckMissing) {
+        const words = w ?? rawErrorWords(u.error);
+        const action: IssueAction | null = words.kind === "missing_file" || words.kind === "partial"
+          ? { kind: "lark_resend", label: "Ask the laptop to send it again", uploadId: u.id }
+          : words.kind === "someone_else" || words.kind === "wrong_files" ? null
+            : { kind: "lark_retry", label: "Try again", uploadId: u.id };
+        add(`raw${tx}`, { level: "act", action, mic: tx, title: `Mic ${tx} upload failed`, why: words.why, fix: words.fix });
       } else if (u.state === "uploading" && a !== null && a > STALL_MS) {
         add(`raw${tx}`, {
           level: "wait", action: null, mic: tx,
@@ -356,9 +419,32 @@ export function lessonHealth(input: HealthInput): LessonHealth {
   return { issues, working };
 }
 
-/** What lesson_monitor_start_now / ops_retry_refused answered, for the toast. */
-export function actionResultWords(kind: IssueActionKind, j: { ok?: boolean; reason?: string; replaced?: boolean; missing?: number } | null | undefined): { ok: boolean; text: string } {
+/** What a button's server function answered, in words for the card. `mic` names the transmitter. */
+export function actionResultWords(kind: IssueActionKind, j: { ok?: boolean; reason?: string; replaced?: boolean; missing?: number } | null | undefined, mic?: number): { ok: boolean; text: string } {
   if (!j) return { ok: false, text: "No answer from the server. Try again in a minute." };
+  const tx = mic ? `transmitter ${mic}` : "the transmitter";
+  if (kind === "lark_tidy" || kind === "lark_resend" || kind === "lark_retry") {
+    if (j.ok) {
+      if (kind === "lark_tidy") return { ok: true, text: "Closed." };
+      if (kind === "lark_resend") return { ok: true, text: `Done. Now plug ${tx} into the classroom laptop with HEC Classroom open: it sends the missing files, then the server makes the track.` };
+      return { ok: true, text: "Done. It is back in the server's queue; the track is usually made within the hour." };
+    }
+    switch (j.reason) {
+      case "not_found": return { ok: false, text: "This upload is gone. Press Check again." };
+      case "track_not_complete": return { ok: false, text: "This mic's track is not finished, so its files are still needed. Nothing was deleted." };
+      case "track_complete": return { ok: false, text: "This mic's track is complete now. Nothing more to send." };
+      case "busy": return { ok: false, text: "The server is working on this mic right now. Check again in an hour." };
+      case "already_waiting": return { ok: false, text: `It is already waiting for the laptop: plug ${tx} in with HEC Classroom open.` };
+      case "waiting_for_server": return { ok: false, text: "Its files are in, and the server has not looked at them yet. Check again in a few minutes." };
+      case "done": return { ok: false, text: "This upload is finished. Press Check again." };
+      case "not_failed": return { ok: false, text: "This upload is no longer failed. Press Check again." };
+      case "audio_gone": return { ok: false, text: "The lesson's audio is deleted, so nothing more is added to it." };
+      case "files_missing": return { ok: false, text: `${j.missing ?? "Some"} file${j.missing === 1 ? " is" : "s are"} not fully on the server, so the server cannot make the track. The laptop has to send ${j.missing === 1 ? "it" : "them"} again.` };
+      case "recording_off": return { ok: false, text: "Recording is switched off for this class. Record the missing consent and switch it back on under Record & transcripts, then try again." };
+      case "consent_missing": return { ok: false, text: `${j.missing ?? "Some"} child${j.missing === 1 ? " has" : "ren have"} no recording consent for this class. Record it under Record & transcripts, then try again.` };
+      default: return { ok: false, text: `The server said no (${j.reason ?? "no reason given"}).` };
+    }
+  }
   if (j.ok) {
     if (kind === "remake" || j.replaced) return { ok: true, text: "The old report is deleted. The new one, with every mic, starts within a few minutes." };
     return { ok: true, text: "Done. The server starts this lesson within a few minutes." };
@@ -376,4 +462,47 @@ export function actionResultWords(kind: IssueActionKind, j: { ok?: boolean; reas
     case "not_refused": return { ok: false, text: "This lesson is no longer refused. Refresh the page." };
     default: return { ok: false, text: `The server said no (${j.reason ?? "no reason given"}).` };
   }
+}
+
+/** One row of ops_fix_log (20261208150000): every press on this page, with the server's answer. */
+export interface FixLogRow {
+  at: string;
+  action: string;
+  recordingId: string | null;
+  mic: number | null;
+  ok: boolean;
+  detail: Record<string, unknown>;
+}
+
+const LOG_NAMES: Record<string, string> = {
+  start_now: "Start now",
+  remake: "Make the report again",
+  retry_run: "Try again (report)",
+  consent: "Record consent",
+  retry_refused: "Try again (refused report)",
+  lark_tidy: "Close a leftover upload",
+  lark_tidy_files: "Delete leftover files",
+  lark_resend: "Ask the laptop to send again",
+  lark_retry: "Try again (mic)",
+};
+
+/** "8 Dec 10:31 · Venus, 7 Dec · mic 3", "Delete leftover files", "2 of 2 files deleted" for the page's history. */
+export function fixLogWords(row: FixLogRow, lessons: Record<string, string>, now: number): { when: string; what: string; result: string; ok: boolean } {
+  const where = [row.recordingId ? lessons[row.recordingId] ?? "An older lesson" : null, row.mic ? `mic ${row.mic}` : null].filter(Boolean).join(", ");
+  const when = [hanoiWhen(row.at, now), where].filter(Boolean).join(" · ");
+  const what = LOG_NAMES[row.action] ?? row.action;
+  const d = row.detail ?? {};
+  if (row.action === "lark_tidy_files") {
+    const n = Number(d.deleted) || 0, of = Number(d.of) || 0;
+    return { when, what, ok: row.ok, result: `${n} of ${of} file${of === 1 ? "" : "s"} deleted` };
+  }
+  if (row.action === "lark_tidy" && row.ok) {
+    const paths = Array.isArray(d.paths) ? d.paths.length : 0;
+    return { when, what, ok: true, result: paths ? `Closed; ${paths} file${paths === 1 ? "" : "s"} (${sizeWords(Number(d.bytes) || 0)}) to delete` : "Closed" };
+  }
+  const kind = (["start_now", "remake", "retry_run", "consent", "retry_refused", "lark_tidy", "lark_resend", "lark_retry"] as const)
+    .find((k) => k === row.action);
+  if (!kind) return { when, what, ok: row.ok, result: row.ok ? "Done" : String(d.reason ?? "Refused") };
+  const words = actionResultWords(kind, { ok: row.ok, reason: typeof d.reason === "string" ? d.reason : undefined, missing: typeof d.missing === "number" ? d.missing : undefined }, row.mic ?? undefined);
+  return { when, what, ok: row.ok, result: row.ok ? "Done" : words.text };
 }
