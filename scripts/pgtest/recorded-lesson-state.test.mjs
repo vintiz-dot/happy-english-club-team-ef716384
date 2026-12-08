@@ -13,7 +13,7 @@ const src = readFileSync(resolve(repo, "src/lib/recordedLessonState.ts"), "utf8"
 ok("imports nothing", !/^\s*import\s/m.test(src));
 const out = join(mkdtempSync(join(tmpdir(), "rls-")), "s.mjs");
 writeFileSync(out, (await transform(src, { loader: "ts", format: "esm" })).code);
-const { recordedLessonState: S, canAddLarkMics: LARK, hanoiClock, startNowMessage } = await import(pathToFileURL(out).href);
+const { recordedLessonState: S, canAddLarkMics: LARK, hanoiClock, startNowMessage, withoutEmptyFailedAttempts: HIDE } = await import(pathToFileURL(out).href);
 
 const base = { status: "complete", audioDeleted: false, hasReport: false, run: null, recordedS: 3000, lessonS: 3600 };
 eq("complete, no report: queued", [S(base).key, S(base).tone, S(base).canPaste], ["queued", "wait", true]);
@@ -78,5 +78,15 @@ eq("Hanoi clock", [hanoiClock("2026-11-30T17:05:00Z"), hanoiClock(null), hanoiCl
 eq("start now answers in words", [startNowMessage({ ok: true, replaced: false }), startNowMessage({ ok: false, reason: "has_report" }), startNowMessage({ ok: false, reason: "running" })?.slice(0, 30), startNowMessage(null)?.slice(0, 20)],
   ["Transcription starts within a few minutes.", null, "It is being transcribed now. W", "Something went wrong"]);
 ok("every refusal has its own sentence", ["audio_gone", "class_off", "not_readable", "refused"].every((r) => startNowMessage({ ok: false, reason: r }) !== startNowMessage({ ok: false, reason: "x" })));
+// 8 Dec 2026 (SKY 1): an empty failed attempt beside the lesson's real recording is not listed.
+{
+  const rows = [
+    { id: "good", session_id: "sky1", status: "complete", recordedS: 83 * 60 },
+    { id: "empty", session_id: "sky1", status: "abandoned", recordedS: 0 },
+    { id: "alone", session_id: "mars", status: "abandoned", recordedS: 0 },
+    { id: "some", session_id: "sky1", status: "abandoned", recordedS: 120 },
+  ];
+  eq("an empty failed attempt is hidden only when the lesson has a good recording; one with audio stays", HIDE(rows).map((r) => r.id), ["good", "alone", "some"]);
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

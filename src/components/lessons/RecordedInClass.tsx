@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  canAddLarkMics, recordedLessonState, startNowMessage,
+  canAddLarkMics, recordedLessonState, startNowMessage, withoutEmptyFailedAttempts,
   type RecordedLessonAction, type RecordedLessonInput, type RecordedLessonMonitor, type RecordedLessonState,
 } from "@/lib/recordedLessonState";
 import { LarkImport } from "@/components/recorder/LarkImport";
@@ -119,7 +119,7 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
         holdUntil: s.hold_until ?? null, running: !!s.running, importing: !!s.importing,
         micTracks: Number(s.mic_tracks) || 0, reportMicTracks: Number(s.report_mic_tracks) || 0, monitorOn: s.monitor_on !== false,
       }]));
-      return rows.map((r) => {
+      return withoutEmptyFailedAttempts(rows.map((r) => {
         const recordedS = chunks ? (endMs.has(r.id) ? Math.round(endMs.get(r.id)! / 1000) : 0) : null;
         const lessonS = r.scheduled_start && r.scheduled_end ? Math.round((Date.parse(r.scheduled_end) - Date.parse(r.scheduled_start)) / 1000) : null;
         return {
@@ -129,7 +129,7 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
             hasReport: reported.has(r.id), run: run.get(r.id) ?? null, recordedS, lessonS, monitor: monitor.get(r.id) ?? null,
           }),
         } as Row;
-      });
+      }));
     },
   });
   const rows = q.data ?? [];

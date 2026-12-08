@@ -84,13 +84,14 @@ export function createFakeServer(opts = {}) {
     const chunk_ms = row.chunk_ms ?? 30000;
     if (chunk_ms < 10000 || chunk_ms > 60000) return err('violates check constraint "class_recordings_chunk_ms_check"', "23514");
     if (row.device_profile_id && s.profiles.get(row.device_profile_id)?.user_id !== uid) return err("That device profile is not yours");
+    if (row.id && s.recordings.has(row.id)) return err('duplicate key value violates unique constraint "class_recordings_pkey"', "23505");
     for (const r of s.recordings.values()) {
       if (r.armed_session_id === sess.id && ["armed", "recording"].includes(r.status))
         return err('duplicate key value violates unique constraint "class_recordings_one_live_per_session"', "23505");
     }
     const opens = sess.start - st.pre_roll_minutes * MIN, closes = sess.end + st.grace_minutes * MIN;
     const r = {
-      id: randomUUID(), class_id: sess.class_id, session_id: sess.id, armed_session_id: sess.id, session_date: sess.date,
+      id: row.id ?? randomUUID(), class_id: sess.class_id, session_id: sess.id, armed_session_id: sess.id, session_date: sess.date,
       scheduled_start: iso(sess.start), scheduled_end: iso(sess.end), capture_opens_at: iso(opens), capture_closes_at: iso(closes),
       purpose: row.purpose ?? "lesson", status: "armed", format: row.format, chunk_ms, max_duration_ms: closes - opens,
       min_bytes_per_sec: row.format === "opus-webm" ? st.min_bytes_per_sec_opus : row.format === "flac" ? st.min_bytes_per_sec_flac : st.min_bytes_per_sec_wav,
@@ -103,6 +104,55 @@ export function createFakeServer(opts = {}) {
     s.recordings.set(r.id, r);
     s.log.push(["armed", r.id]);
     return ok({ ...r });
+  }
+
+  /**
+   * 8 Dec 2026 (laptop first): recorder_late_begin, as 20261208200000_recorder_laptop_first.sql. Audio this
+   * laptop recorded while the server did not answer, sent after the lesson: the row is made (or the caller's
+   * own armed row taken up) with the laptop's id, stopped, marked imported (never evidence).
+   */
+  function lateBegin(uid, a) {
+    if (!uid) return err("Sign in first", "42501");
+    const sess = s.sessions.get(a.p_session);
+    if (!sess) return err("No such session");
+    if (sess.status === "Canceled") return err("This lesson is cancelled: it cannot be recorded");
+    const cls = s.classes.get(sess.class_id);
+    if (!(isAdmin(uid) || cls?.teachers.has(uid) || sess.teacher_id === uid)) return err("Only a teacher of this class can record it", "42501");
+    if (!cls?.switchOn) return err("Recording is switched off for this class", "42501");
+    if (!cls?.consentOk) return err("Recording is refused: 1 child(ren) in this class have no consent on record under wording v1-2026-11", "42501");
+    const st = s.settings, now = s.now();
+    const first = Date.parse(a.p_started_at), dur = Number(a.p_duration_ms);
+    if (!Number.isFinite(first) || !(dur > 0) || dur > 4 * 3600000) return err("Say when the audio started and how long it is (up to 4 hours)");
+    const fileEnd = first + dur;
+    if (fileEnd > now + st.clock_tolerance_seconds * 1000) return err("The audio cannot end in the future");
+    const opens = sess.start - st.pre_roll_minutes * MIN, closes = sess.end + st.grace_minutes * MIN;
+    if (first < opens - st.clock_tolerance_seconds * 1000 || fileEnd > closes + 10 * MIN) return err("This audio is not from the lesson's recording time");
+    if (now > sess.end + 7 * 86400000) return err("This lesson is more than 7 days old: ask an admin to import it");
+    const old = s.recordings.get(a.p_recording);
+    if (old) {
+      if (old.started_by !== uid) return err("Not your recording", "42501");
+      if (old.imported_at && ["uploading", "complete"].includes(old.status)) return ok({ recording_id: old.id, resumed: true });
+      if (old.status !== "armed") return err(`This recording is ${old.status} and takes no more audio`);
+    }
+    const base = old ?? {
+      id: a.p_recording, class_id: sess.class_id, session_id: sess.id, armed_session_id: sess.id, session_date: sess.date,
+      scheduled_start: iso(sess.start), scheduled_end: iso(sess.end), purpose: "lesson", format: a.p_format, chunk_ms: a.p_chunk_ms ?? 30000,
+      min_bytes_per_sec: a.p_format === "opus-webm" ? st.min_bytes_per_sec_opus : a.p_format === "flac" ? st.min_bytes_per_sec_flac : st.min_bytes_per_sec_wav,
+      clock_tolerance_ms: st.clock_tolerance_seconds * 1000, held_min_fraction: st.held_evidence_min_fraction, late_after_ms: (st.late_after_minutes ?? 10) * MIN,
+      stop_request_reason: null, started_by: uid, device_profile_id: a.p_device_profile ?? null, client_info: a.p_client_info ?? {}, armed_at: iso(now),
+      client_started_at: null, client_ended_at: null, stop_requested_at: null, manifest_path: null, manifest_sha256: null, completed_at: null,
+      abandoned_at: null, abandon_reason: null, delete_after: iso(sess.end + st.retention_days * 86400000), deletion_requested_at: null, audio_deleted_at: null,
+    };
+    const o2 = Math.min(opens, first), c2 = Math.max(closes, fileEnd);
+    const r = { ...base, status: "uploading", started_at: iso(first), ended_at: iso(fileEnd), pre_start_ms: 0, stopped_by: uid, stop_reason: "manual",
+      capture_opens_at: iso(o2), capture_closes_at: iso(c2), max_duration_ms: c2 - o2, imported_at: iso(now), import_note: "recorded on the laptop while the school server did not answer" };
+    s.recordings.set(r.id, r);
+    for (const t of a.p_tracks ?? []) {
+      const k = `${r.id}|${t.track}`;
+      if (!s.tracks.has(k)) s.tracks.set(k, { recording_id: r.id, track: t.track, device_label: t.device_label ?? null, device_hash: t.device_hash ?? null, sample_rate: t.sample_rate, channel_count: 1, codec: a.p_format === "flac" ? "flac" : "pcm_s16le", applied_settings: { sent_late: true }, chunk_count: null });
+    }
+    s.log.push(["late_begin", r.id]);
+    return ok({ recording_id: r.id, resumed: false });
   }
 
   const IMMUTABLE = ["id", "class_id", "armed_session_id", "started_by", "armed_at", "session_date", "scheduled_start", "scheduled_end",
@@ -302,6 +352,7 @@ export function createFakeServer(opts = {}) {
         return ok(s.chunkRows(filt.recording_id).filter((c) => !filt.track || c.track === filt.track).map((c) => ({ ...c })));
       }
       case "rpc:recorder_register_chunk": return registerChunk(uid, q.args);
+      case "rpc:recorder_late_begin": return lateBegin(uid, q.args);
       case "rpc:recorder_confirm_chunk": return confirmChunk(uid, q.args);
       case "insert:class_recording_markers": {
         const m = q.row; const r = s.recordings.get(m.recording_id);

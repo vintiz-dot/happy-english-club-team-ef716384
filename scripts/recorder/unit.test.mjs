@@ -1495,10 +1495,90 @@ console.log("=== N-B1 (P2b): offline for the whole capture window ===");
   ok("N-B1: everything captured until the window closed is on the laptop (20 min)", kept >= 19.5 * 60000, `${Math.round(kept / 1000)} s`);
   w.server.offline = false;
   await ticks(r, 3);
-  const fin = errors.find((e) => e.code === "start_failed");
-  ok("N-B1: once online the truth is said: never started, and how much is kept (cannot be sent)", !!fin && /never started/.test(fin.message) && /kept on this laptop but cannot be sent/.test(fin.message) && Math.abs(fin.detail.keptMs - kept) < 1000, fin?.message);
-  ok("N-B1: and it is listed as audio not on the server", (await r.heldAudio()).some((h) => h.recordingId === row.id && h.bytes > 0));
+  await ticks(r, 6);
+  // 8 Dec 2026 (Jupiter): no longer "kept but cannot be sent" - the audio is sent after the lesson.
+  const srv = w.server.recordings.get(row.id);
+  ok("N-B1 (8 Dec 2026): once online the lesson is SENT LATE, not left on the laptop", srv.status === "complete" && !!srv.imported_at, `${srv.status} imported=${srv.imported_at}`);
+  ok("N-B1 (8 Dec 2026): all of it reached the server", teacherSeconds(w, row.id) * 1000 >= kept - 1000, `${teacherSeconds(w, row.id)} s of ${Math.round(kept / 1000)} s`);
+  ok("N-B1 (8 Dec 2026): never said to be impossible", !errors.some((e) => e.code === "start_failed"));
   ok("N-B1: the outage is not hundreds of errors", errors.length < 60, JSON.stringify(countCodes(errors)));
+}
+
+console.log("=== 8 Dec 2026 (Jupiter): the server does not answer at arming - the lesson is recorded on the laptop anyway ===");
+{
+  clock = T0;
+  const w = world();
+  const store = new R.MemoryStore(), src = new FakeSource();
+  const { r, errors, states } = recorder(w, store, src);
+  await r.prepare();
+  w.server.offline = true;                       // the database froze before the lesson (19:18-19:39 on 8 Dec)
+  const row = await r.arm(E(w));
+  eq("laptop first: armed although the server did not answer", r.state, "armed");
+  ok("laptop first: the laptop chose the id; no row on the server yet", !w.server.recordings.has(row.id) && /^[0-9a-f-]{36}$/.test(row.id));
+  ok("laptop first: said once, plainly, that it records on the laptop", errors.some((e) => e.detail?.laptopFirst && /recorded on this laptop anyway/.test(e.message)));
+  r.tick(); await r.settle();
+  await src.play(20 * 60, r, 200);              // 5 min pre-roll + 15 min of lesson, server still down
+  ok("laptop first: capturing on the laptop while the server is down", src.open && ["starting", "recording"].includes(r.state), r.state);
+  const held = (await store.listChunks(row.id)).filter((c) => c.track === "room").length;
+  ok("laptop first: the audio is STORED on the laptop meanwhile", held >= 100, String(held));
+  w.server.offline = false;                      // the server is back during the lesson
+  await src.play(60, r, 200);
+  eq("laptop first: once the server answers, the row is made with the laptop's id and started", [r.state, w.server.recordings.get(row.id)?.status], ["recording", "recording"]);
+  ok("laptop first: the server is told how much came before its start (all of it)", (w.server.recordings.get(row.id).pre_start_ms ?? 0) >= 19 * 60000, String(w.server.recordings.get(row.id).pre_start_ms));
+  await r.stop(); await r.settle(); await ticks(r, 4);
+  eq("laptop first: it completes", w.server.recordings.get(row.id).status, "complete");
+  ok("laptop first: the server holds ALL of it (21 min)", teacherSeconds(w, row.id) >= 21 * 60 - 2, `${teacherSeconds(w, row.id)} s`);
+  ok("laptop first: no start_failed, no error state", !errors.some((e) => e.code === "start_failed") && !states.includes("error"));
+}
+
+console.log("=== 8 Dec 2026 (Jupiter): the server is down for the whole lesson - sent after it ===");
+{
+  clock = T0;
+  const w = world({ lessonMs: 20 * 60000 });
+  const store = new R.MemoryStore(), src = new FakeSource();
+  const { r, errors, states } = recorder(w, store, src);
+  await r.prepare();
+  w.server.offline = true;
+  const row = await r.arm(E(w, "17:20"));
+  r.tick(); await r.settle();
+  await src.play(36 * 60, r, 400);              // pre-roll, the lesson, grace, and a while after
+  ok("whole lesson offline: never shown as recording on the server", !states.includes("recording"));
+  ok("whole lesson offline: capture stopped by itself at the end of the window", !src.open);
+  const kept = (await store.listChunks(row.id)).filter((c) => c.track === "teacher").reduce((n, c) => n + c.tEndMs - c.tStartMs, 0);
+  ok("whole lesson offline: the lesson's time is on the laptop (about 35 min)", kept >= 34 * 60000, `${Math.round(kept / 1000)} s`);
+  w.server.offline = false;
+  await ticks(r, 8);
+  const srv = w.server.recordings.get(row.id);
+  ok("whole lesson offline: sent after the lesson with the laptop's id, complete", srv?.status === "complete" && !!srv.imported_at, `${srv?.status}`);
+  ok("whole lesson offline: every second of it", teacherSeconds(w, row.id) * 1000 >= kept - 1000, `${teacherSeconds(w, row.id)} s of ${Math.round(kept / 1000)} s`);
+  ok("whole lesson offline: never 'cannot be sent'", !errors.some((e) => e.code === "start_failed"));
+}
+
+console.log("=== 8 Dec 2026: a refusal the server STATES at arming still stops it ===");
+{
+  clock = T0;
+  const w = world({ cls: { switchOn: false } });
+  const { r } = recorder(w, new R.MemoryStore(), new FakeSource());
+  await r.prepare();
+  await throwsLike("laptop first: switched off is not recorded on the laptop either", () => r.arm(E(w)), /switch_off|switched off/);
+}
+
+console.log("=== 8 Dec 2026: a reload while the lesson is armed only on the laptop keeps the same recording ===");
+{
+  clock = T0;
+  const w = world();
+  const store = new R.MemoryStore();
+  const a = recorder(w, store, new FakeSource());
+  await a.r.prepare();
+  w.server.offline = true;
+  const row1 = await a.r.arm(E(w));
+  a.r.kill();
+  const b = recorder(w, store, new FakeSource());
+  await b.r.prepare();
+  const row2 = await b.r.arm(E(w));
+  eq("laptop first: after a reload the same id is armed again (no second recording)", row2.id, row1.id);
+  w.server.offline = false;
+  await b.r.dispose?.();
 }
 
 console.log("=== N-B2 (P3): an unclassified answer to Start is retried, capture goes on ===");

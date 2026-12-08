@@ -19,6 +19,12 @@ import { RecorderError, toRecorderError } from "./errors";
 export const BUCKET = "class-recorder-audio";
 
 export interface ArmInput {
+  /**
+   * 8 Dec 2026 (Jupiter): the laptop chooses the recording's id, so it can
+   * start recording before the server has answered and the row made later
+   * carries the same id as the audio already on the laptop.
+   */
+  id?: string;
   session_id: string;
   format: RecorderFormat;
   chunk_ms: number;
@@ -90,6 +96,28 @@ export interface RecorderBackend {
    * calls it at most every 2 minutes and ignores its failures.
    */
   saveUploadStats?(id: string, stats: UploadStats): Promise<void>;
+  /**
+   * 8 Dec 2026 (Jupiter, laptop first): audio this laptop recorded while the
+   * school server did not answer, sent after the lesson
+   * (recorder_late_begin, 20261208200000). The server makes (or takes up) the
+   * row with the laptop's id, already stopped, marked as sent late (never
+   * evidence that the lesson ran), and describes its tracks; the usual chunk
+   * upload and Finish follow. Optional.
+   */
+  lateBegin?(a: LateBeginInput): Promise<ServerRecording>;
+}
+
+export interface LateBeginInput {
+  recording: string;
+  session: string;
+  format: RecorderFormat;
+  chunkMs: number;
+  /** Server time of the first recorded sample (ISO) and how long the audio is. */
+  startedAt: string;
+  durationMs: number;
+  tracks: { track: TrackRole; device_label: string | null; device_hash: string | null; sample_rate: number }[];
+  deviceProfileId: string | null;
+  clientInfo: Record<string, unknown>;
 }
 
 export interface TrackState {
@@ -166,6 +194,16 @@ export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFi
     async serverTime() { return String(await unwrap(client.rpc("recorder_server_time"), "server time")); },
     async arm(input) {
       return unwrap(rec().insert({ purpose: "lesson", client_info: {}, ...input }).select(REC_COLUMNS).single(), "arm");
+    },
+    async lateBegin(a) {
+      await unwrap(client.rpc("recorder_late_begin", {
+        p_recording: a.recording, p_session: a.session, p_format: a.format, p_chunk_ms: a.chunkMs,
+        p_started_at: a.startedAt, p_duration_ms: Math.round(a.durationMs), p_tracks: a.tracks,
+        p_device_profile: a.deviceProfileId, p_client_info: a.clientInfo,
+      }), "send late");
+      const row = await unwrap(rec().select(REC_COLUMNS).eq("id", a.recording).maybeSingle(), "read recording");
+      if (!row) throw new RecorderError("server_unavailable", "The server did not return the recording it made", { retryable: true });
+      return row as ServerRecording;
     },
     async getRecording(id) {
       return unwrap(rec().select(REC_COLUMNS).eq("id", id).maybeSingle(), "read recording");

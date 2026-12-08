@@ -165,3 +165,14 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
   }
   return mk("queued", thin ? "bad" : "wait", `In the queue: transcription starts within a few minutes.${late}${amount}`, true, m ? "now" : null);
 }
+
+/**
+ * 8 Dec 2026 (owner: "what's this warning?", SKY 1): a recording attempt that failed before any audio
+ * was saved (the tab closed 3 seconds in, then the lesson was recorded again) is noise beside the
+ * lesson's real recording. It is left out of the list when the same lesson has another recording
+ * that did not fail; alone, it is still shown (then the lesson really was not recorded).
+ */
+export function withoutEmptyFailedAttempts<T extends { id: string; session_id: string | null; status: string; recordedS: number | null }>(rows: T[]): T[] {
+  const good = new Set(rows.filter((r) => r.status !== "abandoned" && r.session_id).map((r) => r.session_id));
+  return rows.filter((r) => !(r.status === "abandoned" && (r.recordedS ?? 0) === 0 && r.session_id && good.has(r.session_id)));
+}
