@@ -2,7 +2,7 @@
  * Admin > Fix it: the reads and the buttons' calls. Everything is read and done as the signed-in admin through RLS
  * and the server's own functions; the decisions are in src/lib/ops/lessonHealth.ts (pure).
  */
-import type { FixLogRow, HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
+import type { FixLogRow, ServerCheckin, HealthInput, HealthMonitor, HealthRaw, HealthRecording, HealthRun, HealthTrack } from "@/lib/ops/lessonHealth";
 import { files } from "@/lib/files";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12,7 +12,7 @@ type Client = any;
 export const FIX_IT_DAYS = 14;
 
 /** The migrations this page's buttons need, for the "paste this" note. Independent of each other; any order. */
-export type FixItMigration = "lessons" | "uploads";
+export type FixItMigration = "lessons" | "uploads" | "server";
 export const MIGRATIONS: Record<FixItMigration, { file: string; adds: string; sql: () => Promise<string> }> = {
   lessons: {
     file: "20261208140000_ops_fix_it_lessons.sql",
@@ -24,10 +24,16 @@ export const MIGRATIONS: Record<FixItMigration, { file: string; adds: string; sq
     adds: "the Lark upload buttons and the history of presses",
     sql: () => import("../../../../supabase/migrations/20261208150000_ops_fix_it_uploads.sql?raw").then((m) => m.default),
   },
+  server: {
+    file: "20261208160000_ops_server_checkin.sql",
+    adds: "the lesson server's check-in and the button that hands a mic to it (paste after the uploads one)",
+    sql: () => import("../../../../supabase/migrations/20261208160000_ops_server_checkin.sql?raw").then((m) => m.default),
+  },
 };
 /** Which migration a button's function comes from (start now, make again and try again already exist). */
 export const MIGRATION_OF: Partial<Record<string, FixItMigration>> = {
   consent: "lessons", retry_refused: "lessons", lark_tidy: "uploads", lark_resend: "uploads", lark_retry: "uploads",
+  lark_hand_to_server: "server",
 };
 
 const hanoiDay = (now: number, minusDays: number) => new Date(now + 7 * 3600_000 - minusDays * 86400_000).toISOString().slice(0, 10);
@@ -157,6 +163,19 @@ const answer = ({ data, error }: { data: unknown; error: unknown }): Answer => {
 export const larkTidy = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_tidy", { p_upload: uploadId }));
 export const larkResend = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_resend", { p_upload: uploadId }));
 export const larkRetry = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_retry", { p_upload: uploadId }));
+export const larkHandToServer = async (c: Client, uploadId: string) => answer(await c.rpc("ops_lark_hand_to_server", { p_upload: uploadId }));
+
+/** The lesson server's last check-in. `missing`: the server migration is not pasted yet. */
+export async function readServer(c: Client): Promise<{ row: ServerCheckin | null; missing: boolean }> {
+  const { data, error } = await c.from("ops_server_checkins").select("last_seen, state, version, started_at, detail").eq("server", "lesson-monitor").limit(1);
+  if (error) {
+    if (isMissingFunction(error)) return { row: null, missing: true };
+    throw new Error(err(error));
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const r: any = (data ?? [])[0];
+  return { row: r ? { lastSeen: String(r.last_seen), state: String(r.state), version: r.version ?? null, startedAt: r.started_at ?? null, detail: r.detail ?? {} } : null, missing: false };
+}
 
 /**
  * Delete a tidied upload's files through the files Worker (op delete: an admin may in lark-raw), one at a time, then

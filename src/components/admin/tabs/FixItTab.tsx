@@ -20,15 +20,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { actionResultWords, dayLabel, fixLogWords, lessonHealth, sizeWords, type FixLogRow, type Issue, type IssueLevel } from "@/lib/ops/lessonHealth";
+import {
+  actionResultWords, dayLabel, fixLogWords, lessonHealth, serverHealth, sizeWords, versionWords, type FixLogRow, type Issue, type IssueLevel, type ServerCheckin,
+} from "@/lib/ops/lessonHealth";
 import {
   FIX_IT_DAYS, MIGRATIONS, MIGRATION_OF, SQL_EDITOR_URL, consentGaps, deleteKeptFiles, grantConsent, isMissingFunction,
-  larkResend, larkRetry, larkTidy, noteFix, readFixIt, readFixLog, retryRefused, startNow, type ConsentGap, type FixItMigration,
+  larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readFixIt, readFixLog, readServer, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
 
 const db = supabase as unknown;
 const KEY = ["fix-it", "lessons"] as const;
 const LOG_KEY = ["fix-it", "log"] as const;
+const SERVER_KEY = ["fix-it", "server"] as const;
 
 const errText = (e: unknown) => String((e as { message?: string } | null)?.message ?? e ?? "Something went wrong");
 
@@ -45,6 +48,7 @@ export default function FixItTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: () => readFixIt(db, Date.now()), staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const log = useQuery({ queryKey: LOG_KEY, queryFn: () => readFixLog(db), staleTime: 30_000, retry: false });
+  const server = useQuery({ queryKey: SERVER_KEY, queryFn: () => readServer(db), staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const health = useMemo(() => (q.data ? lessonHealth({ ...q.data, now: Date.now() }) : null), [q.data]);
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -53,14 +57,16 @@ export default function FixItTab() {
   const needsSql = useMemo(() => {
     const s = new Set(asked);
     if (log.data?.missing) s.add("uploads");
-    return [...s].sort();
-  }, [asked, log.data?.missing]);
+    if (server.data?.missing) s.add("server");
+    const order: FixItMigration[] = ["lessons", "uploads", "server"];
+    return order.filter((m) => s.has(m));
+  }, [asked, log.data?.missing, server.data?.missing]);
   const stopAll = useRef(false);
   const [remake, setRemake] = useState<Issue | null>(null);
   const [consentFor, setConsentFor] = useState<Issue | null>(null);
 
   const note = (key: string, n: Note) => setNotes((m) => ({ ...m, [key]: n }));
-  const refresh = () => { qc.invalidateQueries({ queryKey: KEY }); qc.invalidateQueries({ queryKey: LOG_KEY }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: KEY }); qc.invalidateQueries({ queryKey: LOG_KEY }); qc.invalidateQueries({ queryKey: SERVER_KEY }); };
   const failedCall = (issue: Issue, e: unknown) => {
     if (isMissingFunction(e)) {
       needSql(MIGRATION_OF[issue.action?.kind ?? ""]);
@@ -88,6 +94,7 @@ export default function FixItTab() {
     if (a.kind === "lark_tidy") return tidy(issue, a.uploadId!);
     if (a.kind === "lark_resend") return actionResultWords(a.kind, await larkResend(db, a.uploadId!), issue.mic);
     if (a.kind === "lark_retry") return actionResultWords(a.kind, await larkRetry(db, a.uploadId!), issue.mic);
+    if (a.kind === "lark_hand_to_server") return actionResultWords(a.kind, await larkHandToServer(db, a.uploadId!), issue.mic);
     const j = a.kind === "retry_refused" ? await retryRefused(db, issue.recordingId) : await startNow(db, issue.recordingId, false);
     await noteFix(db, a.kind, issue.recordingId, null, { ok: !!j?.ok, reason: j?.reason ?? null });
     return actionResultWords(a.kind, j);
@@ -166,6 +173,7 @@ export default function FixItTab() {
       />
 
       {needsSql.length ? <MigrationNote which={needsSql} /> : null}
+      {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
 
       {q.isLoading ? (
         <SkeletonRows rows={4} label="Checking recent lessons" />
@@ -265,6 +273,24 @@ function IssueCard({ issue, note, busy, disabled, onPress }: { issue: Issue; not
           </Button>
         ) : null}
       </div>
+    </Surface>
+  );
+}
+
+/** Is the lesson server running, and which code? (ops_server_checkins) */
+function ServerLine({ row }: { row: ServerCheckin | null }) {
+  const now = Date.now();
+  const h = serverHealth(row, now);
+  const tone = h.level === "ok" ? "success" : h.level === "act" ? "danger" : "neutral";
+  return (
+    <Surface padding="sm" className="mb-6" role={h.level === "act" ? "alert" : "status"} aria-label="Lesson server">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge tone={tone}>{h.level === "ok" ? "Running" : h.level === "act" ? "Not running" : "Not known yet"}</StatusBadge>
+        <span className="font-medium">{h.title}</span>
+        <span className="text-sm text-hec-ink-soft">{h.why}</span>
+      </div>
+      {h.fix ? <p className="mt-1 text-sm"><span className="text-hec-ink-soft">What to do: </span>{h.fix}</p> : null}
+      {row?.version ? <p className="mt-1 text-xs text-hec-ink-soft">Code it runs: {versionWords(row.version, now)}</p> : null}
     </Surface>
   );
 }

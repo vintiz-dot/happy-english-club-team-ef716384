@@ -85,7 +85,8 @@ console.log("=== Lark mics ===");
   const h = one(rec("mars"), { m: mon({ hasReport: true, reportMicTracks: 4, micTracks: 4 }), raws, tracks: [{ track: "mic3", importState: "importing", importUpdatedAt: ago(400) }] });
   eq("Mars mic 3 'someone else is adding': act, mic 3", h.issues.map((i) => [i.title, i.level, i.mic]), [["Mic 3 upload failed", "act", 3]]);
   ok("said in plain words", /its own account/.test(h.issues[0].why), h.issues[0].why);
-  eq("no button for it yet (handing a mic to the server comes with the server check-in)", h.issues[0].action, null);
+  eq("button: Let the server finish it", [h.issues[0].action?.kind, h.issues[0].action?.label, h.issues[0].action?.uploadId], ["lark_hand_to_server", "Let the server finish it", "r3"]);
+  eq("no track begun (nothing to hand over): Try again", keys(one(rec("mars"), { m: mon({ hasReport: true, reportMicTracks: 4, micTracks: 4 }), raws })), [["raw3", "act", "lark_retry"]]);
   const left = one(rec("mars"), { m: mon({ hasReport: true, reportMicTracks: 4, micTracks: 4 }), raws, tracks: [{ track: "mic3", importState: "complete", importUpdatedAt: ago(400) }] });
   eq("the same row once mic 3 is complete: tidy only, Close it", left.issues.map((i) => [i.key.split(":")[1], i.level, i.action?.kind, i.action?.label, i.action?.uploadId]), [["tidy3", "tidy", "lark_tidy", "Close it", "r3"]]);
   ok("it says the track is complete and the row was left failed", /track is complete, but its whole-file upload was left marked "failed"\./.test(left.issues[0].why), left.issues[0].why);
@@ -161,6 +162,23 @@ eq("mic try again, consent missing: recording consent, not the report's", H.acti
 eq("mic try again, one file missing", H.actionResultWords("lark_retry", { ok: false, reason: "files_missing", missing: 1 }).text, "1 file is not fully on the server, so the server cannot make the track. The laptop has to send it again.");
 ok("tidy on an unfinished track: nothing deleted", /Nothing was deleted/.test(H.actionResultWords("lark_tidy", { ok: false, reason: "track_not_complete" }).text));
 ok("the report's consent words are unchanged", /still have no consent, so the report/.test(H.actionResultWords("consent", { ok: false, reason: "consent_missing", missing: 2 }).text));
+
+ok("hand to server ok", /lesson server has this mic now/.test(H.actionResultWords("lark_hand_to_server", { ok: true }).text));
+ok("hand to server, laptop busy: its own words", /added to this mic in the last 30 minutes/.test(H.actionResultWords("lark_hand_to_server", { ok: false, reason: "busy" }).text));
+ok("hand to server, no check-in", /has not checked in during the last day/.test(H.actionResultWords("lark_hand_to_server", { ok: false, reason: "no_server" }).text));
+
+console.log("=== the lesson server ===");
+{
+  const c = (o) => ({ lastSeen: ago(3), state: "idle", version: "abcdef1234 2026-12-08T01:02:00Z", startedAt: ago(600), detail: {}, ...o });
+  eq("never checked in: not known yet", H.serverHealth(null, NOW).level, "info");
+  eq("idle 3 min ago: running, waiting", [H.serverHealth(c({}), NOW).level, H.serverHealth(c({}), NOW).title], ["ok", "Lesson server: running, waiting for work"]);
+  eq("idle 25 min ago: not running, reboot", [H.serverHealth(c({ lastSeen: ago(25) }), NOW).level, /Reboot/.test(H.serverHealth(c({ lastSeen: ago(25) }), NOW).fix)], ["act", true]);
+  eq("working on a lesson for 2 h: running", H.serverHealth(c({ lastSeen: ago(120), state: "working", detail: { doing: "lesson" } }), NOW).title, "Lesson server: running, working on a lesson");
+  eq("making Lark tracks", H.serverHealth(c({ state: "working", detail: { doing: "lark" } }), NOW).title, "Lesson server: running, making Lark mic tracks");
+  eq("working, silent for 5 h: not running", H.serverHealth(c({ lastSeen: ago(300), state: "working" }), NOW).level, "act");
+  ok("stopped by the kill switch: said so", /kill switch/.test(H.serverHealth(c({ state: "stopping" }), NOW).why));
+  eq("its code in words", [H.versionWords("abcdef1234 2026-12-07T16:31:00Z", NOW), H.versionWords("abcdef1234", NOW), H.versionWords(null, NOW)], ["abcdef1 from 7 Dec 23:31", "abcdef1", "unknown"]);
+}
 
 console.log("=== the history of presses ===");
 {
