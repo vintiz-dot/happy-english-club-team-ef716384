@@ -14,6 +14,7 @@ import { txEnded, type LarkJobItem } from "@/lib/larkImports/queue";
 import { LARK_KEEP_APP_OPEN, jobLine } from "@/lib/larkImports/words";
 import { LarkAutoImport } from "./LarkAutoImport";
 import { lessonWindow } from "@/lib/larkImports/drives";
+import { cutAfterLesson, cutNote, lessonCutAt } from "@/lib/larkImports/lessonCut";
 import { lastPartText, mbitText, timeLeftText, uploadMeter } from "@/lib/uploadMeter";
 import { LARK_RAW_PART_BYTES } from "@/lib/recorder/larkRaw";
 import { larkPanelOpened } from "@/lib/larkImports/panelOpen";
@@ -235,7 +236,13 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
     const fs = picked.filter((p) => p.tx === tx && p.info).map((p): LarkFile => ({
       key: p.key, name: p.file.name, relativePath: p.relativePath, bytes: p.file.size, lastModified: p.file.lastModified, info: p.info!,
     }));
-    return fs.length ? layoutTransmitter(tx, fs) : null;
+    if (!fs.length) return null;
+    // A transmitter left on after class: everything after the lesson's end + 15 min stays off the upload (owner, 8 Dec 2026).
+    const cut = cutAfterLesson(fs, lessonCutAt(scheduledEnd), Date.parse(scheduledStart));
+    const l = layoutTransmitter(tx, cut.files);
+    const note = cutNote(cut);
+    if (note) l.notes.push(note);
+    return l;
   }).filter((x): x is TransmitterLayout => !!x);
   const problemsOf = (l: TransmitterLayout) => {
     const len = checkLength(l.durationMs, lessonMs);
@@ -288,7 +295,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
         {onClose && <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>}
       </div>
       <LarkAutoImport recordingId={recordingId} lessonMs={lessonMs} label={label ?? "this lesson"} doneOnServer={doneSet}
-        window={lessonWindow({ scheduled_start: scheduledStart, scheduled_end: scheduledEnd })} />
+        window={lessonWindow({ scheduled_start: scheduledStart, scheduled_end: scheduledEnd })} cutAt={lessonCutAt(scheduledEnd)} />
       {server.length > 0 && (
         <p className="text-xs">On the server: {server.map((t) => `mic ${t.track.slice(3)} ${t.import_state === "complete" ? "added" : "unfinished"}`).join(", ")}</p>
       )}

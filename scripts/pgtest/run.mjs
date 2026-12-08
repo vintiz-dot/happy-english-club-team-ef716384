@@ -387,6 +387,7 @@ const SUITES = [
   { name: "file host", file: "file-host.test.mjs", migrations: [] },
   // hanoienglish.com reads class times and seat counts with the anon key (owner, 7 Dec 2026).
   { name: "website classes", file: "website-classes.test.mjs", migrations: ["20261207200000_website_classes.sql"] },
+  { name: "lark cut 15 min after the lesson", file: "lark-lesson-cut.test.mjs", migrations: [] },
   { name: "lark raw uploads", file: "lark-raw.test.mjs", migrations: ["20261205170000_lark_raw_uploads.sql"] },
   { name: "lark rclone in the app", file: "lark-rclone.test.mjs", migrations: [] },
   // "Lark mics uploaded" in the teacher's bell (5 Dec 2026).
