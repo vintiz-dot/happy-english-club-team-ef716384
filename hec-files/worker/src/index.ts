@@ -60,6 +60,19 @@ export interface Env {
   R2_PARENT_KEY_ID?: string;
   CF_ACCOUNT_ID?: string;
   R2_S3_BUCKET?: string;
+  /**
+   * Which version of this Worker is running ([version_metadata] in wrangler.toml): `tag` is the commit it was
+   * deployed from (`npm run deploy` runs deploy.mjs, which passes it), `timestamp` when that version was made.
+   * /healthz says both, so Admin > Fix it can tell whether the Worker runs main's code (8 Dec 2026).
+   */
+  CF_VERSION_METADATA?: { id?: string; tag?: string; timestamp?: string };
+}
+
+/** What /healthz says about the running version; null where the binding is absent (an older deploy, a test). */
+export function versionOf(env: Pick<Env, "CF_VERSION_METADATA">): { id: string | null; tag: string | null; at: string | null } | null {
+  const m = env.CF_VERSION_METADATA;
+  if (!m) return null;
+  return { id: m.id || null, tag: m.tag || null, at: m.timestamp || null };
 }
 
 export const READ_SECONDS = 300;
@@ -581,7 +594,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const h = cors(req, env);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (!env.LINK_SECRET || env.LINK_SECRET.length < 32) return json({ error: "Worker not set up (LINK_SECRET)" }, 500, h);
-  if (url.pathname === "/healthz") return json({ ok: true }, 200, h);
+  if (url.pathname === "/healthz") return json({ ok: true, version: versionOf(env) }, 200, h);
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
   if (url.pathname.startsWith("/f/")) {
     if (req.method === "GET" || req.method === "HEAD") return handleGet(req, env, url, now, h);

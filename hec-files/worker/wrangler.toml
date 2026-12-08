@@ -29,5 +29,9 @@ R2_BUCKETS = "student-work,homework,homework-videos,class-recordings,lesson-reso
 #   npx wrangler secret put SERVER_KEY    (another one; also set in Supabase
 #                                          function secrets as HEC_FILES_SERVER_KEY)
 
+# The running version (id, tag = the commit deploy.mjs passes, time): /healthz says it, Admin > Fix it compares it with main.
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [observability]
 enabled = true

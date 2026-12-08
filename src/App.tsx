@@ -27,6 +27,8 @@ const HighlightUploadsBoot = lazyRetry(() => import("./components/classHighlight
 const LarkImportsBoot = lazyRetry(() => import("./components/recorder/LarkImportsBoot").then((m) => ({ default: m.LarkImportsBoot })));
 // The classroom laptop's desktop app only (src/lib/desktop.ts): Lark transmitters plugged in upload by themselves.
 const DesktopLarkAutopilot = lazyRetry(() => import("./components/recorder/DesktopLarkAutopilot").then((m) => ({ default: m.DesktopLarkAutopilot })));
+// The classroom laptop says which app version it runs, for Admin > Fix it (8 Dec 2026). Only inside the app.
+const DesktopCheckin = lazyRetry(() => import("./components/desktop/DesktopCheckin").then((m) => ({ default: m.DesktopCheckin })));
 // Checkpoint 7 review (mobile sign-in performance): the profile picker (and the family copy it reads) is its own chunk,
 // and it, the announcements and the recorder's boot mount from the first sign-in on: a signed-out first visit (the
 // sign-in page) downloads none of them. They stay mounted after a sign-out, so each still sees the user go.
@@ -180,6 +182,7 @@ function AppContent() {
               <Suspense fallback={null}><HighlightUploadsBoot /></Suspense>
               <Suspense fallback={null}><LarkImportsBoot /></Suspense>
               {isDesktop() && <Suspense fallback={null}><DesktopLarkAutopilot /></Suspense>}
+              {isDesktop() && <Suspense fallback={null}><DesktopCheckin /></Suspense>}
             </AfterSignIn>
             {/* The selected child's age band, readable by every page (src/hooks/useAgeBand.tsx). Draws nothing. */}
             <AgeBandRoot>

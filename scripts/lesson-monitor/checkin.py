@@ -4,13 +4,15 @@ Admin > Fix it could not tell a stopped server from a slow one, nor which code i
 --watch loop calls ops_server_checkin (migration 20261208160000) as it goes: 'idle' before each wait, 'working' with
 the recording when it starts a lesson (a lesson takes 1-2 hours, so the page allows that long), 'stopping' when the
 kill switch stops it. The row also names the code it runs (CODE_VERSION, stamped by `git archive`, which is how
-push_to_vm.ps1 sends the code) and the account it signs in with: Fix it hands a Lark mic to that account when the
+push_to_vm.ps1 sends the code, and the fingerprint of its files, detail.code, which the page compares with main's)
+and the account it signs in with: Fix it hands a Lark mic to that account when the
 laptop had begun it in parts ("Someone else is adding transmitter N", Mars, 7 Dec 2026).
 
 A check-in never stops the work: every error is swallowed, and said once in the log as a code.
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -52,10 +54,46 @@ def code_version(root: Path = CODE_ROOT) -> str | None:
     return None
 
 
+def _keep(rel: str) -> bool:
+    """Not tests, notes, the version stamp, or what running leaves (__pycache__, .pytest_cache, any hidden folder)."""
+    dirs = rel.split("/")[:-1]
+    return (not any(d in ("tests", "__pycache__") or d.startswith(".") for d in dirs)
+            and not rel.endswith((".md", ".pyc")) and rel != "scripts/lesson-monitor/CODE_VERSION")
+
+
+def code_hash(root: Path = CODE_ROOT) -> str | None:
+    """The fingerprint of the code this server runs, or None if it cannot be read (8 Dec 2026).
+
+    The same as scripts/code-hash.mjs makes from the repo for part "server", which the website's build carries, so
+    Admin > Fix it can say whether the server runs main's code: every file under scripts/lesson-monitor (less tests,
+    notes, caches, hidden folders and CODE_VERSION) plus scripts/lesson-eval/common.py, sorted by path from the repo root; for each the
+    line "<path>\0<sha256 of its bytes, CRLF read as LF>\n"; the sha256 of the lines; its first 12 characters.
+    """
+    try:
+        base = root.parent.parent
+        files = []
+        for p in root.rglob("*"):
+            if p.is_file():
+                rel = p.relative_to(base).as_posix()
+                if _keep(rel):
+                    files.append((rel, p))
+        common = base / "scripts" / "lesson-eval" / "common.py"
+        if common.is_file():
+            files.append(("scripts/lesson-eval/common.py", common))
+        if not files:
+            return None
+        lines = "".join(f"{rel}\0{hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()}\n"
+                        for rel, p in sorted(files, key=lambda f: f[0]))
+        return hashlib.sha256(lines.encode("utf-8")).hexdigest()[:12]
+    except (OSError, ValueError):
+        return None
+
+
 class Checkin:
     def __init__(self, api, log=print, clock=time.monotonic, server: str = SERVER):
         self.api, self.log, self.clock, self.server = api, log, clock, server
         self.version = code_version()
+        self.code = code_hash()
         self.started_at = datetime.now(timezone.utc).isoformat()
         self._last: tuple[str, str] | None = None
         self._at = None
@@ -70,7 +108,7 @@ class Checkin:
         try:
             self.api.rpc("ops_server_checkin", {
                 "p_server": self.server, "p_version": self.version, "p_started_at": self.started_at,
-                "p_state": state, "p_detail": detail or {}})
+                "p_state": state, "p_detail": {**(detail or {}), **({"code": self.code} if self.code else {})}})
         except Exception as e:  # noqa: BLE001 - no migration yet, a dropped line: the work goes on
             if not self._failed:
                 self._failed = True

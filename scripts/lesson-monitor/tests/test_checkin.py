@@ -25,6 +25,7 @@ class Clock:
 
 def test_sends_the_state_the_version_and_when_this_run_began(monkeypatch):
     monkeypatch.setattr(checkin, "code_version", lambda root=None: "abc123 2026-12-08T01:00:00+00:00")
+    monkeypatch.setattr(checkin, "code_hash", lambda root=None: None)
     api = FakeApi()
     c = checkin.Checkin(api, log=lambda m: None, clock=Clock())
     assert c.send("working", {"doing": "lesson", "recording": "r1"}) is True
@@ -83,3 +84,66 @@ def test_code_version_from_a_checkout_when_the_stamp_is_not_filled_in(tmp_path):
 
 def test_no_version_anywhere(tmp_path):
     assert checkin.code_version(tmp_path / "a" / "b" / "c" / "d" / "e") is None
+
+
+def _tree(tmp_path, files):
+    for rel, text in files.items():
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(text.encode("utf-8"))
+    return tmp_path / "scripts" / "lesson-monitor"
+
+
+def test_code_hash_is_the_fingerprint_of_the_running_files_only(tmp_path):
+    root = _tree(tmp_path, {
+        "scripts/lesson-monitor/nightly.py": "print(1)\n",
+        "scripts/lesson-monitor/server/setup.sh": "echo hi\n",
+        "scripts/lesson-eval/common.py": "X = 1\n",
+    })
+    h = checkin.code_hash(root)
+    assert h is not None and len(h) == 12 and all(c in "0123456789abcdef" for c in h)
+    # What does not run changes nothing: tests, notes, caches, hidden folders, the version stamp.
+    _tree(tmp_path, {
+        "scripts/lesson-monitor/tests/test_x.py": "assert 1\n",
+        "scripts/lesson-monitor/README.md": "notes\n",
+        "scripts/lesson-monitor/__pycache__/nightly.cpython-312.pyc": "x",
+        "scripts/lesson-monitor/.pytest_cache/v/cache/nodeids": "[]",
+        "scripts/lesson-monitor/CODE_VERSION": "abc 2026-12-08T01:00:00+00:00\n",
+    })
+    assert checkin.code_hash(root) == h
+    # A Windows copy of the same files is the same code.
+    (root / "nightly.py").write_bytes(b"print(1)\r\n")
+    assert checkin.code_hash(root) == h
+    # Any change to the code changes it.
+    (root / "nightly.py").write_bytes(b"print(2)\n")
+    assert checkin.code_hash(root) != h
+
+
+def test_code_hash_known_value(tmp_path):
+    # The same lines scripts/code-hash.mjs hashes: "<path>\0<sha256>\n", sorted by path (scripts/codeHash.test.ts
+    # checks the two agree on the real code).
+    import hashlib
+    root = _tree(tmp_path, {"scripts/lesson-monitor/a.py": "a\n", "scripts/lesson-eval/common.py": "c\n"})
+    lines = "".join(f"{p}\0{hashlib.sha256(t).hexdigest()}\n" for p, t in [
+        ("scripts/lesson-eval/common.py", b"c\n"), ("scripts/lesson-monitor/a.py", b"a\n")])
+    assert checkin.code_hash(root) == hashlib.sha256(lines.encode()).hexdigest()[:12]
+
+
+def test_code_hash_none_when_nothing_is_there(tmp_path):
+    assert checkin.code_hash(tmp_path / "scripts" / "lesson-monitor") is None
+
+
+def test_the_check_in_carries_the_fingerprint(monkeypatch):
+    monkeypatch.setattr(checkin, "code_hash", lambda root=None: "0123456789ab")
+    api = FakeApi()
+    c = checkin.Checkin(api, log=lambda m: None, clock=Clock())
+    c.send("working", {"doing": "lark"})
+    c.send("idle")
+    assert [a["p_detail"] for _, a in api.calls] == [{"doing": "lark", "code": "0123456789ab"}, {"code": "0123456789ab"}]
+
+
+def test_no_fingerprint_no_key(monkeypatch):
+    monkeypatch.setattr(checkin, "code_hash", lambda root=None: None)
+    api = FakeApi()
+    checkin.Checkin(api, log=lambda m: None, clock=Clock()).send("idle")
+    assert api.calls[0][1]["p_detail"] == {}
