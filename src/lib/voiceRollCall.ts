@@ -132,7 +132,7 @@ export function notTodayWords(c: RosterChild, taken: boolean): string | null {
   return "Not marked Present in the register.";
 }
 
-const micKey = (m: number | null) => (typeof m === "number" && m >= 1 && m <= 4 ? m : 9);
+const micKey = (m: number | null) => (typeof m === "number" && m >= 1 && m <= 8 ? m : 9);
 
 /**
  * The daily list: those who can read now, by their Lark mic on the board (1 to 4, then children not seated) and
@@ -400,7 +400,7 @@ export function readResult(x: unknown, childKey = "child"): RollCallResult | nul
     reason: outcome === "group" ? null : (REASONS.includes(r as RollCallReason) ? (r as RollCallReason) : "other"),
     seconds: num(e.seconds), cleanS: num(e.clean_s), heardS: num(e.heard_s), teacherS: num(e.teacher_s),
     share: num(e.share), leadDb: num(e.lead_db),
-    mic: typeof e.mic === "string" && /^mic[1-4]$/.test(e.mic) ? e.mic : null,
+    mic: typeof e.mic === "string" && /^mic[1-8]$/.test(e.mic) ? e.mic : null,
     group: typeof e.group === "string" && /^G[0-9]{1,3}$/.test(e.group) ? e.group : null,
     soundsLike: uuid(e.sounds_like),
     date: typeof e.date === "string" ? e.date : null,

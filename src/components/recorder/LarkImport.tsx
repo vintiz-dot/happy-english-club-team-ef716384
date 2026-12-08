@@ -181,12 +181,12 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
   const loadServer = useCallback(async () => {
     const { data } = await (supabase as any).from("class_recording_tracks")
       .select("track, import_state, import_completed_at, total_ms").eq("recording_id", recordingId);
-    setServer((data ?? []).filter((t: ServerTrack) => /^mic[1-4]$/.test(t.track)));
+    setServer((data ?? []).filter((t: ServerTrack) => /^mic[1-8]$/.test(t.track)));
     try {
       const { data: rec } = await (supabase as any).from("class_recordings").select("session_id").eq("id", recordingId).maybeSingle();
       if (!rec?.session_id) return;
       const { data: seats } = await (supabase as any).from("lesson_mic_seats").select("mic").eq("session_id", rec.session_id);
-      setSeated([...new Set<number>((seats ?? []).map((r: { mic: number }) => Number(r.mic)))].filter((n) => n >= 1 && n <= 4));
+      setSeated([...new Set<number>((seats ?? []).map((r: { mic: number }) => Number(r.mic)))].filter((n) => n >= 1 && n <= 8));
     } catch { /* a hint only */ }
   }, [recordingId]);
   useEffect(() => { void loadServer(); }, [loadServer]);
@@ -231,7 +231,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
     larkImports.provide(job.id, chosen.map((c) => ({ file: c.file, name: c.file.name, bytes: c.file.size })));
   };
 
-  const layouts: TransmitterLayout[] = [1, 2, 3, 4].map((tx) => {
+  const layouts: TransmitterLayout[] = [1, 2, 3, 4, 5, 6, 7, 8].map((tx) => {
     const fs = picked.filter((p) => p.tx === tx && p.info).map((p): LarkFile => ({
       key: p.key, name: p.file.name, relativePath: p.relativePath, bytes: p.file.size, lastModified: p.file.lastModified, info: p.info!,
     }));
@@ -242,10 +242,10 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
     return len ? [...l.problems, len] : l.problems;
   };
   const doneOnServer = (tx: number) => server.find((t) => t.track === `mic${tx}`)?.import_state === "complete";
-  const doneKey = [1, 2, 3, 4].filter(doneOnServer).join(",");
+  const doneKey = [1, 2, 3, 4, 5, 6, 7, 8].filter(doneOnServer).join(",");
   const doneSet = useMemo(() => new Set(doneKey ? doneKey.split(",").map(Number) : []), [doneKey]);
 
-  const left = transmittersLeftOut(layouts.map((l) => l.transmitter), [1, 2, 3, 4].filter(doneOnServer), seated);
+  const left = transmittersLeftOut(layouts.map((l) => l.transmitter), [1, 2, 3, 4, 5, 6, 7, 8].filter(doneOnServer), seated);
   const notUsed = picked.filter((p) => p.info && p.tx == null).length;
   const leftOutLine = left.missing.length
     ? `No files are set to transmitter ${left.missing.join(", ")}${left.seatedMissing.length ? ` (the mic board seats a child at mic ${left.seatedMissing.join(", ")})` : ""}`
@@ -364,7 +364,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
                         setPicked((o) => o.map((x) => (x.key === p.key ? { ...x, tx } : x)));
                       }}>
                       <option value="">Not used</option>
-                      {[1, 2, 3, 4].map((n) => <option key={n} value={n}>Transmitter {n}</option>)}
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>Transmitter {n}</option>)}
                     </select>
                   )}
                 </li>

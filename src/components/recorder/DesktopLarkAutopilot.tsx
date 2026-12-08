@@ -50,7 +50,7 @@ async function completeMics(recordingId: string): Promise<number[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the table is not in the generated types
   const { data } = await (supabase as any).from("class_recording_tracks").select("track, import_state").eq("recording_id", recordingId).like("track", "mic%");
   return ((data ?? []) as { track: string; import_state: string | null }[])
-    .filter((t) => t.import_state === "complete" && /^mic[1-4]$/.test(t.track)).map((t) => Number(t.track.slice(3)));
+    .filter((t) => t.import_state === "complete" && /^mic[1-8]$/.test(t.track)).map((t) => Number(t.track.slice(3)));
 }
 
 type Seen = { tagIds: string[]; lines: string[]; needsTeacher: boolean };
@@ -204,7 +204,7 @@ function NumberDrive({ drive, taken }: { drive: DesktopDrive; taken: number[] })
         Which number is on its sticker?
       </p>
       <div className="flex gap-2">
-        {[1, 2, 3, 4].map((n) => (
+        {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
           <Button key={n} size="sm" variant="outline" className="min-h-9 min-w-9" disabled={busy || taken.includes(n)}
             title={taken.includes(n) ? `Transmitter ${n} is already plugged in` : undefined} onClick={() => void pick(n)}>{n}</Button>
         ))}

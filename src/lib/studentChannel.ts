@@ -17,7 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { larkImports } from "@/lib/larkImports";
 import { layoutTransmitter, parseWavHeader } from "@/lib/recorder/larkImport";
 import {
-  MIN_STUDENT_MS, studentWavName, wavHeader, wavPlan, type PieceSpan, type StudentChannelSink, type TwoChannelSetup,
+  DEFAULT_STUDENT_MIC, MIN_STUDENT_MS, readSetup, studentWavName, wavHeader, wavPlan, type PieceSpan, type StudentChannelSink, type TwoChannelSetup,
 } from "@/lib/recorder";
 
 const DB = "hec-student-channel";
@@ -162,6 +162,9 @@ async function recordingStatus(id: string): Promise<string | null> {
   return data?.status ?? null;
 }
 
+/** The number the students' mic goes up as: 5 to 8 (a lesson captured before 8 Dec 2026 may say 4; it goes as 5). */
+const studentMicOf = (row: LessonRow) => readSetup(row.setup)?.studentMic ?? DEFAULT_STUDENT_MIC;
+
 async function queueOne(row: LessonRow) {
   const status = await recordingStatus(row.recordingId);
   if (status !== "complete") {
@@ -180,7 +183,7 @@ async function queueOne(row: LessonRow) {
   const name = studentWavName(row.recordingId);
   const lastModified = row.updatedAt;
   const key = `${name}|${wav.file.size}|${lastModified}`;
-  const tx = row.setup.studentMic;
+  const tx = studentMicOf(row);
   const layout = layoutTransmitter(tx, [{ key, name, relativePath: name, bytes: wav.file.size, lastModified, info }]);
   if (layout.problems.length) {
     await put(LESSONS, { ...row, state: "dropped", note: layout.problems.join("; "), updatedAt: Date.now() });
@@ -197,7 +200,7 @@ async function queueOne(row: LessonRow) {
 
 async function followUp(row: LessonRow) {
   const job = larkImports.snapshot().find((j) => j.recordingId === row.recordingId);
-  const st = job?.states[row.setup.studentMic];
+  const st = job?.states[studentMicOf(row)];
   if (st?.kind !== "done" && st?.kind !== "refused") return;
   if (st.kind === "done" && !row.setup.larkToo && !row.startNowAsked) {
     // No Lark transmitters in this room: the lesson need not wait for "Done, transcribe now".

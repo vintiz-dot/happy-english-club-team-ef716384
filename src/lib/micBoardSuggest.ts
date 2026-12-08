@@ -6,7 +6,7 @@
 // matched voice was mostly heard. That is shown on the after-class seating chart, marked as a guess, for the
 // teacher to check and confirm. Before the report (in class) the board starts empty. Nothing here saves anything.
 
-export type BoardMic = 1 | 2 | 3 | 4;
+export type BoardMic = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type SeatSource = "voice";
 
 export interface SeatSuggestion {
@@ -18,7 +18,7 @@ export interface SeatSuggestion {
   why: string;
 }
 
-const isMic = (n: unknown): n is BoardMic => n === 1 || n === 2 || n === 3 || n === 4;
+const isMic = (n: unknown): n is BoardMic => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 8;
 /** "mic3" / "3" / 3 -> 3; anything else (the room, the teacher) -> null. */
 export function micNumber(v: unknown): BoardMic | null {
   if (isMic(v)) return v;

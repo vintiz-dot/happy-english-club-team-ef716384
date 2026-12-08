@@ -1,13 +1,13 @@
-// Mic map: who sits at which Lark mic (1-4). Pure; imports nothing.
+// Mic map: who sits at which Lark mic (1-8; four until 8 Dec 2026). Pure; imports nothing.
 // A seat row means "this child is at mic N from `at`"; the latest row per child
 // at or before a moment wins. No row = unknown seat (the engine searches the class).
 
-export const MICS = [1, 2, 3, 4] as const;
-export type Mic = 1 | 2 | 3 | 4;
+export const MICS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export type Mic = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export interface SeatRow { student_id: string; mic: number; at: string }
 export type Seating = Record<string, Mic | null>;
 
-const isMic = (n: unknown): n is Mic => n === 1 || n === 2 || n === 3 || n === 4;
+const isMic = (n: unknown): n is Mic => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 8;
 
 /** Where each child sits at `atMs` (default: the latest rows). Children without a row are absent from the result. */
 export function seatsAt(rows: SeatRow[] | null | undefined, atMs: number = Number.POSITIVE_INFINITY): Record<string, Mic> {
@@ -29,7 +29,7 @@ export function prefill(childIds: string[], previousRows: SeatRow[] | null | und
 
 /** Children grouped by mic; `unseated` holds those with no mic. */
 export function byMic(childIds: string[], seating: Seating): { mics: Record<Mic, string[]>; unseated: string[] } {
-  const mics: Record<Mic, string[]> = { 1: [], 2: [], 3: [], 4: [] };
+  const mics = Object.fromEntries(MICS.map((m) => [m, [] as string[]])) as Record<Mic, string[]>;
   const unseated: string[] = [];
   for (const id of childIds) { const m = seating[id]; if (m) mics[m].push(id); else unseated.push(id); }
   return { mics, unseated };

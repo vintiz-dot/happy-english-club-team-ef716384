@@ -547,7 +547,7 @@ def setup_remote(on: bool) -> list | None:
 
 
 # ------------------------------------------------------------------ the Lark mics (28 Nov 2026, multimic.py)
-LARK_MICS = ("mic1", "mic2", "mic3", "mic4")
+LARK_MICS = ("mic1", "mic2", "mic3", "mic4", "mic5", "mic6", "mic7", "mic8")
 _LARK_WAIT_LOGGED: set[str] = set()
 
 

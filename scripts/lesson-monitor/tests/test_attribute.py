@@ -58,8 +58,8 @@ EX1 = {"mic1": 25.0, "mic2": 12.0, "mic3": 2.0, "mic4": 1.0}
 
 
 def test_norm_mic():
-    assert [A.norm_mic(x) for x in ("mic2", 2, "2", "Mic 3", None, 0, "room", 7)] == ["mic2", "mic2", "mic2", "mic3",
-                                                                                     None, None, None, None]
+    assert [A.norm_mic(x) for x in ("mic2", 2, "2", "Mic 3", None, 0, "room", 9, 5)] == ["mic2", "mic2", "mic2", "mic3",
+                                                                                     None, None, None, None, "mic5"]
 
 
 def test_seats_move_with_time():

@@ -424,4 +424,4 @@ def test_board_mic_never_uploaded_is_named():
 
 
 def test_seated_mics_reads_ints_and_names():
-    assert multimic.seated_mics([{"mic": 3}, {"mic": "mic1"}, {"mic": "2"}, {"mic": None}, {"mic": 7}]) == ["mic1", "mic2", "mic3"]
+    assert multimic.seated_mics([{"mic": 3}, {"mic": "mic1"}, {"mic": "2"}, {"mic": None}, {"mic": 9}, {"mic": 5}]) == ["mic1", "mic2", "mic3", "mic5"]
