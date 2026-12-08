@@ -603,9 +603,9 @@ export async function s3Keys(env: Env, key: string, now: number, ttl = S3_KEY_SE
   Promise<{ ok: true; keys: S3KeySet; via: "cloudflare" | "local"; refused?: string } | { ok: false; reason: string }> {
   const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/r2/temp-access-credentials`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${env.R2_PARENT_TOKEN}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${(env.R2_PARENT_TOKEN ?? "").trim()}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      bucket: env.R2_S3_BUCKET, parentAccessKeyId: env.R2_PARENT_KEY_ID,
+      bucket: env.R2_S3_BUCKET, parentAccessKeyId: (env.R2_PARENT_KEY_ID ?? "").trim(),
       permission: "object-read-write", ttlSeconds: ttl, objects: [key],
     }),
   }).catch(() => null);
@@ -647,9 +647,50 @@ export async function localS3Keys(env: Env, key: string, now: number, ttl = S3_K
  */
 export async function keysCheck(env: Env, now: number) {
   if (!env.R2_PARENT_TOKEN || !env.R2_PARENT_KEY_ID || !env.CF_ACCOUNT_ID || !env.R2_S3_BUCKET) return { state: "not_set_up" as const };
-  const got = await s3Keys(env, "lark-raw/_fix-it-check", now, 900);
+  const key = "lark-raw/_fix-it-check";
+  const got = await s3Keys(env, key, now, 900);
   if (!got.ok) return { state: "refused" as const, reason: got.reason };
-  return got.via === "cloudflare" ? { state: "ok" as const } : { state: "local" as const, reason: got.refused };
+  // Do the keys open storage? A HEAD on the unused name, signed with them: 404 = let in (no such file), 403 = refused.
+  const r = await fetch(...(await signS3(env, got.keys, "HEAD", key, now))).catch(() => null);
+  const r2 = !r ? "storage did not answer" : r.status === 404 || r.ok ? null : `storage answered HTTP ${r.status}`;
+  if (got.via === "cloudflare") return r2 ? { state: "refused" as const, reason: `Cloudflare's keys: ${r2}` } : { state: "ok" as const };
+  return r2 ? { state: "refused" as const, reason: `${got.refused}; keys made here: ${r2}` } : { state: "local" as const, reason: got.refused };
+}
+
+const sha256hex = async (t: string | Uint8Array) =>
+  hex(await crypto.subtle.digest("SHA-256", typeof t === "string" ? new TextEncoder().encode(t) : t));
+async function hmacRaw(key: ArrayBuffer | Uint8Array, msg: string): Promise<ArrayBuffer> {
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
+}
+
+/** AWS Signature V4 headers for one S3 request (no query string). Exported for the test against AWS's own example. */
+export async function sigV4(o: {
+  method: string; host: string; path: string; headers: Record<string, string>; payloadHash: string;
+  accessKeyId: string; secretAccessKey: string; region: string; amzDate: string;
+}): Promise<string> {
+  const day = o.amzDate.slice(0, 8);
+  const names = Object.keys(o.headers).map((n) => n.toLowerCase()).sort();
+  const lower: Record<string, string> = {};
+  for (const [n, v] of Object.entries(o.headers)) lower[n.toLowerCase()] = String(v).trim();
+  const canonical = [o.method, o.path, "", ...names.map((n) => `${n}:${lower[n]}`), "", names.join(";"), o.payloadHash].join("\n");
+  const scope = `${day}/${o.region}/s3/aws4_request`;
+  const toSign = ["AWS4-HMAC-SHA256", o.amzDate, scope, await sha256hex(canonical)].join("\n");
+  let k = await hmacRaw(new TextEncoder().encode(`AWS4${o.secretAccessKey}`), day);
+  for (const part of [o.region, "s3", "aws4_request"]) k = await hmacRaw(k, part);
+  const sig = hex(await hmacRaw(k, toSign));
+  return `AWS4-HMAC-SHA256 Credential=${o.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${sig}`;
+}
+
+async function signS3(env: Env, keys: S3KeySet, method: string, key: string, now: number): Promise<[string, RequestInit]> {
+  const host = `${env.CF_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+  const path = `/${env.R2_S3_BUCKET}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const amzDate = new Date(now).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const payloadHash = "UNSIGNED-PAYLOAD";
+  const headers: Record<string, string> = { host, "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate, "x-amz-security-token": keys.sessionToken };
+  const auth = await sigV4({ method, host, path, headers, payloadHash, accessKeyId: keys.accessKeyId, secretAccessKey: keys.secretAccessKey, region: "auto", amzDate });
+  const { host: _h, ...send } = headers;
+  return [`https://${host}${path}`, { method, headers: { ...send, Authorization: auth } }];
 }
 
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
