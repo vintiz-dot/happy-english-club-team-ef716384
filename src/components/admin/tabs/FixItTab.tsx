@@ -27,6 +27,7 @@ import {
   FIX_IT_DAYS, MIGRATIONS, MIGRATION_OF, SQL_EDITOR_URL, consentGaps, deleteKeptFiles, grantConsent, isMissingFunction,
   larkHandToServer, larkResend, larkRetry, larkTidy, noteFix, readDbCheck, readFixIt, readFixLog, readServer, readServerUpdate, requestServerUpdate, retryRefused, startNow, type ConsentGap, type FixItMigration,
 } from "@/components/admin/fixit/data";
+import { BackupCheck } from "@/components/admin/fixit/BackupCheck";
 import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
 import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
@@ -198,6 +199,7 @@ export default function FixItTab() {
 
       {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
+      <BackupCheck />
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
         update={upd.isError ? undefined : upd.data} onUpdate={askUpdate} />

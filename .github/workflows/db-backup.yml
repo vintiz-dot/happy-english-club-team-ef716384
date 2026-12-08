@@ -1,0 +1,104 @@
+name: Database backup
+run-name: Database backup ${{ github.event_name == 'schedule' && 'nightly' || 'by hand' }}
+
+# A copy of the whole database every night (owner, 8 Dec 2026: "build the nightly backup"). The Supabase free plan
+# keeps no backups, so before this a bad change or a lost project meant losing every student, bill and report.
+#
+#   - 03:00 Hanoi (20:00 UTC), after the evening lessons and the server's reports.
+#   - Three files made with the Supabase CLI, as Supabase's own backup guide does: roles.sql, schema.sql and data.sql
+#     (all tables, sign-in accounts with their passwords' hashes, the file list of Storage). Packed as one .tar.gz.
+#   - Sent to the PRIVATE R2 bucket hec-backups: daily/YYYY-MM-DD.tar.gz, kept 14 days (a rule on the bucket deletes
+#     older ones), and on the 1st of each month also monthly/YYYY-MM.tar.gz, kept.
+#   - Each run writes a row to public.ops_backups (20261208235000), which Admin > Fix it shows.
+# Not copied: the files inside Supabase Storage (photos, avatars, about 400 MB), only their list. Recordings are in R2.
+#
+# Secrets (both already there for the automatic deploys): SUPABASE_DB_URL (deploy.yml) and CLOUDFLARE_API_TOKEN (R2).
+# Restore: docs/BACKUPS.md. Run workflow (Actions > Database backup) makes a copy now.
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+env:
+  BUCKET: hec-backups
+
+jobs:
+  backup:
+    name: Copy the database to R2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Check the keys are there
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          echo "why=" >> "$GITHUB_ENV"
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "why=The database key SUPABASE_DB_URL is missing in GitHub" >> "$GITHUB_ENV"; exit 1; fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "why=The Cloudflare key CLOUDFLARE_API_TOKEN is missing in GitHub" >> "$GITHUB_ENV"; exit 1; fi
+
+      - name: Make the copy
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -o pipefail
+          mkdir -p out && cd out
+          fail() { echo "why=$1" >> "$GITHUB_ENV"; echo "::error title=Backup not made::$1"; exit 1; }
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f roles.sql --role-only 2> err.txt || fail "Could not read the roles: $(tail -c 300 err.txt | tr '\n' ' ')"
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f schema.sql 2> err.txt || fail "Could not read the tables: $(tail -c 300 err.txt | tr '\n' ' ')"
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f data.sql --use-copy --data-only 2> err.txt || fail "Could not read the data: $(tail -c 300 err.txt | tr '\n' ' ')"
+          # A copy that looks empty is worse than none: it would sit there looking fine.
+          size=$(stat -c %s data.sql)
+          [ "$size" -gt 1000000 ] || fail "The copy is too small ($size bytes): something went wrong while reading"
+          grep -q '^COPY "public"."students"\|^COPY public.students' data.sql || fail "The copy has no students table"
+          grep -q '^COPY "auth"."users"\|^COPY auth.users' data.sql || fail "The copy has no sign-in accounts"
+          day=$(date -u -d '+7 hours' +%F)   # the Hanoi date
+          echo "day=$day" >> "$GITHUB_ENV"
+          tar -czf "../hec-db-$day.tar.gz" roles.sql schema.sql data.sql
+          ls -l roles.sql schema.sql data.sql "../hec-db-$day.tar.gz"
+          echo "bytes=$(stat -c %s ../hec-db-$day.tar.gz)" >> "$GITHUB_ENV"
+
+      - name: Send it to R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          fail() { echo "why=$1" >> "$GITHUB_ENV"; echo "::error title=Backup not stored::$1"; exit 1; }
+          put() { npx --yes wrangler@4 r2 object put "$BUCKET/$1" --file "hec-db-$day.tar.gz" --content-type application/gzip --remote 2> err.txt \
+                  || fail "Could not store it in R2 ($1): $(tail -c 300 err.txt | tr '\n' ' ')"; }
+          put "daily/$day.tar.gz"
+          echo "key=daily/$day.tar.gz" >> "$GITHUB_ENV"
+          if [ "$(echo "$day" | cut -c9-10)" = "01" ]; then put "monthly/$(echo "$day" | cut -c1-7).tar.gz"; fi
+          # Keep 14 daily copies: the rule is added once, then left alone.
+          if ! npx --yes wrangler@4 r2 bucket lifecycle list "$BUCKET" 2>/dev/null | grep -q daily-14-days; then
+            npx --yes wrangler@4 r2 bucket lifecycle add "$BUCKET" daily-14-days daily/ --expire-days 14 -y \
+              || echo "::warning title=Old copies are not deleted::Could not add the 14-day rule to $BUCKET; copies pile up until it is added"
+          fi
+
+      - name: Write down how it went (Admin > Fix it)
+        if: always()
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          OK: ${{ job.status == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$SUPABASE_DB_URL" ] || exit 0
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          why="${why:-Stopped before it finished; open the run for the reason}"
+          [ "$OK" = "true" ] && why=""
+          # Values go in as psql variables (:'name'), never pasted into the SQL text.
+          psql -X -q -w -v ON_ERROR_STOP=1 -d "$SUPABASE_DB_URL" \
+            -v ok="$OK" -v bytes="${bytes:-}" -v k="${key:-}" -v why="$why" -v url="$RUN_URL" <<'SQL' || echo "::warning::Could not write the result for Fix it (is 20261208235000_ops_backups.sql in yet?)"
+          INSERT INTO public.ops_backups (ok, bytes, object_key, error, run_url)
+          VALUES (:'ok'::boolean, NULLIF(:'bytes', '')::bigint, NULLIF(:'k', ''), NULLIF(left(:'why', 500), ''), :'url');
+          SQL
