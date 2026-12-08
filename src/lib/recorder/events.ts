@@ -47,6 +47,8 @@ export interface RecorderEvents {
    */
   resume: { recordingId: string; status: "resuming" | "resumed" | "not_resumed"; gapMs?: number; reason?: string };
   backup: { status: "off" | "on" | "needs_permission" | "failed"; detail?: string };
+  /** 8 Dec 2026 (laptop first): audio recorded while the server did not answer is being sent after the lesson. */
+  sent_late: { recordingId: string; audioMs: number };
 }
 
 export type Listener<K extends keyof RecorderEvents> = (e: RecorderEvents[K]) => void;

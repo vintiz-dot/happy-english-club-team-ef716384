@@ -207,6 +207,16 @@ export interface LocalRecording {
   userAgent: string;
   manifestSha256?: string;
   stopRequested?: boolean;
+  /**
+   * 8 Dec 2026 (Jupiter, laptop first): the school server has no row for this
+   * recording yet. The laptop chose its id and records anyway; the row is made
+   * with that id as soon as the server answers (`armInput` says how), or, if
+   * the lesson is over by then, the audio is sent late (`late`).
+   */
+  serverPending?: boolean;
+  armInput?: { session_id: string; format: RecorderFormat; chunk_ms: number; purpose?: "lesson" | "evaluation"; device_profile_id?: string | null; client_info?: Record<string, unknown> };
+  /** The audio goes to the server after the lesson (recorder_late_begin): never evidence that the lesson ran. */
+  late?: boolean;
   createdAt: number;
   updatedAt: number;
 }

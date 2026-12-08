@@ -216,6 +216,8 @@ console.log('\n2. every RPC called is pinned');
     record_money_change_event: 'D4 event', record_session_override_event: 'D2 event', recorder_class_missing_consent: 'read',
     recorder_confirm_chunk: 'evidence', recorder_expire_stale: 'evidence', recorder_mark_audio_deleted: 'evidence',
     recorder_register_chunk: 'evidence', recorder_retention_due: 'read', recorder_server_time: 'read',
+    // 8 Dec 2026 (laptop first): audio sent after the lesson; the row is imported_at, so never evidence (20261209000000).
+    recorder_late_begin: 'no (imported: never evidence)',
     return_video_for_rerecord: 'no', stars_sync_apply_page: 'register (service lane, D4 G-11 rule 7)', stars_sync_effect_failed: 'queue',
     stars_sync_effects_done: 'queue', stars_sync_finish_run: 'queue', stars_sync_readiness: 'read',
     stars_sync_resolve_conflict: 'register (person, D4 G-11)', stars_sync_retry_pending: 'queue', stars_sync_status: 'read',

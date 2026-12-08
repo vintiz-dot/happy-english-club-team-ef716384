@@ -172,7 +172,7 @@ console.log("=== teacher screen: earlier recordings not all on the server (20 No
 {
   const server = [{ id: "rec-live", className: "Mars", session_date: "2026-11-20", status: "recording" }];
   const live = U.earlierRecordings([], server, [], null)[0];
-  ok("a lesson being recorded on another laptop: calm, where it is sent from", live.tone === "info" && /Being recorded on another laptop/.test(live.text) && !live.canSend, live.text);
+  ok("a lesson being recorded on another laptop: calm, where it is sent from", live.tone === "info" && /Being recorded in another window or on another laptop/.test(live.text) && !live.canSend, live.text);
   const fin = U.earlierRecordings([{ recordingId: "r", sessionDate: "2026-11-19", onServer: 310, total: 310, offline: false, problem: null, finishing: true }], [], ["r"], null)[0];
   ok("all pieces there, being finished: said so", /being finished there/.test(fin.text) && /until it says Saved/.test(fin.text), fin.text);
 }

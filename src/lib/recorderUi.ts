@@ -725,7 +725,7 @@ export function earlierRecordings(held: EarlierHeld[], server: EarlierServer[], 
       if (r.id === activeId || localIds.includes(r.id) || held.some((h) => h.recordingId === r.id)) continue;
       out.push({ id: r.id, title: `${r.className} - ${shortDate(r.session_date)}`, tone: r.status === "recording" ? "info" : "warn", canSend: false,
         text: r.status === "recording"
-          ? "Being recorded on another laptop (or that laptop stopped during the lesson). It is sent from that laptop: sign in there as yourself and open Class recorder."
+          ? "Being recorded in another window or on another laptop. It is saved from there by itself; nothing to do here."
           : "Not all of it is on the school server, and this laptop does not have it. It is on the laptop it was recorded on: sign in there as yourself and open Class recorder, and it is sent." });
     }
   }

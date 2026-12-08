@@ -14,10 +14,12 @@ import { Notice } from "./pieces";
 export function RecordingBar({ state, startingLong, elapsed, className, bothMicsGone, onStop }: {
   state: RecorderState; startingLong: boolean; elapsed: string; className?: string | null; bothMicsGone?: boolean; onStop: () => void;
 }) {
-  const loud = state === "stalled" || startingLong;
+  // 8 Dec 2026 (laptop first): waiting for the school server is not a problem the teacher can fix -
+  // the audio is being saved on this laptop and sent later - so it is said calmly, never as a warning.
+  const loud = state === "stalled";
   const text = state === "recording" ? "Recording"
     : state === "stalled" ? (bothMicsGone ? "Interrupted - NOT RECORDING - both microphones are gone" : "Interrupted - NOT RECORDING - restarting the audio")
-    : startingLong ? "Saving on this laptop - the school server has not confirmed yet" : "Starting...";
+    : startingLong ? "Recording on this laptop - it is sent to the school server by itself" : "Starting...";
   return (
     <div
       className={cn("fixed inset-x-0 bottom-0 z-50 border-t-2 bg-hec-surface text-hec-ink shadow-hec-2", state === "recording" ? "border-hec-danger" : "border-hec-warn")}

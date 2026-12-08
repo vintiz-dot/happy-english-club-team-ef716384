@@ -351,9 +351,12 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
       setDiscardFor(null); setDiscardWord("");
     } catch (e) { showError(e as RecorderError); }
   };
-  const heldBox = (stuck.length || others) ? (
+  // 8 Dec 2026 (SKY 1: "Audio ... has not reached the school server (0 MB)"): a few seconds left by a tab that
+  // closed right after a start are not worth a warning; they stay on the laptop until their deletion date.
+  const stuckShown = stuck.filter((h) => h.bytes >= 1_000_000);
+  const heldBox = (stuckShown.length || others) ? (
     <div className="space-y-3">
-      {stuck.map((h) => (
+      {stuckShown.map((h) => (
         <Notice key={h.recordingId} tone="warn" title={`Audio from ${h.sessionDate} has not reached the school server`} role="status"
           action={<Button variant="outline" className="min-h-11" onClick={() => { setDiscardFor(h); setDiscardWord(""); }}>Discard it...</Button>}>
           {`It has been on this laptop for ${Math.floor(h.ageMs / 86_400_000)} days (${Math.round(h.bytes / 1e6)} MB). ${h.deleteAt ? `The server gave this recording up, so it can never be sent: it is deleted from this laptop by itself on ${new Date(h.deleteAt).toLocaleDateString()}.` : "It is sent as soon as the server can take it."} Discarding it earlier: ask an admin first.`}
@@ -483,13 +486,13 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
 
           {/* R5-1: what the session found while arming (it arms on any page; the page only reads it, every second). */}
           {ss?.refusal ? (
-            <Notice tone="error" title={`This lesson will NOT be recorded: ${ss.refusal.reason}`} role="alert">
-              {`${ss.refusal.className}: the school's server refused to get it ready. Use the backup recorder for this lesson.`}
+            <Notice tone="error" title={`${ss.refusal.className} is not recorded: ${ss.refusal.reason}`} role="alert">
+              The school's settings do not allow this lesson to be recorded. Ask the office if that is wrong.
             </Notice>
           ) : null}
           {!ss?.refusal && ss?.notArmed && state === "ready" ? (
-            <Notice tone="warn" title="Not armed yet - retrying" role="status">
-              {`The recorder could not get the lesson ready (${ss.notArmed}). It keeps trying by itself. If this stays until the lesson starts, use the backup recorder.`}
+            <Notice tone="info" title="Getting the lesson ready" role="status">
+              {`Waiting (${ss.notArmed}). It keeps trying by itself, and records at the lesson's time even if the school server does not answer.`}
             </Notice>
           ) : null}
           {ss?.startOverdue && state === "armed" ? (

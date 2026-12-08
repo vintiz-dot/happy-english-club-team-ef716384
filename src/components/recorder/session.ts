@@ -29,6 +29,7 @@
  */
 import type { RecorderError, RecorderState, ServerRefusal, UploadProgress } from "@/lib/recorder";
 import { backoffDelay } from "@/lib/recorder/backoff";
+import { withTimeout } from "@/lib/recorder/controller";
 import { addMinutes, DEFAULT_MINUTES, hanoiDate, hanoiMs, shortDate, lessonPhase, lessonTimes, nextAfter, pickLesson, refusalView, type LessonLike, type WindowMinutes } from "@/lib/recorderUi";
 import type { RecorderLike } from "./engine";
 import { registerSignOutHook } from "./signOutGuard";
@@ -72,6 +73,29 @@ function readRaw(userId: string): ReadyRecord | null {
     return r && typeof r.date === "string" && Array.isArray(r.armed) ? r : null;
   } catch { return null; }
 }
+/**
+ * 8 Dec 2026 (Jupiter): today's lessons, read with a time limit, and kept on this laptop, so a page
+ * (re)loaded while the database is frozen still knows what to record. Every server call the arming
+ * rule waits on has a time limit: one request that never answered used to stop it for the evening.
+ */
+export const LESSONS_PREFIX = "hec-recorder-lessons:";
+const CALL_LIMIT_MS = 15_000;
+async function readLessons(d: { deps: DayDeps; w: WindowMinutes }, userId: string, date: string): Promise<LessonLike[]> {
+  const key = `${LESSONS_PREFIX}${userId}:${date}`;
+  try {
+    d.w = await withTimeout(d.deps.window(), CALL_LIMIT_MS);
+    const lessons = await withTimeout(d.deps.lessons(date), CALL_LIMIT_MS);
+    try { ls()?.setItem(key, JSON.stringify({ w: d.w, lessons })); } catch { /* storage full or private: fine */ }
+    return lessons;
+  } catch (e) {
+    try {
+      const raw = ls()?.getItem(key);
+      if (raw) { const c = JSON.parse(raw); if (c?.w) d.w = c.w; if (Array.isArray(c?.lessons)) return c.lessons as LessonLike[]; }
+    } catch { /* unreadable: as if none */ }
+    throw e;
+  }
+}
+
 function writeRaw(userId: string, r: ReadyRecord) { try { ls()?.setItem(READY_PREFIX + userId, JSON.stringify(r)); } catch { /* private window: Ready lasts this page only */ } }
 
 /** This teacher pressed Ready for `date` on this device (null: not, or another day). */
@@ -234,7 +258,7 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
   if (attached && !extra.fullscreen) return off;
   const what = label ? ` - ${label}` : "";
   const bar = (text: string, o: Partial<BarModel> = {}): BarModel => ({ ...off, show: true, text, allowSound: !!extra.needsClick, ...o });
-  const refused = (r: { className: string; reason: string }) => bar(`This lesson will NOT be recorded: ${r.reason} - ${r.className}. Use the backup recorder.`, { alert: true, allowSound: false });
+  const refused = (r: { className: string; reason: string }) => bar(`This lesson will NOT be recorded: ${r.reason} - ${r.className}`, { alert: true, allowSound: false });
   const r = extra.resume;
   switch (state) {
     case "recording":
@@ -243,7 +267,7 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
     case "stalled":
       if (r?.status === "resuming") return bar(`RESUMING THE RECORDING${what} - the page was reloaded. Click anywhere on this page if it does not say Recording in a few seconds`, { alert: true, stop: true });
       return bar(`NOT RECORDING - the audio stopped${what} - click anywhere on this page`, { alert: true, stop: true });
-    case "starting": return bar(`Saving on this laptop - waiting for the school server${what}`, { stop: true });
+    case "starting": return bar(`Recording${what} - saved on this laptop, sent to the school server by itself`, { stop: true });
     case "armed":
       if (extra.needsClick) return bar(now ? `NOT RECORDING${what} - press Start recording now` : `NOT READY - click "Allow sound" or this lesson is not recorded${what}`, { alert: true, startNow: now });
       if (extra.startOverdue) return bar(`NOT RECORDING YET${what} - press Start recording now; if it still does not start, open the recorder to see why`, { alert: true, startNow: true });
@@ -386,7 +410,7 @@ export async function armTick(): Promise<void> {
   d.arming = true;
   try {
     if (!d.lessons || now - d.lessonsAt > 60_000) {
-      try { d.w = await d.deps.window(); d.lessons = await d.deps.lessons(date); d.lessonsAt = now; }
+      try { d.lessons = await readLessons(d, s.userId, date); d.lessonsAt = now; }
       catch { if (!d.lessons) return; }
     }
     if (current !== s) return;
@@ -399,7 +423,7 @@ export async function armTick(): Promise<void> {
     // then the page reloaded) is still to do: the engine kept its armed row and arm() takes it up again. Before
     // this, a reload left it armed on the server with nothing to start it, and the engine was disposed.
     let stillArmed: string[] = [];
-    if (!isBusy(s.state) && s.rec.armedSessions) { try { stillArmed = await s.rec.armedSessions(); } catch { /* none known */ } }
+    if (!isBusy(s.state) && s.rec.armedSessions) { try { stillArmed = await withTimeout(s.rec.armedSessions(), CALL_LIMIT_MS); } catch { /* none known */ } }
     if (current !== s) return;
     // The first lesson not over, not armed today (or armed and never started), and not switched off (a switched-off class is skipped calmly).
     let todo = (d.lessons ?? []).filter((l) => !ready.armed.includes(l.sessionId) || stillArmed.includes(l.sessionId));
@@ -409,7 +433,7 @@ export async function armTick(): Promise<void> {
       if (!lesson) break;
       let sw = d.switches.get(lesson.classId);
       if (!sw || now - sw.at > 60_000) {
-        try { sw = { on: await d.deps.switchOn(lesson.classId), at: now }; d.switches.set(lesson.classId, sw); } catch { /* keep the last answer */ }
+        try { sw = { on: await withTimeout(d.deps.switchOn(lesson.classId), CALL_LIMIT_MS), at: now }; d.switches.set(lesson.classId, sw); } catch { /* keep the last answer */ }
       }
       if (!sw || sw.on) break;
       const skip = lesson.sessionId;
@@ -426,7 +450,7 @@ export async function armTick(): Promise<void> {
     // Microphones and sound are checked again before arming, not trusted from the morning.
     if ((s.devicesOk !== true || s.contextRunning !== true) && now - d.prepareAt > 30_000) {
       d.prepareAt = now;
-      try { const p = await s.rec.prepare(); s.contextRunning = p.contextRunning; s.devicesOk = p.devices.status === "ok"; } catch { /* said by the engine */ }
+      try { const p = await withTimeout(s.rec.prepare(), CALL_LIMIT_MS); s.contextRunning = p.contextRunning; s.devicesOk = p.devices.status === "ok"; } catch { /* said by the engine */ }
     }
     if (s.devicesOk === false) { d.problem = "a microphone is not plugged in"; return; }
     if (s.devicesOk !== true || s.contextRunning !== true) return;              // the bar asks for the click
@@ -434,7 +458,7 @@ export async function armTick(): Promise<void> {
     const next = nextAfter(lesson, d.lessons ?? [], d.w);
     const stopAt = next ? lessonTimes(next, d.w).start : undefined;
     try {
-      await s.rec.arm({ sessionId: lesson.sessionId, classId: lesson.classId, className: lesson.className, date: lesson.date, startTime: lesson.startTime, endTime: lesson.endTime, status: lesson.status ?? undefined }, { stopAt });
+      await withTimeout(s.rec.arm({ sessionId: lesson.sessionId, classId: lesson.classId, className: lesson.className, date: lesson.date, startTime: lesson.startTime, endTime: lesson.endTime, status: lesson.status ?? undefined }, { stopAt }), 2 * CALL_LIMIT_MS + 10_000);
       d.lastArmed = lesson.sessionId; d.retryAt = 0; d.armAttempts = 0; d.notArmed = null;
       d.armedAt = { sessionId: lesson.sessionId, className: lesson.className, at: addMinutes(lesson.startTime, -d.w.preRoll), since: serverNow(s) };
       s.label = lesson.className;
@@ -443,6 +467,12 @@ export async function armTick(): Promise<void> {
       const err = e as RecorderError;
       if (err?.code === "server_refused" && !!err.refusal && FINAL_ARM_REFUSALS.includes(err.refusal)) {
         // A refusal the server STATED: this lesson is done for today, and the teacher is told why, loudly.
+        // 8 Dec 2026 (Jupiter): except "the lesson is over" - nothing is left to record, so nothing is said.
+        if (err.refusal === "window_closed") {
+          updateReady(s.userId, date, (x) => { if (!x.armed.includes(lesson.sessionId)) x.armed.push(lesson.sessionId); });
+          d.armAttempts = 0; d.notArmed = null;
+          return;
+        }
         const reason = refusalView(err.refusal).title;
         updateReady(s.userId, date, (x) => {
           if (!x.armed.includes(lesson.sessionId)) x.armed.push(lesson.sessionId);
@@ -525,7 +555,7 @@ export async function startRecordingNow(): Promise<string | null> {
   const now = d.deps.now();
   const date = hanoiDate(now);
   if (!d.lessons || date !== d.date) {
-    try { d.date = date; d.w = await d.deps.window(); d.lessons = await d.deps.lessons(date); d.lessonsAt = now; }
+    try { d.date = date; d.lessons = await readLessons(d, s.userId, date); d.lessonsAt = now; }
     catch { return "Today's lessons could not be read: check the internet and try again."; }
   }
   // The lesson on now: of those whose window is open, the one that started last (back-to-back, the earlier one is in its grace).

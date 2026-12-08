@@ -98,6 +98,8 @@ export interface RecorderOptions {
   preStartHoldMs?: number;
   /** B3: a server stamp later than this after the Start was sent re-anchors t = 0 to it (default 5 s; the server's tolerance is 15 s). */
   startLeadOkMs?: number;
+  /** 8 Dec 2026 (Jupiter): how long arming waits for the server before recording on the laptop alone (default 8 s). */
+  armTimeoutMs?: number;
   /** M2: own unsent audio older than this is reported as stuck (default 14 days, the server's stale_upload_days). Never deleted. */
   stuckAfterMs?: number;
   /** M3: chunks held in memory while the browser will not store them, at most (default 150 MB); beyond it capture stops, loudly. */
@@ -194,6 +196,45 @@ export const SAID_NO_ABANDON_REASONS: string[] = ["switch_off", "session_cancele
 /** C2 round 5 (R4-1): the only answers to the pre-start statement that end a recording - texts the server STATES. */
 export const FINAL_PRE_START_REFUSALS: ServerRefusal[] = ["pre_start_refused", "recording_closed", "not_your_recording"];
 const FINAL_STOP_REFUSALS: ServerRefusal[] = ["window_closed", "recording_closed", "not_your_recording", "no_longer_teaching"];
+/**
+ * 8 Dec 2026 (Jupiter, laptop first): arming answers the server STATED. Anything else (no answer, 5xx, a
+ * frozen database, an unknown text) arms the lesson on this laptop alone and it is recorded anyway.
+ */
+export const ARM_STATED_REFUSALS: ServerRefusal[] = ["switch_off", "consent_missing", "session_canceled", "not_teacher", "no_longer_teaching", "session_invalid", "window_closed", "already_live", "too_early"];
+/** Answers to the late send that mean it can never be sent (the school said no, or it is not this teacher's). */
+const LATE_STATED_REFUSALS: ServerRefusal[] = ["switch_off", "consent_missing", "session_canceled", "not_teacher", "no_longer_teaching", "session_invalid", "not_your_recording", "recording_closed"];
+
+/** A promise that gives up after `ms` (a request to a frozen server can hang for minutes). */
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new RecorderError("server_unavailable", `The server did not answer in time (${Math.round(ms / 1000)} s)`, { retryable: true })), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/**
+ * 8 Dec 2026 (Jupiter, laptop first): the row the server WOULD make (the insert trigger's own rules:
+ * capture from pre-roll before the start to grace after the end), for a lesson armed on this laptop
+ * while the server does not answer. From a lesson, or again from the laptop's own copy after a reload.
+ */
+export function provisionalRow(r: { id: string; sessionId: string; classId: string; format: RecorderFormat; chunkMs: number; purpose: "lesson" | "evaluation";
+  captureOpensAt?: string; captureClosesAt?: string; scheduledStart?: string; scheduledEnd?: string; sessionDate?: string; maxDurationMs?: number; minBytesPerSec?: number; clockToleranceMs?: number; lateAfterMs?: number },
+  entry?: ScheduleEntry, w?: WindowSettings): ServerRecording {
+  let opens = r.captureOpensAt, closes = r.captureClosesAt, start = r.scheduledStart, end = r.scheduledEnd, date = r.sessionDate;
+  if (entry && w) {
+    const p = plan(entry, w);
+    opens = new Date(p.start - w.preRollMinutes * 60000).toISOString(); closes = new Date(p.end + w.graceMinutes * 60000).toISOString();
+    start = new Date(p.start).toISOString(); end = new Date(p.end).toISOString(); date = entry.date;
+  }
+  return {
+    id: r.id, class_id: r.classId, session_id: r.sessionId, armed_session_id: r.sessionId, session_date: date!, scheduled_start: start!, scheduled_end: end!,
+    capture_opens_at: opens!, capture_closes_at: closes!, status: "armed", format: r.format, chunk_ms: r.chunkMs,
+    max_duration_ms: r.maxDurationMs ?? Math.max(0, ms(closes!) - ms(opens!)),
+    min_bytes_per_sec: r.minBytesPerSec ?? (r.format === "flac" ? 1500 : r.format === "opus-webm" ? 2000 : 15000),
+    clock_tolerance_ms: r.clockToleranceMs ?? 15000, purpose: r.purpose, started_at: null, ended_at: null, stop_reason: null, stop_requested_at: null,
+    late_after_ms: r.lateAfterMs ?? 600000, manifest_path: null, manifest_sha256: null, pre_start_ms: 0,
+  };
+}
 
 export class Recorder {
   readonly events = new Emitter();
@@ -259,7 +300,7 @@ export class Recorder {
       format: "flac", chunkMs: 30000, appVersion: "dev", userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "node",
       now: () => Date.now(), perfNow: () => performance.now(), autoTick: true, window: DEFAULT_WINDOW, storageWarnBytes: 4 * 1024 ** 3, storageRefuseBytes: 2 * 1024 ** 3,
       storageStopBytes: 64 * 1024 ** 2, deviceRetryMs: Infinity, deviceLostAlertMs: 60000, reopenTimeoutMs: 10000, clockMaxRttMs: 2000, encodeTimeoutMs: 30000, abandonedKeepMs: 14 * 86400000, deviceRetryEveryMs: 2000, useLocks: true, encoder: null as any,
-      stallAfterMs: 3000, startTimeoutMs: 10000, preStartHoldMs: 120000, startLeadOkMs: 5000, stuckAfterMs: 14 * 86400000,
+      stallAfterMs: 3000, startTimeoutMs: 10000, armTimeoutMs: 8000, preStartHoldMs: 120000, startLeadOkMs: 5000, stuckAfterMs: 14 * 86400000,
       memoryHoldBytes: 150 * 1024 ** 2, durable: true, ...opts,
     } as any;
     this.o.durable = opts.durable !== false;
@@ -340,31 +381,58 @@ export class Recorder {
     if (this.active && this.active.rec.phase !== "complete" && this.active.rec.phase !== "abandoned" && this.active.capturing)
       throw new RecorderError("internal", "A recording is already running");
     if (!this.o.durable) throw new RecorderError("not_durable", "Not armed: this browser cannot keep recorded audio safely (no IndexedDB)");
-    if (this.offsetMs === null) await this.measureClock();
-    if (this.offsetMs === null) throw new RecorderError("clock_unknown", "The server's time could not be read: the lesson is not armed");
+    // 8 Dec 2026 (Jupiter): the server's clock is asked for, but never waited on for long. Without it the
+    // laptop's own clock is used until it answers (Windows keeps it right to a second or two).
+    if (this.offsetMs === null) await withTimeout(this.measureClock(), this.o.armTimeoutMs).catch(() => null);
     const st = await this.checkStorage(true);
     if (st && st.free < this.o.storageRefuseBytes)
       throw new RecorderError("storage_low", `Not armed: only ${Math.round(st.free / 1e6)} MB of browser storage is free (a lesson needs up to about 700 MB)`, { detail: st });
     const local = (await this.mine()).find((r) => r.sessionId === entry.sessionId && r.phase === "armed");
     let row: ServerRecording | null = null;
-    if (local) {
-      row = await this.o.backend.getRecording(local.id).catch(() => null);
+    if (local && !local.serverPending) {
+      row = await withTimeout(this.o.backend.getRecording(local.id), this.o.armTimeoutMs).catch(() => null);
       if (row && row.status !== "armed") row = null;
     }
     const phone = this.o.profile?.teacherOnPhone === true;
     if (phone && this.o.format === "opus-webm")
       throw new RecorderError("internal", "The phone microphone works with the FLAC or WAV recorder only: not armed");
+    const armInput = {
+      session_id: entry.sessionId, format: this.o.format, chunk_ms: this.o.chunkMs, purpose: opts.purpose ?? "lesson",
+      device_profile_id: this.o.profile?.serverId ?? null,
+      // teacher_on_phone: the phone page reads it before it joins (it never joins a two-microphone laptop).
+      client_info: { app_version: this.o.appVersion, user_agent: this.o.userAgent, install_id: this.o.installId, format: this.o.format, teacher_on_phone: phone },
+    };
+    let pending = false;
+    if (!row && local?.serverPending) {
+      // Armed on this laptop earlier (the server was not answering), then the page reloaded: same id, same audio.
+      row = provisionalRow(local);
+      pending = true;
+    }
     if (!row) {
-      row = await this.o.backend.arm({
-        session_id: entry.sessionId, format: this.o.format, chunk_ms: this.o.chunkMs, purpose: opts.purpose ?? "lesson",
-        device_profile_id: this.o.profile?.serverId ?? null,
-        // teacher_on_phone: the phone page reads it before it joins (it never joins a two-microphone laptop).
-        client_info: { app_version: this.o.appVersion, user_agent: this.o.userAgent, install_id: this.o.installId, format: this.o.format, teacher_on_phone: phone },
-      });
+      // 8 Dec 2026 (Jupiter): the laptop chooses the id and asks the server once, briefly. If the server does
+      // not answer (a frozen database, no internet), the lesson is armed ON THIS LAPTOP anyway and recorded at
+      // its time; the row is made with the same id whenever the server answers. Only a refusal the server
+      // STATED (switched off, consent, cancelled, not this teacher's, another laptop recording it, the lesson
+      // over) stops it here.
+      const id = randomUuid();
+      try {
+        row = await withTimeout(this.o.backend.arm({ ...armInput, id }), this.o.armTimeoutMs);
+      } catch (e) {
+        const err = toRecorderError(e);
+        if (err.code === "server_refused" && !!err.refusal && ARM_STATED_REFUSALS.includes(err.refusal)) throw err;
+        if (this.o.format === "opus-webm") throw err;   // opus records only from the server's answer
+        if (err.code === "not_signed_in") void this.refreshAuth();
+        row = provisionalRow({ id, sessionId: entry.sessionId, classId: entry.classId, format: this.o.format, chunkMs: this.o.chunkMs, purpose: opts.purpose ?? "lesson" },
+          entry, this.o.window);
+        pending = true;
+        this.events.emit("error", new RecorderError("server_unavailable", `The school server did not answer (${err.message}). This lesson will be recorded on this laptop anyway and sent when the server is back.`, { retryable: true, detail: { laptopFirst: true } }));
+      }
     }
     const rec = local && local.id === row.id ? local : this.newLocal(row);
     if (rec.teacherOnPhone === undefined) rec.teacherOnPhone = phone;
     rec.serverStatus = row.status;
+    rec.serverPending = pending || undefined;
+    rec.armInput = pending ? armInput : undefined;
     await this.saveRec(rec);
     const planned = plan(entry, this.o.window);
     this.active = this.newActive(rec, Math.min(opts.stopAt ?? Infinity, ms(row.capture_closes_at) - STOP_MARGIN_MS));
@@ -375,6 +443,93 @@ export class Recorder {
     await this.acquireWakeLock();
     this.tick();
     return row;
+  }
+
+  /**
+   * 8 Dec 2026 (Jupiter, laptop first): make the server's row for a recording armed on this laptop alone,
+   * with the laptop's id. "ok": the row is there (made now, or by an earlier attempt whose answer was lost).
+   * "late": the server will not take it live any more (the lesson is over, or another laptop is recording
+   * it): the audio is sent after the lesson. "retry": no answer; nothing lost, asked again later.
+   */
+  private async ensureServerRow(rec: LocalRecording): Promise<{ kind: "ok" } | { kind: "late" } | { kind: "retry"; err: RecorderError } | { kind: "refused"; err: RecorderError }> {
+    if (!rec.serverPending) return { kind: "ok" };
+    if (rec.late) return { kind: "late" };
+    const input = rec.armInput ?? { session_id: rec.sessionId, format: rec.format, chunk_ms: rec.chunkMs, purpose: rec.purpose };
+    let row: ServerRecording | null = null;
+    let failure: RecorderError | null = null;
+    try { row = await withTimeout(this.o.backend.arm({ ...input, id: rec.id }), this.o.armTimeoutMs); }
+    catch (e) {
+      failure = toRecorderError(e);
+      // The insert may have landed and only its answer been lost: read it back.
+      if (failure.code !== "offline") row = await withTimeout(this.o.backend.getRecording(rec.id), this.o.armTimeoutMs).catch(() => null);
+    }
+    if (row) {
+      rec.serverPending = undefined; rec.armInput = undefined;
+      rec.serverStatus = row.status;
+      rec.captureOpensAt = row.capture_opens_at; rec.captureClosesAt = row.capture_closes_at;
+      rec.scheduledStart = row.scheduled_start; rec.scheduledEnd = row.scheduled_end;
+      rec.maxDurationMs = row.max_duration_ms; rec.minBytesPerSec = row.min_bytes_per_sec;
+      rec.clockToleranceMs = row.clock_tolerance_ms; rec.lateAfterMs = row.late_after_ms ?? rec.lateAfterMs;
+      await this.saveRec(rec);
+      if (this.active?.rec.id === rec.id && this.active.rec !== rec) Object.assign(this.active.rec, rec);
+      return { kind: "ok" };
+    }
+    const err = failure ?? new RecorderError("server_unavailable", "The server did not answer", { retryable: true });
+    if (err.code === "not_signed_in") await this.refreshAuth();
+    if (err.code === "server_refused" && (err.refusal === "window_closed" || err.refusal === "already_live")) {
+      rec.late = true;
+      await this.saveRec(rec);
+      if (this.active?.rec.id === rec.id) this.active.rec.late = true;
+      return { kind: "late" };
+    }
+    if (err.code === "server_refused" && !!err.refusal && ARM_STATED_REFUSALS.includes(err.refusal)) return { kind: "refused", err };
+    return { kind: "retry", err };
+  }
+
+  /**
+   * 8 Dec 2026 (Jupiter, laptop first): the lesson is over and the server never took this recording live.
+   * Send it as audio recorded on the laptop: the server makes (or takes up) the row with this id, stopped,
+   * marked as sent late; then the usual upload and Finish. False while that is not possible yet.
+   */
+  private async sendLate(rec: LocalRecording): Promise<boolean> {
+    if (!this.o.backend.lateBegin) return false;
+    const chunks = await this.o.store.listChunks(rec.id);
+    const durationMs = chunks.reduce((m, c) => Math.max(m, c.tEndMs), 0);
+    if (durationMs <= 0 || !rec.tracks.length) {
+      // Nothing was recorded: nothing to send, nothing to keep.
+      rec.phase = "abandoned"; rec.serverStatus = "abandoned"; rec.stopPending = false;
+      await this.saveRec(rec);
+      return false;
+    }
+    const first = rec.firstSampleServer ?? (ms(rec.clientStartedAt ?? new Date(this.o.now()).toISOString()));
+    let row: ServerRecording;
+    try {
+      row = await withTimeout(this.o.backend.lateBegin({
+        recording: rec.id, session: rec.sessionId, format: rec.format, chunkMs: rec.chunkMs,
+        startedAt: new Date(first).toISOString(), durationMs,
+        tracks: rec.tracks.map((t) => ({ track: t.track, device_label: t.deviceLabel, device_hash: t.deviceHash, sample_rate: rec.sampleRate })),
+        deviceProfileId: rec.deviceProfileId ?? null,
+        clientInfo: { app_version: rec.appVersion, user_agent: rec.userAgent, install_id: rec.installId, format: rec.format, sent_late: true },
+      }), 30000);
+    } catch (e) {
+      const err = toRecorderError(e);
+      if (err.code === "not_signed_in") await this.refreshAuth();
+      if (err.code === "server_refused" && !!err.refusal && LATE_STATED_REFUSALS.includes(err.refusal)) {
+        await this.startNeverPossible(rec, err.message);
+      }
+      return false;
+    }
+    rec.serverPending = undefined; rec.armInput = undefined; rec.late = true;
+    rec.startedAtServer = row.started_at ?? new Date(first).toISOString();
+    rec.serverStatus = row.status;
+    rec.preStartMs = 0; rec.preStartAcked = true;
+    rec.stopPending = false; rec.stopRefused = undefined;
+    rec.captureOpensAt = row.capture_opens_at; rec.captureClosesAt = row.capture_closes_at;
+    rec.maxDurationMs = row.max_duration_ms; rec.minBytesPerSec = row.min_bytes_per_sec;
+    rec.clockToleranceMs = row.clock_tolerance_ms;
+    await this.saveRec(rec);
+    this.events.emit("sent_late", { recordingId: rec.id, audioMs: durationMs });
+    return true;
   }
 
   private newActive(rec: LocalRecording, stopAt: number): Active {
@@ -953,7 +1108,7 @@ export class Recorder {
         if (now >= a.stopAt || now >= ms(rec.captureClosesAt) - STOP_MARGIN_MS) this.serial(() => this.finishInterrupted(a, "crash_recovered", "the lesson's recording time ended before the microphones opened again"));
         else if (perf - this.lastBeginTry > 2000) { this.lastBeginTry = perf; this.serial(() => this.resumeCapture()); }
       }
-      if (a.capturing && a.rec.startedAtServer && now >= a.stopAt) {
+      if (a.capturing && (a.rec.startedAtServer || a.rec.serverPending || a.rec.late) && now >= a.stopAt) {
         this.serial(() => this.endCapture("scheduled_end"));
       }
       if (a.capturing && !a.rec.startedAtServer) {
@@ -1295,10 +1450,29 @@ export class Recorder {
   private async sendStart() {
     const a = this.active;
     if (!a || !a.capturing || a.rec.startedAtServer || a.startInFlight) return;
+    if (a.rec.late) return;                     // laptop first: sent after the lesson (driveOnce)
     a.startInFlight = true;
     const attempt = ++a.startAttempt;
     a.startSentAt = this.o.perfNow();
     if (a.firstSendFrame === null) { a.firstSendFrame = this.o.source.lastFrame; a.firstSendServer = a.rec.firstSampleServer ?? this.serverNow(); }
+    if (a.rec.serverPending) {
+      // 8 Dec 2026 (Jupiter, laptop first): recording on this laptop already; the server's row is made first.
+      const made = await this.ensureServerRow(a.rec);
+      if (this.active !== a) return;
+      if (made.kind !== "ok") {
+        if (attempt === a.startAttempt) a.startInFlight = false;
+        if (made.kind === "late") {
+          this.events.emit("error", new RecorderError("server_unavailable", "The school server is not taking this lesson live. It is being recorded on this laptop and will be sent after the lesson.", { retryable: true, detail: { laptopFirst: true, late: true, keptMs: this.capturedMs(a) } }));
+          return;
+        }
+        if (made.kind === "refused") { await this.startFailed(a, made.err); return; }
+        a.startErrors += 1;
+        a.startRetryMs = Math.min(30000, 2000 * 2 ** Math.min(4, a.startErrors - 1));
+        if (a.startErrors === 1 || a.startErrors % 5 === 0)
+          this.events.emit("error", new RecorderError("server_unavailable", `The school server is not answering (${made.err.message}). The lesson IS being recorded and saved on this laptop; it is sent when the server is back.`, { retryable: true, detail: { laptopFirst: true, attempts: a.startErrors, keptMs: this.capturedMs(a) } }));
+        return;
+      }
+    }
     const clientIso = new Date(this.o.now()).toISOString();
     let row: ServerRecording | null = null;
     let failure: unknown = null;
@@ -1465,6 +1639,13 @@ export class Recorder {
    * Returns false while that is not possible yet.
    */
   private async lateStart(rec: LocalRecording): Promise<boolean> {
+    // 8 Dec 2026 (Jupiter, laptop first): a recording the server never had a row for.
+    if (rec.serverPending && !rec.late) {
+      const made = await this.ensureServerRow(rec);
+      if (made.kind === "retry") return false;
+      if (made.kind === "refused") { await this.startNeverPossible(rec, made.err.message); return false; }
+    }
+    if (rec.late) return this.sendLate(rec);
     let row: ServerRecording | null;
     try { row = await this.o.backend.getRecording(rec.id); } catch { return false; }
     if (row && row.started_at && (row.status === "recording" || row.status === "uploading")) { await this.adoptServerStart(rec, row); return true; }
@@ -1475,6 +1656,13 @@ export class Recorder {
       } catch (e) {
         const err = toRecorderError(e);
         if (!(err.refusal && FINAL_START_REFUSALS.includes(err.refusal))) return false;
+        // 8 Dec 2026 (Jupiter): the lesson's window closed before the server answered. The audio is all on
+        // this laptop: send it late instead of keeping it where nobody can use it.
+        if (err.refusal === "window_closed" && this.o.backend.lateBegin) {
+          rec.late = true;
+          await this.saveRec(rec);
+          return this.sendLate(rec);
+        }
         await this.startNeverPossible(rec, err.message);
         return false;
       }
