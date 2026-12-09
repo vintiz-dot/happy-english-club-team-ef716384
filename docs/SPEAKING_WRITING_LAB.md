@@ -93,7 +93,7 @@ The owner asked for research on what most improves second-language speaking flue
 for the decks to follow it, starting from Oxford Discover. The report is in the project
 files (`deep-research/reports/Speaking fluency slide revamp.md`). Its verdict: the Lab
 already matched most of the evidence, with four gaps. What changed in every Oxford
-Discover 1-3 Lab (Reach Higher and Sun Class are unchanged):
+Discover 1-3 Lab (Jupiter and Sun Class followed the same day; see below):
 
 1. **Long talks are the main routine.** Repeating one talk to new listeners, with less
    time each round, is the best-supported way to cut pauses (de Jong & Perfetti 2011;
@@ -127,6 +127,29 @@ Discover 1-3 Lab (Reach Higher and Sun Class are unchanged):
 7. **Phrases to flashcards.** A lesson's talk sentences go into each present child's
    Fix-It flashcards (one word hidden, first-letter hint), so they come back days and
    weeks later.
+
+### Jupiter (Reach Higher 3) and Sun Class (owner, 9 Dec 2026)
+
+Both already had a long talk in most lessons (Jupiter's book 4/3/2 slides and Lab retells;
+Sun Class's 4/3/2 warm-up every lesson), so the work was the other gaps:
+
+- **Jupiter.** The 11 question chains, and the 9 sprints in lessons with no other long
+  talk, became three-partner talks; sprints next to the book's own 4/3/2 stay. Every long
+  talk has `rotate` and an example talk where its phrases make one, and "From earlier
+  units" adds phrases from 2 and 4 units back. Each Reach Higher unit has its own Big
+  Question, so the repeat is inside the unit: Lesson 2's talk (else 3, else 1) comes back
+  in Lesson 5-7 to new partners (`repeatOf.lesson`), in place of that lesson's sprint. The
+  last lesson of Units 2-8 has a fluency check on the unit's Big Question. Picture recall
+  is added only where a lesson has three free minutes: every Jupiter lesson already opens
+  with an eight-minute retrieval sprint of last unit's words, which is the same research.
+- **Sun Class.** The warm-up asked for 4, 3 and 2 minutes each with both partners speaking:
+  18 minutes of talk in a 12-14 minute slot. It is now a timed 4-3-2 slide (`fluency`,
+  routine "4-3-2", title "Warm-up talk: ...") whose rounds fit the slide (about 2:40 /
+  2:00 / 1:20 each, two minutes longer where the lesson had spare time), with the
+  "New partner!" card, an original example talk of 80-100 words, and phrases from 2, 4
+  and 8 lessons back. Lesson 6 and the last lesson of each term have a two-minute fluency
+  check on the term's Big Question (every six weeks or so, beside the mocks). Sun Class
+  words are phrases ("a bustling street", "it depends"), so they get no photos.
 
 Untested as a package: nobody has trialled this whole lesson with Vietnamese children of
 6-14. The honest test is the fluency checks: compare a class's trend over a term.
