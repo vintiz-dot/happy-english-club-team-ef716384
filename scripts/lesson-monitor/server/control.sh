@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# The lesson server's control helper (owner, 9 Dec 2026: "lets me control ... oracle vm from the admin page").
+# Run as root by hec-monitor-control.service when hec-monitor-control.path sees /var/lib/hec-monitor/control/request,
+# which the lesson monitor writes only between lessons, after a button in Admin > Control center was pressed
+# (control.py has the whole flow). It:
+#
+#   1. reads the ask's id and ONE word from the request, and removes the request at once (so nothing can loop);
+#      nothing else is ever taken from that file, and a word not in the list below is ignored;
+#   2. does exactly that one thing:
+#        restart_monitor  restart the lesson monitor (systemctl restart hec-lesson-monitor)
+#        restart_backup   restart the backup copy: stop its sync, restart its database container, start the sync
+#        fresh_copy       make the backup copy again from the start: stop its sync, forget the copy's state file,
+#                         start the sync (it makes a whole new copy, and waits while a lesson is recording)
+#        reboot           restart the whole server (systemctl reboot)
+#   3. writes control/result.json (the ask's id, ok, a short note code) for the monitor to send to the page. For a
+#      restart or a reboot it is written first, and the monitor's next run sends it.
+#
+# Notes in result.json: restarted, rebooting, copying, no_backup, restart_failed, backup_restart_failed, copy_failed.
+# Nothing here is typed or pasted, and nothing is downloaded: the buttons are the only way in.
+set -uo pipefail
+
+main() {
+  local DIR=${HEC_CONTROL_DIR:-/var/lib/hec-monitor/control}
+  local USR=${HEC_CONTROL_USER:-hecmon}
+  local SYSTEMCTL=${HEC_CONTROL_SYSTEMCTL:-systemctl}
+  local DOCKER=${HEC_CONTROL_DOCKER:-docker}
+  local STANDBY=${HEC_CONTROL_STANDBY:-/var/lib/hec-standby}
+  local CONTAINER=${HEC_CONTROL_CONTAINER:-hec-standby-db}
+  local SYNC_UNIT=${HEC_CONTROL_SYNC_UNIT:-/etc/systemd/system/hec-standby-sync.service}
+
+  # The folder belongs to the monitor's user: never follow a link it may have put there.
+  [ -d "$DIR" ] && [ ! -L "$DIR" ] || { echo "control: no folder $DIR"; return 0; }
+  local req="$DIR/request"
+  if [ ! -f "$req" ] || [ -L "$req" ]; then rm -f "$req"; echo "control: no request"; return 0; fi
+  local line rid cmd
+  line=$(head -c 120 "$req" | head -n 1 | tr -d '\r')
+  rm -f "$req"
+  rid=${line%% *}
+  cmd=${line#* }
+  cmd=${cmd%% *}
+  if ! [[ $rid =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+    echo "control: the request is not an id; ignored"; return 0
+  fi
+  case "$cmd" in
+    restart_monitor|restart_backup|fresh_copy|reboot) ;;
+    *) echo "control $rid: not a known command; ignored"; return 0 ;;
+  esac
+
+  finish() {  # $1 ok (true|false), $2 note (one of the fixed codes above): the result for the monitor
+    local out
+    out=$(mktemp "$DIR/.result.XXXXXX") || { echo "control $rid: could not write the result"; return 0; }
+    printf '{"request": "%s", "ok": %s, "note": "%s", "command": "%s"}\n' "$rid" "$1" "$2" "$cmd" > "$out"
+    chown "$USR:$USR" "$out" 2>/dev/null || true
+    chmod 0600 "$out"
+    mv -fT "$out" "$DIR/result.json"
+    echo "control $rid: $cmd ok=$1 note=$2"
+  }
+
+  case "$cmd" in
+    restart_monitor)
+      finish true restarted
+      if ! "$SYSTEMCTL" restart hec-lesson-monitor; then finish false restart_failed; fi
+      ;;
+    restart_backup)
+      if [ ! -f "$SYNC_UNIT" ]; then finish false no_backup; return 0; fi
+      "$SYSTEMCTL" stop hec-standby-sync || true
+      if "$DOCKER" restart "$CONTAINER" >/dev/null && "$SYSTEMCTL" start hec-standby-sync; then
+        finish true restarted
+      else
+        "$SYSTEMCTL" start hec-standby-sync || true
+        finish false backup_restart_failed
+      fi
+      ;;
+    fresh_copy)
+      if [ ! -f "$SYNC_UNIT" ]; then finish false no_backup; return 0; fi
+      "$SYSTEMCTL" stop hec-standby-sync || true
+      # Without its state file the sync starts with a whole new copy (standby_sync.py: need_copy when no copied_at).
+      if [ -d "$STANDBY" ] && [ ! -L "$STANDBY" ]; then rm -f "$STANDBY/state.json"; fi
+      if "$SYSTEMCTL" start hec-standby-sync; then finish true copying; else finish false copy_failed; fi
+      ;;
+    reboot)
+      finish true rebooting
+      sync
+      if ! "$SYSTEMCTL" reboot; then finish false restart_failed; fi
+      ;;
+  esac
+}
+
+main "$@"

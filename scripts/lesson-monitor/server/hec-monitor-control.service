@@ -1,0 +1,13 @@
+# The lesson server's control helper, part 2 (owner, 9 Dec 2026): restarts the lesson monitor, restarts or remakes
+# the backup copy, or restarts the server, as Admin > Control center asked (server/control.sh). Root, because the
+# monitor's own service may not restart anything. Started only by hec-monitor-control.path; installed by
+# `setup_oracle_vm.sh install`. Its log: journalctl -u hec-monitor-control
+[Unit]
+Description=HEC lesson monitor: do what Admin > Control center asked
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/hec-monitor/code/scripts/lesson-monitor/server/control.sh
+TimeoutStartSec=10min
+StandardOutput=journal
+StandardError=journal
