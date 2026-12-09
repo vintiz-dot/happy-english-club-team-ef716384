@@ -15,10 +15,10 @@ export const TOKEN_URL = "https://oauth.zaloapp.com/v4/oa/access_token";
 export const SEND_URL = "https://business.openapi.zalo.me/message/template";
 
 /** The template's parameter names. The template registered with Zalo must use exactly these. */
-export const PARAMS = ["student_name", "class_name", "lesson_date", "lesson_title", "report_link"] as const;
+export const PARAMS = ["student_name", "parent_phone", "class_name", "lesson_date", "lesson_title", "report_link"] as const;
 /** Zalo refuses a text parameter over its length; a cut value keeps the message going. */
 export const PARAM_MAX: Record<(typeof PARAMS)[number], number> = {
-  student_name: 30, class_name: 30, lesson_date: 10, lesson_title: 30, report_link: 64,
+  student_name: 30, parent_phone: 15, class_name: 30, lesson_date: 10, lesson_title: 30, report_link: 64,
 };
 
 function b64url(bytes: Uint8Array): string {
@@ -89,6 +89,12 @@ export interface SendJob {
   id: string; student_name: string; class_name: string; lesson_date: string; lesson_title: string; phone: string; token: string;
 }
 
+/** 84912345678 -> 0912345678, as parents write their own number. */
+export function phoneLocal(p: string): string {
+  const d = String(p ?? "").replace(/\D/g, "");
+  return d.startsWith("84") ? `0${d.slice(2)}` : d;
+}
+
 /** The body for SEND_URL. */
 export function sendBody(job: SendJob, templateId: string) {
   return {
@@ -96,6 +102,8 @@ export function sendBody(job: SendJob, templateId: string) {
     template_id: templateId,
     template_data: {
       student_name: cut(job.student_name, PARAM_MAX.student_name),
+      // Zalo rejects templates without a second customer identifier next to the name (rejection of template 576259).
+      parent_phone: phoneLocal(job.phone),
       class_name: cut(job.class_name || "HEC", PARAM_MAX.class_name),
       lesson_date: cut(job.lesson_date, PARAM_MAX.lesson_date),
       lesson_title: cut(job.lesson_title || "Bài học hôm nay", PARAM_MAX.lesson_title),
