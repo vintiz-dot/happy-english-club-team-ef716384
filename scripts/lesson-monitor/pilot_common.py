@@ -173,13 +173,13 @@ class Guard:
         now = self.clock()
         if not force and self._last_at is not None and now - self._last_at < self.every:
             return self._last
-        from supa import ApiError
+        from supa import ApiError, not_answered
         try:
             r = self.api.rpc("lesson_monitor_may_continue", {"p_recording": self.rid})
             self._last = r if isinstance(r, str) and r else "gone"
             self._down_since = None
         except ApiError as e:
-            if e.status in (0, 401):
+            if not_answered(e.status):
                 self._last = "unreachable"
                 if self._down_since is None:
                     self._down_since = now

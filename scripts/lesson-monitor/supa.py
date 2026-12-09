@@ -105,6 +105,15 @@ class ApiError(Exception):
         self.message = message
 
 
+def not_answered(status) -> bool:
+    """No answer, signed out (401), or the app busy or restarting (408, 429, 5xx): try again later, keep the work."""
+    return status in (0, 401, 408, 429) or (isinstance(status, int) and status >= 500)
+
+
+class Unreachable(Exception):
+    """The app did not answer (database restarting, network down): not a refusal, so nothing is forgotten."""
+
+
 class AudioGone(ApiError):
     """The audio file is in neither R2 nor Supabase: the server's retention removed it (or it never arrived).
     Final for this recording: retrying cannot bring it back."""
@@ -147,19 +156,28 @@ class Session:
         if self._refresh and self.on_refresh:
             self.on_refresh(self._refresh)
 
-    def sign_in_refresh(self, refresh_token: str) -> bool:
-        """A remembered session. False (nothing raised) when the app refuses it or cannot be reached."""
-        try:
-            st, raw = self._http("POST", f"{self.url}/auth/v1/token?grant_type=refresh_token",
-                                 {"apikey": self.key, "Content-Type": "application/json"},
-                                 json.dumps({"refresh_token": refresh_token}).encode())
-            d = json.loads(raw) if raw else {}
-        except (ValueError, OSError):
-            return False
-        if st != 200 or not d.get("access_token"):
-            return False
-        self._take(st, raw)
-        return True
+    def sign_in_refresh(self, refresh_token: str, tries: int = 1, wait_s: float = 30.0) -> bool:
+        """A remembered session. False (nothing raised) when the app refuses it. While the app cannot be reached
+        (no answer, 408, 429, 5xx: the database restarting) it is asked again, `tries` times in all; after that
+        Unreachable is raised, so the caller keeps the remembered sign-in instead of forgetting it."""
+        for attempt in range(max(1, tries)):
+            try:
+                st, raw = self._http("POST", f"{self.url}/auth/v1/token?grant_type=refresh_token",
+                                     {"apikey": self.key, "Content-Type": "application/json"},
+                                     json.dumps({"refresh_token": refresh_token}).encode())
+                d = json.loads(raw) if raw else {}
+            except OSError:
+                st, d = 0, {}
+            except ValueError:
+                d = {}
+            if st == 200 and d.get("access_token"):
+                self._take(st, raw)
+                return True
+            if not (st == 0 or st in (408, 429) or st >= 500):
+                return False
+            if attempt + 1 < max(1, tries):
+                time.sleep(wait_s)
+        raise Unreachable(f"the app could not be reached to renew the sign-in (HTTP {st})")
 
     def sign_in_password(self, email: str, password: str) -> None:
         st, raw = self._http("POST", f"{self.url}/auth/v1/token?grant_type=password",
@@ -199,7 +217,10 @@ class Session:
             except ValueError:
                 d = {}
             if st != 200 or not d.get("access_token"):
-                raise ApiError(st if st in (0, 401) else 401, f"session refresh failed (HTTP {st})")
+                # 9 Dec 2026: the database restarted (503 for 5 min) and a 503 here said 401, which is not a hiccup,
+                # so the watch ended. The server not answering (0, 408, 429, 5xx) keeps its own status: tried again.
+                busy = st == 0 or st in (408, 429) or st >= 500
+                raise ApiError(st if busy or st == 401 else 401, f"session refresh failed (HTTP {st})")
             self._take(st, raw)
         return self._token
 
@@ -434,7 +455,13 @@ def open_api(pasted_token: bool = False, transport=http) -> Api:
         return Api(s)
     old = remembered()
     s.on_refresh = remember
-    if old and s.sign_in_refresh(old):
+    if old:
+        try:
+            ok = s.sign_in_refresh(old, tries=20, wait_s=30.0)  # up to 10 min: a database restart takes about 4
+        except Unreachable as e:
+            # Keep the remembered sign-in: the service exits and systemd tries again; a person is never needed.
+            sys.exit(f"{e}; the remembered sign-in is kept, trying again later")
+    if old and ok:
         print(f"Signed in (remembered {_WHERE}; `supa.py forget` removes it).")
         return Api(s)
     if old:

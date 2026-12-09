@@ -244,7 +244,7 @@ def fetch_targets(api, row: dict) -> dict:
 # ------------------------------------------------------------------ one lesson
 def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None) -> str:
     """Returns a short outcome code. Never raises for a lesson-level problem."""
-    from supa import ApiError, AudioGone
+    from supa import ApiError, AudioGone, not_answered
     import audio
     import transcribe
 
@@ -428,7 +428,7 @@ def process_one(api, row: dict, model, step0: dict, keep_local: bool, prog=None)
         follow_class_report(api, row)
         return "saved"
     except ApiError as e:
-        if e.status in (0, 401):
+        if not_answered(e.status):
             write_draft(row, body, audio_s, proc_s, html_copy=False)
             pc.log(f"{rid} could not be saved now (HTTP {e.status}); kept as a local draft for --upload-drafts")
             return "draft"
@@ -1269,7 +1269,7 @@ def look_after_class_reports(api) -> None:
 
 
 def upload_drafts(api) -> dict:
-    from supa import ApiError
+    from supa import ApiError, not_answered
     counts = {"saved": 0, "kept": 0, "deleted": 0}
     for f in sorted(pc.drafts_dir().glob("*.json")) if pc.drafts_dir().exists() else []:
         d = json.loads(f.read_text(encoding="utf-8"))
@@ -1281,7 +1281,7 @@ def upload_drafts(api) -> dict:
             if d.get("session_id"):  # the class report follows its transcript, as for a report saved at once
                 follow_class_report(api, {"recording_id": d["recording_id"], "session_id": d["session_id"]})
         except ApiError as e:
-            if e.status in (0, 401):
+            if not_answered(e.status):
                 counts["kept"] += 1
                 continue
             counts["deleted"] += 1  # refused for good (consent, switched off, already handled): the draft goes

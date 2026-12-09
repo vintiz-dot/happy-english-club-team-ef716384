@@ -92,3 +92,49 @@ def test_real_dpapi_round_trip(tmp_path, monkeypatch):
     monkeypatch.setattr(supa, "CODEC", None)
     supa.remember("token-xyz")
     assert b"token-xyz" not in (tmp_path / "session.bin").read_bytes() and supa.remembered() == "token-xyz"
+
+
+def test_a_database_restart_keeps_the_remembered_sign_in(env, monkeypatch):
+    """9 Dec 2026: the database was restarted (503 for about 5 minutes). A 503 is not a refusal: the remembered
+    sign-in is kept, and the service exits to be started again instead of asking a person to sign in."""
+    supa.remember("r-kept")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    monkeypatch.setattr(supa.time, "sleep", lambda s: None)
+    calls = []
+
+    def down(method, url, headers, body, timeout=120):
+        calls.append(1)
+        return 503, b'{"message":"upstream unavailable"}'
+
+    with pytest.raises(SystemExit) as out:
+        supa.open_api(transport=down)
+    assert "kept" in str(out.value)
+    assert supa.remembered() == "r-kept" and len(calls) == 20
+
+
+def test_the_app_back_after_a_few_tries_signs_in(env, monkeypatch):
+    auth = Auth()
+    auth.valid.add("r-back")
+    supa.remember("r-back")
+    monkeypatch.setattr(supa.time, "sleep", lambda s: None)
+    seen = []
+
+    def flaky(method, url, headers, body, timeout=120):
+        seen.append(1)
+        return (503, b"{}") if len(seen) <= 3 else auth(method, url, headers, body, timeout)
+
+    api = supa.open_api(transport=flaky)
+    assert api.s.token() == "a1" and len(seen) == 4
+
+
+def test_a_503_while_renewing_is_a_hiccup_not_a_refusal(env, monkeypatch):
+    s = supa.Session("https://example.invalid", "pk", lambda *a, **k: (503, b"{}"))
+    s._token, s._refresh, s._exp = "old", "r1", 0
+    with pytest.raises(supa.ApiError) as e:
+        s.token()
+    assert e.value.status == 503
+    s2 = supa.Session("https://example.invalid", "pk", lambda *a, **k: (400, b'{"error":"invalid"}'))
+    s2._token, s2._refresh, s2._exp = "old", "r1", 0
+    with pytest.raises(supa.ApiError) as e2:
+        s2.token()
+    assert e2.value.status == 401
