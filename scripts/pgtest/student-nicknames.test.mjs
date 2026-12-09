@@ -1,4 +1,4 @@
-// Class nicknames: supabase/migrations/20261210000000_student_nicknames.sql and
+// Class nicknames: supabase/migrations/20261210030000_student_nicknames.sql and
 // supabase/functions/_lib/student-name.ts (owner, 9 Dec 2026: "use the students full names. allow teacher to
 // add nicknames used in class ... doesn't replace the official admin created names").
 //

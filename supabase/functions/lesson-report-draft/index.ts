@@ -136,7 +136,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const children = new Map<string, string>();
   for (const e of enr.data ?? []) children.set(e.student_id, (e as any).students?.full_name ?? "");
   const enrolled = new Set(children.keys());
-  // Class nicknames (20261210000000): how the transcript may call a child. Matching only; the report names
+  // Class nicknames (20261210030000): how the transcript may call a child. Matching only; the report names
   // every child by the official name. Optional: before that migration, or if the read fails, none.
   const nicknames = new Map<string, string[]>();
   if (enrolled.size) {

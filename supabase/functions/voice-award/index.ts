@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
       roster.push({ id: st.id, fullName: String(st.full_name) });
     }
     if (!roster.length) return fail("no_attendance", "No child is marked Present or Late yet.");
-    // Class nicknames (20261210000000) so "HEC, five points to Sushi" finds Vũ Bảo Yến (Sushi). Optional:
+    // Class nicknames (20261210030000) so "HEC, five points to Sushi" finds Vũ Bảo Yến (Sushi). Optional:
     // before that migration, or if the read fails, the roster is the official names alone.
     const nickRes = await sb.from("student_nicknames").select("student_id, nickname").in("student_id", roster.map((r) => r.id));
     if (!nickRes.error) {

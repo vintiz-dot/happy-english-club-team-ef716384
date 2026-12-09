@@ -8,7 +8,7 @@ import { toast } from "sonner";
  * Class nicknames (owner, 9 Dec 2026): a teacher adds the names a child answers to in class ("Little Baby",
  * "Sushi"). The app remembers them to recognise the child (voice points, lesson transcripts, work feedback),
  * and never replaces the official name the admin typed: feedback and reports always use that.
- * Table public.student_nicknames (20261210000000): an admin or a teacher of the child's class reads,
+ * Table public.student_nicknames (20261210030000): an admin or a teacher of the child's class reads,
  * adds and removes.
  */
 

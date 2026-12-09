@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
     const [{ data: student }, { data: profile }, nickRes] = await Promise.all([
       sb.from("students").select("full_name").eq("id", studentId).single(),
       sb.from("student_learning_profiles").select("summary, strengths, struggles, cefr_estimate").eq("student_id", studentId).maybeSingle(),
-      // Class nicknames (20261210000000): only so the model knows a name on the page may be this child.
+      // Class nicknames (20261210030000): only so the model knows a name on the page may be this child.
       // Optional: before that migration the read fails and the draft is written without them.
       sb.from("student_nicknames").select("nickname").eq("student_id", studentId),
     ]);

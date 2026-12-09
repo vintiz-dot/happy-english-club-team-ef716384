@@ -6,7 +6,7 @@
  * the official name (students.full_name, whole, as the admin typed it) goes in afterwards. The old rule took
  * the last word of the name, so "Cinamorol (Little Baby)" was greeted as "Baby".
  *
- * Class nicknames (public.student_nicknames, 20261210000000) are only for RECOGNISING a child in a
+ * Class nicknames (public.student_nicknames, 20261210030000) are only for RECOGNISING a child in a
  * transcript, on a page or in a spoken command. They never replace the official name in anything a child or
  * family reads.
  */
