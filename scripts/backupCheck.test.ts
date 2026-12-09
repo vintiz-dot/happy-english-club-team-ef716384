@@ -21,7 +21,16 @@ describe("Fix it backup line", () => {
     expect(w.why).toContain("Could not store it in R2");
     expect(w.why).toContain("30 hours ago");
   });
-  test("a good copy older than 36 hours means a night was missed", () => {
+  test("a good copy older than 26 hours means last night was missed", () => {
     expect(backupWords([row(40, true)], NOW).level).toBe("act");
+  });
+});
+
+describe("Fix it backup line, a missed night (9 Dec 2026)", () => {
+  test("last good copy 30 hours old: last night's run never came", () => {
+    expect(backupWords([row(30, true)], NOW).level).toBe("act");
+  });
+  test("last good copy 20 hours old is still fine", () => {
+    expect(backupWords([row(20, true)], NOW).level).toBe("ok");
   });
 });

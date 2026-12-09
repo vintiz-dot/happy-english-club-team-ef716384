@@ -4,7 +4,7 @@ run-name: Database backup ${{ github.event_name == 'schedule' && 'nightly' || 'b
 # A copy of the whole database every night (owner, 8 Dec 2026: "build the nightly backup"). The Supabase free plan
 # keeps no backups, so before this a bad change or a lost project meant losing every student, bill and report.
 #
-#   - 03:00 Hanoi (20:00 UTC), after the evening lessons and the server's reports.
+#   - 03:23 Hanoi (20:23 UTC), after the evening lessons and the server's reports.
 #   - Three files made with the Supabase CLI, as Supabase's own backup guide does: roles.sql, schema.sql and data.sql
 #     (all tables, sign-in accounts with their passwords' hashes, the file list of Storage). Packed as one .tar.gz.
 #   - Sent to the PRIVATE R2 bucket hec-backups: daily/YYYY-MM-DD.tar.gz, kept 14 days (a rule on the bucket deletes
@@ -16,7 +16,8 @@ run-name: Database backup ${{ github.event_name == 'schedule' && 'nightly' || 'b
 # Restore: docs/BACKUPS.md. Run workflow (Actions > Database backup) makes a copy now.
 on:
   schedule:
-    - cron: "0 20 * * *"
+    # 03:23 Hanoi. Not on the hour: GitHub drops scheduled runs at busy top-of-the-hour times (9 Dec 2026 never ran).
+    - cron: "23 20 * * *"
   workflow_dispatch:
 
 permissions:

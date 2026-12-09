@@ -3,7 +3,7 @@
 Since 8 Dec 2026 a copy of the whole database is made every night (owner: "build the nightly backup"). The Supabase
 free plan keeps no backups of its own.
 
-- **When:** 03:00 Hanoi, by `.github/workflows/db-backup.yml`. Actions > Database backup > Run workflow makes one now.
+- **When:** 03:23 Hanoi (moved off the hour 9 Dec 2026: GitHub skipped the 03:00 run), by `.github/workflows/db-backup.yml`. Actions > Database backup > Run workflow makes one now.
 - **Where:** Cloudflare R2, private bucket `hec-backups`. `daily/YYYY-MM-DD.tar.gz` (Hanoi date) kept 14 days by a
   lifecycle rule; `monthly/YYYY-MM.tar.gz` (the copy made on the 1st) kept until deleted by hand.
 - **What:** `roles.sql`, `schema.sql`, `data.sql` from `supabase db dump`: every table, the sign-in accounts
