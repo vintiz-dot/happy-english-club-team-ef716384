@@ -370,6 +370,8 @@ const SUITES = [
   { name: "reception TV counts", file: "reception-tv-counts.test.mjs", migrations: [] },
   // One media element at a time on the TV (8 Dec 2026): music through Web Audio, so highlights and the keep-awake clip play.
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
+  // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
+  { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
   // Reception TV on/off hours from the timetable (ESP32 + PC helper ask reception-feed op "hours").
   { name: "reception hours", file: "reception-hours.test.mjs", migrations: [] },
   // Class highlights: teachers/TAs upload pending clips, only admins approve (reception TV).

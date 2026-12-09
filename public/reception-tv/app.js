@@ -26,6 +26,12 @@
   var HOLD = (location.search.match(/[?&]scene=(\d+)/) || [])[1]; // previews: stay on one scene
   // Admin > Reception > Screen: show what the TV reports it is showing, not a loop of its own.
   var FOLLOW = !DEMO && !HOLD && /[#&?]follow=1/.test(location.search + location.hash);
+  // Previews of the animations (motion.js): ?motion=word-drop plays only that one
+  // (&item=2 starts at its third word), ?motion=all only the animations, shuffled;
+  // &capture=1 (scripts/reception-motion-render.mjs) never moves on by itself.
+  var MOTION_ONLY = (location.search.match(/[?&]motion=([a-z-]+)/) || [])[1] || "";
+  var MOTION_ITEM = +((location.search.match(/[?&]item=(\d+)/) || [])[1] || 0);
+  var CAPTURE = /[?&]capture=1/.test(location.search);
   var REFRESH_MS = 3 * 60 * 1000;
   var RELOAD_MS = 6 * 60 * 60 * 1000; // a fresh page every 6h keeps a 2016 TV's memory in check
   var CACHE_KEY = "hec-reception-feed-v1";
@@ -221,6 +227,33 @@
   // ------------------------------------------------------------ scenes
   function on(sec) { return !feed || !feed.settings || !feed.settings.sections || feed.settings.sections[sec] !== false; }
 
+  // ------------------------------------------------------------ animations between scenes
+  // motion.js: twenty 10-second animations, shuffled, each one different from
+  // the last (owner, 9 Dec 2026: "I want to keep eyes longer on the TV").
+  // One comes after every MOTION_EVERY scenes. They are HTML moved by CSS, not
+  // video files, so the music plays on and the TV's one media player stays
+  // free for the highlights. Admin > Reception > "Short animations" turns them off.
+  var MOTION = window.HEC_MOTION || null;
+  var MOTION_EVERY = 2;
+  function motionOn() { return !!MOTION && !HOLD && on("motion"); }
+  // list with an animation after every MOTION_EVERY scenes, counting from `from`
+  // (a class's drop-off and pick-up: only after its own card, lesson cards, clips and board)
+  function withMotion(list, from) {
+    if (!motionOn() || !list.length) return list;
+    var out = [], n = 0;
+    for (var i = 0; i < list.length; i++) {
+      out.push(list[i]);
+      if (i >= (from || 0) && ++n % MOTION_EVERY === 0) out.push(MOTION.scene(feed));
+    }
+    return out;
+  }
+  function motionPreview(f) {
+    if (MOTION_ONLY === "all") return [MOTION.scene(f)];
+    var out = [];
+    for (var i = 0; i < 3; i++) out.push(MOTION.scene(f, MOTION_ONLY, MOTION_ITEM + i));
+    return out;
+  }
+
   // ------------------------------------------------------------ class time
   // From 10 minutes before a lesson to 20 after (drop-off), and for 15 after
   // it ends (pick-up), the screen is about THAT class: its welcome or its
@@ -289,6 +322,7 @@
       }
     }
     // Parents are here and proud: the asks that turn that into word of mouth.
+    var classBlock = list.length;
     if (on("feedback") && f.qr && f.qr.google && f.qr.google.svg && fc[0].mode === "leave") list.push({ t: ["Proud of today?", "Ba mẹ tự hào về con?"], html: reviewAsk(f), secs: 1.2 });
     if (on("parents") && f.qr && f.qr.zalo && f.qr.zalo.svg) list.push({ t: ["Bring a friend", "Rủ bạn cùng học"], html: friendAsk(f, fc), secs: 1.2 });
     // News and events (a class's play, a holiday) also show while families are here
@@ -304,7 +338,7 @@
     }
     if (on("feedback") && (f.feedback || []).length) list.push({ t: ["Families Say", "Phụ huynh nói gì"], html: feedback(f, (f.feedback || []).slice(0, 2)), secs: 1.2 });
     if (on("parents")) list.push({ t: ["Why families choose HEC", "Vì sao ba mẹ chọn HEC"], html: whyHec(f), secs: 1.3 });
-    return list;
+    return withMotion(list, classBlock);
   }
 
   // ------------------------------------------------------------ lesson highlights
@@ -505,6 +539,7 @@
   function build(f) {
     var fc = currentFocus(f);
     focusNow = fc; focusKeyNow = FOCUS ? FOCUS.focusKey(fc) : "";
+    if (MOTION_ONLY && MOTION) return keyScenes(motionPreview(f));
     if (fc.length) { var fl = buildFocus(f, fc); if (fl.length) return keyScenes(fl); }
     var list = [];
     var items = f.items || [];
@@ -615,7 +650,7 @@
       list = out;
     }
     if (!list.length) list.push({ t: ["Welcome", "Chào mừng"], html: welcome(f) });
-    return keyScenes(list);
+    return keyScenes(withMotion(list, 0));
   }
 
   // Every scene gets a key the admin screen can follow: a clip, video or
@@ -1054,9 +1089,15 @@
     track.style.webkitTransform = t; track.style.transform = t;
   }
 
+  // One dot per scene; an animation lights the dot of the scene before it.
   function dots() {
-    var html = "";
-    for (var i = 0; i < scenes.length; i++) html += '<span class="d' + (i === idx ? " on" : "") + '"></span>';
+    var html = "", lit = -1, n = 0, i;
+    for (i = 0; i <= idx && i < scenes.length; i++) if (scenes[i].kind !== "motion") lit++;
+    for (i = 0; i < scenes.length; i++) {
+      if (scenes[i].kind === "motion") continue;
+      html += '<span class="d' + (n === Math.max(0, lit) ? " on" : "") + '"></span>';
+      n++;
+    }
     $("dots").innerHTML = html;
   }
 
@@ -1104,7 +1145,7 @@
     report(sc.kind === "video" || sc.kind === "highlight" ? "loading" : "");
     var base = ((feed && feed.settings && feed.settings.scene_seconds) || 14) * 1000;
     clearTimeout(timer);
-    var mine = idx, own = !HOLD && !FOLLOW;
+    var mine = idx, own = !HOLD && !FOLLOW && !CAPTURE;
     if (sc.play) {
       playing = sc;
       sc.play(el, function () { if (idx === mine && own && shown === sc) { clearTimeout(timer); next(); } });
@@ -1178,7 +1219,9 @@
     });
   }
   function followFind(now) {
-    var i, m = /^(h|v|a):(.+)$/.exec(now.k);
+    var i, m = /^(h|v|a):(.+)$/.exec(now.k), mo = /^m:([a-z-]+):(\d+)$/.exec(now.k);
+    // an animation: the same one, with the same words
+    if (mo) return MOTION ? MOTION.scene(feed, mo[1], +mo[2]) : null;
     for (i = 0; i < scenes.length; i++) if (scenes[i].k === now.k) return scenes[i];
     if (!m || !feed) return null;
     // A clip, video or album this page's rotation has not reached: make it.
@@ -1194,6 +1237,7 @@
   // A video joined part-way: the same scene, started `into` seconds in.
   function followAt(sc, into) {
     var m = /^(h|v):(.+)$/.exec(sc.k || ""), i;
+    if (sc.kind === "motion") { sc.at = into; return sc; }
     if (!m) return sc;
     if (m[1] === "h") {
       var hs = highlightsOf(feed, null);
