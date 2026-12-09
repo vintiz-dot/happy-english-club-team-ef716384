@@ -18,6 +18,8 @@ export interface StandbyWords { level: StandbyLevel; title: string; why: string;
 export const STANDBY_SILENT_MIN = 10;
 /** Behind by more than this many seconds of changes and the copy is "catching up", not "live". */
 export const STANDBY_LAG_S = 120;
+/** Failing the same way for longer than this: a person should look. */
+export const STANDBY_STUCK_MIN = 30;
 
 function ago(iso: string | null, now: number): string {
   if (!iso) return "never";
@@ -50,6 +52,15 @@ export function standbyWords(row: StandbyRow | null, now: number): StandbyWords 
   }
   if (row.state === "copying") {
     return { level: "wait", title: "Backup database: making a fresh copy", why: "This takes a minute or two.", fix: "Updating, nothing to do." };
+  }
+  const stuckMin = row.caughtUpAt ? (now - Date.parse(row.caughtUpAt)) / 60_000 : Infinity;
+  if (row.state === "trouble" && row.note === "error" && stuckMin > STANDBY_STUCK_MIN) {
+    return {
+      level: "act",
+      title: "The backup database is stuck",
+      why: `It keeps hitting the same problem. It last had every change ${ago(row.caughtUpAt, now)}. The main database is not affected.`,
+      fix: "Ask Claude to look at the backup copy.",
+    };
   }
   if (row.state === "trouble") {
     const why = row.note === "schema_changed" || row.note === "copy_waiting"

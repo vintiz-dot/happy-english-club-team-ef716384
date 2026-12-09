@@ -357,8 +357,11 @@ def run() -> int:
                             "no_key": sorted(SKIPPED)[:10]})
                     last_report, applied = time.time(), 0
                 time.sleep(0 if not done else POLL_S)
-        except Exception as e:  # noqa: BLE001: the main server froze or the network dropped; try again
+        except Exception as e:  # noqa: BLE001: the main server froze, the network dropped, or the copy is down
             log(f"round stopped: {str(e)[:300]}")
+            if time.time() - last_report > REPORT_S:  # say so, or Fix it only sees the copy fall silent
+                report(main, "trouble", None, caught_at, _dt(st.get("copied_at")), "error", {"error": str(e)[:200]})
+                last_report = time.time()
             time.sleep(15)
         finally:
             try:

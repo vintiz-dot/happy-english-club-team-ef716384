@@ -35,4 +35,8 @@ describe("Fix it backup database line", () => {
   test("making a fresh copy", () => {
     expect(standbyWords(row({ state: "copying" }), NOW).title).toContain("fresh copy");
   });
+  test("failing for more than half an hour: stuck, needs a look; a short failure is catching up", () => {
+    expect(standbyWords(row({ state: "trouble", note: "error", caughtUpAt: iso(3 * 3600) }), NOW).level).toBe("act");
+    expect(standbyWords(row({ state: "trouble", note: "error", caughtUpAt: iso(120) }), NOW).level).toBe("wait");
+  });
 });
