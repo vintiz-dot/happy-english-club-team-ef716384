@@ -489,9 +489,11 @@
       '<div class="hotline rise d4">Zalo / Hotline <b>0975 679 889</b></div></div>' +
       '<div class="bigqr col center rise d2"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div></div>';
   }
-  // A teacher's clip from a lesson, approved by an admin. Muted: reception.
+  // A teacher's clip from a lesson, approved by an admin. With sound, so
+  // families hear the children (owner, 9 Dec 2026); music.js plays the
+  // background music softly under it.
   function highlightScene(h, at) {
-    var sc = videoScene({ video_url: h.video_url, sound: false, play_seconds: null, at: at || 0,
+    var sc = videoScene({ video_url: h.video_url, sound: true, play_seconds: null, at: at || 0,
       title_vi: h.caption_vi || h.title || ("Khoảnh khắc lớp " + h.class_name), title_en: h.caption_en || (h.caption_vi ? "" : "Moments from " + h.class_name),
       badge: "#HECmoments · " + h.class_name + (h.lesson_date ? " · " + h.lesson_date.split("-").reverse().slice(0, 2).join("/") : "") });
     sc.t = ["Class highlights · " + h.class_name, "Khoảnh khắc lớp " + h.class_name];
