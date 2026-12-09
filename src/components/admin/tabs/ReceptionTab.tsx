@@ -138,6 +138,8 @@ const SECTIONS: { key: string; label: string; optIn?: boolean }[] = [
   { key: "photos", label: "Photos" },
   { key: "announcements", label: "News & events" },
   { key: "feedback", label: "Feedback & QR codes" },
+  // public/reception-tv/motion.js: twenty 10-second animations, one after every two scenes (owner, 9 Dec 2026)
+  { key: "motion", label: "Short animations between scenes (20 kinds, shuffled)" },
   { key: "lesson_highlights", label: "Lesson highlights at pick-up", optIn: true },
 ];
 
