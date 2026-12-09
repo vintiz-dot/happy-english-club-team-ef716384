@@ -24,6 +24,7 @@ import { ClassLeaderboardShared } from "@/components/shared/ClassLeaderboardShar
 import { ManualPointsDialog } from "@/components/shared/ManualPointsDialog";
 import { ClassLessonsBlock } from "@/components/teacher/ClassLessonsBlock";
 import { SetMonitorControl } from "@/components/teacher/SetMonitorControl";
+import { StudentNicknames, useRosterNicknames } from "@/components/teacher/StudentNicknames";
 import { ClassEconomySettings } from "@/components/teacher/ClassEconomySettings";
 import { ClassBoardSettings } from "@/components/leaderboard/ClassBoardSettings";
 import { LiveEngagementHUD } from "@/components/teacher/LiveEngagementHUD";
@@ -266,6 +267,9 @@ export default function TeacherClassDetail() {
     enabled: !!classData,
   });
 
+  // Class nicknames on the roster (owner, 9 Dec 2026): extra names the app recognises; the official name stays.
+  const nicknames = useRosterNicknames(id ?? "", roster.map((s: any) => s.id));
+
   // This class's lesson of today, for "Open attendance" (C2 TCH, R5 Major 3): the teacher's day read, the same
   // hook and cache entry the home and the attendance page use (usually already read, so no new request). The
   // one lesson the day is about, as the home picks it (in progress, else still to mark, else next, else the
@@ -471,7 +475,7 @@ export default function TeacherClassDetail() {
           </UnderlineTabsContent>
 
           <UnderlineTabsContent value="roster" className="space-y-8">
-            <Section title="Children in this class" description="Everyone currently enrolled." divided={false}>
+            <Section title="Children in this class" description="Everyone currently enrolled. Add the nicknames children answer to in class: the app recognises them, and feedback and reports still use the official name." divided={false}>
               <div className="space-y-6">
                 <SetMonitorControl classId={id!} roster={roster} />
                 {rosterLoading ? (
@@ -490,6 +494,13 @@ export default function TeacherClassDetail() {
                     {roster.map((student: any) => (
                       <li key={student.id} className="min-w-0 whitespace-normal break-words hyphens-none rounded-hec-md border border-hec-line bg-hec-surface px-3 py-3 text-hec-body text-hec-ink">
                         {student.full_name}
+                        <StudentNicknames
+                          classId={id!}
+                          studentId={student.id}
+                          officialName={student.full_name}
+                          nicknames={nicknames.data?.get(student.id) ?? []}
+                          unavailable={nicknames.isError || nicknames.isLoading}
+                        />
                       </li>
                     ))}
                   </ul>

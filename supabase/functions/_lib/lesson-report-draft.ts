@@ -180,8 +180,11 @@ Rules:
   comes ONLY from that child's own records (their work, their points, their attendance). If a child has no records
   beyond attendance, leave highlight and focus empty. work_ids: only that child's own work ids.
 - name_moments (staff only): only where a transcript line names the child (by name or a nickname you can match
-  to the list with confidence). Quote the line exactly with its t and say why it matters. Never guess.
+  to the list with confidence; a child's called_in_class lists the nicknames teachers use for them). Quote the
+  line exactly with its t and say why it matters. Never guess.
 - photos: a caption for each photo id you were shown (what it shows, for a parent).
+- When any text names a child, use the child's name from the list exactly as written (the school's official full
+  name), never one word of it and never a nickname, even where the transcript uses one.
 - Parent-facing text is warm, plain English, with natural Vietnamese (not word-for-word) in every _vi field and vi.
 - parents: 2-3 tips for home, 2-3 questions to ask your child, and what comes next if the evidence says.
 - quiz: 8 to 10 questions the children do at home. It must GRILL grammar and writing, not only recognise words.

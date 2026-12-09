@@ -248,9 +248,9 @@ Deno.serve(async (req) => {
     // ── Package the profiling prompt ─────────────────────────────────────
     const dataPackage = {
       student: {
-        name: student.full_name,
-        // Vietnamese names put the given name last.
-        first_name: String(student.full_name ?? "").trim().split(/\s+/).pop() ?? null,
+        // The official name, whole (owner, 9 Dec 2026: "use the students full names"); the old
+        // "last word" first name turned "Cinamorol (Little Baby)" into "Baby)".
+        name: String(student.full_name ?? "").replace(/\s+/g, " ").trim(),
         date_of_birth: student.date_of_birth,
       },
       class: klass ? { name: klass.name, course: klass.curriculum, age_range: klass.age_range, teacher: teacherName } : null,
