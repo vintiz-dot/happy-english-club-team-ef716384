@@ -15,6 +15,8 @@ import { readingTodayKey, useVoiceReadingToday } from "@/components/voiceRollCal
 import { SCRIPTS } from "@/content/voiceScripts";
 import { childReadsEarly, childScriptBand, classReadsEarly, classScriptBand, scriptFor, SCRIPT_TARGET_S, type DailyScript, type ScriptBand } from "@/lib/voiceScripts";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
+import { MicMapBoard } from "@/components/recorder/MicMapBoard";
+import { SHOWN_MICS } from "@/lib/micMap";
 import {
   canReadToday, canRollCall, cardBandOf, dailyOrder, dailyReadingHref, isReadingBand, lessonWhen, needsFullRollCall, nextReader, notTodayWords,
   partMark, pickCard, PER_LESSON, PRINT_WORDS, printState, READING_BAND_WORDS, READING_BANDS, READING_CONFIRMATIONS, READING_WHY_NOT,
@@ -478,7 +480,7 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
                           {can ? (
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-hec-small text-hec-ink-soft">Lark mic:</span>
-                              {[1, 2, 3, 4].map((m) => (
+                              {SHOWN_MICS.map((m) => (
                                 <Button key={m} size="sm" variant={mic === m ? "default" : "outline"} aria-pressed={mic === m}
                                   onClick={() => setMics((s) => ({ ...s, [k.id]: mic === m ? null : m }))}>{m}</Button>
                               ))}
@@ -580,6 +582,11 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
           <li>After class, add the Lark mics as usual. Readings that wait for you are on the lesson report.</li>
         </ol>
       </Section>
+
+      {/* Owner, 9 Dec 2026 (Mars): the seating chart is set here, during the reading, and the Lark upload after class
+          uses it instead of asking again. The same board as the recorder page's, saved for the whole lesson. */}
+      <MicMapBoard sessionId={sessionId} classId={classId ?? undefined}
+        onSaved={() => void qc.invalidateQueries({ queryKey: ["vrc-roster", sessionId] })} />
 
       <Section title="Children" size="md">
         {rosterState ?? (

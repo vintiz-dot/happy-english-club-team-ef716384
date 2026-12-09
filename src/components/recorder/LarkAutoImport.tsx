@@ -321,7 +321,7 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
                   <select aria-label={`Sticker number for ${name}`} className="border rounded px-2 min-h-9" value={numberFor[slot] ?? ""}
                     onChange={(e) => setNumberFor((o) => ({ ...o, [slot]: e.target.value }))}>
                     <option value="">{v.kind === "needs_number" ? "Number?" : "Right number?"}</option>
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+                    {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                   <Button size="sm" className="min-h-9" disabled={!numberFor[slot]} onClick={() => void giveNumber(slot)}>Save on the transmitter</Button>
                 </span>
