@@ -3,7 +3,24 @@
 import json, os, sys, glob
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+import html
+
+def credits_page():
+    """public/deck-photos/credits.html from credits.json: the attribution the licences ask for."""
+    c = json.load(open("public/deck-photos/credits.json"))
+    e = lambda x: html.escape(str(x), quote=True)
+    rows = "".join(
+        f'<tr><td>{e(w)}</td><td><img src="{e(v["photo"])}" alt="" width="64" height="64" loading="lazy"></td>'
+        f'<td><a href="{e(v["page"])}">{e(v["file"])}</a></td><td>{e(v["author"])}</td>'
+        + (f'<td><a href="{e(v["licenseUrl"])}">{e(v["license"])}</a></td></tr>\n' if v.get("licenseUrl") else f'<td>{e(v["license"])}</td></tr>\n')
+        for w, v in sorted(c.items()))
+    head = open("public/deck-photos/credits.html").read().split("<tbody>")[0]
+    open("public/deck-photos/credits.html", "w").write(head + "<tbody>\n" + rows + "</tbody></table></body></html>\n")
+
 mode = sys.argv[1]
+if mode == "credits":
+    credits_page()
+    sys.exit(0)
 if mode == "final":
     for src in glob.glob("public/deck-photos/*.src"):
         im = Image.open(src); im = ImageOps.exif_transpose(im)
@@ -12,6 +29,7 @@ if mode == "final":
         im = im.convert("RGB"); im.thumbnail((320, 320))
         im.save(src[:-4] + ".jpg", quality=78, optimize=True, progressive=True)
         os.remove(src)
+    credits_page()
     sys.exit(0)
 
 m = json.load(open("/tmp/cand/manifest.json"))

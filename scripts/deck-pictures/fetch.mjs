@@ -6,6 +6,9 @@
 //     Wikidata image (P18) and the article's free lead image, download small
 //     copies and make labelled contact sheets with sheets.py
 //     (/tmp/ph/review, not committed) so a person can pick the right one by eye.
+//     With "search" (word -> Commons search phrases) it searches Commons itself
+//     instead, up to 8 photos per phrase: for words with no article of their own
+//     ("melt / freeze", "rescue").
 //   mode "final": download the chosen Commons file for each word into
 //     public/deck-photos/<slug>.jpg (320 px, by sheets.py) and write public/deck-photos/credits.json
 //     (author, licence, source page) for the attribution the licences need.
@@ -74,7 +77,22 @@ async function fileInfo(files, width) {
   return out;
 }
 
+async function searchCommons(queries) {
+  const out = [];
+  for (const q of queries) {
+    const j = await api("commons.wikimedia.org", { action: "query", list: "search", srsearch: `filetype:bitmap ${q}`, srnamespace: "6", srlimit: "8" });
+    for (const r of j.query?.search ?? []) out.push(r.title.replace(/^File:/, ""));
+    await sleep(500);
+  }
+  return [...new Set(out)];
+}
+
 async function candidates() {
+  if (req.search) {
+    const want = {};
+    for (const [w, qs] of Object.entries(req.search)) want[w] = await searchCommons(qs);
+    return sheetsFor(want, 260);
+  }
   // Wikidata's image (P18) is the picture its editors chose to show the thing
   // itself; up to two per word. (Wikipedia's own API rate-limits shared cloud
   // addresses hard, so only Wikidata is asked.)
@@ -98,8 +116,12 @@ async function candidates() {
   }
   const want = {};
   for (const [w, t] of Object.entries(words)) want[w] = (item[t] ?? []).map((f) => f.replace(/_/g, " "));
+  return sheetsFor(want, 330);
+}
+
+async function sheetsFor(want, width) {
   console.log("files", Object.values(want).flat().length);
-  const info = await fileInfo(Object.values(want).flat(), 330);
+  const info = await fileInfo(Object.values(want).flat(), width);
   const dir = "/tmp/cand";
   fs.mkdirSync(dir, { recursive: true });
   const manifest = {};
@@ -119,11 +141,14 @@ async function candidates() {
 }
 
 async function final() {
-  const chosen = req.chosen; // word -> Commons file name
-  const info = await fileInfo(Object.values(chosen), 500);
   const out = "public/deck-photos";
   fs.mkdirSync(out, { recursive: true });
+  // Words that already have their photo and credit are kept as they are; only new ones are fetched.
+  const old = fs.existsSync(path.join(out, "credits.json")) ? JSON.parse(fs.readFileSync(path.join(out, "credits.json"), "utf8")) : {};
   const credits = {};
+  for (const [w, c] of Object.entries(old)) if (req.chosen[w] === c.file && fs.existsSync(path.join(out, c.photo))) credits[w] = c;
+  const chosen = Object.fromEntries(Object.entries(req.chosen).filter(([w]) => !credits[w])); // word -> Commons file name
+  const info = await fileInfo(Object.values(chosen), 500);
   for (const [w, f] of Object.entries(chosen)) {
     const inf = info[f] ?? info[f.replace(/ /g, "_")];
     if (!inf || !inf.free || !inf.thumb) { console.log("no free file for", w, f); continue; }
@@ -133,7 +158,8 @@ async function final() {
     }
     await sleep(150);
   }
-  fs.writeFileSync(path.join(out, "credits.json"), JSON.stringify(credits, null, 1) + "\n");
+  const sorted = Object.fromEntries(Object.entries(credits).sort(([a], [b]) => a.localeCompare(b)));
+  fs.writeFileSync(path.join(out, "credits.json"), JSON.stringify(sorted, null, 1) + "\n");
 }
 
 if (req.mode === "final") await final(); else await candidates();

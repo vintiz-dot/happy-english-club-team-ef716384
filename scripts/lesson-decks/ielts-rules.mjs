@@ -2,7 +2,7 @@
 // builder's checker (check-ielts.mjs) and the suite (pgtest/lesson-decks-lib.test.mjs)
 // apply the same ones. Each returns a list of problems; empty means fine.
 //
-// A 120-minute lesson has: a 4/3/2-style warm-up, a language focus, a pronunciation
+// A 120-minute lesson has: a 4/3/2-style warm-up (a timed fluency talk to three partners), a language focus, a pronunciation
 // micro-focus, an IELTS Speaking part with peer scoring, a listening block with an
 // original script, a debate or discussion, reflection, and tiered homework of about
 // 2.5 hours a week (the owner's limit, 22 Nov 2026). Every task offers Support,
@@ -15,7 +15,11 @@ const SLIDE_KEYS = {
   activity: ["title", "tag", "mode", "minutes", "steps", "prompts", "frames", "fluencyTip", "book", "teacherNote", "tiers"],
   vocab: ["title", "words", "book"], grammar: ["title", "hook", "form", "explanation", "examples", "pitfalls", "book"],
   speaking: ["title", "mode", "minutes", "frames", "prompts", "fluencyTip", "steps", "book", "teacherNote", "tiers", "ielts"],
-  homework: ["title", "items"], vlog: ["title", "prompt", "length", "tiers"], reflect: ["title", "prompts"],
+  homework: ["title", "items"], reflect: ["title", "prompts"],
+  // A fluency check (vlog with fluencyCheck) also carries its steps, timing, rubric and words.
+  vlog: ["title", "prompt", "length", "tiers", "steps", "maxSeconds", "rubric", "kidSummary", "words", "fluencyCheck"],
+  // The warm-up is a timed 4-3-2 talk to three partners (fluency revamp, 9 Dec 2026).
+  fluency: ["title", "routine", "mode", "minutes", "goal", "chunks", "recycle", "rounds", "steps", "teacherNote", "tiers", "rotate", "model", "repeatOf"],
   listening: ["title", "section", "mode", "minutes", "context", "strategy", "script", "questions", "decoding", "tiers"],
   debate: ["title", "mode", "minutes", "stage", "motion", "speeches", "steps", "frames", "tiers", "judging"],
   check: ["title", "assessment", "mode", "minutes", "steps"],
@@ -68,12 +72,13 @@ export function deckProblems(d, lesson) {
     if (lis) need(lis.section === lesson.listening.section, `listening is modelled on Part ${lesson.listening.section}`);
   }
   // The seven blocks of every lesson.
-  const warm = s.find((x) => x.kind === "activity" && x.tag === "Warm-up");
+  const warm = s.find((x) => x.kind === "fluency" && x.routine === "4-3-2" && /^Warm-up/.test(x.title));
   const pron = s.find((x) => x.kind === "activity" && x.tag === "Pronunciation");
   const speak = s.filter((x) => x.kind === "speaking" && x.ielts);
   const lis = s.filter((x) => x.kind === "listening");
   const deb = s.filter((x) => x.kind === "debate");
-  need(!!warm, "a Warm-up activity (fluency routine)");
+  need(!!warm, "a warm-up talk: a 4-3-2 fluency slide titled \"Warm-up ...\" (three partners, timed rounds)");
+  if (warm) need(warm.rotate === "lines" && !!warm.model && warm.model.text.split(/\s+/).length >= 60, `"${warm.title}": new partner each round and an example talk of 60+ words`);
   need(s.some((x) => x.kind === "grammar" || x.kind === "vocab"), "a language focus (grammar or vocab slide)");
   need(!!pron, "a Pronunciation activity");
   need(speak.length > 0, "an IELTS speaking slide (speaking with `ielts`)");

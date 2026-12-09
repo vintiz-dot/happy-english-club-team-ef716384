@@ -33,24 +33,59 @@ export const l12: Deck = {
       ],
     },
     {
-      kind: "activity",
-      title: "Warm-up: 3/2/1 'My Term 1'",
-      tag: "Warm-up",
+      kind: "fluency",
+      title: "Warm-up talk: 'My Term 1' (3 partners)",
+      routine: "4-3-2",
       mode: "pairs",
-      minutes: 8,
+      minutes: 10,
+      goal: "This is your voice warm-up for the mock: by the third round your English should feel switched on.",
+      chunks: [
+        "Since the start of term I've ...",
+        "The thing I find easiest now is ...",
+        "To be honest, I still find ... hard, especially ...",
+        "Compared with Lesson 1, I'm far more ...",
+      ],
+      recycle: ["I couldn't put it down", "take place", "a home-cooked meal"],
+      rounds: [
+        {
+          seconds: 120,
+          say: "Round 1: A talks, then B. Say everything you can about the topic; the listener nods and asks nothing.",
+        },
+        { seconds: 80, say: "Round 2: Same talk, new partner, less time. Keep the details that worked." },
+        { seconds: 40, say: "Round 3: Same talk, new partner, the shortest time: only the best details survive." },
+      ],
       steps: [
         "Topic: 'What I have learnt this term, and what I still find hard'.",
-        "A speaks for 3 minutes to B. Swap. Move: 2 minutes to a new partner. Swap. Move: 1 minute. Swap.",
+        "Two lines facing a partner (line A and line B). In every round A talks first, then B. The listener nods and asks nothing until the end.",
+        "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+        "At the bell: new partner. Line B moves one step. The same talk, with less time.",
         "Each round, use at least one chunk from your vocabulary cards (especially, it depends, these days, a turning point, far more ... than ...).",
       ],
-      frames: ["Since the start of term I've ...", "The thing I find easiest now is ...", "To be honest, I still find ... hard, especially ...", "Compared with Lesson 1, I'm far more ..."],
-      fluencyTip: "This is your voice warm-up for the mock: by the third round your English should feel switched on.",
+      teacherNote: "Keep it light and fast; nerves drop when the voice is warm. No correction in this round. Timing (9 Dec 2026): each partner talks for 2:00, 1:20, 0:40 so that both partners speak in every round inside 10 minutes; the old 3, 2, 1 minutes each needed 12 minutes of talk alone. The player times the rounds and shows the \"New partner!\" card. Before round 1, play the example talk once if the class needs it.",
       tiers: [
-        { level: "Support", task: "Use the four frames in order. You may hold your vocabulary cards and choose two before each round.", frames: ["I've learnt ...", "I still find ... hard."] },
-        { level: "Core", task: "No notes. Use three different chunks from the term across the three rounds and one present perfect in each." },
-        { level: "Stretch", task: "In the 1-minute round, give a balanced view of your own progress: one strength with evidence, one weakness with a plan.", frames: ["Where I've improved most is ..., which I can tell because ...", "What's holding me back is ..."] },
+        {
+          level: "Support",
+          task: "Use the four frames in order. You may hold your vocabulary cards and choose two before each round.",
+          frames: ["I've learnt ...", "I still find ... hard."],
+        },
+        {
+          level: "Core",
+          task: "No notes. Use three different chunks from the term across the three rounds and one present perfect in each.",
+        },
+        {
+          level: "Stretch",
+          task: "In the last round, give a balanced view of your own progress: one strength with evidence, one weakness with a plan.",
+          frames: [
+            "Where I've improved most is ..., which I can tell because ...",
+            "What's holding me back is ...",
+          ],
+        },
       ],
-      teacherNote: "Keep it light and fast; nerves drop when the voice is warm. No correction in this round.",
+      rotate: "lines",
+      model: {
+        title: "Example talk",
+        text: "Since the start of term I've learnt how to make my answers longer, with a reason and an example. The thing I find easiest now is Part 1, because I have chunks ready, like 'it depends' and 'to be honest'. To be honest, I still find Part 2 hard, especially the second minute, when I run out of ideas. I tend to speak too fast when I'm nervous. Compared with Lesson 1, I'm far more confident, and that's why I want to try a full mock next term.",
+      },
     },
     {
       kind: "activity",
@@ -306,6 +341,58 @@ export const l12: Deck = {
         { label: "Vocabulary retrieval", days: ["Mon", "Tue", "Wed", "Thu", "Sat"], detail: "5 minutes: your whole Term 1 pack, sorted into 'know it', 'nearly' and 'lost'. Test the 'nearly' and 'lost' piles from the back each day; a card moves up after two right answers.", minutes: 25, check: "Lesson 13's Homework check quizzes you aloud from your own 'lost' pile: the teacher reads the back, you say the phrase." },
         { label: "Debate prep", days: ["Wed", "Fri"], detail: "Term 2 starts with 'Should tourists pay more than local people to visit famous places?'. Wednesday, 10 minutes: five keyword cards, a PREP point for each side in keywords, a real famous place, a 'That's true, but ...' idea against each. 6 words a card, no sentences. Friday, 10 minutes: speak from the cards, 45 seconds a side, timed. AI rule: ONE argument for the side you disagree with may come from an AI; write the question you asked and one reason its answer is weak on a card. Nothing else from an AI.", minutes: 20, check: "In Lesson 13 you argue from your cards only and answer one follow-up; anyone who used the AI argument explains to the class why it is weak." },
       ],
+    },
+    {
+      kind: "vlog",
+      title: "Fluency check: Talk about my world, end of term",
+      prompt: "Talk for two minutes, like a Part 2 long turn, about this term's Big Question: What makes someone easy and interesting to listen to? Give one example from your own life, then say what you think and why.",
+      length: "2 minutes",
+      tiers: [
+        {
+          level: "Support",
+          who: "If you need the frames",
+          frames: [
+            "I'd like to talk about ...",
+            "For example, ...",
+            "The main reason is that ...",
+          ],
+          tips: [
+            "Look at the frames for 30 seconds, then look at the camera and talk.",
+          ],
+        },
+        {
+          level: "Core",
+          who: "Most students",
+          frames: [
+            "One thing I've noticed is that ...",
+            "A good example of this is when ...",
+            "On balance, I think ... because ...",
+          ],
+          tips: [
+            "Keep going for the full two minutes. If you stop, say 'Another thing is ...'",
+          ],
+        },
+        {
+          level: "Stretch",
+          who: "If you can talk easily",
+          frames: ["While it's true that ..., ...", "What really matters is ..."],
+          tips: ["Use two chunks from this term, and a contrast."],
+        },
+      ],
+      steps: [
+        "Do not write a script: this check is about talking, not reading.",
+        "One minute to think, as in Part 2. You may write five keywords.",
+        "Press record and talk for two minutes. Keep going, even after a small mistake.",
+      ],
+      maxSeconds: 135,
+      rubric: [
+        { label: "Keeps going", description: "Talks for the full two minutes with few long stops.", weight: 3 },
+        { label: "Linked ideas", description: "Joins ideas with because, so, whereas, for example.", weight: 2 },
+        { label: "Term chunks", description: "Uses phrases from this term.", weight: 1 },
+      ],
+      kidSummary: "Talk for two whole minutes without long stops. Mistakes are OK: keep going!",
+      words: ["it depends (on)", "within walking distance"],
+      fluencyCheck: true,
     },
   ],
 };

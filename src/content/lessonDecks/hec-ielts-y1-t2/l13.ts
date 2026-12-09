@@ -36,24 +36,63 @@ export const l13: Deck = {
       ],
     },
     {
-      kind: "activity",
-      title: "Warm-up: 3/2/1 'A story from this term'",
-      tag: "Warm-up",
+      kind: "fluency",
+      title: "Warm-up talk: 'A story from this term' (3 partners)",
+      routine: "4-3-2",
       mode: "pairs",
       minutes: 8,
+      goal: "This is your voice warm-up for the mock: tell the same story three times, and by the third time it should flow.",
+      chunks: [
+        "Something I'll remember from this term is ...",
+        "What had happened was that ...",
+        "It's the kind of thing that ...",
+        "Looking back, I ...",
+      ],
+      recycle: [
+        "give up your time",
+        "out of fashion",
+        "be disappointed with something",
+      ],
+      rounds: [
+        {
+          seconds: 90,
+          say: "Round 1: A talks, then B. Say everything you can about the topic; the listener nods and asks nothing.",
+        },
+        { seconds: 60, say: "Round 2: Same talk, new partner, less time. Keep the details that worked." },
+        { seconds: 30, say: "Round 3: Same talk, new partner, the shortest time: only the best details survive." },
+      ],
       steps: [
         "Topic: 'Something that happened to me since January that I'd tell a friend about' (a place, a person, a gift, a time I helped).",
-        "A speaks for 3 minutes to B. Swap. Move: 2 minutes to a new partner. Swap. Move: 1 minute. Swap.",
+        "Two lines facing a partner (line A and line B). In every round A talks first, then B. The listener nods and asks nothing until the end.",
+        "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+        "At the bell: new partner. Line B moves one step. The same talk, with less time.",
         "Each round, use at least one Term 2 chunk (off the beaten track, it's the kind of ... that ..., bring back memories, make a difference, be supposed to).",
       ],
-      frames: ["Something I'll remember from this term is ...", "What had happened was that ...", "It's the kind of thing that ...", "Looking back, I ..."],
-      fluencyTip: "This is your voice warm-up for the mock: tell the same story three times, and by the third time it should flow.",
+      teacherNote: "Keep it light and fast; no correction in this round. Nerves drop when the voice is warm. Timing (9 Dec 2026): each partner talks for 1:30, 1:00, 0:30 so that both partners speak in every round inside 8 minutes; the old 3, 2, 1 minutes each needed 12 minutes of talk alone. The player times the rounds and shows the \"New partner!\" card. Before round 1, play the example talk once if the class needs it.",
       tiers: [
-        { level: "Support", task: "Use the four frames in order. You may hold your vocabulary cards and choose two before each round.", frames: ["Something I'll remember is ...", "I felt ... because ..."] },
-        { level: "Core", task: "No notes. Use one past perfect, one purpose clause and two different Term 2 chunks across the three rounds." },
-        { level: "Stretch", task: "In the 1-minute round, tell the story with a turning point and end with what it taught you, without slowing down.", frames: ["Things changed when ...", "If it hadn't been for ..., I wouldn't have ..."] },
+        {
+          level: "Support",
+          task: "Use the four frames in order. You may hold your vocabulary cards and choose two before each round.",
+          frames: ["Something I'll remember is ...", "I felt ... because ..."],
+        },
+        {
+          level: "Core",
+          task: "No notes. Use one past perfect, one purpose clause and two different Term 2 chunks across the three rounds.",
+        },
+        {
+          level: "Stretch",
+          task: "In the last round, tell the story with a turning point and end with what it taught you, without slowing down.",
+          frames: [
+            "Things changed when ...",
+            "If it hadn't been for ..., I wouldn't have ...",
+          ],
+        },
       ],
-      teacherNote: "Keep it light and fast; no correction in this round. Nerves drop when the voice is warm.",
+      rotate: "lines",
+      model: {
+        title: "Example talk",
+        text: "Something I'll remember from this term is helping at a book swap at my old primary school. What had happened was that the school library had almost no English books, so our class collected nearly two hundred. It's the kind of thing that sounds small but makes a difference. The children used to have one shelf, and now they have three. Seeing a Grade 2 boy read a story out loud to his friends brought back memories of me at that age. Looking back, I'm really glad I said yes.",
+      },
     },
     {
       kind: "activity",
@@ -322,6 +361,64 @@ export const l13: Deck = {
         { label: "Vocabulary retrieval", days: ["Mon", "Tue", "Wed", "Thu", "Sat"], detail: "5 minutes: go through your whole Term 2 pack and the Term 1 'nearly' pile, each card with a sentence about YOUR term on the back. Sort into 'know it', 'nearly' and 'lost'. Test the 'nearly' and 'lost' piles from the back every day; a card moves up when you get it right twice.", minutes: 25, check: "Term 3's first Homework check opens with a 2-minute spoken quiz drawn from your 'nearly' and 'lost' back-of-card sentences." },
         { label: "Debate prep", days: ["Wed", "Fri"], detail: "Term 3 starts with a 2v2 mini-debate: 'This House would replace school exams with projects.' Wednesday, 10 minutes: five keyword cards, no full sentences, at most 6 words a card: a PREP point for each side with a real example of an exam or a project you did, and a 'That's true, but ...' against each. Friday, 10 minutes: speak from the cards aloud, 45 seconds a side, with a timer. AI rule: you may ask an AI for ONE argument for the side you disagree with; write your question on the back of a card and one reason its answer is weak. Nothing else from an AI.", minutes: 20, check: "In the mini-debate you speak from keyword cards only and answer one follow-up from the teacher; an AI argument is explained to the class along with its weakness." },
       ],
+    },
+    {
+      kind: "vlog",
+      title: "Fluency check: People, places, stories, end of term",
+      prompt: "Talk for two minutes, like a Part 2 long turn, about this term's Big Question: What turns something that happened into a story people want to hear? Give one example from your own life, then say what you think and why.",
+      length: "2 minutes",
+      tiers: [
+        {
+          level: "Support",
+          who: "If you need the frames",
+          frames: [
+            "I'd like to talk about ...",
+            "For example, ...",
+            "The main reason is that ...",
+          ],
+          tips: [
+            "Look at the frames for 30 seconds, then look at the camera and talk.",
+          ],
+        },
+        {
+          level: "Core",
+          who: "Most students",
+          frames: [
+            "One thing I've noticed is that ...",
+            "A good example of this is when ...",
+            "On balance, I think ... because ...",
+          ],
+          tips: [
+            "Keep going for the full two minutes. If you stop, say 'Another thing is ...'",
+          ],
+        },
+        {
+          level: "Stretch",
+          who: "If you can talk easily",
+          frames: ["While it's true that ..., ...", "What really matters is ..."],
+          tips: ["Use two chunks from this term, and a contrast."],
+        },
+      ],
+      steps: [
+        "Do not write a script: this check is about talking, not reading.",
+        "One minute to think, as in Part 2. You may write five keywords.",
+        "Press record and talk for two minutes. Keep going, even after a small mistake.",
+      ],
+      maxSeconds: 135,
+      rubric: [
+        { label: "Keeps going", description: "Talks for the full two minutes with few long stops.", weight: 3 },
+        { label: "Linked ideas", description: "Joins ideas with because, so, whereas, for example.", weight: 2 },
+        { label: "Term chunks", description: "Uses phrases from this term.", weight: 1 },
+      ],
+      kidSummary: "Talk for two whole minutes without long stops. Mistakes are OK: keep going!",
+      words: [
+        "off the beaten track",
+        "used to / would",
+        "bring back memories",
+        "make a difference",
+        "be supposed to",
+      ],
+      fluencyCheck: true,
     },
   ],
 };

@@ -6,6 +6,7 @@ import type { Assessment, BookRef, CreativeTask, Deck, Mode, ScriptLine, Slide, 
 import { BOTH_SPEAK, FluencyRounds, WritingText } from "./LabParts";
 import { ModelTalk, PictureRecall, WordPicture, WordStrip } from "./Pictures";
 import { picturesIn } from "@/lib/lessonDecks/pictures";
+import { repeatWhere } from "@/lib/lessonDecks/lab";
 import type { FlipTarget } from "@/lib/lessonDecks/bookPages";
 import { RUBRIC, PEER_STEPS } from "@/lib/lessonDecks/ieltsRubric";
 import type { Audience } from "@/lib/lessonDecks/audience";
@@ -635,7 +636,7 @@ function SlideBody({ slide }: { slide: Slide }) {
           <Meta tag={`Fluency · ${slide.routine}`} mode={slide.mode} minutes={slide.minutes} />
           {slide.repeatOf && (
             <Chip tone="accent" title="Saying the same talk again about a week later, to new partners, is what makes it come out smoothly.">
-              <Repeat className="h-4 w-4" />Same talk as Unit {slide.repeatOf.unit}: “{slide.repeatOf.title}”
+              <Repeat className="h-4 w-4" />Same talk as {repeatWhere(slide.repeatOf)}: “{slide.repeatOf.title}”
             </Chip>
           )}
           <p className="text-2xl font-medium text-amber-700 dark:text-amber-300">{slide.goal}</p>

@@ -35,24 +35,55 @@ export const l13: Deck = {
       ],
     },
     {
-      kind: "activity",
-      title: "Warm-up: 2/1 'My Sun Class year in one minute'",
-      tag: "Warm-up",
+      kind: "fluency",
+      title: "Warm-up talk: 'My Sun Class year in one minute' (2 partners)",
+      routine: "4-3-2",
       mode: "pairs",
       minutes: 4,
+      goal: "This is your voice warm-up for the Speaking mock: by the last round it should flow.",
+      chunks: [
+        "The moment I remember best is ...",
+        "What made it special was ...",
+        "If I hadn't ..., I wouldn't ... now.",
+        "Compared with Lesson 1, ...",
+      ],
+      recycle: ["be exposed to", "rely on", "animal welfare"],
+      rounds: [
+        {
+          seconds: 50,
+          say: "Round 1: A talks, then B. Say everything you can about the topic; the listener nods and asks nothing.",
+        },
+        { seconds: 25, say: "Round 2: Same talk, new partner, the shortest time: only the best details survive." },
+      ],
       steps: [
         "Topic: 'The lesson, debate or moment from this year I remember best, and why'.",
-        "A speaks for 2 minutes to B; swap. New partner: the same story in 1 minute; swap.",
+        "Two lines facing a partner (line A and line B). In every round A talks first, then B. The listener nods and asks nothing until the end.",
+        "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+        "At the bell: new partner. Line B moves one step. The same talk, with less time.",
         "Each round, use one move from the year: a cleft, a contrast, a mixed conditional or a weighing.",
       ],
-      frames: ["The moment I remember best is ...", "What made it special was ...", "If I hadn't ..., I wouldn't ... now.", "Compared with Lesson 1, ..."],
-      fluencyTip: "This is your voice warm-up for the Speaking mock: by the 1-minute round it should flow.",
+      teacherNote: "Light and fast; no correction. Families arriving for the showcase can sit in from the debate onwards. Timing (9 Dec 2026): each partner talks for 0:50, 0:25 so that both partners speak in every round inside 4 minutes; the old 2, 1 minutes each needed 6 minutes of talk alone. The player times the rounds and shows the \"New partner!\" card. Before round 1, play the example talk once if the class needs it.",
       tiers: [
-        { level: "Support", task: "Use the four frames in order; you may look at your 'Year 1 best' cards before each round.", frames: ["I remember ...", "It was special because ..."] },
-        { level: "Core", task: "No notes. Use a cleft in one round and a mixed conditional in the other, about the same moment." },
-        { level: "Stretch", task: "No notes. In the 1-minute round, compare that moment with how you would handle it now, with a contrast and a weighing.", frames: ["Back then I ..., whereas now ...", "On balance, ..."] },
+        {
+          level: "Support",
+          task: "Use the four frames in order; you may look at your 'Year 1 best' cards before each round.",
+          frames: ["I remember ...", "It was special because ..."],
+        },
+        {
+          level: "Core",
+          task: "No notes. Use a cleft in one round and a mixed conditional in the other, about the same moment.",
+        },
+        {
+          level: "Stretch",
+          task: "No notes. In the last round, compare that moment with how you would handle it now, with a contrast and a weighing.",
+          frames: ["Back then I ..., whereas now ...", "On balance, ..."],
+        },
       ],
-      teacherNote: "Light and fast; no correction. Families arriving for the showcase can sit in from the debate onwards.",
+      rotate: "lines",
+      model: {
+        title: "Example talk",
+        text: "The moment I remember best is the first class debate in Term 4. What made it special was that I had to argue a side I didn't agree with, and our team still won. If I hadn't practised so many Part 3 answers, I wouldn't be able to speak for two minutes now. Compared with Lesson 1, when I could only say a few sentences, I can now give reasons and examples without stopping. On balance, what really matters is that I'm not scared of speaking any more.",
+      },
     },
     {
       kind: "activity",
@@ -343,6 +374,64 @@ export const l13: Deck = {
         { label: "Vocabulary retrieval", days: ["Mon", "Tue", "Wed", "Thu", "Sat"], detail: "5 minutes: your 'Year 1 best' pile and the 'nearly' cards from all four terms, each with a sentence about YOUR life on the back. Test from the back daily, saying the phrase aloud before you turn over. A card moves to 'know it' when you get it right on two different days.", minutes: 25, check: "Term 5's first Homework check opens with a 2-minute spoken quiz from your 'nearly' back-of-card sentences." },
         { label: "Debate prep", days: ["Wed", "Fri"], detail: "Term 5's first debate: 'This House believes that university should be free for everyone.' Wednesday, 10 minutes: six keyword cards, 6 words a card at most, no sentences: a definition card (free for whom, who pays), two points for each side with a real example (a university you know, a cost you have heard), a rebuttal for each side, and a weighing card for a 3rd speaker. Friday, 10 minutes: speak from the cards aloud, 60 seconds a side, timed. AI rule: you may ask an AI for ONE argument for the side you disagree with; write your question on the back of a card and one reason its answer is weak. Nothing else from an AI.", minutes: 20, check: "In Term 5's first debate you speak from keyword cards only and answer one follow-up from the teacher; an AI argument is shown to the class with its weakness." },
       ],
+    },
+    {
+      kind: "vlog",
+      title: "Fluency check: Science, cities, the planet, end of term",
+      prompt: "Talk for two minutes, like a Part 2 long turn, about this term's Big Question: Who should decide what is best for everyone's future? Give one example from your own life, then say what you think and why.",
+      length: "2 minutes",
+      tiers: [
+        {
+          level: "Support",
+          who: "If you need the frames",
+          frames: [
+            "I'd like to talk about ...",
+            "For example, ...",
+            "The main reason is that ...",
+          ],
+          tips: [
+            "Look at the frames for 30 seconds, then look at the camera and talk.",
+          ],
+        },
+        {
+          level: "Core",
+          who: "Most students",
+          frames: [
+            "One thing I've noticed is that ...",
+            "A good example of this is when ...",
+            "On balance, I think ... because ...",
+          ],
+          tips: [
+            "Keep going for the full two minutes. If you stop, say 'Another thing is ...'",
+          ],
+        },
+        {
+          level: "Stretch",
+          who: "If you can talk easily",
+          frames: ["While it's true that ..., ...", "What really matters is ..."],
+          tips: ["Use two chunks from this term, and a contrast."],
+        },
+      ],
+      steps: [
+        "Do not write a script: this check is about talking, not reading.",
+        "One minute to think, as in Part 2. You may write five keywords.",
+        "Press record and talk for two minutes. Keep going, even after a small mistake.",
+      ],
+      maxSeconds: 135,
+      rubric: [
+        { label: "Keeps going", description: "Talks for the full two minutes with few long stops.", weight: 3 },
+        { label: "Linked ideas", description: "Joins ideas with because, so, whereas, for example.", weight: 2 },
+        { label: "Term chunks", description: "Uses phrases from this term.", weight: 1 },
+      ],
+      kidSummary: "Talk for two whole minutes without long stops. Mistakes are OK: keep going!",
+      words: [
+        "compared with / whereas",
+        "what really matters is",
+        "on balance",
+        "is set to / will have",
+        "it could be argued that",
+      ],
+      fluencyCheck: true,
     },
   ],
 };

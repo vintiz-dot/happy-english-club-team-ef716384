@@ -38,24 +38,60 @@ export const l12: Deck = {
       ],
     },
     {
-      kind: "activity",
-      title: "Warm-up: 3/2/1 'Something that has changed'",
-      tag: "Warm-up",
+      kind: "fluency",
+      title: "Warm-up talk: 'Something that has changed' (3 partners)",
+      routine: "4-3-2",
       mode: "pairs",
       minutes: 8,
+      goal: "This is your voice warm-up for the Speaking mock, and the topic is close to today's Part 2: by the third round it should flow.",
+      chunks: [
+        "A few years ago, ..., whereas now ...",
+        "This has led to ...",
+        "While it's true that ..., ...",
+        "On balance, I'd say it's a change for the better, because ...",
+      ],
+      recycle: ["a public figure", "commute", "a waste of time"],
+      rounds: [
+        {
+          seconds: 90,
+          say: "Round 1: A talks, then B. Say everything you can about the topic; the listener nods and asks nothing.",
+        },
+        { seconds: 60, say: "Round 2: Same talk, new partner, less time. Keep the details that worked." },
+        { seconds: 30, say: "Round 3: Same talk, new partner, the shortest time: only the best details survive." },
+      ],
       steps: [
         "Topic: 'Something in my life, my school or my city that has changed in the last few years, and whether it's a change for the better'.",
-        "A speaks for 3 minutes to B. Swap. Move: 2 minutes to a new partner. Swap. Move: 1 minute. Swap.",
+        "Two lines facing a partner (line A and line B). In every round A talks first, then B. The listener nods and asks nothing until the end.",
+        "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+        "At the bell: new partner. Line B moves one step. The same talk, with less time.",
         "Each round, use at least one Term 3 move: a comparison (whereas), a cause (has led to), a speculation (is likely to), a concession (while it's true that) or a weighing (on balance).",
       ],
-      frames: ["A few years ago, ..., whereas now ...", "This has led to ...", "While it's true that ..., ...", "On balance, I'd say it's a change for the better, because ..."],
-      fluencyTip: "This is your voice warm-up for the Speaking mock, and the topic is close to today's Part 2: by the third round it should flow.",
+      teacherNote: "Light and fast; no correction in this round. The Part 2 card today is about a place that has changed, so the warm-up primes it without rehearsing it. Timing (9 Dec 2026): each partner talks for 1:30, 1:00, 0:30 so that both partners speak in every round inside 8 minutes; the old 3, 2, 1 minutes each needed 12 minutes of talk alone. The player times the rounds and shows the \"New partner!\" card. Before round 1, play the example talk once if the class needs it.",
       tiers: [
-        { level: "Support", task: "Use the four frames in order. You may hold your Term 3 cards and choose two before each round.", frames: ["A few years ago, ...", "Now ...", "I think it's better / worse because ..."] },
-        { level: "Core", task: "No notes. Use a comparison, a cause and a weighing across the three rounds, each a different Term 3 phrase." },
-        { level: "Stretch", task: "In the 1-minute round, concede one point to the other side, weigh it, and say what is likely to happen next, without slowing down.", frames: ["Admittedly, ..., but ...", "It's likely that ..."] },
+        {
+          level: "Support",
+          task: "Use the four frames in order. You may hold your Term 3 cards and choose two before each round.",
+          frames: [
+            "A few years ago, ...",
+            "Now ...",
+            "I think it's better / worse because ...",
+          ],
+        },
+        {
+          level: "Core",
+          task: "No notes. Use a comparison, a cause and a weighing across the three rounds, each a different Term 3 phrase.",
+        },
+        {
+          level: "Stretch",
+          task: "In the last round, concede one point to the other side, weigh it, and say what is likely to happen next, without slowing down.",
+          frames: ["Admittedly, ..., but ...", "It's likely that ..."],
+        },
       ],
-      teacherNote: "Light and fast; no correction in this round. The Part 2 card today is about a place that has changed, so the warm-up primes it without rehearsing it.",
+      rotate: "lines",
+      model: {
+        title: "Example talk",
+        text: "A few years ago, most people in my neighbourhood paid with cash, whereas now almost everyone pays with a phone. This has led to faster shopping, and even the woman who sells bread uses a QR code. While it's true that it's convenient, some older people find it difficult and feel left out. My grandmother still prefers cash. People tend to spend more when they can't see the money, too. On balance, I'd say it's a change for the better, because it's quicker and safer.",
+      },
     },
     {
       kind: "activity",
@@ -332,6 +368,65 @@ export const l12: Deck = {
         { label: "Vocabulary retrieval", days: ["Mon", "Tue", "Wed", "Thu", "Sat"], detail: "5 minutes: go through your whole Term 3 pack, including the stance and weighing phrases, and the Term 2 'nearly' pile, each card with a sentence about YOUR life on the back. Sort into 'know it', 'nearly' and 'lost'. Test the 'nearly' and 'lost' piles from the back every day; a card moves up when you get it right twice.", minutes: 25, check: "Term 4's first Homework check opens with a 2-minute spoken quiz drawn from your 'nearly' and 'lost' back-of-card sentences." },
         { label: "Debate prep", days: ["Wed", "Fri"], detail: "Term 4 starts with a 3v3 debate: 'This House would make every company report its carbon emissions.' Wednesday, 10 minutes: five keyword cards, no full sentences, at most 6 words a card: a point for each side with a real example (a company you know, a product you buy), a rebuttal for each side's strongest point, and one weighing line for a third speaker. Friday, 10 minutes: speak from the cards aloud, 45 seconds a side, with a timer. AI rule: you may ask an AI for ONE argument for the side you disagree with; write your question on the back of a card and one reason its answer is weak. Nothing else from an AI.", minutes: 20, check: "In the 3v3 you speak from keyword cards only and answer one follow-up from the teacher; an AI argument is explained to the class along with its weakness." },
       ],
+    },
+    {
+      kind: "vlog",
+      title: "Fluency check: Choices and changes, end of term",
+      prompt: "Talk for two minutes, like a Part 2 long turn, about this term's Big Question: How do we decide what is better when good people disagree? Give one example from your own life, then say what you think and why.",
+      length: "2 minutes",
+      tiers: [
+        {
+          level: "Support",
+          who: "If you need the frames",
+          frames: [
+            "I'd like to talk about ...",
+            "For example, ...",
+            "The main reason is that ...",
+          ],
+          tips: [
+            "Look at the frames for 30 seconds, then look at the camera and talk.",
+          ],
+        },
+        {
+          level: "Core",
+          who: "Most students",
+          frames: [
+            "One thing I've noticed is that ...",
+            "A good example of this is when ...",
+            "On balance, I think ... because ...",
+          ],
+          tips: [
+            "Keep going for the full two minutes. If you stop, say 'Another thing is ...'",
+          ],
+        },
+        {
+          level: "Stretch",
+          who: "If you can talk easily",
+          frames: ["While it's true that ..., ...", "What really matters is ..."],
+          tips: ["Use two chunks from this term, and a contrast."],
+        },
+      ],
+      steps: [
+        "Do not write a script: this check is about talking, not reading.",
+        "One minute to think, as in Part 2. You may write five keywords.",
+        "Press record and talk for two minutes. Keep going, even after a small mistake.",
+      ],
+      maxSeconds: 135,
+      rubric: [
+        { label: "Keeps going", description: "Talks for the full two minutes with few long stops.", weight: 3 },
+        { label: "Linked ideas", description: "Joins ideas with because, so, whereas, for example.", weight: 2 },
+        { label: "Term chunks", description: "Uses phrases from this term.", weight: 1 },
+      ],
+      kidSummary: "Talk for two whole minutes without long stops. Mistakes are OK: keep going!",
+      words: [
+        "compared with / whereas",
+        "has led to",
+        "while it's true that",
+        "tend to",
+        "is likely to / might well",
+        "outweigh",
+      ],
+      fluencyCheck: true,
     },
   ],
 };
