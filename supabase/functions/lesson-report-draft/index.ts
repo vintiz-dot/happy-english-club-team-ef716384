@@ -41,6 +41,7 @@ import {
   lessonWindow,
   pickPastedTranscript,
   plannedLessons,
+  earlierLessons,
   readPastedTranscript,
   readTranscript,
   speakingEvidence,
@@ -107,7 +108,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const win = lessonWindow(date, String(session.start_time), String(session.end_time));
   const since = new Date(new Date(`${date}T00:00:00+07:00`).getTime() - 30 * 86400_000).toISOString();
 
-  const [enr, att, pts, photos, works, hws, targets, monitor, plan] = await Promise.all([
+  const [enr, att, pts, photos, works, hws, targets, monitor, plan, earlier] = await Promise.all([
     asCaller.from("enrollments").select("student_id, start_date, end_date, students!inner(id, full_name)")
       .eq("class_id", cls).lte("start_date", date).or(`end_date.is.null,end_date.gte.${date}`),
     asCaller.from("attendance").select("student_id, status").eq("session_id", sid),
@@ -122,6 +123,10 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     // What the course book planned for this lesson (20261121150000). Optional: a
     // database without that migration, or a lesson nobody planned, builds as before.
     asCaller.from("session_lesson_plans").select("position, curriculum_lessons(*)").eq("session_id", sid).order("position"),
+    // The class's earlier approved reports, for the quiz's spaced recall (earlierLessons). Optional.
+    asCaller.from("lesson_reports").select("staff_part, sessions!inner(date)")
+      .eq("class_id", cls).not("approved_at", "is", null).lt("sessions.date", date)
+      .order("approved_at", { ascending: false }).limit(10),
   ]);
   for (const [name, r] of Object.entries({ enr, att, pts, photos, works, hws })) {
     if ((r as any).error) throw new Error(`could not read ${name}`);
@@ -275,6 +280,9 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     recent_homework_results: results,
     target_words: targets.data ? { words: targets.data.words ?? [], structures: targets.data.structures ?? [] } : null,
     planned_lessons: plan.error ? null : plannedLessons((plan.data ?? []).map((p: any) => p.curriculum_lessons)),
+    earlier_lessons: earlier.error ? null : earlierLessons((earlier.data ?? [])
+      .map((r: any) => ({ date: r.sessions?.date, gaps: r.staff_part?.gaps }))
+      .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)))),
     photos: [...photoMap].map(([id, p]) => ({ photo_id: id, kind: p.kind, caption: p.caption })),
     speaking_end: speaking && speaking.children.length ? { from_s: speaking.from_s, to_s: speaking.to_s, children: speaking.children } : null,
   };

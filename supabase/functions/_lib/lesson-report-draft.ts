@@ -42,7 +42,17 @@ export interface DraftContext {
 const MET = ["yes", "partly", "no", "unknown"];
 const GAP_KINDS = ["misconception", "gap", "grammar", "vocabulary", "pronunciation"];
 const ATTENDANCE = ["Present", "Late", "Absent", "Excused"];
-const QUIZ_KINDS = ["choice", "gap", "order"];
+/**
+ * Review quiz kinds (docs/LESSON_REPORTS.md, "The review quiz"). choice / gap / order recognise;
+ * fix / transform / combine make the child WRITE a whole sentence (marked by the sentence rule in
+ * lesson_quiz_mark: contractions and punctuation do not matter); write is a short guided paragraph
+ * marked against its checks (length, sentences, must-use words). Owner, 9 Dec 2026: homework must
+ * grill grammar and writing, not only recognise words.
+ */
+const QUIZ_KINDS = ["choice", "gap", "order", "fix", "transform", "combine", "write"];
+const SENTENCE_KINDS = ["fix", "transform", "combine"];
+/** How many questions a quiz may have (the database allows 1 to 15). */
+export const QUIZ_MAX = 10;
 export const SPEAKING_CRITERIA = ["fluency", "accuracy", "vocabulary", "interaction"];
 /** Photos a family may be shown by default: material, not children. The teacher decides. */
 const SHARE_BY_DEFAULT = new Set(["screen", "whiteboard", "worksheet", "material"]);
@@ -138,6 +148,8 @@ export const DRAFT_JSON_SCHEMA = object({
     questions: list(object({
       id: S, kind: { type: "string", enum: QUIZ_KINDS }, prompt: S, prompt_vi: S, options: list(S),
       answer: S, accept: list(S), explain: S, explain_vi: S, objective: { type: "integer" },
+      start: S, frames: list(S), min_words: { type: "integer" }, min_sentences: { type: "integer" },
+      checks: list(object({ label: S, label_vi: S, any: list(S) })), recycled_from: S,
     })),
   }),
 });
@@ -172,11 +184,33 @@ Rules:
 - photos: a caption for each photo id you were shown (what it shows, for a parent).
 - Parent-facing text is warm, plain English, with natural Vietnamese (not word-for-word) in every _vi field and vi.
 - parents: 2-3 tips for home, 2-3 questions to ask your child, and what comes next if the evidence says.
-- quiz: 5 to 8 questions for the children to review at home, from this lesson's words and structures and the class's
-  gaps. kind "choice": options are 3-4 choices, answer is one of them exactly. kind "gap": prompt has "___" for the
+- quiz: 8 to 10 questions the children do at home. It must GRILL grammar and writing, not only recognise words.
+  Pitch it at the children's level (the book and level in planned_lessons, the class's own sentences in the
+  transcript): hard enough that a child who did not follow the lesson gets several wrong. Mix, in this order:
+  * 2-3 kind "fix": one sentence with ONE grammar mistake for the child to rewrite correctly. Take the mistakes the
+    class really made (the gaps' quotes, children's work), cleaned of names and fillers; prompt = the wrong sentence
+    exactly, start empty, answer = the corrected sentence, accept = other correct rewrites (contractions and
+    punctuation need no entry). The child must find and fix the error (a prompt, not a recast), so never mark the error.
+  * 1-2 kind "transform": rewrite a sentence in another form with the lesson's grammar (statement to question,
+    present to past, positive to negative, active to passive, direct to reported for older classes...). prompt = the
+    instruction and the sentence, start = the first word(s) of the answer the child must begin with, answer = the
+    full sentence, accept = other correct versions.
+  * 1-2 kind "combine": join two short sentences into one with a linking word (and, but, because, so, when, who,
+    which, although...). prompt = both sentences and the word to use, answer = the joined sentence, accept = other
+    correct versions.
+  * exactly 1 kind "write": a guided paragraph about the lesson's topic using its grammar. prompt = the task;
+    frames = 2-4 sentence starters; min_sentences 2-3 (age 6-8), 4-5 (9-11), 6+ (12+); min_words to match; checks =
+    2-4 things the paragraph must use, each label a short child-friendly rule and any = the words or phrases that
+    show it (e.g. label "Use because", any ["because"]; label "Use the past", any ["went", "played", "was", "were"]).
+    answer = a model paragraph at the child's level. options and accept empty.
+  * at most 2 kind "choice" and at most 1 each of "gap" and "order", only for grammar or words the lesson taught.
+  * RECYCLE: when evidence.earlier_lessons is present, 2 of the fix / transform / combine items come from those
+    lessons' gaps (spaced recall, 2, 4 and 8 lessons back); set recycled_from to that lesson's date. Otherwise "".
+  kind "choice": options are 3-4 choices, answer is one of them exactly. kind "gap": prompt has "___" for the
   missing word(s), options empty, answer the text, accept other correct spellings. kind "order": options are the
   sentence's pieces shuffled, answer is the pieces in the right order joined by one space. objective = the index (0-based)
-  of the objective it checks. Child-friendly English prompts, prompt_vi a short Vietnamese help line.
+  of the objective it checks. Child-friendly English prompts, prompt_vi a short Vietnamese help line. explain says
+  the rule in one short sentence (explain_vi in Vietnamese). Unused fields: "" / [] / 0.
 - ids in the quiz: q1, q2, ...
 - speaking (staff only): ONLY for the children listed in evidence.speaking_end.children, which holds each child's own
   lines from the end of the lesson (the teacher tapped who was speaking). Score each of fluency, accuracy, vocabulary
@@ -187,10 +221,12 @@ Rules:
 
 // ------------------------------------------------------------------ checking the reply
 
+const foldWords = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+
 function cleanQuestion(v: unknown, i: number, objectives: number) {
   const q = obj(v);
   const kind = QUIZ_KINDS.includes(str(q.kind)) ? str(q.kind) : "";
-  const prompt = str(q.prompt, 400), answer = str(q.answer, 200);
+  const prompt = str(q.prompt, 600), answer = str(q.answer, kind === "write" ? 1200 : 300);
   if (!kind || !prompt || !answer) return null;
   const options = arr(q.options).map((o) => str(o, 120)).filter(Boolean).slice(0, 8);
   if (kind === "choice" && (options.length < 2 || !options.includes(answer))) return null;
@@ -198,14 +234,71 @@ function cleanQuestion(v: unknown, i: number, objectives: number) {
     const words = (s: string) => s.split(/\s+/).filter(Boolean).sort().join(" ");
     if (options.length < 2 || words(options.join(" ")) !== words(answer)) return null;
   }
+  // A "fix" whose answer is the wrong sentence again has nothing to fix.
+  if (kind === "fix" && foldWords(prompt).endsWith(foldWords(answer))) return null;
+  const start = SENTENCE_KINDS.includes(kind) ? str(q.start, 120) : "";
+  if (start && !`${foldWords(answer)} `.startsWith(`${foldWords(start)} `)) return null;
   const objective = Number.isInteger(q.objective) && (q.objective as number) >= 0 && (q.objective as number) < objectives
     ? (q.objective as number) : 0;
+  const accept = kind === "gap" || SENTENCE_KINDS.includes(kind)
+    ? { accept: arr(q.accept).map((a) => str(a, 300)).filter(Boolean).slice(0, 8) } : {};
+  const recycled = str(q.recycled_from, 40);
+  const write = kind === "write" ? writeParts(q) : null;
+  if (kind === "write" && !write) return null;
   return {
-    id: `q${i + 1}`, kind, prompt, prompt_vi: str(q.prompt_vi, 400),
-    options: kind === "gap" ? [] : options, answer,
-    ...(kind === "gap" ? { accept: arr(q.accept).map((a) => str(a, 200)).filter(Boolean).slice(0, 6) } : {}),
+    id: `q${i + 1}`, kind, prompt, prompt_vi: str(q.prompt_vi, 600),
+    options: kind === "choice" || kind === "order" ? options : [], answer,
+    ...accept,
+    ...(start ? { start } : {}),
+    ...(write ?? {}),
     explain: str(q.explain, 400), explain_vi: str(q.explain_vi, 400), objective,
+    ...(recycled ? { recycled_from: recycled } : {}),
   };
+}
+
+/** The easy kinds are capped so a quiz cannot slide back to recognition only (owner, 9 Dec 2026). */
+const KIND_CAP: Record<string, number> = { choice: 2, gap: 1, order: 1, write: 1 };
+function capKinds() {
+  const seen: Record<string, number> = {};
+  return (q: { kind: string }) => (seen[q.kind] = (seen[q.kind] ?? 0) + 1) <= (KIND_CAP[q.kind] ?? QUIZ_MAX);
+}
+
+/**
+ * Spaced recall (docs/LESSON_REPORTS.md; the speaking fluency research, 9 Dec 2026): the class's grammar and
+ * vocabulary gaps from its approved reports 2, 4 and 8 lessons back (the nearest earlier one when the class has
+ * fewer), for the quiz to bring back. Rows are this class's earlier approved reports, newest first:
+ * { date, gaps: staff_part.gaps }. Quotes are kept short and carry no names (gaps never name a child).
+ */
+export function earlierLessons(rows: unknown) {
+  const list = arr(rows).map((r) => obj(r)).filter((r) => str(r.date));
+  if (!list.length) return null;
+  const picked: Record<string, unknown>[] = [];
+  for (const back of [2, 4, 8]) {
+    const r = list[Math.min(back, list.length) - 1];
+    if (r && !picked.includes(r)) picked.push(r);
+  }
+  const out = picked.map((r) => ({
+    date: str(r.date, 10),
+    gaps: arr(r.gaps).map((g) => obj(g))
+      .filter((g) => ["grammar", "misconception", "vocabulary"].includes(str(g.kind)))
+      .slice(0, 4)
+      .map((g) => ({ issue: str(g.issue, 300), quotes: arr(g.evidence).map((e) => str(obj(e).quote, 160)).filter(Boolean).slice(0, 2) })),
+  })).filter((l) => l.gaps.length);
+  return out.length ? out : null;
+}
+
+/** A "write" item's frames and checks, bounded; null when it would have nothing to mark. */
+function writeParts(q: Record<string, unknown>) {
+  const frames = arr(q.frames).map((f) => str(f, 160)).filter(Boolean).slice(0, 5);
+  const int = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v as number)) : d);
+  const min_sentences = int(q.min_sentences, 1, 10, 3);
+  const min_words = int(q.min_words, 5, 200, min_sentences * 6);
+  const checks = arr(q.checks).map((c) => {
+    const o = obj(c);
+    return { label: str(o.label, 120), label_vi: str(o.label_vi, 160),
+      any: arr(o.any).map((a) => str(a, 60)).filter((a) => foldWords(a)).slice(0, 12) };
+  }).filter((c) => c.label && c.any.length).slice(0, 5);
+  return { frames, min_words, min_sentences, checks };
 }
 
 /** The transcript line a quote comes from: exact (folded) containment, nearest the model's time. */
@@ -287,7 +380,7 @@ export function cleanDraft(raw: unknown, ctx: DraftContext, workText: Map<string
 
   const quiz = obj(r.quiz);
   const questions = arr(quiz.questions).map((q, i) => cleanQuestion(q, i, Math.max(1, objectives.length)))
-    .filter((q): q is NonNullable<typeof q> => !!q).slice(0, 8).map((q, i) => ({ ...q, id: `q${i + 1}` }));
+    .filter((q): q is NonNullable<typeof q> => !!q).filter(capKinds()).slice(0, QUIZ_MAX).map((q, i) => ({ ...q, id: `q${i + 1}` }));
   const parents = obj(r.parents);
 
   return {

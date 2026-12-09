@@ -263,5 +263,59 @@ console.log("=== sending the approval: guarded only, no fallback, the refusals =
   ok("no approval hook reads the approver's name on render any more (useApproverName is gone)", !/export function useApproverName\b/.test(hook));
 }
 
+// ---------------------------------------------------------------- grammar and writing items (owner, 9 Dec 2026)
+{
+  const W = { id: "w", kind: "write", prompt: "Write about your pet.", prompt_vi: "", options: ["junk"], answer: "I have a dog. It is brown. I love it because it is funny.",
+    accept: [], explain: "", explain_vi: "", objective: 0, start: "", frames: ["I have ...", "It is ..."], min_words: 12, min_sentences: 3,
+    checks: [{ label: "Use because", label_vi: "", any: ["because"] }, { label: "", label_vi: "", any: ["x"] }, { label: "Empty", label_vi: "", any: [] }], recycled_from: "" };
+  const qs = [
+    { id: "1", kind: "fix", prompt: "Two cat are sleeping.", prompt_vi: "", options: [], answer: "Two cats are sleeping.", accept: ["Two cats sleep."], explain: "", explain_vi: "", objective: 0, start: "", recycled_from: "2026-11-20" },
+    { id: "2", kind: "fix", prompt: "I has a dog.", prompt_vi: "", options: [], answer: "I has a dog", accept: [], explain: "", explain_vi: "", objective: 0, start: "", recycled_from: "" },
+    { id: "3", kind: "transform", prompt: "Question: She likes cats.", prompt_vi: "", options: [], answer: "Does she like cats?", accept: [], explain: "", explain_vi: "", objective: 0, start: "Does", recycled_from: "" },
+    { id: "4", kind: "transform", prompt: "Past: I go.", prompt_vi: "", options: [], answer: "I went.", accept: [], explain: "", explain_vi: "", objective: 0, start: "Yesterday", recycled_from: "" },
+    { id: "5", kind: "combine", prompt: "Join with because: I ran. I was late.", prompt_vi: "", options: [], answer: "I ran because I was late.", accept: [], explain: "", explain_vi: "", objective: 0, start: "", recycled_from: "" },
+    W, { ...W, id: "w2" },
+    ...["c1", "c2", "c3"].map((id) => ({ id, kind: "choice", prompt: "A cat is", prompt_vi: "", options: ["an animal", "a fruit"], answer: "an animal", accept: [], explain: "", explain_vi: "", objective: 0 })),
+  ];
+  const b = D.cleanDraft({ ...reply, quiz: { title: "Grill", questions: qs } }, ctx, workText);
+  eq("grill: a fix with nothing to fix and a transform whose answer misses its start are dropped; easy kinds capped (2 choice, 1 write)",
+    b.quiz.questions.map((q) => q.kind), ["fix", "transform", "combine", "write", "choice", "choice"]);
+  const [fix, tr, , wr] = b.quiz.questions;
+  eq("grill: a fix keeps its accepted rewrites and where it was brought back from", [fix.accept, fix.recycled_from, fix.options], [["Two cats sleep."], "2026-11-20", []]);
+  eq("grill: a transform keeps its start words", tr.start, "Does");
+  eq("grill: a write keeps starters, length and only checks with a label and words",
+    [wr.frames, wr.min_words, wr.min_sentences, wr.checks.map((c) => c.label), wr.options], [["I have ...", "It is ..."], 12, 3, ["Use because"], []]);
+  ok("grill: the reply schema names the new kinds and fields", ["fix", "transform", "combine", "write", "min_words", "checks", "recycled_from"].every((k) => JSON.stringify(D.DRAFT_JSON_SCHEMA).includes(k)));
+  ok("grill: the instructions ask for the class's own mistakes, rewrites, joins, a paragraph and spaced recall",
+    /kind "fix"/.test(D.DRAFT_SYSTEM) && /kind "transform"/.test(D.DRAFT_SYSTEM) && /kind "combine"/.test(D.DRAFT_SYSTEM) && /kind "write"/.test(D.DRAFT_SYSTEM) && /earlier_lessons/.test(D.DRAFT_SYSTEM));
+
+  const reports = Array.from({ length: 9 }, (_, k) => ({ date: `2026-11-${String(28 - k).padStart(2, "0")}`,
+    gaps: [{ issue: `issue ${k + 1}`, kind: k === 3 ? "pronunciation" : "grammar", evidence: [{ t: 1, quote: `quote ${k + 1}` }] }] }));
+  eq("grill: spaced recall takes lessons 2, 8 back (4 back had only a pronunciation gap)",
+    D.earlierLessons(reports).map((l) => [l.date, l.gaps[0].issue, l.gaps[0].quotes]), [["2026-11-27", "issue 2", ["quote 2"]], ["2026-11-21", "issue 8", ["quote 8"]]]);
+  eq("grill: a class with three earlier lessons recalls lessons 2 and 3", D.earlierLessons(reports.slice(0, 3)).map((l) => l.date), ["2026-11-27", "2026-11-26"]);
+  eq("grill: no earlier reports, no recall", D.earlierLessons([]), null);
+
+  // The review screen: reading the draft back, checking it and mapping it for approval.
+  const d = A.readDraft(b);
+  eq("grill: the review screen reads every new field back", [d.quiz.questions[1].start, d.quiz.questions[3].min_words, d.quiz.questions[3].checks[0].any, d.quiz.questions[0].recycled_from],
+    ["Does", 12, ["because"], "2026-11-20"]);
+  const probs = (q) => A.questionProblem({ ...d.quiz.questions[0], ...q });
+  eq("grill: the review screen refuses a fix with nothing to fix, a transform off its start, a write without length or with a broken check",
+    [probs({ answer: "Two cat are sleeping" }), probs({ kind: "transform", start: "Do", answer: "Does she?" }),
+      probs({ kind: "write", min_words: 0, checks: [] }), probs({ kind: "write", min_words: 10, checks: [{ label: "Use but", label_vi: "", any: [""] }] }),
+      probs({ kind: "write", min_words: 10, checks: [{ label: "Use but", label_vi: "", any: ["but"] }] })],
+    ["has the same sentence as its answer: nothing to fix", "has an answer that does not begin with its start words", "needs a number of words",
+      "has a check without a label or words to look for", null]);
+  const args = A.buildApproval(d, { comments: {}, excluded: [], quiz: { include: true, due_date: "2026-12-16", points: 10, body: null } },
+    rec);
+  const sent = args.p_quiz.questions;
+  eq("grill: approval sends the sentence kinds' accepts and start, and the write's parts",
+    [sent[0].accept, sent[1].start, sent[3].frames, sent[3].min_sentences, sent[3].checks.length], [["Two cats sleep."], "Does", ["I have ...", "It is ..."], 3, 1]);
+  ok("grill: the assignment text gives the starters and the length, never a model answer",
+    /Starters: I have \.\.\. \/ It is \.\.\./.test(args.p_quiz.body) && /At least 3 sentences and 12 words/.test(args.p_quiz.body)
+      && !args.p_quiz.body.includes("I love it because") && !args.p_quiz.body.includes("Does she like cats"));
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

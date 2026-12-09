@@ -1387,12 +1387,56 @@ function Sources({ draft, model, toApprove }: { draft: Draft; model: string | nu
   );
 }
 
+const promptLabel = (k: QuizKind) => ({
+  gap: "Question (___ for the gap)", fix: "The sentence with one mistake", transform: "Instruction and sentence",
+  combine: "The sentences and the word to join them with", write: "The writing task",
+} as Partial<Record<QuizKind, string>>)[k] ?? "Question";
+const answerLabel = (k: QuizKind) => ({
+  order: "The sentence in order", fix: "The corrected sentence", transform: "The rewritten sentence",
+  combine: "The joined sentence", write: "A model paragraph (shown after)",
+} as Partial<Record<QuizKind, string>>)[k] ?? "Answer";
+
+/** A guided paragraph: sentence starters, length, and the checks it is marked on (label: words that show it). */
+function WritingFields({ x, i, edit }: { x: QuizQuestion; i: number; edit: (fn: (d: Draft) => void) => void }) {
+  const checksText = (x.checks ?? []).map((c) => `${c.label}: ${c.any.join(", ")}`).join("\n");
+  return (
+    <>
+      <Labelled label="Sentence starters, one per line">
+        <Textarea rows={3} value={(x.frames ?? []).join("\n")} aria-label={`Sentence starters, question ${i + 1}`}
+          onChange={(e) => edit((d) => { d.quiz.questions[i].frames = e.target.value.split("\n"); })} />
+      </Labelled>
+      <div className="grid grid-cols-2 gap-3">
+        <Labelled label="At least (words)">
+          <Input type="number" min={1} max={200} value={x.min_words ?? ""} aria-label={`At least words, question ${i + 1}`}
+            onChange={(e) => edit((d) => { d.quiz.questions[i].min_words = Number(e.target.value) || 0; })} />
+        </Labelled>
+        <Labelled label="At least (sentences)">
+          <Input type="number" min={1} max={10} value={x.min_sentences ?? ""} aria-label={`At least sentences, question ${i + 1}`}
+            onChange={(e) => edit((d) => { d.quiz.questions[i].min_sentences = Number(e.target.value) || 0; })} />
+        </Labelled>
+      </div>
+      <Labelled label="Must use, one per line (rule: words that show it)">
+        <Textarea rows={3} value={checksText} aria-label={`Must use, question ${i + 1}`} placeholder="Use because: because"
+          onChange={(e) => edit((d) => {
+            const old = d.quiz.questions[i].checks ?? [];
+            d.quiz.questions[i].checks = e.target.value.split("\n").map((line, k) => {
+              const at = line.indexOf(":");
+              const label = (at < 0 ? line : line.slice(0, at)).trim();
+              const any = at < 0 ? [] : line.slice(at + 1).split(",").map((a) => a.trim());
+              return { label, label_vi: old[k]?.label === label ? old[k].label_vi : "", any };
+            });
+          })} />
+      </Labelled>
+    </>
+  );
+}
+
 function QuizEditor({ draft, review, setReview, edit, objectives }: {
   draft: Draft; review: Review; setReview: (fn: (r: Review) => Review) => void; edit: (fn: (d: Draft) => void) => void; objectives: number;
 }) {
   const q = review.quiz;
   const setQ = (patch: Partial<Review["quiz"]>) => setReview((r) => ({ ...r, quiz: { ...r.quiz, ...patch } }));
-  const blank: QuizQuestion = { id: "", kind: "choice", prompt: "", prompt_vi: "", options: ["", ""], answer: "", explain: "", explain_vi: "", objective: 0 };
+  const blank: QuizQuestion = { id: "", kind: "fix", prompt: "", prompt_vi: "", options: ["", ""], answer: "", explain: "", explain_vi: "", objective: 0 };
   return (
     <EditorSection id={FIX_ID.quiz} title="Review quiz (set as homework)"
       action={<TickLabel checked={q.include} label="Set it" onChange={(v) => setQ({ include: v })} />}>
@@ -1415,8 +1459,10 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                     <div className="space-y-1">
                       <span aria-hidden="true" className="block text-hec-caption font-medium text-hec-ink-soft">Kind</span>
                       <Select value={x.kind} onValueChange={(v) => edit((d) => { d.quiz.questions[i].kind = v as QuizKind; })}>
-                        <SelectTrigger className="w-36" aria-label={`Kind, question ${i + 1}`}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="w-44" aria-label={`Kind, question ${i + 1}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="fix">Fix the mistake</SelectItem><SelectItem value="transform">Rewrite it</SelectItem>
+                          <SelectItem value="combine">Join the sentences</SelectItem><SelectItem value="write">Guided writing</SelectItem>
                           <SelectItem value="choice">Choice</SelectItem><SelectItem value="gap">Fill the gap</SelectItem><SelectItem value="order">Put in order</SelectItem>
                         </SelectContent>
                       </Select>
@@ -1430,29 +1476,50 @@ function QuizEditor({ draft, review, setReview, edit, objectives }: {
                         </Select>
                       </div>
                     )}
+                    {x.recycled_from && (
+                      <span className="self-center rounded-hec-sm bg-hec-sunken px-2 py-1 text-hec-caption text-hec-ink-soft">
+                        Brought back from {x.recycled_from}
+                      </span>
+                    )}
                     <Button type="button" className="ml-auto" variant="ghost" size="icon" aria-label={`Delete question ${i + 1}`} onClick={() => edit((d) => { d.quiz.questions.splice(i, 1); })}>
                       <Trash2 aria-hidden="true" className="h-4 w-4" />
                     </Button>
                   </div>
                   {/* Each spoken name is the visible label, then which question (C4, R7 Minor 5). */}
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Labelled label={x.kind === "gap" ? "Question (___ for the gap)" : "Question"}>
-                      <Input value={x.prompt} aria-label={`${x.kind === "gap" ? "Question (___ for the gap)" : "Question"}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].prompt = e.target.value; })} />
+                    <Labelled label={promptLabel(x.kind)}>
+                      <Input value={x.prompt} aria-label={`${promptLabel(x.kind)}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].prompt = e.target.value; })} />
                     </Labelled>
                     <Labelled label="Hint in Vietnamese">
                       <Input value={x.prompt_vi} aria-label={`Hint in Vietnamese, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].prompt_vi = e.target.value; })} />
                     </Labelled>
                   </div>
-                  {x.kind !== "gap" && (
+                  {(x.kind === "choice" || x.kind === "order") && (
                     <Labelled label={x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}>
                       <Textarea rows={3} value={x.options.join("\n")} aria-label={`${x.kind === "order" ? "Pieces, one per line (shuffled)" : "Choices, one per line"}, question ${i + 1}`}
                         onChange={(e) => edit((d) => { d.quiz.questions[i].options = e.target.value.split("\n"); })} />
                     </Labelled>
                   )}
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Labelled label={x.kind === "order" ? "The sentence in order" : "Answer"}>
-                      <Input value={x.answer} aria-label={`${x.kind === "order" ? "The sentence in order" : "Answer"}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
+                    <Labelled label={answerLabel(x.kind)}>
+                      {x.kind === "write" ? (
+                        <Textarea rows={3} value={x.answer} aria-label={`${answerLabel(x.kind)}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
+                      ) : (
+                        <Input value={x.answer} aria-label={`${answerLabel(x.kind)}, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].answer = e.target.value; })} />
+                      )}
                     </Labelled>
+                    {x.kind === "transform" && (
+                      <Labelled label="Start words (the child begins with these)">
+                        <Input value={x.start ?? ""} aria-label={`Start words, question ${i + 1}`} onChange={(e) => edit((d) => { d.quiz.questions[i].start = e.target.value; })} />
+                      </Labelled>
+                    )}
+                    {(x.kind === "fix" || x.kind === "transform" || x.kind === "combine") && (
+                      <Labelled label="Also accept, one sentence per line">
+                        <Textarea rows={2} value={(x.accept ?? []).join("\n")} aria-label={`Also accept, question ${i + 1}`}
+                          onChange={(e) => edit((d) => { d.quiz.questions[i].accept = e.target.value.split("\n"); })} />
+                      </Labelled>
+                    )}
+                    {x.kind === "write" && <WritingFields x={x} i={i} edit={edit} />}
                     {x.kind === "gap" && (
                       <Labelled label="Also accept (comma separated)">
                         <Input value={(x.accept ?? []).join(", ")} aria-label={`Also accept (comma separated), question ${i + 1}`}
