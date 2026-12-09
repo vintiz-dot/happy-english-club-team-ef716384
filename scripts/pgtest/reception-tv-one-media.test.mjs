@@ -43,6 +43,7 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
   const addTimer = (fn, ms, every) => { const id = ++seq; timers.push({ id, at: clock + ms, fn, every: every ? ms : 0 }); return id; };
   const clear = (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); };
   const sources = [], xhrs = [];
+  let ctxCount = 0, decodes = 0;
   const ctx = {
     currentTime: 0, destination: {},
     createGain() { return (ctx.gainNode = { gain: { value: 1 }, connect() {} }); },
@@ -51,7 +52,7 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
         start(when, off) { s.started = off; }, stop() { s.stopped = true; } };
       sources.push(s); return s;
     },
-    decodeAudioData(data, ok, bad) { setTimeoutF(() => (decodeFails ? bad() : ok({ duration: 120, from: data.from })), 50); },
+    decodeAudioData(data, ok, bad) { decodes++; setTimeoutF(() => (decodeFails ? bad() : ok({ duration: 120, from: data.from })), 50); },
   };
   function setTimeoutF(fn, ms) { return addTimer(fn, ms, false); }
   class XHR {
@@ -62,7 +63,7 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
       setTimeoutF(() => {
         this.readyState = 4;
         if (this.method === "POST") { this.status = 200; this.responseText = JSON.stringify({ enabled: true, volume: 40, tracks, lessons, today: day(clock) }); }
-        else { this.status = /^music\//.test(this.url) ? 0 : songStatus; this.response = this.status === 404 ? null : { byteLength: 1000, from: this.url }; }
+        else { this.status = /^music\//.test(this.url) ? 0 : songStatus; this.response = this.status === 404 ? null : { byteLength: 1000, from: this.url, slice() { return this; } }; }
         this.onreadystatechange && this.onreadystatechange();
       }, 100);
     }
@@ -81,7 +82,7 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
   const win = {
     HEC_RECEPTION: { screen: "tv", feedUrl: "https://x/functions/v1/reception-feed", apiKey: "k", token: "t" },
     HEC_MUSIC_LOCAL: local,
-    AudioContext: function () { return ctx; },
+    AudioContext: function () { ctxCount++; return ctx; },
   };
   const box = {
     window: win, document, XMLHttpRequest: XHR, location: { search: "" }, localStorage: { getItem: () => "" },
@@ -101,7 +102,7 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
     }
     clock = end; ctx.currentTime = (clock - nowUtc) / 1000;
   };
-  return { run, win, ctx, sources, xhrs, elements, document, playing: () => sources.filter((s) => s.started != null && !s.stopped) };
+  return { run, win, ctx, sources, xhrs, elements, document, ctxCount: () => ctxCount, decodes: () => decodes, playing: () => sources.filter((s) => s.started != null && !s.stopped) };
 }
 const H = (hm) => Date.UTC(2026, 11, 8, +hm.slice(0, 2) - 7, +hm.slice(3, 5));
 const songs = [{ name: "A.m4a", title: "A", url: "https://x/A.m4a", bytes: 1000 }, { name: "B.m4a", title: "B", url: "https://x/B.m4a", bytes: 1000 }];
@@ -112,20 +113,19 @@ const songs = [{ name: "A.m4a", title: "A", url: "https://x/A.m4a", bytes: 1000 
   eq("between lessons a song plays, from Web Audio", [t.playing().length, t.win.HEC_MUSIC_STATE], [1, "playing"]);
   eq("no <audio> or <video> element was made", t.elements.filter((e) => e.tag === "audio" || e.tag === "video").length, 0);
   eq("the song was downloaded as data (XHR GET)", t.xhrs.filter((x) => x.method === "GET").length, 1);
-  // A muted class highlight starts: the music plays on (Web Audio does not hold the video's pipeline).
-  t.document.videos = [{ id: "keepawake", muted: true, paused: true }, { muted: true, paused: false, ended: false, volume: 1 }];
-  t.run(5000);
-  eq("a muted highlight plays with the music still on", t.playing().length, 1);
-  // A highlight with sound (owner, 9 Dec 2026: "we want to hear the students"): the music dips, it does not stop.
-  const loud = { muted: false, paused: false, ended: false, volume: 1 };
-  t.document.videos = [loud];
+  // A class highlight (muted or not) comes on: the music stops and lets go of the sound output
+  // (9 Dec 2026: with music under it a highlight played for a second, then froze).
+  t.document.videos = [{ id: "keepawake", src: "assets/keepawake.mp4" }, { src: "https://x/h.mp4", muted: false, paused: false, ended: false, volume: 1 }];
   t.run(3000);
-  const gainNow = () => t.ctx.gainNode.gain.value;
-  eq("a highlight with sound: the music plays on at a fifth of its volume", [t.playing().length, Math.round(gainNow() * 100), t.win.HEC_MUSIC_STATE], [1, 8, "playing softly"]);
-  t.document.videos = [];
+  eq("a video on screen: no music source plays, and it says why", [t.playing().length, t.win.HEC_MUSIC_STATE], [0, "off for a video"]);
+  eq("its context was let go (made again afterwards)", t.ctxCount(), 1);
+  const decodesBefore = t.decodes();
+  t.document.videos = [{ id: "keepawake", src: "assets/keepawake.mp4" }];
   t.run(5000);
-  eq("after the highlight the music comes back to its volume", [t.playing().length, Math.round(gainNow() * 100), t.win.HEC_MUSIC_STATE], [1, 40, "playing"]);
-  eq("the same song carried on throughout (never restarted)", t.sources.filter((x) => x.started != null).length, 1);
+  const again = t.playing()[0];
+  eq("after the video the same song is decoded again in a new context and carries on (not from the start)",
+    [!!again, t.ctxCount(), t.decodes() - decodesBefore, t.xhrs.filter((x) => x.method === "GET").length, !!again && again.started > 5], [true, 2, 1, 1, true]);
+  eq("and plays at its volume again", [Math.round(t.ctx.gainNode.gain.value * 100), t.win.HEC_MUSIC_STATE], [40, "playing"]);
   // The lesson starts at 17:30.
   t.run(30 * 60 * 1000);
   eq("quiet for the lesson", [t.playing().length, t.win.HEC_MUSIC_STATE], [0, "quiet: lesson"]);

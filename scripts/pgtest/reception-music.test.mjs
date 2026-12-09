@@ -57,7 +57,7 @@ eq("plays all day when there are no lessons", M.decide(s({ lessons: [] }), at("1
 eq("a break between lessons plays", M.decide(s({ lessons: [{ start: "17:30", end: "19:00" }, { start: "19:15", end: "20:45" }] }), at("19:05")), "play");
 eq("off when the admin switched it off", M.decide(s({ enabled: false }), at("17:15")), "off");
 eq("nothing to play without songs", M.decide(s({ tracks: [] }), at("17:15")), "no-songs");
-eq("plays softly under a video with sound (a class highlight)", M.decide(s({ videoSound: true }), at("17:15")), "duck");
+eq("stops for any video on screen (a class highlight)", M.decide(s({ videoSound: true }), at("17:15")), "video");
 eq("a lesson outranks a video with sound", M.decide(s({ videoSound: true }), at("18:00")), "lesson");
 eq("quiet when the display is not in front", M.decide(s({ hidden: true }), at("17:15")), "hidden");
 eq("quiet on yesterday's list (lesson times unknown)", M.decide(s({ day: "2026-11-29" }), at("17:15")), "stale");

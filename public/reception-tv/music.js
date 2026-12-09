@@ -53,9 +53,10 @@
   }
 
   /**
-   * What the player should do now: "play", "duck" (play softly under a
-   * video with sound, so the children in a class highlight are heard: owner,
-   * 9 Dec 2026), or why it is quiet.
+   * What the player should do now: "play", or why it is quiet. "video": a
+   * video is on screen. The music stops for every video, muted or not, and
+   * lets go of the TV's sound output (9 Dec 2026: with the music playing
+   * underneath, a highlight played for a second and then froze).
    * s: { loaded, enabled, tracks, lessons, day, hidden, videoSound }
    */
   function decide(s, now) {
@@ -66,7 +67,7 @@
     var lesson = inLesson(s.lessons, s.day, now);
     if (lesson === null) return "stale"; // an old list (no Wi-Fi since yesterday): stay quiet rather than play over a lesson
     if (lesson) return "lesson";
-    if (s.videoSound) return "duck";
+    if (s.videoSound) return "video";
     return "play";
   }
 
@@ -132,13 +133,16 @@
   // videos. One song is held at a time (a 4-minute song is about 90 MB
   // decoded), and a file over MAX_BYTES is skipped.
   var FETCH_MS = 5 * 60 * 1000, CHECK_MS = 2000, FADE_MS = 2500, QUICK_FADE_MS = 400, STEP_MS = 100;
-  // Under a video with sound the music plays at DUCK of its volume.
-  var DUCK = 0.2;
   var LOAD_MS = 90000, MAX_BYTES = 15 * 1024 * 1024;
   var state = { loaded: false, enabled: false, volume: 35, tracks: [], lessons: [], day: "", hidden: false, videoSound: false };
   var AC = root.AudioContext || root.webkitAudioContext;
   var ctx = null, gain = null, pill = null, order = [], pos = -1, current = null, fading = null;
-  var failures = 0, lastKey = "", target = 0.35, ducked = false;
+  var failures = 0, lastKey = "", target = 0.35;
+  // The Web Audio context lives in a hidden iframe: removing the iframe is the
+  // only way Chromium 38 (no AudioContext.close) lets go of the sound output,
+  // which every video needs to itself. The song's file is kept (raw) so it can
+  // be decoded again and carry on where it stopped.
+  var frame = null, raw = null;
   // The song in memory: buffer, the playing source, where it is (offset s),
   // when it (re)started on ctx's clock, and a counter that tells a stale
   // callback (a song that was dropped while it downloaded) from a live one.
@@ -191,14 +195,38 @@
   }
 
   function ensureCtx() {
-    if (ctx || !AC) return ctx;
+    if (ctx) return ctx;
+    if (!AC) return null;
     try {
-      ctx = new AC();
+      var A = AC;
+      if (document.body && document.body.appendChild) {
+        frame = document.createElement("iframe");
+        frame.style.display = "none";
+        document.body.appendChild(frame);
+        var w = frame.contentWindow;
+        if (w && (w.AudioContext || w.webkitAudioContext)) A = w.AudioContext || w.webkitAudioContext;
+      }
+      ctx = new A();
       gain = ctx.createGain ? ctx.createGain() : ctx.createGainNode();
       gain.gain.value = 0;
       gain.connect(ctx.destination);
     } catch (e) { ctx = null; say("no-web-audio"); }
     return ctx;
+  }
+
+  // Let go of the sound output for a video: stop, forget the decoded song
+  // (it belonged to this context), keep the file and the place in it.
+  function releaseCtx() {
+    if (fading) { clearInterval(fading); fading = null; }
+    quieting = false;
+    halt();
+    gen++; // a decode still running for the old context is ignored
+    buffer = null; loading = false;
+    try { if (gain) gain.disconnect(); } catch (e) {}
+    ctx = null; gain = null;
+    if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
+    frame = null;
+    hideCredit();
   }
 
   function fadeTo(v, ms, then) {
@@ -245,7 +273,7 @@
   function dropSong() {
     gen++;
     halt();
-    buffer = null; current = null; offset = 0; loading = false;
+    buffer = null; raw = null; current = null; offset = 0; loading = false;
     hideCredit();
   }
 
@@ -283,18 +311,25 @@
       var data = xhr.response;
       if ((xhr.status !== 200 && xhr.status !== 0) || !data || !data.byteLength) { failed("download " + xhr.status); return; }
       if (data.byteLength > MAX_BYTES) { failed("too big"); return; }
-      var ok = function (b) {
-        if (mine !== gen) return;
-        loading = false; buffer = b; offset = 0;
-        tick();
-      };
-      try {
-        var p = ctx.decodeAudioData(data, ok, function () { failed("decode"); });
-        if (p && p["catch"]) p["catch"](function () {});
-      } catch (e) { failed("decode"); }
+      raw = data.slice ? data.slice(0) : data;
+      offset = 0;
+      decode(data, mine, function () { failed("decode"); });
     };
     xhr.ontimeout = function () { failed("timeout"); };
     try { xhr.send(); } catch (e) { failed("send"); }
+  }
+
+  // Decode the song's file in the current context (again, after a video).
+  function decode(data, mine, bad) {
+    var ok = function (b) {
+      if (mine !== gen) return;
+      loading = false; buffer = b;
+      tick();
+    };
+    try {
+      var p = ctx.decodeAudioData(data, ok, function () { if (mine === gen) bad(); });
+      if (p && p["catch"]) p["catch"](function () {});
+    } catch (e) { bad(); }
   }
 
   // Fade out and stop, keeping the place in the song for later.
@@ -306,12 +341,13 @@
     fadeTo(0, ms, function () { quieting = false; halt(); hideCredit(); });
   }
 
-  function videoWithSound() {
+  // A video on screen (loading or playing, muted or not), other than the black keep-awake clip.
+  function videoOnScreen() {
     var vids = document.getElementsByTagName("video"), i, v;
     for (i = 0; i < vids.length; i++) {
       v = vids[i];
       if (v.id === "keepawake") continue;
-      if (!v.muted && !v.paused && !v.ended && v.volume > 0) return true;
+      if ((v.getAttribute ? v.getAttribute("src") : v.src) && !v.ended) return true;
     }
     return false;
   }
@@ -333,19 +369,24 @@
 
   function tick() {
     state.hidden = !!(document.hidden || document.webkitHidden);
-    state.videoSound = videoWithSound();
+    state.videoSound = videoOnScreen();
     var d = decide(state, hanoiNow(Date.now()));
-    if (d !== "play" && d !== "duck") { quiet(FADE_MS, d); return; }
-    var level = d === "duck" ? target * DUCK : target;
+    if (d === "video") { say("off for a video"); if (ctx) releaseCtx(); return; }
+    if (d !== "play") { quiet(FADE_MS, d); return; }
     if (!AC) return;
     if (failures >= state.tracks.length) { say("every song failed"); return; } // wait for the next list
     if (loading) return;
+    if (!buffer && raw && current) {
+      // Back from a video: decode the same song again and carry on from offset.
+      if (!ensureCtx()) return;
+      loading = true; say("loading");
+      decode(raw.slice ? raw.slice(0) : raw, gen, function () { loading = false; dropSong(); failures++; });
+      return;
+    }
     if (!buffer) { startNext(); return; }
-    if (!source || quieting) { quieting = false; if (fading) { clearInterval(fading); fading = null; } resume(); fadeTo(level, FADE_MS); return; }
-    say(d === "duck" ? "playing softly" : "playing");
-    // A video with sound started or ended (quick), or the admin changed the volume.
-    if (gain && Math.abs(gain.gain.value - level) > 0.01 && (!fading || ducked !== (d === "duck"))) fadeTo(level, QUICK_FADE_MS);
-    ducked = d === "duck";
+    if (!source || quieting) { quieting = false; if (fading) { clearInterval(fading); fading = null; } resume(); return; }
+    say("playing");
+    if (!fading && gain && Math.abs(gain.gain.value - target) > 0.01) gain.gain.value = target; // the admin changed the volume
   }
 
   function begin() {
@@ -355,7 +396,8 @@
     document.addEventListener("visibilitychange", tick, false);
     document.addEventListener("webkitvisibilitychange", tick, false);
     // Media events do not bubble: catch them on the way down, so the music
-    // dips the moment a highlight starts rather than up to 2 s later.
+    // lets go the moment a video starts loading rather than up to 2 s later.
+    document.addEventListener("loadstart", tick, true);
     document.addEventListener("playing", tick, true);
     document.addEventListener("pause", tick, true);
     document.addEventListener("ended", tick, true);
