@@ -24,6 +24,7 @@ describe("the template", () => {
       expect([...(v as string)].length).toBeLessThanOrEqual(PARAM_MAX[k]);
     }
     expect(b.template_data.lesson_title.endsWith("…")).toBe(true);
+    expect(b.template_data.parent_phone).toBe("0912345678");
   });
   test("an empty lesson title and class still send", () => {
     const b = sendBody({ id: "t", student_name: "An", class_name: "", lesson_date: "01/12/2026", lesson_title: "", phone: "84", token: "x" }, "1");

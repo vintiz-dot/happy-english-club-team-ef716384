@@ -3,7 +3,7 @@
  * The template parameter names must match supabase/functions/_lib/zalo-zns.ts PARAMS (zalo-reports.test.ts holds it).
  */
 
-export const ZALO_TEMPLATE_PARAMS = ["student_name", "class_name", "lesson_date", "lesson_title", "report_link"] as const;
+export const ZALO_TEMPLATE_PARAMS = ["student_name", "parent_phone", "class_name", "lesson_date", "lesson_title", "report_link"] as const;
 
 /** 84912345678 -> "0912 345 678" (how a number is typed in Vietnam). Anything else as it came. */
 export function phoneShown(p: string): string {
