@@ -38,7 +38,8 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "20261124120000_lesson_monitor_voiceprints", "recorder_delete_after_transcribed", "recorder_byte_floor_16khz",
   "recorder_import_recording", "recorder_audio_grace_3h", "recorder_audio_in_r2", "recorder_audio_kept_for_voice_groups",
   "recorder_lark_tracks", "lark_mics_for_late_stopped"].map(find);
-const FREE_SQL = find("lark_chunk_path_free"); // 20261209130000 (Jupiter 8 Dec 2026: mic5's parts kept .../mic4/ paths)
+const FREE_SQL = find("lark_chunk_path_free");
+const SHAPE_SQL = find("lark_chunk_free_path_shape"); // 20261209140000 (the free path must be 6 digits for the upload policy) // 20261209130000 (Jupiter 8 Dec 2026: mic5's parts kept .../mic4/ paths)
 const CUT_SQL = find("recorder_lark_cut");   // 20261208090000 (7 Dec 2026: Mars's hour out of Venus mic 4)
 if (CHAIN.some((f) => !f)) { console.log("usage: recorder-lark-tracks.test.mjs <its 14 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
@@ -329,11 +330,25 @@ else {
              VALUES ($1, 'teacher', 0, $2, 9000, $3, 0, 240000, $4, now())`, [P, taken, sha(audio(7)), VICTOR]);
   refused("before: the part cannot be registered", await tryAs(VICTOR, CH, [P, 2, 0, audio(0).length, sha(audio(0)), 0, 240000]), /storage_path/);
   await db.exec(readFileSync(FREE_SQL, "utf8"));
-  const got = await reg(VICTOR, P, 2, 0, audio(0), 0, 240000);
-  ok("after: it is registered under a path of its own", got.storage_path !== taken && got.storage_path.startsWith(`${MARS}/${P}/mic2/000000-`) && got.storage_path.endsWith(".flac"), got.storage_path);
-  const again = await reg(VICTOR, P, 2, 0, audio(0), 0, 240000);
-  ok("the same part again keeps that path", again.already_registered === true && again.storage_path === got.storage_path, JSON.stringify(again));
-  eq("a part with a free path keeps the usual name", (await reg(VICTOR, P, 2, 1, audio(1), 240000, 480000)).storage_path, `${MARS}/${P}/mic2/000001.flac`);
+  const odd = await reg(VICTOR, P, 2, 0, audio(0), 0, 240000);
+  ok("20261209130000 gave it a suffixed name", /\/mic2\/000000-[0-9a-f]{8}\.flac$/.test(odd.storage_path), odd.storage_path);
+  eq("which the upload policy refuses (Jupiter 8 Dec: file_objects RLS)", await canUp(VICTOR, odd.storage_path), false);
+  if (!SHAPE_SQL) ok("20261209140000_lark_chunk_free_path_shape.sql is passed to this test", false);
+  else {
+    await db.exec(readFileSync(SHAPE_SQL, "utf8"));
+    const moved = (await one(`SELECT storage_path FROM public.class_recording_chunks WHERE recording_id = $1 AND track = 'mic2' AND seq = 0`, [P])).storage_path;
+    eq("20261209140000 renames the unstored part to seq + 100000", moved, `${MARS}/${P}/mic2/100000.flac`);
+    eq("the upload policy takes it", await canUp(VICTOR, moved), true);
+    const again = await reg(VICTOR, P, 2, 0, audio(0), 0, 240000);
+    ok("the same part again keeps that path", again.already_registered === true && again.storage_path === moved, JSON.stringify(again));
+    // A fresh clash after the fix: seq 1's usual path taken by another track.
+    await raw(`INSERT INTO public.class_recording_chunks (recording_id, track, seq, storage_path, byte_size, sha256, t_start_ms, t_end_ms, registered_by, registered_at)
+               VALUES ($1, 'teacher', 1, $2, 9000, $3, 240000, 480000, $4, now())`, [P, `${MARS}/${P}/mic2/000001.flac`, sha(audio(8)), VICTOR]);
+    const c1 = await reg(VICTOR, P, 2, 1, audio(1), 240000, 480000);
+    eq("a new clash goes to seq + 100000 at once", c1.storage_path, `${MARS}/${P}/mic2/100001.flac`);
+    eq("and the upload policy takes it", await canUp(VICTOR, c1.storage_path), true);
+    eq("a part with a free path keeps the usual name", (await reg(VICTOR, P, 2, 2, audio(2), 480000, MIC_MS)).storage_path, `${MARS}/${P}/mic2/000002.flac`);
+  }
 }
 
 console.log("=== cutting a finished track short (20261208090000) ===");
