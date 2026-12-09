@@ -111,3 +111,33 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+// Phone alerts for parents (owner, 9 Dec 2026; edge function parent-push). A new approved lesson report arrives as a
+// push; the alert opens the child's page (/r/<token>) on this site. Only this site's own pages are opened.
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
+  const title = typeof d.title === "string" && d.title ? d.title : "Happy English Club";
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof d.body === "string" ? d.body : "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: typeof d.tag === "string" ? d.tag : undefined,
+    data: { url: typeof d.url === "string" ? d.url : "/" },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  let target;
+  try { target = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin); } catch (e) { return; }
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url === target.href && "focus" in c) return c.focus();
+      }
+      return self.clients.openWindow(target.href);
+    })
+  );
+});

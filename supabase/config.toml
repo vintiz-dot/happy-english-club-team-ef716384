@@ -321,3 +321,6 @@ verify_jwt = true
 # Lesson reports to parents by Zalo (owner, 9 Dec 2026). The timer (schedule_runner token) or an admin.
 [functions.zalo-reports]
 verify_jwt = true
+
+[functions.parent-push]
+verify_jwt = true

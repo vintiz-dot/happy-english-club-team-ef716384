@@ -365,6 +365,8 @@ const SUITES = [
   { name: "reception now on the TV", file: "reception-now.test.mjs", migrations: [] },
   // Reception TV background music: kids' music when no lesson runs (music.js, reception-music, admin naming).
   { name: "reception music", file: "reception-music.test.mjs", migrations: [] },
+  // Reception TV counts (9 Dec 2026): seats only when 3 or fewer, homework 1 per lesson per child, news at drop-off/pick-up.
+  { name: "reception TV counts", file: "reception-tv-counts.test.mjs", migrations: [] },
   // One media element at a time on the TV (8 Dec 2026): music through Web Audio, so highlights and the keep-awake clip play.
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
   // Reception TV on/off hours from the timetable (ESP32 + PC helper ask reception-feed op "hours").
@@ -571,6 +573,9 @@ const SUITES = [
   { name: "bank inflow", file: "bank-inflow.test.mjs", migrations: ["20261208230000_bank_inflow.sql"] },
   // Lesson reports to parents by Zalo (ZNS): numbers, queue, test/live, the parent link (owner, 9 Dec 2026).
   { name: "zalo lesson reports", file: "zalo-lesson-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql"] },
+  // Lesson reports reach parents as free phone alerts: phones, queue, claim/done, the page's calls (owner, 9 Dec 2026).
+  { name: "parent page manifest", file: "parent-page-manifest.test.mjs", migrations: [] },
+  { name: "parent push alerts", file: "parent-push-alerts.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql"] },
   // Admin > Fix it, the database check: which migration files are not in the database (8 Dec 2026).
   { name: "ops schema check", file: "ops-schema-check.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261205170000_lark_raw_uploads.sql", "20261208140000_ops_fix_it_lessons.sql", "20261208150000_ops_fix_it_uploads.sql", "20261208160000_ops_server_checkin.sql", "20261208180000_ops_schema_check.sql"] },
   // The left-out Lark files on the lesson report page, in words, and which buttons each gets (30 Nov 2026).
