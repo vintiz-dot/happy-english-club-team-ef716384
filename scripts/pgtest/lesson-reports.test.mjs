@@ -21,6 +21,7 @@ const LM_MIG = find("lesson_monitor_pilot"), COVER_MIG = find("lesson_monitor_co
 const LR_MIG = find("20261121130000_lesson_reports");
 const GUARD_MIG = find("lesson_report_approval_guard"); // 20261202130000: section G, applied last
 const CLOSE_MIG = find("lesson_report_approval_closes_the_old_door"); // 20261202160000: section G2, after G
+const GW_MIG = find("review_quiz_grammar_writing"); // 20261209160000: section H, after G2
 const EXTRA = MIGS.filter((f) => /2026112113\d{4}_lesson_report/.test(f) && f !== LR_MIG).sort(); // stage migrations after the contract
 if (!PIPE_MIG || !TA_MIG || !REC_MIG || !LM_MIG || !COVER_MIG || !LR_MIG) {
   console.log("usage: lesson-reports.test.mjs <the lesson monitor's 5 migrations> <20261121130000_lesson_reports.sql> [stage migrations]");
@@ -508,6 +509,70 @@ if (GUARD_MIG && CLOSE_MIG) {
   eq("G2: service_role keeps it", (await one(`SELECT has_function_privilege('service_role','public.approve_lesson_report(uuid, jsonb, jsonb, jsonb, uuid[], jsonb)','EXECUTE') p`)).p, true);
   eq("G2: authenticated keeps the guarded one", (await one(`SELECT has_function_privilege('authenticated','public.approve_lesson_report_if_unchanged(uuid, jsonb, jsonb, jsonb, uuid[], jsonb, timestamptz)','EXECUTE') p`)).p, true);
   refused("G2: a TA is still refused by the guarded one", await tryAs(TAU, () => guardedCall(TAU, now)), /Only a teacher of this class or an admin/);
+}
+
+// ---------------------------------------------------------------- H: quizzes that grill grammar and writing (20261209160000)
+// Owner, 9 Dec 2026: "the questions should grill grammar and writing". New kinds fix / transform / combine (a whole
+// sentence, marked by the sentence rule) and write (a guided paragraph marked against its checks).
+ok("H: the grammar and writing migration is among the arguments", !!GW_MIG, GW_MIG ? "" : "review_quiz_grammar_writing missing");
+if (GW_MIG) {
+  await db.exec(readFileSync(GW_MIG, "utf8"));
+  await db.exec(readFileSync(GW_MIG, "utf8")); // idempotent
+  const norm = async (t) => (await one(`SELECT public.lesson_quiz_norm_sentence($1) n`, [t])).n;
+  eq("H: the sentence rule folds case, punctuation, curly apostrophes and contractions",
+    await Promise.all(["I really LIKE it!", "She doesn\u2019t like cats.", "I'm happy, and it's sunny.", "They won't go; we can't.", "Tom's bag"].map(norm)),
+    ["i really like it", "she does not like cats", "i am happy and it is sunny", "they will not go we can not", "toms bag"]);
+  eq("H: ...so a contraction and its long form are the same answer", await norm("He isn't here"), await norm("He is not here."));
+
+  const QS = [
+    { id: "q1", kind: "fix", prompt: "I very like it.", answer: "I really like it.", accept: ["I like it very much."], explain: "very + adjective; really + verb" },
+    { id: "q2", kind: "transform", prompt: "Make it a question: She plays football.", start: "Does", answer: "Does she play football?" },
+    { id: "q3", kind: "combine", prompt: "Join with because: I stayed home. It was raining.", answer: "I stayed home because it was raining." },
+    { id: "q4", kind: "write", prompt: "Write about your weekend.", frames: ["Last weekend I ...", "I felt ... because ..."], min_words: 15, min_sentences: 3,
+      checks: [{ label: "Use because", label_vi: "Dùng because", any: ["because"] }, { label: "Use the past", label_vi: "Dùng thì quá khứ", any: ["went", "played", "was", "were", "visited"] }],
+      answer: "Last weekend I went to the park. I played football with my dad. I felt happy because we won." },
+    { id: "q5", kind: "gap", prompt: "Two ___", answer: "cats", accept: ["dogs"] },
+  ];
+  const mark = async (ans) => (await one(`SELECT public.lesson_quiz_mark($1::jsonb, $2::jsonb) r`, [JSON.stringify(QS), JSON.stringify(ans)])).r;
+  const good = await mark({ q1: "i like it very much", q2: "Does she play football", q3: "I stayed home, because it was raining!",
+    q4: "Last weekend I visited my grandma. We cooked noodles together. I was tired but happy because she told funny stories.", q5: "Dogs" });
+  eq("H: a corrected sentence, an accepted rewrite, punctuation-free answers and a full paragraph all mark right",
+    good.map((r) => r.correct), [true, true, true, true, true]);
+  eq("H: the paragraph's result names every check as passed, with its counts",
+    [good[3].checks.map((c) => c.ok), good[3].words >= 15, good[3].sentences], [[true, true], true, 3]);
+  const bad = await mark({ q1: "I very like it.", q2: "She plays football?", q3: "I stayed home. It was raining.",
+    q4: "I like my weekend. It is fun and I play games all day long with my friends.", q5: "cat" });
+  eq("H: copying the mistake, a wrong form, not joining, and a paragraph that misses a check all mark wrong",
+    bad.map((r) => r.correct), [false, false, false, false, false]);
+  eq("H: ...and the paragraph says which checks it missed", bad[3].checks.map((c) => [c.label, c.ok]), [["Use because", false], ["Use the past", false]]);
+  const short = await mark({ q4: "I went out because it was sunny." });
+  eq("H: a paragraph with the right words but too short is wrong", [short[3].correct, short[3].sentences, short[3].min_sentences], [false, 1, 3]);
+  eq("H: a blank is wrong for every kind", (await mark({})).map((r) => r.correct), [false, false, false, false, false]);
+  eq("H: the old kinds mark exactly as before (gap keeps the plain rule)", (await mark({ q5: "  CATS. " }))[4].correct, true);
+
+  const pub = (await one(`SELECT public.lesson_quiz_public($1::jsonb) r`, [JSON.stringify(QS)])).r;
+  const pubText = JSON.stringify(pub);
+  ok("H: the child sees no answer, accepted rewrite, explanation or the words a check looks for",
+    !/"answer"|"accept"|"explain|"any"/.test(pubText) && !pubText.includes("really like") && !pubText.includes("visited"), pubText.slice(0, 200));
+  eq("H: ...but does see the start words, starters, length and the checks' labels",
+    [pub[1].start, pub[3].frames.length, pub[3].min_words, pub[3].min_sentences, pub[3].checks.map((c) => c.label), pub[0].options],
+    ["Does", 2, 15, 3, ["Use because", "Use the past"], null]);
+  eq("H: the marking helpers stay closed to signed-in callers",
+    (await one(`SELECT has_function_privilege('authenticated','public.lesson_quiz_norm_sentence(text)','EXECUTE') a,
+                       has_function_privilege('authenticated','public.lesson_quiz_mark(jsonb, jsonb)','EXECUTE') b`)),
+    { a: false, b: false });
+
+  // The whole path: a child submits a writing quiz through the real functions and is graded by the database.
+  const LESSON3 = (await one(`INSERT INTO public.sessions (class_id, teacher_id, date, start_time, end_time)
+    VALUES ($1,$2, CURRENT_DATE, '17:30','19:00') RETURNING id`, [VENUS, tVictor])).id;
+  const REP3 = (await one(`INSERT INTO public.lesson_reports (session_id, class_id, class_part, staff_part, approved_by) VALUES ($1,$2,'{}','{}',$3) RETURNING id`, [LESSON3, VENUS, VICTOR])).id;
+  const HW3 = (await one(`INSERT INTO public.homeworks (class_id, title, due_date, submission_type) VALUES ($1,'Review: weekend', CURRENT_DATE + 7, 'quiz') RETURNING id`, [VENUS])).id;
+  await q(`INSERT INTO public.lesson_review_quizzes (homework_id, report_id, questions, points) VALUES ($1,$2,$3::jsonb,10)`, [HW3, REP3, JSON.stringify(QS)]);
+  const got = await as(PARENT, async () => (await db.query(`SELECT public.get_lesson_review_quiz($1,$2) r`, [HW3, k1])).rows[0].r);
+  eq("H: the child's quiz has the five questions and the paragraph's starters", [got.questions.length, got.questions[3].frames[0]], [5, "Last weekend I ..."]);
+  const res = await as(PARENT, async () => (await db.query(`SELECT public.submit_lesson_review($1,$2,$3::jsonb) r`, [HW3, k1, JSON.stringify(
+    { q1: "I really like it", q2: "Does she play football?", q3: "I stayed home because it was raining.", q4: "I went to the zoo.", q5: "cats" })])).rows[0].r);
+  eq("H: graded 4/5 with points to match; the short paragraph is the one wrong", [res.score, res.total, res.points_awarded, res.results[3].correct], [4, 5, 8, false]);
 }
 
 console.log(`${pass} passed, ${fail} failed`);

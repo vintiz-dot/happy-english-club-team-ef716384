@@ -79,10 +79,35 @@ Every family-facing text has an English field and a `_vi` Vietnamese field.
 
 ## Quiz questions (`lesson_review_quizzes.questions`)
 ```jsonc
-{ "id": "q1", "kind": "choice|gap|order", "prompt": "", "prompt_vi": "",
-  "options": ["", ""],        // choice: the choices; order: the pieces, shuffled
-  "answer": "",               // choice/gap: the text; order: the pieces joined by one space
-  "accept": [""],             // gap only, optional: other accepted spellings
+{ "id": "q1", "kind": "choice|gap|order|fix|transform|combine|write", "prompt": "", "prompt_vi": "",
+  "options": ["", ""],        // choice: the choices; order: the pieces, shuffled; [] for every other kind
+  "answer": "",               // choice/gap: the text; order: the pieces joined by one space;
+                              // fix/transform/combine: the whole correct sentence; write: a model paragraph
+  "accept": [""],             // gap: other spellings; fix/transform/combine: other correct sentences
+  "start": "",                // transform, optional: the words the answer must begin with (shown to the child)
+  "frames": [""], "min_words": 0, "min_sentences": 0,       // write: starters and length (shown)
+  "checks": [{ "label": "", "label_vi": "", "any": [""] }],  // write: label shown; any = words that pass it (hidden)
+  "recycled_from": "",        // staff only: the earlier lesson's date for a spaced-recall item
   "explain": "", "explain_vi": "", "objective": 0 }
 ```
-Marking (C, in SQL): compare trimmed, case-folded, inner spaces collapsed, trailing .!? dropped.
+Marking (C, in SQL): choice/gap/order compare trimmed, case-folded, inner spaces collapsed, trailing .!? dropped.
+
+### Questions that grill grammar and writing (owner, 9 Dec 2026; `20261209160000_review_quiz_grammar_writing.sql`)
+The owner found the quizzes "too basic": almost all choice / gap / order on vocabulary and spelling. Now:
+- `fix`: the class's own mistake (from the gaps' quotes), one per sentence, which the child rewrites whole. The child
+  must find and fix it themselves (a prompt, not a recast: the speaking fluency research, 9 Dec 2026).
+- `transform`: rewrite in another form with the lesson's grammar, from the `start` words. `combine`: join two
+  sentences with a linking word. All three are marked by the SENTENCE rule (`lesson_quiz_norm_sentence`):
+  punctuation, case, curly apostrophes and contractions (don't = do not, it's = it is) do not matter;
+  the answer or anything in `accept` counts.
+- `write`: a guided paragraph. Right when it has `min_words` words, `min_sentences` sentences (pieces between
+  . ! ? with letters) and passes every check (one of `any` appears as whole words). The result returns
+  `words`, `sentences` and each check with `ok`, so the child sees exactly what to add; the teacher sees the text.
+  Nothing a model writes about the child's work reaches the child: the marks are the database's.
+- The draft asks for 8-10 questions: 2-3 fix, 1-2 transform, 1-2 combine, exactly 1 write, at most 2 choice and
+  at most 1 gap and 1 order; `cleanDraft` caps the easy kinds (`KIND_CAP`) and drops a fix with nothing to fix or a
+  transform whose answer does not begin with its start words.
+- Spaced recall: the draft's evidence carries `earlier_lessons` (`earlierLessons`), the class's grammar and
+  vocabulary gaps from its approved reports 2, 4 and 8 lessons back; 2 items come from there, with `recycled_from`.
+- Tests: section H of `lesson-reports.test.mjs` (marking, what the child sees, the whole submit), "grill" cases in
+  `lesson-report-approval.test.mjs` (the draft's checks, recall, the review screen and the approval mapping).

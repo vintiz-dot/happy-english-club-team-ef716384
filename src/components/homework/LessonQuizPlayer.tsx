@@ -14,12 +14,13 @@ import { ChevronLeft, ChevronRight, Check, X, RotateCcw } from "lucide-react";
 import { FailPanel } from "@/components/student/homework/FailPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { soundManager } from "@/lib/soundManager";
 import { fetchLessonQuiz, submitLessonQuiz } from "@/lib/lessonQuizApi";
 import {
-  isAnswered, piecesFor, resultHeadline, toggleOrderPiece, unansweredCount,
+  isAnswered, KIND_HINT, piecesFor, resultHeadline, sentenceCount, SENTENCE_KINDS, startText, toggleOrderPiece, unansweredCount, wordCount,
   type LessonQuiz, type QuizAnswers, type QuizQuestion, type QuizSubmission,
 } from "@/lib/lessonQuiz";
 
@@ -84,6 +85,8 @@ export default function LessonQuizPlayer({
   }
 
   const left = unansweredCount(questions, answers);
+  const text = (id: string) => (typeof answers[id] === "string" ? (answers[id] as string) : undefined);
+  const hint = KIND_HINT[q.kind];
 
   return (
     <div className="space-y-4" data-testid="lesson-quiz">
@@ -97,6 +100,11 @@ export default function LessonQuizPlayer({
 
       <div className="rounded-hec-lg border border-hec-line bg-hec-surface p-4 space-y-4">
         <div>
+          {hint && (
+            <p className="mb-2 text-hec-small text-hec-ink-soft" data-testid="quiz-kind-hint">
+              {hint.en}<br />{hint.vi}
+            </p>
+          )}
           <p className="break-words text-hec-h3 font-medium text-hec-ink">{q.prompt}</p>
           {q.prompt_vi && <p className="break-words text-hec-body text-hec-ink-soft">{q.prompt_vi}</p>}
         </div>
@@ -134,6 +142,30 @@ export default function LessonQuizPlayer({
             spellCheck={false}
             aria-label="Your answer"
           />
+        )}
+
+        {SENTENCE_KINDS.includes(q.kind) && (
+          <div className="space-y-2">
+            <Textarea
+              value={text(q.id) ?? startText(q)}
+              onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
+              placeholder="Write the whole sentence / Viết cả câu"
+              className="min-h-24 text-hec-h3"
+              autoCapitalize="sentences"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Your sentence"
+            />
+            {q.kind === "fix" && !text(q.id) && (
+              <Button variant="quiet" size="sm" onClick={() => setAnswers((a) => ({ ...a, [q.id]: q.prompt }))}>
+                Copy the sentence, then fix it / Chép câu rồi sửa
+              </Button>
+            )}
+          </div>
+        )}
+
+        {q.kind === "write" && (
+          <WriteBox q={q} value={text(q.id) ?? ""} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />
         )}
 
         {q.kind === "order" && (
@@ -239,13 +271,14 @@ function QuizResult({ quiz, result, onRetake }: { quiz: LessonQuiz; result: Quiz
                   {q.prompt_vi && <p className="break-words text-hec-small text-hec-ink-soft">{q.prompt_vi}</p>}
                 </div>
               </div>
-              {!r.correct && (
-                <p className="break-words pl-7 text-hec-small text-hec-ink">
+              {(!r.correct || q.kind === "write") && (
+                <p className="whitespace-pre-wrap break-words pl-7 text-hec-small text-hec-ink">
                   You wrote: <span className="font-medium">{r.your_answer || "(nothing)"}</span>
                 </p>
               )}
+              {q.kind === "write" && <WriteChecks r={r} />}
               <p className="break-words pl-7 text-hec-small text-hec-ink">
-                Answer: <span className="font-medium">{r.answer}</span>
+                {q.kind === "write" ? "A good example: " : "Answer: "}<span className="font-medium">{r.answer}</span>
               </p>
               {(r.explain || r.explain_vi) && (
                 <div className="pl-7 text-hec-small text-hec-ink-soft">
@@ -264,5 +297,74 @@ function QuizResult({ quiz, result, onRetake }: { quiz: LessonQuiz; result: Quiz
         </Button>
       )}
     </div>
+  );
+}
+
+/** A guided paragraph: starters to tap, a live count of words and sentences, and the checks it must pass. */
+function WriteBox({ q, value, onChange }: { q: QuizQuestion; value: string; onChange: (v: string) => void }) {
+  const words = wordCount(value), sentences = sentenceCount(value);
+  const minW = q.min_words ?? 0, minS = q.min_sentences ?? 0;
+  const add = (frame: string) => {
+    const stem = frame.replace(/\s*(\.\.\.|…|___+)\s*$/, "").trim();
+    onChange(`${value.trim() ? `${value.trim()} ` : ""}${stem} `);
+  };
+  return (
+    <div className="space-y-3">
+      {(q.frames ?? []).length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label="Sentence starters">
+          {(q.frames ?? []).map((f) => (
+            <button key={f} type="button" onClick={() => add(f)}
+              className="min-h-11 rounded-hec-md border-2 border-hec-line bg-hec-surface px-3 text-left text-hec-body text-hec-ink hover:border-hec-line-strong">
+              {f}
+            </button>
+          ))}
+        </div>
+      )}
+      <Textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Write here / Viết ở đây"
+        className="min-h-40 text-hec-body"
+        autoCapitalize="sentences"
+        spellCheck={false}
+        aria-label="Your paragraph"
+      />
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-hec-small" data-testid="write-counts">
+        <span className={cn(words >= minW ? "font-medium text-hec-ink" : "text-hec-ink-soft")}>
+          {words >= minW ? "✓ " : ""}{words} / {minW} words · từ
+        </span>
+        <span className={cn(sentences >= minS ? "font-medium text-hec-ink" : "text-hec-ink-soft")}>
+          {sentences >= minS ? "✓ " : ""}{sentences} / {minS} sentences · câu
+        </span>
+      </div>
+      {(q.checks ?? []).length > 0 && (
+        <div className="text-hec-small text-hec-ink">
+          <p className="font-medium">Remember to / Nhớ:</p>
+          <ul className="list-disc pl-5">
+            {(q.checks ?? []).map((c) => <li key={c.label}>{c.label}{c.label_vi ? ` · ${c.label_vi}` : ""}</li>)}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the database found in the paragraph: length, sentences and each check. */
+function WriteChecks({ r }: { r: QuizSubmission["results"][number] }) {
+  const rows = [
+    ...(r.min_words ? [{ label: `${r.words ?? 0} of ${r.min_words} words`, label_vi: "số từ", ok: (r.words ?? 0) >= r.min_words }] : []),
+    ...(r.min_sentences ? [{ label: `${r.sentences ?? 0} of ${r.min_sentences} sentences`, label_vi: "số câu", ok: (r.sentences ?? 0) >= r.min_sentences }] : []),
+    ...(r.checks ?? []),
+  ];
+  if (!rows.length) return null;
+  return (
+    <ul className="space-y-0.5 pl-7 text-hec-small" data-testid="write-checks">
+      {rows.map((c) => (
+        <li key={c.label} className="flex items-start gap-1.5 text-hec-ink">
+          {c.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0" aria-label="Done" /> : <X className="mt-0.5 h-4 w-4 shrink-0" aria-label="Not yet" />}
+          <span className={c.ok ? "" : "font-medium"}>{c.label}{c.label_vi ? ` · ${c.label_vi}` : ""}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

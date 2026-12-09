@@ -5,7 +5,14 @@
  * mirrors the SQL rule only so the player can tell a child "you've written
  * something" and so the rule is tested in one place.
  */
-export type QuizKind = "choice" | "gap" | "order";
+/**
+ * choice / gap / order recognise; fix / transform / combine make the child write a whole sentence; write is a
+ * short guided paragraph marked against its checks (20261209160000; owner, 9 Dec 2026: grill grammar and writing).
+ */
+export type QuizKind = "choice" | "gap" | "order" | "fix" | "transform" | "combine" | "write";
+export const SENTENCE_KINDS: QuizKind[] = ["fix", "transform", "combine"];
+
+export interface QuizCheckLabel { label: string; label_vi?: string | null }
 
 export interface QuizQuestion {
   id: string;
@@ -13,6 +20,13 @@ export interface QuizQuestion {
   prompt: string;
   prompt_vi?: string | null;
   options?: string[] | null;
+  /** transform: the words the answer starts with. */
+  start?: string | null;
+  /** write: sentence starters, the length asked for and what the paragraph must use. */
+  frames?: string[] | null;
+  min_words?: number | null;
+  min_sentences?: number | null;
+  checks?: QuizCheckLabel[] | null;
 }
 
 export interface QuizQuestionResult {
@@ -22,7 +36,22 @@ export interface QuizQuestionResult {
   answer: string;
   explain?: string | null;
   explain_vi?: string | null;
+  /** write only: what the database counted and each check, passed or not. */
+  words?: number;
+  sentences?: number;
+  min_words?: number;
+  min_sentences?: number;
+  checks?: (QuizCheckLabel & { ok: boolean })[];
 }
+
+/** What each kind asks of the child, English and Vietnamese, shown above the question. */
+export const KIND_HINT: Record<QuizKind, { en: string; vi: string } | null> = {
+  choice: null, gap: null, order: null,
+  fix: { en: "Find the mistake. Write the whole sentence again, correctly.", vi: "Tìm lỗi sai. Viết lại cả câu cho đúng." },
+  transform: { en: "Rewrite the sentence. Start with the words given.", vi: "Viết lại câu, bắt đầu bằng các từ cho sẵn." },
+  combine: { en: "Join the sentences into one sentence.", vi: "Nối các câu thành một câu." },
+  write: { en: "Write your paragraph. Use the sentence starters to help you.", vi: "Viết đoạn văn. Dùng các câu mở đầu để giúp em." },
+};
 
 export interface QuizSubmission {
   score: number;
@@ -64,7 +93,25 @@ export function answerText(a: QuizAnswer | undefined): string {
 
 export function isAnswered(q: QuizQuestion, a: QuizAnswer | undefined): boolean {
   if (q.kind === "order") return Array.isArray(a) && a.length === (q.options?.length ?? 0) && a.length > 0;
-  return normaliseAnswer(answerText(a)) !== "";
+  const text = normaliseAnswer(answerText(a));
+  // A transform's start words alone are not an answer.
+  if (q.kind === "transform" && q.start) return text !== "" && text !== normaliseAnswer(q.start);
+  return text !== "";
+}
+
+/** Words in a piece of writing, roughly as the database counts them (for the live counter only). */
+export function wordCount(text: string | null | undefined): number {
+  return String(text ?? "").replace(/[^\p{L}\p{N}'\u2019\s]+/gu, " ").split(/\s+/).filter(Boolean).length;
+}
+
+/** Sentences: pieces between . ! ? with at least two letters (the database's rule; the counter only). */
+export function sentenceCount(text: string | null | undefined): number {
+  return String(text ?? "").split(/[.!?\u2026]+/).filter((p) => /[A-Za-z].*[A-Za-z]/.test(p)).length;
+}
+
+/** The starting text for a written answer: a transform starts with its given words. */
+export function startText(q: QuizQuestion): string {
+  return q.kind === "transform" && q.start ? `${q.start.trim()} ` : "";
 }
 
 /** Move a tapped piece (by its index in the shuffled options) in or out of the sentence being built. */

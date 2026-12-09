@@ -21,7 +21,10 @@
 export const CLASS_PART_SCHEMA = "hec-lesson-report/1";
 
 export type Met = "yes" | "partly" | "no" | "unknown";
-export type QuizKind = "choice" | "gap" | "order";
+/** The review quiz kinds (20261209160000): fix / transform / combine are whole sentences, write a guided paragraph. */
+export type QuizKind = "choice" | "gap" | "order" | "fix" | "transform" | "combine" | "write";
+export const SENTENCE_KINDS: QuizKind[] = ["fix", "transform", "combine"];
+export interface QuizCheck { label: string; label_vi: string; any: string[] }
 export interface EnVi { en: string; vi: string }
 export interface Quote { t: number; quote: string }
 export interface NameMoment { t: number; quote: string; why: string; decision?: "accepted" | "deleted" | null }
@@ -43,6 +46,12 @@ export interface DraftPhoto { photo_id: string; share: boolean; caption: string;
 export interface QuizQuestion {
   id: string; kind: QuizKind; prompt: string; prompt_vi: string; options: string[]; answer: string;
   accept?: string[]; explain: string; explain_vi: string; objective: number;
+  /** transform: the words the answer starts with. */
+  start?: string;
+  /** write: sentence starters, the length asked for, and what the paragraph must use. */
+  frames?: string[]; min_words?: number; min_sentences?: number; checks?: QuizCheck[];
+  /** Spaced recall: the date of the earlier lesson the item comes back from (staff only). */
+  recycled_from?: string;
 }
 export interface Draft {
   schema: string;
@@ -102,7 +111,7 @@ const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const enVi = (v: unknown): EnVi => { const o = obj(v); return { en: str(o.en), vi: str(o.vi) }; };
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
-const KINDS: QuizKind[] = ["choice", "gap", "order"];
+const KINDS: QuizKind[] = ["choice", "gap", "order", "fix", "transform", "combine", "write"];
 
 /** Whatever is saved in lesson_report_drafts.body, as a complete Draft (missing parts empty). */
 export function readDraft(body: unknown): Draft {
@@ -159,6 +168,12 @@ export function readDraft(body: unknown): Draft {
           prompt: str(q.prompt), prompt_vi: str(q.prompt_vi), options: arr(q.options).map(str), answer: str(q.answer),
           ...(Array.isArray(q.accept) ? { accept: arr(q.accept).map(str) } : {}),
           explain: str(q.explain), explain_vi: str(q.explain_vi), objective: num(q.objective),
+          ...(str(q.start) ? { start: str(q.start) } : {}),
+          ...(q.kind === "write" ? {
+            frames: arr(q.frames).map(str), min_words: num(q.min_words), min_sentences: num(q.min_sentences),
+            checks: arr(q.checks).map((c) => { const o = obj(c); return { label: str(o.label), label_vi: str(o.label_vi), any: arr(o.any).map(str) }; }),
+          } : {}),
+          ...(str(q.recycled_from) ? { recycled_from: str(q.recycled_from) } : {}),
         };
       }),
     },
@@ -199,8 +214,17 @@ export function questionProblem(q: QuizQuestion): string | null {
     if (opts.length < 2) return "needs at least two pieces";
     if (words(opts.join(" ")) !== words(q.answer)) return "its pieces do not make the answer";
   }
+  if (q.kind === "fix" && sentence(q.prompt).endsWith(sentence(q.answer))) return "has the same sentence as its answer: nothing to fix";
+  if (q.kind === "transform" && q.start?.trim() && !`${sentence(q.answer)} `.startsWith(`${sentence(q.start)} `)) return "has an answer that does not begin with its start words";
+  if (q.kind === "write") {
+    if (!(q.min_words && q.min_words > 0)) return "needs a number of words";
+    if ((q.checks ?? []).some((c) => !c.label.trim() || !c.any.some((a) => a.trim()))) return "has a check without a label or words to look for";
+  }
   return null;
 }
+
+/** Roughly the database's sentence rule, for the checks above only (the database marks). */
+const sentence = (s: string) => s.toLowerCase().replace(/[\u2019\u2018]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 
 /** What stops this review from being approved. Empty: it may be approved. */
 export function approvalProblems(d: Draft, r: Review): string[] {
@@ -225,11 +249,20 @@ const keep = <T>(xs: T[], has: (x: T) => boolean) => xs.filter(has);
 
 function cleanQuestion(q: QuizQuestion, i: number) {
   const kind = q.kind;
+  const accepts = kind === "gap" || SENTENCE_KINDS.includes(kind);
   return {
     id: `q${i + 1}`, kind, prompt: q.prompt.trim(), prompt_vi: q.prompt_vi.trim(),
-    options: kind === "gap" ? [] : q.options.map((o) => o.trim()).filter(Boolean),
+    options: kind === "choice" || kind === "order" ? q.options.map((o) => o.trim()).filter(Boolean) : [],
     answer: q.answer.trim(),
-    ...(kind === "gap" && q.accept?.length ? { accept: q.accept.map((a) => a.trim()).filter(Boolean) } : {}),
+    ...(accepts && q.accept?.length ? { accept: q.accept.map((a) => a.trim()).filter(Boolean) } : {}),
+    ...(kind === "transform" && q.start?.trim() ? { start: q.start.trim() } : {}),
+    ...(kind === "write" ? {
+      frames: (q.frames ?? []).map((f) => f.trim()).filter(Boolean),
+      min_words: Math.max(1, Math.trunc(q.min_words || 0)), min_sentences: Math.max(1, Math.trunc(q.min_sentences || 1)),
+      checks: (q.checks ?? []).map((c) => ({ label: c.label.trim(), label_vi: c.label_vi.trim(), any: c.any.map((a) => a.trim()).filter(Boolean) }))
+        .filter((c) => c.label && c.any.length),
+    } : {}),
+    ...(q.recycled_from ? { recycled_from: q.recycled_from } : {}),
     explain: q.explain.trim(), explain_vi: q.explain_vi.trim(), objective: Math.max(0, Math.trunc(q.objective || 0)),
   };
 }
@@ -241,6 +274,13 @@ export function quizBodyText(questions: QuizQuestion[]): string {
     const lines = [`<strong>${i + 1}. ${esc(q.prompt)}</strong>${q.prompt_vi ? `<br>${esc(q.prompt_vi)}` : ""}`];
     if (q.kind === "choice" && q.options?.length) q.options.forEach((o, j) => lines.push(`${String.fromCharCode(65 + j)}. ${esc(o)}`));
     if (q.kind === "order" && q.options?.length) lines.push(`Put in order: ${q.options.map(esc).join(" / ")}`);
+    if (q.kind === "fix") lines.push("Find the mistake and write the sentence again.");
+    if (q.kind === "transform" && q.start) lines.push(`Start with: ${esc(q.start)} ...`);
+    if (q.kind === "write") {
+      if (q.frames?.length) lines.push(`Starters: ${q.frames.map(esc).join(" / ")}`);
+      lines.push(`At least ${q.min_sentences || 1} sentences and ${q.min_words || 0} words.`);
+      (q.checks ?? []).forEach((c) => lines.push(`- ${esc(c.label)}`));
+    }
     return `<p>${lines.join("<br>")}</p>`;
   }).join("");
 }
