@@ -1,13 +1,15 @@
 name: deck-pictures
 
 # Fetches real photos for the lesson-deck words from Wikimedia Commons (see
-# scripts/deck-pictures/fetch.mjs) when scripts/deck-pictures/request.json
-# changes on a claude/ branch, and commits the result back to that branch.
-# Runs here because Wikimedia throttles the shared cloud workspaces (owner OK, 9 Dec 2026).
+# scripts/deck-pictures/fetch.mjs) for scripts/deck-pictures/request.json and
+# commits the result back to the branch it was run on. Runs here because Wikimedia
+# throttles the shared cloud workspaces (owner OK, 9 Dec 2026).
+# Started by hand only (Actions > deck-pictures > Run workflow, pick the branch; or
+# POST .../actions/workflows/deck-pictures.yml/dispatches with "ref"). It used to run
+# on any claude/ branch push that changed request.json, which fired on another
+# session's branch when that branch merged main (9 Dec 2026).
 on:
-  push:
-    branches: ["claude/**"]
-    paths: ["scripts/deck-pictures/request.json"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,6 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Not on main
+        run: test "${{ github.ref }}" != "refs/heads/main"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

@@ -11,7 +11,7 @@
 // Photos are small (320 px, about 18 KB) so a slide loads at once on the classroom
 // laptop. Their authors and licences are in public/deck-photos/credits.json and on
 // /deck-photos/credits.html, linked under the photos on the slides. To add or change
-// one: scripts/deck-pictures (request.json + the deck-pictures workflow), check the
+// one: scripts/deck-pictures (request.json, then run the deck-pictures workflow by hand on your branch), check the
 // candidates by eye, then add the line here; lesson-decks-revamp.test.mjs checks
 // every line points to a file that exists and has a credit.
 //
