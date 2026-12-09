@@ -74,7 +74,6 @@ import {
 import type { CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
 import {
   VOICE_AWARD_CANCEL_MS,
-  VOICE_AWARD_NOTE_PREFIX,
   type VoiceAwardRequest,
   type VoiceAwardResponse,
 } from "@/lib/voiceAward/types";
@@ -867,29 +866,26 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setSavingFlag(true);
     const a = c.award;
     try {
-      await awardPoints({
+      // In class: with no answer the award is kept on this device and sent by itself (classroomOutbox.ts).
+      const result = await awardPoints({
         studentIds: [a.studentId],
         classId: c.classId,
         skill: saveKey(a),
         points: a.points,
         sessionId: c.sessionId,
         notes: formatNote(a.skill, a.heard),
+        allowOffline: true,
+        userId,
       });
-      // awardPoints returns no ids: read the row back for the overlay and for undo.
-      let transactionId: string | null = null;
+      // The row's id is made on this device; its time is read back for the overlay and for undo.
+      const transactionId: string | null = result.transactionIds[0] ?? null;
       let txCreatedAt: string | null = null;
-      try {
+      if (!result.kept && transactionId) try {
         const { data } = await supabase
           .from("point_transactions")
           .select("id, created_at")
-          .eq("student_id", a.studentId)
-          .eq("session_id", c.sessionId)
-          .eq("created_by", userId)
-          .eq("points", a.points)
-          .like("notes", `${VOICE_AWARD_NOTE_PREFIX}%`)
-          .order("created_at", { ascending: false })
+          .eq("id", transactionId)
           .limit(1);
-        transactionId = (data?.[0]?.id as string | undefined) ?? null;
         txCreatedAt = (data?.[0]?.created_at as string | undefined) ?? null;
       } catch {
         /* the board still plays; undo then uses a compensating row */
@@ -928,7 +924,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         transactionId,
       });
       log("saved", cardTitle(a));
-      say(`Saved ${cardTitle(a)}.`);
+      say(result.kept ? `Saved ${cardTitle(a)} on this device. The server is not answering; it will be sent by itself.` : `Saved ${cardTitle(a)}.`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "unknown error";
       if (cardRef.current === c) closeCard();

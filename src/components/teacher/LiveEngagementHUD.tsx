@@ -42,6 +42,10 @@ import { dur, ease, useMotionLevel } from "@/components/fx/motion";
 import { ChevronDown, CircleDashed, CircleMinus, X } from "lucide-react";
 import { ErrorState, FOCUS, SkeletonCard, Surface } from "@/components/aurelia";
 import { dayjs, todayKey } from "@/lib/date";
+import { useAuth } from "@/hooks/useAuth";
+import { noteTodaySession } from "@/lib/pointsHelper";
+import { gotNoAnswer, waitSignal } from "@/lib/classroomOutboxLive";
+import { keepDeviceCopy, readDeviceCopy } from "@/lib/deviceCopy";
 import { NOT_MARKED, QUIET_MINUTES, chipOrder, engagementParts, isHere, liveChip, pointsByChild, quietIds } from "./liveChip";
 
 interface Props {
@@ -74,6 +78,10 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
   // Phones only: the chips are folded until asked for (from sm they always show).
   const [showChips, setShowChips] = useState(false);
   const level = useMotionLevel();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  // Set while the strip shows this device's copy because the server did not answer (src/lib/deviceCopy.ts).
+  const [fromDeviceAt, setFromDeviceAt] = useState<number | null>(null);
 
   // Recency colors need a clock even without new events.
   useEffect(() => {
@@ -88,6 +96,26 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
     queryFn: async () => {
       // The school's day (was the UTC date: a different day before 07:00 in Hanoi), as Next lessons reads it.
       const today = todayKey();
+      // The last good read is kept on this device for today; with no answer at all from the server (a frozen
+      // server, not a refusal) the strip shows it, with a note, and its chips still open the popover, whose
+      // taps are kept on this device until the server answers (src/lib/classroomOutbox.ts).
+      const copyName = `hud:${classId}`;
+      try {
+        const read = await readHud(today);
+        keepDeviceCopy(copyName, userId, today, read);
+        setFromDeviceAt(null);
+        return read;
+      } catch (e) {
+        const copy = gotNoAnswer(e) ? readDeviceCopy<{ students: HudStudent[]; running: boolean; lessonStartMs: number | null }>(copyName, userId, today) : null;
+        if (!copy) throw e;
+        setFromDeviceAt(copy.at);
+        return copy.data;
+      }
+    },
+  });
+  async function readHud(today: string): Promise<{ students: HudStudent[]; running: boolean; lessonStartMs: number | null }> {
+      // Each read waits at most 10 s (a frozen server otherwise holds the strip on "Loading" for minutes).
+      const signal = waitSignal(10_000);
 
       // `as any`: keeps tsc from exploding on deeply-instantiated builder
       // types inside Promise.all (same pattern as useVocabularyStore).
@@ -104,12 +132,14 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           .from("enrollments")
           .select("students(id, full_name)")
           .eq("class_id", classId)
-          .or(`end_date.is.null,end_date.gte.${today}`),
+          .or(`end_date.is.null,end_date.gte.${today}`)
+          .abortSignal(signal),
         (supabase as any)
           .from("point_transactions")
           .select("student_id, points, created_at")
           .eq("class_id", classId)
-          .eq("date", today),
+          .eq("date", today)
+          .abortSignal(signal),
         // Every lesson of the class today (R2 N8): with two lessons in a day the old `maybeSingle()`
         // failed (PGRST116) and no attendance was read, so an Absent child's chip opened the points
         // popover as if present. Same table and filters; the rows are listed instead of one demanded.
@@ -118,7 +148,8 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
           .select("id, start_time, end_time")
           .eq("class_id", classId)
           .eq("date", today)
-          .order("start_time"),
+          .order("start_time")
+          .abortSignal(signal),
       ])) as Array<{ data: any; error: any }>;
       if (enrollError) throw enrollError;
       if (txnsError) throw txnsError;
@@ -131,13 +162,16 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
       const running = lessons.find((l) => !!l.start_time && !!l.end_time && l.start_time <= nowTime && nowTime <= l.end_time);
       const started = lessons.filter((l) => !!l.start_time && l.start_time <= nowTime);
       const session = running ?? started[started.length - 1] ?? lessons[0] ?? null;
+      // For the popover, should it first open while the server gives no answer (pointsHelper.readTodaySession).
+      noteTodaySession(classId, session?.id);
 
       let attendanceMap = new Map<string, string>();
       if (session?.id) {
         const { data: att, error: attError } = await supabase
           .from("attendance")
           .select("student_id, status")
-          .eq("session_id", session.id);
+          .eq("session_id", session.id)
+          .abortSignal(signal);
         if (attError) throw attError;
         attendanceMap = new Map((att || []).map((a: any) => [a.student_id, a.status]));
       }
@@ -162,8 +196,7 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
       // The running lesson's start goes with the answer (same value as above; no new read), so each chip knows how long
       // the lesson has run (R12 N1).
       return { students, running: !!running, lessonStartMs: Number.isFinite(lessonStartMs) ? lessonStartMs : null };
-    },
-  });
+  }
   const students = hud?.students ?? [];
   const running = hud?.running ?? false;
   // How long the lesson running now has run (the 30 s clock above re-reads it): a child with no point yet has gone without
@@ -238,6 +271,12 @@ export function LiveEngagementHUD({ classId, canManagePoints = true, onViewHisto
   // round 3) so the lesson's tabs are not pushed off the first screen.
   return (
     <Surface as="section" padding="sm" aria-labelledby={`hud-title-${classId}`} className="space-y-3">
+      {fromDeviceAt !== null && (
+        <p role="status" className="rounded-hec-md border border-hec-warn/40 bg-hec-warn-tint px-3 py-2 text-hec-small text-hec-ink">
+          The server is not answering. This is the class as this device read it at {dayjs(fromDeviceAt).format("HH:mm")}.
+          What you give or mark is saved on this device and sent by itself when the server answers.
+        </p>
+      )}
       {/* Round 3 (R2 N9 and the class page's hierarchy): one heading row with the toggle at its end, then
           the sentence with its meter right under it. The chips fold at every width, so below the page header
           the lesson's tabs come first and the HUD is its one sentence until asked for. */}
