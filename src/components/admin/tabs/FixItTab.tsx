@@ -36,6 +36,7 @@ import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
 import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
 import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
 import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
+import { ParentLinks } from "@/components/admin/fixit/ParentLinks";
 import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
 const db = supabase as unknown;
@@ -215,7 +216,11 @@ export default function FixItTab() {
         <BankTransfers />
         <PaymentGaps />
       </div>
-      {/* Lesson reports to parents by Zalo (owner, 9 Dec 2026). */}
+      {/* Lesson reports to parents: each child's page once by Zalo, then free phone alerts (owner, 9 Dec 2026). */}
+      <div className="mb-10">
+        <ParentLinks />
+      </div>
+      {/* Lesson reports to parents by Zalo template messages (owner, 9 Dec 2026; parked: needs the paid OA plan). */}
       <div className="mb-10">
         <ZaloReports />
       </div>
