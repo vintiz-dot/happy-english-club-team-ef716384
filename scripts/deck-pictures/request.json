@@ -1,137 +1,13 @@
 {
- "mode": "candidates",
- "search": {
-  "market / buyer / seller": [
-   "street market vendor customers Vietnam",
-   "fruit market stall customer"
-  ],
-  "pay / money": [
-   "paying cash shop counter",
-   "banknotes coins"
-  ],
-  "advertisement": [
-   "billboard advertisement street",
-   "advertising poster bus stop"
-  ],
-  "agriculture / farmer": [
-   "farmer rice paddy Vietnam",
-   "farmer working field"
-  ],
-  "solid / liquid": [
-   "ice cubes in water glass",
-   "melting ice cube water"
-  ],
-  "melt / freeze": [
-   "melting ice cream",
-   "melting icicle"
-  ],
-  "music / perform": [
-   "children choir performing",
-   "school band performing concert"
-  ],
-  "artist / carve / wood": [
-   "wood carving artisan working",
-   "woodcarver carving"
-  ],
-  "storyteller / tale": [
-   "storyteller children listening",
-   "grandmother telling story children"
-  ],
-  "tradition / generation": [
-   "three generations family",
-   "grandparents grandchildren family portrait"
-  ],
-  "erupt": [
-   "volcano eruption ash plume",
-   "volcanic eruption night"
-  ],
-  "flow": [
-   "lava flow",
-   "pahoehoe lava flow Hawaii"
-  ],
-  "tsunami / wave": [
-   "huge ocean wave",
-   "big wave crashing"
-  ],
-  "rescue": [
-   "flood rescue boat",
-   "firefighters rescue"
-  ],
-  "meter": [
-   "meter stick",
-   "folding ruler metre"
-  ],
-  "kilometer": [
-   "kilometre road sign",
-   "distance sign km"
-  ],
-  "measurement": [
-   "tape measure",
-   "measuring tape"
-  ],
-  "direction": [
-   "magnetic compass",
-   "hiking compass"
-  ],
-  "endurance": [
-   "marathon runners",
-   "marathon race runners city"
-  ],
-  "vine / weed": [
-   "climbing vine plant",
-   "weeds garden"
-  ],
-  "journey / destination": [
-   "hikers trail backpack",
-   "travelers road trip"
-  ],
-  "explore / discover": [
-   "cave explorer",
-   "children exploring forest"
-  ],
-  "mixture / combine": [
-   "trail mix",
-   "mixing ingredients bowl"
-  ],
-  "rhythm": [
-   "drummer drumming",
-   "children drumming"
-  ],
-  "heritage": [
-   "Hue imperial city",
-   "Hoi An ancient town"
-  ],
-  "competition": [
-   "children running race",
-   "sack race"
-  ],
-  "warn": [
-   "warning sign",
-   "tsunami warning sign"
-  ],
-  "signal": [
-   "traffic light",
-   "warning siren"
-  ],
-  "nature": [
-   "forest stream nature",
-   "nature landscape forest"
-  ],
-  "ecosystem": [
-   "pond ecosystem",
-   "coral reef fish"
-  ],
-  "food chain": [
-   "owl eating mouse",
-   "heron catching fish"
-  ]
- },
  "chosen": {
+  "advertisement": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
+  "agriculture / farmer": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
   "airplane": "Airliners 28.07.2009 10-01-28.JPG",
   "airport": "2018-04-22-10-39-30-IMG 8270 (47054933302).jpg",
   "ambulance": "Krankentransportwagen in Passau.JPG",
   "angelfish": "Freshwater angelfish biodome.jpg",
   "apartment": "Suburbs of Bangalore (2025) 02.jpg",
+  "artist / carve / wood": "Tschaggatta (26).JPG",
   "astronaut": "ISS-32 American EVA b3 Aki Hoshide.jpg",
   "axe": "Siekiera.png",
   "babies": "Being a twin means you always have a pillow or blanket handy.jpg",
@@ -190,6 +66,7 @@
   "collage": "L'OTTAVA MARAVIGLIA 100X140.jpg",
   "color wheel": "Color circle (RGB).svg",
   "colored pencils": "Colored pencils chevre.jpg",
+  "competition": "2014-11-15 Relay race on the Sports day of Haikou Elementary School (Zhunan).jpg",
   "computer": "Scientist working with personal computer, 2013 (Dell Precision T3500 Workstation).jpeg",
   "computer mouse": "2023 Mysz komputerowa Logitech G903 Lightspeed.jpg",
   "concert": "(Portrait of Bob Cooper, 1947 or 1948) (LOC) (5020409490).jpg",
@@ -216,6 +93,7 @@
   "department store": "Galerie Lafayette Haussmann Dome.jpg",
   "desert": "Deserto libico - Driving - panoramio.jpg",
   "diary": "Página do diário íntimo de José Vieira Couto de Magalhães, preenchido em 1881, 1884 e 1886, Arquivo Público do Estado de São Paulo.jpg",
+  "direction": "Plastic-compass.jpg",
   "diver": "Underwater photograph of a recreational scuba diver in Playa del Carmen 2006.jpg",
   "djembe": "Djembé's.jpg",
   "doll": "Chợ Bến Thành2.JPG",
@@ -231,12 +109,15 @@
   "eagle": "Kaiseradler Aquila heliaca 2 amk.jpg",
   "earthquake / plate": "Valdivia after earthquake, 1960.jpg",
   "eat ice cream": "Frozen Fruit Ice Cream (44474096241).jpg",
+  "ecosystem": "Coral reef fish swim above the coral slope.jpg",
   "eggs": "Акулиновка 26.jpg",
   "electricity": "Lightning simulator questacon04.jpg",
   "elephant": "178 Male African bush elephant in Etosha National Park Photo by Giles Laurent.jpg",
   "elevator": "Amsterdam Schiphol Treinstation lift.jpg",
+  "erupt": "Stromboli Eruption.jpg",
   "escalator": "Copenhagen Metro escalators.jpg",
   "evening": "Water mill Rosenmühle in Lower Saxony, Germany.jpg",
+  "explore / discover": "Ice Cave Explorer - Iceland.jpg",
   "eyeglasses": "Reading-Glasses.jpg",
   "factory": "Final assembly 2.jpg",
   "fall": "Acer saccharum Equinox Mountain Vermont.jpg",
@@ -248,6 +129,7 @@
   "fireworks": "Фейерверк в морском порту Сочи 9 мая 2015 года.jpg",
   "fish": "Fish-coll002.jpg",
   "fishing": "Deepsea.JPG",
+  "flow": "Pāhoehoe and Aa flows at Hawaii.jpg",
   "flower": "Flores.gif",
   "flute": "Western concert flute (Yamaha).jpg",
   "fly a kite": "Go fly a kite (7511318416).jpg",
@@ -315,6 +197,7 @@
   "katydid": "Heupferd schraeg von hinten.jpg",
   "kelp": "Kelp In Freycinet Tasmania.jpg",
   "kettle": "Kettle (AM 1965.78.862-3).jpg",
+  "kilometer": "Bowling Green Distance Sign cropped.jpg",
   "kitchen": "Kitchenwhitehouse.jpg",
   "kite": "Go fly a kite (7511318416).jpg",
   "kitten": "Six weeks old cat (aka).jpg",
@@ -338,8 +221,13 @@
   "make apple pie": "Apple pie.jpg",
   "markers": "Filzstifte1.jpg",
   "market": "Grand-Bazaar Shop.jpg",
+  "market / buyer / seller": "DFC 1752 A vendor wearing a face mask hands a bag of fresh fruit to a customer at a bustling outdoor market stall filled with bananas grapes and other produce.jpg",
+  "measurement": "Measuring-tape.jpg",
   "medicine": "VariousPills.jpg",
+  "melt / freeze": "Spring is melting fast in Calgary (8649420397).jpg",
+  "meter": "Metre pliant 500px.png",
   "milk": "Glass of Milk (33657535532).jpg",
+  "mixture / combine": "Planters-Trail-Mix.jpg",
   "money": "Euro coins and banknotes.jpg",
   "monsoon": "Bombay flooded street.jpg",
   "mosaic": "Mosaic of Justinianus I - Basilica San Vitale (Ravenna).jpg",
@@ -350,6 +238,7 @@
   "movie theater": "Berlin Filmtheater am Friedrichshain asv2024-06 img6.jpg",
   "mural": "Wien - Eveline-Andrlik-Hof, EU-Wandgemälde.JPG",
   "museum": "GD-EG-Caire-Musée007.JPG",
+  "music / perform": "United States Army Concert Band performs at Hylton Performing Arts Center in Manassas, Virginia on April 17, 2026 - 14.jpg",
   "musician": "Quito Accordion player.jpg",
   "natural gas": "Cooking with gas.jpg",
   "neighborhood": "Shimokitazawa Station one week before track relocation 2013-03-16 R0012271 (8573277185).jpg",
@@ -375,6 +264,7 @@
   "park": "Brussels Cinquantenaire R04.jpg",
   "passport": "United States Passport.svg",
   "pasta": "(Pasta) by David Adam Kess (pic.2).jpg",
+  "pay / money": "Euro coins and banknotes (cropped).jpg",
   "penguin": "00 2304 Eselspinguine in der Antarktis.jpg",
   "pet": "Young child and an old person are petting grey cute cat - 51622977008.jpg",
   "petals": "Petal-sepal.jpg",
@@ -403,6 +293,7 @@
   "rainy": "Vihmavarjuga jalakäija Sossi mäel Tallinnas. 2016. aasta aprill..jpg",
   "raisin": "2023 Rodzynki (1).jpg",
   "raking leaves": "Rake.jpg",
+  "rescue": "Coast Guard rescue boat in 2016 Baton Rouge Louisiana flood.jpg",
   "ride a bicycle": "Cycling Amsterdam 02.jpg",
   "ride a horse": "Remaja Berkuda.jpg",
   "river": "White Nile Fishermen (18156464842).jpg",
@@ -452,6 +343,7 @@
   "soccer": "Football in Bloomington, Indiana, 1995.jpg",
   "soda": "Soft drink shelf 2.jpg",
   "soil": "Stagnogley.JPG",
+  "solid / liquid": "Ice cubes on water.jpg",
   "soup": "Vegetable beef barley soup.jpg",
   "spring": "Krokusse violett.jpg",
   "sprout": "Sprouted chickpea.jpg",
@@ -463,6 +355,7 @@
   "stone": "Five Pebbles.jpg",
   "store": "Saluhallen i Helsingfors (2).jpg",
   "storm": "Lightning Pritzerbe 01 (MK).jpg",
+  "storyteller / tale": "Storytelling and Puppet Making Workshop - Flickr - Pratham Books (30).jpg",
   "stream": "Potok pod jezerom 1.jpg",
   "street": "Tverskaya Street2.jpg",
   "suburb": "Bangsar.JPG",
@@ -497,15 +390,18 @@
   "truck": "2000 Peterbilt 379.jpg",
   "truck driver": "Truckdriver.jpg",
   "trumpet": "Trumpet 1 (4×3).png",
+  "tsunami / wave": "Broken Wave, Big Sur, Chris (13387801713).jpg",
   "tuba": "Tuba Melton Meinl Weston.png",
   "university": "Archiginnasio-bologna02.png",
   "urban area": "Ginza area at dusk from Tokyo Tower.jpg",
   "vase": "Chinese vase.jpg",
   "vegetables": "Kleinmarkthalle Frankfurt Gemüsestand.jpg",
+  "vine / weed": "Vine on a tree, Monsanto Forest Park, Lisbon, Portugal (approx. GPS location) julesvernex2.jpg",
   "vines": "ŽH Strážov 21.jpg",
   "violin": "Violin VL100.png",
   "volcano": "Mount St. Helens erupting blue.jpg",
   "volunteer": "HandsOnMiamiVolunteersZooMiami.jpg",
+  "warn": "Warning sign - geograph.org.uk - 6250261.jpg",
   "wash": "2015 Kłodzko, ul. Dusznicka, myjnia samochodowa 02.jpg",
   "washcloth": "Brown wash cloth.jpg",
   "watch": "Certina Caimano Bicolor.jpg",
@@ -528,5 +424,6 @@
   "yawn": "Yawning woman.jpg",
   "zebra": "Plains Zebra Equus quagga.jpg",
   "zoo": "Przewalskis horses exposition, Zoo Prague.jpg"
- }
+ },
+ "mode": "final"
 }
