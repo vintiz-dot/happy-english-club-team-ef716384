@@ -53,7 +53,9 @@
   }
 
   /**
-   * What the player should do now: "play", or why it is quiet.
+   * What the player should do now: "play", "duck" (play softly under a
+   * video with sound, so the children in a class highlight are heard: owner,
+   * 9 Dec 2026), or why it is quiet.
    * s: { loaded, enabled, tracks, lessons, day, hidden, videoSound }
    */
   function decide(s, now) {
@@ -64,7 +66,7 @@
     var lesson = inLesson(s.lessons, s.day, now);
     if (lesson === null) return "stale"; // an old list (no Wi-Fi since yesterday): stay quiet rather than play over a lesson
     if (lesson) return "lesson";
-    if (s.videoSound) return "video";
+    if (s.videoSound) return "duck";
     return "play";
   }
 
@@ -130,11 +132,13 @@
   // videos. One song is held at a time (a 4-minute song is about 90 MB
   // decoded), and a file over MAX_BYTES is skipped.
   var FETCH_MS = 5 * 60 * 1000, CHECK_MS = 2000, FADE_MS = 2500, QUICK_FADE_MS = 400, STEP_MS = 100;
+  // Under a video with sound the music plays at DUCK of its volume.
+  var DUCK = 0.2;
   var LOAD_MS = 90000, MAX_BYTES = 15 * 1024 * 1024;
   var state = { loaded: false, enabled: false, volume: 35, tracks: [], lessons: [], day: "", hidden: false, videoSound: false };
   var AC = root.AudioContext || root.webkitAudioContext;
   var ctx = null, gain = null, pill = null, order = [], pos = -1, current = null, fading = null;
-  var failures = 0, lastKey = "", target = 0.35;
+  var failures = 0, lastKey = "", target = 0.35, ducked = false;
   // The song in memory: buffer, the playing source, where it is (offset s),
   // when it (re)started on ctx's clock, and a counter that tells a stale
   // callback (a song that was dropped while it downloaded) from a live one.
@@ -331,13 +335,17 @@
     state.hidden = !!(document.hidden || document.webkitHidden);
     state.videoSound = videoWithSound();
     var d = decide(state, hanoiNow(Date.now()));
-    if (d !== "play") { quiet(d === "video" ? QUICK_FADE_MS : FADE_MS, d); return; }
+    if (d !== "play" && d !== "duck") { quiet(FADE_MS, d); return; }
+    var level = d === "duck" ? target * DUCK : target;
     if (!AC) return;
     if (failures >= state.tracks.length) { say("every song failed"); return; } // wait for the next list
     if (loading) return;
     if (!buffer) { startNext(); return; }
-    if (!source || quieting) { quieting = false; if (fading) { clearInterval(fading); fading = null; } resume(); fadeTo(target, FADE_MS); return; }
-    if (!fading && gain && Math.abs(gain.gain.value - target) > 0.01) gain.gain.value = target; // the admin changed the volume
+    if (!source || quieting) { quieting = false; if (fading) { clearInterval(fading); fading = null; } resume(); fadeTo(level, FADE_MS); return; }
+    say(d === "duck" ? "playing softly" : "playing");
+    // A video with sound started or ended (quick), or the admin changed the volume.
+    if (gain && Math.abs(gain.gain.value - level) > 0.01 && (!fading || ducked !== (d === "duck"))) fadeTo(level, QUICK_FADE_MS);
+    ducked = d === "duck";
   }
 
   function begin() {
@@ -346,6 +354,11 @@
     setInterval(tick, CHECK_MS);
     document.addEventListener("visibilitychange", tick, false);
     document.addEventListener("webkitvisibilitychange", tick, false);
+    // Media events do not bubble: catch them on the way down, so the music
+    // dips the moment a highlight starts rather than up to 2 s later.
+    document.addEventListener("playing", tick, true);
+    document.addEventListener("pause", tick, true);
+    document.addEventListener("ended", tick, true);
   }
   // Let the display draw its first scene before the music starts.
   setTimeout(begin, 3000);
