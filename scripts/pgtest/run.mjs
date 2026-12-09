@@ -52,6 +52,7 @@ const SUITES = [
   { name: "voice award", file: "voice-award.test.mjs", migrations: [] },
   { name: "voice award overlay", file: "voice-award-overlay.test.mjs", migrations: [] },
   { name: "voice wake heard animation", file: "voice-wake-heard.test.mjs", migrations: [] },
+  { name: "voice card clickable over a sheet", file: "voice-card-clickable.test.mjs", migrations: [] },
   { name: "voice learn from confirm", file: "voice-learn.test.mjs", migrations: [] },
   { name: "voice award flow", file: "voice-award-flow.test.mjs", migrations: [] },
   { name: "voice listener", file: "voice-listener.test.mjs", migrations: [] },

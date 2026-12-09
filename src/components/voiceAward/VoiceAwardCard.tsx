@@ -6,6 +6,12 @@
  * down the 3-second cancel window (a sure command) or the reason it is unsure
  * and a Confirm button (an unsure one). It is a portal and never takes focus:
  * the teacher keeps typing or clicking where they were.
+ *
+ * It must take taps while a modal is open (owner, 9 Dec 2026: "the card does not respond
+ * when clicked"). The Voice points card lives in the Classroom tools sheet, and any open
+ * Radix dialog or sheet sets `pointer-events: none` on <body>, which this portal inherits.
+ * So the card sets `pointer-events: auto` itself, and stops the pointer-down from reaching
+ * the document, where the open sheet would take it as a tap outside and close.
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -52,7 +58,10 @@ export function VoiceAwardCard() {
       aria-label={cardTitle(a)}
       // Never steal focus: clicking the card keeps the page's selection and typing.
       onMouseDown={(e) => e.preventDefault()}
-      style={{ borderColor: saved ? LEAF : counting ? accent : BRASS }}
+      // A tap here is not a tap outside the open sheet or dialog (it would close it).
+      onPointerDown={(e) => e.stopPropagation()}
+      data-voice-card={card.mode}
+      style={{ pointerEvents: "auto", borderColor: saved ? LEAF : counting ? accent : BRASS }}
       className="fixed bottom-6 left-1/2 z-[10002] flex w-[min(92vw,44rem)] -translate-x-1/2 flex-wrap items-center gap-5 rounded-hec-lg border-2 bg-hec-raised px-6 py-5 text-hec-ink shadow-hec-3 sm:flex-nowrap"
     >
       <div className="relative grid h-16 w-16 shrink-0 place-items-center" aria-hidden>
@@ -101,7 +110,9 @@ export function VoiceAwardCard() {
           <p className="mt-1 text-hec-small text-hec-ink-soft">Saving in {left} s. Tap Cancel, or say &ldquo;HEC cancel&rdquo;, to stop it.</p>
         ) : (
           <p className="mt-1 text-hec-small font-medium text-hec-ink">
-            {a.reason ?? "I am not sure I heard that right."} Say &ldquo;HEC yes&rdquo; or tap Confirm.
+            {a.reason ?? "I am not sure I heard that right."}
+            {/* The "not quite you" reason already says how to confirm: say it once. */}
+            {a.reason && /confirm/i.test(a.reason) ? null : <> Say &ldquo;HEC yes&rdquo; or tap Confirm.</>}
           </p>
         )}
       </div>
