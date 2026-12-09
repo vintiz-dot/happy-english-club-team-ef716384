@@ -4,6 +4,9 @@
  * (lesson_reports_by_parent_link: the class part and THIS child's part, cleaned the same way), drawn by the same
  * LessonReports list. A wrong or renewed link says so; nothing else is shown.
  *
+ * Above the reports, "Get an alert for each new report" (ParentAlerts; owner, 9 Dec 2026: free phone alerts instead
+ * of paid Zalo messages). The school sends this link once (Admin > Fix it > Parent report pages).
+ *
  * The page's style is ParentVideos': the family home's calm reading frame, English with the Vietnamese beneath.
  */
 import { useParams } from "react-router-dom";
@@ -13,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ErrorState, Page, SkeletonCard, Surface } from "@/components/aurelia";
 import { EYEBROW, NAME } from "@/components/aurelia/shared";
 import { LessonReports } from "@/components/student/LessonReports";
+import { ParentAlerts } from "@/components/parent/ParentAlerts";
 import { cn } from "@/lib/utils";
 
 const TOKEN = /^[0-9a-f]{32}$/;
@@ -94,6 +98,8 @@ export default function ParentReports() {
             retryingLabel="Trying… · Đang thử…"
           />
         )}
+
+        {name && <ParentAlerts token={token} />}
 
         {name && <LessonReports studentId={`link-${token}`} parentLinkToken={token} audience="family" />}
       </Page>
