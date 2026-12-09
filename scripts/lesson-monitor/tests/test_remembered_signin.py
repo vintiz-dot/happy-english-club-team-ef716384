@@ -73,6 +73,52 @@ def test_a_refused_session_is_forgotten_and_asks_again(env, monkeypatch):
     assert api.s.token() == "a1" and supa.remembered() == "r1"
 
 
+@pytest.mark.parametrize("outage", [0, 500, 502, 503, 504, 429])
+def test_an_outage_keeps_the_remembered_sign_in(env, monkeypatch, outage):
+    """9 Dec 2026: two database restarts made the refresh fail, the server deleted session.bin and stopped."""
+    auth = Auth()
+    supa.remember("r-live")
+    auth.valid.add("r-live")
+    down = {"n": 0}
+
+    def flaky(method, url, headers, body, timeout=120):
+        down["n"] += 1
+        return outage, b"<html>bad gateway</html>"
+
+    monkeypatch.setattr(supa, "OUTAGE_WAIT", 0)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)   # a service: nobody to ask
+    with pytest.raises(SystemExit) as e:
+        supa.open_api(transport=flaky)
+    assert "kept" in str(e.value) and down["n"] == supa.OUTAGE_TRIES
+    assert supa.remembered() == "r-live"                                      # still there for the restart
+    api = supa.open_api(transport=auth)                                       # the app is back: no question
+    assert api.s.token() == "a1" and supa.remembered() == "r1"
+
+
+def test_an_outage_that_ends_signs_in_without_a_restart(env, monkeypatch):
+    auth = Auth()
+    supa.remember("r-live")
+    auth.valid.add("r-live")
+    answers = iter([(503, b""), (0, b"")])
+
+    def recovering(method, url, headers, body, timeout=120):
+        return next(answers, None) or auth(method, url, headers, body, timeout)
+
+    monkeypatch.setattr(supa, "OUTAGE_WAIT", 0)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    assert supa.open_api(transport=recovering).s.token() == "a1" and supa.remembered() == "r1"
+
+
+@pytest.mark.parametrize("refusal", [400, 401, 403])
+def test_a_real_refusal_still_forgets(env, monkeypatch, refusal):
+    supa.remember("dead")
+    monkeypatch.setattr(supa, "OUTAGE_WAIT", 0)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+    with pytest.raises(SystemExit) as e:
+        supa.open_api(transport=lambda *a, **k: (refusal, b'{"error":"invalid_grant"}'))
+    assert "interactively" in str(e.value) and supa.remembered() == ""
+
+
 def test_forget(env):
     supa.remember("r9")
     assert supa.forget() is True and supa.remembered() == "" and supa.forget() is False

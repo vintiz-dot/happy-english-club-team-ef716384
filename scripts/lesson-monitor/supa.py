@@ -60,6 +60,12 @@ BUCKET = "class-recorder-audio"
 FILES_WORKER = "https://hec-files.vintizfjes.workers.dev"  # same default as src/lib/files.ts
 RETRIES = 3          # a dropped line or a 5xx is tried again; a refusal is not
 LOCATE_BATCH = 50    # chunk paths per file_objects request (keeps the URL short)
+# The auth server's answers that mean "this remembered sign-in is dead". Anything else (no network, 5xx, 429,
+# a database restarting) is an outage: the sealed token is KEPT and the job tries again later. On 9 Dec 2026 two
+# database restarts made the refresh answer 5xx, the server deleted its sign-in and stopped until a person signed in.
+REFUSED = (400, 401, 403)
+OUTAGE_TRIES = 4     # tries of a remembered sign-in during an outage before the run gives up (systemd restarts it)
+OUTAGE_WAIT = 15     # seconds between them
 
 
 def supabase_conf() -> tuple[str, str]:
@@ -132,6 +138,7 @@ class Session:
         self._token = ""
         self._refresh = ""
         self._exp = 0.0
+        self.refused = False
         self.on_refresh = on_refresh  # called with every new refresh token (the remembered sign-in keeps it)
 
     def _take(self, st: int, raw: bytes) -> None:
@@ -148,15 +155,21 @@ class Session:
             self.on_refresh(self._refresh)
 
     def sign_in_refresh(self, refresh_token: str) -> bool:
-        """A remembered session. False (nothing raised) when the app refuses it or cannot be reached."""
+        """A remembered session. False (nothing raised) when the app refuses it or cannot be reached;
+        `self.refused` then says which: True only for a real refusal (400/401/403), never for an outage."""
+        self.refused = False
         try:
             st, raw = self._http("POST", f"{self.url}/auth/v1/token?grant_type=refresh_token",
                                  {"apikey": self.key, "Content-Type": "application/json"},
                                  json.dumps({"refresh_token": refresh_token}).encode())
-            d = json.loads(raw) if raw else {}
-        except (ValueError, OSError):
+        except OSError:
             return False
+        try:
+            d = json.loads(raw) if raw else {}
+        except ValueError:
+            d = {}
         if st != 200 or not d.get("access_token"):
+            self.refused = st in REFUSED
             return False
         self._take(st, raw)
         return True
@@ -434,9 +447,19 @@ def open_api(pasted_token: bool = False, transport=http) -> Api:
         return Api(s)
     old = remembered()
     s.on_refresh = remember
-    if old and s.sign_in_refresh(old):
-        print(f"Signed in (remembered {_WHERE}; `supa.py forget` removes it).")
-        return Api(s)
+    for attempt in range(OUTAGE_TRIES if old else 0):
+        if s.sign_in_refresh(old):
+            print(f"Signed in (remembered {_WHERE}; `supa.py forget` removes it).")
+            return Api(s)
+        if s.refused:
+            break
+        if attempt + 1 < OUTAGE_TRIES:
+            print(f"The app could not be reached to sign in; trying again in {OUTAGE_WAIT} s.", flush=True)
+            time.sleep(OUTAGE_WAIT)
+    else:
+        if old:
+            # An outage, not a refusal: keep the remembered sign-in. A service exits non-zero and is restarted.
+            sys.exit("The app could not be reached to sign in (outage); the remembered sign-in is kept: try again later")
     if old:
         forget()
         print("The remembered sign-in was refused (signed out, password changed or unused too long): sign in again.")
