@@ -291,6 +291,12 @@
     // Parents are here and proud: the asks that turn that into word of mouth.
     if (on("feedback") && f.qr && f.qr.google && f.qr.google.svg && fc[0].mode === "leave") list.push({ t: ["Proud of today?", "Ba mẹ tự hào về con?"], html: reviewAsk(f), secs: 1.2 });
     if (on("parents") && f.qr && f.qr.zalo && f.qr.zalo.svg) list.push({ t: ["Bring a friend", "Rủ bạn cùng học"], html: friendAsk(f, fc), secs: 1.2 });
+    // News and events (a class's play, a holiday) also show while families are here
+    // at drop-off and pick-up, not only in the quiet loop (owner, 9 Dec 2026: "Sky 1's play" never showed).
+    if (on("announcements")) {
+      var notes = filter(f.items || [], function (x) { return x.kind === "announcement" || x.kind === "event"; });
+      if (notes.length) list.push({ t: ["News & Events", "Tin tức & Sự kiện"], html: announcements(notes.slice(0, 3)), secs: 1.2 });
+    }
     // Other classes' highlights when this class has none yet.
     if (!(fc[0].highlight_ids ? fc[0].highlight_ids.length : highlightsOf(f, fc[0].class_name).length)) {
       var other = takeHighlights(f, null, 2);
@@ -845,10 +851,15 @@
       html += '<div class="course card col rise d' + ((i % 5) + 1) + '">' +
         '<div class="cn">' + esc(c.name) + '</div><div class="cc">' + esc(filter([c.curriculum, c.age_range], function (x) { return !!x; }).join(" · ")) + "</div>" +
         '<div class="cd">' + esc(c.description_en || "") + '</div><div class="cdv">' + esc(c.description_vi || "") + "</div>" +
-        '<div class="seats grow col" style="-webkit-justify-content:flex-end;justify-content:flex-end"><div class="bar"><div style="width:' + pct + '%"></div></div>' +
-        '<div class="st">' + (left > 0
-          ? (left <= 3 ? '<b class="hot">Chỉ còn ' + left + " chỗ!</b>" : "Còn " + left + " chỗ") + " · " + left + (left === 1 ? " place left" : " places left")
-          : "Đã đủ chỗ, đăng ký danh sách chờ · Full, join the waiting list") + "</div></div></div>";
+        // Seats left only when 3 or fewer, like hanoienglish.com (8 Dec 2026); otherwise how many children learn in it.
+        '<div class="seats grow col" style="-webkit-justify-content:flex-end;justify-content:flex-end">' +
+        (left <= 3 ? '<div class="bar"><div style="width:' + pct + '%"></div></div>' : "") +
+        '<div class="st">' + (left <= 0
+          ? "Đã đủ chỗ, đăng ký danh sách chờ · Full, join the waiting list"
+          : left <= 3
+            ? '<b class="hot">' + (left === 1 ? "Còn 1 chỗ cuối!" : "Chỉ còn " + left + " chỗ!") + "</b> · " + (left === 1 ? "Last place" : "Only " + left + " places left")
+            : (c.seats_taken ? "<b>" + c.seats_taken + "</b> học sinh đang theo học · " + c.seats_taken + (c.seats_taken === 1 ? " child" : " children") + " already learning here" : "Đang nhận học sinh · Now enrolling")) +
+        "</div></div></div>";
     }
     return '<div class="row wrap courses">' + html + "</div>";
   }
