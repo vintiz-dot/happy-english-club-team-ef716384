@@ -473,7 +473,10 @@ console.log("=== chunkReload does not reload while an import runs ===");
   ok("a stale chunk does not reload the page", R.reloadForNewVersion(store, 1_000_000) === false && reloads === 0);
   ok("and does not spend the one reload of this URL", session.size === 0);
   await until(() => jobOf(q)?.phase === "done");
-  ok("done: the next stale chunk reloads once", R.reloadForNewVersion(store, 1_000_100) === true && reloads === 1);
+  // The reload follows the app cache being emptied (9 Dec 2026, PR 81), so it comes a moment later.
+  const again = R.reloadForNewVersion(store, 1_000_100);
+  await until(() => reloads > 0, 3000);
+  ok("done: the next stale chunk reloads once", again === true && reloads === 1);
   q.stop();
   delete globalThis.window;
   const eb = readFileSync(resolve(repo, "src/components/ErrorBoundary.tsx"), "utf8");
