@@ -84,7 +84,13 @@ export const odL3U13Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u13-l1": {
       objectives: ["I can say 'I use a ___ to ...' about the machines around me, fast and smooth."],
-      trim: { "Machine mime": 3, "Mystery bag of helpers": 3, "Sort the words (SB 128 B)": 4, "Big Question Chart: know and want to know (SB 126 D)": 4, "Listen, point, say (SB 128 A)": 6, "Think and answer (SB 126 C)": 5 },
+      trim: {
+        "Machine mime": 3,
+        "Sort the words (SB 128 B)": 4,
+        "Big Question Chart: know and want to know (SB 126 D)": 4,
+        "Listen, point, say (SB 128 A)": 6,
+        "Think and answer (SB 126 C)": 5,
+      },
       add: [
         {
           after: "Classify and categorize (SB 129 D)",
@@ -132,11 +138,12 @@ export const odL3U13Lab: UnitLab = {
           after: "Inventions I use every day (SB 129 F)",
           slide: {
             kind: "fluency",
-            title: "Machine sprint: I use it to ...",
-            routine: "chunk sprint",
+            title: "Machine talk: I use it to ... (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say each whole sentence about a machine, fast and smooth, with no long stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I use a lever to lift heavy things.",
               "A ramp helps people go up without stairs.",
@@ -144,21 +151,39 @@ export const odL3U13Lab: UnitLab = {
               "A seesaw goes up and down.",
               "Do you use a light bulb every night? Yes, I do.",
             ],
-            recycle: ["It's as loud as a drum.", "I'd like to try the ___ because ..."],
+            recycle: [
+              "It's as loud as a drum.",
+              "A conductor is a person who shows the players how to play.",
+              "The sailboat uses wind to move.",
+              "A beetle has a hard shell.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows a picture card. The class says the whole sentence for it." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says a sentence. Swap at the clap." },
-              { seconds: 60, say: "New partner. Faster! How many sentences can you say about the cards?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a WHOLE sentence about the machine, not just the word.",
-              "When you hear the clap, swap roles.",
-              "In the last round, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Fix two mistakes you heard on the board (for example a missing -s: 'my dad use'), then go on with round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I use a lever to lift heavy things. A ramp helps people go up without stairs. My dad uses an axe to cut wood. A seesaw goes up and down.",
+            },
             prompts: ["(card: lever)", "(card: ramp)", "(card: axe)", "(card: seesaw)", "(card: light bulb)", "(card: doorknob)", "(card: wedge)", "(card: screw)"],
             feedback: fixGrammar,
-            teacherNote: "Whole sentences only, never single words: 'a ramp helps people go up' should be one smooth piece, as automatic as a song line. The sprint keeps the machine words coming back many times in a few minutes, which is how a new word becomes easy to say. Mix in a Unit 12 phrase every few cards so last unit's language stays fast. Listen for the -s after a name or he / she.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Use the frame on the board and one machine.", frames: ["I use a ___.", "A ___ helps us ___."] },
               { level: "Core", task: "Say a whole sentence with 'to' and do not look at the board." },
@@ -167,7 +192,7 @@ export const odL3U13Lab: UnitLab = {
           },
         },
         {
-          after: "Machine sprint: I use it to ...",
+          after: "Machine talk: I use it to ... (3 partners)",
           slide: drill({
             title: "Grammar drill: I use it to ... me, too",
             goal: "Change the sentence fast and right: ask it, say no, join it with a reason, change the time or the person, and agree with a friend. Then talk about the machines you really use.",
@@ -192,7 +217,31 @@ export const odL3U13Lab: UnitLab = {
             stretchFrames: ["A ___ is used for ___ing.", "I use it to ___, and my ___ does, too."],
           }),
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "flute", from: "Unit 12" },
+              { word: "clarinet", from: "Unit 12" },
+              { word: "wind farm", from: "Unit 9" },
+              { word: "electricity", from: "Unit 9" },
+              { word: "rhythm", from: "Unit 5" },
+              { word: "katydid", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Mystery bag of helpers"],
     },
 
     // ------------------------------------------------------------------ Lesson 2
@@ -205,7 +254,7 @@ export const odL3U13Lab: UnitLab = {
         "Which machine is best?": 6,
         "Draw it, explain it": 10,
         "Who am I? Back-card game": 5,
-        "Classify what we read": 8,
+        "Classify what we read": 7,
         "A famous inventor": 3,
         "Home talk: the invention they could not live without": 5,
       },
@@ -259,6 +308,7 @@ export const odL3U13Lab: UnitLab = {
             title: "Machine retell: faster and smoother",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Explain how one machine works three times, to a new partner each time. In every round, both partners tell it. Each round is shorter, smoother and faster.",
             chunks: [
@@ -267,7 +317,12 @@ export const odL3U13Lab: UnitLab = {
               "A lever helps us lift heavy things.",
               "It makes the work easier because we push less.",
             ],
-            recycle: ["The ___ is made of ___.", "You play it by ___ing."],
+            recycle: [
+              "The ___ is made of ___.",
+              "An astronaut is a person who travels into space.",
+              "Coal and oil make pollution.",
+              "A kangaroo is not an insect.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells how the machine works, then Partner B. Use your drawing. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. Use the fixed sentences. Then change partners." },
@@ -279,6 +334,10 @@ export const odL3U13Lab: UnitLab = {
               "In each round, Partner A talks, then Partner B talks. The listener has a job: count how many machine words they hear.",
               "In round 3, say it in less time. Keep the order: what it is, how it works, why it helps.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This is a ramp. It helps us go up without stairs. First, you push the box. Next, it goes up the ramp. So the work is easier. A lever helps us lift heavy things. It makes the work easier because we push less.",
+            },
             prompts: ["(drawing: ramp)", "(drawing: lever)", "(drawing: wheel and axle)", "First, ... Next, ... So ..."],
             feedback: fixGrammar,
             teacherNote: "The same explanation told three times to new listeners builds fluency, because the speaker is no longer searching for ideas and can speed up. Fluency alone does not fix grammar, so the one-minute correction between round 1 and round 2 matters: the children tell it again with the fixed sentences. Listen for 'it help' (needs -s) and a missing 'so'. Do not add new content between rounds.",
@@ -315,6 +374,29 @@ export const odL3U13Lab: UnitLab = {
             stretchFrames: ["A ___ is used for ___ing.", "A ___ helps us ___, and a ___ does, too."],
           }),
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "violin", from: "Unit 12" },
+              { word: "tuba", from: "Unit 12" },
+              { word: "pollution", from: "Unit 9" },
+              { word: "nonrenewable", from: "Unit 9" },
+              { word: "grasshopper", from: "Unit 5" },
+              { word: "thicket", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -348,13 +430,8 @@ export const odL3U13Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u13-l3": {
       objectives: ["I can agree with a friend fast: 'I do, too.' and 'I don't, either.'", "I can say 'So do I' and 'Neither can I', and say what a thing is used for."],
-      trim: {
-        "Stand up if ...": 3,
-        "Fix the sentence": 3,
-        "Our big idea": 6,
-        "Group the inventions (SB 132 A)": 6,
-      },
-      drop: ["Agreement chain"],
+      trim: { "Fix the sentence": 3, "Our big idea": 6, "Group the inventions (SB 132 A)": 6 },
+      drop: ["Agreement chain", "Stand up if ..."],
       add: [
         {
           after: "Agreeing with too and either",
@@ -462,11 +539,12 @@ export const odL3U13Lab: UnitLab = {
           after: "Silly sentences: agree with me! (SB 133 G)",
           slide: {
             kind: "fluency",
-            title: "Agree chain: me, too! me, either!",
-            routine: "question chain",
-            mode: "groups",
-            minutes: 7,
-            goal: "Say something, and the next friend agrees fast. Keep the chain going with no long stops!",
+            title: "Agree chain: me, too! me, either!: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "My dad uses a ramp every day, and I do, too.",
               "I don't like loud machines, and my friend doesn't, either.",
@@ -474,26 +552,67 @@ export const odL3U13Lab: UnitLab = {
               "I don't have a screwdriver. I don't, either.",
               "My friend went to the science fair, and I did, too.",
             ],
-            recycle: ["A ___ is not as ___ as a ___.", "It's as loud as a drum."],
+            recycle: [
+              "A ___ is not as ___ as a ___.",
+              "I would like this job because it is exciting.",
+              "First, the water falls and hits the turbine.",
+              "It is about a beetle that cannot sleep.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain in your group. One child says a sentence, the next agrees, then says a new sentence." },
-              { seconds: 75, say: "Same groups, faster. Keep the chain going." },
-              { seconds: 60, say: "New groups. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Say one true sentence about you (positive or negative).",
-              "The next friend agrees with 'I do, too.' or 'I don't, either.' (the same helper!). Then they say a new sentence.",
-              "If your friend is different, say 'I do.' or 'I don't.' and say a different sentence.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My dad uses a ramp every day, and I do, too. I don't like loud machines, and my friend doesn't, either. I can ride a bike. I can, too. I don't have a screwdriver. I don't, either.",
+            },
             prompts: ["I use ___ every day.", "I don't like ___.", "I can ___.", "I went to ___ yesterday."],
             feedback: fixAgree,
-            teacherNote: "The chain makes every child say a sentence and agree many times in a few minutes, which is what makes the helper match automatic (do / does, can, am, did). A wrong helper is the most common slip: 'I can swim, and I do, too.' Prompt with the first helper word and a pause, not the answer. The sentences should be true: children enjoy finding out what they have in common.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Use the frames and agree with 'I do, too.' or 'I don't, either.'", frames: ["I ___.", "I do, too. / I don't, either."] },
               { level: "Core", task: "Agree with the right helper: can, am, did, do." },
               { level: "Stretch", task: "Agree and add a reason: 'I don't, either, because it is too loud.'", frames: ["I don't, either, because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "flute", from: "Unit 12" },
+              { word: "clarinet", from: "Unit 12" },
+              { word: "fossil fuels", from: "Unit 9" },
+              { word: "wind turbine", from: "Unit 9" },
+              { word: "bee", from: "Unit 5" },
+              { word: "poem", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -549,6 +668,7 @@ export const odL3U13Lab: UnitLab = {
             title: "Invention talk 4-3-2",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Give the same talk about one invention to three friends. In every round, both partners talk. Each round is shorter and smoother.",
             chunks: [
@@ -557,7 +677,12 @@ export const odL3U13Lab: UnitLab = {
               "Imagine life without a light bulb. We would have to use candles.",
               "I don't think we could live without a phone, and I don't think my friend could, either.",
             ],
-            recycle: ["I use a ___ to ___.", "I do, too. / I don't, either."],
+            recycle: [
+              "I use a ___ to ___.",
+              "Next, they looked for a clue.",
+              "Then electricity goes along the wires to our homes.",
+              "The poet is saying that the night is very quiet.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A talks about an invention, then Partner B. The listener counts the reasons. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -569,6 +694,10 @@ export const odL3U13Lab: UnitLab = {
               "When the bell rings, Partner A has finished and Partner B talks. After both have talked, change partners: move one step to the left.",
               "The listener's job: count the reasons, and ask 'Why?' or 'How does it help?' at the end.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I think the wheel makes our lives better because it helps us move things. A ramp and a lever are simple machines that make work easier. Imagine life without a light bulb. We would have to use candles. I don't think we could live without a phone, and I don't think my friend could, either.",
+            },
             prompts: ["The invention I choose is ...", "It helps us ...", "Without it, we would have to ..."],
             feedback: fixPlural,
             teacherNote: "This is the 4/3/2 routine: the same talk with a shorter time and a new listener each time. It builds fluency; it does not fix errors on its own, so the one-minute correction between round 1 and round 2 is what gives the gain in accuracy. Do not add new content between rounds. Listen for 'A ramp and a lever is' (needs are) and a missing -s on 'inventions'.",
@@ -615,7 +744,14 @@ export const odL3U13Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u13-l5": {
       objectives: ["I can say 'I do, too' and 'I don't, either' about inventions without stopping."],
-      trim: { "Agree and run: the invention race": 7, "Remember it!": 4, "Grammar detectives: Is / Is Not": 8, "Same or different? The invention match": 10, "Champion talk: 3 rounds": 9, "Grammar mystery: Pip and Bolt": 6 },
+      trim: {
+        "Agree and run: the invention race": 5,
+        "Remember it!": 4,
+        "Grammar detectives: Is / Is Not": 8,
+        "Same or different? The invention match": 10,
+        "Champion talk: 3 rounds": 9,
+        "Grammar mystery: Pip and Bolt": 6,
+      },
       add: [
         {
           after: "Grammar: too and either",
@@ -651,6 +787,7 @@ export const odL3U13Lab: UnitLab = {
             title: "Same talk, new partner: inventions",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same talk three times with new partners. In every round, both partners talk. Each time, agree faster and say it better.",
             chunks: [
@@ -659,7 +796,12 @@ export const odL3U13Lab: UnitLab = {
               "We both think the light bulb is a great invention.",
               "I could not live without a phone, and I don't think you could, either.",
             ],
-            recycle: ["I'd like to try the ___ because ...", "Its ___ is made of ___."],
+            recycle: [
+              "I'd like to try the ___ because ...",
+              "At the end, everybody laughed!",
+              "Water is renewable, so we can use it again and again.",
+              "I was eating breakfast.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells two things they use and one they don't, then Partner B. The listener agrees, or says 'Really? I do.' Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Same talk, same ideas, in less time. Partner A, then Partner B. Then change partners." },
@@ -671,6 +813,10 @@ export const odL3U13Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Fix two mistakes on the board (no names), then go on with round 2.",
               "In round 3, finish with a 'We both ...' sentence. How many things do you have in common?",
             ],
+            model: {
+              title: "Example talk",
+              text: "I use a bike every day, and my dad does, too. I don't use a microwave, and my friend doesn't, either. We both think the light bulb is a great invention. I could not live without a phone, and I don't think you could, either.",
+            },
             prompts: ["I use a ___ every day.", "I don't use a ___.", "Really? I do. / I do, too.", "We both ___."],
             feedback: fixAgree,
             teacherNote: "Task repetition: the same task again with a new partner means the speaker can pay attention to form and speed, because the ideas are already there. Mix the pairs so no one repeats with the same friend. In rounds 2 and 3 the children should sound more natural. Listen for the helper (do, does, am, can) matching the first sentence, and for the word order of 'We both ...'.",
@@ -707,6 +853,29 @@ export const odL3U13Lab: UnitLab = {
               { level: "Core", task: "Write four sentences with too, either and both." },
               { level: "Stretch", task: "Write five sentences and add one 'because' reason.", frames: ["I do, too, because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "flute", from: "Unit 12" },
+              { word: "clarinet", from: "Unit 12" },
+              { word: "wind farm", from: "Unit 9" },
+              { word: "electricity", from: "Unit 9" },
+              { word: "poet", from: "Unit 5" },
+              { word: "ladybug", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

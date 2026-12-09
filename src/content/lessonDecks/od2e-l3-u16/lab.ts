@@ -112,17 +112,18 @@ export const odL3U16Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u16-l1": {
       objectives: ["I can say sentences about gardens and gardeners smoothly, without long stops."],
-      trim: { "Match-up memory": 3, "What grows near us?": 5 },
+      trim: { "Match-up memory": 3 },
       add: [
         {
           after: "Talk about your choices (SB 157 C)",
           slide: {
             kind: "fluency",
-            title: "Garden sentence sprint",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole garden sentence, fast and smooth, with no stops.",
+            title: "Garden sentence talk (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "A gardener looks after the garden.",
               "Our community has a new garden.",
@@ -130,21 +131,39 @@ export const odL3U16Lab: UnitLab = {
               "In summer a garden has sweet potatoes and vines.",
               "A crowd came to see the flowers.",
             ],
-            recycle: ["First, fill a small pot with soil.", "I need two bags of soil, please."],
+            recycle: [
+              "First, fill a small pot with soil.",
+              "A window is made of glass.",
+              "The erhu and the violin both have strings and a bow.",
+              "Thank you, doctor. I'll go home and sleep.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one child shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "New partner. Faster! How many whole sentences can you say?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence, not just the word.",
-              "Listen for the clap: it means swap or change partners.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A gardener looks after the garden. Our community has a new garden. I put the beans in the vegetable box. In summer a garden has sweet potatoes and vines.",
+            },
             prompts: ["(card: gardener)", "(card: community garden)", "(card: beans)", "(card: sweet potato)", "(card: crowd)"],
             feedback: correctGarden,
-            teacherNote: "The garden words are new, so the sentences are short and whole: the children say 'A gardener looks after the garden' as one piece, which fixes the word's job in their memory. Listen for the final -s in vines, beans and teenagers. Mix in the Unit 15 phrases every few turns so last unit's language stays fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the sentence on the board and say it with a friend.", frames: ["A gardener ___.", "Our community has ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -153,7 +172,7 @@ export const odL3U16Lab: UnitLab = {
           },
         },
         {
-          after: "Garden sentence sprint",
+          after: "Garden sentence talk (3 partners)",
           slide: drill({
             title: "Grammar drill: curious about, happy with, surprised at",
             goal: "Change the feeling sentence fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about plants you know.",
@@ -205,13 +224,37 @@ export const odL3U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "petals", from: "Unit 15" },
+              { word: "soil", from: "Unit 15" },
+              { word: "flute", from: "Unit 12" },
+              { word: "clarinet", from: "Unit 12" },
+              { word: "washcloth", from: "Unit 8" },
+              { word: "passenger", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["What grows near us?"],
     },
 
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l3-u16-l2": {
       objectives: ["I can retell the story in three parts, smoother and faster each time."],
-      trim: { "Home talk: a plant I know": 3, "Talk about it: agree or disagree": 3, "Plan our community garden": 11, "Retell the plot": 8 },
+      trim: { "Talk about it: agree or disagree": 3, "Plan our community garden": 11, "Retell the plot": 8 },
       add: [
         {
           after: "Retell the plot",
@@ -220,6 +263,7 @@ export const odL3U16Lab: UnitLab = {
             title: "Garden story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same plot three times. Each time is shorter, smoother and faster. In each round, both partners tell it.",
             chunks: [
@@ -228,7 +272,12 @@ export const odL3U16Lab: UnitLab = {
               "At the end, Marisol feels happy because of the garden.",
               "The story made me feel happy because gardens help people.",
             ],
-            recycle: ["First, a seed goes into the soil.", "Plants need water and sun."],
+            recycle: [
+              "First, a seed goes into the soil.",
+              "A glassblower works in a very hot workshop.",
+              "The most interesting thing is that it has only two strings.",
+              "Molly's father is sick, so Molly has a problem.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells the plot, then Partner B. Use your beginning, middle and end cards. Then change partners." },
               { seconds: 45, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -241,6 +290,10 @@ export const odL3U16Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener has a job: tick each part you hear (beginning, middle, end) and ask one question at the end.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At the beginning, we meet Marisol and her garden. After that, something important happens. At the end, Marisol feels happy because of the garden. The story made me feel happy because gardens help people.",
+            },
             prompts: ["(card: beginning)", "(card: middle)", "(card: end)"],
             feedback: correctRetell,
             teacherNote: "The same plot three times on purpose: the second and third tellings free the children to speak faster because they are no longer searching for ideas. Check the sentences against the story in the book and change the chunks if your class tells it differently. Listen for sequence words (At the beginning, After that, At the end), 'because' and the final -ed in past-tense verbs.",
@@ -316,6 +369,29 @@ export const odL3U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "oxygen", from: "Unit 15" },
+              { word: "stem", from: "Unit 15" },
+              { word: "violin", from: "Unit 12" },
+              { word: "tuba", from: "Unit 12" },
+              { word: "tissues", from: "Unit 8" },
+              { word: "sick", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -344,12 +420,18 @@ export const odL3U16Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["The story made me feel ___ because ___.", "I agree with the story that gardens can ___."], tips: ["Give your opinion about the story and one reason."] },
         ],
       },
+      drop: ["Home talk: a plant I know"],
     },
 
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u16-l3": {
       objectives: ["I can say 'I'm curious about ...', 'I'm happy with ...' and 'I was surprised at ...' fast and right."],
-      trim: { "Mime the feeling": 3, "Class survey": 3, "What does the story teach us?": 3, "What are you curious about? (SB 161 G)": 7, "Our big idea": 4 },
+      trim: {
+        "Class survey": 3,
+        "What does the story teach us?": 3,
+        "What are you curious about? (SB 161 G)": 7,
+        "Our big idea": 4,
+      },
       add: [
         { after: "Adjectives with prepositions", slide: stepSlide },
         {
@@ -381,39 +463,60 @@ export const odL3U16Lab: UnitLab = {
           after: "What are you curious about? (SB 161 G)",
           slide: {
             kind: "fluency",
-            title: "Question chain: curious, happy, surprised",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 5,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Big Question repeat: Plant steps 4-3-2: explain it three times",
+            repeatOf: { unit: 15, title: "Plant steps 4-3-2: explain it three times" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 6,
+            goal: "You gave this talk in Unit 15. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "What are you curious about?",
-              "I'm curious about how seeds grow.",
-              "Are you happy with your garden?",
-              "Yes, I am. I'm happy with my tomato plants.",
-              "No, I'm not. I'm not happy with the empty pots.",
-              "Were you surprised at the size?",
+              "First, fill a small pot with soil.",
+              "Second, push a seed into the soil.",
+              "Next, give the seed a little water every day.",
+              "Finally, put the pot near a sunny window.",
+              "Plants need water and sun, so don't forget them!",
             ],
             recycle: ["I need two bags of soil, please.", "First, fill a small pot with soil."],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds a picture card (a plant, a pumpkin, an empty pot)." },
-              { seconds: 45, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A explains how to grow a plant, then Partner B. The listener counts the order words on their fingers. Then change partners.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. Partner A, then Partner B: the same talk in less time. Then change partners.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. Partner A, then Partner B: fast and smooth! The listener asks one question at the end: 'Why do plants need sun?'",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left a question about their card: 'Are you happy with your ___?'",
-              "They answer with the feeling and the small word, then turn and ask the next friend.",
-              "A 'No' answer needs a reason: 'No, I'm not. I'm not happy with ___ because ...'",
+              "Remember: this is the talk from Unit 15. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Stand in two lines facing each other. In each round Partner A (line A) talks first, then Partner B (line B). Use the four step pictures to remember the order.",
+              "When both partners have talked and the bell rings, line B moves one step to the left: a new partner.",
+              "Do the same again in rounds 2 and 3, each time shorter.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["What are you curious about?", "Are you happy with ___?", "Were you surprised at ___?"],
-            feedback: correct,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is how the three fixed pairs (curious + about, happy + with, surprised + at) become automatic. Time the whole circle and tell them; children love beating their own time. Watch for 'I curious about' (missing be) and prompt with a finger for the missing word, and for 'happy of': point to the pair on the board and pause.",
+            model: {
+              title: "Example talk",
+              text: "First, fill a small pot with soil. Second, push a seed into the soil. Next, give the seed a little water every day. Finally, put the pot near a sunny window.",
+            },
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, stop for one minute: write them on the board and let the class fix them. Children who then say the same thing again use the fixed form. For grammar, prompt the child to fix it themselves: start the phrase and pause ('a bag ... ?'), point to the frame, hold up a finger for the missing 'of' or the missing -s, or repeat the error with a rising voice ('two bag of rice?'). For a sound, just say it right and let them echo it. Say every final -s and -es clearly yourself ('boxes', 'bottles', 'plants'): Vietnamese speakers often drop final sounds, and children copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with the frame on the board and pass the question on.", frames: ["I'm curious about ___.", "I'm happy with ___.", "I was surprised at ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board." },
-              { level: "Stretch", task: "Add a reason every time: 'I'm curious about bees because they help flowers grow.'", frames: ["I'm ___ about / with / at ___ because ___."] },
+              {
+                level: "Support",
+                task: "Say four short sentences with the frames and the pictures.",
+                frames: ["First, ___.", "Second, ___.", "Finally, ___."],
+              },
+              { level: "Core", task: "Say all the steps without the board." },
+              {
+                level: "Stretch",
+                task: "Add a reason for each step: 'Finally, put the pot near a window because plants need sun.'",
+                frames: ["Finally, ___ because ___."],
+              },
             ],
           },
         },
@@ -459,14 +562,43 @@ export const odL3U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "seeds", from: "Unit 15" },
+              { word: "nectar", from: "Unit 15" },
+              { word: "flute", from: "Unit 12" },
+              { word: "clarinet", from: "Unit 12" },
+              { word: "passport", from: "Unit 8" },
+              { word: "fever", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Mime the feeling"],
     },
 
     // ------------------------------------------------------------------ Lesson 4
     "od2e-l3-u16-l4": {
       objectives: ["I can give a reason and say where, in a talk of two minutes, without long stops."],
-      drop: ["Synonym snap"],
-      trim: { "Things we get from plants": 3, "Listen for details (SB 162 B)": 3, "Where does it happen? (SB 163 E)": 7, "Reasons ladder: Why do we need plants?": 5, "Say it another way: synonyms (SB 163 D)": 8 },
+      drop: ["Synonym snap", "Things we get from plants"],
+      trim: {
+        "Listen for details (SB 162 B)": 3,
+        "Where does it happen? (SB 163 E)": 7,
+        "Reasons ladder: Why do we need plants?": 5,
+        "Say it another way: synonyms (SB 163 D)": 8,
+      },
       add: [
         {
           after: "Place words: in, on, off ...",
@@ -499,6 +631,7 @@ export const odL3U16Lab: UnitLab = {
             title: "Plants matter: 4-3-2 talk",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same talk to three friends. Each talk is shorter and smoother. In each round, both partners give the talk.",
             chunks: [
@@ -508,7 +641,12 @@ export const odL3U16Lab: UnitLab = {
               "Plants give us food, shade and fresh air.",
               "I'm curious about how plants help us.",
             ],
-            recycle: ["I need two bags of soil, please.", "First, push a seed into the soil."],
+            recycle: [
+              "I need two bags of soil, please.",
+              "In the middle, Clara had a clever idea.",
+              "A drum is as loud as a trumpet.",
+              "Next summer I'm going to visit Tokyo.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the talk about one important plant, then Partner B. The listener counts the reasons on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -520,6 +658,10 @@ export const odL3U16Lab: UnitLab = {
               "When the bell rings, line B moves one place to the left: a new partner. Then Partner A talks first again.",
               "Listener job: count the reasons on your fingers and ask one question at the end.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Rice is important to me because we eat it every day. My family uses herbs to cook dinner. We keep the watering cans in the shed. Plants give us food, shade and fresh air.",
+            },
             feedback: correctPlaces,
             teacherNote: "Same talk, less time, new listener: this is the 4/3/2 activity scaled for eight to ten year olds. The new partner keeps the repetition real. Do not teach new language between rounds; the gain comes from saying the same thing more smoothly. The one-minute fix after round 1 is what makes the second telling more accurate, not only faster. Listen for 'because', in/on, and final -s.",
             tiers: [
@@ -571,6 +713,29 @@ export const odL3U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "leaves", from: "Unit 15" },
+              { word: "humans", from: "Unit 15" },
+              { word: "violin", from: "Unit 12" },
+              { word: "tuba", from: "Unit 12" },
+              { word: "earache", from: "Unit 8" },
+              { word: "washcloth", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -606,7 +771,6 @@ export const odL3U16Lab: UnitLab = {
     "od2e-l3-u16-l5": {
       objectives: ["I can tell my partner about my plant plate three times, clearer and faster each time."],
       trim: {
-        "60-second recall": 3,
         "Big Question video and chart": 4,
         "Test our big ideas": 3,
         "Two circles: talk about your plate": 10,
@@ -623,6 +787,7 @@ export const odL3U16Lab: UnitLab = {
             title: "Plant plate: tell it three times",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same plate talk to three partners. It gets smoother every time. In each round, both partners give the talk.",
             chunks: [
@@ -632,7 +797,12 @@ export const odL3U16Lab: UnitLab = {
               "I was surprised at how many plants we eat.",
               "Which one are you curious about?",
             ],
-            recycle: ["First, fill a small pot with soil.", "I need two bags of soil, please."],
+            recycle: [
+              "First, fill a small pot with soil.",
+              "At the end, everybody was happy.",
+              "It looks like a small guitar, and it sounds high and sweet.",
+              "I'm going to see a museum when I get there.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the plate talk, then Partner B. The listener points to each food as you say it. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A tells the same talk, smoother, then Partner B. The listener counts how many reasons you give. Then change partners." },
@@ -644,6 +814,10 @@ export const odL3U16Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener has a job: point, count or ask a question.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This is a sweet potato. It comes from under the ground. I eat it because it is sweet and healthy. I'm happy with my plate because it has many colors. I was surprised at how many plants we eat.",
+            },
             feedback: correct,
             teacherNote: "Task repetition: the same task again with a new listener and a little less time is a well-supported way to build speaking fluency, because the first telling sorts out the ideas and the later tellings can focus on smoothness. The one-minute fix after round 1 improves accuracy as well. Say the final -s and -ed of 'comes', 'eat' and 'was surprised' clearly.",
             tiers: [
@@ -706,13 +880,37 @@ export const odL3U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "pollen", from: "Unit 15" },
+              { word: "roots", from: "Unit 15" },
+              { word: "flute", from: "Unit 12" },
+              { word: "clarinet", from: "Unit 12" },
+              { word: "doctor", from: "Unit 8" },
+              { word: "tissues", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["60-second recall"],
     },
 
     // ------------------------------------------------------------------ Lesson 6
     "od2e-l3-u16-l6": {
       objectives: ["I can say what I am curious about, happy with and surprised at, with a reason, without stopping."],
-      trim: { "Remember it!": 3, "Pair hunt relay": 5, "Grammar mystery: the school garden": 6 },
+      trim: { "Remember it!": 3, "Pair hunt relay": 3, "Grammar mystery: the school garden": 6, "Grammar Champion check": 4 },
       add: [
         {
           after: "Grammar: curious about, happy with, surprised at",
@@ -743,11 +941,12 @@ export const odL3U16Lab: UnitLab = {
           after: "Garden club: ask and fill in",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: feelings and reasons",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say every champion sentence fast and right: feeling, small word, reason.",
+            title: "Champion talk: feelings and reasons (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Rosa is curious about the seeds.",
               "Are you happy with your garden?",
@@ -755,19 +954,38 @@ export const odL3U16Lab: UnitLab = {
               "I was surprised at the giant pumpkin, so I took a photo.",
               "We are happy with our garden because it gives us food.",
             ],
-            recycle: ["We keep the watering cans in the shed.", "First, push a seed into the soil."],
+            recycle: [
+              "We keep the watering cans in the shed.",
+              "{s1} jumps the highest.",
+              "You play it by plucking the strings with your fingers.",
+              "You're going to love it!",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a card, the class says the whole sentence." },
-              { seconds: 60, say: "Row A asks, row B answers. Then swap." },
-              { seconds: 60, say: "Champion round: one child at a time, as fast as you can!" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute. Fix the two mistakes you heard most on the board; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Rosa is curious about the seeds. I'm curious about bees because they help flowers. I was surprised at the giant pumpkin, so I took a photo. We are happy with our garden because it gives us food.",
+            },
             feedback: correct,
-            teacherNote: "A quick, high-energy recall of the whole unit: new pairs (curious about, happy with, surprised at) mixed with Unit 15 and earlier phrases. Mixing old and new is spaced retrieval and keeps last unit's language from fading. Listen for 'because' and 'so' placed correctly, and for final -s and -ed.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the pairs on the board." },
               { level: "Core", task: "Say it without looking." },
@@ -803,6 +1021,86 @@ export const odL3U16Lab: UnitLab = {
               { level: "Core", task: "Do all four items." },
               { level: "Stretch", task: "Write two new sentences about your own garden, one with because and one with so." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "soil", from: "Unit 15" },
+              { word: "petals", from: "Unit 15" },
+              { word: "violin", from: "Unit 12" },
+              { word: "tuba", from: "Unit 12" },
+              { word: "forehead", from: "Unit 8" },
+              { word: "passport", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: Why do we need plants?",
+            prompt: "Talk for one minute about the Big Question: Why do we need plants? Say what you learned in Units 15 and 16, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 15, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 15 and 16.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["soil", "seeds", "roots", "stem", "leaves", "petals", "nectar", "pollen"],
+            fluencyCheck: true,
           },
         },
       ],

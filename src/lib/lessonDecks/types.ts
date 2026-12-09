@@ -111,6 +111,11 @@ export type Slide =
       teacherNote?: string;
       tiers?: Tier[]; // Support / Core / Stretch versions of the task
       media?: MediaLink[];
+      // A picture-recall warm-up (fluency revamp, 9 Dec 2026): words from earlier
+      // units shown as pictures only (pictures.ts); the class says the word or a
+      // whole sentence, then the teacher reveals it. `from` names the unit
+      // ("Unit 3"), so the slide shows how far back each word comes from.
+      pictures?: { word: string; from?: string }[];
     }
   | { kind: "vocab"; title?: string; words: { word: string; meaning: string; example: string }[]; book?: BookRef; media?: MediaLink[] }
   | {
@@ -187,6 +192,12 @@ export type Slide =
       kidSummary?: string; // "What your teacher is looking for", in a child's words
       words?: string[];
       grammar?: string[];
+      // A fluency check (fluency revamp, 9 Dec 2026): one per Big Question pair, a
+      // one-minute talk on a NEW picture the class has not practised. It is posted
+      // with "Set fluency check" and the app measures words per minute, long pauses
+      // and words between pauses from the recording (videoHomework.ts
+      // fluencyMeasures), so the teacher sees each child's trend over the year.
+      fluencyCheck?: boolean;
     }
   | {
       // A fluency routine (see FluencyRoutine). `rounds` run in order, each with its
@@ -206,6 +217,18 @@ export type Slide =
       feedback?: string; // how the teacher corrects during the rounds (teacher only)
       teacherNote?: string;
       tiers?: Tier[];
+      // Fluency revamp (owner, 9 Dec 2026; docs/agents/lesson-decks.md):
+      // `rotate`: how the children get a NEW partner between rounds ("lines": line B
+      //   moves one step; "circle": the outer circle moves one place). The player
+      //   shows a "New partner!" card between rounds. 4-3-2, retell and task repeat
+      //   in pairs carry it (the 4/3/2 gain comes from a new listener each time).
+      // `model`: an example of the talk, said by the browser ("Listen"), so the
+      //   children hear what a good round sounds like before they start.
+      // `repeatOf`: this is the same talk the class gave about a week ago, in the
+      //   first unit of the Big Question pair (unit number and that slide's title).
+      rotate?: "lines" | "circle";
+      model?: { title: string; text: string };
+      repeatOf?: { unit: number; title: string };
     }
   | {
       // A writing routine (see WritingRoutine). `text` is an original short text: a

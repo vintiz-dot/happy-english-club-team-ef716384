@@ -73,17 +73,26 @@ export const odL3U11Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u11-l1": {
       objectives: ["I can say what a musician or a worker is and does, in whole sentences, without stopping."],
-      trim: { "Mystery sound box": 3, "Music or noise?": 3, "Word webs: instruments and people (SB 108 B)": 4, "Other instruments we know (SB 108 C)": 3, "Think and answer (SB 106 C)": 4, "Big Question Chart: know and want to know (SB 106 D)": 4, "Making inferences (SB 109 D)": 8, "Words in context: scan first (SB 109 E)": 4 },
+      trim: {
+        "Music or noise?": 3,
+        "Word webs: instruments and people (SB 108 B)": 4,
+        "Other instruments we know (SB 108 C)": 3,
+        "Think and answer (SB 106 C)": 4,
+        "Big Question Chart: know and want to know (SB 106 D)": 4,
+        "Making inferences (SB 109 D)": 8,
+        "Words in context: scan first (SB 109 E)": 4,
+      },
       add: [
         {
           after: "Would you like this job?",
           slide: {
             kind: "fluency",
-            title: "Job sprint: who is it?",
-            routine: "chunk sprint",
+            title: "Job talk: who is it? (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say the whole sentence about each job, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "A conductor is a person who shows the players how to play.",
               "A scientist is a person who studies the world.",
@@ -91,21 +100,39 @@ export const odL3U11Lab: UnitLab = {
               "A cello is an instrument that you play with a bow.",
               "I would like this job because it is exciting.",
             ],
-            recycle: ["We use a lot of energy every day.", "A few of us ride bicycles."],
+            recycle: [
+              "We use a lot of energy every day.",
+              "The wind turbine uses wind to make electricity.",
+              "It takes me one hour to do my homework.",
+              "They might feel nervous because everything is new.",
+            ],
             rounds: [
-              { seconds: 75, say: "Together: the teacher shows a picture, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a picture, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "New partner. Faster! How many sentences can you say without a stop?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence about it, not one word.",
-              "Listen for the clap: it means swap.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board and fix them with the class; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A conductor is a person who shows the players how to play. A scientist is a person who studies the world. An astronaut is a person who travels into space. A cello is an instrument that you play with a bow.",
+            },
             prompts: ["(picture: conductor)", "(picture: scientist)", "(picture: astronaut)", "(picture: cello)", "Would you like this job? Why?"],
             feedback: fixWords + " Here the common slips are 'A conductor is person who ...' (missing a) and 'A scientist study the world' (missing -s after he or she).",
-            teacherNote: "Whole sentences only. 'A ___ is a person who ...' is a chunk that carries the unit's job words, the article a / an and the third-person -s. Listen for the missing 'a' and the missing -s on 'shows', 'studies' and 'travels'; model them clearly. Mix in Unit 10's phrases every few turns so they stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["A ___ is a person who ___.", "A ___ is an instrument."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -114,7 +141,7 @@ export const odL3U11Lab: UnitLab = {
           },
         },
         {
-          after: "Job sprint: who is it?",
+          after: "Job talk: who is it? (3 partners)",
           slide: drill({
             title: "Grammar drill: compare jobs and sounds",
             goal: "Change the sentence fast and right: ask it, say no, join it with because, change the time or the person. Then talk about the sounds and jobs you like.",
@@ -179,13 +206,44 @@ export const odL3U11Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "subway", from: "Unit 10" },
+              { word: "train", from: "Unit 10" },
+              { word: "orbit", from: "Unit 7" },
+              { word: "accurate", from: "Unit 7" },
+              { word: "sledding", from: "Unit 3" },
+              { word: "unplugged", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Mystery sound box"],
     },
 
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l3-u11-l2": {
       objectives: ["I can tell a mystery story in order, again and again, a little faster each time."],
-      trim: { "Instrument families": 3, "Home talk: favorite instruments": 3, "Invent a mystery guest": 7, "Reading circle: the Think boxes (SB 110-111)": 10, "Inference chart: sound, clue, guess, truth": 8, "Two emails (writing from a character's view)": 8 },
+      trim: {
+        "Instrument families": 3,
+        "Home talk: favorite instruments": 3,
+        "Invent a mystery guest": 7,
+        "Reading circle: the Think boxes (SB 110-111)": 10,
+        "Inference chart: sound, clue, guess, truth": 6,
+        "Two emails (writing from a character's view)": 8,
+      },
       add: [
         {
           after: "Retell it in 60 seconds",
@@ -194,6 +252,7 @@ export const odL3U11Lab: UnitLab = {
             title: "Mystery retell: shorter each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same mystery three times, to three partners. Each telling is shorter (75, 60, then 45 seconds), smoother and faster.",
             chunks: [
@@ -203,7 +262,12 @@ export const odL3U11Lab: UnitLab = {
               "Then they found out the truth.",
               "At the end, everybody laughed!",
             ],
-            recycle: ["There are a few clues.", "We used a lot of energy to look!"],
+            recycle: [
+              "There are a few clues.",
+              "Coal is a source of energy.",
+              "That's true. It takes me an hour, too.",
+              "People move to new places because they want a better life.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells your group's mystery guest story, then Partner B tells theirs. Use the sound, the guess and the truth. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -215,6 +279,10 @@ export const odL3U11Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener has a job: count the sequence words (first, next, then, at the end) on their fingers.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, they heard a strange sound. Next, they looked for a clue. Then they found out the truth. At the end, everybody laughed!",
+            },
             prompts: ["(picture: the sound)", "(picture: the guess)", "(picture: the clue)", "(picture: the truth)"],
             feedback: fixWords + " For this retell, watch the past tense: 'They hear' for 'They heard', 'It was' dropped, and missing -ed ('They look for a clue'). Prompt with 'Yesterday they ...?' and let the child finish.",
             teacherNote: "The second and third tellings free the children to speak faster because they are not searching for the story. The one-minute fix after round 1 is what makes the later tellings more accurate too. The listener's counting job keeps the listener active. Past-tense -ed and irregular past (heard, thought, found) are the likely slips.",
@@ -291,6 +359,29 @@ export const odL3U11Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "ambulance", from: "Unit 10" },
+              { word: "helicopter", from: "Unit 10" },
+              { word: "axis", from: "Unit 7" },
+              { word: "minute", from: "Unit 7" },
+              { word: "curry", from: "Unit 3" },
+              { word: "untangled", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -324,17 +415,24 @@ export const odL3U11Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u11-l3": {
       objectives: ["I can ask and answer 'Which is louder?' and 'Which is the loudest?' fast, without stopping."],
-      trim: { "Loud, louder, loudest": 4, "Compliment your partner! (SB 113 G)": 7, "Our big idea": 6, "Fix the sentence": 3, "Rank it: three things": 8, "Discover the rule: card sort": 9 },
+      trim: {
+        "Compliment your partner! (SB 113 G)": 7,
+        "Our big idea": 6,
+        "Fix the sentence": 3,
+        "Rank it: three things": 8,
+        "Discover the rule: card sort": 9,
+      },
       add: [
         {
           after: "Rank it: three things",
           slide: {
             kind: "fluency",
-            title: "Comparing chain: which is louder?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Comparing chain: which is louder?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Which is louder, a drum or a flute?",
               "A drum is louder than a flute.",
@@ -342,22 +440,39 @@ export const odL3U11Lab: UnitLab = {
               "Yes, it is. / No, it isn't.",
               "Of the three, the drum is the loudest.",
             ],
-            recycle: ["There are a few drums in the room.", "We need a lot of players."],
+            recycle: [
+              "There are a few drums in the room.",
+              "I think this is a city because I can see tall buildings.",
+              "The Earth spins once every day.",
+              "Next, she wrote to her friend because she missed her.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Each child holds two picture cards." },
-              { seconds: 75, say: "Swap cards with your neighbor. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Look at your two instrument cards.",
-              "Ask the friend on your left: 'Which is louder, a ___ or a ___?'",
-              "They answer with 'than'. Then they turn and ask the next friend a new question.",
-              "In round 3, put your two cards next to your neighbor's card. The answer must say which one of the three is the loudest.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A drum is louder than a flute. Yes, it is. / No, it isn't. Of the three, the drum is the loudest.",
+            },
             prompts: ["Which is ___er, a ___ or a ___?", "Is a ___ more ___ than a ___?", "Which is the ___est of the three?"],
             feedback: fixCompare,
-            teacherNote: "A chain makes every child ask AND answer many times in a few minutes, which is what makes 'louder than' and 'the loudest' automatic. Time the whole circle and tell them; children love beating their own time. Listen for the double marker ('more louder'), the missing 'than' and the missing 'the' before -est.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and pass the question on.", frames: ["A ___ is ___er than a ___."] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -449,13 +564,47 @@ export const odL3U11Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "taxi", from: "Unit 10" },
+              { word: "fire engine", from: "Unit 10" },
+              { word: "opposite", from: "Unit 7" },
+              { word: "year", from: "Unit 7" },
+              { word: "unwrapped", from: "Unit 3" },
+              { word: "meeting neighbors", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Loud, louder, loudest"],
     },
 
     // ------------------------------------------------------------------ Lesson 4
     "od2e-l3-u11-l4": {
       objectives: ["I can say who owns something and compare things, again and again, in one smooth quiz show."],
-      trim: { "Songs we sing (SB 114 Think)": 4, "Possessive match game": 3, "Big Question Review (SB 114-115)": 4, "Compare two things at school": 3, "Listen and match: names and voices (SB 114 A)": 6, "Listen again: voices and meanings (SB 114 B)": 4, "Writing practice (Workbook)": 8, "Comparative questions (SB 114 C)": 8, "From verb to adjective: suffix -ing (SB 115 D)": 6, "Choose the possessive noun (SB 115 E)": 4 },
+      trim: {
+        "Songs we sing (SB 114 Think)": 4,
+        "Big Question Review (SB 114-115)": 4,
+        "Compare two things at school": 3,
+        "Listen and match: names and voices (SB 114 A)": 6,
+        "Listen again: voices and meanings (SB 114 B)": 4,
+        "Writing practice (Workbook)": 8,
+        "Comparative questions (SB 114 C)": 8,
+        "From verb to adjective: suffix -ing (SB 115 D)": 6,
+        "Choose the possessive noun (SB 115 E)": 4,
+      },
       add: [
         {
           after: "Plan and rehearse your quiz show",
@@ -473,7 +622,12 @@ export const odL3U11Lab: UnitLab = {
               "Which is deeper, the bassoon's sound or the flute's?",
               "The bassoon's sound is deeper than the flute's.",
             ],
-            recycle: ["A drum is louder than a flute.", "Of the three, the drum is the loudest."],
+            recycle: [
+              "A drum is louder than a flute.",
+              "Next, the turbine turns.",
+              "When our side turns away from the sun, it is night.",
+              "Last year I couldn't read long stories, but now I can.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Group A gives its quiz show with three questions to Group B, then Group B gives theirs. Then change groups." },
               { seconds: 50, say: "Round 2: New group. Group A gives the same quiz show, a bit faster and smoother, then Group B. Then change groups." },
@@ -485,6 +639,10 @@ export const odL3U11Lab: UnitLab = {
               "When the bell rings, move to a new group.",
               "The listener has a job: tick each possessive 's and each comparing word you hear.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The conductor's baton is white. The musicians' chairs are in a circle. The children's choir sings every Friday. The bassoon's sound is deeper than the flute's.",
+            },
             prompts: ["Whose ___ is it?", "Which is ___er?", "Whose ___ are these?"],
             feedback: fixPossessive,
             teacherNote: "Task repetition: the same task, a new audience, less time. Content stays the same so the children can focus on how they say it. Note the many-owners ending: 'musicians'' sounds the same as 'musicians', so it is a writing point, not a speaking one; do not ask for a pause. Listen for 's dropped and for 'the childrens'.",
@@ -560,13 +718,44 @@ export const odL3U11Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "traffic jam", from: "Unit 10" },
+              { word: "escalator", from: "Unit 10" },
+              { word: "hour", from: "Unit 7" },
+              { word: "orbit", from: "Unit 7" },
+              { word: "packing", from: "Unit 3" },
+              { word: "fishing", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Possessive match game"],
     },
 
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u11-l5": {
       objectives: ["I can talk about my favorite instrument for a minute and compare it, three times, a little faster each time."],
-      trim: { "Remember it!": 4, "Which is it? The class survey puzzle": 10, "The Orchestra Line-up": 7, "Grammar detectives: Is / Is Not": 8, "Champion talk: 3 rounds": 9, "Write a comparing paragraph": 10 },
+      trim: {
+        "Remember it!": 4,
+        "Which is it? The class survey puzzle": 10,
+        "The Orchestra Line-up": 5,
+        "Grammar detectives: Is / Is Not": 8,
+        "Champion talk: 3 rounds": 9,
+        "Write a comparing paragraph": 10,
+      },
       add: [
         {
           after: "Which is it? The class survey puzzle",
@@ -575,6 +764,7 @@ export const odL3U11Lab: UnitLab = {
             title: "Instrument talk 75-60-45: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same talk to three friends. Each talk is shorter (75, 60, then 45 seconds) and smoother.",
             chunks: [
@@ -584,7 +774,12 @@ export const odL3U11Lab: UnitLab = {
               "I like it because it sounds warm.",
               "It is better than the drum for a quiet evening.",
             ],
-            recycle: ["The conductor's baton is white.", "A trombone is more exciting than a flute."],
+            recycle: [
+              "The conductor's baton is white.",
+              "So the water helps to make power.",
+              "This diagram shows that the Earth never stops moving.",
+              "Sure, no problem. First you go straight, then you turn left.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the talk, then Partner B gives theirs. The listener counts the comparing words on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -596,6 +791,10 @@ export const odL3U11Lab: UnitLab = {
               "When the bell rings, line B moves one step left: a new partner. Then Partner A talks first again.",
               "The listener has a job: count comparing words (-er, -est, more, most) and ask a follow-up question: 'Why do you like it?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite instrument is the cello. It is deeper than the violin. Of all the instruments, it is the most relaxing. I like it because it sounds warm.",
+            },
             feedback: fixCompare,
             teacherNote: "This is the 4/3/2 activity scaled for ages 8-10: same talk, less time, new listener. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more fluently, and the one-minute fix after round 1 is what makes it more accurate too. Listen for the missing 'the' before -est and for 'better' used right.",
             tiers: [
@@ -655,6 +854,29 @@ export const odL3U11Lab: UnitLab = {
               { level: "Core", task: "Write a paragraph with a topic sentence, three supporting sentences and a closing sentence." },
               { level: "Stretch", task: "Write a paragraph that compares three sounds and uses 'than', 'the most' and 'because'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "carpool", from: "Unit 10" },
+              { word: "elevator", from: "Unit 10" },
+              { word: "noon", from: "Unit 7" },
+              { word: "axis", from: "Unit 7" },
+              { word: "shopping", from: "Unit 3" },
+              { word: "throwing snowballs", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

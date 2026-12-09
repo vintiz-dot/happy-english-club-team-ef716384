@@ -78,22 +78,24 @@ export const odL3U5Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u05-l1": {
       objectives: ["I can say sentences about insects fast and smooth, and write them with details."],
-      trim: {
-        "Poem or story? Move and decide": 3,
-        "Silly sentences (SB 48 C)": 5,
-        "Think and answer (SB 46 C)": 5,
-      },
-      drop: ["Insect or not an insect?", "Discover Poster 3: what can you see?", "Insect mime: freeze and guess"],
+      trim: { "Silly sentences (SB 48 C)": 5, "Think and answer (SB 46 C)": 5 },
+      drop: [
+        "Insect or not an insect?",
+        "Discover Poster 3: what can you see?",
+        "Insect mime: freeze and guess",
+        "Poem or story? Move and decide",
+      ],
       add: [
         {
           after: "Describe the insects (SB 48 B)",
           slide: {
             kind: "fluency",
-            title: "Insect sprint: say it in one breath",
-            routine: "chunk sprint",
+            title: "Insect talk: say it in one breath (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 7,
-            goal: "Say each whole sentence about an insect smoothly, with the -s you can hear.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "A ladybug is small and red.",
               "A grasshopper can leap very far.",
@@ -102,21 +104,38 @@ export const odL3U5Lab: UnitLab = {
               "Is a bee an insect? Yes, it is.",
               "A kangaroo is not an insect.",
             ],
-            recycle: ["If a place has a park, families come.", "When it rains, we stay inside."],
+            recycle: [
+              "If a place has a park, families come.",
+              "The family is packing the boxes.",
+              "Mine is soccer, too!",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows an insect card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap at the clap." },
-              { seconds: 60, say: "New partner. Faster! How many sentences can you say without stopping?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence about it, not just the word.",
-              "Listen for the clap: it means swap cards and partners.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and the class fixes them; then go on.",
-              "In round 3, count your sentences on your fingers. The listener ticks each smooth one.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A ladybug is small and red. A grasshopper can leap very far. A beetle has a hard shell. A cricket sings at night.",
+            },
             prompts: ["(card: ladybug)", "(card: grasshopper)", "(card: beetle)", "(card: cricket)", "(card: bee)", "(card: kangaroo)"],
             feedback: fixInsects,
-            teacherNote: "Whole sentences only: 'A beetle has a hard shell' said as one smooth piece, never a list of words. Repeating the same six sentences with a new partner each round is what makes them automatic. Listen for the he/she/it -s (has, sings, flies) and for 'can leap', with no -s after can. Mix the two Unit 4 phrases in every few cards so they stay fast. All facts here are true: a kangaroo is a mammal, a bee is an insect.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["A ___ is ___.", "A ___ has ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -125,7 +144,7 @@ export const odL3U5Lab: UnitLab = {
           },
         },
         {
-          after: "Insect sprint: say it in one breath",
+          after: "Insect talk: say it in one breath (3 partners)",
           slide: drill({
             title: "Grammar drill: what was the insect doing?",
             goal: "Change the sentence about an insect fast and right: ask it, say no, join it, change the time or the person. Then tell your partner about a real animal you saw.",
@@ -190,6 +209,27 @@ export const odL3U5Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "rural area", from: "Unit 4" },
+              { word: "factory", from: "Unit 4" },
+              { word: "family reunion", from: "Unit 1" },
+              { word: "score", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -206,6 +246,7 @@ export const odL3U5Lab: UnitLab = {
             title: "Poem talk 4-3-2: what is my poem about?",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same poem talk to three partners. In each round both partners talk: one minute, then 45 seconds, then 30 seconds each. You say the same things, but faster.",
             chunks: [
@@ -215,7 +256,11 @@ export const odL3U5Lab: UnitLab = {
               "The poet is saying that the night is very quiet.",
               "I like it because the lines rhyme.",
             ],
-            recycle: ["If a place has a park, families come.", "My favorite place is the park. It has a big lake."],
+            recycle: [
+              "If a place has a park, families come.",
+              "They might feel nervous because everything is new.",
+              "I play with my friends.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A gives the poem talk, then Partner B does. The listener counts how many times you say 'rhyme' or 'picture'. Then change partners." },
               { seconds: 45, say: "Round 2: Partner A tells the same talk in less time, then Partner B. Keep the best ideas. Then change partners." },
@@ -227,6 +272,10 @@ export const odL3U5Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on with round 2.",
               "When the bell rings, change partners: a new partner for the shorter talk. Both partners talk again.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Our poem is called 'The Sleepy Beetle'. It is about a beetle that cannot sleep. I can see a tiny green beetle in my mind. The poet is saying that the night is very quiet.",
+            },
             prompts: ["What is the poem called?", "What is it about?", "What can you see in your mind?", "Why do you like it?"],
             feedback: fixPoemTalk,
             teacherNote: "This is the 4/3/2 activity (Nation) for 8 to 10-year-olds. The same content, less time and a new listener each round is what builds speed and smoothness; the one-minute fix between rounds is what adds accuracy, because 4-3-2 alone builds fluency but not accuracy. Do not add new ideas between rounds. Listen for 'The poet says' (-s), 'lines' and 'words' (plural -s) and for the final sound in 'rhyme' and 'picture'.",
@@ -337,12 +386,11 @@ export const odL3U5Lab: UnitLab = {
     "od2e-l3-u05-l3": {
       objectives: ["I can ask and answer 'What were you doing at ___?' quickly, and join two ideas in one sentence.", "I can say what was happening when something else happened, with while and when."],
       trim: {
-        "Alibi game: who ate the raisins?": 4,
         "Our big idea": 3,
         "My favorite poem (SB 52 Think)": 5,
         "How does 'Colour' help you be creative? (SB 52 B)": 6,
       },
-      drop: ["Freeze frame!"],
+      drop: ["Freeze frame!", "Alibi game: who ate the raisins?"],
       add: [
         {
           after: "Past continuous: what was happening then",
@@ -404,11 +452,12 @@ export const odL3U5Lab: UnitLab = {
           after: "What were you doing this morning? (SB 53 G)",
           slide: {
             kind: "fluency",
-            title: "Question chain: What were you doing?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no long stops.",
+            title: "Ask and tell: What were you doing? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What were you doing at seven o'clock?",
               "I was eating breakfast.",
@@ -416,22 +465,35 @@ export const odL3U5Lab: UnitLab = {
               "Yes, I was.",
               "I wasn't sleeping. I was reading a poem.",
             ],
-            recycle: ["When it rains, we stay inside.", "A cricket sings at night."],
+            recycle: [
+              "When it rains, we stay inside.",
+              "People move to new places because they want a better life.",
+              "The race was tiring, so I felt tired.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a time card and an action card." },
-              { seconds: 75, say: "Swap cards. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your cards so only you can see them: a time and an action.",
-              "Ask the friend on your left: 'What were you doing at ___?'",
-              "They answer with their cards: 'I was ___ing.' Then they turn and ask the next friend.",
-              "Sometimes ask a yes/no question: 'Were you ___ing?' The answer is 'Yes, I was.' or 'No, I wasn't. I was ___ing.'",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on. After the last round, fix the two you heard most.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: { title: "Example talk", text: "I was eating breakfast. Yes, I was. I wasn't sleeping. I was reading a poem." },
             prompts: ["What were you doing at ___?", "Were you ___ing?", "(cards: 7:00 / eat breakfast, 9:00 / read a poem, 12:00 / play football)"],
             feedback: fixPastCont,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which makes 'What were you doing' and 'I was ___ing' automatic. Time the whole circle and tell them: children like beating their own time. Listen for the three slips Vietnamese learners make here: a missing helper (I playing), was/were mix-ups with you, they and we, and a dropped -ing or double letter (runing). Do not correct in the middle of a turn: write what you hear and fix it between rounds.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and pass the question on.", frames: ["What were you doing at ___?", "I was ___ing."] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -467,6 +529,27 @@ export const odL3U5Lab: UnitLab = {
               { level: "Core", task: "Do all four items." },
               { level: "Stretch", task: "Write two sentences of your own about what you and your family were doing at six o'clock, joined with 'while'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "clinic", from: "Unit 4" },
+              { word: "urban area", from: "Unit 4" },
+              { word: "player", from: "Unit 1" },
+              { word: "fair", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -514,6 +597,7 @@ export const odL3U5Lab: UnitLab = {
             title: "Creature description: say it again, faster",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Describe the same creature to two different partners. In each round both partners describe: 90 seconds, then 60 seconds each. The second time is smoother and faster.",
             chunks: [
@@ -523,7 +607,11 @@ export const odL3U5Lab: UnitLab = {
               "An enormous blue butterfly was flying over the thicket.",
               "It isn't a big brown beetle.",
             ],
-            recycle: ["If a place has a park, families come.", "I was reading a poem at six o'clock."],
+            recycle: [
+              "If a place has a park, families come.",
+              "Next, she wrote to her friend because she missed her.",
+              "On Saturday, my cousins arrived.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A describes the secret creature while Partner B draws it without looking at the picture. Then Partner B describes and Partner A draws. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A gives the same description in less time, then Partner B. Fast and clear! Then compare the drawing with the picture." },
@@ -534,6 +622,10 @@ export const odL3U5Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
               "Change partners at the bell. Both partners describe the same creature again, faster and smoother.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It's a tiny green grasshopper. It has two huge black eyes. There's a small red ladybug on the leaf. An enormous blue butterfly was flying over the thicket.",
+            },
             prompts: ["(card: a tiny green grasshopper)", "(card: two huge black beetles)", "(card: an enormous blue butterfly)", "(card: a small red ladybug)"],
             feedback: fixDescribe,
             teacherNote: "Task repetition (Bygate): the same job, new listener, less time. The second and third tellings are smoother because the child is not searching for words, so attention is free for size before color and a/an. Do not change the picture between rounds. The drawing gives the listener a real job and a reason to speak clearly. Listen for the -s slip on describing words (two greens beetles) and for a orange.",
@@ -580,10 +672,7 @@ export const odL3U5Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u05-l5": {
       objectives: ["I can retell a busy day with was and were, and write a snapshot after a plan.", "I can say what was happening when something else happened, with while and when."],
-      trim: {
-        "Remember it!": 4,
-        "Does the rule work here too?": 4,
-      },
+      trim: { "Remember it!": 4, "Does the rule work here too?": 4, "Grammar Champion check": 4 },
       drop: ["Snapshot statues", "Was and were stretch"],
       add: [
         {
@@ -618,6 +707,7 @@ export const odL3U5Lab: UnitLab = {
             title: "Bo's day: retell it three times",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell Bo's day three times. In each round both partners tell it: one minute, then 45 seconds, then 30 seconds each. Each retelling is shorter, smoother and faster.",
             chunks: [
@@ -626,7 +716,11 @@ export const odL3U5Lab: UnitLab = {
               "At ten, Bo wasn't sleeping. It was climbing a tall stalk.",
               "At two, the ants were carrying a crumb.",
             ],
-            recycle: ["When it rains, we stay inside.", "A tiny green grasshopper was leaping."],
+            recycle: [
+              "When it rains, we stay inside.",
+              "Last year I couldn't read long stories, but now I can.",
+              "The magic show was amazing, so I felt amazed.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells the whole day with the four timeline cards, then Partner B tells it. Then change partners." },
               { seconds: 45, say: "Round 2: New partner. Partner A tells it again in less time, without the frames, then Partner B. Then change partners." },
@@ -638,6 +732,10 @@ export const odL3U5Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
               "At the bell, find a new partner. Both partners tell the same day again, a little faster.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At six o'clock, Bo was sleeping under a leaf. At eight, Bo was eating a tiny raisin. At ten, Bo wasn't sleeping. It was climbing a tall stalk. At two, the ants were carrying a crumb.",
+            },
             prompts: ["(card: 6:00)", "(card: 8:00)", "(card: 10:00)", "(card: 2:00)"],
             feedback: fixRetell,
             teacherNote: "Retelling is the same story three times on purpose: by the second and third telling the child is not searching for words, so the sentences come faster and the was/were choice becomes automatic. Keep the timeline cards on the board for Support children. The four times and actions come from Bo's busy Saturday cards (6:00, 8:00, 10:00 and 2:00); if your cards differ, swap in the actions on your cards, because the grammar stays the same. Listen for was/were with Bo and the ants, and for 'weren't' and 'wasn't'.",
@@ -683,6 +781,27 @@ export const odL3U5Lab: UnitLab = {
               { level: "Core", task: "Write the whole paragraph: five or six sentences with a linking word." },
               { level: "Stretch", task: "Add a negative and a reason: 'The bees weren't flying because it was cold.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "shopping mall", from: "Unit 4" },
+              { word: "zoo", from: "Unit 4" },
+              { word: "race", from: "Unit 1" },
+              { word: "festival", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

@@ -21,16 +21,26 @@ export type TalkHomework = {
   };
 };
 
-/** The vlog of a deck that can be posted as a recorded talk, if any. */
+/** The vlog of a deck that can be posted as a recorded talk, if any (a fluency check is posted on its own). */
 export function talkSlide(deck: Deck): Vlog | null {
-  return (deck.slides.find((s): s is Vlog => s.kind === "vlog" && !!s.rubric?.length) ?? null);
+  return (deck.slides.find((s): s is Vlog => s.kind === "vlog" && !!s.rubric?.length && !s.fluencyCheck) ?? null);
+}
+
+/**
+ * The fluency check of a deck (one per Big Question pair, in its last lesson), if any.
+ * Its homework title starts with FLUENCY_CHECK_PREFIX: that is how the fluency-check
+ * view (src/lib/fluencyChecks.ts) finds the recordings, with no new column.
+ */
+export const FLUENCY_CHECK_PREFIX = "Fluency check";
+export function fluencyCheckSlide(deck: Deck): Vlog | null {
+  return (deck.slides.find((s): s is Vlog => s.kind === "vlog" && !!s.rubric?.length && !!s.fluencyCheck) ?? null);
 }
 
 const key = (label: string) => label.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
 /** The homework and rubric rows for a deck's talk. Text only, no names. */
-export function talkHomework(deck: Deck): TalkHomework | null {
-  const v = talkSlide(deck);
+export function talkHomework(deck: Deck, which: "talk" | "fluency check" = "talk"): TalkHomework | null {
+  const v = which === "talk" ? talkSlide(deck) : fluencyCheckSlide(deck);
   if (!v) return null;
   const tier = (t: Vlog["tiers"][number]) => [
     `${t.level.toUpperCase()} (${t.who}):`, ...t.frames.map((f) => `- ${f}`), ...t.tips.map((f) => `* ${f}`),
@@ -50,7 +60,8 @@ export function talkHomework(deck: Deck): TalkHomework | null {
     return { key: k, label: r.label.slice(0, 60), description: r.description.slice(0, 240), weight: Math.min(Math.max(r.weight, 1), 10) };
   });
   return {
-    title: `Unit ${deck.unit} Lesson ${deck.lesson}: ${v.title}`,
+    // A fluency check keeps its title first ("Fluency check: How do things change? (Unit 4)").
+    title: v.fluencyCheck ? `${v.title} (Unit ${deck.unit})` : `Unit ${deck.unit} Lesson ${deck.lesson}: ${v.title}`,
     body,
     maxSeconds: Math.min(Math.max(Math.round(v.maxSeconds ?? 120), 30), 600),
     rubric: {

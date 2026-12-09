@@ -28,7 +28,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Grammar drill: feel it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change the music-and-feelings sentences fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about your own life.",
             chunks: [
               "Music makes me feel calm when I study, but it makes my brother nervous.",
@@ -40,9 +40,18 @@ export const odL2U14Lab: UnitLab = {
             ],
             recycle: ["My favorite instrument is ___ because ___.", "Fast music makes me ___."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use a new sign every time." },
-              { seconds: 90, say: "Real talk: how does music make you feel on the way to school, before a test or with friends? Ask your partner, answer with the short answer, then give a reason and an example." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use a new sign every time.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: how does music make you feel on the way to school, before a test or with friends? Ask your partner, answer with the short answer, then give a reason and an example.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign and change the sentence: ? = ask it with do or does, X = say it with don't or doesn't, + = join it with because, although, so or when, T = change the time, P = change the person (I, you, he, she, we, they).",
@@ -65,11 +74,12 @@ export const odL2U14Lab: UnitLab = {
           after: "Concerts and favorite instruments (SB 137, Think)",
           slide: {
             kind: "fluency",
-            title: "Feeling sprint: music makes me ___",
-            routine: "chunk sprint",
+            title: "Feeling talk: music makes me ___ (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say the whole sentence about music and feelings, with a reason, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "My favorite instrument is the guitar because it sounds warm and I can play with my friends.",
               "Fast music makes me feel energetic, so I listen to it before football practice.",
@@ -77,22 +87,40 @@ export const odL2U14Lab: UnitLab = {
               "I feel worried when I wait for my results because I want to do well.",
               "In my opinion, a live concert is better than a recording because the atmosphere is exciting.",
             ],
-            recycle: ["Fast music makes me ___.", "My favorite song is ___ because ___."],
+            recycle: [
+              "Fast music makes me ___.",
+              "I think a clean park is important because everyone uses it.",
+              "I say please and thank you because it makes people feel good.",
+              "Long ago, Carlo traveled by ship because there were no cheap flights.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a situation card (before a test, on the bus, with friends, after sport) and the class says a whole sentence with a reason." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says a sentence with 'because' or 'although'. Swap when you hear the clap." },
-              { seconds: 75, say: "Faster! New partner. Say a sentence that is new for you, with a reason that is true." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a WHOLE sentence with a reason: 'Music makes me feel calm because it helps me forget my homework.'",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers. Try to beat your own number.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names), let the class fix them, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite instrument is the guitar because it sounds warm and I can play with my friends. Fast music makes me feel energetic, so I listen to it before football practice. Slow music makes me feel calm, although it sometimes makes me sleepy. I feel worried when I wait for my results because I want to do well.",
+            },
             prompts: ["(card: before a test)", "(card: on the school bus)", "(card: with my friends)", "(card: after football)", "(card: a live concert)"],
             feedback:
               "Listen and do not stop the talk. For grammar, prompt the child to fix it instead of saying it for them: for 'Music make me feel happy' hold up one finger and say 'Music make...?' with a rising voice so they add the -s; for 'I worried' point to the frame 'I feel ___' (the pupil needs feel or am before the feeling word); for 'because I wait' with a wrong order, point to the idea and the reason on the board. For a sound, a quick recast is fine: say 'worried' clearly and let them echo it. Say every final -s and -d clearly yourself.",
-            teacherNote: "Whole sentences with a reason, never single words: that is the step up from the book. Between rounds 1 and 2 the one-minute fix is what turns speed into accuracy. Watch for a dropped -s in 'makes' and a missing 'feel' or 'am' before worried. Mix in Unit 13's 'Fast music makes me ___' cards every few turns.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say a sentence with a reason.", frames: ["Music makes me feel ___ because ___.", "I feel ___ when ___."] },
               { level: "Core", task: "Say the sentence alone, with a reason and without looking at the board." },
@@ -138,6 +166,29 @@ export const odL2U14Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "proud", from: "Unit 13" },
+              { word: "cry", from: "Unit 13" },
+              { word: "knock", from: "Unit 10" },
+              { word: "put away", from: "Unit 10" },
+              { word: "enter", from: "Unit 6" },
+              { word: "sick", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -154,7 +205,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Grammar drill: Olga's feelings, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change sentences about Olga fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about a time you felt like Olga.",
             chunks: [
               "Olga played her flute, but she was worried because she wanted to play well.",
@@ -194,6 +245,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Olga's Flute: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Tell the same story three times. Each time is shorter, smoother and faster, and it gives reasons.",
             chunks: [
@@ -202,7 +254,12 @@ export const odL2U14Lab: UnitLab = {
               "Although she was nervous, the music made her feel calm.",
               "At the end, Olga was amazed because the music was so beautiful.",
             ],
-            recycle: ["Music makes me feel ___ because ___.", "Fast music makes me ___."],
+            recycle: [
+              "Music makes me feel ___ because ___.",
+              "I think a clean park is important because everyone uses it.",
+              "Thank you so much! I really appreciate your help.",
+              "Last month my family visited my grandparents, and we traveled by train.",
+            ],
             rounds: [
               { seconds: 75, say: "Tell your partner the story in your own words. Use your story strips and give a reason for each feeling." },
               { seconds: 60, say: "New partner. Tell it again in less time, with the same reasons." },
@@ -214,6 +271,10 @@ export const odL2U14Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener asks one question at the end ('Why was she worried?') and gives a thumbs up.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At the start, Olga played her flute, but she was worried because she wanted to play well. She cried a little, so Mr. Perez played the recording for her. Although she was nervous, the music made her feel calm. At the end, Olga was amazed because the music was so beautiful.",
+            },
             prompts: ["(strip: Olga plays)", "(strip: Mr. Perez tells her)", "(strip: Olga is worried)", "(strip: Olga cries)", "(strip: the recording)", "(strip: Olga is amazed)"],
             feedback:
               "Prompt the pupil to fix it. For a missing -ed ('Olga play her flute') start the phrase and pause: 'Olga pla...?' and tap your ear so they listen for the /d/ at the end. For 'She worried' or 'Olga amazed' point to the frame 'She was ___' and hold up a finger for the missing 'was'. For a mix-up of because and so, write 'idea + because + reason' and 'reason + so + result' on the board and let the pupil choose. For a pronunciation slip ('cried' said as 'cry') a quick recast is fine: say 'cried' with a clear /d/ and let them echo it.",
@@ -261,6 +322,29 @@ export const odL2U14Lab: UnitLab = {
               { level: "Core", task: "Write six to seven sentences, one for each box, with although and because." },
               { level: "Stretch", task: "Write eight sentences: add a comparison with a time you felt like Olga.", frames: ["I felt like Olga when ___, because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "yawn", from: "Unit 13" },
+              { word: "excited", from: "Unit 13" },
+              { word: "grab", from: "Unit 10" },
+              { word: "share", from: "Unit 10" },
+              { word: "clerk", from: "Unit 6" },
+              { word: "lamp", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -343,38 +427,62 @@ export const odL2U14Lab: UnitLab = {
           after: "Yesterday and today (SB 141 F)",
           slide: {
             kind: "fluency",
-            title: "Question chain: Did you ___ last night?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops, and give a reason or a detail every time.",
+            title: "Big Question repeat: Opinion talk: say it again, smoother",
+            repeatOf: { unit: 13, title: "Opinion talk: say it again, smoother" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 13. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "I played the guitar yesterday afternoon because I have a school concert soon.",
-              "Did you sing last night? Yes, I did, but I didn't sing very well.",
-              "No, I didn't. I listened to music while I did my homework.",
-              "When did you practice? I practiced this morning before school.",
-              "We went to a concert last week, and we had a great time.",
+              "Could you turn down the music, please? I'm trying to concentrate on my homework.",
+              "I don't like it because it's too loud, but I know a lot of people love it.",
+              "I think it's great, although the words are a little hard to understand.",
+              "When I feel nervous before a test, I listen to slow music to calm down.",
             ],
             recycle: ["I read in the morning.", "He listens to music at night."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a time card and an action card, and gives a detail after the short answer." },
-              { seconds: 75, say: "Swap cards. Go faster, and ask a follow-up question: 'Why?' or 'Who with?'" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your cards so only you can see them.",
-              "Ask the friend on your left: 'Did you ___ last night?' or 'When did you ___?'",
-              "They answer with the time word on their card and a detail: 'Yes, I did. I played it with my cousin.' Then they ask the next friend.",
-              "Teacher: after the first round, stop for one minute. Put two mistakes you heard on the board (no names), let the class fix them, then go on.",
+              "Remember: this is the talk from Unit 13. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Choose one piece of music from the cards. Decide: loud or quiet, like or don't like.",
+              "Say your opinion and a reason to your partner. In each round Partner A talks, then Partner B.",
+              "Change partners when the bell rings.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(time: yesterday morning)", "(time: last night)", "(time: last week)", "(action: play the guitar)", "(action: sing a song)", "(action: go to a concert)"],
-            feedback:
-              "Prompt the pupil to fix the verb, do not say it for them. For 'When did he played?' say 'When did he...?' and pause with a finger up: after did the verb stays plain. For 'Yesterday I play' point to the time card and say 'Yesterday I pla...?' so they add -ed. For 'goed' or 'singed' point to the board where 'went' and 'sang' sit and let them choose. For 'Yes, I have' point to the frame 'Yes, I did.' For the sound of -ed, recast once and let them echo it.",
-            teacherNote: "The chain makes every pupil ask AND answer many times in a few minutes, which is what makes 'Did you ...?' and 'When did you ...?' automatic. The detail after the short answer (a reason, a person or a place) pushes the answers past one word. Time the whole circle and tell them; they like to beat their own time.",
+            model: {
+              title: "Example talk",
+              text: "I don't like it because it's too loud, but I know a lot of people love it. I think it's great, although the words are a little hard to understand. When I feel nervous before a test, I listen to slow music to calm down.",
+            },
+            feedback: "Typical slips: 'Please turn off down', 'Because I feel nervous, I listening' and 'I am not like it'. Prompt with 'I don't... ?' and a finger for the missing do; point to the frame 'When I feel ___, I ___.' For the sound of 'nervous' or 'concentrate', recast quickly and let them echo. Between rounds, stop for one minute: put two mistakes you heard on the board (no names) and let the class fix them, then go on; students who say it again use the fixed form. For grammar, prompt the student to fix it (start the phrase and pause, point to the frame, hold up a finger for the missing word) rather than saying it for them; for a sound, just say it right and let them echo. Say every final -s clearly yourself: students copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with 'Yes, I did.' or 'No, I didn't.' and one detail, and pass the question on with the frame on the board.", frames: ["Did you ___ last night?", "Yes, I did. / No, I didn't. I ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board, and add a reason with 'because'." },
-              { level: "Stretch", task: "Ask a follow-up question each time and answer with a contrast: 'No, I didn't, but I played football, although it was raining.'" },
+              {
+                level: "Support",
+                task: "Say three sentences with the frames.",
+                frames: [
+                  "Could you turn down ___, please?",
+                  "I don't like ___ because ___.",
+                ],
+              },
+              { level: "Core", task: "Say four sentences with a reason, without the board." },
+              {
+                level: "Stretch",
+                task: "Disagree politely and ask a question: 'Really? It's my favorite, because ___. Why don't you like it?'",
+                frames: ["Really? It's my favorite because ___."],
+              },
             ],
           },
         },
@@ -408,6 +516,29 @@ export const odL2U14Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "high", from: "Unit 13" },
+              { word: "feelings", from: "Unit 13" },
+              { word: "invite", from: "Unit 10" },
+              { word: "camera", from: "Unit 10" },
+              { word: "couch", from: "Unit 6" },
+              { word: "sink", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -424,6 +555,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Musician's day: say it three times",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Say the same musician talk to three friends. Each time is smoother and faster, with reasons and contrasts.",
             chunks: [
@@ -432,7 +564,12 @@ export const odL2U14Lab: UnitLab = {
               "I did an interview, so I talked about my music and my plans.",
               "Although I was tired, I was proud because the fans sang along.",
             ],
-            recycle: ["Yesterday morning I played the piano.", "Last night I listened to slow music because I was tired."],
+            recycle: [
+              "Yesterday morning I played the piano.",
+              "I think a clean park is important because everyone uses it.",
+              "It is rude to shout in someone's home, so I speak quietly.",
+              "I asked my grandma three questions about her school days.",
+            ],
             rounds: [
               { seconds: 70, say: "Talk 1: tell your musician talk to your first listener. The listener counts the things you did on their fingers." },
               { seconds: 60, say: "Talk 2: new listener. The same talk, smoother and with the same reasons." },
@@ -444,6 +581,10 @@ export const odL2U14Lab: UnitLab = {
               "When the bell rings, move to a new partner and say the same talk again.",
               "The listener has a job: count the sentences, then ask one question: 'Why were you nervous?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "I gave a concert and I signed autographs, but I didn't talk to every fan. I played the guitar, but I made a mistake because I was nervous. I did an interview, so I talked about my music and my plans. Although I was tired, I was proud because the fans sang along.",
+            },
             feedback:
               "Prompt the pupil to fix it. For 'I give a concert' (no -ed) start 'I gav...?' and pause so they use the special verb; for 'I play the guitar, but I make a mistake' say 'I played, but I...?' and point to the time word on the board. For 'I happy' hold up a finger for the missing 'was'. For a mix-up of and and but, point to the two signs on the board (= for and, a cross for but) and let the pupil choose. For 'Although I was tired, but I was proud' cross out the 'but' and let the pupil say why. For a sound, recast once and let them echo it.",
             teacherNote: "This is the same talk, less time, new listener: task repetition. Do not add new language between rounds; the gain comes from saying the same thing more smoothly, and the one-minute fix makes the later telling more accurate. Listen for the -ed endings, the special verbs gave, made and did, and was. Grades 6-7 should join most sentences, not say them separately.",
@@ -491,7 +632,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Grammar drill: and, but, so, although",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change the musician sentences fast and right: ask it, say no, join it, change the time or the person. Then join your own ideas about music and life.",
             chunks: [
               "I gave a concert and I signed autographs, but I didn't talk to every fan.",
@@ -522,6 +663,29 @@ export const odL2U14Lab: UnitLab = {
               { level: "Core", task: "Change every sentence with all five signs, and choose and, but, so or although to fit the meaning." },
               { level: "Stretch", task: "Join three ideas in one sentence with two different joining words, and add a follow-up question: 'I made a mistake, but I kept playing, so we finished the song. Have you ever done that?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "sleepy", from: "Unit 13" },
+              { word: "trumpet", from: "Unit 13" },
+              { word: "computer", from: "Unit 10" },
+              { word: "cell phone", from: "Unit 10" },
+              { word: "clock", from: "Unit 6" },
+              { word: "check", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -571,7 +735,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Grammar drill: opinions, reasons and the past",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change sentences about music and feelings fast and right: ask it, say no, join it with a reason, change the time or the person. Then give your real opinions.",
             chunks: [
               "My mobile has a drum and a guitar because I play them both.",
@@ -583,9 +747,18 @@ export const odL2U14Lab: UnitLab = {
             ],
             recycle: ["I gave a concert and I signed autographs.", "Music makes me feel ___ because ___."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use a new sign every time." },
-              { seconds: 90, say: "Real talk: what music do you use for studying, sport or sleeping, and why? Ask your partner, answer with the short answer, then give a reason and an example." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use a new sign every time.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: what music do you use for studying, sport or sleeping, and why? Ask your partner, answer with the short answer, then give a reason and an example.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign and change it: ? = ask it with do, does or did, X = say it with don't, doesn't or didn't, + = join with because, although, so or when, T = change the time, P = change the person.",
@@ -611,6 +784,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Mobile talk: three listeners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Give the same talk about your music mobile to three friends. Each talk is shorter and smoother, with reasons and an opinion.",
             chunks: [
@@ -619,7 +793,12 @@ export const odL2U14Lab: UnitLab = {
               "I like the drum, but I don't like the trumpet because it is too loud for me.",
               "Last night I listened to this music and I felt relaxed, so I slept well.",
             ],
-            recycle: ["I gave a concert and I signed autographs.", "Fast music makes me ___."],
+            recycle: [
+              "I gave a concert and I signed autographs.",
+              "I think a clean park is important because everyone uses it.",
+              "She should say sorry, and she can ask first next time.",
+              "She didn't have a phone, so she wrote letters to her cousins.",
+            ],
             rounds: [
               { seconds: 90, say: "Talk 1: tell your mobile talk to your first listener. The listener counts how many reasons you give." },
               { seconds: 70, say: "Talk 2: new listener. The same talk in less time." },
@@ -631,6 +810,10 @@ export const odL2U14Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Line B talks next with the same three rounds. The listener asks one follow-up question: 'Why do you like it?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "My mobile has a drum and a guitar because they are my favorite instruments. Music makes me feel calm when I study, but fast music makes me feel energetic. I like the drum, but I don't like the trumpet because it is too loud for me. Last night I listened to this music and I felt relaxed, so I slept well.",
+            },
             feedback:
               "Prompt the pupil to fix grammar: for 'Music make me feel calm' hold up a finger and say 'Music make...?' with a rising voice so they add the -s; for 'Last night I listen' start 'Last night I listen...?' and tap your ear for the -ed; for 'I like the drum but I no like the trumpet' point to the frame 'I don't ___'. For 'listened' or 'calm' a quick recast is fine: say it right and let the pupil echo. Say your own final -s and -ed clearly.",
             teacherNote: "This is the 4/3/2 activity for grades 6-7: the same talk to three listeners in less time, a new partner each time. It builds fluency but not accuracy on its own, so the one-minute correction between round 1 and round 2 matters: pupils who then say the same talk again use the fixed form. Do not add new language between rounds. The listener's job (count the reasons, ask 'Why?') keeps the speaker giving reasons.",
@@ -669,6 +852,29 @@ export const odL2U14Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "right", from: "Unit 13" },
+              { word: "nervous", from: "Unit 13" },
+              { word: "headphones", from: "Unit 10" },
+              { word: "rude", from: "Unit 10" },
+              { word: "arrive", from: "Unit 6" },
+              { word: "crowded", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -685,7 +891,7 @@ export const odL2U14Lab: UnitLab = {
             title: "Grammar drill: finished time, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change past-time sentences fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about your real music life.",
             chunks: [
               "Yesterday morning I played football, and last night I listened to my favorite band.",
@@ -697,9 +903,18 @@ export const odL2U14Lab: UnitLab = {
             ],
             recycle: ["Yesterday I played ___.", "Music made me feel ___ because ___."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with did, X = say no with didn't, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Choose the past form: -ed, a special verb, or did + plain verb." },
-              { seconds: 90, say: "Real talk: what music did you listen to this week, where and why? Ask your partner two questions ('When did you ___?' and 'Did you ___?'), answer, and add a reason and an example." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with did, X = say no with didn't, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Choose the past form: -ed, a special verb, or did + plain verb.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: what music did you listen to this week, where and why? Ask your partner two questions ('When did you ___?' and 'Did you ___?'), answer, and add a reason and an example.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign and change it: ? = ask it with Did or When did, X = say it with didn't, + = join with because, although, so or when, T = change the time, P = change the person.",
@@ -722,11 +937,12 @@ export const odL2U14Lab: UnitLab = {
           after: "Grammar drill: finished time, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Past verb sprint: went, sang, had, made",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say every champion sentence fast and right, with the finished verb and a reason.",
+            title: "Past verb talk: went, sang, had, made (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I went to a concert last week because my favorite band was in town.",
               "She sang a song last night, but she forgot the second verse.",
@@ -734,20 +950,39 @@ export const odL2U14Lab: UnitLab = {
               "He made a drum last Saturday, so he played it all afternoon.",
               "I listened to music this morning because I felt nervous about my test.",
             ],
-            recycle: ["I gave a concert and I signed autographs.", "I like the drum, but I don't like the trumpet."],
+            recycle: [
+              "I gave a concert and I signed autographs.",
+              "I think a clean park is important because everyone uses it.",
+              "I say please and thank you because it makes people feel good.",
+              "Yesterday I played in the park, although it was cold.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a verb card, the class says the whole sentence with a reason." },
-              { seconds: 75, say: "Half the class says the sentence, the other half listens for mistakes and shows a thumb. Then swap." },
-              { seconds: 60, say: "Champion round: one pupil at a time, as fast as you can, with a reason that is new." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips, with a reason.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 2, stop for one minute. Put the two mistakes you heard most on the board (no names), let the class fix them, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I went to a concert last week because my favorite band was in town. She sang a song last night, but she forgot the second verse. We had lunch with our friends yesterday, and we talked about music. He made a drum last Saturday, so he played it all afternoon.",
+            },
             feedback:
               "Prompt the pupil to fix it, do not say it for them. For 'I goed' or 'She singed' point to the verb card and say 'I w...?' so they find went; for 'I have lunch yesterday' point to the time word and start 'We h...?' to prompt had. For 'When did you played?' hold up a finger: after did the verb stays plain. For the -ed sounds a quick recast is fine: say 'listened' clearly and let them echo it.",
-            teacherNote: "A quick recall of the unit's finished verbs mixed with earlier phrases: spaced retrieval keeps last lesson's grammar from fading. The special verbs go - went, sing - sang, have - had and make - made are said whole, never as a list of single words, and each sentence carries a reason so the pupils practice the full chunk. Listen for the -ed on listened and played.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the verb card in your hand.", frames: ["I ___ yesterday because ___.", "She ___ last night."] },
               { level: "Core", task: "Say the sentence without the card, with a reason." },
@@ -791,6 +1026,86 @@ export const odL2U14Lab: UnitLab = {
               { level: "Core", task: "Write six to seven sentences, one for each box, with because, so and however." },
               { level: "Stretch", task: "Write eight sentences: add a comparison between two days and a plan for next week.", frames: ["Last week I ___, but next week I will ___ because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "proud", from: "Unit 13" },
+              { word: "cry", from: "Unit 13" },
+              { word: "knock", from: "Unit 10" },
+              { word: "put away", from: "Unit 10" },
+              { word: "enter", from: "Unit 6" },
+              { word: "sick", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How does music make us feel?",
+            prompt: "Talk for one minute about the Big Question: How does music make us feel? Say what you learned in Units 13 and 14, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 13, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 13 and 14.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["high", "low", "excited", "sleepy", "wolf", "feelings", "right", "wrong"],
+            fluencyCheck: true,
           },
         },
       ],

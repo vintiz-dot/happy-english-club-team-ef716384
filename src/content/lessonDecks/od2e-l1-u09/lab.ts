@@ -25,18 +25,19 @@ export const odL1U9Lab: UnitLab = {
         "I can count and say 'Two is an even number.' fast, without stopping.",
         "I can join my ideas with 'and', 'but' and 'because' when I talk and write about numbers.",
       ],
-      trim: { "Count with me": 3, "Number hunt": 5 },
+      trim: { "Count with me": 3, "Number hunt": 4 },
       drop: ["Odd and even hop", "Whisper count"],
       add: [
         {
           after: "Count and tell (SB 87 C)",
           slide: {
             kind: "fluency",
-            title: "Number sprint: count and say",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole sentence, fast and smooth, with no stops. Join two ideas with 'and', 'but' or 'because'.",
+            title: "Number talk: count and say (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Two is an even number, and three is an odd number.",
               "I can count to twenty, and I can count by twos.",
@@ -44,24 +45,41 @@ export const odL1U9Lab: UnitLab = {
               "I count five pencils, but my friend counts six erasers.",
               "How many children do we count? We count twelve children.",
             ],
-            recycle: ["I build a tree house, and I make apple pie.", "I don't build a snowman in the summer."],
+            recycle: [
+              "I build a tree house, and I make apple pie.",
+              "It's hot, and I like it!",
+              "The honeybees live in a hive because it is warm and safe.",
+              "My family is big, and I love it.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a number card (or two cards) and the class says the whole sentence, with the joining word." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap. Use 'and', 'but' or 'because' in every sentence." },
-              { seconds: 75, say: "Faster! New partner. How many long sentences can you say without stopping?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the number card. Say a WHOLE sentence: 'Two is an even number, and three is an odd number.'",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names), fix them together, then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Two is an even number, and three is an odd number. I can count to twenty, and I can count by twos. Six is an even number because I can make three pairs. I count five pencils, but my friend counts six erasers.",
+            },
             prompts: ["(cards: 2 and 3)", "(card: 20)", "(card: 6, three pairs)", "(cards: 5 pencils, 6 erasers)", "(card: 12 children)"],
             feedback:
               correct +
               " Here: if a child says 'Two is a even number', say 'an' with the 'an' card up, then let them say it again; if they say 'I count five pencil', hold up five fingers and tap the -s; if a child stops after 'because', point to the cards and let them finish the reason.",
-            teacherNote:
-              "Whole sentences only, never single numbers: the aim is 'Six is an even number because I can make three pairs' as one smooth piece. The joining word is the new step for grades 2-4: children who used to stop after one idea now carry on after 'and', 'but' or 'because'. Listen for 'an' before odd and even, and for the -s on pencils. Mix in Unit 8's cards every few turns so those phrases stay fast too.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence alone with the frame on the board, then say it again without looking.", frames: ["___ is an even number, and ___ is an odd number.", "I count ___ ___."] },
               { level: "Core", task: "Join two ideas with 'and' or 'but': 'Four is an even number, and I count four pencils.'", frames: ["___ is an ___ number, and ___.", "I count ___ ___, but ___."] },
@@ -76,7 +94,7 @@ export const odL1U9Lab: UnitLab = {
             title: "Grammar drill: odd, even and counting",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say no, then join two sentences. Then use it for real.",
             chunks: [
               "Two is an even number.",
@@ -88,9 +106,18 @@ export const odL1U9Lab: UnitLab = {
             ],
             recycle: ["I build a tree house.", "I don't build a snowman in the summer."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't or don't, + = add 'and', 'but' or 'because' and more). The class says the new sentence together. Then the teacher changes the person: I, we, she." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use all three signs, and change the person too: I, you, we, they, she." },
-              { seconds: 90, say: "Real talk: ask your partner about real numbers: Is your favorite number odd or even? Do you count by twos? How many pencils do you have? Answer in a full sentence, then add one more with 'but' or 'because'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't or don't, + = add 'and', 'but' or 'because' and more). The class says the new sentence together. Then the teacher changes the person: I, we, she.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use all three signs, and change the person too: I, you, we, they, she.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about real numbers: Is your favorite number odd or even? Do you count by twos? How many pencils do you have? Answer in a full sentence, then add one more with 'but' or 'because'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = ask with Is or Do, X = say no with isn't or don't, + = add 'and', 'but' or 'because' and more.",
@@ -167,6 +194,29 @@ export const odL1U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "fly a kite", from: "Unit 8" },
+              { word: "make apple pie", from: "Unit 8" },
+              { word: "nest", from: "Unit 5" },
+              { word: "woods", from: "Unit 5" },
+              { word: "sister", from: "Unit 1" },
+              { word: "together", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -176,8 +226,8 @@ export const odL1U9Lab: UnitLab = {
         "I can tell a partner an adding story three times, faster each time.",
         "I can ask a follow-up question and write an adding paragraph with 'and', 'but', 'so' and 'because'.",
       ],
-      trim: { "Odd foot, even feet": 3 },
-      drop: ["Walk the number line", "Twos lullaby"],
+      trim: {  },
+      drop: ["Walk the number line", "Twos lullaby", "Odd foot, even feet"],
       add: [
         {
           after: "Crabs and shells (SB 91 problems)",
@@ -233,6 +283,7 @@ export const odL1U9Lab: UnitLab = {
             title: "Adding talk 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give the same adding talk to three friends. Each talk is shorter and smoother, and it ends with a question.",
             chunks: [
@@ -241,7 +292,12 @@ export const odL1U9Lab: UnitLab = {
               "The answer is five because two plus three equals five.",
               "What is four plus one? Do you know the answer?",
             ],
-            recycle: ["I build a snowman in winter, but I don't build a snowman in the summer."],
+            recycle: [
+              "I build a snowman in winter, but I don't build a snowman in the summer.",
+              "In spring, it gets warm, and I see flowers.",
+              "The mice live in the field because it is quiet and safe.",
+              "This is my friend, and we play together.",
+            ],
             rounds: [
               { seconds: 55, say: "Round 1: Partner A tells the adding talk, then Partner B tells theirs. The listener counts the things on their fingers and answers the question at the end. Then change partners." },
               { seconds: 50, say: "Round 2: Partner A tells the same talk in less time, then Partner B. Then change partners." },
@@ -254,6 +310,10 @@ export const odL1U9Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Do the same three rounds with each new partner: A talks, then B talks, then change partners.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In my bag, I have two pencils and three erasers, but I don't have a ruler. Two plus three equals five, so I have five things in all. The answer is five because two plus three equals five.",
+            },
             feedback:
               correct +
               " Here: 'Two plus three equal five' is very common: say 'equals' with a clear -s and let the child echo it. For 'two pencil', hold up two fingers and pause. If the talk stops after 'but' or 'because', point to the counters and let the child finish.",
@@ -316,6 +376,29 @@ export const odL1U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "build a snowman", from: "Unit 8" },
+              { word: "bring", from: "Unit 8" },
+              { word: "hive", from: "Unit 5" },
+              { word: "squirrel", from: "Unit 5" },
+              { word: "family", from: "Unit 1" },
+              { word: "play", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -364,6 +447,7 @@ export const odL1U9Lab: UnitLab = {
             title: "Same task again: I have, I don't have",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Do the same card task three times. Each time is smoother, with fewer stops. Join your ideas with 'and' and 'but'.",
             chunks: [
@@ -373,7 +457,12 @@ export const odL1U9Lab: UnitLab = {
               "Do you have a pet? Yes, I do. I have a cat because I like cats.",
               "We don't have a pet in our classroom, but we have a plant.",
             ],
-            recycle: ["I build a snowman in winter, but I don't build a snowman in the summer.", "Do you make apple pie? No, I don't."],
+            recycle: [
+              "I build a snowman in winter, but I don't build a snowman in the summer.",
+              "In fall, it gets cool, so I wear a jacket.",
+              "The honeybees live in a hive because it is warm and safe.",
+              "We play together, but we help each other too.",
+            ],
             rounds: [
               { seconds: 55, say: "Round 1: Take four picture cards. Partner A tells about each card with 'I have ___, and ...' or 'I don't have ___, but ...'. Then Partner B. Then change partners." },
               { seconds: 50, say: "Round 2: New partner. The same four cards, the same sentences, in less time. Partner A, then Partner B. Then change partners." },
@@ -385,6 +474,10 @@ export const odL1U9Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
               "In each round Partner A talks, then Partner B talks. When you hear the bell, find a new partner. Keep the same cards.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I have a pet fish, and I don't have a kite. You have a pencil, but you don't have an eraser. We have two hats, and they have two bicycles. We don't have a pet in our classroom, but we have a plant.",
+            },
             prompts: ["(cards: pet fish, kite)", "(cards: pencil, eraser)", "(cards: two hats, two bicycles)", "(card: cat) Do you have a pet?", "(cards: pet, plant)"],
             feedback: correct + haveFix,
             teacherNote:
@@ -468,6 +561,29 @@ export const odL1U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "grow", from: "Unit 8" },
+              { word: "eat ice cream", from: "Unit 8" },
+              { word: "field", from: "Unit 5" },
+              { word: "eagle", from: "Unit 5" },
+              { word: "help", from: "Unit 1" },
+              { word: "cousin", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -477,8 +593,8 @@ export const odL1U9Lab: UnitLab = {
         "I can ask and answer 'How old are you?' and talk about my things, fast.",
         "I can write four sentences about my things and join them with 'and', 'but' and 'because'.",
       ],
-      trim: { "Zip, zip, my backpack": 3, "What's missing? (SB 94 B)": 3, "How many in our class? (SB 94 Think)": 3 },
-      drop: ["Mystery backpack", "Count down to bed"],
+      trim: { "What's missing? (SB 94 B)": 3, "How many in our class? (SB 94 Think)": 3 },
+      drop: ["Mystery backpack", "Count down to bed", "Zip, zip, my backpack"],
       add: [
         {
           after: "How old are you? (SB 95 E)",
@@ -525,11 +641,12 @@ export const odL1U9Lab: UnitLab = {
           after: "Grammar drill: How old are you?",
           slide: {
             kind: "fluency",
-            title: "Question chain: How old are you?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops, and add something more each time!",
+            title: "Ask and tell: How old are you? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "How old are you? How about you?",
               "I'm seven years old, and I have three pencils.",
@@ -537,24 +654,41 @@ export const odL1U9Lab: UnitLab = {
               "How many erasers do you have? I have two erasers.",
               "I'm eight years old, but my sister is ten.",
             ],
-            recycle: ["I have a pet, but I don't have a kite.", "Do you have a bicycle? Yes, I do."],
+            recycle: [
+              "I have a pet, but I don't have a kite.",
+              "It gets hot in the summer, but it doesn't snow.",
+              "The mice live in the field because it is quiet and safe.",
+              "I love my family because they are kind.",
+            ],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds a number card for their age and a school-thing card." },
-              { seconds: 75, say: "Swap cards. Go faster, and add a second sentence with 'and' or 'but'!" },
-              { seconds: 75, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your cards so only you can see them.",
-              "Ask the friend on your left: 'How old are you?'",
-              "They answer: 'I'm ___ years old, and I have ___.' Then they say 'How about you?' to the next friend.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I'm seven years old, and I have three pencils. I'm seven, too! But I don't have a ruler. I'm eight years old, but my sister is ten.",
+            },
             prompts: ["How old are you?", "How about you?", "How many erasers do you have?"],
             feedback:
               correct +
               " Here: 'I'm seven year old' misses the -s: hold up seven fingers and tap the -s. 'I'm seven' without 'years old' is fine for now. If a child stops after 'and' or 'but', point to the school-thing card and let them finish.",
-            teacherNote:
-              "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'How old are you?' automatic. Time the whole circle and tell them; children love beating their own time. Age cards mean nobody has to find a number word on the spot. The second sentence with 'and' or 'but' is the step up for grades 2-4.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board, then say 'How about you?'", frames: ["How old are you?", "I'm ___ years old.", "How about you?"] },
               { level: "Core", task: "Add a sentence about your things with 'and' or 'but': 'I'm seven, and I have two pencils.'", frames: ["I'm ___, and I have ___ ___.", "I'm ___, but I don't have a ___."] },
@@ -594,6 +728,29 @@ export const odL1U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "ride a bicycle", from: "Unit 8" },
+              { word: "plant flowers", from: "Unit 8" },
+              { word: "mouse", from: "Unit 5" },
+              { word: "tree hollow", from: "Unit 5" },
+              { word: "big family", from: "Unit 1" },
+              { word: "son", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -603,7 +760,7 @@ export const odL1U9Lab: UnitLab = {
         "I can tell about my backpack three times, faster each time.",
         "I can write a paragraph about my backpack with 'and', 'but', 'so' and 'because'.",
       ],
-      trim: { "Remember it!": 3, "Grab and count champions": 6, "Write like a champion": 9 },
+      trim: { "Remember it!": 3, "Grab and count champions": 5, "Write like a champion": 9 },
       drop: ["Freeze and count"],
       add: [
         {
@@ -613,7 +770,7 @@ export const odL1U9Lab: UnitLab = {
             title: "Grammar drill: have, don't have, ask it",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say no, then join two sentences. Then ask about real things.",
             chunks: [
               "I have three pencils.",
@@ -625,9 +782,18 @@ export const odL1U9Lab: UnitLab = {
             ],
             recycle: ["Two plus three equals five.", "I'm seven years old."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with Do, X = say it with don't, + = add 'and', 'but' or 'because' and more). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she." },
-              { seconds: 90, say: "Real talk: ask your partner about their backpack: What do you have? Do you have a ruler? How many pencils do you have? Answer with a full sentence and one more with 'but' or 'because'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with Do, X = say it with don't, + = add 'and', 'but' or 'because' and more). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about their backpack: What do you have? Do you have a ruler? How many pencils do you have? Answer with a full sentence and one more with 'but' or 'because'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do, X = say it with don't, + = add 'and', 'but' or 'because' and more.",
@@ -703,6 +869,7 @@ export const odL1U9Lab: UnitLab = {
             title: "Retell my backpack: three times",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell what is in your backpack three times. Each time is shorter, smoother and faster, and it ends with a question.",
             chunks: [
@@ -711,7 +878,12 @@ export const odL1U9Lab: UnitLab = {
               "You have four crayons, and I have two, so we have six things in all!",
               "I like my backpack because it's big.",
             ],
-            recycle: ["Do you watch leaves fall? Yes, I do.", "Do you bring your friends? Yes, I do."],
+            recycle: [
+              "Do you watch leaves fall? Yes, I do.",
+              "It doesn't snow in the summer because it gets hot.",
+              "The honeybees live in a hive because it is warm and safe.",
+              "She's nine years old, but he's seven.",
+            ],
             rounds: [
               { seconds: 55, say: "Round 1: Partner A tells what is in the backpack, then Partner B. Use your cards or things. Then change partners." },
               { seconds: 50, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -723,6 +895,10 @@ export const odL1U9Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two sentences you heard with a mistake on the board; the class fixes them. Then go on to round 2.",
               "The listener answers the question and gives a thumbs up.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In my backpack, I have three pencils and two erasers, but I don't have a ruler. You have four crayons, and I have two, so we have six things in all! I like my backpack because it's big.",
+            },
             prompts: ["(card: pencils)", "(card: ruler)", "(card: eraser)", "(card: crayons)"],
             feedback: correct + haveFix + " For 'Yes, I have' to 'Do you have ...?', start 'Yes, I d...' and pause: they finish with 'do'.",
             teacherNote:
@@ -732,6 +908,29 @@ export const odL1U9Lab: UnitLab = {
               { level: "Core", task: "Tell all your things in joined sentences, with 'and', 'but' or 'so', and end with a question.", frames: ["I have ___ ___ and ___ ___, but I don't have a ___.", "___ plus ___ equals ___, so we have ___ things!"] },
               { level: "Stretch", task: "Add a reason and a follow-up question: 'I like my backpack because it's big. Do you have a big backpack? What do you have in it?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "drink hot chocolate", from: "Unit 8" },
+              { word: "build a tree house", from: "Unit 8" },
+              { word: "chick", from: "Unit 5" },
+              { word: "crab", from: "Unit 5" },
+              { word: "parents", from: "Unit 1" },
+              { word: "brother", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

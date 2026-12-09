@@ -24,22 +24,22 @@ export const odL2U15Lab: UnitLab = {
     "od2e-l2-u15-l1": {
       objectives: ["I can talk about pushing, pulling, heavy and light things in long sentences with because and although, without stopping."],
       trim: {
-        "Make it move! (mess about)": 3,
         "Heavy or light? Push or pull? (is / is not sort)": 5,
         "Draw it, say it (push and pull)": 3,
         "Listen, point, say, move (SB 148 A)": 7,
       },
-      drop: ["Push, pull, move chant", "Force Says"],
+      drop: ["Push, pull, move chant", "Force Says", "Make it move! (mess about)"],
       add: [
         {
           after: "Heavy or light? Push or pull? (is / is not sort)",
           slide: {
             kind: "fluency",
-            title: "Force sprint: push, pull, heavy, light",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 7,
-            goal: "Say a whole long sentence, fast and smooth, with a reason, and ask a question back.",
+            title: "Force talk: push, pull, heavy, light (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I push the door open when I arrive, but I pull my chair out when I sit down.",
               "My backpack is heavy because it holds six books and a laptop.",
@@ -47,22 +47,38 @@ export const odL2U15Lab: UnitLab = {
               "It is hard to push a car because it is much heavier than a person.",
               "Do you push or pull your bag when you travel? Why?",
             ],
-            recycle: ["Last weekend I played football with my friends, but I didn't play music.", "Did you listen to music last night? Yes, I did."],
+            recycle: [
+              "Last weekend I played football with my friends, but I didn't play music.",
+              "Wood comes from trees, so it is a natural resource.",
+              "I ate lunch at school yesterday, but I didn't eat the vegetables.",
+            ],
             rounds: [
-              { seconds: 90, say: "Everyone together: the teacher shows two picture cards, and the class joins them in one long sentence with but, because or although." },
-              { seconds: 80, say: "Pairs: one shows two cards, the other says a long sentence with a reason and asks a question back. Swap when you hear the clap." },
-              { seconds: 70, say: "Faster! New partner. How many long sentences can you say? Keep a tally on paper." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the two picture cards. Join them in ONE long sentence: 'I push the door open, but I pull my chair out.'",
-              "Give a reason or an example with because, although or for example: 'My bag is heavy because it holds six books.'",
-              "Ask a question back to your partner: 'Do you push or pull your bag when you travel?'",
-              "Listen for the clap: it means change partners.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together with prompts; then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I push the door open when I arrive, but I pull my chair out when I sit down. My backpack is heavy because it holds six books and a laptop. A feather is light, so it is easy to move, although the wind can blow it away. It is hard to push a car because it is much heavier than a person.",
+            },
             prompts: ["(cards: door + chair)", "(cards: backpack + pencil case)", "(cards: car + bicycle)", "(cards: feather + book)", "(cards: shopping cart + suitcase)"],
             feedback: fixVerbs,
-            teacherNote: "Whole sentences only, never single words, and sentences with two parts: the point is to say 'My backpack is heavy because it holds six books' as one smooth piece. Vietnamese students often leave out 'is' ('The box heavy') and the -s on he / she / it, so watch for both and prompt with a finger and 'The box i...?'. Mix in Unit 14's past sentences every few turns so last unit's phrases stay fast too.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frames on the board and say one sentence with a friend.", frames: ["I push the ___, but I pull the ___.", "The ___ is heavy because ___."] },
               { level: "Core", task: "Say a long sentence alone, with a reason, without looking at the board." },
@@ -152,6 +168,29 @@ export const odL2U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "sign an autograph", from: "Unit 14" },
+              { word: "worried", from: "Unit 14" },
+              { word: "land", from: "Unit 11" },
+              { word: "reuse", from: "Unit 11" },
+              { word: "dirty", from: "Unit 7" },
+              { word: "minus sign", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -171,7 +210,7 @@ export const odL2U15Lab: UnitLab = {
             title: "Grammar drill: did it, ask it, say why",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change the force-lab sentences fast and right: ask it with Did, say it with didn't, join it with because, so, although or when. Then talk about tests and experiments you have done.",
             chunks: [
               "We pushed the car with a small force, and it moved a short way.",
@@ -183,9 +222,18 @@ export const odL2U15Lab: UnitLab = {
             ],
             recycle: ["Last weekend I visited my cousins, but I didn't stay long.", "Did you enjoy the festival? Yes, I did."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a lab sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the tense or time, P = change the person). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, he, she, we, they." },
-              { seconds: 90, say: "Real talk: tell your partner about a test, experiment or project you did at school or at home. Ask a follow-up question, and give your opinion with 'because' or 'although'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a lab sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the tense or time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, he, she, we, they.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: tell your partner about a test, experiment or project you did at school or at home. Ask a follow-up question, and give your opinion with 'because' or 'although'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Did, X = say it with didn't, + = join with because, although, so or when, T = move it to the present or the future, P = change the person.",
@@ -210,6 +258,7 @@ export const odL2U15Lab: UnitLab = {
             title: "Force lab retell: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Tell what happened in the force lab three times. Each time is shorter, smoother and faster, and each time you add a reason.",
             chunks: [
@@ -219,7 +268,11 @@ export const odL2U15Lab: UnitLab = {
               "Although the book on top made it heavier, the car still moved.",
               "In conclusion, a bigger force makes a thing speed up.",
             ],
-            recycle: ["Last weekend I went to a concert, and I recorded a song.", "I enjoyed it, but I didn't stay for the end."],
+            recycle: [
+              "Last weekend I went to a concert, and I recorded a song.",
+              "We can reduce trash and reuse boxes, which saves resources and money.",
+              "Twenty take away eleven is nine, so I had nine dollars left.",
+            ],
             rounds: [
               { seconds: 70, say: "Tell your partner what happened in the lab, from the first push to the result. Use your lab notes and give at least one reason." },
               { seconds: 65, say: "New partner. Tell it again in less time. Keep the reasons, cut the extra words." },
@@ -231,6 +284,10 @@ export const odL2U15Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener gives one piece of feedback: one thing that was clear and one thing that needs a reason.",
             ],
+            model: {
+              title: "Example talk",
+              text: "We pushed a toy car with a small force, and it only moved a short way. Then we pushed it with a big force, so it went much farther. The car moved faster because the force was bigger. Although the book on top made it heavier, the car still moved.",
+            },
             prompts: ["(notes: small push, car moves a short way)", "(notes: big push, car goes far)", "(notes: book on top, car slower)"],
             feedback: fixVerbs,
             teacherNote: "This is the same telling three times on purpose: the second and third tellings free students to speak faster and add reasons because they are not searching for words. The retelling is in the past ('pushed', 'went'), so it keeps Unit 14's -ed alive. Final -ed sounds (pushed /t/) are easy to lose: say them clearly. Accept short tellings; the shrinking time does the work.",
@@ -282,6 +339,29 @@ export const odL2U15Lab: UnitLab = {
               { level: "Core", task: "Write six sentences, one or two for each box, with at least four linking words." },
               { level: "Stretch", task: "Write eight sentences and add a prediction: 'If we used an even bigger force, I think the car would go off the table.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "notes", from: "Unit 14" },
+              { word: "solo", from: "Unit 14" },
+              { word: "sunlight", from: "Unit 11" },
+              { word: "ride a horse", from: "Unit 11" },
+              { word: "thirsty", from: "Unit 7" },
+              { word: "column", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -372,6 +452,7 @@ export const odL2U15Lab: UnitLab = {
             title: "Compare talk 4-3-2: three listeners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Give the same comparing talk to three listeners. Each talk is shorter and smoother, and each one keeps its reasons.",
             chunks: [
@@ -381,7 +462,11 @@ export const odL2U15Lab: UnitLab = {
               "Hanoi is bigger than my grandmother's town, but her town is quieter.",
               "Is a horse faster than a tortoise? Yes, it is. A horse is much faster because it has longer legs.",
             ],
-            recycle: ["Last weekend I played football with my friends.", "I like the drum, but I don't like the trumpet."],
+            recycle: [
+              "Last weekend I played football with my friends.",
+              "Wood comes from trees, so it is a natural resource.",
+              "I gave away two to my cousin, so four are left.",
+            ],
             rounds: [
               { seconds: 80, say: "Line A tells the comparing talk to the first listener, with picture cards. The listener counts the reasons (because, so, although) on paper." },
               { seconds: 70, say: "Line B moves one step: a new listener. Line A tells the same talk in less time." },
@@ -393,6 +478,10 @@ export const odL2U15Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new listener each round.",
               "After three rounds, swap jobs: line B talks and line A listens, with three new cards.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A truck is heavier than a bike, so it needs a bigger force to move. A jet is faster than a train, although a train is cheaper. A snail is slower than a bicycle, but it is quieter. Hanoi is bigger than my grandmother's town, but her town is quieter.",
+            },
             prompts: ["(cards: truck, bike, snail, jet, train, elephant, mouse)", "(cards: your city, a smaller town, a village)"],
             feedback: fixCompare,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity. It builds speed and smoothness; it does not by itself fix grammar, which is why the one-minute fix in the middle matters. Do not add new language between rounds. Listen for 'than' in every sentence, for the final -er sound and for a full clause after because, so and although.",
@@ -432,6 +521,29 @@ export const odL2U15Lab: UnitLab = {
               { level: "Core", task: "Do items 1 to 4." },
               { level: "Stretch", task: "Do all five, then write two combined sentences of your own about things in your school or your city." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "the flu", from: "Unit 14" },
+              { word: "musician", from: "Unit 14" },
+              { word: "camp", from: "Unit 11" },
+              { word: "ski", from: "Unit 11" },
+              { word: "subtraction", from: "Unit 7" },
+              { word: "left", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -490,11 +602,12 @@ export const odL2U15Lab: UnitLab = {
           after: "Grammar drill: can it, ask it, say why",
           slide: {
             kind: "fluency",
-            title: "Help chain: I can't, let me help",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 9,
-            goal: "Ask, answer and pass it on with a reason. Keep the help chain going with no stops, and make each link sound polite and natural.",
+            title: "Help chain: I can't, let me help: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Phew! I can't push this because it is much too heavy for me.",
               "Could you help me move it, please?",
@@ -502,22 +615,38 @@ export const odL2U15Lab: UnitLab = {
               "Thanks, that would be great. It is easier with two people.",
               "No problem. It is heavier than it looks!",
             ],
-            recycle: ["A truck is heavier than a bike.", "We pushed it hard. It went far."],
+            recycle: [
+              "A truck is heavier than a bike.",
+              "We can reduce trash and reuse boxes, which saves resources and money.",
+              "Twelve take away four is eight, but we still need more.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a picture card of a heavy thing and says why it is hard to move." },
-              { seconds: 80, say: "Swap cards. Go faster, and add a new reason each time." },
-              { seconds: 70, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Say: 'Phew! I can't push this because it is much too heavy for me.' Then ask the student on your left: 'Could you help me move it, please?'",
-              "They answer: 'Of course. Let me help you.' You say: 'Thanks, that would be great.' They say: 'No problem.'",
-              "Then it is their turn: they show their card and the chain goes on.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together with prompts; then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Phew! I can't push this because it is much too heavy for me. Of course. Let me help you, although I am also tired. Thanks, that would be great. It is easier with two people. No problem. It is heavier than it looks!",
+            },
             prompts: ["(card: piano)", "(card: big box)", "(card: wagon)", "(card: table)", "(card: sofa)"],
             feedback: fixVerbs,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'I can't ... because it is too heavy' and 'Let me help you' automatic. Time the whole circle and tell them; students like beating their own time. Watch for 'Let me helps you' and 'It heavy': prompt with a finger and 'It's too h...?'. Hold the circle to one new idea only: help. Push for a natural, polite tone, not just correct words.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the four sentences with the frames on the board.", frames: ["Phew! I can't ___ this because it is too ___.", "Could you help me? / Let me help you."] },
               { level: "Core", task: "Say the whole chain without looking at the board, with a reason each time." },
@@ -561,6 +690,29 @@ export const odL2U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "hummingbird", from: "Unit 14" },
+              { word: "make a mistake", from: "Unit 14" },
+              { word: "surf", from: "Unit 11" },
+              { word: "landfill", from: "Unit 11" },
+              { word: "row", from: "Unit 7" },
+              { word: "tired", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -581,7 +733,7 @@ export const odL2U15Lab: UnitLab = {
             title: "Grammar drill: heavier, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change the comparing sentence fast and right: ask it, say no, join it with because, although, so or when, move it to the past or to another person. Then argue your opinion about things in your own life.",
             chunks: [
               "A wagon is heavier than a ball, so it needs a bigger force.",
@@ -620,6 +772,7 @@ export const odL2U15Lab: UnitLab = {
             title: "Order game again: new partner, same game",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Play the same order game three times with new partners. Ask and answer faster each time, and explain the order with reasons.",
             chunks: [
@@ -628,7 +781,11 @@ export const odL2U15Lab: UnitLab = {
               "No, it isn't. A bike is lighter than a truck, so it needs a smaller force.",
               "The order is: feather, bike, car, truck. A feather is much lighter than a bike.",
             ],
-            recycle: ["Could you help me move it, please?", "We pushed it hard, so it went far."],
+            recycle: [
+              "Could you help me move it, please?",
+              "Wood comes from trees, so it is a natural resource.",
+              "I bought a snack after class because I was hungry.",
+            ],
             rounds: [
               { seconds: 80, say: "Round 1: Partner A plays the order game, then Partner B. Find the order of four things, from lightest to heaviest, and give one reason. Then change partners." },
               { seconds: 70, say: "Round 2: new partner, new four things. Partner A plays, then Partner B. Same game, faster. Then change partners." },
@@ -640,6 +797,10 @@ export const odL2U15Lab: UnitLab = {
               "When the bell rings, find a new partner and a new set of four cards.",
               "At the end, say the whole order in one sentence: 'A bike is lighter than a car, and a car is lighter than a truck, so a truck needs the biggest force.'",
             ],
+            model: {
+              title: "Example talk",
+              text: "No, it isn't. A bike is lighter than a truck, so it needs a smaller force. The order is: feather, bike, car, truck. A feather is much lighter than a bike.",
+            },
             prompts: ["(cards: feather, bike, car, truck)", "(cards: mouse, dog, horse, elephant)", "(cards: snail, bike, car, jet; this set is slowest to fastest)"],
             feedback: fixCompare,
             teacherNote: "Task repetition: the same kind of task with new content gives students the same language again, which is what makes the question 'Is a ___ ___er than a ___?' fast. The goal is a smaller pause before 'Yes, it is.' each round and a reason that comes quickly. Listen for 'Yes, it is' (not 'Yes, it has') and 'No, it isn't', and for 'than'.",
@@ -691,6 +852,29 @@ export const odL2U15Lab: UnitLab = {
               { level: "Core", task: "Write six sentences, one or two for each box, with -er than twice and at least four linking words." },
               { level: "Stretch", task: "Write eight sentences and add a prediction or an opinion: 'I think a backpack with wheels would be easier to move, so it would need a smaller force.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "have lunch", from: "Unit 14" },
+              { word: "do an interview", from: "Unit 14" },
+              { word: "resources", from: "Unit 11" },
+              { word: "smoke", from: "Unit 11" },
+              { word: "clean", from: "Unit 7" },
+              { word: "full", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

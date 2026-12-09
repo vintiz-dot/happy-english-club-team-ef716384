@@ -68,32 +68,42 @@ export const odL1U3Lab: UnitLab = {
           after: "Grammar drill: ask it, say no, join it",
           slide: {
             kind: "fluency",
-            title: "Color sprint: what color is it?",
-            routine: "chunk sprint",
-            mode: "whole",
+            title: "Color talk: what color is it? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Say the whole sentence, fast and smooth, with no stops. Join your ideas with 'and' and 'but'.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What color is it? It's a red kite.",
               "Is it blue? No, it isn't. It's green.",
               "Is it a blue bird? Yes, it is, and it's big!",
               "It isn't red, but it's orange.",
             ],
-            recycle: ["This is a zebra.", "Do you like animals? Yes, I do."],
+            recycle: ["This is a zebra.", "This is my mother, and this is my father."],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher holds up a crayon, the class asks and answers with a whole sentence." },
-              { seconds: 75, say: "Pairs: one holds a crayon behind their back, the other guesses and asks a follow-up question. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many colors can you say in a joined sentence?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the crayon. Say the WHOLE sentence: 'It's a red crayon.'",
-              "Guess like a detective: 'Is it blue?' 'No, it isn't.' 'Is it green?' 'Yes, it is, and it's long!'",
-              "Listen for the clap: it means change.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and the class fixes them; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["(crayon: red)", "(crayon: yellow)", "(crayon: purple)", "(crayon: brown)", "(crayon: black)"],
             feedback: correct + " For example: if a child says 'No, it not', say 'No, it ...?' and wait for 'isn't'.",
-            teacherNote: "Whole sentences only, never single words: the aim is 'Is it blue? No, it isn't. It's green.' as one smooth piece. Say the final 't' of 'isn't' and the -s of 'It's' clearly. Mix in a Unit 2 card now and then so last unit's phrases stay fast. Grades 2-4 should join ideas ('and', 'but') and ask a follow-up question without help.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board.", frames: ["What color is it?", "It's a ___ ___.", "No, it isn't. It's ___."] },
               { level: "Core", task: "Guess, then say a color thing without the board: 'Is it green? No, it isn't. It's a purple kite!'" },
@@ -195,6 +205,7 @@ export const odL1U3Lab: UnitLab = {
             title: "Color talk 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same color talk to three friends. Each talk is shorter and smoother.",
             chunks: [
@@ -203,7 +214,7 @@ export const odL1U3Lab: UnitLab = {
               "I don't like gray, but I like my gray cat.",
               "Do you like blue? What's your favorite color?",
             ],
-            recycle: ["That is a lion.", "I like animals."],
+            recycle: ["That is a lion.", "My family is big, and I love it."],
             rounds: [
               { seconds: 70, say: "Partner 1: tell your color talk with your own color. The listener holds up a finger for each thing you like." },
               { seconds: 60, say: "Partner 2: the same talk in less time." },
@@ -215,6 +226,10 @@ export const odL1U3Lab: UnitLab = {
               "When the bell rings, one line moves one step to the left: a new partner.",
               "Say the same talk again, faster. Do not add new things: say it smoother.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite color is blue. I like the blue sky and the blue sea because they are big. I don't like gray, but I like my gray cat.",
+            },
             feedback: correct + " For example: if a child says 'I like fish blue', say 'I like the blue ...?' with a pause and let them find 'fish'.",
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity at the right size for grades 2-4. The new partner keeps the repetition real. The gain comes from saying the same thing more smoothly, so do not add new language between rounds. Listen for the color word going before the thing and for 'and', 'but' and 'because' joining the ideas.",
             tiers: [
@@ -259,6 +274,29 @@ export const odL1U3Lab: UnitLab = {
               { level: "Core", task: "Write five sentences with the frames, using 'because' and 'but' once each." },
               { level: "Stretch", task: "Add a sixth sentence about a friend: 'My friend likes green, but I like blue.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "lion", from: "Unit 2" },
+              { word: "bird", from: "Unit 2" },
+              { word: "green", from: "This unit" },
+              { word: "yellow", from: "This unit" },
+              { word: "black", from: "This unit" },
+              { word: "blue", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -381,37 +419,77 @@ export const odL1U3Lab: UnitLab = {
           after: "Look around (SB 33 E)",
           slide: {
             kind: "fluency",
-            title: "Question chain: what can you see?",
-            routine: "question chain",
-            mode: "whole",
+            title: "Ask and tell: what can you see? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What can you see? Look! There's a green frog.",
               "Look! There are two green frogs and a black spider.",
               "Is there a red butterfly? No, there isn't.",
               "There are three blue birds, but there isn't a pink bird.",
             ],
-            recycle: ["What color is it? It's red.", "These are zebras."],
+            recycle: [
+              "What color is it? It's red.",
+              "This is my friend, and we play together.",
+            ],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds an animal card with a number and a color." },
-              { seconds: 75, say: "Swap cards. Go faster, and add a follow-up question: 'Is there a ...?'" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left: 'What can you see?'",
-              "They look at their card and answer: 'Look! There's a ...' or 'Look! There are two ...' Then they ask a follow-up ('Is there a ...?') and turn to the next friend.",
-              "Teacher: after the first round, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Look! There are two green frogs and a black spider. There are three blue birds, but there isn't a pink bird.",
+            },
             prompts: ["(card: one black spider)", "(card: two green frogs)", "(card: three brown birds)", "(card: one red butterfly)", "(card: four yellow flowers)"],
             feedback: correct + " For example: if a child says 'There is two frogs', hold up two fingers, say 'There ... ?' and wait for 'are'.",
-            teacherNote: "The chain makes every child say 'There is' and 'There are' many times in a few minutes, which is what makes the choice automatic. One thing: 'There is' for one, 'There are' for more than one. Vietnamese learners often say 'There have', so say 'There is / There are' yourself, clearly, again and again. Time the whole circle and tell them; children love beating their own time.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frames on the board and pass the question on.", frames: ["Look! There's a ___ ___.", "Look! There are ___ ___s.", "Is there a ___?"] },
               { level: "Core", task: "Say two things without looking at the board: 'There's a red kite and there are two blue birds.'" },
               { level: "Stretch", task: "Join with 'but' and ask a follow-up: 'There are three blue birds, but there isn't a pink bird. Is there a green one?'", frames: ["There are ___, but there isn't ___.", "Is there a ___ one?"] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "hamster", from: "Unit 2" },
+              { word: "kitten", from: "Unit 2" },
+              { word: "brown", from: "This unit" },
+              { word: "green", from: "This unit" },
+              { word: "yellow", from: "This unit" },
+              { word: "black", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -432,7 +510,7 @@ export const odL1U3Lab: UnitLab = {
             title: "Grammar drill: want to, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Do, answer it, say it with don't, join two ideas. Then invite your partner for real.",
             chunks: [
               "I want to play with the ball.",
@@ -444,9 +522,18 @@ export const odL1U3Lab: UnitLab = {
             ],
             recycle: ["There's a green frog.", "What color is it? It's red."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'but I want to ___' or 'because ___'). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they." },
-              { seconds: 90, say: "Real talk: invite your partner for real, 'Do you want to play ___ at break?', and answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'but I want to ___' or 'because ___'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: invite your partner for real, 'Do you want to play ___ at break?', and answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do, X = say it with don't, + = add 'but I want to ___'.",
@@ -471,6 +558,7 @@ export const odL1U3Lab: UnitLab = {
             title: "Invite again: new friend, same talk",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same invitation talk with new friends. Each time it is smoother.",
             chunks: [
@@ -479,7 +567,10 @@ export const odL1U3Lab: UnitLab = {
               "I don't want to play with the ball, but I want to play with the kite.",
               "Look! There are pink fireworks, and there is a big yellow one!",
             ],
-            recycle: ["There's a green frog.", "What color is it? It's red."],
+            recycle: [
+              "There's a green frog.",
+              "We play together, but we help each other too.",
+            ],
             rounds: [
               { seconds: 70, say: "Round 1: Partner A says the invitation, then Partner B. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A says the same talk, smoother, then Partner B. Then change partners." },
@@ -491,6 +582,10 @@ export const odL1U3Lab: UnitLab = {
               "When the bell rings, change partners and do it again: Partner A, then Partner B.",
               "The one who answers says 'Sure!' with a big smile and asks a follow-up question.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I don't want to play with the ball, but I want to play with the kite. Look! There are pink fireworks, and there is a big yellow one!",
+            },
             feedback: correct + " For example: if a child says 'Do you want play with me?', point to the frame and say 'Do you want to ...?' and wait for 'to play'.",
             teacherNote: "Task repeat: the same task with new partners after a short planning minute. The repeat lets children free their attention from finding words to saying them smoothly. Keep the language the same on purpose. Listen for 'to' in 'want to', the sound at the end of 'Let's' and the joining words 'but' and 'and'.",
             tiers: [
@@ -530,6 +625,29 @@ export const odL1U3Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "rabbit", from: "Unit 2" },
+              { word: "lonely", from: "Unit 2" },
+              { word: "red", from: "This unit" },
+              { word: "brown", from: "This unit" },
+              { word: "green", from: "This unit" },
+              { word: "yellow", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -539,7 +657,7 @@ export const odL1U3Lab: UnitLab = {
         "I can tell about my garden: 'There is a ___. There are ___s.'",
         "I can ask 'How many ___s are there?', say 'There isn't a ___, but there are ___s' and join ideas with 'because'.",
       ],
-      trim: { "Rainbow path game": 4 },
+      trim: { "Rainbow path game": 4, "Remember it!": 5 },
       drop: ["Seeds and flowers"],
       add: [
         {
@@ -549,7 +667,7 @@ export const odL1U3Lab: UnitLab = {
             title: "Grammar drill: where is it, how many?",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say it in the negative, join two ideas, ask 'How many?'. Then ask about the real room.",
             chunks: [
               "There's a red kite in the sky.",
@@ -561,9 +679,18 @@ export const odL1U3Lab: UnitLab = {
             ],
             recycle: ["Do you want to play with me? Sure!", "These are zebras."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it in the negative, + = add 'but there are ___' or 'because ___', # = ask 'How many?'). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the place too: in the sky, on the desk, by the door, in the pond." },
-              { seconds: 90, say: "Real talk: ask your partner about the room: 'Is there a pen on your desk? How many windows are there?' Answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it in the negative, + = add 'but there are ___' or 'because ___', # = ask 'How many?'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the place too: in the sky, on the desk, by the door, in the pond.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about the room: 'Is there a pen on your desk? How many windows are there?' Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = start with Is there or Are there, X = say 'There isn't' or 'There aren't', + = add 'but there are ___', # = ask 'How many ___ are there?'.",
@@ -588,6 +715,7 @@ export const odL1U3Lab: UnitLab = {
             title: "Garden retell: shorter each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell about your garden three times. Each time is shorter, smoother and faster.",
             chunks: [
@@ -596,7 +724,10 @@ export const odL1U3Lab: UnitLab = {
               "Is there a pond? Yes, there is, and there are orange fish in it!",
               "Look! Colors everywhere!",
             ],
-            recycle: ["Do you want to play with me? Sure!", "These are zebras."],
+            recycle: [
+              "Do you want to play with me? Sure!",
+              "I love my family because they are kind.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells about the garden picture with the key-word cards, then Partner B. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -608,6 +739,10 @@ export const odL1U3Lab: UnitLab = {
               "When the bell rings, change partners. Partner A tells it, then Partner B.",
               "The listener says 'Wow!' at the end, gives a thumbs up and asks one question.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In my garden there is a red flower and there are three yellow butterflies. There are two brown birds in the tree, but there isn't a frog. Look! Colors everywhere!",
+            },
             prompts: ["(card: one red flower)", "(card: three yellow butterflies)", "(card: two brown birds)", "(card: no frog)"],
             feedback: correct + " For example: if a child says 'There are two bird', hold up two fingers and say 'two bir...?' and wait for the -s.",
             teacherNote: "Same garden three times on purpose: the second and third tellings free children to speak faster because they are not searching for words. Keep the key-word cards on the board for Support children. Accept short tellings; the shrinking time does the work. Listen for 'is' with one and 'are' with more than one, and for 'and' and 'but' joining the parts.",
@@ -641,6 +776,29 @@ export const odL1U3Lab: UnitLab = {
               { level: "Core", task: "Write four sentences about your garden, joining two with 'and', 'but' or 'because'." },
               { level: "Stretch", task: "Write five sentences, ask a question ('Is there a pond in your garden?') and finish with 'Look! Colors everywhere!'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "elephant", from: "Unit 2" },
+              { word: "eat", from: "Unit 2" },
+              { word: "pink", from: "This unit" },
+              { word: "purple", from: "This unit" },
+              { word: "dark", from: "This unit" },
+              { word: "red", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

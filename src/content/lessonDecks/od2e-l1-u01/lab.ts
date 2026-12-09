@@ -105,11 +105,12 @@ export const odL1U1Lab: UnitLab = {
           after: "Show your picture to a friend",
           slide: {
             kind: "fluency",
-            title: "Family sprint: This is my ___",
-            routine: "chunk sprint",
-            mode: "whole",
+            title: "Family talk: This is my ___ (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Say the whole joined sentence, fast and smooth, with no stops. Then add a question.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "This is my mother, and this is my father.",
               "This is my brother, and he is kind.",
@@ -120,19 +121,32 @@ export const odL1U1Lab: UnitLab = {
             ],
             recycle: ["Hello, hello!", "Stand up, sit down."],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher holds up two family cards, the class says one joined sentence." },
-              { seconds: 60, say: "Pairs: one shows two cards, the other says the joined sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. Say your joined sentence, then ask 'Is your family big or small?'" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the family cards. Say a WHOLE joined sentence: 'This is my mother, and this is my father.'",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers and ask your partner the question.",
-              "Teacher: after round 1, stop for one minute. Put the two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This is my mother, and this is my father. This is my brother, and he is kind. My family is big, and I love it. My family is small, but we are happy.",
+            },
             prompts: ["(cards: mother + father)", "(cards: brother + kind face)", "(cards: big family + heart)", "(cards: small family + happy face)", "(cards: friend + toys)"],
             feedback: "For 'This is my mother this is my father' (no joining word), tap the board where 'and' goes and pause. For 'This my mother' (no 'is'), point to the frame, say 'This ... ' and pause. For 'My family big', say 'My family ...' and pause. For a sound, give a quick recast: the child says 'moder', you say 'mother', and the child echoes it. " + grammarPrompt,
-            teacherNote: "Whole sentences only, never single words: the aim is 'This is my mother, and this is my father' as one smooth piece. Doing the same sentences over and over, a little faster each time, is how phrases become automatic. Listen for the missing 'is' and for 'fam-ily' said clearly. The grammar drill earlier in the lesson already changed the sentences; here they are said as long, smooth pieces.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the joined sentences with the frames on the board, then say them with a friend.", frames: ["This is my ___, and this is my ___.", "My family is ___, but ___."] },
               { level: "Core", task: "Say a sentence joined with and or but, alone, without looking at the board." },
@@ -226,6 +240,7 @@ export const odL1U1Lab: UnitLab = {
             title: "Family and friends: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same family story three times, with joined sentences. Each time is shorter, smoother and faster.",
             chunks: [
@@ -247,6 +262,10 @@ export const odL1U1Lab: UnitLab = {
               "When the bell rings, find a new partner. Both partners tell their story in every round.",
               "The listener asks one question ('Do you help your family?') and says 'Nice!' at the end.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I live with my mother and father, and we eat together. We play together, but we help each other too. My family is big because my grandmother lives with us. I love my family because they are kind.",
+            },
             prompts: ["(picture: people at home)", "(picture: children playing)", "(picture: children helping)"],
             feedback: "For 'I live my mother' (no 'with'), hold up a finger and say 'I live ... ' and pause; the child says 'with'. For 'We plays together', say 'We play' with a rising voice and let the child repeat it. For two sentences with no joining word, tap the board where 'and' or 'but' goes. For sounds, a quick recast and echo. " + grammarPrompt,
             teacherNote: "The same story three times on purpose: the second and third tellings let children speak faster because they are not searching for words. The one-minute fix between rounds 1 and 2 is what makes the repeat more accurate, not just faster. Accept short tellings; the shrinking time does the work, and the joining words make the story sound like a story. Keep the picture cards on the board for Support children.",
@@ -294,6 +313,29 @@ export const odL1U1Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "sister", from: "This unit" },
+              { word: "mother", from: "This unit" },
+              { word: "grandfather", from: "This unit" },
+              { word: "brother", from: "This unit" },
+              { word: "friend", from: "This unit" },
+              { word: "grandmother", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -309,6 +351,7 @@ export const odL1U1Lab: UnitLab = {
             title: "Puppet ages: say it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same puppet task three times with three partners. Each time, say it smoother, with joined sentences.",
             chunks: [
@@ -330,6 +373,10 @@ export const odL1U1Lab: UnitLab = {
               "When the bell rings, find a new partner and a new puppet. Both partners speak in every round.",
               "The listener points to the puppet and says 'Yes!' if the sentence is right.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I'm eight years old, and my brother is ten. She's nine years old, but he's seven. My family is big, and my friends are kind. My friends are kind because they help me.",
+            },
             prompts: ["(card: boy, nine)", "(card: girl, seven)", "(card: big family)", "(card: two kind friends)"],
             feedback: "For 'I eight years old', point to the frame and say 'I' ... then pause: the child adds 'm'. For 'He's my sister', point to the picture and ask 'He or she?' with a raised finger. For 'My friends is kind', say 'My friends ... ' with a rising voice and hold up two fingers for 'more than one'. For 'eight year', hold up the finger for the -s and ask for the end. " + grammarPrompt,
             teacherNote: "Task repetition (same task, new partner) frees attention for accuracy on the second and third time. Listen for I'm, he's and she's, for is/are with 'family' and 'friends', and for the -s in years. Say 'years' with a clear final sound yourself. The joined sentences are the harder part for grades 2-4: tap the board where 'and' or 'but' goes.",
@@ -409,6 +456,29 @@ export const odL1U1Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "family", from: "This unit" },
+              { word: "play", from: "This unit" },
+              { word: "brother", from: "This unit" },
+              { word: "friend", from: "This unit" },
+              { word: "big family", from: "This unit" },
+              { word: "sister", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -444,7 +514,7 @@ export const odL1U1Lab: UnitLab = {
     "od2e-l1-u01-l4": {
       objectives: ["I can talk about my family to three friends, faster each time, with 'and', 'but' and 'because'.", "I can join two sentences about my family with a joining word."],
       trim: {
-        "Family word ball chant": 4,
+        "Family word ball chant": 3,
         "Listen, point, say (SB 14 A)": 6,
         "Which column? Sort the words (SB 14 B)": 5,
         "Opposites ball game (SB 15 F)": 6,
@@ -458,7 +528,7 @@ export const odL1U1Lab: UnitLab = {
             title: "Grammar drill: meet my family",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the introduction fast and right: ask it, answer it, say it with isn't, and join it with and, but or because. Then ask about real families.",
             chunks: [
               "Hello! This is my uncle, and he is kind.",
@@ -470,9 +540,18 @@ export const odL1U1Lab: UnitLab = {
             ],
             recycle: ["I'm eight years old.", "My family is big."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't, + = join it with and, but or because). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A introduces a family card and shows a sign card, B changes it. Swap at the clap. Change the person too: my uncle, my aunt, my parents, my cousins." },
-              { seconds: 90, say: "Real talk: introduce a real person from your family to your partner, and ask one question about their family. Answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't, + = join it with and, but or because). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A introduces a family card and shows a sign card, B changes it. Swap at the clap. Change the person too: my uncle, my aunt, my parents, my cousins.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: introduce a real person from your family to your partner, and ask one question about their family. Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Is this ...?, X = say it with isn't, + = add 'and', 'but' or 'because'.",
@@ -497,6 +576,7 @@ export const odL1U1Lab: UnitLab = {
             title: "Family talk 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same family talk to three friends, with joined sentences and a question. Each talk is shorter and smoother.",
             chunks: [
@@ -518,6 +598,10 @@ export const odL1U1Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner for round 2, and again for round 3.",
               "Use 'and', 'but' or 'because' at least once in your talk.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Hello! This is my uncle, and he is very funny. This is my cousin, and she is ten years old, but I'm eight. My parents are kind because they help me. We play together, and we help each other at home.",
+            },
             feedback: "For 'My parents is kind', say 'My parents ... ' with a rising voice and hold up two fingers. For 'This is my cousin. She's ten.' about a boy, point to the card and ask 'He or she?'. For 'This my uncle', point to the frame and pause after 'This'. For the end sound of 'cousin' or 'uncle', give a quick recast and let the child echo it. " + grammarPrompt,
             teacherNote: "Same talk, less time, new listener: the 4-3-2 activity made shorter for grades 2-4. The new partner keeps the repetition real. Do not add new words between rounds; the gain comes from saying the same thing more smoothly and joining ideas. Listen for is/are with 'parents' and for the 's' in 'parents' and 'years'.",
             tiers: [
@@ -557,13 +641,36 @@ export const odL1U1Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "help", from: "This unit" },
+              { word: "mother", from: "This unit" },
+              { word: "grandfather", from: "This unit" },
+              { word: "love", from: "This unit" },
+              { word: "father", from: "This unit" },
+              { word: "family", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l1-u01-l5": {
       objectives: ["I can ask 'How old is he?' and answer it fast, round the circle, with a joined sentence.", "I can write four or five sentences about a friend."],
-      trim: { "Photo gap: How old is he?": 10 },
+      trim: { "Photo gap: How old is he?": 10, "Remember it!": 5 },
       drop: ["Run to the mat"],
       add: [
         {
@@ -573,7 +680,7 @@ export const odL1U1Lab: UnitLab = {
             title: "Grammar drill: how old, is he, he isn't",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say it with isn't, and join it with and, but or because. Then ask about real friends.",
             chunks: [
               "I'm eight, and he's my brother.",
@@ -585,9 +692,18 @@ export const odL1U1Lab: UnitLab = {
             ],
             recycle: ["I'm eight years old.", "This is my aunt."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't, + = join it with and, but or because). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, he, she, my friend, my friends." },
-              { seconds: 90, say: "Real talk: ask your partner about a real friend: How old is he or she? Is your friend kind? Answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't, + = join it with and, but or because). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, he, she, my friend, my friends.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about a real friend: How old is he or she? Is your friend kind? Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = put is or are first, X = add not (isn't), + = add 'and', 'but' or 'because'.",
@@ -609,11 +725,12 @@ export const odL1U1Lab: UnitLab = {
           after: "Photo gap: How old is he?",
           slide: {
             kind: "fluency",
-            title: "Question chain: How old is he?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer with a joined sentence, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Ask and tell: How old is he? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "How old is he? He's nine, and he's my cousin.",
               "How old is she? She's ten, and she's my friend.",
@@ -623,19 +740,29 @@ export const odL1U1Lab: UnitLab = {
             ],
             recycle: ["I'm eight years old.", "This is my aunt."],
             rounds: [
-              { seconds: 80, say: "Slow chain round the circle. Everyone holds a person card." },
-              { seconds: 70, say: "Swap cards. Go faster! Add 'and' or 'but' to your answer." },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your person card so only you can see it.",
-              "Ask the friend on your left: 'How old is he?' or 'How old is she?' about your card.",
-              "They answer with a joined sentence: 'He's nine, and he's my cousin.' Then they turn and ask the next friend about their own card.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: { title: "Example talk", text: "My friends are kind because they help me. I'm eight, but she's ten." },
             prompts: ["How old is he?", "How old is she?", "Is he your brother?", "(card: boy, nine)", "(card: girl, ten)"],
             feedback: "For 'How old he?' (no 'is'), hold up a finger and say 'How old ... ' and pause. For 'She's nine' said about a boy card, point to the picture and ask 'He or she?'. For 'He nine years old', point to the frame: 'He ... ' and the child adds 's. For 'ten year', hold up a finger for the -s. For an answer with no joining word, tap the board where 'and' goes. " + grammarPrompt,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'How old is he?' automatic, and the joined answer is the step up for grades 2-4. Time the whole circle and tell them; children love beating their own time. Listen for the missing 'is' and the 's in he's and she's.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and pass the question on.", frames: ["How old is he / she?", "He's / She's ___, and he's / she's my ___."] },
               { level: "Core", task: "Ask and answer with a joined sentence, without looking at the board." },
@@ -678,6 +805,29 @@ export const odL1U1Lab: UnitLab = {
               { level: "Core", task: "Write four sentences about your friend with the frames, and join two ideas with 'and' or 'but'." },
               { level: "Stretch", task: "Write five sentences and use 'because': 'We are friends because we help each other.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "big family", from: "This unit" },
+              { word: "son", from: "This unit" },
+              { word: "grandmother", from: "This unit" },
+              { word: "help", from: "This unit" },
+              { word: "cousin", from: "This unit" },
+              { word: "father", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

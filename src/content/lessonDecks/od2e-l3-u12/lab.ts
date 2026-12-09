@@ -115,17 +115,18 @@ export const odL3U12Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u12-l1": {
       objectives: ["I can say why two instruments might sound the same, smoothly and without long stops."],
-      trim: { "Sound detectives": 3, "Stand on the line": 4, "Find someone who ...": 5, "Mime and guess": 3 },
+      trim: { "Stand on the line": 4, "Find someone who ...": 5, "Mime and guess": 3 },
       add: [
         {
           after: "Which two might sound the same? (SB 116 C)",
           slide: {
             kind: "fluency",
-            title: "Instrument sprint: might sound the same",
-            routine: "chunk sprint",
+            title: "Instrument talk: might sound the same (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 7,
-            goal: "Say the whole sentence, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The flute and the clarinet might sound the same because both are woodwinds.",
               "The djembe and the snare drum are both made of wood and skin.",
@@ -133,24 +134,41 @@ export const odL3U12Lab: UnitLab = {
               "The erhu and the violin both have strings and a bow.",
               "Have you ever played a drum? Yes, I have. / No, I haven't, but I'd like to.",
             ],
-            recycle: ["The trombone is louder than the violin.", "Which is louder, a drum or a flute?"],
+            recycle: [
+              "The trombone is louder than the violin.",
+              "I use a bicycle about three times a week.",
+              "You should take some medicine and rest.",
+              "There is a big park near my home.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows two instrument cards, the class says the whole sentence." },
-              { seconds: 75, say: "Pairs: one shows two cards, the other says the sentence. Swap on the clap." },
-              { seconds: 60, say: "New partner. Faster! How many sentences can you say without stopping?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the two cards. Say a WHOLE sentence about them: 'The ___ and the ___ might sound the same because both ...'",
-              "Listen for the clap: it means swap or change partner.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names), fix them with the class, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The flute and the clarinet might sound the same because both are woodwinds. The djembe and the snare drum are both made of wood and skin. You play both of them by hitting. The erhu and the violin both have strings and a bow.",
+            },
             prompts: ["(cards: flute, clarinet)", "(cards: djembe, snare drum)", "(cards: erhu, violin)", "(cards: tuba, didgeridoo)", "(cards: panpipes, zummara)"],
             feedback:
               fixBase +
               " For this lesson: if a child says 'You play both by hit', hold up a finger for the ending and wait for 'hitting'; if they say 'Both is woodwinds', point to 'both are' on the frame.",
-            teacherNote:
-              "Whole sentences only, never single words: 'might sound the same because both ...' must come out as one smooth piece. Say the end of 'woodwinds' and 'strings' clearly so the final -s is heard. Mix in two of Unit 11's comparing phrases every few turns so they stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame and say it with a friend.", frames: ["The ___ and the ___ both ___.", "They are both made of ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the frame." },
@@ -159,7 +177,7 @@ export const odL3U12Lab: UnitLab = {
           },
         },
         {
-          after: "Instrument sprint: might sound the same",
+          after: "Instrument talk: might sound the same (3 partners)",
           slide: drill({
             title: "Grammar drill: as ... as, might sound the same",
             goal: "Change the sentence fast and right: ask it, say no, join it with so, change the time. Then compare two real sounds or things from your own life.",
@@ -230,7 +248,31 @@ export const odL3U12Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "conductor", from: "Unit 11" },
+              { word: "mystery", from: "Unit 11" },
+              { word: "washcloth", from: "Unit 8" },
+              { word: "passenger", from: "Unit 8" },
+              { word: "rural area", from: "Unit 4" },
+              { word: "factory", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Sound detectives"],
     },
 
     // ------------------------------------------------------------------ Lesson 2
@@ -245,6 +287,7 @@ export const odL3U12Lab: UnitLab = {
             title: "Expert retell: three partners",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell about the same instrument three times. Each time it is shorter, smoother and faster.",
             chunks: [
@@ -254,7 +297,12 @@ export const odL3U12Lab: UnitLab = {
               "The most interesting thing is that it has only two strings.",
               "Did you know that the didgeridoo makes a deep hum?",
             ],
-            recycle: ["The trombone is louder than the violin.", "Which is longer, a flute or a clarinet?"],
+            recycle: [
+              "The trombone is louder than the violin.",
+              "We never use a helicopter because it is too expensive.",
+              "Molly's mother is going to travel, and she is worried.",
+              "I like a quiet place because it is calm.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells it, then Partner B. Use your expert card. Look at the card if you need to. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Put the card face down. Then change partners." },
@@ -266,6 +314,10 @@ export const odL3U12Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board and fix them with the class, then go on.",
               "When the bell rings, find a new partner and tell the same talk again.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Let me tell you about the erhu. It comes from China and it is made of wood and snake skin. You play it with a bow, and it can sound like a person singing. The most interesting thing is that it has only two strings.",
+            },
             prompts: ["(card: instrument name)", "country", "material", "how you play it", "sound"],
             feedback:
               fixBase +
@@ -339,6 +391,29 @@ export const odL3U12Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "circus trainer", from: "Unit 11" },
+              { word: "beekeeper", from: "Unit 11" },
+              { word: "tissues", from: "Unit 8" },
+              { word: "sick", from: "Unit 8" },
+              { word: "university", from: "Unit 4" },
+              { word: "country", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -372,43 +447,67 @@ export const odL3U12Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u12-l3": {
       objectives: ["I can use 'as ... as' and 'not as ... as' in fast, correct sentences."],
-      trim: { "Object face-off": 3, "Song time (SB 121 D)": 4, "As ... as battle": 9, "Prove it!": 3, "Our big idea": 3 },
+      trim: { "Song time (SB 121 D)": 4, "As ... as battle": 9, "Prove it!": 3, "Our big idea": 3 },
       add: [
         {
           after: "As ... as battle",
           slide: {
             kind: "fluency",
-            title: "Say it again: as ... as pitch",
+            title: "Big Question repeat: Quiz show again: three times, three partners",
+            repeatOf: { unit: 11, title: "Quiz show again: three times, three partners" },
             routine: "task repeat",
             mode: "pairs",
-            minutes: 6,
-            goal: "Give the same comparing talk two times to two partners, with fewer stops the second time.",
+            rotate: "lines",
+            minutes: 7,
+            goal: "You gave this talk in Unit 11. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "The tuba is not as small as the flute.",
-              "The panpipes are as light as a feather.",
-              "The erhu isn't as big as the cello.",
-              "Is the violin as long as the didgeridoo? No, it isn't.",
-              "A drum is as loud as a trumpet.",
+              "The conductor's baton is white.",
+              "The musicians' chairs are in a circle.",
+              "The children's choir sings every Friday.",
+              "Which is deeper, the bassoon's sound or the flute's?",
+              "The bassoon's sound is deeper than the flute's.",
             ],
             recycle: ["Of the three drums, the big one is the loudest.", "This song is more interesting than that one."],
             rounds: [
-              { seconds: 60, say: "Round 1: plan for one minute. Then Partner A tells three sentences comparing two instruments, then Partner B. Then change partners." },
-              { seconds: 45, say: "Round 2: new partner. Partner A tells the same comparison again, then Partner B. Fix your mistakes. Smoother and faster!" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 50,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 35,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Choose two instruments. Plan three sentences with 'as ... as' or 'not as ... as'.",
-              "Round 1: Partner A tells it, then Partner B. The listener's job: count how many 'as ... as' sentences you hear.",
-              "Teacher: after round 1, stop for one minute. Fix two mistakes on the board with the class (no names), then go on.",
-              "Change partner on the bell. Round 2: Partner A tells the same talk again, then Partner B.",
+              "Remember: this is the talk from Unit 11. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Choose three questions from your quiz show. Each one needs an owner or a comparison.",
+              "When the bell rings, move to a new group.",
+              "The listener has a job: tick each possessive 's and each comparing word you hear.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            feedback: fixBase + asAs,
-            teacherNote:
-              "Task repetition (the same task with a new partner, after planning) frees the child's attention: the second time they can attend to accuracy and speed because the ideas are already there. Do not give new language between rounds; the one-minute fix is only for mistakes you heard. Listen for the mistakes on the grammar slide: 'as louder as', 'as ... than', a missing second 'as', and 'The panpipes is'.",
+            model: {
+              title: "Example talk",
+              text: "The conductor's baton is white. The musicians' chairs are in a circle. The children's choir sings every Friday. The bassoon's sound is deeper than the flute's.",
+            },
+            feedback: "Listen for a dropped 's ('the conductor baton'), the apostrophe in the wrong place ('the conductors baton', 'the childrens' songs'), and a possessive 's turned into a plural -s. Prompt the fix: start 'The conductor ...' and pause, point to the owner on the board, or hold up a finger for the missing 's. Do not say the sentence for them. Say it clearly yourself: 'the conductor's baton' has an extra s sound that children often do not hear. Sounds can be recast: say the word right and let them echo it.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Say two sentences using the frames on the board.", frames: ["A ___ is as ___ as a ___.", "A ___ is not as ___ as a ___."] },
-              { level: "Core", task: "Say three sentences with both 'as ... as' and 'not as ... as'." },
-              { level: "Stretch", task: "Say four sentences and give a reason: 'The flute isn't as heavy as the tuba, so it is easier to carry.'", frames: ["..., so ...", "..., because ..."] },
+              {
+                level: "Support",
+                task: "Say two questions with the frames.",
+                frames: ["The ___'s ___ is ___.", "Which is ___er, ___ or ___?"],
+              },
+              { level: "Core", task: "Say three questions without the board." },
+              {
+                level: "Stretch",
+                task: "Add a because: 'The bassoon's sound is deeper than the flute's because it is longer.'",
+              },
             ],
+            prompts: ["Whose ___ is it?", "Which is ___er?", "Whose ___ are these?"],
           },
         },
         {
@@ -489,7 +588,31 @@ export const odL3U12Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "gym", from: "Unit 11" },
+              { word: "trombone", from: "Unit 11" },
+              { word: "passport", from: "Unit 8" },
+              { word: "fever", from: "Unit 8" },
+              { word: "clinic", from: "Unit 4" },
+              { word: "urban area", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Object face-off"],
     },
 
     // ------------------------------------------------------------------ Lesson 4
@@ -504,6 +627,7 @@ export const odL3U12Lab: UnitLab = {
             title: "Instrument talk 4-3-2",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 10,
             goal: "Give the same instrument talk to three friends. Each talk is shorter and smoother.",
             chunks: [
@@ -513,7 +637,12 @@ export const odL3U12Lab: UnitLab = {
               "Its best part is the bridge, and it's easy to play.",
               "You play it by plucking the strings with your fingers.",
             ],
-            recycle: ["The trombone is louder than the violin.", "I like to sing at home with my family."],
+            recycle: [
+              "The trombone is louder than the violin.",
+              "Then he tells his friends how to do it.",
+              "I'm going to visit my cousin.",
+              "They miss their old friends, but they like the new school.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A gives the whole talk, then Partner B. The listener counts the 'as ... as' sentences and nods. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A gives the same talk in less time, then Partner B. Fewer stops. Then change partners." },
@@ -525,6 +654,10 @@ export const odL3U12Lab: UnitLab = {
               "In each round, Partner A talks, then Partner B talks. On the bell, partners change: line B moves one place to the left.",
               "The talks get shorter: 90, 60 and 45 seconds each.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My instrument is made of a box, a stick and four strings. It looks like a small guitar, and it sounds high and sweet. It's as light as a feather, but it isn't as loud as a drum. Its best part is the bridge, and it's easy to play.",
+            },
             feedback:
               fixBase +
               " For this lesson: if a child says 'It sound high', hold up a finger for the -s; if they say 'It have four strings', point to the frame and wait for 'has'. Do not try to catch its / it's by ear: the two sound the same.",
@@ -634,17 +767,18 @@ export const odL3U12Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u12-l5": {
       objectives: ["I can present my instrument and answer questions without long stops."],
-      trim: { "60-second recall": 3, "Test our big ideas": 3, "The Instrument Expo: present and visit": 11 },
+      trim: { "Test our big ideas": 3, "The Instrument Expo: present and visit": 11 },
       add: [
         {
           after: "Build it (SB 125 C)",
           slide: {
             kind: "fluency",
-            title: "Expo question chain",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no long stops.",
+            title: "Expo question chain: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What is your instrument made of?",
               "I made it from a box, a stick and some string.",
@@ -652,24 +786,41 @@ export const odL3U12Lab: UnitLab = {
               "When I hit it, it vibrates and makes a low sound.",
               "It's as long as my arm, but it isn't as heavy as a drum.",
             ],
-            recycle: ["The djembe is as loud as the snare drum.", "Which is longer, a flute or a clarinet?"],
+            recycle: [
+              "The djembe is as loud as the snare drum.",
+              "I have a lot of books in my bag.",
+              "I'll travel by plane, and it'll take about five hours.",
+              "If I'm nervous, I take a deep breath.",
+            ],
             rounds: [
-              { seconds: 120, say: "Slow chain round the circle. Everyone holds their own instrument or a picture of it." },
-              { seconds: 90, say: "Swap instruments with your neighbor. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Ask the friend on your left: 'What is your instrument made of?'",
-              "They answer with a whole sentence, then ask the next friend: 'How do you play it?'",
-              "Keep the chain moving: ask one question, answer one question.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I made it from a box, a stick and some string. When I hit it, it vibrates and makes a low sound. It's as long as my arm, but it isn't as heavy as a drum.",
+            },
             prompts: ["What is it made of?", "How do you play it?", "What does it sound like?", "Is it as ___ as ___?"],
             feedback:
               fixBase +
               " For this lesson: if a child asks 'How you play it?', start the question and pause ('How do ...?') and let them finish; if they say 'It vibrate', hold up a finger for the -s.",
-            teacherNote:
-              "The chain makes every child ask AND answer many times in a few minutes, which is what makes the questions automatic before the Expo. Time the circle and tell the class: children love beating their own time. Watch for the missing 'do' in 'How you play it?' and for the final -s in 'vibrates'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with a whole sentence and ask the next question from the frame.", frames: ["It's made of ___.", "You play it by ___ing."] },
               { level: "Core", task: "Ask and answer without looking at the frames." },
@@ -678,7 +829,7 @@ export const odL3U12Lab: UnitLab = {
           },
         },
         {
-          after: "Expo question chain",
+          after: "Expo question chain: talk (3 partners)",
           slide: drill({
             title: "Grammar drill: so ... that, too ... to",
             goal: "Change the sentence fast and right: ask it, say no, join it, change the time. Then say what you built or tried, and how hard or big it was, with so ... that, such a ... that and too ... to.",
@@ -738,23 +889,48 @@ export const odL3U12Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "bassoon", from: "Unit 11" },
+              { word: "circus trainer", from: "Unit 11" },
+              { word: "doctor", from: "Unit 8" },
+              { word: "tissues", from: "Unit 8" },
+              { word: "shopping mall", from: "Unit 4" },
+              { word: "zoo", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["60-second recall"],
     },
 
     // ------------------------------------------------------------------ Lesson 6
     "od2e-l3-u12-l6": {
       objectives: ["I can say and write 'as ... as' sentences with a reason, smoothly and correctly."],
-      trim: { "Remember it!": 3, "Balance game: arms level or tip!": 4, "Pretend sound scores: ask and fill in": 7 },
+      trim: { "Remember it!": 3, "Balance game: arms level or tip!": 3, "Pretend sound scores: ask and fill in": 7 },
       add: [
         {
           after: "Balance game: arms level or tip!",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: as ... as and reasons",
-            routine: "chunk sprint",
+            title: "Champion talk: as ... as and reasons (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say every champion sentence fast and right: as ... as, not as ... as, and a reason.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The djembe is as loud as the snare drum, so we put them at the back.",
               "The flute isn't as heavy as the tuba, so it is easier to carry.",
@@ -762,20 +938,38 @@ export const odL3U12Lab: UnitLab = {
               "I chose the clarinet because it isn't as big as the tuba.",
               "Together our band is as happy as two birds!",
             ],
-            recycle: ["Of the three drums, the big one is the loudest.", "Is a trumpet more exciting than a violin?"],
+            recycle: [
+              "Of the three drums, the big one is the loudest.",
+              "There are a few pencils and a little glue.",
+              "When it's noon here, it's two o'clock there.",
+              "I like a suburb the most because it has a big park.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows two instrument cards and a symbol (= or not =), the class says the sentence." },
-              { seconds: 60, say: "Pairs: one shows the cards, the other says the sentence with a reason. Swap on the clap." },
-              { seconds: 45, say: "New partner. Champion round: as many correct sentences as you can!" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the cards and symbol. Say the whole sentence, then add 'so' or 'because'.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes on the board and fix them with the class, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The djembe is as loud as the snare drum, so we put them at the back. The flute isn't as heavy as the tuba, so it is easier to carry. I chose the clarinet because it isn't as big as the tuba. Together our band is as happy as two birds!",
+            },
             feedback: fixBase + asAs,
-            teacherNote:
-              "Mixed practice: old and new phrases together (spaced retrieval) keep Unit 11's comparatives from fading while the new 'as ... as' becomes automatic. Add the reason ('so' / 'because') last: it makes the sentence longer without changing its core.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence without the reason, with the frame.", frames: ["The ___ is as ___ as the ___.", "The ___ isn't as ___ as the ___."] },
               { level: "Core", task: "Say the sentence and add a reason with 'so' or 'because'." },
@@ -858,6 +1052,86 @@ export const odL3U12Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "baton", from: "Unit 11" },
+              { word: "gym", from: "Unit 11" },
+              { word: "forehead", from: "Unit 8" },
+              { word: "passport", from: "Unit 8" },
+              { word: "factory", from: "Unit 4" },
+              { word: "rural area", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How do people make music?",
+            prompt: "Talk for one minute about the Big Question: How do people make music? Say what you learned in Units 11 and 12, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 11, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 11 and 12.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["cello", "timpani", "trombone", "bassoon", "orchestra", "conductor", "baton", "astronaut"],
+            fluencyCheck: true,
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -887,6 +1161,7 @@ export const odL3U12Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["The ___ isn't as ___ as the ___, so ___.", "Together our band is as ___ as ___."], tips: ["Add a result with 'so' and describe your whole band."] },
         ],
       },
+      drop: ["Sound statues"],
     },
   },
 };

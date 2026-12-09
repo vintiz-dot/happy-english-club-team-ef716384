@@ -75,11 +75,12 @@ export const odL2U16Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Goat sprint: say the whole sentence",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say each whole sentence fast and smooth, with no stops and no missing words.",
+            title: "Goat talk: say the whole sentence (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The goat stands on the mountain, and the sun comes up in the east.",
               "I take two steps forward, but my shoes are wet.",
@@ -87,21 +88,39 @@ export const odL2U16Lab: UnitLab = {
               "We walk west in the morning, although the path is steep.",
               "Mountains are beautiful, but they can be dangerous in the rain.",
             ],
-            recycle: ["A jet is faster than a train.", "It is easier to push than to pull."],
+            recycle: [
+              "A jet is faster than a train.",
+              "Slow music makes me feel calm, although it sometimes makes me sleepy.",
+              "I think a clean park is important because everyone uses it.",
+              "I made a card for my friend because it was her birthday.",
+            ],
             rounds: [
-              { seconds: 70, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence." },
-              { seconds: 70, say: "Pairs: one shows a card, the other says the sentence and adds a reason of their own. Swap at the signal." },
-              { seconds: 60, say: "Faster! New partner. How many sentences can you say with a reason before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say the WHOLE sentence, not just one part.",
-              "Say 'is' and 'are' every time: 'The goat is angry.' Not 'The goat angry.'",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
-              "In round 3, count your sentences with a reason on your fingers.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The goat stands on the mountain, and the sun comes up in the east. I take two steps forward, but my shoes are wet. The goat is stubborn and angry because it wants to go first. We walk west in the morning, although the path is steep.",
+            },
             prompts: ["(card: goat on a mountain)", "(card: angry goat)", "(card: sunrise, east)", "(card: steps forward)", "(card: wet shoes)"],
             feedback: fixBe,
-            teacherNote: "Whole sentences only, never single words: the aim is one smooth piece with two parts. Vietnamese has no 'be' before an adjective, so 'The goat angry' and 'My shoes wet' are the slips to listen for; plural -s ('mountains') is the other. Mix in Unit 15's comparing phrases every few turns so last unit's grammar stays fast (spaced retrieval).",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["The goat is ___.", "My ___ are wet."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board, and add a reason." },
@@ -150,6 +169,29 @@ export const odL2U16Lab: UnitLab = {
               { level: "Core", task: "Write six or seven sentences with all the linking words in the checklist." },
               { level: "Stretch", task: "Write eight sentences and add a contrast and a second example: 'Although my brother is stubborn, he is also loyal; for example, he never leaves a friend alone.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "ground", from: "Unit 15" },
+              { word: "easy", from: "Unit 15" },
+              { word: "carton", from: "Unit 12" },
+              { word: "recycling plant", from: "Unit 12" },
+              { word: "face", from: "Unit 8" },
+              { word: "knee", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -202,6 +244,7 @@ export const odL2U16Lab: UnitLab = {
             title: "Two goats: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Tell the same story three times, with a reason in every part. Each time is shorter, smoother and faster.",
             chunks: [
@@ -210,7 +253,12 @@ export const odL2U16Lab: UnitLab = {
               "Both goats were so stubborn that they pushed and pushed until they fell in.",
               "In the end the goats were wet and cold, although they could have shared the bridge.",
             ],
-            recycle: ["When we push the same, nothing moves.", "A big force makes it move faster."],
+            recycle: [
+              "When we push the same, nothing moves.",
+              "Although she was nervous, the music made her feel calm.",
+              "I think a clean park is important because everyone uses it.",
+              "Then a bird took one sandwich, although nobody saw it.",
+            ],
             rounds: [
               { seconds: 80, say: "Tell your partner the whole story, then swap. Use your story mountain poster and give a reason for every part." },
               { seconds: 70, say: "New partner. Tell it again in less time, then swap." },
@@ -222,6 +270,10 @@ export const odL2U16Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
               "When the signal sounds, find a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, two goats met on a narrow bridge over a fast river. Then neither goat would move, because both of them wanted to cross first. Both goats were so stubborn that they pushed and pushed until they fell in. In the end the goats were wet and cold, although they could have shared the bridge.",
+            },
             prompts: ["(picture: two goats and a bridge)", "(picture: goats pushing)", "(picture: the goats in the river)"],
             feedback: fixPast,
             teacherNote: "The same story three times on purpose: the second and third tellings are faster because students are no longer searching for ideas. Listen for dropped -ed, 'Neither goat want', 'falled' and a missing 'were'. The finger-counting listener makes the telling a real job. Accept short tellings: the shrinking time does the work.",
@@ -275,6 +327,29 @@ export const odL2U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "heavy", from: "Unit 15" },
+              { word: "faster", from: "Unit 15" },
+              { word: "blow", from: "Unit 12" },
+              { word: "rescue", from: "Unit 12" },
+              { word: "hand", from: "Unit 8" },
+              { word: "dig up", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -304,6 +379,7 @@ export const odL2U16Lab: UnitLab = {
           { level: "Stretch", who: "Students who are ready for more", frames: ["Although ___, the goats ___.", "If they had ___, they would have ___."], tips: ["Add a contrast and connect the story to a real argument you know."] },
         ],
       },
+      trim: { "Story mountain poster: first, next, at the end": 7 },
     },
 
     // ------------------------------------------------------------------ Lesson 3
@@ -351,37 +427,70 @@ export const odL2U16Lab: UnitLab = {
           after: "Grammar drill: the -est words in real life",
           slide: {
             kind: "fluency",
-            title: "Question chain: which is the -est?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with a reason, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Big Question repeat: Help chain: I can't, let me help: talk",
+            repeatOf: { unit: 15, title: "Help chain: I can't, let me help: talk (3 partners)" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 9,
+            goal: "You gave this talk in Unit 15. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "Which class is the hardest this year, and why?",
-              "I think math is the hardest because the problems are the longest.",
-              "Who is the funniest person in your family? My uncle is, because he tells the best jokes.",
-              "Is this the cheapest phone? No, it isn't, but it is the lightest.",
-              "What is the busiest street in your city? I think it is the one near the market.",
+              "Phew! I can't push this because it is much too heavy for me.",
+              "Could you help me move it, please?",
+              "Of course. Let me help you, although I am also tired.",
+              "Thanks, that would be great. It is easier with two people.",
+              "No problem. It is heavier than it looks!",
             ],
             recycle: ["A jet is faster than a train.", "Is a horse faster than a tortoise? Yes, it is."],
             rounds: [
-              { seconds: 80, say: "Slow chain round the circle. Everyone holds a card with a topic (school, phones, sport, your city, food)." },
-              { seconds: 70, say: "Swap cards. Go faster, and add a reason to every answer." },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Look at your topic card.",
-              "Ask the friend on your left: 'Which ___ is the ___est?' They answer: 'The ___ is the ___est because ___.'",
-              "They turn and ask the next friend with their own card.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Remember: this is the talk from Unit 15. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["Which ___ is the ___est?", "Is the ___ the ___est?"],
-            feedback: fixEst,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'the ___est' automatic. The topics are their own lives, so the reasons are real. Listen for the missing 'the', 'more tall', and spelling slips said aloud ('happyest', 'bigest'). Time the circle: beating their own time is a good game.",
+            model: {
+              title: "Example talk",
+              text: "Phew! I can't push this because it is much too heavy for me. Of course. Let me help you, although I am also tired. Thanks, that would be great. It is easier with two people. No problem. It is heavier than it looks!",
+            },
+            prompts: [
+              "(card: piano)",
+              "(card: big box)",
+              "(card: wagon)",
+              "(card: table)",
+              "(card: sofa)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: students who then say the same thing again use the fixed form. For grammar, prompt the student to fix it rather than saying it for them: point to the frame, start the phrase and pause ('She push...?'), hold up a finger for the missing -s or -ed, or repeat the error with a rising voice ('The box heavy?'). For a sound, just say it right and let them echo it. Say every final sound clearly yourself (pushes, pulled, heavier): students copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with the frame on the board and pass the question on.", frames: ["The ___ is the ___est."] },
-              { level: "Core", task: "Ask and answer without looking at the board, with a reason." },
-              { level: "Stretch", task: "Add a reason and a contrast: 'The giraffe is the tallest because its neck is long, although it isn't the heaviest.'", frames: ["The ___ is the ___est because ___, although ___."] },
+              {
+                level: "Support",
+                task: "Say the four sentences with the frames on the board.",
+                frames: [
+                  "Phew! I can't ___ this because it is too ___.",
+                  "Could you help me? / Let me help you.",
+                ],
+              },
+              { level: "Core", task: "Say the whole chain without looking at the board, with a reason each time." },
+              {
+                level: "Stretch",
+                task: "Compare and give an example: 'It's heavier than my backpack. For example, I couldn't lift it yesterday.'",
+                frames: ["It's ___er than ___.", "For example, ___."],
+              },
             ],
           },
         },
@@ -417,6 +526,29 @@ export const odL2U16Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "bigger", from: "Unit 15" },
+              { word: "lighter", from: "Unit 15" },
+              { word: "machine", from: "Unit 12" },
+              { word: "machines", from: "Unit 12" },
+              { word: "let go", from: "Unit 8" },
+              { word: "greedy", from: "Unit 8" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -424,7 +556,7 @@ export const odL2U16Lab: UnitLab = {
     "od2e-l2-u16-l4": {
       objectives: ["I can compare sports and talk about my favorite one with reasons and examples, three times, faster and smoother each time."],
       drop: ["Kick, throw, hit: sports chant", "Act it, guess it: sports TPR"],
-      trim: { "Push or pull? Sports and forces": 4 },
+      trim: { "Push or pull? Sports and forces": 3 },
       add: [
         {
           after: "Ball toss: say the comparative and the superlative (SB 163 F)",
@@ -468,6 +600,7 @@ export const odL2U16Lab: UnitLab = {
             title: "Sport talk 4-3-2: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Give the same sport talk to three friends, with a reason and an example. Each talk is shorter and smoother.",
             chunks: [
@@ -476,7 +609,12 @@ export const odL2U16Lab: UnitLab = {
               "A ball is faster than any player, so the players must think quickly.",
               "For example, our best player always looks up before she passes.",
             ],
-            recycle: ["It is easier to push than to pull.", "A big force makes it move faster."],
+            recycle: [
+              "It is easier to push than to pull.",
+              "She sang a song last night, but she forgot the second verse.",
+              "I think a clean park is important because everyone uses it.",
+              "I made a card for my friend because it was her birthday.",
+            ],
             rounds: [
               { seconds: 80, say: "Partner 1: each of you gives your sport talk in turn. The listener counts your reasons on their fingers." },
               { seconds: 70, say: "Partner 2: each of you gives the same talk in turn, in less time." },
@@ -488,6 +626,10 @@ export const odL2U16Lab: UnitLab = {
               "When the signal sounds, line B moves one step to the left: a new partner.",
               "Give the same talk again, a little faster. Do this three times in all.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite sport is soccer because it is fast, and the whole team works together. We run, kick and jump, but the fastest part is the moment before a goal. A ball is faster than any player, so the players must think quickly. For example, our best player always looks up before she passes.",
+            },
             feedback: fixEr,
             teacherNote: "Same talk, less time, new listener: a 4-3-2 routine. Saying it again to a new partner keeps the repeat real, and the one-minute fix between round 1 and round 2 makes it accurate as well as fast. Do not add new language between rounds. Listen for 'more fast', 'funnyer' and the dropped 'the' before -est.",
             tiers: [
@@ -606,6 +748,7 @@ export const odL2U16Lab: UnitLab = {
             title: "Poster talk: same task, three partners",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same poster talk three times, with three partners. In each round partner A talks, then partner B. Each time it is smoother, with a reason and an example.",
             chunks: [
@@ -614,7 +757,12 @@ export const odL2U16Lab: UnitLab = {
               "A small force moves it slowly, but a big force moves it quickly.",
               "For example, it is easier to push a cart than to carry the same boxes.",
             ],
-            recycle: ["The goats pushed and pushed.", "A jet is faster than a train."],
+            recycle: [
+              "The goats pushed and pushed.",
+              "He made a drum last Saturday, so he played it all afternoon.",
+              "I think a clean park is important because everyone uses it.",
+              "Then a bird took one sandwich, although nobody saw it.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells about the poster, then Partner B. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A tells the same talk, a little faster, then Partner B. Then change partners." },
@@ -626,6 +774,10 @@ export const odL2U16Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
               "The listener gives a thumbs up when they hear 'the hardest', 'the easiest' or 'because'.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The ball is easy to push because it is small, but the box is hard to push because it is heavy. The heaviest box is the hardest to push, so I need a big force to move it. A small force moves it slowly, but a big force moves it quickly. For example, it is easier to push a cart than to carry the same boxes.",
+            },
             feedback: fixEst,
             teacherNote: "A task repeat: the same task with new partners. The language does not change, so attention can move from finding words to saying them smoothly and adding reasons. Listen for 'the heaviest box is hardest' (the missing 'the'), 'more easy' and 'easy push'.",
             tiers: [
@@ -674,7 +826,7 @@ export const odL2U16Lab: UnitLab = {
     "od2e-l2-u16-l6": {
       objectives: ["I can say and write 'the strongest', 'the fastest' and 'the best' sentences with reasons and examples, fast and right."],
       drop: ["Race to the winner", "Movement break: Be the -est"],
-      trim: { "Remember it!": 5 },
+      trim: { "Remember it!": 3, "Grammar Champion check": 3 },
       add: [
         {
           after: "The Goat Games scoreboard",
@@ -715,11 +867,12 @@ export const odL2U16Lab: UnitLab = {
           after: "Grammar drill: the Goat Games champions",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: the Goat Games",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say every champion sentence fast and right, with 'the' before the -est word and a reason or a contrast.",
+            title: "Champion talk: the Goat Games (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Zoe is the fastest goat, and Zog is the strongest in the herd.",
               "Our school has the biggest gym in the city, so it hosts many games.",
@@ -727,19 +880,38 @@ export const odL2U16Lab: UnitLab = {
               "Which game was the hardest, and why? The tug-of-war was, because the other team was heavier.",
               "This is the happiest team I know because everybody helps everybody else.",
             ],
-            recycle: ["A horse is faster than a tortoise.", "Is the red bag the heaviest? Yes, it is."],
+            recycle: [
+              "A horse is faster than a tortoise.",
+              "She cried a little, so Mr. Perez played the recording for her.",
+              "I think a clean park is important because everyone uses it.",
+              "Here you are. That's six dollars, although the muffins are quite small.",
+            ],
             rounds: [
-              { seconds: 70, say: "Together: the teacher flashes a card, the class says the whole sentence." },
-              { seconds: 70, say: "Row against row: one row asks, the other answers with a reason. Then swap." },
-              { seconds: 60, say: "Champion round: one student at a time, as fast as you can!" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Zoe is the fastest goat, and Zog is the strongest in the herd. Our school has the biggest gym in the city, so it hosts many games. The best player isn't always the tallest, but she is usually the one who practices the most. This is the happiest team I know because everybody helps everybody else.",
+            },
             feedback: fixEst,
-            teacherNote: "A high-energy recall of the -est words, mixed with Unit 15's comparing phrases (spaced retrieval keeps old grammar from fading). Listen for the dropped 'the', 'goodest' for 'best', and spelling said aloud ('happyest', 'bigest'). The sentences have two parts, so students practice reasons and contrasts, not just the form.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frame on the board.", frames: ["___ is the ___est ___."] },
               { level: "Core", task: "Say the sentence without the board and add a reason." },
@@ -788,6 +960,63 @@ export const odL2U16Lab: UnitLab = {
               { level: "Core", task: "Write six or seven sentences with all the linking words in the checklist." },
               { level: "Stretch", task: "Write eight sentences and add a contrast and a second example: 'Although Zog was the strongest, he was also the tiredest; for example, ...'" },
             ],
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: What makes things move?",
+            prompt: "Talk for one minute about the Big Question: What makes things move? Say what you learned in Units 15 and 16, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 15, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 15 and 16.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["push", "pull", "movement", "ground", "throw", "speed", "heavy", "light"],
+            fluencyCheck: true,
           },
         },
       ],

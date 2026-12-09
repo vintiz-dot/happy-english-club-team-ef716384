@@ -73,11 +73,12 @@ export const odL3U10Lab: UnitLab = {
           after: "Think about it (SB 97 Think)",
           slide: {
             kind: "fluency",
-            title: "Travel sprint: how do you go?",
-            routine: "chunk sprint",
+            title: "Travel talk: how do you go? (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 6,
-            goal: "Say each whole sentence fast and smooth, with no stops and a clear -s at the end of words like times, cars and buses.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I use a bicycle about three times a week.",
               "A train can carry more people than a taxi.",
@@ -85,23 +86,40 @@ export const odL3U10Lab: UnitLab = {
               "I take the subway to the museum.",
               "Do you ride the elevator? Yes, I do.",
             ],
-            recycle: ["It may rain, so I might take the subway.", "I think wind is the best because it is everywhere."],
+            recycle: [
+              "It may rain, so I might take the subway.",
+              "I have a fever and an earache.",
+              "I can hear the rain on the roof.",
+              "It is fun because we run and laugh.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows a picture, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a picture card, the other says the sentence. Swap at the clap." },
-              { seconds: 60, say: "New partner. Faster! How many whole sentences can you say?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture. Say a WHOLE sentence about it, not one word.",
-              "Listen for the clap: it means swap.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and let the class fix them; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I use a bicycle about three times a week. A train can carry more people than a taxi. We never use a helicopter because it is too expensive. I take the subway to the museum.",
+            },
             prompts: ["(card: bicycle)", "(card: train)", "(card: helicopter)", "(card: subway)", "(card: elevator)"],
             feedback:
               "Fix grammar by prompting, not telling. If a child says 'three time', say 'three ...?' with a rising voice and hold up a finger for the missing -s. If a child says 'A train carry more people', point to the frame on the board and start 'A train can ...' then pause. For a sound, say it right once (for example 'subway') and let the child echo it. Say the final -s of times, taxis and buses clearly yourself.",
-            teacherNote:
-              "The same whole sentences, said by many different partners, is how a phrase becomes automatic. Keep every sentence a smooth piece, never single words. Listen for a dropped final -s (times, taxis) and for an -s wrongly added after 'can' ('a train cans').",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Look at the board and say the sentence with a friend.", frames: ["I use a ___ about ___ times a week.", "A ___ can carry more people than a ___."] },
               { level: "Core", task: "Say each sentence alone, without looking at the board." },
@@ -110,7 +128,7 @@ export const odL3U10Lab: UnitLab = {
           },
         },
         {
-          after: "Travel sprint: how do you go?",
+          after: "Travel talk: how do you go? (3 partners)",
           slide: drill({
             title: "Grammar drill: lots, a few and a little on the move",
             goal: "Change the sentence fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about how you travel.",
@@ -207,6 +225,7 @@ export const odL3U10Lab: UnitLab = {
             title: "Hector's new ending: tell it again",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell your new ending to three partners. In each round, Partner A tells it, then Partner B tells it. Each round is shorter, so you get smoother and faster.",
             chunks: [
@@ -215,7 +234,12 @@ export const odL3U10Lab: UnitLab = {
               "Then he tells his friends how to do it.",
               "In the end, everybody feels proud because the town uses less energy.",
             ],
-            recycle: ["The sun gives us a lot of energy.", "Wind might help us make power."],
+            recycle: [
+              "The sun gives us a lot of energy.",
+              "Thank you, doctor. I'll go home and sleep.",
+              "The poet makes a picture with words.",
+              "Actually, I disagree. I think football is more fun.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the new ending, then Partner B tells theirs. Use your story notes. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells the same ending again in less time, then Partner B. Then change partners." },
@@ -228,6 +252,10 @@ export const odL3U10Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener has a job: count how many of the four chunks you used.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In my ending, Hector uses the sun's energy. First, he saves a little energy at school. Then he tells his friends how to do it. In the end, everybody feels proud because the town uses less energy.",
+            },
             prompts: ["(note: first)", "(note: then)", "(note: in the end)"],
             feedback:
               "Correct between the first and second telling, not during it. For a grammar slip such as 'Hector use' or 'he save', start the phrase and pause ('Hector ...?'), or hold up a finger for the missing -s on the verb. For 'everybody feel', repeat the error with a rising voice. For a sound, say it right and let the child echo it. Say every final -s yourself (uses, saves, tells).",
@@ -349,8 +377,8 @@ export const odL3U10Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u10-l3": {
       objectives: ["I can ask and answer 'How many?' and 'How much?' quickly with a lot of, a few and a little."],
-      trim: { "Can you count it?": 3 },
-      drop: ["Snack shop game", "Our big idea"],
+      trim: {  },
+      drop: ["Snack shop game", "Our big idea", "Can you count it?"],
       add: [
         {
           after: "Quantifiers: a lot of, lots of, a few, a little",
@@ -423,40 +451,66 @@ export const odL3U10Lab: UnitLab = {
           after: "What is in my desk? (SB 101 G)",
           slide: {
             kind: "fluency",
-            title: "Question chain: How many? How much?",
-            routine: "question chain",
-            mode: "groups",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going, with no long stops.",
+            title: "Big Question repeat: Ask and tell: Will you save energy?",
+            repeatOf: { unit: 9, title: "Ask and tell: Will you save energy? (3 partners)" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 9. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "How many pencils do you have? I have a few pencils.",
-              "How much water is there? There is a little water.",
-              "I have a lot of books in my bag.",
-              "We use lots of energy at school.",
-              "There are a few pencils and a little glue.",
+              "Will you turn off the lights tomorrow?",
+              "Yes, I will. I will turn off the lights, because it saves electricity.",
+              "No, I won't. I will turn them off later.",
+              "What time will you turn off the TV?",
+              "How will you save energy?",
             ],
             recycle: ["It may rain tomorrow.", "A train can carry more people than a taxi."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the group. Everyone holds an item card." },
-              { seconds: 60, say: "Swap cards with the next group. Faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Hold your card so only you can see it: a count thing (pencils) or a noncount thing (water).",
-              "Ask the friend on your left: 'How many ___ do you have?' or 'How much ___ is there?'",
-              "They answer with a lot of, a few or a little. Then they turn and ask the next friend.",
-              "The listener has a job: tick if 'many' is with a count thing and 'much' is with a noncount thing.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
+              "Remember: this is the talk from Unit 9. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(card: pencils)", "(card: water)", "(card: books)", "(card: glue)", "(card: energy)"],
-            feedback:
-              "Prompt, do not tell. For 'a few water', point to the water card and say 'a ...?' and pause, or hold up your hand for 'count it?'. For 'How many energy', repeat the error with a rising voice ('How many energy?') and let the child fix it. For 'There is a few pencils', start 'There ... a few pencils' and pause for 'are'. For a sound, say it right once and let the child echo it. Say the final -s of pencils clearly yourself.",
-            teacherNote:
-              "The chain makes every child ask and answer many times in a few minutes, and the card tells them which quantifier fits. Time the whole circle and tell them: children enjoy beating their own time. Common slips: 'a lot energy' (missing 'of'), 'a few water', 'How many energy', and a dropped -s on pencils and books.",
+            model: {
+              title: "Example talk",
+              text: "Yes, I will. I will turn off the lights, because it saves electricity. No, I won't. I will turn them off later.",
+            },
+            prompts: [
+              "(card: lights)",
+              "(card: TV)",
+              "(card: water tap)",
+              "(card: bike)",
+              "(card: heater)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, stop for one minute: write them on the board and let the class fix them. Children who then say the same thing again use the fixed form. For grammar, prompt the child to fix it (start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the error with a rising voice) rather than saying it for them. For a sound, just say it right and let them echo it. Say every final -s and -ed clearly yourself: children copy what they hear. For example, if a child says 'Will you turns off?' or 'I will turns', hold up a finger for 'will' and pause 'Will you turn ...?' If a child says 'Yes, I do', point to the frame 'Yes, I will'.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Ask and answer with the frames on the board.", frames: ["How many ___ do you have?", "I have a few ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board." },
-              { level: "Stretch", task: "Add a reason: 'I have a little glue, so I can fix one poster.'", frames: ["I have a ___ ___, so ___."] },
+              {
+                level: "Support",
+                task: "Answer with 'Yes, I will.' or 'No, I won't.' and pass the question on with the frame on the board.",
+                frames: ["Will you ___ tomorrow?", "Yes, I will. / No, I won't."],
+              },
+              { level: "Core", task: "Ask and answer without looking at the board, and add a reason." },
+              {
+                level: "Stretch",
+                task: "Ask 'What time' or 'How' questions: 'How will you save energy?' 'I will walk to school because it saves oil.'",
+              },
             ],
           },
         },
@@ -501,6 +555,29 @@ export const odL3U10Lab: UnitLab = {
               { level: "Core", task: "Write the whole paragraph: five or six sentences with and, so or but." },
               { level: "Stretch", task: "Add a sentence with a reason, for example: 'I have only a little glue, so I use it carefully.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "fossil fuels", from: "Unit 9" },
+              { word: "wind turbine", from: "Unit 9" },
+              { word: "adjective", from: "Unit 6" },
+              { word: "snowflakes", from: "Unit 6" },
+              { word: "balance", from: "Unit 2" },
+              { word: "drop", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -554,6 +631,7 @@ export const odL3U10Lab: UnitLab = {
             title: "Energy talk 75-60-45: the same talk, new partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same talk to three partners. In each round, Partner A talks, then Partner B talks. Each round has less time, so you talk faster and smoother.",
             chunks: [
@@ -563,7 +641,12 @@ export const odL3U10Lab: UnitLab = {
               "An electric bus can carry a lot of people.",
               "That is why I think the bicycle is the best way to travel.",
             ],
-            recycle: ["The wind might help us make power.", "I use a bicycle about three times a week."],
+            recycle: [
+              "The wind might help us make power.",
+              "Molly sends a text, and that is a good solution.",
+              "Last, you read it and see it in your mind.",
+              "Finally, the ball came back.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the whole talk, then Partner B. The listener counts how many of the five chunks you use. Then change partners." },
               { seconds: 60, say: "Round 2: the same talk in less time. Partner A talks, then Partner B. Then change partners." },
@@ -576,6 +659,10 @@ export const odL3U10Lab: UnitLab = {
               "When the bell rings, line B moves one seat to the left: a new partner.",
               "The listener has a job: count the chunks and ask one follow-up question, for example 'Why?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "I see a bicycle. The bicycle saves energy. A bicycle does not need fuel. The sun gives us a lot of energy. An electric bus can carry a lot of people.",
+            },
             feedback:
               "Correct between the first and second talk. For a missing article ('I see bicycle'), say 'I see ...?' and pause, or hold up a finger for the small word. For 'a energy bar', repeat the error with a rising voice, or say the pair 'an energy' slowly and let the child echo. For 'A sun gives us light', point to the sun picture and say 'There is only one ...?' For sounds, recast quickly. Say the final -s of buses and bicycles clearly yourself.",
             teacherNote:
@@ -673,7 +760,12 @@ export const odL3U10Lab: UnitLab = {
               "That is a great question!",
               "Thank you for listening.",
             ],
-            recycle: ["It may rain, so the panels might make less power.", "A bicycle does not need fuel, so it saves energy."],
+            recycle: [
+              "It may rain, so the panels might make less power.",
+              "Next summer I'm going to visit Tokyo.",
+              "My brother was drawing when the bell rang.",
+              "I enjoy swimming with my friends.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A gives the panel idea to Group A, then Partner B gives theirs. The listeners tick each chunk they hear. Then change groups." },
               { seconds: 50, say: "Round 2: Move to Group B. The same idea, with fewer notes. Partner A, then Partner B. Then change groups." },
@@ -686,6 +778,10 @@ export const odL3U10Lab: UnitLab = {
               "The listeners have a job: tick the chunks, then ask one question starting with How or Why.",
               "Answer the question with 'That is a great question!' and one sentence.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Our panel thinks wind is a good source of energy because there is a lot of it. We have a few ideas: solar panels, wind turbines and bicycles. Unlike fossil fuels, the wind will not run out. That is a great question!",
+            },
             feedback:
               "Between the first and second pitch, give the correction. Prompt grammar slips: for 'There is a lot wind', point to the frame and say 'a lot ...?' and pause for 'of'. For 'wind are good', start 'Wind ...?' and let the child say 'is'. For 'a few idea', hold up a finger for the plural -s. For a sound, say it right once and let the child echo it. Say the final -s of ideas and panels clearly yourself.",
             teacherNote:
@@ -766,7 +862,7 @@ export const odL3U10Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 6
     "od2e-l3-u10-l6": {
       objectives: ["I can say sentences with a lot of, a few and a little fast, without long stops."],
-      trim: { "Zone jump: lots, few, little": 6, "Remember it!": 4 },
+      trim: { "Zone jump: lots, few, little": 3, "Remember it!": 4, "Grammar Champion check": 3 },
       drop: ["Turbine spin"],
       add: [
         {
@@ -808,11 +904,12 @@ export const odL3U10Lab: UnitLab = {
           after: "Two towns, one energy question: ask and fill in",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: lots, few, little",
-            routine: "chunk sprint",
+            title: "Champion talk: lots, few, little (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say each champion sentence fast and right, with the right word after a lot of, a few and a little.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "There is a lot of wind, so the turbines turn fast.",
               "There are a few batteries in the drawer.",
@@ -820,22 +917,40 @@ export const odL3U10Lab: UnitLab = {
               "How many lights are there? There are only a few.",
               "How much energy do we use? We use a lot of energy.",
             ],
-            recycle: ["The sun gives us a lot of energy.", "It may rain, so I might take an umbrella."],
+            recycle: [
+              "The sun gives us a lot of energy.",
+              "I'm going to see a museum when I get there.",
+              "I wasn't sleeping when the phone rang.",
+              "Running and jumping are good for you.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a card, the class says the sentence." },
-              { seconds: 60, say: "Pairs: one flashes a card, the other says the sentence. Swap at the clap." },
-              { seconds: 60, say: "New partner. Champion round: how many sentences without a mistake?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card and say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute. Put the two mistakes you heard most on the board and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "There is a lot of wind, so the turbines turn fast. There are a few batteries in the drawer. There is a little oil in the lamp.",
+            },
             prompts: ["(card: wind)", "(card: batteries)", "(card: oil)", "(card: lights)", "(card: energy)"],
             feedback:
               "Prompt the self-correction. For 'There is a few batteries', start 'There ... a few batteries' and pause for 'are'. For 'a little batteries', hold up one finger and point to the battery card: 'Can you count it?' For 'How many energy', repeat with a rising voice and let the child fix it. For a sound, say it right once and let the child echo it. Say the final -s of batteries and lights clearly yourself.",
-            teacherNote:
-              "A quick, high-energy recall of this unit's grammar mixed with Unit 9's may and might (spaced retrieval) keeps both from fading. Keep it fast: whole sentences only. Listen for 'a lot energy', 'a few' with a noncount noun, and a dropped final -s.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentences with the frame cards in front of you.", frames: ["There is a lot of ___.", "There are a few ___.", "There is a little ___."] },
               { level: "Core", task: "Say each sentence without the cards." },
@@ -870,6 +985,95 @@ export const odL3U10Lab: UnitLab = {
               { level: "Core", task: "Fix all four sentences." },
               { level: "Stretch", task: "Write one more sentence with a mistake for your partner to fix." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "pollution", from: "Unit 9" },
+              { word: "nonrenewable", from: "Unit 9" },
+              { word: "noun", from: "Unit 6" },
+              { word: "angelfish", from: "Unit 6" },
+              { word: "stream", from: "Unit 2" },
+              { word: "kick", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: Where does energy come from?",
+            prompt: "Talk for one minute about the Big Question: Where does energy come from? Say what you learned in Units 9 and 10, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 9, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 9 and 10.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: [
+              "windmill",
+              "sailboat",
+              "wind turbine",
+              "wind farm",
+              "oil",
+              "natural gas",
+              "pollution",
+              "power plant",
+            ],
+            fluencyCheck: true,
           },
         },
       ],

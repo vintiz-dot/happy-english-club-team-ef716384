@@ -28,11 +28,12 @@ export const odL1U8Lab: UnitLab = {
           after: "Mime and say",
           slide: {
             kind: "fluency",
-            title: "Season sprint: I build, I make, I grow",
-            routine: "chunk sprint",
-            mode: "whole",
+            title: "Season talk: I build, I make, I grow (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Say the long sentence, fast and smooth, with no stops. Join your ideas with and, but or because.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I build a snowman and I make a swing.",
               "I grow flowers, but I watch birds.",
@@ -40,23 +41,39 @@ export const odL1U8Lab: UnitLab = {
               "I grow flowers because I like flowers.",
               "I watch birds. What do you watch?",
             ],
-            recycle: ["It gets hot in the summer.", "It snows in the winter."],
+            recycle: [
+              "It gets hot in the summer.",
+              "I put out food for the birds because they are hungry.",
+              "There's a pink seashell on the sand, but it's small.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows two picture cards and does the actions. The class says one long sentence with and." },
-              { seconds: 75, say: "Pairs: one shows two cards, the other says a long sentence with and or but and does the actions. Swap when you hear the clap." },
-              { seconds: 75, say: "Faster! New partner. Say your sentence and ask your partner a question: What do you ___?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture cards. Do the actions and say a LONG sentence: 'I build a snowman and I make a swing.'",
-              "Listen for the clap: it means change.",
-              "In round 3, add a question at the end and count your sentences on your fingers.",
-              "Teacher: after round 2, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I build a snowman and I make a swing. I grow flowers, but I watch birds. You bring a book, and I bring a pencil. I grow flowers because I like flowers.",
+            },
             prompts: ["(cards: snowman + swing)", "(cards: flowers + birds)", "(cards: book + pencil)", "(card: flowers) because...", "(card: birds) What do you ...?"],
             feedback:
               fix + " Example: a child says 'I build snowman and make swing.' Point to the board frame 'I build a ___ and I make a ___.' and pause at 'a'. For 'I watch birds' with a missing /ch/ or final /d/ in 'build', say it right once and let the child echo.",
-            teacherNote:
-              "Long sentences, never single words: the point is to say 'I build a snowman and I make a swing' as one smooth piece, with the joining word in the right place. Use big actions so meaning is clear. Mix in Unit 7's 'It gets hot / It snows' cards every few turns so last unit's phrases stay fast. Listen for a missing 'a', the second 'I' after and, and final sounds (build, grow, watch).",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frames on the board, with a friend.", frames: ["I ___ a ___ and I ___ a ___.", "I ___ ___, but I ___ ___."] },
               { level: "Core", task: "Join two ideas with and, but or because, without looking at the board: 'I grow flowers because I like flowers.'", frames: ["I ___, but I ___.", "I ___ because ___."] },
@@ -141,6 +158,27 @@ export const odL1U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "rainy", from: "Unit 7" },
+              { word: "doorbell", from: "Unit 7" },
+              { word: "jacket", from: "Unit 4" },
+              { word: "pants", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -198,6 +236,7 @@ export const odL1U8Lab: UnitLab = {
             title: "Tree seasons: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same four seasons three times. Each time is shorter, smoother and faster, with and, but or because.",
             chunks: [
@@ -207,7 +246,11 @@ export const odL1U8Lab: UnitLab = {
               "In winter, the tree has no leaves, but I build a snowman under it.",
               "Which season do you like?",
             ],
-            recycle: ["It gets cold in the winter.", "It rains in the spring."],
+            recycle: [
+              "It gets cold in the winter.",
+              "Dian puts out food for her because she is small.",
+              "It's a big ocean because it has many animals.",
+            ],
             rounds: [
               { seconds: 70, say: "Tell your partner the four seasons. Use the four picture cards and join two ideas with and, but or because." },
               { seconds: 60, say: "New partner. Tell it again in less time." },
@@ -219,6 +262,10 @@ export const odL1U8Lab: UnitLab = {
               "The listener says 'Wow!' at the end and answers the question.",
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then go on.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In spring, the tree has pink flowers, and birds come to the tree. In summer, I make a swing because the tree is big. In fall, apples fall from the tree, and I make apple pie. In winter, the tree has no leaves, but I build a snowman under it.",
+            },
             prompts: ["(picture: spring flowers)", "(picture: summer swing)", "(picture: fall apples)", "(picture: winter snowman)"],
             feedback:
               fix + " Example: a child says 'In fall, apple fall.' Hold up a finger for the missing -s and say 'Apples ...?' with rising voice. If the joining word is missing, hold up two fingers after the first part.",
@@ -268,6 +315,27 @@ export const odL1U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "sunflower", from: "Unit 7" },
+              { word: "hot", from: "Unit 7" },
+              { word: "T-shirt", from: "Unit 4" },
+              { word: "ocean", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -303,7 +371,7 @@ export const odL1U8Lab: UnitLab = {
     "od2e-l1-u08-l3": {
       objectives: ["I can ask 'Do you ___?' and answer 'Yes, I do.' or 'No, I don't.' and add one more sentence, fast."],
       drop: ["Tree time whisper"],
-      trim: { "Find someone who...": 6, "Arnold's tree chant": 4, "Our own song (SB 81 D)": 6 },
+      trim: { "Find someone who...": 6, "Arnold's tree chant": 3, "Our own song (SB 81 D)": 6 },
       add: [
         {
           after: "Imagine you have a tree (SB 81 E)",
@@ -312,7 +380,7 @@ export const odL1U8Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Do, answer it, say it with don't, join it with but. Then ask about real things.",
             chunks: [
               "I build a tree house.",
@@ -324,9 +392,18 @@ export const odL1U8Lab: UnitLab = {
             ],
             recycle: ["It snows in the winter.", "It gets hot in the summer."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't, + = join with but, and or because, P = change the person). The class says the new sentence together." },
-              { seconds: 75, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they." },
-              { seconds: 75, say: "Real talk: ask your partner about what they really do in each season. Answer with the full short answer and one more sentence." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't, + = join with but, and or because, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner about what they really do in each season. Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do, X = say it with don't, + = join it with but, and or because.",
@@ -386,40 +463,84 @@ export const odL1U8Lab: UnitLab = {
           after: "Now ask and answer (SB 81 F)",
           slide: {
             kind: "fluency",
-            title: "Question chain: Do you ___?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with one more sentence, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Big Question repeat: Favorite season talk: three partners, faster each time",
+            repeatOf: { unit: 7, title: "Favorite season talk: three partners, faster each time" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 7. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "Do you build a snowman in the winter?",
-              "Yes, I do. I build a big snowman.",
-              "No, I don't. I make a swing in the summer.",
-              "I don't build a snowman in the summer, but I eat ice cream.",
-              "Do you fly a kite in the fall? What do you do in the summer?",
+              "My favorite season is summer because it's hot and sunny.",
+              "I see the sun, and I like to swim in the sea.",
+              "It doesn't snow in the summer, but it rains in the afternoon.",
+              "What's your favorite season? Why?",
             ],
             recycle: ["It snows in the winter.", "It doesn't snow in the summer."],
             rounds: [
-              { seconds: 60, say: "Slow chain round the circle. Everyone holds an action card. Answer with Yes, I do. or No, I don't. and one more sentence." },
-              { seconds: 75, say: "Swap cards. Go faster! Join your answer with and or but." },
-              { seconds: 60, say: "Swap again. Add because to your answer. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A tells the season talk, then Partner B. The listener holds up a finger for each joined sentence. Then change partners.",
+              },
+              {
+                seconds: 60,
+                say: "Round 2: new partner. Partner A tells the same talk in less time, then Partner B. Then change partners.",
+              },
+              {
+                seconds: 50,
+                say: "Round 3: new partner. Partner A tells it fast and smooth, then Partner B. The listener answers the question at the end.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left: 'Do you ___?' Use the action on your card.",
-              "They answer: 'Yes, I do.' or 'No, I don't.' and one more sentence. Then they turn and ask the next friend.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then go on.",
+              "Remember: this is the talk from Unit 7. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Stand in two lines facing each other. In each round, Partner A (line A) talks first, then Partner B (line B) talks.",
+              "When the bell rings, line B moves one step to the left: a new partner.",
+              "Do three rounds. Each round is shorter than the one before. End each talk with the question.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["Do you ___?", "Yes, I do. + one more sentence", "No, I don't, but I ___.", "No, I don't, because ___."],
-            feedback:
-              fix + " Example: a child says 'Do you watching birds?' or 'Yes, I like.' Prompt with a finger and 'Do you ...?' and pause, then 'Yes, I d...?' so the child finishes the answer. A recast is fine for the sound in 'don't'.",
-            teacherNote:
-              "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Do you ...?' automatic; the extra sentence keeps the answer from stopping at 'Yes, I do.' Time the whole circle and tell them: children love beating their own time. Watch for 'Yes, I like' and for 'Do you watching': both are common because Vietnamese questions do not use 'do'. Listen for the /t/ in 'don't'.",
+            model: {
+              title: "Example talk",
+              text: "My favorite season is summer because it's hot and sunny. I see the sun, and I like to swim in the sea. It doesn't snow in the summer, but it rains in the afternoon.",
+            },
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: children who then say the same thing again use the fixed form. For grammar, prompt the child to fix it rather than saying it for them: start the phrase and pause ('It snow...?'), point to the frame, or hold up a finger for the missing -s ('It gets hot' / 'It snows'); for 'It doesn't snows', hold up a finger and say 'doesn't plus...?' so the child takes the s off. For a sound, just say it right and let them echo it. Say every final -s clearly yourself ('gets', 'snows', 'rains'): children copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with 'Yes, I do.' or 'No, I don't.' and one more sentence, with the frames on the board.", frames: ["Do you ___?", "Yes, I do. I ___.", "No, I don't. I ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board, and join the answer with but: 'No, I don't, but I make a swing.'" },
-              { level: "Stretch", task: "Add because: 'No, I don't, because it is hot in the summer.' Then ask a new question." },
+              {
+                level: "Support",
+                task: "Say three sentences with the frames.",
+                frames: [
+                  "My favorite season is ___.",
+                  "It's ___, and I ___.",
+                  "I like to ___.",
+                ],
+              },
+              { level: "Core", task: "Say four sentences and join two with 'and' or 'because', without the board." },
+              {
+                level: "Stretch",
+                task: "Add what does not happen and ask a question: 'It doesn't snow in the summer, but it gets very hot. What about you?'",
+              },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "bluebird", from: "Unit 7" },
+              { word: "rain", from: "Unit 7" },
+              { word: "mix", from: "Unit 4" },
+              { word: "seashell", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -478,6 +599,7 @@ export const odL1U8Lab: UnitLab = {
             title: "Season talk 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same season talk to three friends. Each talk is shorter and smoother, with and, but and because.",
             chunks: [
@@ -486,7 +608,11 @@ export const odL1U8Lab: UnitLab = {
               "I don't drink hot chocolate in summer, but I drink it in winter.",
               "Do you go to the beach? What do you do in the summer?",
             ],
-            recycle: ["I build a snowman.", "I grow flowers."],
+            recycle: [
+              "I build a snowman.",
+              "It sleeps in the day because it hunts at night.",
+              "The seashells are on the sand because the sea is low.",
+            ],
             rounds: [
               { seconds: 70, say: "Partner 1: tell your season talk. The listener counts the things you do on their fingers, then both swap." },
               { seconds: 60, say: "Partner 2: the same talk in less time. Swap." },
@@ -498,6 +624,10 @@ export const odL1U8Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Everyone gives the same three rounds, and everyone talks in every round.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In summer, I go to the beach and I swim. I eat ice cream because it is hot. I don't drink hot chocolate in summer, but I drink it in winter.",
+            },
             feedback:
               fix + " Example: a child says 'In summer, I goes to the beach.' Hold up a finger and say 'I ...?' and pause so the child says 'go'. If 'ice cream' sounds like 'ice clean', say it right and let the child echo.",
             teacherNote:
@@ -539,6 +669,27 @@ export const odL1U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "cool", from: "Unit 7" },
+              { word: "spring", from: "Unit 7" },
+              { word: "sand", from: "Unit 4" },
+              { word: "primary colors", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -573,8 +724,8 @@ export const odL1U8Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l1-u08-l5": {
       objectives: ["I can say what I do in my favorite season and why, then say it again better.", "I can write four or five sentences about my favorite season with because and but."],
-      drop: ["Thank-you circle"],
-      trim: { "Seasons song and dance": 4, "Journal gallery walk (SB 85 D)": 6 },
+      drop: ["Thank-you circle", "Seasons song and dance"],
+      trim: { "Journal gallery walk (SB 85 D)": 6 },
       add: [
         {
           after: "Show your journal (SB 85 C)",
@@ -624,6 +775,7 @@ export const odL1U8Lab: UnitLab = {
             title: "Journal talk: say it again, better",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Say your journal talk, plan for one minute, then say it again to a new partner with more detail.",
             chunks: [
@@ -632,7 +784,11 @@ export const odL1U8Lab: UnitLab = {
               "I draw the sun and I write about the beach.",
               "Do you like summer? What is your favorite season?",
             ],
-            recycle: ["In spring, I grow flowers.", "It snows in the winter."],
+            recycle: [
+              "In spring, I grow flowers.",
+              "This is a frog, and it lives in a pond.",
+              "I like my red jacket, but I don't have a red hat.",
+            ],
             rounds: [
               { seconds: 75, say: "Say your journal talk to your partner. Point to your pictures. Then your partner says theirs." },
               { seconds: 70, say: "New partner. The same talk, with one more sentence with because or but. Both partners talk." },
@@ -643,6 +799,10 @@ export const odL1U8Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then go on.",
               "Find a new partner and say the same talk again, a little faster and with more detail.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite season is summer because it is hot. I go to the beach and I swim, but I don't build a snowman. I draw the sun and I write about the beach.",
+            },
             feedback:
               fix + " Example: a child says 'I not build a snowman.' Point to the frame 'I don't ___.' and pause. A child who says 'I like beach' gets a quick recast 'the beach' and echoes. If there is no 'because', ask 'Why?' and wait.",
             teacherNote:
@@ -682,6 +842,27 @@ export const odL1U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "snow", from: "Unit 7" },
+              { word: "winter", from: "Unit 7" },
+              { word: "jellyfish", from: "Unit 4" },
+              { word: "paint", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -697,7 +878,7 @@ export const odL1U8Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no, join it",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Do, answer it, say it with don't, join it. Then ask about real things.",
             chunks: [
               "In spring, I plant flowers.",
@@ -709,9 +890,18 @@ export const odL1U8Lab: UnitLab = {
             ],
             recycle: ["It gets hot in the summer.", "It doesn't snow in the summer."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't, + = join with and, but or because, P = change the person). The class says the new sentence together." },
-              { seconds: 75, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they." },
-              { seconds: 75, say: "Real talk: ask your partner about their seasons: what they do, and what they don't. Answer with the full short answer and one more sentence." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't, + = join with and, but or because, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner about their seasons: what they do, and what they don't. Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do, X = say it with don't, + = join it with and, but or because.",
@@ -735,32 +925,50 @@ export const odL1U8Lab: UnitLab = {
           after: "Champion talk: 3 rounds",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: Units 7 and 8",
-            routine: "chunk sprint",
-            mode: "whole",
+            title: "Champion talk: Units 7 and 8 (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Say every champion sentence fast and right: this unit's and last unit's, with a joining word and a question.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "In spring, I plant flowers, and I fly a kite.",
               "Do you fly a kite? Yes, I do. I fly a kite in the fall.",
               "Do you ride a bicycle? No, I don't, but I ride a scooter.",
               "I don't go to the beach in winter because it is cold.",
             ],
-            recycle: ["It gets hot in the summer.", "It doesn't snow in the summer."],
+            recycle: [
+              "It gets hot in the summer.",
+              "It eats flies, and it sleeps in the day.",
+              "My pants are black and my sneakers are white.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a card, the class says the sentence." },
-              { seconds: 75, say: "Side A asks, side B answers and adds one more sentence. Then swap." },
-              { seconds: 60, say: "Champion round: one child at a time, as fast as you can, with because or but!" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 2, stop for one minute. Fix the two mistakes you heard most on the board, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In spring, I plant flowers, and I fly a kite. I don't go to the beach in winter because it is cold.",
+            },
             feedback:
               fix + " Example: a child says 'Yes, I am.' for 'Do you fly a kite?' Hold up a finger and start 'Yes, I d...' and pause. For 'I don't' with a missing 't', say it right and let the child echo.",
-            teacherNote:
-              "A quick, high-energy recall of Units 7 and 8 together: mixing old and new phrases (spaced retrieval) is what keeps last unit's grammar from fading. The sentences are longer now, with and, but and because, and every answer has one more sentence. Listen for 'Yes, I am' (it comes from 'Are you?') and for a missing 'do' in questions.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentences when the card flips, with the card in your hand." },
               { level: "Core", task: "Make your own sentence with 'but': 'I fly a kite, but I don't ride a bicycle.'", frames: ["I ___, but I don't ___."] },
@@ -796,6 +1004,84 @@ export const odL1U8Lab: UnitLab = {
               { level: "Core", task: "Do all five items." },
               { level: "Stretch", task: "Write two new small sentences for your partner to grow, one with because and one with but." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "summer", from: "Unit 7" },
+              { word: "bud", from: "Unit 7" },
+              { word: "secondary colors", from: "Unit 4" },
+              { word: "sneakers", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How are seasons different?",
+            prompt: "Talk for one minute about the Big Question: How are seasons different? Say what you learned in Units 7 and 8, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 7, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 7 and 8.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["warm", "hot", "cool", "cold", "rain", "snow", "long", "spring"],
+            fluencyCheck: true,
           },
         },
       ],

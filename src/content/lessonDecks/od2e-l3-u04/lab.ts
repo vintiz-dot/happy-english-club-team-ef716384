@@ -86,11 +86,12 @@ export const odL3U4Lab: UnitLab = {
           after: "Live or work? (SB 36 B)",
           slide: {
             kind: "fluency",
-            title: "Place sprint: what is there?",
-            routine: "chunk sprint",
+            title: "Place talk: what is there? (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say each whole sentence about a place fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "In a rural area there are farms and fields.",
               "In an urban area there are tall buildings and busy streets.",
@@ -98,22 +99,37 @@ export const odL3U4Lab: UnitLab = {
               "People work at the hospital and live in the suburb.",
               "I like a quiet place because it is calm.",
             ],
-            recycle: ["I can ride a bike now, but I couldn't last year.", "I can help you."],
+            recycle: [
+              "I can ride a bike now, but I couldn't last year.",
+              "My favorite game is tag.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a place card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the place card. Say a WHOLE sentence, not just the word.",
-              "Say 'There is' for one thing and 'There are' for more than one.",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 3, take one minute to put two mistakes you heard on the board (no names) and fix them together.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In a rural area there are farms and fields. In an urban area there are tall buildings and busy streets. There is a big park near my home. People work at the hospital and live in the suburb.",
+            },
             prompts: ["(card: farm)", "(card: skyscraper)", "(card: park)", "(card: hospital)", "(card: suburb)"],
             feedback: fixPlaces,
-            teacherNote: "Whole sentences only, never single words: 'In an urban area there are tall buildings' should come out as one smooth piece. Vietnamese children often say 'There have' and drop the plural -s, so say 'farms', 'fields' and 'buildings' clearly yourself, and listen for 'an urban' (the linked n). Mix in a Unit 3 phrase every few turns so can / could stays fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say the sentence with a friend.", frames: ["In a ___ area there are ___.", "There is a ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -122,7 +138,7 @@ export const odL3U4Lab: UnitLab = {
           },
         },
         {
-          after: "Place sprint: what is there?",
+          after: "Place talk: what is there? (3 partners)",
           slide: drill({
             title: "Grammar drill: a place has, people go",
             goal: "Change the sentence about a place fast and right: ask it, say no, join it with because, change the time or the person. Then talk about the place where you live.",
@@ -195,7 +211,14 @@ export const odL3U4Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l3-u04-l2": {
       objectives: ["I can tell why a family moved, three times, faster each time."],
-      trim: { "Class word web": 4, "Look first, then predict": 6, "Word detectives: belongings, immigrant, move abroad, experiences": 3, "Home talk: favorite places": 3, "Moving-day interview": 5 },
+      trim: {
+        "Class word web": 3,
+        "Look first, then predict": 6,
+        "Word detectives: belongings, immigrant, move abroad, experiences": 3,
+        "Home talk: favorite places": 3,
+        "Moving-day interview": 5,
+        "Culture note: people have always moved": 3,
+      },
       add: [
         {
           after: "Where from, where to, why?",
@@ -204,6 +227,7 @@ export const odL3U4Lab: UnitLab = {
             title: "The moving story: tell it again",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same moving story three times (75, 60 and 45 seconds each). Both partners tell it in every round. Each time is shorter, smoother and faster.",
             chunks: [
@@ -212,7 +236,10 @@ export const odL3U4Lab: UnitLab = {
               "Now they live in an urban area.",
               "They miss their old friends, but they like the new school.",
             ],
-            recycle: ["I couldn't speak English last year, but now I can.", "Could you help me, please?"],
+            recycle: [
+              "I couldn't speak English last year, but now I can.",
+              "It is fun because we run and laugh.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the story with the four picture cards (from, to, why, now), then Partner B tells it. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells the same story in less time, then Partner B. Then change partners." },
@@ -224,6 +251,10 @@ export const odL3U4Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board and fix them together; then go on.",
               "When the bell rings, change partners. Partner A tells the story again, then Partner B, in less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The family moved from a village to a city. The reason was that the father got a new job. Now they live in an urban area. They miss their old friends, but they like the new school.",
+            },
             prompts: ["(card: village)", "(card: city)", "(card: job)", "(card: new school)"],
             feedback: fixMoved,
             teacherNote: "The same story three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words, and the one-minute fix between round 1 and round 2 gives the children a chance to improve accuracy as well as speed. Listen for the past tense 'moved' (the final -ed) and for 'got', not 'get'. Keep the picture cards on the board for Support children.",
@@ -302,6 +333,27 @@ export const odL3U4Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "curry", from: "Unit 3" },
+              { word: "untangled", from: "Unit 3" },
+              { word: "urban area", from: "This unit" },
+              { word: "clinic", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -335,7 +387,7 @@ export const odL3U4Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u04-l3": {
       objectives: ["I can ask and answer 'What do you do when ...?' fast, with if and when.", "I can say what will happen next: If it rains tomorrow, I will take an umbrella."],
-      trim: { "If I clap, you ...": 4, "Listen and read (SB 41 D)": 8, "Discover the rule (SB 41 E)": 8, "Our big idea": 4 },
+      trim: { "If I clap, you ...": 3, "Listen and read (SB 41 D)": 8, "Discover the rule (SB 41 E)": 8, "Our big idea": 4 },
       drop: ["If-chain"],
       add: [
         {
@@ -400,38 +452,67 @@ export const odL3U4Lab: UnitLab = {
           after: "What do you do when ...? (SB 41 G)",
           slide: {
             kind: "fluency",
-            title: "If and when question chain",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Big Question repeat: Help chain: could you help me?: talk",
+            repeatOf: { unit: 3, title: "Help chain: could you help me?: talk (3 partners)" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 3. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "What do you do when you're thirsty?",
-              "When I'm thirsty, I drink water.",
-              "If I'm nervous, I take a deep breath.",
-              "When it rains, we stay inside.",
-              "What does your friend do when she is tired?",
+              "Excuse me, could you help me, please?",
+              "Of course. What do you need?",
+              "Could you show me how to find the library?",
+              "Sure, no problem. First you go straight, then you turn left.",
+              "Thank you so much! You're welcome.",
             ],
             recycle: ["I couldn't draw well last year, but now I can.", "Could you help me, please?"],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone has a feeling card: hungry, sleepy, nervous, thirsty, excited." },
-              { seconds: 75, say: "Swap cards. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your feeling card so only you can see it.",
-              "Ask the friend on your left: 'What do you do when you're ___?'",
-              "They answer: 'When I'm ___, I ...' and then ask the next friend.",
-              "Listener's job: say 'Me too!' or 'Not me.' after every answer.",
-              "Teacher: after the last round, put two mistakes you heard on the board (no names) and fix them in one minute.",
+              "Remember: this is the talk from Unit 3. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["What do you do when ...?", "(card: hungry)", "(card: nervous)", "(card: sleepy)"],
-            feedback: fixIf,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes the 'When I'm ..., I ...' pattern automatic. Time the whole circle and tell them; children love beating their own time. Listen for the comma pause after the if / when part (a tiny breath) and for the 3rd-person -s when you ask about a friend: 'she drinks water'.",
+            model: {
+              title: "Example talk",
+              text: "Sure, no problem. First you go straight, then you turn left. Thank you so much! You're welcome.",
+            },
+            prompts: [
+              "(card: the library)",
+              "(card: the market)",
+              "(card: the bus stop)",
+              "(card: how to open the door)",
+              "(card: how to use the bus card)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). The common ones for this unit: 'Yesterday I can ride', 'She can swims', 'I didn't could', 'He can to dance', and a dropped -s or -ed. Between round 1 and round 2, stop for one minute and fix two of them on the board together. Prompt, do not tell: point to the time word and ask 'Now or before?'; hold up one finger for can (now) or two for could (before); repeat the error with a rising voice ('didn't could?'); start the phrase and pause ('Last year she c...?'). The verb after can and could never changes: tap the table once and say it plain, 'can swim'. For a sound, say it right and let the child echo it. Say every final -s and -ed clearly yourself.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with the frame on the board: 'When I'm ___, I ___.'", frames: ["What do you do when you're ___?", "When I'm ___, I ___."] },
+              {
+                level: "Support",
+                task: "Ask and answer with the frames on the board and pass the question on.",
+                frames: ["Could you help me, please?", "Of course. What do you need?"],
+              },
               { level: "Core", task: "Ask and answer without looking at the board." },
-              { level: "Stretch", task: "Answer with if AND when: 'If I'm nervous, I breathe. When I'm calm, I smile.'", frames: ["If I'm ___, I ___. When I'm ___, I ___."] },
+              {
+                level: "Stretch",
+                task: "Give directions with First and then: 'First you go straight, then you turn left at the shop.'",
+                frames: ["First you ___, then you ___."],
+              },
             ],
           },
         },
@@ -464,6 +545,27 @@ export const odL3U4Lab: UnitLab = {
               { level: "Core", task: "Do all four items." },
               { level: "Stretch", task: "Do all four, then write the same sentences with the result first (no comma)." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "unwrapped", from: "Unit 3" },
+              { word: "meeting neighbors", from: "Unit 3" },
+              { word: "hospital", from: "This unit" },
+              { word: "suburb", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -509,6 +611,7 @@ export const odL3U4Lab: UnitLab = {
             title: "Because talk: say it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give your reasons to a new partner two times (90 and 60 seconds each). Both partners talk in each round. Say it more smoothly the second time.",
             chunks: [
@@ -518,7 +621,10 @@ export const odL3U4Lab: UnitLab = {
               "Because it is quiet, I like the village.",
               "Also, it is close to my school.",
             ],
-            recycle: ["If I'm nervous, I take a deep breath.", "When it rains, we stay inside."],
+            recycle: [
+              "If I'm nervous, I take a deep breath.",
+              "Then it traveled to a new place.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A tells your favorite kind of community and two reasons, then Partner B does. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A says the same talk again, a little smoother, then Partner B. Keep going without stopping!" },
@@ -530,6 +636,10 @@ export const odL3U4Lab: UnitLab = {
               "When the bell rings, change partners. Partner A says the same talk again, then Partner B.",
               "Listener's job: ask one follow-up question: 'Why do you like that?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "I like a suburb the most because it has a big park. They moved because the mother got a new job. Because it is quiet, I like the village. Also, it is close to my school.",
+            },
             prompts: ["Why do you like ___?", "(cards: rural, urban, suburb)"],
             feedback: fixBecause,
             teacherNote: "Task repetition: the same task with a new listener each time makes the language more automatic because the speaker has already found the words. Do not add new language between rounds. Listen for a full clause after because (a subject and a verb, not 'because a park') and for 'Why do you ...?' in the listener's question.",
@@ -617,8 +727,8 @@ export const odL3U4Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u04-l5": {
       objectives: ["I can talk about why we are moving to a new place, three times, faster each time."],
-      trim: { "60-second recall": 3, "Poster gallery": 5 },
-      drop: ["Test our big ideas"],
+      trim: { "Poster gallery": 5 },
+      drop: ["Test our big ideas", "60-second recall"],
       add: [
         {
           after: "Make the poster (SB 45 C)",
@@ -627,6 +737,7 @@ export const odL3U4Lab: UnitLab = {
             title: "Poster talk 4-3-2",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give your poster talk to three friends (75, 60 and 45 seconds each). Both partners talk in every round. Each talk is shorter and smoother.",
             chunks: [
@@ -635,7 +746,10 @@ export const odL3U4Lab: UnitLab = {
               "We will miss our friends, but we are looking forward to a new school.",
               "I like the picture because it is bright and happy.",
             ],
-            recycle: ["If a place has a park, families come.", "When it rains, we stay inside."],
+            recycle: [
+              "If a place has a park, families come.",
+              "Finally, the ball came back.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the poster talk, then Partner B. The listener counts the reasons on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -647,6 +761,10 @@ export const odL3U4Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "The listener asks the follow-up question after each talk. In the Poster gallery, Line B gives its talk first.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Our poster shows a family moving to a new place. We are moving because the father got a new job. We will miss our friends, but we are looking forward to a new school. I like the picture because it is bright and happy.",
+            },
             feedback: fixBecause,
             teacherNote: "4/3/2: the same talk, less time, new listener each round. The shrinking time pushes automaticity, and the one-minute fix between rounds 1 and 2 gives the children a chance to improve accuracy as well as speed. Do not add new language between rounds. Listen for 'We are moving' (be + -ing), the final -s in 'friends', and a full clause after because.",
             tiers: [
@@ -712,13 +830,34 @@ export const odL3U4Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "shopping", from: "Unit 3" },
+              { word: "throwing snowballs", from: "Unit 3" },
+              { word: "rural area", from: "This unit" },
+              { word: "factory", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 6
     "od2e-l3-u04-l6": {
       objectives: ["I can say 'If / When ..., ...' and 'so' and 'because' sentences fast and right, with the comma pause."],
-      trim: { "Remember it!": 3, "Town builders: build it and say it": 5 },
+      trim: { "Remember it!": 3, "Town builders: build it and say it": 3, "Grammar Champion check": 3 },
       drop: ["Statue town: freeze and say"],
       add: [
         {
@@ -751,11 +890,12 @@ export const odL3U4Lab: UnitLab = {
           after: "Maple Hill: ask and fill in",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: if, when, so, because",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say every champion sentence fast and right, with a little breath where the comma is.",
+            title: "Champion talk: if, when, so, because (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "If a town has a clinic, families feel safe.",
               "When a factory opens, the town has more jobs.",
@@ -763,21 +903,37 @@ export const odL3U4Lab: UnitLab = {
               "Families come because a town has jobs.",
               "What happens in a town when a factory opens?",
             ],
-            recycle: ["I couldn't swim last year, but now I can.", "I like the suburb because it has a big park."],
+            recycle: [
+              "I couldn't swim last year, but now I can.",
+              "I enjoy swimming with my friends.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows a town card, the class says the sentence." },
-              { seconds: 60, say: "Boys ask, girls answer. Then swap." },
-              { seconds: 60, say: "Champion round: one child at a time, as fast as you can!" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "Take a tiny breath where the comma is: 'If a town has a clinic, (breath) families feel safe.'",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: finish with the two mistakes you heard most, fixed on the board in one minute.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "If a town has a clinic, families feel safe. When a factory opens, the town has more jobs. A town has jobs, so families come. Families come because a town has jobs.",
+            },
             prompts: ["(card: clinic)", "(card: factory)", "(card: park)", "(card: school)"],
             feedback: fixIf,
-            teacherNote: "A quick, high-energy recall of if / when, so and because together: mixing old and new phrases (spaced retrieval) keeps this unit's and Unit 3's grammar from fading. Listen for 'the town has' (not 'have') and for the present tense after if and when. The comma pause helps rhythm and writing at the same time.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frame on the board.", frames: ["If a town has ___, ___.", "A town has ___, so ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -812,6 +968,93 @@ export const odL3U4Lab: UnitLab = {
               { level: "Core", task: "Rebuild the whole text with your group." },
               { level: "Stretch", task: "Rebuild the text and add one more sentence with 'so' or 'because'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "raking leaves", from: "Unit 3" },
+              { word: "surgeon", from: "Unit 3" },
+              { word: "university", from: "This unit" },
+              { word: "country", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: Why do people move to new places?",
+            prompt: "Talk for one minute about the Big Question: Why do people move to new places? Say what you learned in Units 3 and 4, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 3, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 3 and 4.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: [
+              "packing",
+              "moving",
+              "meeting neighbors",
+              "shopping",
+              "ice skating",
+              "fishing",
+              "raking leaves",
+              "dancing",
+            ],
+            fluencyCheck: true,
           },
         },
       ],

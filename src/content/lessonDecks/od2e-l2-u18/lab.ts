@@ -38,11 +38,12 @@ export const odL2U18Lab: UnitLab = {
           after: "Fold: is it, or is it not?",
           slide: {
             kind: "fluency",
-            title: "Paper sprint: say it in one breath",
-            routine: "chunk sprint",
+            title: "Paper talk: say it in one breath (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 7,
-            goal: "Say a whole sentence with two parts and a reason, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I fold my notes into small squares because they fit in my pocket.",
               "Although crumpled paper looks messy, it makes a great texture for an art project.",
@@ -50,21 +51,39 @@ export const odL2U18Lab: UnitLab = {
               "I would like to climb the tallest tree in my neighborhood, although my mom says it is dangerous.",
               "Big waves are exciting to watch, but I would never swim in them.",
             ],
-            recycle: ["A circle has no corners, but a square has four.", "Is it a square? No, it isn't. It's a rectangle."],
+            recycle: [
+              "A circle has no corners, but a square has four.",
+              "I take two steps forward, but my shoes are wet.",
+              "She cried a little, so Mr. Perez played the recording for her.",
+              "It is rude to shout in someone's home, so I speak quietly.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a word card (fold, crumple, shiny, climb, waves) and the class says a whole sentence with a reason." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says a TRUE sentence about their own life with a reason or a contrast. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many true sentences with because, although or but can you say?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a WHOLE sentence with a reason, not just the word.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and the class fixes them. Then go on.",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers and try to beat your own score.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I fold my notes into small squares because they fit in my pocket. Although crumpled paper looks messy, it makes a great texture for an art project. I like shiny paper because it catches the light, but it is hard to write on. I would like to climb the tallest tree in my neighborhood, although my mom says it is dangerous.",
+            },
             prompts: ["(card: fold)", "(card: crumple)", "(card: shiny)", "(card: climb)", "(card: waves)"],
             feedback: fix("point to the frame on the board, or start the phrase and pause ('I fold my notes into ...?'). If a student says 'I can to fold', hold up a finger for the extra word. Sounds: for 'crumple' say it slowly and let the student echo the -mp-."),
-            teacherNote: "Whole sentences with a reason: the aim is one smooth sentence of 12 to 15 words, not five single words. The unit's new words carry the same patterns (can, like, would like), so students can say them quickly without searching. Listen for a missing final sound in 'fold' and 'crumple', for 'I can to fold' and for 'because' used without a second clause. Mix in Unit 17 phrases every few turns so they stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frames on the board and a partner.", frames: ["I like ___ because ___.", "I can ___, but I can't ___."] },
               { level: "Core", task: "Say a sentence with a reason alone, without looking at the board." },
@@ -79,7 +98,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change a sentence about what you can do and like fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about your own life.",
             chunks: [
               "I can fold a paper plane in about a minute, but I can't make a crane yet.",
@@ -91,9 +110,18 @@ export const odL2U18Lab: UnitLab = {
             ],
             recycle: ["There are a lot of stars in the picture.", "Is it a circle? No, it isn't."],
             rounds: [
-              { seconds: 75, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, my friend, we." },
-              { seconds: 90, say: "Real talk: ask your partner what they can do well, what they like making and what they forgot once. Answer in full sentences, give a reason and ask a follow-up question." },
+              {
+                seconds: 70,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person or the thing). The class says the new sentence together.",
+              },
+              {
+                seconds: 80,
+                say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, my friend, we.",
+              },
+              {
+                seconds: 80,
+                say: "Real talk: ask your partner what they can do well, what they like making and what they forgot once. Answer in full sentences, give a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Can, Do or Did, X = can't, don't or didn't, + = join with because, although, so or when, T = now or yesterday, P = a new person.",
@@ -140,6 +168,29 @@ export const odL2U18Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "collage", from: "Unit 17" },
+              { word: "drawing", from: "Unit 17" },
+              { word: "sign an autograph", from: "Unit 14" },
+              { word: "worried", from: "Unit 14" },
+              { word: "knock", from: "Unit 10" },
+              { word: "put away", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -167,6 +218,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Maki's story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Tell the same story three times to a new partner. Each telling is shorter, smoother and faster, and keeps the reasons.",
             chunks: [
@@ -175,7 +227,12 @@ export const odL2U18Lab: UnitLab = {
               "Then she saw a boat and climbed in, but the waves were big, so she held on tightly.",
               "In the end, she made a golden sun, which showed that art can turn a scary moment into something beautiful.",
             ],
-            recycle: ["There were a lot of stars in the collage.", "I liked it because it was shiny."],
+            recycle: [
+              "There were a lot of stars in the collage.",
+              "We walk west in the morning, although the path is steep.",
+              "At the end, Olga was amazed because the music was so beautiful.",
+              "She should say sorry, and she can ask first next time.",
+            ],
             rounds: [
               { seconds: 75, say: "Tell your partner the story with the four picture cards. Add one reason." },
               { seconds: 65, say: "New partner. Tell it again in less time, with the same reason." },
@@ -187,6 +244,10 @@ export const odL2U18Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener asks one question at the end ('Why did she climb into the boat?') and the speaker answers it.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, Maki woke up and folded paper animals because she wanted some company. Next, she took them to the sea and played with them, although the water was cold. Then she saw a boat and climbed in, but the waves were big, so she held on tightly. In the end, she made a golden sun, which showed that art can turn a scary moment into something beautiful.",
+            },
             prompts: ["(picture: Maki wakes up)", "(picture: paper animals)", "(picture: the sea)", "(picture: a boat and big waves)", "(picture: a golden sun)"],
             feedback: fix("point to the frame, or start the phrase and pause ('Next, she took them to ...?'). For 'she fold' or 'she play', hold up a finger for the -ed. For the irregular verbs (woke, took, saw, made), say the first sound and let the student finish it."),
             teacherNote: "The same story three times on purpose: the second and third tellings free students to speak faster because they are not searching for words. The one-minute fix between round 1 and round 2 is what makes accuracy improve as well as speed. The story is told in the past, so listen for 'she fold', 'she see' and 'she make' (missing past forms). Keep the picture cards on the board for Support students and remind everyone that each telling should be shorter but keep the because, although or so.",
@@ -204,7 +265,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change a sentence about the story and about last week fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about what you made or did.",
             chunks: [
               "Yesterday Maki folded ten paper animals because she wanted to play with them.",
@@ -216,9 +277,18 @@ export const odL2U18Lab: UnitLab = {
             ],
             recycle: ["I like shiny paper because it catches the light.", "Do you agree? I agree, too."],
             rounds: [
-              { seconds: 75, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the person too: Maki, I, my friend, we." },
-              { seconds: 90, say: "Real talk: ask your partner what they made, read or did last weekend. Answer in full sentences, give a reason and ask a follow-up question." },
+              {
+                seconds: 70,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person or the thing). The class says the new sentence together.",
+              },
+              {
+                seconds: 80,
+                say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the person too: Maki, I, my friend, we.",
+              },
+              {
+                seconds: 80,
+                say: "Real talk: ask your partner what they made, read or did last weekend. Answer in full sentences, give a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Did, X = didn't, + = join with because, although or so, T = now (present) or yesterday, P = a new person.",
@@ -277,6 +347,29 @@ export const odL2U18Lab: UnitLab = {
               { level: "Core", task: "Write six to eight sentences, one for each box and a detail or an example, with three linking words." },
               { level: "Stretch", task: "Add a sentence about you and a contrast: 'Although Maki was brave, I think I would have been scared, because I don't like deep water.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "photograph", from: "Unit 17" },
+              { word: "mosaic", from: "Unit 17" },
+              { word: "notes", from: "Unit 14" },
+              { word: "solo", from: "Unit 14" },
+              { word: "grab", from: "Unit 10" },
+              { word: "share", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -410,37 +503,88 @@ export const odL2U18Lab: UnitLab = {
           after: "Look around the classroom (SB 181 F)",
           slide: {
             kind: "fluency",
-            title: "Question chain: How many? How much?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with a reason or a detail, turn and ask the next student. Keep the chain going with no stops!",
+            title: "Big Question repeat: Kind words, three new partners",
+            repeatOf: { unit: 17, title: "Kind words, three new partners" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 9,
+            goal: "You gave this talk in Unit 17. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "How many apps are on your phone? There are about thirty, but I only use a few.",
-              "How much homework is there tonight? There is a lot, so I can't play sports.",
-              "Is there any glue in the art room? Yes, there is some, although there isn't a lot.",
-              "Are there any students in the library at lunch? Yes, there are a few, because it is quiet.",
+              "That's a really impressive mosaic. I like how you used the colors.",
+              "Thank you! I like your drawing, too, because the lines are so clear.",
+              "You are very good at origami, and I think the bird looks real.",
+              "Thanks! I practiced a lot, but you are good at drawing, too.",
             ],
             recycle: ["There are a lot of stars.", "There aren't any ovals."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a topic card (school, phones, sport, our city) with a count or a quantity." },
-              { seconds: 75, say: "Swap cards. Ask a new question and add a reason. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Each student holds a topic card with a count or a quantity (for example 'phones: 3 apps' or 'homework: a lot').",
-              "Show your card to the student on your left and ask 'How many ___ are there?' or 'How much ___ is there?'",
-              "They answer with There is or There are and a reason or a detail, then turn and ask the next student about their own card.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together. Then go on.",
+              "Remember: this is the talk from Unit 17. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Hold up an art card (a mosaic, an origami bird, a drawing, a photograph).",
+              "Your partner gives a compliment and a reason. You say thank you and give a compliment back.",
+              "Partner A does the task, then Partner B does it. When the bell rings, change partners and do the same task again.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["How many ___ are there?", "How much ___ is there?", "Is there any ___?", "Are there any ___?"],
-            feedback: fix("for 'How many glue' hold up a raised finger and say 'How m...?'. For 'There is a lot of markers', point to 'markers' and say 'count it?'. Say the -s of markers and scissors yourself."),
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes the question frames automatic. Time the whole circle and tell the class; students like beating their own time. Use countable and uncountable cards in turn so students must choose between many and much each time, and require a reason or a detail after each answer so the sentences get longer. Watch for 'How many homework' and prompt with a raised finger: 'How m...?'",
+            model: {
+              title: "Example talk",
+              text: "That's a really impressive mosaic. I like how you used the colors. Thank you! I like your drawing, too, because the lines are so clear. You are very good at origami, and I think the bird looks real. Thanks! I practiced a lot, but you are good at drawing, too.",
+            },
+            prompts: [
+              "(card: mosaic)",
+              "(card: origami)",
+              "(card: drawing)",
+              "(card: photograph)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: students who then say the same thing again use the fixed form. For grammar, prompt the student to fix it rather than saying it for them: start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the mistake with a rising voice ('There is a lot of stars?'). For a sound, just say it right and let them echo it. Say every final -s clearly yourself: students copy what they hear. Here: for 'You are good origami', start 'You are good a...' and pause so the student adds 'at'; for 'That's a really impressive mosaics', ask 'One or many?' and hold up one finger.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with the frame on the board and pass the question on." },
-              { level: "Core", task: "Ask and answer with a reason, without looking at the board." },
-              { level: "Stretch", task: "Add a contrast: 'There are a few markers, but there is a lot of paper, so we can start.'" },
+              {
+                level: "Support",
+                task: "Use the frames on the board with your art card.",
+                frames: ["That's a really nice ___.", "I like ___ because ___.", "Thank you!"],
+              },
+              { level: "Core", task: "Give a compliment with a reason, and answer with a compliment back." },
+              {
+                level: "Stretch",
+                task: "Add a question about how it was made: 'You are very good at drawing. How long did it take you?'",
+              },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "mobile", from: "Unit 17" },
+              { word: "spiral", from: "Unit 17" },
+              { word: "the flu", from: "Unit 14" },
+              { word: "musician", from: "Unit 14" },
+              { word: "invite", from: "Unit 10" },
+              { word: "camera", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -461,6 +605,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Art tools talk: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Give the same talk about your tools and projects to three partners. Each talk is shorter and smoother, and keeps its reasons.",
             chunks: [
@@ -469,7 +614,12 @@ export const odL2U18Lab: UnitLab = {
               "We use scissors to cut paper, and we use glue to join the pieces together.",
               "Digital tools, such as a tablet and a drawing app, are useful, but I still prefer real paper.",
             ],
-            recycle: ["I made a sun, a boat, and a crane.", "Thank you! I like your picture, too."],
+            recycle: [
+              "I made a sun, a boat, and a crane.",
+              "For example, our best player always looks up before she passes.",
+              "We had lunch with our friends yesterday, and we talked about music.",
+              "Thank you so much! I really appreciate your help.",
+            ],
             rounds: [
               { seconds: 75, say: "Partner 1: give your talk. The listener counts the tools and writes down one reason." },
               { seconds: 65, say: "Partner 2: the same talk in less time, with the same reason." },
@@ -481,6 +631,10 @@ export const odL2U18Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Line B talks next with the same three rounds. Both partners talk in every round.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I like to make posters for my school because they help me express my ideas. My favorite tool is chalk because it is easy to change, although it makes my hands dirty. We use scissors to cut paper, and we use glue to join the pieces together. Digital tools, such as a tablet and a drawing app, are useful, but I still prefer real paper.",
+            },
             feedback: fix("point to the list pattern and pause at each comma ('glue, scissors, ... and ...?'). For a missing -s on 'scissors' or 'markers', tap your wrist."),
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity. The new partner keeps the repetition real and the listener's job (count the tools, write one reason) keeps them listening. Do not add new language between rounds; the gain comes from saying the same thing more fluently. In the fix minute, correct the listing sentence: 'glue, scissors, and chalk' with a pause for each comma, the -s on 'scissors' and 'markers', and a reason joined with because or although.",
             tiers: [
@@ -497,7 +651,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change a sentence with a list fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about the tools and projects you really use.",
             chunks: [
               "I use glue, scissors, and markers to make posters for my school.",
@@ -509,9 +663,18 @@ export const odL2U18Lab: UnitLab = {
             ],
             recycle: ["There is some glue, but there isn't any paint.", "How many brushes are there?"],
             rounds: [
-              { seconds: 75, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the list too: three new things each time, with the commas in the right place." },
-              { seconds: 90, say: "Real talk: ask your partner what they use to make a project for school or for fun. Answer with a list of three, give a reason and ask a follow-up question." },
+              {
+                seconds: 70,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person or the thing). The class says the new sentence together.",
+              },
+              {
+                seconds: 80,
+                say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the list too: three new things each time, with the commas in the right place.",
+              },
+              {
+                seconds: 80,
+                say: "Real talk: ask your partner what they use to make a project for school or for fun. Answer with a list of three, give a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with What, Do or Did, X = don't, doesn't or didn't, + = join with because, although or so, T = now or yesterday, P = a new person.",
@@ -558,6 +721,29 @@ export const odL2U18Lab: UnitLab = {
               { level: "Core", task: "Do all five items." },
               { level: "Stretch", task: "Write two longer sentences about your own art box or desk with four things and a contrast." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "crescent", from: "Unit 17" },
+              { word: "nature", from: "Unit 17" },
+              { word: "hummingbird", from: "Unit 14" },
+              { word: "make a mistake", from: "Unit 14" },
+              { word: "computer", from: "Unit 10" },
+              { word: "cell phone", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -613,7 +799,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change a sentence about the story and the art reports fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about what you made.",
             chunks: [
               "My partner made a poster about our city, and she used markers, paint, and old magazines.",
@@ -625,9 +811,18 @@ export const odL2U18Lab: UnitLab = {
             ],
             recycle: ["There are a few markers, but there isn't any glue.", "I use glue, scissors, and chalk."],
             rounds: [
-              { seconds: 75, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the person too: I, my partner, they, we." },
-              { seconds: 90, say: "Real talk: ask your partner what they made for their report, what they used and what they liked about someone else's. Answer in full sentences, give a reason and ask a follow-up question." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person or the thing). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the person too: I, my partner, they, we.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner what they made for their report, what they used and what they liked about someone else's. Answer in full sentences, give a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Did or How many, X = didn't, wasn't or weren't, + = join with because, although or so, T = now or yesterday, P = a new person.",
@@ -652,6 +847,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Report talk: three tellings",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Present your art report to three partners. Each telling is smoother and keeps the three parts: what it is, what it has, why you like it.",
             chunks: [
@@ -660,7 +856,12 @@ export const odL2U18Lab: UnitLab = {
               "I made it with markers and colored pencils because they are easy to control.",
               "I like it because the colors work well together, and it reminds me of a trip with my family.",
             ],
-            recycle: ["How many boats are there? There are two boats.", "There is a lot of blue in the sky."],
+            recycle: [
+              "How many boats are there? There are two boats.",
+              "I take two steps forward, but my shoes are wet.",
+              "Slow music makes me feel calm, although it sometimes makes me sleepy.",
+              "I knock before I come in because it shows respect.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A presents the report, then Partner B. The listener ticks the three parts they hear: what it is, what it has, why you like it. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A presents it, then Partner B. The listener asks one question at the end. Then change partners." },
@@ -671,6 +872,10 @@ export const odL2U18Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together. Then go on.",
               "Listeners: tick, then ask one question, then say one thing you like and one suggestion.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This report is about a picture I made of a harbor at sunrise. It has blue waves, a white sail, and a golden sun, although I didn't use any paint. I made it with markers and colored pencils because they are easy to control. I like it because the colors work well together, and it reminds me of a trip with my family.",
+            },
             feedback: fix("point to the frame, or start the phrase and pause ('It has blue waves, a white sail, ...?'). For a missing -s on a plural or a missing -ed in 'made' and 'used', hold up a finger."),
             teacherNote: "Task repetition: the same task with a new listener lets the student put the planning effort into the words. The listener has a job each time, so they really listen. Use the one-minute fix for the report's grammar: 'It has ___, ___, and ___' (commas as pauses, 'and' before the last thing), the -s on plural things and a reason with because. Do not add new content between rounds.",
             tiers: [
@@ -708,6 +913,29 @@ export const odL2U18Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "oval", from: "Unit 17" },
+              { word: "pattern", from: "Unit 17" },
+              { word: "have lunch", from: "Unit 14" },
+              { word: "do an interview", from: "Unit 14" },
+              { word: "headphones", from: "Unit 10" },
+              { word: "rude", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -730,7 +958,7 @@ export const odL2U18Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change a sentence with How many, How much, some, any, a few and a lot of fast and right: ask it, say no, join it with a reason, change the time or the thing. Then talk about your own time and things.",
             chunks: [
               "How many brushes are there in the art room, and how much paint is there on the shelf?",
@@ -742,9 +970,18 @@ export const odL2U18Lab: UnitLab = {
             ],
             recycle: ["There are six brushes in my art box.", "There isn't any blue paint left."],
             rounds: [
-              { seconds: 75, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the thing too: brushes (count) to paint (can't count) and back." },
-              { seconds: 90, say: "Real talk: ask your partner about their week: how many practices, how much homework, how much free time. Answer in full sentences, give a reason and ask a follow-up question." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person or the thing). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence from the board and shows a sign card, B changes it. Swap at the clap. Change the thing too: brushes (count) to paint (can't count) and back.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner about their week: how many practices, how much homework, how much free time. Answer in full sentences, give a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with How many, How much, Is there any or Are there any, X = isn't any, aren't any or don't have any, + = join with because, although or so, T = now or in the past (was, were), P = change the thing or the person.",
@@ -766,11 +1003,12 @@ export const odL2U18Lab: UnitLab = {
           after: "Champion talk: 3 rounds",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: art box sentences",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 7,
-            goal: "Say every champion sentence fast and right, with a reason: count it or not?",
+            title: "Champion talk: art box sentences (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "There are six brushes in my art box, but there isn't any green paint.",
               "There is a lot of glue, so we can finish the whole poster today.",
@@ -778,20 +1016,39 @@ export const odL2U18Lab: UnitLab = {
               "Are there any scissors on the shelf? Yes, there are some, but they aren't sharp.",
               "How many students are there in the art club, and how much space do we have?",
             ],
-            recycle: ["There are a lot of stars in the collage.", "There isn't any blue paint left."],
+            recycle: [
+              "There are a lot of stars in the collage.",
+              "We walk west in the morning, although the path is steep.",
+              "Although she was nervous, the music made her feel calm.",
+              "It is rude to shout in someone's home, so I speak quietly.",
+            ],
             rounds: [
-              { seconds: 75, say: "Together: the teacher flashes a picture card, the class says a whole sentence with a reason." },
-              { seconds: 75, say: "The left side of the room says the 'There is' cards, the right side says the 'There are' cards. Then swap sides." },
-              { seconds: 60, say: "Champion round: one student at a time, as fast as you can, with a new reason each time." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, raise a hand and say it the right way.",
-              "Teacher: after round 1, stop for one minute and fix the two mistakes you heard most on the board. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "There are six brushes in my art box, but there isn't any green paint. There is a lot of glue, so we can finish the whole poster today. I have a few markers and some chalk, although I prefer to draw with pencils.",
+            },
             prompts: ["(card: brushes)", "(card: glue)", "(card: markers and chalk)", "(card: scissors)", "(card: art club)"],
             feedback: fix("for 'There have' or 'There is a lot of markers' point to the frame and ask 'is or are?'. Say the -s of brushes and markers yourself."),
-            teacherNote: "A quick, high-energy recall that makes students choose 'is' or 'are' and 'some' or 'any' every few seconds, which is what turns the rule into a habit. Requiring a reason or a contrast in each sentence keeps it at the right level for grades 6-7. Mixing in Unit 17 phrases (spaced retrieval) keeps last unit's grammar from fading. Listen for 'There have' and 'There is a lot of markers'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentences with the picture cards and the frames on the board.", frames: ["There is ___.", "There are ___."] },
               { level: "Core", task: "Say the sentences from the card alone, with a reason." },
@@ -840,6 +1097,86 @@ export const odL2U18Lab: UnitLab = {
               { level: "Core", task: "Write six to eight sentences, one for each box and a detail or an example, with three linking words." },
               { level: "Stretch", task: "Add a contrast and a question: 'Although my box is small, it has everything I need. What is in yours?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "collage", from: "Unit 17" },
+              { word: "drawing", from: "Unit 17" },
+              { word: "sign an autograph", from: "Unit 14" },
+              { word: "worried", from: "Unit 14" },
+              { word: "knock", from: "Unit 10" },
+              { word: "put away", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How do we make art?",
+            prompt: "Talk for one minute about the Big Question: How do we make art? Say what you learned in Units 17 and 18, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 17, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 17 and 18.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["crescent", "star", "spiral", "oval", "straight", "nature", "collage", "sculpture"],
+            fluencyCheck: true,
           },
         },
       ],

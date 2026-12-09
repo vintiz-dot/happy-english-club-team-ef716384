@@ -69,18 +69,19 @@ export const odL2U1Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l2-u01-l1": {
       objectives: ["I can say what animals have, with a reason, in a whole sentence, fast and smooth."],
-      trim: { "The mystery bag": 5 },
+      trim: { "The mystery bag": 4 },
       drop: ["Slap the word", "Which go together? Why?"],
       add: [
         {
           after: "Clue game: I have ... what am I?",
           slide: {
             kind: "fluency",
-            title: "Body cover sprint: what do they have?",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole sentence about an animal group, with a reason, fast and smooth, with no stops.",
+            title: "Body cover talk: what do they have? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Fish have scales, and scales protect them in the water.",
               "Birds have feathers, so they stay warm and can fly.",
@@ -90,19 +91,32 @@ export const odL2U1Lab: UnitLab = {
             ],
             recycle: ["I should ___, because ___.", "You shouldn't ___ if ___."],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a photo, the class says the whole sentence with the reason." },
-              { seconds: 75, say: "Pairs: one shows a photo, the other says the sentence and adds a reason. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many different sentences can you say?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the photo. Say a WHOLE sentence with a reason: 'Birds have feathers, so they stay warm.'",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers and beat your own number from round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Fish have scales, and scales protect them in the water. Birds have feathers, so they stay warm and can fly. Frogs have wet skin, but they also breathe through it. Most mammals have fur, although some, like whales, have very little.",
+            },
             prompts: ["(photo: a salmon)", "(photo: an eagle)", "(photo: a frog)", "(photo: a whale)", "(photo: a hen with eggs)"],
             feedback: correct,
-            teacherNote: "Whole sentences with a reason, never single words: the aim is 'Birds have feathers, so they stay warm' as one smooth piece. Vietnamese has no plural ending, so students often leave the -s off scales, feathers and wings, or say 'Fish has': say those endings clearly yourself. Mix in two cards from Level 1 every few turns so last unit's phrases stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["___ have ___, and ___.", "___ have ___, so they ___."] },
               { level: "Core", task: "Say the sentence alone, with a reason, without looking at the board." },
@@ -111,7 +125,7 @@ export const odL2U1Lab: UnitLab = {
           },
         },
         {
-          after: "Body cover sprint: what do they have?",
+          after: "Body cover talk: what do they have? (3 partners)",
           slide: drill({
             title: "Grammar drill: say it, ask it, say no",
             goal: "Change the sentence fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about real animals you know.",
@@ -181,7 +195,7 @@ export const odL2U1Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l2-u01-l2": {
       objectives: ["I can tell about the four animal groups with reasons and examples, faster each time."],
-      trim: { "Class chart: four animal groups": 8, "Draw it, label it, describe it": 6 },
+      trim: { "Class chart: four animal groups": 6, "Draw it, label it, describe it": 6 },
       drop: ["Group chant and freeze", "Same or different? Jump!"],
       add: [
         {
@@ -191,6 +205,7 @@ export const odL2U1Lab: UnitLab = {
             title: "Four groups: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same four-group chart three times. Each time is shorter, smoother and faster.",
             chunks: [
@@ -211,6 +226,10 @@ export const odL2U1Lab: UnitLab = {
               "When the bell rings, change partners.",
               "The listener counts the groups on their fingers and says one fact they remember at the end.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Fish live in water and breathe with gills, so they can stay under water all their lives. Birds have feathers and wings, but not all birds can fly: penguins swim instead. Amphibians, such as frogs, begin life in water and later live on land. Mammals have fur or hair, and their babies drink milk, which is why mothers care for them.",
+            },
             prompts: ["(chart: fish)", "(chart: birds)", "(chart: amphibians)", "(chart: mammals)"],
             feedback: correct,
             teacherNote: "The same chart is told three times on purpose: by the second and third telling students are not searching for words, so they speak faster and more smoothly. The minute of fixing between the first and second telling is what makes the retell more accurate, not only quicker. Keep the chart up for Support students. Listen for 'Birds has' and for a missing -s on babies, feathers and wings.",
@@ -286,6 +305,29 @@ export const odL2U1Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "scales", from: "This unit" },
+              { word: "amphibians", from: "This unit" },
+              { word: "wings", from: "This unit" },
+              { word: "skin", from: "This unit" },
+              { word: "gills", from: "This unit" },
+              { word: "fur", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -326,11 +368,12 @@ export const odL2U1Lab: UnitLab = {
           after: "Pass the pattern",
           slide: {
             kind: "fluency",
-            title: "Question chain: what do they have?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer with a reason, turn and ask the next student. Keep the chain going with no stops!",
+            title: "Ask and tell: what do they have? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What do birds have, and how does it help them?",
               "They have wings, and wings help them fly long distances.",
@@ -340,20 +383,32 @@ export const odL2U1Lab: UnitLab = {
             ],
             recycle: ["I agree because ___. / I don't agree because ___.", "He shouldn't ___ because ___."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds an animal card." },
-              { seconds: 75, say: "Swap cards. Go faster, and add a reason to every answer." },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your animal card so only you can see it.",
-              "Ask the student on your left about the animal on your card: 'What do ___ have, and how does it help them?'",
-              "They answer with a reason: 'They have ___, and ___ help them ___.' Then they ask a new question: 'Do you think ___? Why?'",
-              "The next student answers with 'because' and then turns and asks a new question.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "They have wings, and wings help them fly long distances. I think they do, because zoos protect them, although some animals need more space.",
+            },
             prompts: ["What do ___ have, and how does it help them?", "Do you think ___ ? Why or why not?", "Which animals do you see in ___ ?"],
             feedback: correct,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'They have ...' and 'Wings help them ...' automatic. Time the whole circle and tell them; students like beating their own time. Listen for 'Wings help they' and for 'It have' when the animal is many. Prompt with a raised finger and 'Wings help ...?'",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and pass the question on.", frames: ["They have ___.", "___ help them ___."] },
               { level: "Core", task: "Ask and answer with a reason, without looking at the board." },
@@ -421,7 +476,7 @@ export const odL2U1Lab: UnitLab = {
       objectives: ["I can talk about my favorite animal group with reasons and examples, three times, faster each time."],
       trim: {
         "Compound words ball game (SB 15 F)": 6,
-        "Big Question review (SB 15 bottom)": 8,
+        "Big Question review (SB 15 bottom)": 5,
         "Oh no! Are you OK? (SB 15 E)": 9,
       },
       drop: ["Body parts: Simon says", "Secret animal: guess it!"],
@@ -455,6 +510,7 @@ export const odL2U1Lab: UnitLab = {
             title: "Animal group talk 60-50-40: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give the same talk about your favorite animal group, with a reason and an example, to three partners. Each talk is shorter and smoother.",
             chunks: [
@@ -475,6 +531,10 @@ export const odL2U1Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Do three rounds. The talk is a little shorter each round: 60, 50 and 40 seconds each.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite animal group is mammals, because they are so varied. They have fur or hair, and fur keeps them warm. For example, whales are mammals, although they live in the sea. I admire them because they take care of their babies.",
+            },
             feedback: correct,
             teacherNote: "Same talk, less time, new listener: a 4/3/2 activity scaled down for a 90-minute lesson. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more fluently. The one-minute fix after round 1 matters: without it students only get faster at their mistakes. This is the rehearsal for the recorded talk, so Support students can keep their three sentences from the Rehearse step.",
             tiers: [
@@ -514,13 +574,36 @@ export const odL2U1Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "breathe", from: "This unit" },
+              { word: "land", from: "This unit" },
+              { word: "feathers", from: "This unit" },
+              { word: "mammals", from: "This unit" },
+              { word: "swim", from: "This unit" },
+              { word: "skin", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l2-u01-l5": {
       objectives: ["I can say 'It has ... and they help it ...' about my animal, with reasons and examples, again and again, without stopping."],
-      trim: { "Remember it!": 3, "Grammar mystery: the pond story": 6 },
+      trim: { "Remember it!": 3, "Grammar mystery: the pond story": 5 },
       drop: ["Pond hop: They, it or them?", "Movement break: Look at them!"],
       add: [
         {
@@ -552,6 +635,7 @@ export const odL2U1Lab: UnitLab = {
             title: "Champion talk again: new partner, new try",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Do the champion talk again with a new partner. Say it smoother and faster than before, with reasons.",
             chunks: [
@@ -572,6 +656,10 @@ export const odL2U1Lab: UnitLab = {
               "When the bell rings, change partners. In each round Partner A talks, then Partner B talks.",
               "The listener has a job: tick each time you say 'it' or 'they' correctly. Say how many.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The owl has big eyes, and they help it see in the dark. Its soft feathers keep it warm, and they make it almost silent. It is different from a duck because it hunts mice at night. I think owls are amazing because they are well designed for their lives.",
+            },
             feedback: correct,
             teacherNote: "Task repetition: the same task again with a new partner frees attention for accuracy. The planning minute and the mid-way fix both help. Listen for it / they agreement and for clear final -s on eyes, feathers and wings. The owl sentences are a model, not a script: students use their own animals.",
             tiers: [
@@ -622,6 +710,29 @@ export const odL2U1Lab: UnitLab = {
               { level: "Core", task: "Write six or seven sentences, one or two for each box." },
               { level: "Stretch", task: "Write eight sentences and compare your animal with a second animal using 'but', 'because' or 'however'.", frames: ["However, ___.", "It is different from ___ because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "swim", from: "This unit" },
+              { word: "skin", from: "This unit" },
+              { word: "gills", from: "This unit" },
+              { word: "warm", from: "This unit" },
+              { word: "wet", from: "This unit" },
+              { word: "scales", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

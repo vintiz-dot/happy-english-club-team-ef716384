@@ -35,6 +35,12 @@ export type DeckLab = {
 
 export type UnitLab = { decks: Record<string, DeckLab> };
 
+/** What the children do between rounds of a fluency routine with `rotate` (screen card and paper copy). */
+export const ROTATE_SAY: Record<"lines" | "circle", string> = {
+  lines: "New partner! Line B, move one step. The child at the end goes to the start.",
+  circle: "New partner! Outside circle, move one place to the right.",
+};
+
 // Kinds a Lab may never shorten or remove: what the book, the tests and the homework rest on.
 const KEPT = new Set<Slide["kind"]>(["title", "objectives", "grammar", "book", "check", "exam", "homework", "creative", "reflect", "vocab"]);
 const titleOf = (s: Slide): string | undefined => ("title" in s && typeof s.title === "string" ? s.title : undefined);

@@ -71,18 +71,19 @@ export const odL3U2Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u02-l1": {
       objectives: ["I can say 'My favorite game is ___. I play it with ___ at ___.' fast, and write a short paragraph about it."],
-      trim: { "Mystery mime": 4, "Describe it, don't say it": 4 },
+      trim: { "Mystery mime": 3, "Describe it, don't say it": 4 },
       drop: ["Do it and guess"],
       add: [
         {
           after: "What's your favorite game? (SB 16 C)",
           slide: {
             kind: "fluency",
-            title: "Game sprint: my favorite game",
-            routine: "chunk sprint",
+            title: "Game talk: my favorite game (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say the whole game sentence fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "My favorite game is tag.",
               "I play it with my friends at the park.",
@@ -90,22 +91,37 @@ export const odL3U2Lab: UnitLab = {
               "Yes, I agree. Tag is fun.",
               "Actually, I disagree. I think football is more fun.",
             ],
-            recycle: ["I think it is fun because we play together.", "The fair is exciting."],
+            recycle: [
+              "I think it is fun because we play together.",
+              "My favorite sport is swimming.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a game picture and the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says a whole sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "New partner. Faster! How many whole sentences can you say?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the game card. Say a WHOLE sentence about it, not one word.",
-              "Say it with the class first, then with your partner, then alone.",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and the class fixes them. Then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite game is tag. I play it with my friends at the park. It is fun because we run and laugh. Yes, I agree. Tag is fun.",
+            },
             prompts: ["(card: tag)", "(card: hide and seek)", "(card: football)", "(card: skipping rope)", "(card: swimming)"],
             feedback: correct,
-            teacherNote: "Whole sentences only: 'I play it with my friends at the park' as one smooth piece, never a list of words. This is the first sprint of the unit, so the children hear the unit's opinion phrases (agree / disagree) said many times before Lesson 3 adds -ing. Listen for 'My favorite game is' (is is often dropped) and the final -s on 'friends'. Mix in Unit 1's phrases every few turns so they stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["My favorite game is ___.", "I play it with ___ at ___."] },
               { level: "Core", task: "Say the sentences alone, without looking at the board." },
@@ -114,7 +130,7 @@ export const odL3U2Lab: UnitLab = {
           },
         },
         {
-          after: "Game sprint: my favorite game",
+          after: "Game talk: my favorite game (3 partners)",
           slide: drill({
             title: "Grammar drill: enjoy, like and good at + -ing",
             goal: "Change the sentence fast and right: ask it, say no, join it with because, change the time or the person. Then talk about what you really enjoy.",
@@ -184,7 +200,7 @@ export const odL3U2Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l3-u02-l2": {
       objectives: ["I can tell the story of the ball again, shorter and faster each time."],
-      trim: { "Pass the ball chant": 3, "Culture note: games from far away": 3, "Four readers, four games": 5 },
+      trim: { "Culture note: games from far away": 3, "Four readers, four games": 5 },
       add: [
         {
           after: "The ball's journey",
@@ -193,6 +209,7 @@ export const odL3U2Lab: UnitLab = {
             title: "Retell the ball's journey",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same story three times to three partners. Each time is shorter, smoother and faster.",
             chunks: [
@@ -201,7 +218,7 @@ export const odL3U2Lab: UnitLab = {
               "People there played a different game with it.",
               "Finally, the ball came back.",
             ],
-            recycle: ["The fair was exciting.", "I felt excited."],
+            recycle: ["The fair was exciting.", "I like it because it is fun."],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the whole story, then Partner B. Use the key-word cards on the board. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells it again in less time, then Partner B. Cover the cards if you can. Then change partners." },
@@ -213,6 +230,10 @@ export const odL3U2Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two sentences you heard with a mistake on the board (no names) and the class fixes them. Then go on to round 2.",
               "When the bell rings, find a new partner. Each round gets shorter: 75, 60, then 45 seconds each.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, the ball was with one child. Then it traveled to a new place. People there played a different game with it. Finally, the ball came back.",
+            },
             prompts: ["(card: first)", "(card: then)", "(card: a different game)", "(card: finally)"],
             feedback: correct,
             teacherNote: "The same story three times on purpose: the second and third tellings free the children to speak faster because they are not searching for what to say. Make the key-word cards from the story as the class read it; do not add new events between rounds. Listen for past tense (-ed and irregular verbs) and for 'the ball' with its article. Accept shorter tellings: the shrinking time does the work.",
@@ -275,6 +296,29 @@ export const odL3U2Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "team", from: "Unit 1" },
+              { word: "folk dance", from: "Unit 1" },
+              { word: "bounce", from: "This unit" },
+              { word: "stream", from: "This unit" },
+              { word: "drop", from: "This unit" },
+              { word: "kick", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -303,13 +347,14 @@ export const odL3U2Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["I learned it when I was ___ years old.", "If ___, you ___. You win when ___."], tips: ["Add who taught you and one tricky rule."] },
         ],
       },
+      drop: ["Pass the ball chant"],
     },
 
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u02-l3": {
       objectives: ["I can say 'Swimming is fun.' and 'I enjoy dancing.' fast and without mistakes."],
-      trim: { "Rule riddles": 3, "Our big idea: what does -ing do?": 3, "Sort the sentence cards": 7 },
-      drop: ["Gerund charades"],
+      trim: { "Our big idea: what does -ing do?": 3, "Sort the sentence cards": 7 },
+      drop: ["Gerund charades", "Rule riddles"],
       add: [
         {
           after: "Gerunds: verb + -ing",
@@ -412,35 +457,85 @@ export const odL3U2Lab: UnitLab = {
           after: "My fun chart: six gerunds (SB 21 G)",
           slide: {
             kind: "fluency",
-            title: "Fun talk again: -ing sentences",
+            title: "Big Question repeat: Last weekend: tell it 4-3-2",
+            repeatOf: { unit: 1, title: "Last weekend: tell it 4-3-2" },
             routine: "task repeat",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say the same fun talk twice, with a new partner each time: better, smoother and without stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 1. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "Skipping is fun.",
-              "I enjoy swimming with my friends.",
-              "My sister is good at dancing.",
-              "Running and jumping are good for you.",
+              "Last weekend, I went to a ___ with my ___.",
+              "In the morning, we ___. At 12:00, I ate ___.",
+              "On Saturday, my cousins arrived.",
+              "It was exciting, so I felt excited.",
             ],
             recycle: ["The fair is exciting.", "I feel tired after a race."],
             rounds: [
-              { seconds: 75, say: "Round 1: Partner A tells about the fun chart (three -ing sentences), then Partner B. Then change partners." },
-              { seconds: 60, say: "Round 2: Partner A says it again, smoother, and adds one reason with because. Then Partner B. Do not look at the chart." },
+              {
+                seconds: 75,
+                say: "Round 1: Partner A tells about a day you had fun, then Partner B. Use your timeline. The listener only listens. Then change partners.",
+              },
+              {
+                seconds: 60,
+                say: "Round 2: new partner. Partner A tells the same story again in less time, then Partner B. Then change partners.",
+              },
+              { seconds: 45, say: "Round 3: last partner. Partner A tells it a third time, fast and smooth, then Partner B!" },
             ],
             steps: [
-              "Take one minute to plan: choose your three -ing sentences from your fun chart.",
-              "Say them to your partner: A talks, then B talks. The listener has a job: tick each -ing word they hear.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and the class fixes them. Then go on.",
-              "Change partners for round 2. Say the same ideas again, with the corrections.",
+              "Remember: this is the talk from Unit 1. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Look at your timeline: three time words, three things you did.",
+              "Round 1: Partner A tells the story, then Partner B. The listener has a job: count the time words you say.",
+              "Rounds 2 and 3: the same story, a new partner, less time. Partner A tells it, then Partner B. Cut the extra words, not the time words.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            feedback: correct,
-            teacherNote: "Task repeat: the same task with a new listener after a planning minute. The children already did the chart in the book, so the language is ready; the repeats make it fast. Listen for 'Swim is fun' (no -ing), 'I enjoy to skip' (to instead of -ing) and 'Running and jumping is'. Do not add new vocabulary between rounds.",
+            model: { title: "Example talk", text: "On Saturday, my cousins arrived. It was exciting, so I felt excited." },
+            feedback: "If a child says 'I go to the fair yesterday', hold up a finger, point back over your shoulder for the past and say 'Last weekend, I ... ?' and wait for 'went'. If 'We danced in Saturday', point to the frame 'on + day' and pause: 'We danced ... Saturday?'. If the child says 'play' for a past event, say 'Last weekend, I ... ?' with a rising voice. For a sound, say it right and let the child echo; say 'played' and 'danced' with a clear final /d/ and /t/ yourself. During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute; children who then say it again use the fixed form. For grammar, prompt the child to fix it themselves rather than saying it for them: start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the mistake with a rising voice. For a sound, just say it right and let the child echo it. Say every final -s and -ed clearly yourself: children copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Say three sentences from your chart with the frames.", frames: ["___ing is fun.", "I enjoy ___ing.", "I am good at ___ing."] },
-              { level: "Core", task: "Say three or four sentences, with one reason, without reading." },
-              { level: "Stretch", task: "Compare with your partner: 'We both enjoy ___ing, but I am good at ___ing.'" },
+              {
+                level: "Support",
+                task: "Say one sentence for each part of your timeline, with the frame.",
+                frames: [
+                  "In the morning, I ___.",
+                  "At ___, we ___.",
+                  "In the end, I felt ___.",
+                ],
+              },
+              { level: "Core", task: "Tell the whole story with at least three time words." },
+              {
+                level: "Stretch",
+                task: "Add how you felt and why: 'The day was tiring, so I felt tired.'",
+                frames: ["The ___ was ___, so I felt ___."],
+              },
             ],
+            prompts: [
+              "(timeline: morning, noon, night)",
+              "(picture cards: noodles, football, dance)",
+            ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "player", from: "Unit 1" },
+              { word: "fair", from: "Unit 1" },
+              { word: "canyon", from: "This unit" },
+              { word: "landing", from: "This unit" },
+              { word: "bounce", from: "This unit" },
+              { word: "stream", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -485,11 +580,12 @@ export const odL3U2Lab: UnitLab = {
           after: "Ask and answer: how do you have fun?",
           slide: {
             kind: "fluency",
-            title: "Question chain: how do you have fun?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Ask and tell: how do you have fun? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What do you do for fun?",
               "Where do you play?",
@@ -497,21 +593,30 @@ export const odL3U2Lab: UnitLab = {
               "Why do you like it?",
               "I play at the lake because it is fun.",
             ],
-            recycle: ["Skipping is fun.", "I enjoy swimming."],
+            recycle: ["Skipping is fun.", "I'm interested in dances."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle: ask your friend one question, they answer and ask the next friend." },
-              { seconds: 75, say: "Change the question word each time. Go faster!" },
-              { seconds: 60, say: "Last chain. Can it go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Ask the friend on your left a question with What, Where, Who or Why.",
-              "They answer in a whole sentence, then turn and ask the next friend a new question.",
-              "The question words are on cards: use a different one each time.",
-              "Teacher: after round 1, stop for one minute. Put two question mistakes on the board and the class fixes them. Then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["What do you do for fun?", "Where do you play?", "Who do you play with?", "Why do you like it?"],
             feedback: askFix,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which makes 'Where do you ...?' automatic. Time the whole circle and tell them: children love beating their own time. Watch for the missing do / does, 'Why does she likes it?' and answers that are one word: ask for a whole sentence with because.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask with the question cards and answer with the frame on the board.", frames: ["I play at ___.", "I play with ___.", "I like it because ___."] },
               { level: "Core", task: "Ask and answer without looking at the cards." },
@@ -596,13 +701,12 @@ export const odL3U2Lab: UnitLab = {
     "od2e-l3-u02-l5": {
       objectives: ["I can talk about my fun place for two minutes, shorter and faster each time."],
       trim: {
-        "60-second recall": 3,
         "Rehearse your play": 8,
         "Fun places and friends": 4,
         "Showtime: our plays": 9,
         "Big Question video and chart (SB 25 Review A-C)": 7,
       },
-      drop: ["Test our big ideas"],
+      drop: ["Test our big ideas", "60-second recall"],
       add: [
         {
           after: "Fun places and friends",
@@ -611,6 +715,7 @@ export const odL3U2Lab: UnitLab = {
             title: "Fun place talk 4-3-2: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same talk about a fun place to three friends. Each talk is shorter and smoother: 75, 60, then 45 seconds.",
             chunks: [
@@ -619,7 +724,7 @@ export const odL3U2Lab: UnitLab = {
               "Swimming is my favorite thing to do.",
               "The park is my favorite place to play.",
             ],
-            recycle: ["Where do you play?", "I think it is fun because we play together."],
+            recycle: ["Where do you play?", "It was exciting, so I felt excited."],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the fun place talk, then Partner B. The listener counts the things you do on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -631,6 +736,10 @@ export const odL3U2Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together. Then go on.",
               "When the bell rings, line B moves one step to the left: a new partner. Then line A talks first again.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My friend and I go to the lake. We play there because it is fun. Swimming is my favorite thing to do. The park is my favorite place to play.",
+            },
             feedback: correct,
             teacherNote: "This is the classic 4/3/2 activity, scaled for ten-year-olds: the same talk, less time, a new listener each time. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more smoothly. The one-minute fix after round 1 is what makes it accurate as well as fast: the second telling uses the fixed form.",
             tiers: [
@@ -691,6 +800,29 @@ export const odL3U2Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "race", from: "Unit 1" },
+              { word: "festival", from: "Unit 1" },
+              { word: "balance", from: "This unit" },
+              { word: "drop", from: "This unit" },
+              { word: "boa constrictor", from: "This unit" },
+              { word: "tag", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -699,7 +831,7 @@ export const odL3U2Lab: UnitLab = {
       objectives: ["I can say -ing sentences fast and write a short paragraph about how people have fun."],
       trim: {
         "Grammar mystery: sports day at Blue Lake": 6,
-        "Cliff, lake and plain: run and say": 8,
+        "Cliff, lake and plain: run and say": 4,
         "Remember it!": 3,
         "Find the match: who enjoys what?": 8,
       },
@@ -731,11 +863,12 @@ export const odL3U2Lab: UnitLab = {
           after: "Cliff, lake and plain: run and say",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: -ing sentences",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say every champion sentence fast and right, with the -ing and the is or are.",
+            title: "Champion talk: -ing sentences (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Climbing is exciting.",
               "We love dancing in the park.",
@@ -743,21 +876,34 @@ export const odL3U2Lab: UnitLab = {
               "Running and jumping are fun.",
               "What do you enjoy doing?",
             ],
-            recycle: ["Where do you play?", "Why do you like it?"],
+            recycle: ["Where do you play?", "I felt tired because the walk was tiring."],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a word card (climb, dance, dive ...) and the class says a whole sentence." },
-              { seconds: 60, say: "Side A asks, side B answers. Then swap." },
-              { seconds: 60, say: "Champion round: one child at a time, as fast as you can!" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. When it flips, say the whole sentence with the -ing word.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "In the last round, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put the two mistakes you heard most on the board and fix them together. Then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Climbing is exciting. We love dancing in the park. She is good at diving. Running and jumping are fun.",
+            },
             prompts: ["(card: climb)", "(card: dance)", "(card: dive)", "(card: run and jump)", "(card: skip)"],
             feedback: correct,
-            teacherNote: "A quick, high-energy recall of this unit's grammar mixed with last lesson's questions (spaced retrieval keeps the question words from fading). The cards make the children build -ing sentences from a cue every time. Watch for 'is' with two things, a missing -ing after good at, and spelling slips when they hold the cards (runing).",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with a friend, with the frames on the board.", frames: ["___ing is ___.", "I enjoy ___ing.", "She is good at ___ing."] },
               { level: "Core", task: "Say a whole sentence alone for every card." },
@@ -792,6 +938,86 @@ export const odL3U2Lab: UnitLab = {
               { level: "Core", task: "Rebuild the whole paragraph with your group." },
               { level: "Stretch", task: "Rebuild it, then change two sentences to be about you." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "score", from: "Unit 1" },
+              { word: "family reunion", from: "Unit 1" },
+              { word: "skip", from: "This unit" },
+              { word: "cliff", from: "This unit" },
+              { word: "balance", from: "This unit" },
+              { word: "drop", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How do people have fun?",
+            prompt: "Talk for one minute about the Big Question: How do people have fun? Say what you learned in Units 1 and 2, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 1, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 1 and 2.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["festival", "folk dance", "wedding", "family reunion", "fair", "race", "team", "winner"],
+            fluencyCheck: true,
           },
         },
       ],

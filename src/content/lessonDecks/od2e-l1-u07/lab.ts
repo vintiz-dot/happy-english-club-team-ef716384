@@ -21,7 +21,7 @@ export const odL1U7Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l1-u07-l1": {
       objectives: ["I can say 'It's hot, and I like it!' and 'Is it cold? No, it isn't, but it's cool.' fast, without stopping."],
-      trim: { "Watch and wow (SB 67 A)": 5, "Time words and weather words (SB 68 C)": 5 },
+      trim: { "Watch and wow (SB 67 A)": 5, "Time words and weather words (SB 68 C)": 5, "Four seasons, round we go": 3 },
       drop: ["Freeze and show", "Whisper chant"],
       add: [
         {
@@ -31,7 +31,7 @@ export const odL1U7Lab: UnitLab = {
             title: "Grammar drill: is it, it isn't",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the weather sentence fast and right: say it, ask it, say no, join it. Then talk about real weather.",
             chunks: [
               "It's hot today.",
@@ -43,9 +43,18 @@ export const odL1U7Lab: UnitLab = {
             ],
             recycle: ["I take care of the orangutan.", "What's this? It's a ball."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher shows a weather card and a sign (? = ask it, X = say it with isn't, + = join it with and or but). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A shows a weather card and a sign card, B says the new sentence. Swap at the clap. Change the time too: today, in summer, in winter." },
-              { seconds: 90, say: "Real talk: look out of the window and ask your partner about the weather today and about their favorite season. Answer with the short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher shows a weather card and a sign (? = ask it, X = say it with isn't, + = join it with and or but). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A shows a weather card and a sign card, B says the new sentence. Swap at the clap. Change the time too: today, in summer, in winter.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: look out of the window and ask your partner about the weather today and about their favorite season. Answer with the short answer and one more sentence.",
+              },
             ],
             steps: [
               "Look at the card and the sign. Change the sentence: ? = ask it ('Is it hot?'), X = say no ('It isn't hot.'), + = join it ('It's hot, and I like it.').",
@@ -67,32 +76,47 @@ export const odL1U7Lab: UnitLab = {
           after: "My favorite season (Think, SB 69)",
           slide: {
             kind: "fluency",
-            title: "Weather sprint: Is it hot?",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole joined sentence, fast and smooth, with no stops. Then ask your friend a question.",
+            title: "Weather talk: Is it hot? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "It's hot, and I like it!",
               "Is it cold? No, it isn't, but it's cool.",
               "Is it rainy? Yes, it is, so I take an umbrella.",
               "My favorite season is summer because it's hot.",
             ],
-            recycle: ["I take care of the orangutan.", "What's this? It's a ball."],
+            recycle: [
+              "I take care of the orangutan.",
+              "The honeybee lives in a hive because it is warm and safe.",
+              "My favorite color is blue.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a weather card, the class says the whole joined sentence." },
-              { seconds: 60, say: "Pairs: one shows a card and asks 'Is it ___?', the other answers and adds one more sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many joined sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the weather card. Make the face and say a WHOLE sentence with 'and', 'but' or 'because'.",
-              "Listen for the clap: it means change.",
-              "In round 3, count your joined sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (often 'Yes, it's' or 'It hot') and let the class fix them; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: { title: "Example talk", text: "It's hot, and I like it! My favorite season is summer because it's hot." },
             prompts: ["(card: hot)", "(card: cold)", "(card: rainy)", "(card: snowy)", "(card: warm)"],
             feedback: correct,
-            teacherNote: "Whole sentences only, never single words: 'It's hot, and I like it!' is one smooth piece. Listen for 'It hot' (the be verb is missing, as in Vietnamese) and for 'Yes, it's': the short answer is 'Yes, it is.' Point to the frame on the board rather than saying it for the child. Mix in a Unit 6 card ('I take care of the orangutan.') every few turns so last unit's phrases stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with a friend, with the frame on the board.", frames: ["It's ___, and I like it!", "Is it ___? Yes, it is."] },
               { level: "Core", task: "Say a joined sentence alone, without looking at the board: 'It's cold, but I like it!'", frames: ["It's ___, but ___."] },
@@ -128,6 +152,27 @@ export const odL1U7Lab: UnitLab = {
               { level: "Core", task: "Write all five big sentences, with one joining word in each." },
               { level: "Stretch", task: "Write two sentences of your own with 'because' and 'but': 'I like summer because it's hot, but I don't like rain.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "take care of", from: "Unit 6" },
+              { word: "night", from: "Unit 6" },
+              { word: "dark", from: "Unit 3" },
+              { word: "red", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -184,6 +229,7 @@ export const odL1U7Lab: UnitLab = {
             title: "Four seasons: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell about the four seasons three times with joined sentences. Each time is smoother and faster. Then ask your partner a question.",
             chunks: [
@@ -193,7 +239,11 @@ export const odL1U7Lab: UnitLab = {
               "In winter, it gets cold, and I wear a big coat.",
               "What's your favorite season? Why?",
             ],
-            recycle: ["I put out food for the baby.", "I teach the baby to climb."],
+            recycle: [
+              "I put out food for the baby.",
+              "There are five fish in the pond, but there are no mice.",
+              "Look! There are two green frogs and a black spider.",
+            ],
             rounds: [
               { seconds: 70, say: "Tell your partner about the four seasons. Use the four picture cards and join each season's sentence with 'and', 'but' or 'so'." },
               { seconds: 60, say: "New partner. Tell it again in less time. End with a question: 'What's your favorite season?'" },
@@ -205,6 +255,10 @@ export const odL1U7Lab: UnitLab = {
               "When the bell rings, find a new partner. Both partners tell it in every round.",
               "The listener answers the question at the end and gives a thumbs up.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In spring, it gets warm, and I see flowers. In summer, it's hot and sunny, but I like it. In fall, it gets cool, so I wear a jacket. In winter, it gets cold, and I wear a big coat.",
+            },
             prompts: ["(card: spring flowers)", "(card: summer sun)", "(card: fall leaves)", "(card: winter snow)"],
             feedback: correct,
             teacherNote: "The same four joined sentences three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. Both partners talk in every round. Listen for 'it get warm' (the -s on gets) and for a missing 'it's' in 'In summer hot'. Keep the four cards on the board for Support children. Accept short tellings; the shrinking time does the work.",
@@ -252,6 +306,27 @@ export const odL1U7Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "put out", from: "Unit 6" },
+              { word: "afternoon", from: "Unit 6" },
+              { word: "pink", from: "Unit 3" },
+              { word: "purple", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -295,7 +370,7 @@ export const odL1U7Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change the sentence fast and right: say it with -s, ask it with Does, say no with doesn't, join it with 'but'. Then ask about real seasons.",
             chunks: [
               "It snows in the winter.",
@@ -368,37 +443,76 @@ export const odL1U7Lab: UnitLab = {
           after: "Now tell your partner (SB 73 E)",
           slide: {
             kind: "fluency",
-            title: "Season chain: what about the winter?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say a joined sentence, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Season chain: what about the winter?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "It gets hot in the summer, but it doesn't snow.",
               "It snows in the winter, and I wear a big coat.",
               "It doesn't snow in the summer because it gets hot.",
               "What about the winter? What do you do?",
             ],
-            recycle: ["What's this? It's a ___.", "I miss my friend."],
+            recycle: [
+              "What's this? It's a ___.",
+              "The honeybee lives in a hive because it is warm and safe.",
+              "Look! There are pink fireworks, and there is a big yellow one!",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a season card." },
-              { seconds: 75, say: "Swap cards. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your season card so only you can see it.",
-              "Say a joined sentence about your card: 'It snows in the winter, and I wear a big coat.' Then ask the friend on your left: 'What about the summer?'",
-              "They say what happens, or what doesn't, and join it: 'It doesn't snow in the summer, but it gets hot.' Then they ask the next friend.",
-              "Teacher: after the first time round the circle, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It gets hot in the summer, but it doesn't snow. It snows in the winter, and I wear a big coat. It doesn't snow in the summer because it gets hot.",
+            },
             prompts: ["It ___s in the ___, and ___.", "It doesn't ___ in the ___, but ___.", "What about the ___?"],
             feedback: correct,
-            teacherNote: "The chain makes every child say a 'does' sentence and a 'doesn't' sentence many times in a few minutes, which is what makes the -s and the bare word after 'doesn't' automatic. Time the whole circle and tell them; children love beating their own time. Watch for 'It snow' (hold up a finger and say 'It snow...?') and 'It doesn't snows' (say 'doesn't plus...?' and wait).",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence from your card with the frame on the board.", frames: ["It ___s in the ___.", "It doesn't ___ in the ___."] },
               { level: "Core", task: "Say a joined sentence and ask the next friend, without looking at the board: 'It gets hot in the summer, but it doesn't snow.'" },
               { level: "Stretch", task: "Say both together, add why, and ask a new question: 'It doesn't snow in the summer because it gets hot. What about the spring?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "morning", from: "Unit 6" },
+              { word: "rainforest", from: "Unit 6" },
+              { word: "blue", from: "Unit 3" },
+              { word: "white", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -407,8 +521,8 @@ export const odL1U7Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 4
     "od2e-l1-u07-l4": {
       objectives: ["I can tell about my favorite season three times, with joined sentences, faster each time."],
-      trim: { "Look out the window": 3 },
-      drop: ["Weather charades", "Add a y", "Whisper chant"],
+      trim: {  },
+      drop: ["Weather charades", "Add a y", "Whisper chant", "Look out the window"],
       add: [
         {
           after: "Do you want to play? (SB 75 E, Track 1•53)",
@@ -484,6 +598,7 @@ export const odL1U7Lab: UnitLab = {
             title: "Favorite season talk: three partners, faster each time",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same season talk to three friends with joined sentences. Each time you talk, it is shorter and smoother. Then ask a question.",
             chunks: [
@@ -492,7 +607,11 @@ export const odL1U7Lab: UnitLab = {
               "It doesn't snow in the summer, but it rains in the afternoon.",
               "What's your favorite season? Why?",
             ],
-            recycle: ["In winter, it gets cold.", "Do you want to play in the park with me?"],
+            recycle: [
+              "In winter, it gets cold.",
+              "There are five fish in the pond, but there are no mice.",
+              "It isn't red, but it's orange.",
+            ],
             rounds: [
               { seconds: 70, say: "Round 1: Partner A tells the season talk, then Partner B. The listener holds up a finger for each joined sentence. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A tells the same talk in less time, then Partner B. Then change partners." },
@@ -504,6 +623,10 @@ export const odL1U7Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Do three rounds. Each round is shorter than the one before. End each talk with the question.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite season is summer because it's hot and sunny. I see the sun, and I like to swim in the sea. It doesn't snow in the summer, but it rains in the afternoon.",
+            },
             feedback: correct,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity scaled for grades 2-4 (70, 60 and 50 seconds each, both partners talk in every round). The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more fluently, and from the one-minute fix between round 1 and round 2.",
             tiers: [
@@ -511,6 +634,27 @@ export const odL1U7Lab: UnitLab = {
               { level: "Core", task: "Say four sentences and join two with 'and' or 'because', without the board." },
               { level: "Stretch", task: "Add what does not happen and ask a question: 'It doesn't snow in the summer, but it gets very hot. What about you?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "evening", from: "Unit 6" },
+              { word: "take care of", from: "Unit 6" },
+              { word: "black", from: "Unit 3" },
+              { word: "light", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -528,7 +672,7 @@ export const odL1U7Lab: UnitLab = {
             title: "Grammar drill: gets, snows, doesn't",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change the sentence fast and right: say it, ask it, say no, join it. Then talk about real seasons and real people.",
             chunks: [
               "It gets cool in the fall.",
@@ -540,9 +684,18 @@ export const odL1U7Lab: UnitLab = {
             ],
             recycle: ["It snows in the winter.", "I take care of the orangutan."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with Does, X = say it with doesn't, + = add 'but' or 'because', or change the person: he, she, I). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, we, he, she." },
-              { seconds: 90, say: "Real talk: ask your partner about their family and the seasons: 'Does your mom like the winter? Does your brother like the rain?' Answer with the short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with Does, X = say it with doesn't, + = add 'but' or 'because', or change the person: he, she, I). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, we, he, she.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about their family and the seasons: 'Does your mom like the winter? Does your brother like the rain?' Answer with the short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = ask with Does, X = say it with doesn't, + = add 'but ...' or 'because ...'.",
@@ -567,6 +720,7 @@ export const odL1U7Lab: UnitLab = {
             title: "Sunny Hill: tell it again with a new friend",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell about the summer and the winter on Sunny Hill with joined sentences. Same job, new friend, smoother each time. Then ask a question.",
             chunks: [
@@ -575,7 +729,11 @@ export const odL1U7Lab: UnitLab = {
               "It snows in the winter because it gets cold.",
               "Which season do you like? Why?",
             ],
-            recycle: ["I take care of the orangutan.", "Is it cold? No, it isn't."],
+            recycle: [
+              "I take care of the orangutan.",
+              "The honeybee lives in a hive because it is warm and safe.",
+              "I don't like gray, but I like my gray cat.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells about summer and winter on Sunny Hill, then Partner B. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A tells it again, smoother, then Partner B. Then change partners." },
@@ -587,6 +745,10 @@ export const odL1U7Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "Change partners when you hear the bell.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It gets hot in the summer, but it doesn't snow. It snows in the winter, and it gets cold. It snows in the winter because it gets cold.",
+            },
             prompts: ["(picture: Sunny Hill in summer)", "(picture: Sunny Hill in winter)"],
             feedback: correct,
             teacherNote: "Task repetition with a planning minute: children get one chance to prepare, then do the same job again with a new friend, so the second and third tellings run on ready-made phrases. Both partners talk in every round. Listen for the s on 'gets' and 'snows', and for 'doesn't gets'. Prompt with a finger and wait; do not say the sentence for the child.",
@@ -634,6 +796,27 @@ export const odL1U7Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "reserve", from: "Unit 6" },
+              { word: "put out", from: "Unit 6" },
+              { word: "fireworks", from: "Unit 3" },
+              { word: "yellow", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -663,6 +846,7 @@ export const odL1U7Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["In the ___ it gets ___, but in the ___ it doesn't.", "I like the ___ because ___. Which season do you like?"], tips: ["Say why you like it, and ask a question at the end."] },
         ],
       },
+      trim: { "Remember it!": 6 },
     },
   },
 };

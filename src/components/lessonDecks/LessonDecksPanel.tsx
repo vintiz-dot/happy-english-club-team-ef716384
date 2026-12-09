@@ -27,10 +27,11 @@ import { toast } from "sonner";
 import { pickSession } from "@/lib/lessonDecks/covered";
 import { odCompanions } from "@/lib/lessonDecks/odCompanions";
 import { talkHomework, type TalkHomework } from "@/lib/lessonDecks/talk";
+import { phraseCards, type PhraseCard } from "@/lib/lessonDecks/phraseCards";
 import { PLAYS } from "@/content/lessonDecks/plays";
 import { playCourseOf, playsFor, type Play as ClassPlay } from "@/lib/lessonDecks/plays";
 import { PlaysTab, useLiveRoster } from "./PlaysTab";
-import { Drama, Mic } from "lucide-react";
+import { Drama, Gauge, Layers, Mic } from "lucide-react";
 
 type ClassLite = { id: string; name: string };
 type FlipbookRow = ClassFlipbook & { class_id: string | null };
@@ -314,6 +315,8 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
                 const checks = checksIn(d).map((id) => unit.assessments?.find((a) => a.id === id)).filter(Boolean);
                 const hw = homeworkBody(d);
                 const talk = talkHomework(d);
+                const check = talkHomework(d, "fluency check");
+                const cards = d.curriculum === "hec-ielts-sl" ? [] : phraseCards(d, unit);
                 return (
                   <TableRow key={d.id}>
                     <TableCell>{d.lesson}</TableCell>
@@ -359,6 +362,9 @@ export function LessonDecksPanel({ classes, flipbooks = [], initialClassId = nul
                         {hw && classId && <SetHomework classId={classId} title={hw.title} body={hw.body} due={paced[k + 1]?.date ?? null}
                           getPresent={getPresent} enrolled={roster.data?.enrolled.length ?? 0} />}
                         {talk && classId && <SetTalk classId={classId} talk={talk} due={paced[k + 2]?.date ?? paced[k + 1]?.date ?? null}
+                          getPresent={getPresent} enrolled={roster.data?.enrolled.length ?? 0} />}
+                        {cards.length > 0 && <PhrasesToCards cards={cards} getPresent={getPresent} />}
+                        {check && classId && <SetTalk classId={classId} talk={check} fluencyCheck due={paced[k + 2]?.date ?? paced[k + 1]?.date ?? null}
                           getPresent={getPresent} enrolled={roster.data?.enrolled.length ?? 0} />}
                         {!hw && isWeekHomework(d) && <WeekHomeworkButtons deck={d} classId={classId} getPresent={getPresent}
                           enrolled={roster.data?.enrolled.length ?? 0} interests={place.state?.interests ?? {}} due={paced[k + 1]?.date ?? null} />}
@@ -551,12 +557,15 @@ function SetHomework({ classId, title, body, due, getPresent, enrolled }: {
  * today, with the deck's rubric saved as the approved rubric (the teacher can still
  * change it in the rubric editor). Same attendance rule as Set in app.
  */
-function SetTalk({ classId, talk, due, getPresent, enrolled }: {
-  classId: string; talk: TalkHomework; due: string | null; getPresent: () => Promise<{ id: string }[] | null>; enrolled: number;
+function SetTalk({ classId, talk, due, getPresent, enrolled, fluencyCheck }: {
+  classId: string; talk: TalkHomework; due: string | null; getPresent: () => Promise<{ id: string }[] | null>; enrolled: number; fluencyCheck?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Button size="sm" variant="outline" disabled={busy} title="Posts the weekly talk as video homework (Record my video) for the children present today, with its rubric"
+    <Button size="sm" variant="outline" disabled={busy} className={fluencyCheck ? "border-rose-300" : undefined}
+      title={fluencyCheck
+        ? "Posts the Big Question fluency check (a one-minute talk) as video homework for the children present today. The app measures words per minute and long pauses; see Class speaking > Fluency checks."
+        : "Posts the weekly talk as video homework (Record my video) for the children present today, with its rubric"}
       onClick={async () => {
         const present = await getPresent();
         if (!present || present.length === 0) { toast.error(NO_ATTENDANCE); return; }
@@ -585,7 +594,35 @@ function SetTalk({ classId, talk, due, getPresent, enrolled }: {
         if (rErr) toast.warning("Talk posted, but its rubric was not saved", { description: `Open the homework's rubric editor to make one. ${rErr.message}` });
         else toast.success("Talk posted", { description: `${talk.title} · ${present.length} children${due ? ` · due ${due}` : ""}` });
       }}>
-      <Video className="h-4 w-4" />Set talk in app
+      {fluencyCheck ? <><Gauge className="h-4 w-4" />Set fluency check</> : <><Video className="h-4 w-4" />Set talk in app</>}
+    </Button>
+  );
+}
+
+/**
+ * The lesson's talk phrases as flashcards in each present child's Fix-It deck (phraseCards.ts), so they come back
+ * days and weeks later. A card a child already has is not added twice. Same attendance rule as Set in app.
+ */
+function PhrasesToCards({ cards, getPresent }: { cards: PhraseCard[]; getPresent: () => Promise<{ id: string }[] | null> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button size="sm" variant="outline" disabled={busy} title={`Adds ${cards.length} of today's talk sentences to the Fix-It flashcards of the children present today:\n${cards.map((c) => `• ${c.back}`).join("\n")}`}
+      onClick={async () => {
+        const present = await getPresent();
+        if (!present || present.length === 0) { toast.error(NO_ATTENDANCE); return; }
+        if (!confirm(`Add ${cards.length} talk sentences to the flashcards of the ${present.length} children present today?\n\n${cards.map((c) => `• ${c.back}`).join("\n")}`)) return;
+        setBusy(true);
+        const ids = present.map((p) => p.id);
+        const { data: have, error: readErr } = await db.from("srs_cards").select("student_id, front").in("student_id", ids).in("front", cards.map((c) => c.front));
+        if (readErr) { setBusy(false); toast.error("Could not add the flashcards", { description: readErr.message }); return; }
+        const had = new Set((have ?? []).map((h: { student_id: string; front: string }) => `${h.student_id}|${h.front}`));
+        const rows = ids.flatMap((sid) => cards.filter((c) => !had.has(`${sid}|${c.front}`)).map((c) => ({ student_id: sid, source: "vocab", front: c.front, back: c.back, hint: c.hint })));
+        const { error } = rows.length ? await db.from("srs_cards").insert(rows) : { error: null };
+        setBusy(false);
+        if (error) toast.error("Could not add the flashcards", { description: error.message });
+        else toast.success(rows.length ? "Flashcards added" : "They already have these flashcards", { description: `${rows.length} cards for ${present.length} children` });
+      }}>
+      <Layers className="h-4 w-4" />Phrases to flashcards
     </Button>
   );
 }

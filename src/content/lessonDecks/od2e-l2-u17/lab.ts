@@ -20,10 +20,7 @@ export const odL2U17Lab: UnitLab = {
       "drop": [
         "Shape chant and move"
       ],
-      "trim": {
-        "The mystery bag": 5,
-        "Which go together? Why?": 7
-      },
+      "trim": { "The mystery bag": 4, "Which go together? Why?": 7 },
       "add": [
         {
           "after": "Circle the correct word (SB 168 B)",
@@ -32,7 +29,7 @@ export const odL2U17Lab: UnitLab = {
             "title": "Grammar drill: say it, ask it, say no",
             "routine": "grammar drill",
             "mode": "pairs",
-            "minutes": 7,
+            minutes: 5,
             "goal": "Change each sentence fast and correctly: ask it, say no, join two ideas, change the time or the person. Then talk about real shapes in your school and your city.",
             "chunks": [
               "It's an oval, and it has no corners.",
@@ -46,19 +43,19 @@ export const odL2U17Lab: UnitLab = {
               "This is the most interesting picture I've seen.",
               "Who is the fastest runner in your class?"
             ],
-            "rounds": [
+            rounds: [
               {
-                "seconds": 60,
-                "say": "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together."
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
               },
               {
-                "seconds": 90,
-                "say": "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use two signs at once when you can (X +, ? T)."
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use two signs at once when you can (X +, ? T).",
               },
               {
-                "seconds": 90,
-                "say": "Real talk: ask your partner about the shapes in your school, your street or your city. Answer with a short answer and one more sentence with because or although."
-              }
+                seconds: 65,
+                say: "Real talk: ask your partner about the shapes in your school, your street or your city. Answer with a short answer and one more sentence with because or although.",
+              },
             ],
             "steps": [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question, X = make it negative, + = join it to another idea with because, although, so or when, T = change the time, P = change the person.",
@@ -96,18 +93,19 @@ export const odL2U17Lab: UnitLab = {
                   "It isn't a ___, although ___."
                 ]
               }
-            ]
+            ],
           }
         },
         {
           "after": "Guess my shape",
           "slide": {
             "kind": "fluency",
-            "title": "Shape sprint: what does it look like?",
-            "routine": "chunk sprint",
-            "mode": "pairs",
-            "minutes": 7,
-            "goal": "Describe a shape in one long, smooth sentence with a reason, fast and without stops, and ask a question back.",
+            title: "Shape talk: what does it look like? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             "chunks": [
               "I think it's an oval because it's longer than it is wide.",
               "It isn't a circle, although it looks round from here.",
@@ -115,30 +113,35 @@ export const odL2U17Lab: UnitLab = {
               "In my city, there's a famous bridge that looks like a long crescent.",
               "It looks like a spiral because it goes round and round."
             ],
-            "recycle": [
+            recycle: [
               "This is the most interesting picture I've seen.",
-              "Who is the fastest runner in your class?"
+              "My backpack is heavy because it holds six books and a laptop.",
+              "It isn't mine, but it might be yours.",
             ],
-            "rounds": [
+            rounds: [
               {
-                "seconds": 80,
-                "say": "Together: the teacher holds up a picture (a building, a bridge, a logo) and the class describes its shape in one voice."
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
               },
               {
-                "seconds": 80,
-                "say": "Pairs: one hides a picture behind a book and answers, the other asks and guesses. Swap on the clap."
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
               },
               {
-                "seconds": 70,
-                "say": "Faster! New partner. Describe the shape and give one reason before the bell."
-              }
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
-            "steps": [
-              "Look at the picture card. Say a WHOLE sentence with a reason: 'I think it's a crescent because it's thin and curved.'",
-              "Listen for the clap: it means swap.",
-              "In round 3, ask your partner a question back: 'Do you agree?'",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on."
+            steps: [
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I think it's an oval because it's longer than it is wide. It isn't a circle, although it looks round from here. The roof of my school has a straight side and a curved side. In my city, there's a famous bridge that looks like a long crescent.",
+            },
             "prompts": [
               "(picture: a stadium roof)",
               "(picture: a spiral staircase)",
@@ -147,7 +150,7 @@ export const odL2U17Lab: UnitLab = {
               "(picture: a logo)"
             ],
             "feedback": "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: students who then say the same thing again use the fixed form. For grammar, prompt the student to fix it rather than saying it for them: start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the mistake with a rising voice ('There is a lot of stars?'). For a sound, just say it right and let them echo it. Say every final -s clearly yourself: students copy what they hear. Here: for 'It's a oval', say 'an oval' with a clear 'an' and let the student echo; for 'It looks like crescent', point to the gap before 'crescent' and wait for 'a'.",
-            "teacherNote": "Whole sentences with a reason, never single words: 'It isn't a circle, although it looks round' should come out as one smooth piece. Mix in Unit 16's superlatives every few turns so they stay fast. Listen for the vowel sound in 'an oval' and for the final -s in 'sides'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             "tiers": [
               {
                 "level": "Support",
@@ -168,7 +171,7 @@ export const odL2U17Lab: UnitLab = {
                   "It looks like ___, although ___."
                 ]
               }
-            ]
+            ],
           }
         },
         {
@@ -235,7 +238,30 @@ export const odL2U17Lab: UnitLab = {
               }
             ]
           }
-        }
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "mountain", from: "Unit 16" },
+              { word: "wet", from: "Unit 16" },
+              { word: "proud", from: "Unit 13" },
+              { word: "cry", from: "Unit 13" },
+              { word: "classroom", from: "Unit 9" },
+              { word: "polite", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ]
     },
 
@@ -267,9 +293,10 @@ export const odL2U17Lab: UnitLab = {
               "A spiral goes round and round, and you can see one on a shell or in a plant.",
               "I see shapes in nature every day, for example on leaves and on shells."
             ],
-            "recycle": [
+            recycle: [
               "The giraffe is the tallest animal I know.",
-              "This is the best picture in the room."
+              "Although the book on top made it heavier, the car still moved.",
+              "That's all right. Don't worry about it, but please ask next time.",
             ],
             "rounds": [
               {
@@ -316,7 +343,12 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Compare two shapes and give a reason: 'A square has four straight sides, but a circle has no corners, so a circle rolls.'"
               }
-            ]
+            ],
+            rotate: "lines",
+            model: {
+              title: "Example talk",
+              text: "A triangle has three straight sides, so it is a very strong shape. A circle has no corners, but it has one curved side that never stops. A spiral goes round and round, and you can see one on a shell or in a plant. I see shapes in nature every day, for example on leaves and on shells.",
+            },
           }
         },
         {
@@ -326,7 +358,7 @@ export const odL2U17Lab: UnitLab = {
             "title": "Grammar drill: has it, ask it, say no",
             "routine": "grammar drill",
             "mode": "pairs",
-            "minutes": 7,
+            minutes: 5,
             "goal": "Change each sentence about shapes fast and correctly: ask it, say no, join two ideas, change the time or the person. Then talk about shapes you really see.",
             "chunks": [
               "A triangle has three straight sides and three corners.",
@@ -340,19 +372,19 @@ export const odL2U17Lab: UnitLab = {
               "It isn't a circle, although it looks round.",
               "I think it's an oval because it's longer than it is wide."
             ],
-            "rounds": [
+            rounds: [
               {
-                "seconds": 60,
-                "say": "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together."
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
               },
               {
-                "seconds": 90,
-                "say": "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use two signs at once when you can (X +, ? T)."
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use two signs at once when you can (X +, ? T).",
               },
               {
-                "seconds": 90,
-                "say": "Real talk: ask your partner about shapes they see on the way to school or at home. Answer with a short answer and one more sentence with because or although."
-              }
+                seconds: 65,
+                say: "Real talk: ask your partner about shapes they see on the way to school or at home. Answer with a short answer and one more sentence with because or although.",
+              },
             ],
             "steps": [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question, X = make it negative, + = join it to another idea with because, although, so or when, T = change the time, P = change the person.",
@@ -386,7 +418,7 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Add a second clause and a follow-up question: 'A circle doesn't have any corners, although it looks perfect. Is there a perfect circle in nature?'"
               }
-            ]
+            ],
           }
         },
         {
@@ -466,7 +498,30 @@ export const odL2U17Lab: UnitLab = {
               }
             ]
           }
-        }
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "forward", from: "Unit 16" },
+              { word: "tennis", from: "Unit 16" },
+              { word: "yawn", from: "Unit 13" },
+              { word: "excited", from: "Unit 13" },
+              { word: "traffic light", from: "Unit 9" },
+              { word: "librarian", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       "talk": {
         "kind": "vlog",
@@ -581,7 +636,7 @@ export const odL2U17Lab: UnitLab = {
             "title": "Grammar drill: a lot of, any, say no",
             "routine": "grammar drill",
             "mode": "pairs",
-            "minutes": 7,
+            minutes: 5,
             "goal": "Change each sentence fast and correctly with a lot of and any: ask it, say no, join two ideas, change the time. Then talk about what is really in your room or school bag.",
             "chunks": [
               "There are a lot of stars in the collage, but there aren't any ovals.",
@@ -595,19 +650,19 @@ export const odL2U17Lab: UnitLab = {
               "A triangle has three straight sides, so it is a strong shape.",
               "I think it's an oval because it's longer than it is wide."
             ],
-            "rounds": [
+            rounds: [
               {
-                "seconds": 60,
-                "say": "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together."
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
               },
               {
-                "seconds": 90,
-                "say": "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use two signs at once when you can (X +, ? T)."
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use two signs at once when you can (X +, ? T).",
               },
               {
-                "seconds": 90,
-                "say": "Real talk: ask your partner what there is a lot of, and what there isn't any of, in their bedroom, school bag or classroom. Answer with a short answer and one more sentence with because or although."
-              }
+                seconds: 65,
+                say: "Real talk: ask your partner what there is a lot of, and what there isn't any of, in their bedroom, school bag or classroom. Answer with a short answer and one more sentence with because or although.",
+              },
             ],
             "steps": [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question, X = make it negative, + = join it to another idea with because, although, so or when, T = change the time, P = change the person.",
@@ -642,18 +697,19 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Add a second clause and a follow-up question: 'There isn't any glitter, although there is a lot of glue. Is there any paint?'"
               }
-            ]
+            ],
           }
         },
         {
           "after": "Transfer: our own collage shop",
           "slide": {
             "kind": "fluency",
-            "title": "Collage chain: what is in it?",
-            "routine": "question chain",
-            "mode": "whole",
-            "minutes": 7,
-            "goal": "Ask, answer with a reason, turn and ask the next student. Keep the chain going with no stops.",
+            title: "Collage chain: what is in it?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             "chunks": [
               "What's in your collage, and why did you choose it?",
               "There are a lot of stars because I love the night sky.",
@@ -661,30 +717,35 @@ export const odL2U17Lab: UnitLab = {
               "Are there any ovals? No, there aren't any, although there are a lot of circles.",
               "There isn't any blue paint, so I used green."
             ],
-            "recycle": [
+            recycle: [
               "A triangle has three straight sides, so it is a strong shape.",
-              "It isn't a circle, although it looks round."
+              "A jet is faster than a train, although a train is cheaper.",
+              "The sports bag is theirs, because their team practices here every day.",
             ],
-            "rounds": [
+            rounds: [
               {
-                "seconds": 90,
-                "say": "Slow chain round the circle. Everyone holds a collage card."
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
               },
               {
-                "seconds": 90,
-                "say": "Swap cards. Go faster, and add a reason every time."
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
               },
               {
-                "seconds": 80,
-                "say": "Swap again. Can the chain go all the way round before the bell?"
-              }
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
-            "steps": [
-              "Sit in a circle. Hold your collage card so only you can see it.",
-              "Ask the student on your left: 'What's in your collage, and why did you choose it?'",
-              "They answer with one 'a lot of' sentence, one 'any' sentence and a reason. Then they turn and ask the next student.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on."
+            steps: [
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "There are a lot of stars because I love the night sky. There is a lot of glue, but there isn't any glitter. There isn't any blue paint, so I used green.",
+            },
             "prompts": [
               "What's in your collage?",
               "(card: many stars, no ovals)",
@@ -692,7 +753,7 @@ export const odL2U17Lab: UnitLab = {
               "(card: many beads, no string)"
             ],
             "feedback": "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: students who then say the same thing again use the fixed form. For grammar, prompt the student to fix it rather than saying it for them: start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the mistake with a rising voice ('There is a lot of stars?'). For a sound, just say it right and let them echo it. Say every final -s clearly yourself: students copy what they hear. Here: 'There is a lot of stars.' Point to 'stars' and ask 'One star or many?', then start 'There ar...' and pause. For 'There aren't any star.', hold up a finger at the end of the word and wait for the -s. For 'There aren't any paint.', ask 'Can we count paint?' and let the student choose isn't.",
-            "teacherNote": "The chain makes every student answer many times in a few minutes, which is what makes 'There are / There is a lot of' automatic. Pick the cards so some show things we count (stars, beads) and some show things we cannot count (glue, paint, sand). Listen for the choice of is / are and the final -s on plurals.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             "tiers": [
               {
                 "level": "Support",
@@ -710,11 +771,11 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Add a contrast and a question back: 'There are a lot of stars, but there isn't any glue. Are there any in yours?'"
               }
-            ]
+            ],
           }
         },
         {
-          "after": "Collage chain: what is in it?",
+          "after": "Collage chain: what is in it?: talk (3 partners)",
           "slide": {
             "kind": "writing",
             "title": "My collage: plan, write, check",
@@ -790,7 +851,30 @@ export const odL2U17Lab: UnitLab = {
               }
             ]
           }
-        }
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "basketball", from: "Unit 16" },
+              { word: "golf", from: "Unit 16" },
+              { word: "high", from: "Unit 13" },
+              { word: "feelings", from: "Unit 13" },
+              { word: "clean up", from: "Unit 9" },
+              { word: "lifeguard", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ]
     },
 
@@ -814,7 +898,7 @@ export const odL2U17Lab: UnitLab = {
             "title": "Grammar drill: good at, need, say no",
             "routine": "grammar drill",
             "mode": "pairs",
-            "minutes": 7,
+            minutes: 6,
             "goal": "Change each sentence fast and correctly: ask it, say no, join two ideas, change the time or the person. Then talk about what you are really good at.",
             "chunks": [
               "You are very good at drawing, and I really like your colors.",
@@ -875,7 +959,7 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Add a second clause and a follow-up question: 'I'm not good at painting, although I enjoy it. What do you need to paint well?'"
               }
-            ]
+            ],
           }
         },
         {
@@ -957,9 +1041,10 @@ export const odL2U17Lab: UnitLab = {
               "You are very good at origami, and I think the bird looks real.",
               "Thanks! I practiced a lot, but you are good at drawing, too."
             ],
-            "recycle": [
+            recycle: [
               "This is the best picture in the room.",
-              "Who is the fastest runner in your class?"
+              "Hanoi is bigger than my grandmother's town, but her town is quieter.",
+              "Students can't use their phones in class, although they often want to.",
             ],
             "rounds": [
               {
@@ -1007,9 +1092,37 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Add a question about how it was made: 'You are very good at drawing. How long did it take you?'"
               }
-            ]
+            ],
+            rotate: "lines",
+            model: {
+              title: "Example talk",
+              text: "That's a really impressive mosaic. I like how you used the colors. Thank you! I like your drawing, too, because the lines are so clear. You are very good at origami, and I think the bird looks real. Thanks! I practiced a lot, but you are good at drawing, too.",
+            },
           }
-        }
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "baseball", from: "Unit 16" },
+              { word: "goat", from: "Unit 16" },
+              { word: "sleepy", from: "Unit 13" },
+              { word: "trumpet", from: "Unit 13" },
+              { word: "crossing guard", from: "Unit 9" },
+              { word: "cafeteria", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ]
     },
 
@@ -1111,9 +1224,10 @@ export const odL2U17Lab: UnitLab = {
               "There aren't any crescents, although I need some for my moon.",
               "I can make a mosaic with them because the beads are small and shiny."
             ],
-            "recycle": [
+            recycle: [
               "It looks like a crescent because it is thin and curved.",
-              "Who is the fastest runner in your class?"
+              "Thanks, that would be great. It is easier with two people.",
+              "It isn't mine, but it might be yours.",
             ],
             "rounds": [
               {
@@ -1155,7 +1269,12 @@ export const odL2U17Lab: UnitLab = {
                 "level": "Stretch",
                 "task": "Add a plan and a contrast: 'I can make a mosaic because there are a lot of squares, although there aren't any red ones.'"
               }
-            ]
+            ],
+            rotate: "lines",
+            model: {
+              title: "Example talk",
+              text: "On my art table there are a lot of beads, but there isn't any string. There is a lot of glue, so I can make a mosaic. There aren't any crescents, although I need some for my moon. I can make a mosaic with them because the beads are small and shiny.",
+            },
           }
         },
         {
@@ -1235,7 +1354,30 @@ export const odL2U17Lab: UnitLab = {
               }
             ]
           }
-        }
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "stubborn", from: "Unit 16" },
+              { word: "east", from: "Unit 16" },
+              { word: "right", from: "Unit 13" },
+              { word: "nervous", from: "Unit 13" },
+              { word: "kitchen", from: "Unit 9" },
+              { word: "crosswalk", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       "talk": {
         "kind": "vlog",

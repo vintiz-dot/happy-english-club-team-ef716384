@@ -31,33 +31,51 @@ export const odL1U11Lab: UnitLab = {
           after: "At our market",
           slide: {
             kind: "fluency",
-            title: "Market sprint: sell and buy",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 5,
-            goal: "Say the whole market sentence, fast and smooth, with no stops. Join two ideas in one breath.",
+            title: "Market talk: sell and buy (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I sell milk, and I sell three plain hats.",
               "I want to buy a fancy hat, but it's too big.",
               "Do you want to buy a plain dress? No, I want a fancy dress!",
               "It's plain, but it's pretty. Thank you!",
             ],
-            recycle: ["Do you have a pot? Yes, I do.", "I like soup, but I don't like onions."],
+            recycle: [
+              "Do you have a pot? Yes, I do.",
+              "Two is an even number, and three is an odd number.",
+              "My favorite season is summer because it's hot.",
+              "I don't like gray, but I like my gray cat.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence and then the follow-up question." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 50, say: "Faster! New partner. How many sentences can you say with 'and' or 'but'?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence: 'I sell milk, and I sell three hats.'",
-              "Join two ideas with 'and' or 'but'. Then ask your partner one question.",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 3, stop for one minute. Put two mistakes you heard on the board (no names) and the class fixes them.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I sell milk, and I sell three plain hats. I want to buy a fancy hat, but it's too big. It's plain, but it's pretty. Thank you!",
+            },
             prompts: ["(card: milk and hats)", "(card: a plain hat, a fancy hat)", "(card: a fancy dress)", "(card: a cow)", "(card: a dress that is too big)"],
             feedback: fixPlural,
-            teacherNote: "Whole sentences only, never single words: 'I want to buy a fancy hat, but it's too big' should come out as one smooth piece with a small pause at the comma. Mix in Unit 10's 'Do you have ___?' cards every few turns so last unit's question stays fast. Listen for the missing -s in 'I sell hats' and the dropped 'to' in 'I want to buy'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the short sentence alone, with the frame on the board.", frames: ["I sell ___.", "I want to buy ___, but ___."] },
               { level: "Core", task: "Join two ideas with 'and' or 'but' without looking at the board, and ask your partner a question." },
@@ -66,7 +84,7 @@ export const odL1U11Lab: UnitLab = {
           },
         },
         {
-          after: "Market sprint: sell and buy",
+          after: "Market talk: sell and buy (3 partners)",
           slide: {
             kind: "fluency",
             title: "Grammar drill: sell it, ask it, say no",
@@ -134,6 +152,29 @@ export const odL1U11Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "potatoes", from: "Unit 10" },
+              { word: "sausages", from: "Unit 10" },
+              { word: "rainy", from: "Unit 7" },
+              { word: "doorbell", from: "Unit 7" },
+              { word: "dark", from: "Unit 3" },
+              { word: "red", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -189,6 +230,7 @@ export const odL1U11Lab: UnitLab = {
             title: "Farmer story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same story three times. Partner A tells it, then Partner B. Each round is shorter, smoother and faster. Join the parts with and, but and because.",
             chunks: [
@@ -198,7 +240,12 @@ export const odL1U11Lab: UnitLab = {
               "Last, he buys the cow back, and everybody is happy!",
               "What does the farmer want? He wants a fancy hat.",
             ],
-            recycle: ["I have ___.", "I sell milk, and I sell hats."],
+            recycle: [
+              "I have ___.",
+              "Six is an even number because I can make three pairs.",
+              "In summer, it's hot and sunny, but I like it.",
+              "There are three blue birds, but there isn't a pink bird.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells the story, then Partner B. Use the picture cards. Then change partners." },
               { seconds: 50, say: "Round 2: Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -210,6 +257,10 @@ export const odL1U11Lab: UnitLab = {
               "The listener asks one question at the end ('What does the farmer want?') and gives a thumbs up.",
               "Teacher: after round 1, stop for one minute. Write two sentences you heard with a mistake on the board (often 'he sell' or 'he buy'); the class fixes them. Then go on to round 2.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, the farmer has a cow, and he sells milk at the market. Next, he sells the cow because he wants a fancy hat. Then he buys the hat, but his wife is angry. Last, he buys the cow back, and everybody is happy!",
+            },
             prompts: ["(picture: the farmer and the cow)", "(picture: the farmer at the market)", "(picture: the fancy hat)", "(picture: the farmer and the cow again)"],
             feedback: fixHeSheS,
             teacherNote: "The same story three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. This time each part is a longer sentence with a joining word, and the listener asks a real question. Retelling builds fluency more than accuracy, so the one-minute fix between round 1 and round 2 matters. Listen for 'he sells' and 'he buys': the final -s is the point. Keep the picture cards up for Support children.",
@@ -254,6 +305,29 @@ export const odL1U11Lab: UnitLab = {
               { level: "Core", task: "Write four to five sentences: First, Next, Then and Last, with 'and', 'because' or 'but' at least twice." },
               { level: "Stretch", task: "Write five to six sentences and give a reason for each part: 'His wife is angry because the cow is gone, and she needs the milk.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "stone", from: "Unit 10" },
+              { word: "potatoes", from: "Unit 10" },
+              { word: "sunflower", from: "Unit 7" },
+              { word: "hot", from: "Unit 7" },
+              { word: "pink", from: "Unit 3" },
+              { word: "purple", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -301,7 +375,7 @@ export const odL1U11Lab: UnitLab = {
             title: "Grammar drill: she has it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Do or Does, answer it, say it with don't or doesn't, join it with but. Then ask about real things.",
             chunks: [
               "She has a doll.",
@@ -313,9 +387,18 @@ export const odL1U11Lab: UnitLab = {
             ],
             recycle: ["The farmer sells the cow, but he doesn't sell the hat.", "Do you have a pot? Yes, I do."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't or doesn't, + = add 'but ...' or 'because ...'). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she." },
-              { seconds: 90, say: "Real talk: ask your partner what they really have, want and need. Then tell the class one thing: 'He has ___, but he doesn't have ___.'" },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't or doesn't, + = add 'but ...' or 'because ...'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner what they really have, want and need. Then tell the class one thing: 'He has ___, but he doesn't have ___.'",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do or Does, X = say it with don't or doesn't, + = add 'but ...' or 'because ...'.",
@@ -373,11 +456,12 @@ export const odL1U11Lab: UnitLab = {
           after: "Tell the class about my partner (SB 113 E)",
           slide: {
             kind: "fluency",
-            title: "Question chain: I have, she has",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, then tell the circle what your friend has and wants. Join your ideas. Keep the chain going with no stops!",
+            title: "Ask and tell: I have, she has (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Do you have a doll? Yes, I do. I have a doll and a ball.",
               "She has a doll, and she wants a kite.",
@@ -385,27 +469,67 @@ export const odL1U11Lab: UnitLab = {
               "Does he need water? Yes, he does, because it is hot.",
               "What does she want? She wants a big kite.",
             ],
-            recycle: ["Do you have a pot? Yes, I do.", "I don't have a stone."],
+            recycle: [
+              "Do you have a pot? Yes, I do.",
+              "Two plus three equals five, so I have five things in all.",
+              "In winter, it gets cold, and I wear a big coat.",
+              "Look! Colors everywhere!",
+            ],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds a toy card." },
-              { seconds: 75, say: "Swap cards. Go faster, and add 'and' or 'but' to your answer!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your toy card so only you can see it.",
-              "Ask the friend on your left: 'Do you have a ___?' They answer: 'Yes, I do. I have a ___ and a ___.'",
-              "Turn to the circle and say: 'He has a ___, but he doesn't have a ___.' or 'She has a ___, and she wants a ___.'",
-              "Then your friend turns and asks the next friend.",
-              "Teacher: after the last round, put two mistakes you heard on the board (no names) and fix them together.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "She has a doll, and she wants a kite. He wants a kite, but he doesn't want a drum.",
+            },
             prompts: ["Do you have ___?", "He has ___, but he doesn't have ___.", "What does she want?"],
             feedback: fixHeSheS,
-            teacherNote: "The chain turns 'I have' into 'he has / she has' again and again: every child hears and says the -s form many times in a few minutes, which is what makes it automatic. This time the answer is longer, with 'and' or 'but', and the chain adds a 'What does she want?' question. Time the whole circle and tell them; children love beating their own time. Watch for 'He have' and prompt with a raised finger and 'He h...?'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board, then say 'She has ___.'", frames: ["Do you have a ___?", "Yes, I do. I have ___.", "He / She has ___."] },
               { level: "Core", task: "Ask, answer and tell the circle with 'and' or 'but', without looking at the board.", frames: ["She has ___, and she wants ___.", "He wants ___, but he doesn't want ___."] },
               { level: "Stretch", task: "Add a reason and a question: 'She needs a hat because it is sunny. What does he need?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "carrots", from: "Unit 10" },
+              { word: "stone", from: "Unit 10" },
+              { word: "bluebird", from: "Unit 7" },
+              { word: "rain", from: "Unit 7" },
+              { word: "blue", from: "Unit 3" },
+              { word: "white", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -463,6 +587,7 @@ export const odL1U11Lab: UnitLab = {
             title: "Borrow and lend: do it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Do the same borrow and lend talk with three friends. In each round, both partners talk. Each talk is smoother.",
             chunks: [
@@ -472,7 +597,12 @@ export const odL1U11Lab: UnitLab = {
               "Thank you! You are a good friend.",
               "What do you want? Do you have a game?",
             ],
-            recycle: ["He has a kite, and he wants a drum.", "I sell milk, but I don't sell hats."],
+            recycle: [
+              "He has a kite, and he wants a drum.",
+              "I have a pet fish, and I don't have a kite.",
+              "It snows in the winter, and I wear a big coat.",
+              "My favorite color is blue.",
+            ],
             rounds: [
               { seconds: 55, say: "Round 1: Partner A asks to borrow a toy from the card, says what they have and want, and says thank you, then Partner B. Then change partners." },
               { seconds: 50, say: "Round 2: Partner A does the same talk in less time, then Partner B. Then change partners." },
@@ -484,6 +614,10 @@ export const odL1U11Lab: UnitLab = {
               "In each round, Partner A talks, then Partner B talks. Swap who asks and who lends. When the bell rings, change partners.",
               "Say 'Thank you!' with a big smile every time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I have a doll, but I want a comic book. Sure! Here you are. Bring it back, please. Thank you! You are a good friend.",
+            },
             feedback: fixPlural,
             teacherNote: "Task repetition: the same talk with a new partner means children do not need to plan again, so they can speak more smoothly. The talk is longer now: a 'but' sentence, a reason and a follow-up question. Do not add new language between rounds. Listen for the missing -s in 'comic books' and for 'Can I borrow ... please?' with the question rising. Praise polite voices.",
             tiers: [
@@ -523,13 +657,36 @@ export const odL1U11Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "soup", from: "Unit 10" },
+              { word: "carrots", from: "Unit 10" },
+              { word: "cool", from: "Unit 7" },
+              { word: "spring", from: "Unit 7" },
+              { word: "black", from: "Unit 3" },
+              { word: "light", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l1-u11-l5": {
       objectives: ["I can talk about a friend with 'has', 'wants' and 'needs', ask about them, say 'doesn't', and join my ideas, faster each time."],
-      trim: { "Remember it!": 5 },
+      trim: { "Remember it!": 4 },
       drop: ["Puppet pile race", "He, she, doesn't freeze"],
       add: [
         {
@@ -539,7 +696,7 @@ export const odL1U11Lab: UnitLab = {
             title: "Grammar drill: has, wants, needs, doesn't",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say it with doesn't, join it with but. Then ask about real things.",
             chunks: [
               "He needs water.",
@@ -551,9 +708,18 @@ export const odL1U11Lab: UnitLab = {
             ],
             recycle: ["She has a doll, but she doesn't have a kite.", "Can I borrow your pen, please?"],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't or doesn't, + = add 'but ...' or 'because ...'). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she, or a name." },
-              { seconds: 90, say: "Real talk: ask your partner what they really have, want and need today. Answer with the full short answer and one more sentence with 'because'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with don't or doesn't, + = add 'but ...' or 'because ...'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she, or a name.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner what they really have, want and need today. Answer with the full short answer and one more sentence with 'because'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do or Does, X = say it with don't or doesn't, + = add 'but ...' or 'because ...'.",
@@ -578,6 +744,7 @@ export const odL1U11Lab: UnitLab = {
             title: "Make-believe friend 3-2-1",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same friend talk to three partners. In each round, both partners talk. Each talk is shorter and smoother. Join your ideas.",
             chunks: [
@@ -586,7 +753,12 @@ export const odL1U11Lab: UnitLab = {
               "She needs water because she is hot.",
               "Does she have a bag? No, she doesn't, but she has a boat.",
             ],
-            recycle: ["Do you have a doll? Yes, I do.", "He sells milk, and he buys hats."],
+            recycle: [
+              "Do you have a doll? Yes, I do.",
+              "We have two hats, and they have two bicycles.",
+              "My favorite season is summer because it's hot and sunny.",
+              "Look! There are two green frogs and a black spider.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells the friend talk, then Partner B. The listener counts the joining words on their fingers. Then change partners." },
               { seconds: 50, say: "Round 2: Partner A tells it in less time, then Partner B. Then change partners." },
@@ -598,6 +770,10 @@ export const odL1U11Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Do the same in round 2 and round 3, each time a little faster. The listener asks one question at the end.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Meet my friend. She is a big green dragon, and she has a red hat. She wants a big kite, but she doesn't want a drum. She needs water because she is hot.",
+            },
             feedback: fixHeSheS,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity. Do not add new language between rounds; the gain comes from saying the same thing more fluently. This time each sentence has a joining word, and the listener asks a real question at the end. The one-minute fix after round 1 is what makes the second telling more accurate too. Listen for 'she wants' and 'doesn't want'.",
             tiers: [
@@ -641,6 +817,29 @@ export const odL1U11Lab: UnitLab = {
               { level: "Core", task: "Write four to five sentences about your make-believe friend, with 'and', 'but' or 'because' at least twice." },
               { level: "Stretch", task: "Write five to six sentences and add how he or she feels and why: 'She is happy because she has a kite, but she needs a bag.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "food", from: "Unit 10" },
+              { word: "soup", from: "Unit 10" },
+              { word: "snow", from: "Unit 7" },
+              { word: "winter", from: "Unit 7" },
+              { word: "fireworks", from: "Unit 3" },
+              { word: "yellow", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

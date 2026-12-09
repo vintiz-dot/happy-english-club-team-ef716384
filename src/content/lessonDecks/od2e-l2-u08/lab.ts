@@ -32,7 +32,7 @@ export const odL2U8Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l2-u08-l1": {
       objectives: ["I can ask for things politely and say where someone is, in longer sentences with because and although, without stopping."],
-      trim: { "Mystery bag: what do you notice?": 5 },
+      trim: { "Mystery bag: what do you notice?": 3 },
       drop: ["Bandar says: act the words", "Chant: Monkey in the town"],
       add: [
         {
@@ -78,11 +78,12 @@ export const odL2U8Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Bakery sprint: ask, give, find",
-            routine: "chunk sprint",
+            title: "Bakery talk: ask, give, find (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 7,
-            goal: "Say the whole long sentence, fast and smooth, with no stops, and ask a question back.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Can I have a muffin and a glass of milk, please? I'm starving.",
               "Here you are. That's six dollars, although the muffins are quite small.",
@@ -90,21 +91,38 @@ export const odL2U8Lab: UnitLab = {
               "The cook stirs the soup while her brother bakes bread for the market.",
               "She bakes a big cake every Friday because her whole class loves it.",
             ],
-            recycle: ["I'd like three, please.", "Ten take away four is six."],
+            recycle: [
+              "I'd like three, please.",
+              "We usually go by train because it is cheaper than a plane.",
+              "You were kind, and I was happy, although the day was long.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture card, the class says the whole long sentence." },
-              { seconds: 90, say: "Pairs: one shows a card, the other says the sentence and adds a reason with because or although. Swap when you hear the clap." },
-              { seconds: 90, say: "Faster! New partner. Say the sentence, then ask one question back: 'What about you?'" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence with a reason, not one word.",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers and try to beat your own number.",
-              "Teacher: after round 3, put two mistakes you heard on the board (no names) and the class fixes them in one minute.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Here you are. That's six dollars, although the muffins are quite small. The cook stirs the soup while her brother bakes bread for the market. She bakes a big cake every Friday because her whole class loves it.",
+            },
             prompts: ["(card: a muffin and milk)", "(card: the monkey behind a tree)", "(card: a baker with a cake)", "(card: a cook with a pot)", "(card: a customer and a baker)"],
             feedback: fixPlace,
-            teacherNote: "Whole sentences only, never single words: 'He is hiding' must come out as one smooth piece, now with a reason attached. Every few turns, show a Unit 7 card (a take-away picture) so last unit's phrases stay fast. Listen for the missing 'is' ('He hiding') and the dropped -s in 'bakes' and 'stirs'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["Can I have a ___, please?", "He is hiding because ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board, with a reason." },
@@ -138,13 +156,34 @@ export const odL2U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "dirty", from: "Unit 7" },
+              { word: "minus sign", from: "Unit 7" },
+              { word: "fruit", from: "Unit 4" },
+              { word: "salt", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l2-u08-l2": {
       objectives: ["I can tell Bandar's story and give my opinion with reasons, faster each time."],
-      trim: { "Read around the circle": 10, "Story map: beginning, middle, end": 9 },
+      trim: { "Read around the circle": 10, "Story map: beginning, middle, end": 6 },
       drop: ["Freeze frames: four places", "Chant and freeze: Monkey in the town"],
       add: [
         {
@@ -193,6 +232,7 @@ export const odL2U8Lab: UnitLab = {
             title: "Bandar retell: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same story three times (about 70, 55 and 40 seconds). Each time is shorter, smoother and faster.",
             chunks: [
@@ -202,7 +242,11 @@ export const odL2U8Lab: UnitLab = {
               "At the end, he cannot let go of the candy, and that is why he gets into trouble.",
               "He is greedy, so in my opinion he learns his lesson too late.",
             ],
-            recycle: ["Ten take away three is seven.", "There are four left."],
+            recycle: [
+              "Ten take away three is seven.",
+              "Long ago, Carlo traveled by ship because there were no cheap flights.",
+              "You were kind, and I was happy, although the day was long.",
+            ],
             rounds: [
               { seconds: 70, say: "Round 1: Partner A tells the story with the story map, then Partner B. Then change partners." },
               { seconds: 55, say: "Round 2: Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -214,6 +258,10 @@ export const odL2U8Lab: UnitLab = {
               "When the bell rings at the end of a round, find a new partner.",
               "The listener has a job: ask one question at the end: 'Why can't he let go?' or 'What would you do?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "In the beginning, Bandar is bored, so he wants something exciting to do. He wants one more piece of candy, although he already has plenty. In the middle, he goes to town and steals things because nobody is watching. At the end, he cannot let go of the candy, and that is why he gets into trouble.",
+            },
             prompts: ["(map: the beginning)", "(map: the middle)", "(map: the end)"],
             feedback: fixRetell,
             teacherNote: "The same story three times on purpose: the second and third tellings free students to speak faster because they are not searching for words. Retelling builds fluency but not accuracy on its own, so the one-minute fix between rounds 1 and 2 matters most. Listen for the missing 'is' ('He greedy') and the missing -s on 'goes', 'wants' and 'steals'. Accept short tellings; the shrinking time does the work.",
@@ -267,6 +315,27 @@ export const odL2U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "thirsty", from: "Unit 7" },
+              { word: "column", from: "Unit 7" },
+              { word: "cream", from: "Unit 4" },
+              { word: "mixture", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -300,7 +369,7 @@ export const odL2U8Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l2-u08-l3": {
       objectives: ["I can ask and answer about yesterday in longer sentences: 'Did you ___ yesterday? Yes, I did. I ___ because ___.'"],
-      trim: { "Which go together? Sort the verbs": 6 },
+      trim: { "Which go together? Sort the verbs": 6, "Did Bandar ...? The mime guess": 6 },
       drop: ["Yesterday chant", "Circle game: what did he do with the cookies?"],
       add: [
         {
@@ -346,37 +415,57 @@ export const odL2U8Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Question chain: Did you ___ yesterday?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with a reason, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Big Question repeat: Subtraction story: tell it twice, shorter",
+            repeatOf: { unit: 7, title: "Subtraction story: tell it twice, shorter" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 7. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "Did you go to the park after school? Yes, I did. I went there because it was sunny.",
-              "No, I didn't. I stayed at home because I had a lot of homework.",
-              "What did you eat for dinner? I ate noodles with my cousin.",
-              "Did you see your friends, or did you play online?",
-              "Why didn't you call me? I didn't call you because my phone was dead.",
+              "Last Saturday I had twenty dollars, and I spent eight of it on lunch with my friends.",
+              "Then I gave three dollars to my brother because he forgot his money.",
+              "Twenty take away eleven is nine, so I had nine dollars left.",
+              "Although I didn't buy anything for myself, I felt happy because I helped him.",
             ],
             recycle: ["I saw a cat, but I didn't see a dog.", "I bought some bread."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a card (park, shop, noodles, homework, friends)." },
-              { seconds: 90, say: "Swap cards. Go faster, and give a reason with because every time!" },
-              { seconds: 90, say: "Swap again. Can the chain go all the way round before the bell? Add a follow-up question." },
+              {
+                seconds: 90,
+                say: "Round 1: Partner A tells the story with the number sentence and the reasons, then Partner B. The listener writes down the number left. Then change partners.",
+              },
+              {
+                seconds: 75,
+                say: "Round 2: new partner. A tells the same story in less time but keeps the reasons, then B. The listener checks the number.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left: 'Did you ___ yesterday?'",
-              "They answer with a short answer and a reason: 'Yes, I did. I ___ because ___.' or 'No, I didn't. I ___.' Then they turn and ask the next friend.",
+              "Remember: this is the talk from Unit 7. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Use your own numbers and your own situation, but keep the same four sentences: what you had and spent, what you gave, the number sentence, and a reason and a feeling.",
+              "In each round, Partner A tells first, then Partner B tells. The listener writes the number left and says if it is right.",
+              "When the bell rings, line B moves one step to the left: a new partner. Then the next round starts.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["Did you ___ yesterday?", "What did you ___?", "Why didn't you ___?"],
-            feedback: fixPast,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'Did you + plain verb' automatic. Time the whole circle and tell them; students like to beat their own time. Watch for 'Did you went?' and 'Yes, I do': prompt with a raised finger and 'Did you ...?' and wait.",
+            model: {
+              title: "Example talk",
+              text: "Last Saturday I had twenty dollars, and I spent eight of it on lunch with my friends. Then I gave three dollars to my brother because he forgot his money. Twenty take away eleven is nine, so I had nine dollars left. Although I didn't buy anything for myself, I felt happy because I helped him.",
+            },
+            feedback: "During a round, listen and do not stop the talk. Note two or three grammar mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: students who then say the same thing again use the fixed form. For grammar, prompt the student to fix it rather than saying it for them: start the phrase and pause ('I didn't ...?'), point to the frame, or tap your wrist for a missing -s or -ed. Example: a student says 'I didn't ate the grapes.' You say 'I didn't ...?' and wait, and the student says 'eat'. For a sound, just say it right and let them echo it. Say every final -s, -ed and n't clearly yourself: grapes, tickets, bought, gave, didn't. Students copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with 'Yes, I did.' or 'No, I didn't.' and pass the question on with the frame on the board.", frames: ["Did you ___?", "Yes, I did. / No, I didn't."] },
-              { level: "Core", task: "Ask and answer without looking at the board, and give a reason with because." },
-              { level: "Stretch", task: "Add a second thing and a contrast: 'I went to the park and I ate an ice cream, although it was cold.'" },
+              {
+                level: "Support",
+                task: "Say two parts with the frames.",
+                frames: [
+                  "Last Saturday I had ___ ___.",
+                  "Then I gave ___ to ___ because ___.",
+                ],
+              },
+              { level: "Core", task: "Say all four parts without the board, with a reason and a feeling." },
+              {
+                level: "Stretch",
+                task: "Add a contrast and a question for your partner: 'Although I had enough money for a game, I gave some away. What would you do?'",
+              },
             ],
           },
         },
@@ -421,6 +510,27 @@ export const odL2U8Lab: UnitLab = {
               { level: "Core", task: "Write the whole paragraph: six or seven sentences with three linking words." },
               { level: "Stretch", task: "Write eight sentences and add a question to the reader at the end: 'Did you have a day like this, too?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "subtraction", from: "Unit 7" },
+              { word: "left", from: "Unit 7" },
+              { word: "pour", from: "Unit 4" },
+              { word: "freezer", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -478,6 +588,7 @@ export const odL2U8Lab: UnitLab = {
             title: "Last night talk: three partners, shorter each time",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same talk about last night to three partners (about 70, 55 and 40 seconds). Each talk is shorter and smoother.",
             chunks: [
@@ -487,7 +598,11 @@ export const odL2U8Lab: UnitLab = {
               "I made a card for my friend because it was her birthday.",
               "Did you eat noodles too, or did you eat something different?",
             ],
-            recycle: ["I gave a friend two pens.", "We didn't see a dog."],
+            recycle: [
+              "I gave a friend two pens.",
+              "The bus arrived late, so we missed the first show.",
+              "You were kind, and I was happy, although the day was long.",
+            ],
             rounds: [
               { seconds: 70, say: "Round 1: Partner A tells the talk about last night, then Partner B. The listener counts the reasons on their fingers. Then change partners." },
               { seconds: 55, say: "Round 2: new partner. Partner A tells the same talk in less time, then Partner B. Then change partners." },
@@ -499,6 +614,10 @@ export const odL2U8Lab: UnitLab = {
               "When the bell rings at the end of a round, line B moves one step to the left: a new partner.",
               "Do three rounds, each a little shorter: about 70 seconds, then 55, then 40.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Last night I ate noodles with my family, and then I did a little homework. Although I was tired, I didn't go to bed early because I was watching a series. I didn't use my phone after ten o'clock, so I fell asleep quickly. I made a card for my friend because it was her birthday.",
+            },
             feedback: fixPast,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity made shorter for the classroom. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more fluently, and the one-minute fix is where accuracy comes in. Listen for the past forms (ate, went, made) and for 'didn't' with the plain verb.",
             tiers: [
@@ -620,6 +739,7 @@ export const odL2U8Lab: UnitLab = {
             title: "Picnic story, again and again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same take-away story three times, a little faster each time, and explain what happened.",
             chunks: [
@@ -629,7 +749,11 @@ export const odL2U8Lab: UnitLab = {
               "Did they eat them all? No, they didn't, because they were full.",
               "In the end, they gave two to a friend, and now there are two left.",
             ],
-            recycle: ["There were ten stars.", "I gave two to a friend."],
+            recycle: [
+              "There were ten stars.",
+              "I asked my grandma three questions about her school days.",
+              "You were kind, and I was happy, although the day was long.",
+            ],
             rounds: [
               { seconds: 70, say: "Tell the take-away story with counters: nine, then four go away. Give a reason for each step." },
               { seconds: 55, say: "Same story, new numbers (twenty and seven). Faster!" },
@@ -641,6 +765,10 @@ export const odL2U8Lab: UnitLab = {
               "Your partner puts the counters away as they listen. Do the counters match?",
               "Swap jobs and do it again.",
             ],
+            model: {
+              title: "Example talk",
+              text: "They had nine sandwiches at the picnic, but they ate four of them. Nine take away four is five, so there were five left. Then a bird took one sandwich, although nobody saw it. In the end, they gave two to a friend, and now there are two left.",
+            },
             prompts: ["(counters: 9 and 4)", "(counters: 20 and 7)", "(your own numbers)"],
             feedback: fixPast,
             teacherNote: "Task repeat: the same story with new numbers, so the language stays the same and only the content changes. Students say 'They had / They ate / So there were' as one smooth chain, now with reasons. Listen for 'ated', 'There is five' and the missing final -s. The partner who moves the counters has a real listening job.",
@@ -746,11 +874,12 @@ export const odL2U8Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: Did and didn't",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 7,
-            goal: "Say every champion sentence fast and right: this unit's and last unit's, now with reasons.",
+            title: "Champion talk: Did and didn't (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Did he take a muffin? Yes, he did, because he was hungry.",
               "Did she sell a roll? No, she didn't, although the customer wanted one.",
@@ -758,19 +887,33 @@ export const odL2U8Lab: UnitLab = {
               "How many did she sell? She sold twelve, so eight were left.",
               "He didn't go to the market because it was raining.",
             ],
-            recycle: ["I saw a cat, but I didn't see a dog.", "Ten take away three is seven."],
+            recycle: [
+              "I saw a cat, but I didn't see a dog.",
+              "She didn't have a phone, so she wrote letters to her cousins.",
+              "You were kind, and I was happy, although the day was long.",
+            ],
             rounds: [
-              { seconds: 90, say: "Together: the teacher flashes a card, the class says the sentence with its reason." },
-              { seconds: 90, say: "Left side asks, right side answers with a reason. Then swap." },
-              { seconds: 90, say: "Champion round: one student at a time, as fast as you can, with a reason every time!" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the topic with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute. Fix the two mistakes you heard most on the board; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             feedback: fixPast,
-            teacherNote: "A quick, high-energy recall of Units 7 and 8 together: mixing old and new phrases (spaced retrieval) is what keeps last unit's grammar from fading. This is the sprint that checks 'Did + plain verb': prompt with 'Did he ...?' and wait; do not give the verb.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Use the frames on the board.", frames: ["Did he ___? Yes, he did.", "He didn't ___ because ___."] },
               { level: "Core", task: "Say the sentences without the board, with a reason." },
@@ -802,6 +945,84 @@ export const odL2U8Lab: UnitLab = {
               { level: "Core", task: "Write the whole text in four sentences with the joining words." },
               { level: "Stretch", task: "Add a question, an answer and a reason: 'Did she sell them all? No, she didn't, because the stall closed early.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "hungry", from: "Unit 7" },
+              { word: "take away", from: "Unit 7" },
+              { word: "fruit", from: "Unit 4" },
+              { word: "salt", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: When do we use subtraction?",
+            prompt: "Talk for one minute about the Big Question: When do we use subtraction? Say what you learned in Units 7 and 8, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 7, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 7 and 8.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["minus sign", "subtraction", "take away", "column", "row", "test score", "left", "clean"],
+            fluencyCheck: true,
           },
         },
       ],

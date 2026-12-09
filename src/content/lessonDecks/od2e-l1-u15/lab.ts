@@ -31,7 +31,7 @@ export const odL1U15Lab: UnitLab = {
             title: "Grammar drill: want it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, say no, join two ideas. Then talk about the instruments you really want.",
             chunks: [
               "I want a drum, please.",
@@ -43,9 +43,18 @@ export const odL1U15Lab: UnitLab = {
             ],
             recycle: ["His house is old, but it is big.", "Is your street quiet? Yes, it is."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'and', 'but' or 'because ...'). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they." },
-              { seconds: 90, say: "Real talk: ask your partner which instruments they really want and which they don't. Answer with the short answer and one more sentence with 'because' or 'but'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'and', 'but' or 'because ...'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner which instruments they really want and which they don't. Answer with the short answer and one more sentence with 'because' or 'but'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do or Can, X = say it with don't or can't, + = add 'and ...', 'but ...' or 'because ...'.",
@@ -67,32 +76,51 @@ export const odL1U15Lab: UnitLab = {
           after: "Grammar drill: want it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Instrument shop sprint",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole long sentence, fast and smooth, with no stops, and ask a question back.",
+            title: "Instrument shop talk (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I want a drum, please, because it is loud.",
               "Here you are. You can strike it, but you can't shake it.",
               "Do you want a tambourine, too? Yes, I do. You can shake it!",
               "Thank you! Can you strike the triangle, and can I shake the maracas?",
             ],
-            recycle: ["His house is old.", "Is your street quiet?"],
+            recycle: [
+              "His house is old.",
+              "I live in a house, and I like it.",
+              "I want to buy a fancy hat, but it's too big.",
+              "In spring, it gets warm, and I see flowers.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows two instrument cards, the class says the whole sentence with 'because', 'but' or 'and'." },
-              { seconds: 75, say: "Pairs: one is the shopper and one is the shopkeeper. The shopper asks a question back. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many long sentences can you say? Count them on your fingers." },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the cards. Say a WHOLE sentence: 'I want a drum, please, because it is loud.'",
-              "The shopkeeper answers 'Here you are. You can strike it, but you can't shake it.' and the shopper says 'Thank you!' and asks a question back.",
-              "Teacher: after round 2, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
-              "In round 3, count your long sentences on your fingers.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I want a drum, please, because it is loud. Here you are. You can strike it, but you can't shake it.",
+            },
             prompts: ["(cards: drum + bell)", "(cards: tambourine + triangle)", "(cards: cymbals + maracas)", "(cards: drum + cymbals)", "(cards: bell + tambourine)"],
             feedback: correct,
-            teacherNote: "Whole sentences only, never single words: 'I want a drum, please, because it is loud' should come out as one smooth piece, then a question back. Listen for a missing 'a' (I want drum), a dropped final sound in 'strike it' and 'shake it', and 'can't' said like 'can'. Mix in a Unit 14 card every few turns so last unit's phrases stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say two sentences alone, with the frames.", frames: ["I want a ___ because it is ___.", "You can ___ it, but you can't ___ it."] },
               { level: "Core", task: "Join two ideas with 'because' or 'but' and ask a question back, without looking at the board.", frames: ["I want a ___ because ___.", "Do you want a ___, too?"] },
@@ -129,6 +157,29 @@ export const odL1U15Lab: UnitLab = {
               { level: "Core", task: "Join all five sentences, then write one big sentence of your own." },
               { level: "Stretch", task: "Write two big sentences of your own, each with two joining words: 'I have a big drum, and I strike it because it is loud.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "department store", from: "Unit 14" },
+              { word: "orchard", from: "Unit 14" },
+              { word: "idea", from: "Unit 11" },
+              { word: "board game", from: "Unit 11" },
+              { word: "rainy", from: "Unit 7" },
+              { word: "doorbell", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -186,6 +237,7 @@ export const odL1U15Lab: UnitLab = {
             title: "My instrument 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same instrument talk to three friends. Each talk is shorter and smoother, and it has joining words.",
             chunks: [
@@ -194,7 +246,12 @@ export const odL1U15Lab: UnitLab = {
               "It has a big, round top, and it makes a deep sound.",
               "What is your favorite instrument? I like it a lot!",
             ],
-            recycle: ["Her house is big, but it is old.", "Is your home in the city? No, it isn't."],
+            recycle: [
+              "Her house is big, but it is old.",
+              "I live in a big city because my mom works there.",
+              "Next, he sells the cow because he wants a fancy hat.",
+              "In fall, it gets cool, so I wear a jacket.",
+            ],
             rounds: [
               { seconds: 75, say: "First partner: tell your instrument talk. The listener counts the sentences on their fingers and asks one question at the end." },
               { seconds: 60, say: "New partner: the same talk in less time." },
@@ -206,6 +263,10 @@ export const odL1U15Lab: UnitLab = {
               "After each round, when the bell rings, line B moves one step to the left: a new partner.",
               "Then swap jobs: line B talks and line A listens, with the same three rounds.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite instrument is the drum because it is loud and big. You strike it with two sticks, but you don't shake it. It has a big, round top, and it makes a deep sound.",
+            },
             feedback: correct,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity for grades 2-4. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more smoothly, now with 'because', 'but' and 'and' inside the sentences. Listen for 'You strike it' with the final sound of 'strike' clear, and 'the' before the instrument.",
             tiers: [
@@ -250,6 +311,29 @@ export const odL1U15Lab: UnitLab = {
               { level: "Core", task: "Write four or five sentences with 'because' and 'but', and a happy ending." },
               { level: "Stretch", task: "Write six sentences, add 'Then', and end with a question to the reader: 'Do you like drums?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "hotel", from: "Unit 14" },
+              { word: "park", from: "Unit 14" },
+              { word: "games", from: "Unit 11" },
+              { word: "pins", from: "Unit 11" },
+              { word: "sunflower", from: "Unit 7" },
+              { word: "hot", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -332,11 +416,12 @@ export const odL1U15Lab: UnitLab = {
           after: "Tell the class what my partner is doing (SB 153 F)",
           slide: {
             kind: "fluency",
-            title: "Question chain: What are you doing?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Use longer answers and keep the chain going with no stops!",
+            title: "Ask and tell: What are you doing? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What are you doing? I'm shaking the tambourine, and I'm singing.",
               "What is he doing? He's striking the drum, but he isn't clapping.",
@@ -344,22 +429,35 @@ export const odL1U15Lab: UnitLab = {
               "What are they doing? They're making music because it's fun.",
               "Why are you shaking it? I'm shaking it because it's loud!",
             ],
-            recycle: ["His bakery is in the city.", "Her home is in the orchard."],
+            recycle: [
+              "His bakery is in the city.",
+              "In the country, there are farms and animals.",
+              "Last, he buys the cow back, and everybody is happy!",
+              "It gets hot in the summer, but it doesn't snow.",
+            ],
             rounds: [
-              { seconds: 80, say: "Slow chain round the circle. Everyone mimes an instrument and gives a long answer." },
-              { seconds: 70, say: "Swap instruments. Ask a follow-up question and go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Mime an instrument so only your friends can see.",
-              "Ask the friend on your left: 'What are you doing?'",
-              "They answer with a long sentence: 'I'm shaking the tambourine, and I'm singing.' Then they turn and ask the next friend.",
-              "Sometimes ask about someone else ('What is she doing?') or ask 'Why?' and answer with 'because'.",
-              "Teacher: after round 2, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["What are you doing?", "What is he / she doing?", "Are you ___ing the ___?", "Why are you ___ing it?"],
             feedback: correct,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'I'm + -ing' automatic, and now the answers are longer, with 'and', 'but' and 'because'. Vietnamese does not put a be word before an action word, so children often say 'I playing' or 'He play': listen for the missing be and the missing -ing, and prompt with a raised finger and 'I'm ...?' Time the whole circle and tell them; children love beating their own time.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board, and join two ideas with 'and'.", frames: ["I'm ___ing the ___, and I'm ___ing.", "He's / She's ___ing the ___."] },
               { level: "Core", task: "Ask and answer without looking at the board, and add a negative: 'I'm not striking it. I'm shaking it.'" },
@@ -410,8 +508,8 @@ export const odL1U15Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 4
     "od2e-l1-u15-l4": {
       objectives: ["I can say how an instrument sounds and why I like it: 'A drum is loud, but a triangle is soft.'"],
-      trim: { "Fast, slow, loud, soft": 3, "Line up A to Z (SB 155 F)": 6 },
-      drop: ["The conductor says", "Thank-you drum"],
+      trim: { "Line up A to Z (SB 155 F)": 6 },
+      drop: ["The conductor says", "Thank-you drum", "Fast, slow, loud, soft"],
       add: [
         {
           after: "How does a drum sound? (SB 154 Think)",
@@ -459,6 +557,7 @@ export const odL1U15Lab: UnitLab = {
             title: "Sound talk: say it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Say the same sound talk again with a new partner. It gets smoother each time, and it has joining words.",
             chunks: [
@@ -468,7 +567,12 @@ export const odL1U15Lab: UnitLab = {
               "What is your favorite instrument, and why?",
               "My favorite instrument is the ___ because it's ___.",
             ],
-            recycle: ["I'm shaking the tambourine, and she's striking the drum.", "Is he playing the cymbals? No, he isn't."],
+            recycle: [
+              "I'm shaking the tambourine, and she's striking the drum.",
+              "No, it isn't. It's Nina's hat, and it's new.",
+              "He wants a kite, but he doesn't want a drum.",
+              "It doesn't snow in the summer because it gets hot.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells about two instruments (how you play them and how they sound), then Partner B does the same. Then change partners." },
               { seconds: 45, say: "Round 2: new partner. Partner A tells the same two instruments again, then Partner B. Then change partners." },
@@ -480,6 +584,10 @@ export const odL1U15Lab: UnitLab = {
               "In each round, Partner A talks first, then Partner B. When the bell rings, find a new partner and say the same talk again.",
               "The listener asks one question at the end ('What is your favorite instrument, and why?') and holds up one finger for each sentence they hear.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A drum is loud, but a triangle is soft. I like the drum because it's loud, and you strike it with two sticks.",
+            },
             feedback: correct,
             teacherNote: "Task repetition: same talk, new listener. The children know what to say, so they can spend their attention on saying it smoothly, now with 'but' and 'because' inside the sentences. Listen for 'A drum loud' (missing is) and a lost -d or -t at the end of 'loud' and 'soft'. Do not add new language between rounds.",
             tiers: [
@@ -518,6 +626,29 @@ export const odL1U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "library", from: "Unit 14" },
+              { word: "department store", from: "Unit 14" },
+              { word: "borrow", from: "Unit 11" },
+              { word: "market", from: "Unit 11" },
+              { word: "cool", from: "Unit 7" },
+              { word: "spring", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -534,7 +665,7 @@ export const odL1U15Lab: UnitLab = {
             title: "Grammar drill: what is happening now?",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, say no, join two ideas. Then say what your friends are really doing now.",
             chunks: [
               "Ollie is striking the drum.",
@@ -546,9 +677,18 @@ export const odL1U15Lab: UnitLab = {
             ],
             recycle: ["A drum is loud, but a triangle is soft.", "I want a drum, please, because it is loud."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'and', 'but' or 'because ...'). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, he, she, we, they, a name." },
-              { seconds: 90, say: "Real talk: look at your friends. Ask your partner what someone is really doing now, and answer with the short answer and one more sentence with 'and' or 'but'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'and', 'but' or 'because ...'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, he, she, we, they, a name.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: look at your friends. Ask your partner what someone is really doing now, and answer with the short answer and one more sentence with 'and' or 'but'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = ask it (Is Rosie ...? Are you ...?), X = say it with not, + = add 'and ...', 'but ...' or 'because ...'.",
@@ -573,6 +713,7 @@ export const odL1U15Lab: UnitLab = {
             title: "Band in the park: tell it again",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell what the band is doing three times. Each time is shorter, smoother and faster, and it has joining words.",
             chunks: [
@@ -581,7 +722,12 @@ export const odL1U15Lab: UnitLab = {
               "They are making music, but they aren't singing.",
               "I'm not clapping, but I'm listening. What are you doing?",
             ],
-            recycle: ["Her home is in the orchard, and it is big.", "I want a drum, please, because it is loud."],
+            recycle: [
+              "Her home is in the orchard, and it is big.",
+              "My street is long, but it isn't safe for bikes.",
+              "Sure! Here you are. Bring it back, please.",
+              "I see the sun, and I like to swim in the sea.",
+            ],
             rounds: [
               { seconds: 55, say: "Round 1: Partner A tells what the band is doing, then Partner B. Use the picture to help you. Then change partners." },
               { seconds: 45, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -593,6 +739,10 @@ export const odL1U15Lab: UnitLab = {
               "In each round, Partner A tells it first, then Partner B. When the bell rings, find a new partner.",
               "The listener asks one question at the end ('What are you doing?') and gives a thumbs up.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In the park, Ollie is striking the drum, and Rosie is shaking the tambourine. Rosie isn't striking the drum because she has a tambourine. They are making music, but they aren't singing.",
+            },
             prompts: ["(picture: the band in the park)"],
             feedback: correct,
             teacherNote: "This is the same telling three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. The sentences are longer now, with 'and', 'but' and 'because' inside them. Listen for the missing be ('Ollie striking') and a dropped -ing; prompt with a pause: 'Ollie is ...?' Accept short tellings from Support children; the shrinking time does the work.",
@@ -638,6 +788,29 @@ export const odL1U15Lab: UnitLab = {
               { level: "Core", task: "Write four or five sentences: the band, Ollie, Rosie, the end, with 'and', 'but' or 'because'." },
               { level: "Stretch", task: "Write six sentences, add what you are doing and a question: 'I'm not clapping, but I'm listening. What are you doing?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "bakery", from: "Unit 14" },
+              { word: "hotel", from: "Unit 14" },
+              { word: "cow", from: "Unit 11" },
+              { word: "fancy", from: "Unit 11" },
+              { word: "snow", from: "Unit 7" },
+              { word: "winter", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
