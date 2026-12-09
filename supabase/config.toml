@@ -317,3 +317,7 @@ verify_jwt = false
 # Admin > Fix it, the database server's memory line (owner, 8 Dec 2026). Admin JWT only; reads Supabase's metrics.
 [functions.ops-db-memory]
 verify_jwt = true
+
+# Lesson reports to parents by Zalo (owner, 9 Dec 2026). The timer (schedule_runner token) or an admin.
+[functions.zalo-reports]
+verify_jwt = true

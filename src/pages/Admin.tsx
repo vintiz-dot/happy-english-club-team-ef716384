@@ -27,7 +27,9 @@ import { ease, motionDur, useMotionLevel } from "@/components/fx/motion";
 
 const Admin = ({ defaultTab }: { defaultTab?: string } = {}) => {
   const [searchParams] = useSearchParams();
-  const tab = defaultTab || searchParams.get("tab") || "overview";
+  // Zalo sends the admin back to /admin?code=..&state=.. after Connect Zalo (Fix it finishes it, 9 Dec 2026).
+  const zaloBack = !!searchParams.get("code") && !!searchParams.get("state");
+  const tab = defaultTab || searchParams.get("tab") || (zaloBack ? "fix-it" : "overview");
   // Every tab but audit clips is in the system (R21); audit clips keeps today's.
   const ivory = useIvory();
   const level = useMotionLevel();

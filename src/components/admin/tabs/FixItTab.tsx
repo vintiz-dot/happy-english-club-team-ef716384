@@ -35,6 +35,7 @@ import { DatabaseCheck } from "@/components/admin/fixit/DatabaseCheck";
 import { VersionsCheck } from "@/components/admin/fixit/VersionsCheck";
 import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
 import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
+import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
 import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
 const db = supabase as unknown;
@@ -213,6 +214,10 @@ export default function FixItTab() {
       <div className="mb-10 space-y-10">
         <BankTransfers />
         <PaymentGaps />
+      </div>
+      {/* Lesson reports to parents by Zalo (owner, 9 Dec 2026). */}
+      <div className="mb-10">
+        <ZaloReports />
       </div>
 
       {q.isLoading ? (

@@ -18,7 +18,7 @@
  * with its word). The rows carry no per-child speaking figures (staff only) and none is drawn here. The rows carry
  * no teacher name, so none is shown: the page line says only that a teacher checked the report.
  */
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -63,16 +63,24 @@ function dayAfter(date: string | undefined): string | null {
   return d.toISOString().slice(0, 10);
 }
 
-async function fetchReportFile(kind: "photo" | "work", id: string, studentId: string): Promise<Blob> {
-  const { data: { session } } = await supabase.auth.getSession();
+/**
+ * A parent's secret link (/r/<token>, Zalo lesson reports, owner 9 Dec 2026): with a token the rows come from
+ * lesson_reports_by_parent_link and the pictures from lesson-report-file with the token, no sign-in. Null: the
+ * signed-in reads, unchanged.
+ */
+const ParentLinkToken = createContext<string | null>(null);
+
+async function fetchReportFile(kind: "photo" | "work", id: string, studentId: string, linkToken: string | null): Promise<Blob> {
+  const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
+  const { data: { session } } = linkToken ? { data: { session: null } } : await supabase.auth.getSession();
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/lesson-report-file`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
-      Authorization: `Bearer ${session?.access_token ?? ""}`,
+      apikey: publicKey,
+      Authorization: `Bearer ${linkToken ? publicKey : session?.access_token ?? ""}`,
     },
-    body: JSON.stringify({ kind, id, student_id: studentId }),
+    body: JSON.stringify(linkToken ? { kind, id, token: linkToken } : { kind, id, student_id: studentId }),
   });
   if (!res.ok) throw new Error(`file ${res.status}`);
   return await res.blob();
@@ -110,13 +118,14 @@ function ReportPicture({ kind, id, studentId, alt, ratio, onOpenBig }: {
   onOpenBig: (url: string) => void;
 }) {
   const { en } = useCopy();
+  const linkToken = useContext(ParentLinkToken);
   const [visible, setVisible] = useState(false);
   const { data: url, isError } = useQuery({
-    queryKey: ["lesson-report-file", kind, id, studentId],
+    queryKey: ["lesson-report-file", kind, id, studentId, linkToken],
     enabled: visible,
     staleTime: 10 * 60_000,
     retry: 1,
-    queryFn: async () => URL.createObjectURL(await fetchReportFile(kind, id, studentId)),
+    queryFn: async () => URL.createObjectURL(await fetchReportFile(kind, id, studentId, linkToken)),
   });
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -425,20 +434,26 @@ export function ReportsSkeleton({ label }: { label?: string }) {
   );
 }
 
-export function LessonReports({ studentId, audience = "family" }: { studentId?: string; audience?: ReportAudience }) {
+export function LessonReports({ studentId, audience = "family", parentLinkToken }: {
+  studentId?: string; audience?: ReportAudience;
+  /** A parent's secret link: read by the link instead of the sign-in (`studentId` is then only a cache key). */
+  parentLinkToken?: string;
+}) {
   const { en } = useCopy();
   const { isHydrated } = useStudentProfile();
   const [openId, setOpenId] = useState<string | null>(null);
   const [big, setBig] = useState<{ url: string; alt: string } | null>(null);
   const q = useInfiniteQuery({
-    queryKey: ["lesson-reports-for-student", studentId],
+    queryKey: ["lesson-reports-for-student", studentId, parentLinkToken ?? null],
     enabled: !!studentId,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
       // Not in the generated types yet (parallel stages): narrowed by lessonReportView.
-      const { data, error } = await (supabase as any).rpc("get_lesson_reports_for_student", {
-        p_student: studentId, p_limit: PAGE, p_before: pageParam,
-      });
+      const rpc = (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> }).rpc
+        .bind(supabase);
+      const { data, error } = parentLinkToken
+        ? await rpc("lesson_reports_by_parent_link", { p_token: parentLinkToken, p_limit: PAGE, p_before: pageParam })
+        : await rpc("get_lesson_reports_for_student", { p_student: studentId, p_limit: PAGE, p_before: pageParam });
       if (error) throw error;
       return toLessonReportViews(data);
     },
@@ -485,6 +500,7 @@ export function LessonReports({ studentId, audience = "family" }: { studentId?: 
   }
   const first = openId ?? reports[0].reportId;
   return (
+    <ParentLinkToken.Provider value={parentLinkToken ?? null}>
     <div className="min-w-0">
       {reports.map((v) => (
         <LessonReportCard
@@ -516,5 +532,6 @@ export function LessonReports({ studentId, audience = "family" }: { studentId?: 
         countLabel={() => ""}
       />
     </div>
+    </ParentLinkToken.Provider>
   );
 }

@@ -58,6 +58,7 @@ const PUBLIC = {
   "/claim": "the printed access card (also linked from the sign-in page)",
   "/dashboard": "where every sign-in lands; redirects by role",
   "/watch/:token": "a parent's secret video link, sent by a teacher (TeacherVideoDashboard)",
+  "/r/:token": "a parent's secret lesson-report link, the button of the Zalo message (zalo-reports)",
   "/feedback": "the reception QR code (ReceptionTab)",
 };
 // CONTEXT[role][route] = the visible control that opens it (detail pages, redirects kept for old links).
