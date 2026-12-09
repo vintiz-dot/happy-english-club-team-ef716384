@@ -40,6 +40,7 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "recorder_lark_tracks", "lark_mics_for_late_stopped"].map(find);
 const FREE_SQL = find("lark_chunk_path_free");
 const SHAPE_SQL = find("lark_chunk_free_path_shape"); // 20261209140000 (the free path must be 6 digits for the upload policy) // 20261209130000 (Jupiter 8 Dec 2026: mic5's parts kept .../mic4/ paths)
+const TAKE_SQL = find("lark_import_handover"); // 20261209150000 (Jupiter 8 Dec 2026: the lesson server signed in again as another account)
 const CUT_SQL = find("recorder_lark_cut");   // 20261208090000 (7 Dec 2026: Mars's hour out of Venus mic 4)
 if (CHAIN.some((f) => !f)) { console.log("usage: recorder-lark-tracks.test.mjs <its 14 migrations>"); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
@@ -939,6 +940,27 @@ console.log("=== four transmitters at once against the real SQL ===");
   ], [[3, 3, 3, 3], 12, 12]);
   eq("four 'mic_imported' entries in the audit log", (await one(`SELECT count(*)::int n FROM public.recorder_audit_log WHERE recording_id = $1 AND action = 'mic_imported'`, [P])).n, 4);
   eq("nothing in progress once all four are in", await inProgress(P), false);
+}
+
+console.log("=== an import nobody moved for 15 minutes is carried on by the next person (20261209150000) ===");
+if (!TAKE_SQL) ok("20261209150000_lark_import_handover.sql is passed to this test", false);
+else {
+  await db.exec(readFileSync(TAKE_SQL, "utf8"));
+  const P = await recording();
+  await raw(`UPDATE public.class_recordings SET scheduled_end = scheduled_start + interval '20 minutes' WHERE id = $1`, [P]);
+  await callAs(VICTOR, BEGIN, [P, 3, MIC_MS, SRC()]);
+  const r0 = await reg(VICTOR, P, 3, 0, audio(0), 0, 240000);
+  refused("while Victor is sending, the admin is refused", await tryAs(ADMIN, BEGIN, [P, 3, MIC_MS, SRC()]), /Someone else/);
+  await raw(`UPDATE public.class_recording_tracks SET import_updated_at = now() - interval '16 minutes' WHERE recording_id = $1 AND track = 'mic3'`, [P]);
+  refused("other files are still refused after 15 minutes", await tryAs(ADMIN, BEGIN, [P, 3, MIC_MS, SRC(["TX1_0009.WAV"])]), /Someone else/);
+  const b = (await callAs(ADMIN, BEGIN, [P, 3, MIC_MS, SRC()])).r;
+  eq("after 15 minutes idle the admin carries it on (resumed, the part listed)", [b.resumed, b.chunks.length], [true, 1]);
+  eq("the import and its unconfirmed part are the admin's now", [
+    (await one(`SELECT import_by FROM public.class_recording_tracks WHERE recording_id = $1 AND track = 'mic3'`, [P])).import_by,
+    (await one(`SELECT registered_by FROM public.class_recording_chunks WHERE id = $1`, [r0.chunk_id])).registered_by], [ADMIN, ADMIN]);
+  eq("the same part again keeps its row", (await reg(ADMIN, P, 3, 0, audio(0), 0, 240000)).chunk_id, r0.chunk_id);
+  refused("Victor, back late, is refused", await tryAs(VICTOR, BEGIN, [P, 3, MIC_MS, SRC()]), /Someone else/);
+  ok("the handover is in the audit log", (await one(`SELECT count(*)::int n FROM public.recorder_audit_log WHERE recording_id = $1 AND detail ->> 'handed_over_from' = $2`, [P, VICTOR])).n === 1);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
