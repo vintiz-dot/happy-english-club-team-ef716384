@@ -193,7 +193,10 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
         with:
-          version: latest
+          # A fixed version, not "latest": "latest" asks GitHub's API for the newest release on every run, and
+          # shared runners hit its rate limit ("Failed to resolve latest Supabase CLI release", 9 Dec 2026: three
+          # deploys in a row left edge functions undeployed). Raise it on purpose when a newer CLI is needed.
+          version: 3.5.0
       - name: Deploy, one function at a time
         if: steps.newest.outputs.go == 'yes' && steps.plan.outputs.count != '0'
         env:
