@@ -68,11 +68,7 @@ export const rhL3U8Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "rh-l3-u8-l1": {
       objectives: ["I can give advice with should, ought to, had better and If I were you, fast and without stopping."],
-      trim: {
-        "Four corners: what gets you to a goal?": 5,
-        "Is it a tool for a goal? (concept formation)": 5,
-        "Pattern hunt: how do we give advice?": 4,
-      },
+      trim: { "Four corners: what gets you to a goal?": 3, "Is it a tool for a goal? (concept formation)": 5, "Pattern hunt: how do we give advice?": 4, "Write: a letter to the Goal Coach": 15 },
       add: [
         {
           after: "Giving advice: should, ought to, had better, If I were you",
@@ -117,11 +113,12 @@ export const rhL3U8Lab: UnitLab = {
           after: "The advice clinic",
           slide: {
             kind: "fluency",
-            title: "Advice sprint: what should I do?",
-            routine: "chunk sprint",
+            title: "Advice talk: what should I do? (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Hear a problem and give whole-sentence advice at once, fast and smooth.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "You should talk to your teacher about it.",
               "You ought to practise a little every day.",
@@ -129,24 +126,41 @@ export const rhL3U8Lab: UnitLab = {
               "If I were you, I would make a plan.",
               "What should I do about it?",
             ],
-            recycle: ["Luckily, nobody was hurt.", "She was walking home when the rain started.", "He always works extremely carefully."],
+            recycle: [
+              "Luckily, nobody was hurt.",
+              "She was walking home when the rain started.",
+              "My cousin and I made lanterns, and we gave one to her.",
+              "I enjoy working in a team.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher reads a problem card, the class gives one whole sentence of advice." },
-              { seconds: 60, say: "Pairs: one reads a problem card, the other gives advice. Swap when you hear the clap." },
-              { seconds: 45, say: "New partner, faster! Use a different advice phrase each time." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Read the problem card. Answer with a WHOLE sentence: 'You should ...' or 'If I were you, I would ...'",
-              "Use all four ways to advise: should, ought to, had better, If I were you.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'You should to rest') and let the class fix them. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "You should talk to your teacher about it. You ought to practise a little every day. You'd better hurry, or you'll miss the bus. If I were you, I would make a plan.",
+            },
             prompts: ["I can't sleep.", "I'm nervous about the speaking test.", "I lost my notebook.", "I want to run a 5-kilometer race.", "I never finish my homework."],
             feedback:
               fix +
               "For this unit: after should, ought to and had better the verb has no -s, and only ought takes 'to'. If a child says 'You should to rest', say 'You should ...' and wait, or point to the frame. 'You had better to go' gets a raised finger over the extra word. 'She should goes' is rare: repeat it with rising voice and let the child fix it.",
-            teacherNote:
-              "Whole sentences only: 'You'd better hurry, or you'll miss the bus' must come out as one piece. Keep the problem cards simple so the children's effort goes into the grammar, not into ideas. Listen for 'ought' without 'to' and 'had better to'. Mix in Unit 7's phrases every few turns so they stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Use 'You should ___.' and read from the frame on the board.", frames: ["You should ___.", "If I were you, I would ___."] },
               { level: "Core", task: "Give a different kind of advice each turn without looking at the board." },
@@ -187,6 +201,29 @@ export const rhL3U8Lab: UnitLab = {
               { level: "Core", task: "Join all four items." },
               { level: "Stretch", task: "Write your own two short sentences for a partner to join." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "rescue", from: "Unit 7" },
+              { word: "rock", from: "Unit 7" },
+              { word: "music / perform", from: "Unit 6" },
+              { word: "storyteller / tale", from: "Unit 6" },
+              { word: "harvest", from: "Unit 4" },
+              { word: "agriculture / farmer", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -248,6 +285,7 @@ export const rhL3U8Lab: UnitLab = {
             title: "Tell it three times: someone who got there",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell about a person who has achieved something, three times, shorter and smoother each time. In every round, Partner A tells it, then Partner B.",
             chunks: [
@@ -257,7 +295,12 @@ export const rhL3U8Lab: UnitLab = {
               "When did you do it? I did it last summer.",
               "She has learned a lot this year.",
             ],
-            recycle: ["You should talk to your teacher about it.", "If I were you, I would make a plan.", "You'd better hurry, or you'll miss the bus."],
+            recycle: [
+              "You should talk to your teacher about it.",
+              "If I were you, I would make a plan.",
+              "He made the kite by himself.",
+              "Our teacher let us choose our groups.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Partner A tells about the person in the first part of \"Running Shoes\" or about someone you know. Use the key-word cards. Then Partner B tells it. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -269,6 +312,10 @@ export const rhL3U8Lab: UnitLab = {
               "The listener has a job: put up a finger each time you hear 'has' or 'have'.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'She has went' or 'I have won it last year') and let the class fix them. Then go on to round 2.",
             ],
+            model: {
+              title: "Example talk",
+              text: "She has already tried very hard, but she hasn't won yet. She started when she was seven, and she has never stopped. She has learned a lot this year.",
+            },
             prompts: ["(card: who?)", "(card: what does she want?)", "(card: what has happened so far?)"],
             feedback:
               fix +
@@ -436,11 +483,12 @@ export const rhL3U8Lab: UnitLab = {
           after: "Estimate, then check",
           slide: {
             kind: "fluency",
-            title: "Question chain: how far, how long?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going without stops.",
+            title: "Ask and tell: how far, how long? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "How far is it from Hanoi to Hạ Long?",
               "It's about 160 kilometers.",
@@ -448,24 +496,41 @@ export const rhL3U8Lab: UnitLab = {
               "It takes me twenty minutes to cycle there.",
               "The lake is twice as long as the playground.",
             ],
-            recycle: ["Have you ever climbed a mountain? Yes, I have.", "If I were you, I would start early.", "She has already finished the race."],
+            recycle: [
+              "Have you ever climbed a mountain? Yes, I have.",
+              "If I were you, I would start early.",
+              "We cooked the sticky rice ourselves.",
+              "Every morning, the sellers arrange their fruit.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a place card." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Look at your place card and the number on it.",
-              "Ask the friend on your left a question about the place. They answer with the number on their card and ask the next friend.",
-              "The listener has a job: say 'About how long?' or 'About how far?' if you forgot a number or a unit.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'It takes me 20 minutes go') and let the class fix them. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It's about 160 kilometers. It takes me twenty minutes to cycle there. The lake is twice as long as the playground.",
+            },
             prompts: ["How far is it from ___ to ___?", "How long does it take you to ___?", "How long is ___?"],
             feedback:
               fix +
               "For this unit: 'How long does it take to you' - point to the frame and ask 'It takes ... who?' so the child puts 'you' before 'to'. 'It takes me 20 minutes go' - hold up a finger for the missing 'to'. 'twice as far than' - point to 'as ... as'. Model 'kilometers' and 'minutes' with a clear final -s.",
-            teacherNote:
-              "The chain gives every child many asks and answers in a few minutes, which makes 'How long does it take you to ...?' automatic. Time the whole circle and tell them: children like to beat their own time. Keep the cards realistic: Hanoi to Hạ Long is about 160 kilometers, as in the lesson.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board.", frames: ["How far is it from ___ to ___?", "It's about ___ kilometers."] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -606,6 +671,7 @@ export const rhL3U8Lab: UnitLab = {
             title: "4-3-2: my goal toolkit",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give the same talk to three partners. Each time you have less time, and you say it faster and smoother. In every round, Partner A talks, then Partner B.",
             chunks: [
@@ -615,7 +681,12 @@ export const rhL3U8Lab: UnitLab = {
               "I practise every day in order not to forget.",
               "By the time the test came, I had practised a lot.",
             ],
-            recycle: ["If I were you, I would make a plan.", "How long does it take you to get there?", "She has already tried very hard."],
+            recycle: [
+              "If I were you, I would make a plan.",
+              "How long does it take you to get there?",
+              "He didn't use to have a phone.",
+              "At the moment, two children are carrying baskets.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Partner A talks about a goal and the tools that help, then Partner B talks. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -627,6 +698,10 @@ export const rhL3U8Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'in order to not forget' or 'so that pass') and let the class fix them. Then go on to round 2 with the fixed forms.",
               "Say the same talk each round: do not change the topic, change the speed.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I made a plan in order to stay on track. I write it down so that I can remember it. I go to bed early to feel fresh for school. I practise every day in order not to forget.",
+            },
             prompts: ["My goal is ___.", "The tools that help me are ___."],
             feedback:
               fix +
@@ -761,6 +836,7 @@ export const rhL3U8Lab: UnitLab = {
             title: "Diary clash again: new partner, new diary",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Do the same task again with a new partner. Say the future phrases without stopping to build them. In every round, both partners find a time together.",
             chunks: [
@@ -770,7 +846,12 @@ export const rhL3U8Lab: UnitLab = {
               "We're going to train on Sunday and Monday.",
               "When we finish, we'll have lunch.",
             ],
-            recycle: ["It takes me twenty minutes to cycle there.", "You'd better start early, or you'll be late.", "She has already run twice this week."],
+            recycle: [
+              "It takes me twenty minutes to cycle there.",
+              "You'd better start early, or you'll be late.",
+              "He has made kites since he was ten.",
+              "I know that stall, and I like the sweet pineapples.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Partner A asks and Partner B answers, then change roles (Partner B asks, Partner A answers). Use your diary card and find a time to train. Then change partners." },
               { seconds: 50, say: "Round 2: new partner, new diary. Partner A asks first, then Partner B. The same task, faster. Then change partners." },
@@ -782,6 +863,10 @@ export const rhL3U8Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'When I will get home' or 'I'm going to visiting') and let the class fix them. Then go on.",
               "In round 3, count how many days you tried before you found a time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Sorry, I'm meeting my cousin on Saturday morning. We're going to train on Sunday and Monday. When we finish, we'll have lunch.",
+            },
             prompts: ["(diary card: Saturday - football)", "(diary card: Sunday - free)", "(diary card: Monday - dentist)"],
             feedback:
               fix +
@@ -884,40 +969,64 @@ export const rhL3U8Lab: UnitLab = {
           after: "Hot seat: Erden Eruç",
           slide: {
             kind: "fluency",
-            title: "Wish sprint: I wish, if I, unless",
-            routine: "chunk sprint",
+            title: "Talk again: Tell it three times: someone who got there",
+            repeatOf: { unit: 8, title: "Tell it three times: someone who got there", lesson: 2 },
+            routine: "task repeat",
             mode: "pairs",
-            minutes: 6,
-            goal: "See a card and say the whole wish or condition sentence, fast and smooth.",
+            rotate: "lines",
+            minutes: 7,
+            goal: "You gave this talk in Lesson 2. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this part of the unit.",
             chunks: [
-              "I wish I had more time.",
-              "I wish I could run faster.",
-              "If I lived in Sa Pa, I would climb every week.",
-              "Unless you train, you will lose.",
-              "Unless we leave now, we won't reach the top.",
+              "She has already tried very hard, but she hasn't won yet.",
+              "She started when she was seven, and she has never stopped.",
+              "Have you ever climbed a mountain? Yes, I have.",
+              "When did you do it? I did it last summer.",
+              "She has learned a lot this year.",
             ],
             recycle: ["We're going to train on Saturday.", "When we finish, we'll have lunch.", "It takes me ten minutes to walk there."],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a card and the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap at the clap." },
-              { seconds: 45, say: "New partner, faster! Try a different sentence for each card." },
+              {
+                seconds: 65,
+                say: "Round 1: Partner A tells about the person in the first part of \"Running Shoes\" or about someone you know. Use the key-word cards. Then Partner B tells it. Then change partners.",
+              },
+              {
+                seconds: 50,
+                say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners.",
+              },
+              {
+                seconds: 35,
+                say: "Round 3: new partner. Partner A tells it fast, then Partner B. Thumbs up if you did not stop!",
+              },
             ],
             steps: [
-              "Look at the card: no bike, can't swim, lives far, does not practise.",
-              "Say a WHOLE sentence: 'I wish ...' or 'Unless ...' or 'If ..., I would ...'",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'I wish I can fly' or 'Unless you don't train') and let the class fix them. Then go on.",
-              "In round 3, count your sentences on your fingers.",
+              "Remember: this is the talk from Lesson 2. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Put your three key-word cards on your desk: who, what they want, what has happened so far.",
+              "Tell the story with the cards. Use 'has / have' for news up to now and the past for 'when'.",
+              "The listener has a job: put up a finger each time you hear 'has' or 'have'.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(card: no bike)", "(card: can't swim)", "(card: lives far from school)", "(card: does not practise)", "(card: no time)"],
-            feedback:
-              fix +
-              "For this unit: after wish the verb goes back one step in time: 'I wish I have a dog' - say 'I wish I ...' and hold up a finger for the past form; 'I wish I can fly' - point to the frame 'could'. After unless there is no 'don't': 'Unless you don't train' - repeat with rising voice and let the child say 'Unless you train'. Say 'I wish I were' clearly as a whole chunk.",
-            teacherNote:
-              "Wish and unless are the two forms this lesson makes children say again and again. Keep the cards simple. Listen for 'I wish I can', 'I wish I have' and 'Unless ... don't'. Mix in the future forms from the last lesson so they do not fade.",
+            model: {
+              title: "Example talk",
+              text: "She has already tried very hard, but she hasn't won yet. She started when she was seven, and she has never stopped. She has learned a lot this year.",
+            },
+            prompts: [
+              "(card: who?)",
+              "(card: what does she want?)",
+              "(card: what has happened so far?)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, stop for one minute: write them on the board and let the class fix them. Children who then speak again use the fixed form. For grammar, make the child fix it themselves (start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the error with a rising voice) rather than saying it for them; for a sound, just say it right and let them echo it. Say every final -s, -ed and -t clearly yourself: children copy what they hear. For this unit: 'She has went' - say 'She has ...?' and hold up three fingers for the 3rd form, or point to the frame 'have / has + done'. 'I have won it last year' - point to 'last year' and ask 'Finished time or up to now?' so the child chooses the past. Listen for the -s in 'has' and the -ed in 'learned'; model the final sounds clearly.",
+            teacherNote: "The same talk a few lessons later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). It takes the place of this lesson's sprint; the grammar drill still practises the lesson's grammar. Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp, Jupiter).",
             tiers: [
-              { level: "Support", task: "Say the sentences with the frames on the board.", frames: ["I wish I ___.", "Unless you ___, you will ___."] },
-              { level: "Core", task: "Say a different sentence for each card without looking." },
-              { level: "Stretch", task: "Add a second sentence: 'I wish I could swim. If I could swim, I would join the club.'" },
+              {
+                level: "Support",
+                task: "Tell with the frames and point to the cards.",
+                frames: ["She has ___.", "She started when ___."],
+              },
+              { level: "Core", task: "Tell all three parts from the cards only." },
+              {
+                level: "Stretch",
+                task: "Add a finished time and a tool that helped: 'She did it last year, and her coach helped her.'",
+              },
             ],
           },
         },
@@ -1080,6 +1189,7 @@ export const rhL3U8Lab: UnitLab = {
             title: "Tell it again: my story, shorter each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell your planned story to three partners. Each telling is shorter and smoother. In every round, Partner A tells the story, then Partner B.",
             chunks: [
@@ -1089,7 +1199,12 @@ export const rhL3U8Lab: UnitLab = {
               "By the time she reached the top, the sun had already risen.",
               "In the end, she smiled and said, \"I did it!\"",
             ],
-            recycle: ["While we were walking up, it started to snow.", "Suddenly, the ground started to shake.", "Holding the map, she chose the left path."],
+            recycle: [
+              "While we were walking up, it started to snow.",
+              "Suddenly, the ground started to shake.",
+              "She was born in a small village.",
+              "Both daughters want to help their father.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Partner A tells the story plan with the key-word cards, then Partner B tells theirs. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -1101,6 +1216,10 @@ export const rhL3U8Lab: UnitLab = {
               "The listener has a job: ask one follow-up question at the end ('What happened next?').",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'By the time she arrived, he already left') and let the class fix them. Then go on.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This is a story about a girl who wanted to reach the top. But there was a problem: the path was icy. Just when she was ready to give up, she heard a voice. By the time she reached the top, the sun had already risen.",
+            },
             prompts: ["(card: who)", "(card: goal)", "(card: problem)", "(card: end)"],
             feedback:
               fix +
@@ -1156,7 +1275,7 @@ export const rhL3U8Lab: UnitLab = {
     "rh-l3-u8-l8": {
       objectives: ["I can tell my journey in the past, present and future in one talk, three times, faster each time."],
       trim: {
-        "Mock review: explain the answers": 6,
+        "Mock review: explain the answers": 5,
         "Video case: never give up": 6,
         "Unit wrap-up: fill the toolbox": 3,
         "Transfer: test our big idea": 9,
@@ -1212,6 +1331,7 @@ export const rhL3U8Lab: UnitLab = {
             title: "4-3-2: my journey so far",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell about your English journey: what you have done, what you did, and what you will do. Three partners, less time each time. In every round, Partner A talks, then Partner B.",
             chunks: [
@@ -1221,7 +1341,12 @@ export const rhL3U8Lab: UnitLab = {
               "By the time the test started, I had already checked my notes.",
               "Next year I'm going to join a new club, and when I get there, I'll make friends.",
             ],
-            recycle: ["If I were you, I would make a plan.", "I wish I could run faster.", "Unless I practise, I won't get better."],
+            recycle: [
+              "If I were you, I would make a plan.",
+              "I wish I could run faster.",
+              "First, wash the leaves.",
+              "In the end, everyone helps, and the family works as a team.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Partner A tells about their journey with the three key words (so far, last, next), then Partner B tells theirs. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -1233,6 +1358,10 @@ export const rhL3U8Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'I have seen her yesterday' or 'When I will finish') and let the class fix them. Then go on to round 2.",
               "Say the same talk each round: change the speed, not the topic.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I have learned a lot of new words this year. Last month I took a big test. While I was practising, my brother was playing music. By the time the test started, I had already checked my notes.",
+            },
             prompts: ["So far ...", "Last ...", "Next ..."],
             feedback:
               fix +
@@ -1316,6 +1445,95 @@ export const rhL3U8Lab: UnitLab = {
           "task": "Add a sentence with 'By the time': 'By the time I finish this level, I will have a bigger goal.' Check the tense with your partner."
         }
       ]
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "warn", from: "Unit 7" },
+              { word: "flow", from: "Unit 7" },
+              { word: "music / perform", from: "Unit 6" },
+              { word: "storyteller / tale", from: "Unit 6" },
+              { word: "harvest", from: "Unit 4" },
+              { word: "agriculture / farmer", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: What tools can we use to achieve our goals?",
+            prompt: "Talk for one minute about the Big Question: What tools can we use to achieve our goals? Say what you learned in Unit 8, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In this unit, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Unit 8.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: [
+              "distance",
+              "measurement",
+              "unit",
+              "meter",
+              "kilometer",
+              "feet (one foot)",
+              "goal",
+              "achieve",
+            ],
+            fluencyCheck: true,
           },
         },
       ],

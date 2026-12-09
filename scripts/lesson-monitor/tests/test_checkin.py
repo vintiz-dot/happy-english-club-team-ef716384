@@ -1,7 +1,17 @@
 """The lesson server's check-in for Admin > Fix it (checkin.py, 8 Dec 2026)."""
 from __future__ import annotations
 
+import pytest
+
 import checkin
+
+_real_vitals = checkin.vitals
+
+
+@pytest.fixture(autouse=True)
+def no_vitals(monkeypatch):
+    """This machine's own figures (detail.vm, 9 Dec 2026) are left out unless a test asks for them."""
+    monkeypatch.setattr(checkin, "vitals", lambda: {})
 
 
 class FakeApi:
@@ -146,4 +156,55 @@ def test_no_fingerprint_no_key(monkeypatch):
     monkeypatch.setattr(checkin, "code_hash", lambda root=None: None)
     api = FakeApi()
     checkin.Checkin(api, log=lambda m: None, clock=Clock()).send("idle")
+    assert api.calls[0][1]["p_detail"] == {}
+
+
+# --- Admin > Control center (9 Dec 2026): this machine's figures and the control helper ----------------------------
+
+def test_vitals_reads_this_machines_figures_small_and_rounded(tmp_path):
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    (proc / "loadavg").write_text("0.4267 0.30 0.25 1/300 4242\n")
+    (proc / "meminfo").write_text("MemTotal:       24576000 kB\nMemFree:  1000 kB\nMemAvailable:   20480000 kB\n"
+                                  "SwapTotal:       2097152 kB\nSwapFree:        1048576 kB\n")
+    (proc / "uptime").write_text("86400.55 300000.00\n")
+    v = _real_vitals(proc, str(tmp_path))
+    assert v["load"] == 0.43 and v["cores"] >= 1
+    assert v["mem_mb"] == 24000 and v["mem_free_mb"] == 20000 and v["swap_mb"] == 1024
+    assert v["up_s"] == 86400
+    assert v["disk_gb"] > 0 and 0 <= v["disk_free_gb"] <= v["disk_gb"]
+    assert len(repr(v)) < 200  # the check-in's detail must stay a small object (2 KB, 20261208160000)
+
+
+def test_vitals_leaves_out_what_it_cannot_read(tmp_path):
+    v = _real_vitals(tmp_path / "nowhere", str(tmp_path / "nowhere"))
+    assert set(v) <= {"cores"}
+
+
+def test_the_check_in_carries_the_figures_and_the_helper_but_reads_them_at_most_every_two_minutes(monkeypatch):
+    reads = []
+    monkeypatch.setattr(checkin, "code_hash", lambda root=None: None)
+    monkeypatch.setattr(checkin, "vitals", lambda: reads.append(1) or {"load": 0.5, "cores": 4})
+    monkeypatch.setattr(checkin, "_control_ready", lambda: True)
+    clock, api = Clock(), FakeApi()
+    c = checkin.Checkin(api, log=lambda m: None, clock=clock)
+    assert c.send("idle") is True
+    assert api.calls[0][1]["p_detail"] == {"control": True, "vm": {"load": 0.5, "cores": 4}}
+    clock.t += 61
+    assert c.send("working", {"doing": "lesson"}) is True
+    assert len(reads) == 1
+    clock.t += checkin.VITALS_EVERY_S
+    assert c.send("idle") is True
+    assert len(reads) == 2
+
+
+def test_no_helper_no_control_flag_and_a_failing_read_never_stops_the_check_in(monkeypatch):
+    monkeypatch.setattr(checkin, "code_hash", lambda root=None: None)
+    monkeypatch.setattr(checkin, "_control_ready", lambda: False)
+
+    def broken():
+        raise RuntimeError("no /proc")
+    monkeypatch.setattr(checkin, "vitals", broken)
+    api = FakeApi()
+    assert checkin.Checkin(api, log=lambda m: None, clock=Clock()).send("idle") is True
     assert api.calls[0][1]["p_detail"] == {}

@@ -77,6 +77,7 @@ export const rhL3U1Lab: UnitLab = {
             title: "Helping story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same helping story three times. Each time it is shorter, smoother and faster.",
             chunks: [
@@ -99,6 +100,10 @@ export const rhL3U1Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names) and fix them together; then go on.",
               "When the bell rings, change partners. Partner A tells the story again, shorter, then Partner B. Do this in rounds 2 and 3.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, my neighbor needed help with her heavy bags. Next, she asked me, and I carried them upstairs. Then she smiled and said thank you. Finally, we both felt happy, because everyone in our building helps each other.",
+            },
             prompts: ["(card: First)", "(card: Next)", "(card: Then)", "(card: Finally)", "(card: Before / Now)"],
             feedback: correct,
             teacherNote: "The same story told three times is the point: rounds 2 and 3 free the children to speak faster because they are no longer searching for ideas. Retelling builds fluency but not accuracy by itself, which is why the one-minute fix sits between rounds 1 and 2. Listen for the agreement slips that are common at this level (she help, the volunteers is), a missing final -s or -ed, and sentences with no subject.",

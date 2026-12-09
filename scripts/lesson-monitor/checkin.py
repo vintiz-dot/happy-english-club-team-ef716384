@@ -8,18 +8,23 @@ push_to_vm.ps1 sends the code, and the fingerprint of its files, detail.code, wh
 and the account it signs in with: Fix it hands a Lark mic to that account when the
 laptop had begun it in parts ("Someone else is adding transmitter N", Mars, 7 Dec 2026). detail.updater says the
 updater is installed here (self_update.py), so Fix it offers its "Update the server" button only where it works.
+detail.control says the same of the control helper (control.py, 9 Dec 2026), and detail.vm carries this machine's
+own figures for Admin > Control center (vitals(): load, cores, memory, swap, disk, uptime), read at most every
+VITALS_EVERY_S.
 
 A check-in never stops the work: every error is swallowed, and said once in the log as a code.
 """
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 SERVER = "lesson-monitor"
 EVERY_S = 60  # the same state is sent at most once a minute; a change of state is sent at once
+VITALS_EVERY_S = 120  # this machine's figures are read again at most this often
 CODE_ROOT = Path(__file__).resolve().parent
 
 
@@ -98,13 +103,64 @@ def _updater_ready() -> bool:
         return False
 
 
+def _control_ready() -> bool:
+    try:
+        import control
+        return control.ready()
+    except Exception:  # noqa: BLE001 - never stops the work
+        return False
+
+
+def vitals(proc: Path = Path("/proc"), disk: str = "/") -> dict:
+    """This machine's own figures for Admin > Control center (9 Dec 2026), small and rounded; {} where unreadable.
+
+    load: the 1-minute load average; cores; mem_mb / mem_free_mb: memory and what is free for new work
+    (MemAvailable); swap_mb: swap in use; disk_gb / disk_free_gb: the system disk; up_s: seconds since it started.
+    """
+    out: dict = {}
+    try:
+        out["load"] = round(float((proc / "loadavg").read_text().split()[0]), 2)
+    except (OSError, ValueError, IndexError):
+        pass
+    cores = os.cpu_count()
+    if cores:
+        out["cores"] = cores
+    try:
+        mem = {}
+        for line in (proc / "meminfo").read_text().splitlines():
+            name, _, rest = line.partition(":")
+            if name in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
+                mem[name] = int(rest.split()[0])  # kB
+        if "MemTotal" in mem and "MemAvailable" in mem:
+            out["mem_mb"] = mem["MemTotal"] // 1024
+            out["mem_free_mb"] = mem["MemAvailable"] // 1024
+        if "SwapTotal" in mem and "SwapFree" in mem:
+            out["swap_mb"] = max(0, mem["SwapTotal"] - mem["SwapFree"]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        st = os.statvfs(disk)
+        out["disk_gb"] = round(st.f_blocks * st.f_frsize / 1e9, 1)
+        out["disk_free_gb"] = round(st.f_bavail * st.f_frsize / 1e9, 1)
+    except (OSError, ValueError):
+        pass
+    try:
+        out["up_s"] = int(float((proc / "uptime").read_text().split()[0]))
+    except (OSError, ValueError, IndexError):
+        pass
+    return out
+
+
 class Checkin:
     def __init__(self, api, log=print, clock=time.monotonic, server: str = SERVER):
         self.api, self.log, self.clock, self.server = api, log, clock, server
         self.version = code_version()
         self.code = code_hash()
         self.updater = _updater_ready()
+        self.control = _control_ready()
         self.started_at = datetime.now(timezone.utc).isoformat()
+        self._vm: dict = {}
+        self._vm_at = None
         self._last: tuple[str, str] | None = None
         self._at = None
         self._failed = False
@@ -115,11 +171,19 @@ class Checkin:
         now = self.clock()
         if self._last == key and self._at is not None and now - self._at < EVERY_S:
             return False
+        if self._vm_at is None or now - self._vm_at >= VITALS_EVERY_S:
+            try:
+                self._vm = vitals()
+            except Exception:  # noqa: BLE001 - the figures are a nicety; the check-in still goes
+                self._vm = {}
+            self._vm_at = now
         try:
             self.api.rpc("ops_server_checkin", {
                 "p_server": self.server, "p_version": self.version, "p_started_at": self.started_at,
                 "p_state": state, "p_detail": {**(detail or {}), **({"code": self.code} if self.code else {}),
-                                                **({"updater": True} if self.updater else {})}})
+                                                **({"updater": True} if self.updater else {}),
+                                                **({"control": True} if self.control else {}),
+                                                **({"vm": self._vm} if self._vm else {})}})
         except Exception as e:  # noqa: BLE001 - no migration yet, a dropped line: the work goes on
             if not self._failed:
                 self._failed = True

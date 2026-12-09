@@ -31,12 +31,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import { heldRefusedText } from "@/lib/lessonPayGuard";
-import { functionRefusalText } from "@/lib/moneyGuard";
 import { useAttendanceProof } from "@/hooks/useAttendanceProof";
 import { ProofLock } from "@/components/attendance/ProofLock";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { awardPoints, getTodaySession } from "@/lib/pointsHelper";
+import { awardPoints, readTodaySession } from "@/lib/pointsHelper";
+import { useAuth } from "@/hooks/useAuth";
+import { gotNoAnswer, keepOrSendAttendance, waitSignal } from "@/lib/classroomOutboxLive";
+import { KEPT_BODY, KEPT_TITLE } from "@/lib/classroomOutbox";
 import { SKILL_CONFIG, BEHAVIOR_CONFIG, CORRECTION_CONFIG } from "@/lib/skillConfig";
 import { soundManager } from "@/lib/soundManager";
 
@@ -57,7 +59,14 @@ interface LiveContext {
   pointsToday: number;
   pointsMonth: number;
   recentErrors: Array<{ error_text: string; error_type: string; created_at: string }>;
+  /**
+   * The server did not answer this read: the figures are the last ones read on this device (or none), and
+   * Present / Late / Absent and points are kept on this device until it answers (src/lib/classroomOutbox.ts).
+   */
+  noAnswer?: boolean;
 }
+
+const EMPTY_LIVE: LiveContext = { sessionId: null, attendanceStatus: null, pointsToday: 0, pointsMonth: 0, recentErrors: [] };
 
 const panelMotion = {
   initial: { opacity: 0, x: 12 },
@@ -79,38 +88,57 @@ export function StudentActionPopover({
   const [flagText, setFlagText] = useState("");
   const [flagType, setFlagType] = useState<string>("grammar");
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const liveKey = ["student-live-context", studentId, classId];
 
   // Live contextual data — fetched only while the popover is open.
   const { data: live, isLoading: liveLoading } = useQuery<LiveContext>({
-    queryKey: ["student-live-context", studentId, classId],
+    queryKey: liveKey,
     enabled: open,
     staleTime: 15_000,
     queryFn: async () => {
       const today = new Date().toISOString().slice(0, 10);
       const month = today.slice(0, 7);
-      const sessionId = await getTodaySession(classId).catch(() => null);
+      const signal = waitSignal(8_000);
 
-      const [attendanceRes, pointsRes, errorsRes] = await Promise.all([
-        sessionId
-          ? supabase
-              .from("attendance")
-              .select("status")
-              .eq("session_id", sessionId)
-              .eq("student_id", studentId)
-              .maybeSingle()
-          : Promise.resolve({ data: null } as any),
+      // Today's lesson (with this device's last answer for today when the server gives none) and the child's
+      // points and errors, side by side, each waiting at most 8 s.
+      const [lesson, pointsRes, errorsRes] = await Promise.all([
+        readTodaySession(classId).catch(() => ({ id: null, noAnswer: true })),
         supabase
           .from("point_transactions")
           .select("points, date")
           .eq("student_id", studentId)
-          .eq("month", month),
+          .eq("month", month)
+          .abortSignal(signal),
         (supabase as any)
           .from("student_error_log")
           .select("error_text, error_type, created_at")
           .eq("student_id", studentId)
           .order("created_at", { ascending: false })
-          .limit(3),
+          .limit(3)
+          .abortSignal(signal),
       ]);
+      const sessionId = lesson.id;
+      // No answer: keep what this device read last (or nothing) and say the server is not answering. The
+      // buttons stay: what is tapped now is kept on this device and sent when the server answers.
+      const offline = () => {
+        const before = queryClient.getQueryData<LiveContext>(liveKey);
+        return { ...(before ?? EMPTY_LIVE), sessionId: sessionId ?? before?.sessionId ?? null, noAnswer: true };
+      };
+      if (lesson.noAnswer || [pointsRes, errorsRes].some((r: any) => r?.error && gotNoAnswer(r.error))) return offline();
+
+      const attendanceRes: any = sessionId
+        ? await supabase
+            .from("attendance")
+            .select("status")
+            .eq("session_id", sessionId)
+            .eq("student_id", studentId)
+            .abortSignal(waitSignal(8_000))
+            .maybeSingle()
+        : { data: null };
+      if (attendanceRes?.error && gotNoAnswer(attendanceRes.error)) return offline();
 
       const txns = pointsRes.data || [];
       return {
@@ -138,7 +166,7 @@ export function StudentActionPopover({
     mutationFn: async ({ skill, subTag, points, notes }: { skill: string; subTag?: string; points?: number; notes?: string }) => {
       const isCorrection = skill === "correction";
       const value = points ?? (isCorrection ? -1 : 1);
-      await awardPoints({
+      const result = await awardPoints({
         studentIds: [studentId],
         classId,
         skill,
@@ -146,16 +174,17 @@ export function StudentActionPopover({
         subTag,
         notes,
         sessionId: live?.sessionId || undefined,
+        allowOffline: true,
+        userId: userId ?? undefined,
       });
-      return value;
+      return { value, kept: !!result.kept };
     },
-    onSuccess: (pointsValue) => {
+    onSuccess: ({ value: pointsValue, kept }) => {
       invalidateLive();
       soundManager.play(pointsValue > 0 ? "success" : "error", { classroom: true });
-      toast.success(
-        `${pointsValue > 0 ? `+${pointsValue}` : pointsValue} point${Math.abs(pointsValue) === 1 ? "" : "s"} for ${studentName}`,
-        { description: "Leaderboard updated" },
-      );
+      const what = `${pointsValue > 0 ? `+${pointsValue}` : pointsValue} point${Math.abs(pointsValue) === 1 ? "" : "s"} for ${studentName}`;
+      if (kept) toast.success(`${what}: ${KEPT_TITLE.toLowerCase()}`, { description: KEPT_BODY });
+      else toast.success(what, { description: "Leaderboard updated" });
       setPanel("main");
     },
     onError: (error: any) => {
@@ -169,21 +198,30 @@ export function StudentActionPopover({
   const attendanceMutation = useMutation({
     mutationFn: async (status: "Present" | "Late" | "Absent") => {
       if (!live?.sessionId) throw new Error("No session scheduled today for this class");
-      const { data, error } = await supabase.functions.invoke("mark-attendance", {
-        body: { sessionId: live.sessionId, studentId, status },
-      });
-      if (error) throw new Error(await functionRefusalText(error, "Attendance failed"));
-      if (data?.error) throw new Error(data.error);
-      // D4 step 3A (review N-2): the marks are saved; a refused Held flip is said.
-      const notHeld = heldRefusedText(data);
-      if (notHeld) toast.warning(notHeld);
-      return status;
+      if (!userId) throw new Error("Not signed in. Sign in again, then mark again.");
+      // Sent as before; with no answer (a frozen server) the mark is kept on this device and sent by itself
+      // later (src/lib/classroomOutbox.ts). A refusal is the server's own words, as before.
+      const result = await keepOrSendAttendance({ userId, classId, sessionId: live.sessionId, studentId, status });
+      if (result.kind === "refused") throw new Error(result.message);
+      if (result.kind === "unknown") throw new Error(`${result.why}. The mark may or may not have been saved`);
+      if (result.kind === "saved") {
+        // D4 step 3A (review N-2): the marks are saved; a refused Held flip is said.
+        const notHeld = heldRefusedText(result.data);
+        if (notHeld) toast.warning(notHeld);
+      }
+      return { status, kept: result.kind === "kept" };
     },
-    onSuccess: (status) => {
+    onSuccess: ({ status, kept }) => {
       invalidateLive();
       queryClient.invalidateQueries({ queryKey: ["attendance"] });
       soundManager.play("success", { classroom: true });
-      toast.success(`${studentName} marked ${status}`);
+      if (kept) {
+        // Shown at once on the chip; the stored mark follows when the server takes it.
+        queryClient.setQueryData<LiveContext>(liveKey, (before) => (before ? { ...before, attendanceStatus: status } : before));
+        toast.success(`${studentName} marked ${status}: ${KEPT_TITLE.toLowerCase()}`, { description: KEPT_BODY });
+      } else {
+        toast.success(`${studentName} marked ${status}`);
+      }
     },
     onError: (error: any) => {
       toast.error("Attendance failed", { description: error.message });
@@ -293,6 +331,12 @@ export function StudentActionPopover({
               attendanceChip()
             )}
           </div>
+        )}
+
+        {live?.noAnswer && (
+          <p role="status" className="border-b border-hec-line bg-hec-warn-tint px-4 py-2 text-hec-small text-hec-ink">
+            The server is not answering. What you tap is saved on this device and sent by itself when it answers.
+          </p>
         )}
 
         <AnimatePresence mode="wait" initial={false}>

@@ -7,7 +7,7 @@
 // reach that document whatever the template does. Imports nothing at run time.
 import type { Assessment, CreativeTask, Deck, Slide, Unit, Worksheet } from "./types";
 import type { Audience } from "./audience";
-import { ROTATE_SAY } from "./lab";
+import { ROTATE_SAY, repeatWhere } from "./lab";
 import { GUIDE_INTRO, HOMEWORK_GUIDE } from "@/content/lessonDecks/hec-ielts/homeworkGuide";
 
 export type DocItem = { q: string; options?: string[]; answer?: string };
@@ -117,7 +117,7 @@ export function slideBlock(s: Slide, teacher: boolean): DocBlock | null {
     case "fluency":
       return clean({
         heading: s.title, eyebrow: `Fluency · ${s.routine}`, chips: chips(s.minutes, s.mode),
-        paragraphs: nonEmpty([s.goal, s.repeatOf ? `Same talk as Unit ${s.repeatOf.unit} ("${s.repeatOf.title}"), about a week later.` : null, s.model ? `${s.model.title}: ${s.model.text}` : null]),
+        paragraphs: nonEmpty([s.goal, s.repeatOf ? `Same talk as ${repeatWhere(s.repeatOf)} ("${s.repeatOf.title}"), about a week later.` : null, s.model ? `${s.model.title}: ${s.model.text}` : null]),
         lists: nonEmpty([
           list("steps", s.steps),
           list("bullets", s.rounds.map((r, n) => `Round ${n + 1} (${mmss(r.seconds)}${["4-3-2", "retell", "task repeat"].includes(s.routine) ? " each" : ""}): ${r.say}${s.rotate && n < s.rounds.length - 1 ? ` Then: ${ROTATE_SAY[s.rotate]}` : ""}`), "Rounds"),

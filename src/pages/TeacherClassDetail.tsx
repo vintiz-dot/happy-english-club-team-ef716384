@@ -31,7 +31,9 @@ import { LiveEngagementHUD } from "@/components/teacher/LiveEngagementHUD";
 import { coverWindow, isRosteredFor } from "@/lib/teacherAccess";
 import { toast } from "sonner";
 import { carry } from "@/components/fx/Carry";
-import { dayjs } from "@/lib/date";
+import { dayjs, todayKey } from "@/lib/date";
+import { gotNoAnswer, waitSignal } from "@/lib/classroomOutboxLive";
+import { keepDeviceCopy, readDeviceCopy } from "@/lib/deviceCopy";
 import { useTodayLessons } from "@/hooks/useTodayLessons";
 import { pickFocus } from "@/components/teacher/day/lessonState";
 import { registerHref } from "@/components/teacher/day/LessonActions";
@@ -45,7 +47,16 @@ const isClassTab = (v: string | null): v is ClassTabId => !!v && (CLASS_TAB_IDS 
 const TAB_FADE_PX = 32;
 
 /** A read inside the access check failed: the page cannot tell whether this teacher has access. */
-class AccessCheckFailed extends Error {}
+class AccessCheckFailed extends Error {
+  /** The read got no answer at all (a frozen server), not a refusal: the device's copy may stand in (below). */
+  noAnswer = false;
+}
+
+function accessCheckFailed(e: { message: string }): AccessCheckFailed {
+  const err = new AccessCheckFailed(e.message);
+  err.noAnswer = gotNoAnswer(e);
+  return err;
+}
 
 export default function TeacherClassDetail() {
   const { id } = useParams<{ id: string }>();
@@ -164,18 +175,40 @@ export default function TeacherClassDetail() {
   } = useQuery({
     queryKey: ["teacher-class", id, user?.id],
     enabled: !!user,
+    // 9 Dec 2026, "Classroom works offline": today's answer is kept on this device, and a reload while the server
+    // gives no answer at all (a frozen server, not a refusal) opens the class from that copy, so the live strip
+    // and its popover still work; their taps are kept on this device until the server answers.
     queryFn: async () => {
       if (!user) return null;
+      const copyName = `class-page:${id}`;
+      try {
+        const read = await readClassPage();
+        keepDeviceCopy(copyName, user.id, todayKey(), read);
+        return read;
+      } catch (e) {
+        const noAnswer = e instanceof AccessCheckFailed ? e.noAnswer : gotNoAnswer(e);
+        const copy = noAnswer ? readDeviceCopy<{ id: string; name: string } | null>(copyName, user.id, todayKey()) : null;
+        if (!copy || !copy.data) throw e;
+        return copy.data;
+      }
+    },
+  });
+
+  async function readClassPage(): Promise<{ id: string; name: string } | null> {
+      if (!user) return null;
+      // Each read waits at most 10 s (a frozen server otherwise holds the page on "Loading" for minutes).
+      const sig = waitSignal(10_000);
 
       // Try teacher first
       const { data: teacher, error: teacherError } = await supabase
         .from("teachers")
         .select("id")
         .eq("user_id", user.id)
+        .abortSignal(sig)
         .maybeSingle();
       // Every access-check read throws on failure (R2 ruling M4): a failed read is
       // "we could not check", never "no access".
-      if (teacherError) throw new AccessCheckFailed(teacherError.message);
+      if (teacherError) throw accessCheckFailed(teacherError);
 
       let hasAccess = false;
       const window = coverWindow();
@@ -186,8 +219,9 @@ export default function TeacherClassDetail() {
           .from("classes")
           .select("default_teacher_id, schedule_template")
           .eq("id", id!)
-          .maybeSingle();
-        if (clsError) throw new AccessCheckFailed(clsError.message);
+          .abortSignal(sig)
+        .maybeSingle();
+        if (clsError) throw accessCheckFailed(clsError);
         hasAccess = !!cls && isRosteredFor(cls, teacher.id);
 
         if (!hasAccess) {
@@ -202,8 +236,9 @@ export default function TeacherClassDetail() {
             .neq("status", "Canceled")
             .gte("date", window.from)
             .lte("date", window.to)
-            .limit(1);
-          if (sessionsError) throw new AccessCheckFailed(sessionsError.message);
+            .limit(1)
+            .abortSignal(sig);
+          if (sessionsError) throw accessCheckFailed(sessionsError);
           hasAccess = !!(sessions && sessions.length > 0);
         }
       } else {
@@ -212,8 +247,9 @@ export default function TeacherClassDetail() {
           .from("teaching_assistants")
           .select("id")
           .eq("user_id", user.id)
-          .maybeSingle();
-        if (taError) throw new AccessCheckFailed(taError.message);
+          .abortSignal(sig)
+        .maybeSingle();
+        if (taError) throw accessCheckFailed(taError);
 
         if (ta) {
           // Same window as the teacher branch and as is_teacher_of_class.
@@ -226,8 +262,9 @@ export default function TeacherClassDetail() {
             .neq("sessions.status", "Canceled")
             .gte("sessions.date", window.from)
             .lte("sessions.date", window.to)
-            .limit(1);
-          if (spError) throw new AccessCheckFailed(spError.message);
+            .limit(1)
+            .abortSignal(sig);
+          if (spError) throw accessCheckFailed(spError);
           hasAccess = !!(sp && sp.length > 0);
         }
       }
@@ -238,12 +275,12 @@ export default function TeacherClassDetail() {
         .from("classes")
         .select("id, name")
         .eq("id", id)
+        .abortSignal(sig)
         .single();
 
       if (error) throw error;
       return classInfo;
-    },
-  });
+  }
 
 
   const { data: roster = [], isLoading: rosterLoading, isError: rosterFailed, refetch: refetchRoster, isFetching: rosterFetching } = useQuery({

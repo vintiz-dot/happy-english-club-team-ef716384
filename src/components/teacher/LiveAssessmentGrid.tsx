@@ -11,6 +11,10 @@ import { CheckSquare, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { soundManager } from "@/lib/soundManager";
 import { awardPoints, getTodaySession } from "@/lib/pointsHelper";
+import { useAuth } from "@/hooks/useAuth";
+import { gotNoAnswer, waitSignal } from "@/lib/classroomOutboxLive";
+import { KEPT_BODY, KEPT_TITLE } from "@/lib/classroomOutbox";
+import { keepDeviceCopy, readDeviceCopy } from "@/lib/deviceCopy";
 import { SKILL_ICONS, SKILL_CONFIG, BEHAVIOR_CONFIG } from "@/lib/skillConfig";
 import { LucideIcon, MessageSquare } from "lucide-react";
 import { AssessmentStudentCard, type PendingAward, type FailedAward } from "./AssessmentStudentCard";
@@ -69,12 +73,18 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
   const [failures, setFailures] = useState<Record<string, { card: FailedAward; args: AwardArgs }>>({});
 
   const today = dayjs().format("YYYY-MM-DD");
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  // Set while the grid shows this device's copy of the class because the server did not answer (deviceCopy.ts).
+  const [fromDeviceAt, setFromDeviceAt] = useState<number | null>(null);
 
   // Fetch enrolled students with attendance status. The read is a named function so "Check the points"
   // can run the SAME requests outside the grid's query (R2 N6): a failed check then leaves the grid as it
   // was and the card can say the check failed, instead of the whole grid turning into its error state.
   const gridKey = ["live-assessment-students", classId, sessionId, today];
   const readGridStudents = async (): Promise<StudentCard[]> => {
+      // Each read waits at most 10 s (a frozen server otherwise holds the grid on "Loading" for minutes).
+      const signal = waitSignal(10_000);
       // Get enrolled students
       const { data: enrollments, error: enrollError } = await supabase
         .from("enrollments")
@@ -83,7 +93,8 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
           students!inner(id, full_name, avatar_url)
         `)
         .eq("class_id", classId)
-        .or(`end_date.is.null,end_date.gt.${today}`);
+        .or(`end_date.is.null,end_date.gt.${today}`)
+        .abortSignal(signal);
 
       if (enrollError) throw enrollError;
 
@@ -101,7 +112,8 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         .from("attendance")
         .select("student_id, status")
         .eq("session_id", sessionId)
-        .in("student_id", studentIds);
+        .in("student_id", studentIds)
+        .abortSignal(signal);
       if (attendanceError) throw attendanceError;
 
       const attendanceMap = new Map<string, AttendanceStatus>();
@@ -114,7 +126,8 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         .select("student_id, points")
         .eq("class_id", classId)
         .eq("date", today)
-        .in("student_id", studentIds);
+        .in("student_id", studentIds)
+        .abortSignal(signal);
       if (pointsError) throw pointsError;
 
       // Calculate today's points per student
@@ -140,9 +153,26 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
         return acc;
       }, []);
   };
+  // The last good read is kept on this device for today. When the server gives no answer at all (a frozen
+  // server, not a refusal), the grid shows that copy with a note, so the class can still be given points: they
+  // are kept on this device and sent when the server answers (src/lib/classroomOutbox.ts). R2 ruling M5 holds
+  // for a first read: with no copy of today's register there are still no cards.
+  const copyName = `grid:${classId}:${sessionId}`;
   const { data: students = [], isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: gridKey,
-    queryFn: readGridStudents,
+    queryFn: async () => {
+      try {
+        const read = await readGridStudents();
+        keepDeviceCopy(copyName, userId, today, read);
+        setFromDeviceAt(null);
+        return read;
+      } catch (e) {
+        const copy = gotNoAnswer(e) ? readDeviceCopy<StudentCard[]>(copyName, userId, today) : null;
+        if (!copy) throw e;
+        setFromDeviceAt(copy.at);
+        return copy.data;
+      }
+    },
   });
 
   // Read by the award's onError for each child's figure before the failed award.
@@ -172,18 +202,22 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
       // Get active session if exists
       const sessionId = await getTodaySession(classId);
       
-      await awardPoints({
+      // In class: with no answer the award is kept on this device and sent by itself (classroomOutbox.ts).
+      const result = await awardPoints({
         studentIds,
         classId,
         skill,
         points,
         subTag,
         sessionId: sessionId || undefined,
+        allowOffline: true,
+        userId: userId ?? undefined,
       });
 
-      return { studentIds, skill, points };
+      return { studentIds, skill, points, kept: !!result.kept };
     },
-    onSuccess: ({ studentIds, skill, points }) => {
+    onSuccess: ({ studentIds, skill, points, kept }) => {
+      if (kept) toast.success(KEPT_TITLE, { description: `${signedPoints(points)} ${skillWord(skill)}. ${KEPT_BODY}` });
       queryClient.invalidateQueries({ queryKey: ["live-assessment-students", classId] });
       queryClient.invalidateQueries({ queryKey: ["class-board", classId] });
       queryClient.invalidateQueries({ queryKey: ["student-points"] });
@@ -402,6 +436,12 @@ export function LiveAssessmentGrid({ classId, sessionId }: LiveAssessmentGridPro
 
   return (
     <div className="space-y-4">
+      {fromDeviceAt !== null && (
+        <p role="status" className="rounded-hec-lg border border-hec-warn/40 bg-hec-warn-tint px-3 py-2 text-hec-small text-hec-ink">
+          The server is not answering. This is the class as this device read it at {dayjs(fromDeviceAt).format("HH:mm")}.
+          Points you give are saved on this device and sent by themselves when the server answers.
+        </p>
+      )}
       {/* Bulk Selection Controls */}
       <div className="flex flex-wrap items-center gap-2 p-3 rounded-hec-lg border border-hec-line bg-hec-sunken">
         <Button

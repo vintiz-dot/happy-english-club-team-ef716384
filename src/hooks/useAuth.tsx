@@ -4,6 +4,8 @@ import { User, Session } from "@supabase/supabase-js";
 import { useNavigate } from "react-router-dom";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { isPublicPath } from "@/lib/publicPaths";
+import { gotNoAnswer, waitSignal } from "@/lib/classroomOutboxLive";
+import { dropDeviceCopies } from "@/lib/deviceCopy";
 
 type UserRole = "admin" | "teacher" | "family" | "student";
 
@@ -20,19 +22,63 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-async function fetchRole(userId: string): Promise<UserRole | null> {
-  const { data: roleData } = await supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId)
-    .order("role", { ascending: true });
+/**
+ * The role read last for each person on this device (9 Dec 2026, "Classroom works offline"). Used ONLY when the
+ * role read gets no answer at all (a frozen server): before, that read came back empty, the role became null and
+ * every protected page went blank in the middle of a lesson, the hourly sign-in renewal included. The server's
+ * own rules still decide what is read and written; this only keeps the page on screen.
+ */
+const ROLE_PREFIX = "hec-role:v1:";
+
+function rememberRole(userId: string, role: UserRole | null) {
+  try {
+    if (role) window.localStorage.setItem(`${ROLE_PREFIX}${userId}`, role);
+    else window.localStorage.removeItem(`${ROLE_PREFIX}${userId}`);
+  } catch {
+    /* nothing kept */
+  }
+}
+
+function rememberedRole(userId: string): UserRole | null {
+  try {
+    const r = window.localStorage.getItem(`${ROLE_PREFIX}${userId}`);
+    return r === "admin" || r === "teacher" || r === "family" || r === "student" ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The role, or `undefined` when the read got no answer (keep the one there is). */
+async function fetchRole(userId: string): Promise<UserRole | null | undefined> {
+  let roleData: Array<{ role: string }> | null = null;
+  try {
+    const { data, error } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId)
+      .order("role", { ascending: true })
+      .abortSignal(waitSignal(10_000));
+    if (error && gotNoAnswer(error)) return undefined;
+    roleData = data;
+  } catch {
+    return undefined;
+  }
 
   const userRole =
     roleData?.find((r) => r.role === "admin")?.role ||
     roleData?.find((r) => r.role === "teacher")?.role ||
     roleData?.[0]?.role;
 
-  return (userRole as UserRole) || null;
+  const role = (userRole as UserRole) || null;
+  rememberRole(userId, role);
+  return role;
+}
+
+/** The role to show after a read: the answer, or with no answer the role held now for the same person, else the one kept. */
+function roleAfterRead(read: UserRole | null | undefined, userId: string, held: { userId: string | null; role: UserRole | null }): UserRole | null {
+  if (read !== undefined) return read;
+  if (held.userId === userId && held.role) return held.role;
+  return rememberedRole(userId);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -70,9 +116,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (session?.user) {
           setTimeout(async () => {
-            const role = await fetchRole(session.user.id);
+            const read = await fetchRole(session.user.id);
             if (cancelled) return;
-            setAuthState((prev) => ({ ...prev, role, loading: false }));
+            setAuthState((prev) => ({
+              ...prev,
+              role: roleAfterRead(read, session.user.id, { userId: prev.user?.id ?? null, role: prev.role }),
+              loading: false,
+            }));
           }, 0);
         } else {
           setAuthState((prev) => ({ ...prev, role: null, loading: false }));
@@ -88,9 +138,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }));
 
       if (session?.user) {
-        const role = await fetchRole(session.user.id);
+        const read = await fetchRole(session.user.id);
         if (cancelled) return;
-        setAuthState((prev) => ({ ...prev, role, loading: false }));
+        setAuthState((prev) => ({
+          ...prev,
+          role: roleAfterRead(read, session.user.id, { userId: prev.user?.id ?? null, role: prev.role }),
+          loading: false,
+        }));
       } else {
         setAuthState((prev) => ({ ...prev, role: null, loading: false }));
       }
@@ -98,8 +152,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const handleVisibilityChange = async () => {
       if (document.visibilityState === "visible") {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
+        // A sign-in that could not be renewed because the server did not answer comes back as an error with no
+        // session: the session is still kept in this browser and is renewed when the server answers, so the
+        // teacher is not sent to sign-in in the middle of a lesson. Only "no session at all" signs out here.
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (!session && !error) {
           setAuthState({ user: null, session: null, role: null, loading: false });
           navigate("/auth");
         }
@@ -117,6 +174,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     setStudentId(undefined);
+    // The class lists kept on this device for a frozen server (src/lib/deviceCopy.ts). Taps kept on this device
+    // and not sent yet stay: they belong to this person and are sent when they sign in again.
+    dropDeviceCopies();
     // Family payments in flight are NOT forgotten here (C5 lead review): an entry belongs to the admin who sent it and
     // only that admin reads it, so the next person at a shared desk never sees it; forgetting it would let the same
     // admin, signed in again, credit the family a second time with no warning.

@@ -333,7 +333,12 @@ export const rhL3U5Lab: UnitLab = {
   decks: {
     // ------------------------------------------------------------------ Lesson 1
     "rh-l3-u5-l1": {
-      trim: { "Describe it, guess it": 9, "Mystery tray: before and after": 9, "Is it a change of matter? (concept formation)": 12, "Write: a 'What am I?' riddle": 12 },
+      trim: {
+        "Describe it, guess it": 9,
+        "Mystery tray: before and after": 6,
+        "Is it a change of matter? (concept formation)": 12,
+        "Write: a 'What am I?' riddle": 12,
+      },
       objectives: ["I can say sentences with -ed and -ing adjectives, like 'It was amazing, so I was amazed', fast and smoothly."],
       add: [
         { after: "-ed / -ing adjectives and adjective order", slide: levelStep },
@@ -342,11 +347,12 @@ export const rhL3U5Lab: UnitLab = {
           after: "Describe it, guess it",
           slide: {
             kind: "fluency",
-            title: "Amazed or amazing: sentence sprint",
-            routine: "chunk sprint",
+            title: "Amazed or amazing: sentence talk (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say every sentence in one smooth piece, with the right ending: amazed or amazing.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The experiment was amazing, so I was amazed.",
               "Melting ice is interesting, so we are interested.",
@@ -354,24 +360,41 @@ export const rhL3U5Lab: UnitLab = {
               "We saw a strange tiny white crystal.",
               "She keeps rice in a big old wooden box.",
             ],
-            recycle: ["Why don't we set up a stall?", "Everyone in our class wants to help.", "We enjoy working together."],
+            recycle: [
+              "Why don't we set up a stall?",
+              "Everyone in our class wants to help.",
+              "The seeds are in the soil.",
+              "Next, she asked me, and I carried them upstairs.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher says the start, the class finishes the whole sentence." },
-              { seconds: 60, say: "Pairs: your partner shows a picture card; say the sentence for it. Swap when you hear the clap." },
-              { seconds: 45, say: "New partner. Faster: how many sentences can you say without a stop?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence about it, with a feeling and a thing: 'I was bored because the film was boring.'",
-              "Listen for the clap: it means swap.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 3, stop for one minute. Put two mistakes you heard on the board (no names) and let the class fix them.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The experiment was amazing, so I was amazed. Melting ice is interesting, so we are interested. I felt bored because the film was boring. We saw a strange tiny white crystal.",
+            },
             prompts: ["(card: a science show)", "(card: a long queue)", "(card: a strange crystal)", "(card: a quiet museum)", "(card: an old wooden box)"],
             feedback:
               how +
               "For this unit's grammar: if a child says 'I was amazing', hold up a finger and say 'I was ama...?' with a questioning face; if they say 'a plastic small cup', point along the order line on the board (size, then colour, then material). Example: child says 'The film was bored.' Teacher says 'The film was...?' and the child answers 'boring'.",
-            teacherNote:
-              "The -ed / -ing pairs are easy to mix up, and exam sentences often test them, so the children say both halves of each pair together in one sentence until the choice is automatic. Listen for the final -ed in 'amazed', 'bored' and 'interested': it is the sound dropped most. Mix in a Unit 4 phrase every few turns so last unit's grammar stays fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say each sentence with the frames and the word list on the board.", frames: ["It was ___, so I was ___.", "I was ___ because it was ___."] },
               { level: "Core", task: "Say the sentences without looking at the board." },
@@ -421,6 +444,29 @@ export const rhL3U5Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "harvest", from: "Unit 4" },
+              { word: "agriculture / farmer", from: "Unit 4" },
+              { word: "vine / weed", from: "Unit 3" },
+              { word: "blossom", from: "Unit 3" },
+              { word: "gift", from: "Unit 1" },
+              { word: "volunteer", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -437,6 +483,7 @@ export const rhL3U5Lab: UnitLab = {
             title: "Weather report: say it twice",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 6,
             goal: "Give the same weather report to two partners. In each round, partner A reports, then partner B. The second round is smoother and faster.",
             chunks: [
@@ -446,7 +493,12 @@ export const rhL3U5Lab: UnitLab = {
               "Ice cream melts more quickly in Hà Nội than in Sa Pa.",
               "The ice melted faster in the sun.",
             ],
-            recycle: ["You mustn't touch the hot pot.", "We should use less water.", "Farmers have to harvest the rice."],
+            recycle: [
+              "You mustn't touch the hot pot.",
+              "We should use less water.",
+              "The pot is on the windowsill, next to the fish tank.",
+              "Before, she felt tired. Now, she feels glad.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the weather report (four sentences), then Partner B gives theirs. The listener counts the 'that' sentences. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A gives the same report in less time, then Partner B. Fast and smooth! The listener says one thing they liked. Then change partners." },
@@ -457,6 +509,10 @@ export const rhL3U5Lab: UnitLab = {
               "When the bell rings, change partners. Partner A gives the same report, then Partner B. Less time!",
               "The listener's job: count the 'that' sentences and give a thumbs up for each.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It was so cold that the water froze. It was such a hot day that the road felt soft. The snow was so deep that we couldn't open the door. Ice cream melts more quickly in Hà Nội than in Sa Pa.",
+            },
             prompts: ["(card: a freezing morning in Sa Pa)", "(card: a very hot afternoon)", "(card: a heavy storm)"],
             feedback:
               how +
@@ -555,6 +611,7 @@ export const rhL3U5Lab: UnitLab = {
             title: "Alibi 4-3-2: what were you doing?",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same story about your afternoon to three partners, in less time each time. In each round, partner A talks, then partner B.",
             chunks: [
@@ -564,7 +621,12 @@ export const rhL3U5Lab: UnitLab = {
               "What were you doing when the lights went out?",
               "They weren't watching TV; they were doing homework.",
             ],
-            recycle: ["How about asking Mum to help?", "Each of the sisters has a different job.", "Don't give up!"],
+            recycle: [
+              "How about asking Mum to help?",
+              "Each of the sisters has a different job.",
+              "A farmer put a seed in the soil.",
+              "First, my neighbor needed help with her heavy bags.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the alibi: what you and your friends were doing at four o'clock. Then Partner B tells theirs. The listener asks one follow-up question. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A tells the same alibi in less time, then Partner B. Then change partners." },
@@ -576,6 +638,10 @@ export const rhL3U5Lab: UnitLab = {
               "When the bell rings, change partners. Partner A tells the alibi again, then Partner B.",
               "The listener's job: ask ONE question: 'What were you doing when ___?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "I was reading when the phone rang. While I was stirring the soup, my brother was setting the table. We were playing outside when it started to rain. They weren't watching TV; they were doing homework.",
+            },
             feedback:
               how +
               "For this unit's grammar: if a child says 'I was watch TV', point to the frame 'was + ___ing' and pause: 'I was watch...?'. If they say 'They was playing', hold up two fingers and say 'They...?' so the child says 'were'. Example: child says 'While I cooked, he was washing.' Teacher says 'While I was...?' and the child finishes 'cooking'.",
@@ -618,6 +684,29 @@ export const rhL3U5Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "crop / field", from: "Unit 4" },
+              { word: "advertisement", from: "Unit 4" },
+              { word: "cycle", from: "Unit 3" },
+              { word: "seed", from: "Unit 3" },
+              { word: "gift", from: "Unit 1" },
+              { word: "volunteer", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -634,6 +723,7 @@ export const rhL3U5Lab: UnitLab = {
             title: "Museum story: retell it three times",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Retell how a museum object was found, kept and studied. In each round, partner A tells it, then partner B. Each telling is shorter and smoother.",
             chunks: [
@@ -643,7 +733,12 @@ export const rhL3U5Lab: UnitLab = {
               "Was it found in the mud? Yes, it was.",
               "It was taken to a museum in the city.",
             ],
-            recycle: ["If I were a farmer, I would keep ducks.", "Both of them are on the team.", "We should use less water."],
+            recycle: [
+              "If I were a farmer, I would keep ducks.",
+              "Both of them are on the team.",
+              "A small sprout came up, and the sprout became an enormous sunflower.",
+              "Then she smiled and said thank you.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the story of the object from the three picture cards (found, kept, studied), then Partner B tells it. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -655,6 +750,10 @@ export const rhL3U5Lab: UnitLab = {
               "When the bell rings, change partners. Partner A tells the story again, then Partner B.",
               "The listener's job: count the passive sentences ('was found', 'were studied') and ask one question: 'Where was it ...?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "The bone was found by a young girl. It was kept in ice for many years. The bones were studied by scientists. It was taken to a museum in the city.",
+            },
             prompts: ["(card: a young girl digging)", "(card: a block of ice)", "(card: scientists with a microscope)"],
             feedback:
               how +
@@ -739,39 +838,61 @@ export const rhL3U5Lab: UnitLab = {
           after: "Wetland guide: describe, time, evaluate",
           slide: {
             kind: "fluency",
-            title: "How long does it take? Question chain",
-            routine: "question chain",
-            mode: "whole",
+            title: "Talk again: Weather report: say it twice",
+            repeatOf: { unit: 5, title: "Weather report: say it twice", lesson: 2 },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops.",
+            goal: "You gave this talk in Lesson 2. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this part of the unit.",
             chunks: [
-              "How long does it take you to walk to school?",
-              "It takes me ten minutes to walk to school.",
-              "We spent an hour watching the birds.",
-              "It is impossible to cross the mud.",
-              "The path is unsafe, so please stay on it.",
+              "It was so cold that the water froze.",
+              "It was such a hot day that the road felt soft.",
+              "The snow was so deep that we couldn't open the door.",
+              "Ice cream melts more quickly in Hà Nội than in Sa Pa.",
+              "The ice melted faster in the sun.",
             ],
             recycle: ["The bridge was built by farmers.", "While I was walking, it started to rain.", "It was so wet that we couldn't go."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a place card." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 25,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left: 'How long does it take to get to the ___?'",
-              "They answer: 'It takes about ___ to ___.' Then they add one thing people spend time doing there and turn to ask the next friend.",
+              "Remember: this is the talk from Lesson 2. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Choose a weather card. Make a report with four sentences: a so sentence, a such a sentence, a faster / more slowly sentence, and one more.",
+              "When the bell rings, change partners. Partner A gives the same report, then Partner B. Less time!",
+              "The listener's job: count the 'that' sentences and give a thumbs up for each.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["How long does it take to ___?", "What do visitors spend time doing?"],
-            feedback:
-              how +
-              "For this unit's grammar: if a child says 'I spent two hours to do it', hold up a finger and pause: 'I spent two hours do...?' and let them say 'doing'. If they say 'It takes me ten minutes walk', point to 'to' on the board: 'It takes me ten minutes ... walk?' Example: child says 'It is unpossible.' Teacher says 'It is im...?' and the child says 'impossible'.",
-            teacherNote: "The chain makes every child ask and answer many times in a few minutes, which is what makes 'It takes ... to' and 'spend ... -ing' automatic. Time the whole circle and tell them; children love beating their own time. Listen for 'takes' with its -s and 'spent' with its final -t.",
+            model: {
+              title: "Example talk",
+              text: "It was so cold that the water froze. It was such a hot day that the road felt soft. The snow was so deep that we couldn't open the door. Ice cream melts more quickly in Hà Nội than in Sa Pa.",
+            },
+            prompts: [
+              "(card: a freezing morning in Sa Pa)",
+              "(card: a very hot afternoon)",
+              "(card: a heavy storm)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Between rounds, fix two mistakes on the board in one minute: children who then say the same thing again use the fixed form. For grammar errors, prompt the child to correct it (start the phrase and pause, point to the frame on the board, hold up a finger for the missing word, or repeat the error with a rising voice) rather than saying it for them. For a sound, a quick recast is fine: say it right and let the child echo it. Say every final -s and -ed clearly yourself: Vietnamese speakers drop them often, and children copy what they hear. For this unit's grammar: if a child says 'so a hot day', point to the board where 'such a' sits before the noun and pause: 'It was such a...?'. If they say 'more fast', hold up a finger and say 'It melted...?' and let them say 'faster'. Example: child says 'It was such cold that the water froze.' Teacher says 'It was so...?' and points to the adjective, and the child says 'so cold that'.",
+            teacherNote: "The same talk a few lessons later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). It takes the place of this lesson's sprint; the grammar drill still practises the lesson's grammar. Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp, Jupiter).",
             tiers: [
-              { level: "Support", task: "Answer with the frame and pass the question on.", frames: ["It takes about ___ to ___.", "We spent ___ ___ing ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board." },
-              { level: "Stretch", task: "Add a sentence with 'unsafe' or 'impossible', and a 'so' result." },
+              {
+                level: "Support",
+                task: "Make a report of three sentences with the frames.",
+                frames: ["It was so ___ that ___.", "It was such a ___ day that ___."],
+              },
+              { level: "Core", task: "Make a four-sentence report without the frames." },
+              { level: "Stretch", task: "Add a comparison with 'than': 'Water freezes more slowly in Hà Nội than in Sa Pa.'" },
             ],
           },
         },
@@ -817,11 +938,12 @@ export const rhL3U5Lab: UnitLab = {
           after: "Science show hosts",
           slide: {
             kind: "fluency",
-            title: "If you ..., it ...: sentence sprint",
-            routine: "chunk sprint",
+            title: "If you ..., it ...: sentence talk (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say the whole 'if' sentence in one breath: the first part, then the result.",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "If you heat ice, it melts.",
               "If you add salt, the ice melts faster.",
@@ -829,23 +951,41 @@ export const rhL3U5Lab: UnitLab = {
               "As soon as the water boils, I will add the noodles.",
               "Unless you stir it, it won't be smooth.",
             ],
-            recycle: ["If I were a farmer, I would keep ducks.", "You should wear boots.", "Why don't we set up an experiment?"],
+            recycle: [
+              "If I were a farmer, I would keep ducks.",
+              "You should wear boots.",
+              "The children put the seeds in two boxes.",
+              "Next, she asked me, and I carried them upstairs.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows a picture card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 45, say: "New partner. Faster! How many sentences can you say without a stop?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a WHOLE sentence, with 'if' or 'as soon as' at the start.",
-              "Listen for the clap: it means swap.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 3, play 'Fix the science show': two mistakes you heard go on the board and the class fixes them in one minute.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "If you heat ice, it melts. If you add salt, the ice melts faster. If it rains, the path will flood. As soon as the water boils, I will add the noodles.",
+            },
             prompts: ["(card: ice in the sun)", "(card: butter in a pan)", "(card: a storm)", "(card: boiling water)", "(card: stirring sand)"],
             feedback:
               how +
               "For this unit's grammar: if a child says 'If it will rain', point to the board and pause: 'If it ra...?'. If they say 'When the water will boil', hold up a finger for the present tense: 'When the water boi...?'. If they say 'Unless you don't stir', raise your voice on 'don't' and let them hear 'Unless you ...?'. Example: child says 'If you heat ice, it melt.' Teacher says 'it mel...?' and the child says 'melts'.",
-            teacherNote: "Short, high-energy and the same pattern again and again: this is how 'if + present, will + verb' stops being a rule and becomes a habit. Keep the picture cards moving. Listen for the -s on 'melts' and 'boils', which Vietnamese speakers often drop, and say it clearly yourself.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say each sentence with the frames on the board.", frames: ["If you ___, it ___.", "If it ___, it will ___."] },
               { level: "Core", task: "Say the sentences without looking at the board." },
@@ -938,6 +1078,7 @@ export const rhL3U5Lab: UnitLab = {
             title: "Book talk 4-3-2: convince three friends",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give the same book talk to three partners, in less time each time. In each round, partner A talks, then partner B.",
             chunks: [
@@ -947,7 +1088,12 @@ export const rhL3U5Lab: UnitLab = {
               "My friend asked me why I liked the book.",
               "The best part is the end, because it is surprising.",
             ],
-            recycle: ["If you heat ice, it melts.", "It takes about ten minutes to read a chapter.", "The bones were studied by scientists."],
+            recycle: [
+              "If you heat ice, it melts.",
+              "It takes about ten minutes to read a chapter.",
+              "Many cities have gardens on their roofs.",
+              "Before, she felt tired. Now, she feels glad.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A convinces Partner B to read their book, then Partner B does the same. The listener asks one question: 'Why do you like it?' Then change partners." },
               { seconds: 45, say: "Round 2: new partner. Partner A gives the same book talk in less time, then Partner B. Then change partners." },
@@ -959,6 +1105,10 @@ export const rhL3U5Lab: UnitLab = {
               "When the bell rings, change partners. Partner A gives the book talk again, then Partner B.",
               "The listener's job: ask ONE question with 'why' and report it later: 'My partner asked me why ___.'",
             ],
+            model: {
+              title: "Example talk",
+              text: "This book is mine, and that one is hers. The story's hero is a girl who loves science. The children's idea was better than ours. My friend asked me why I liked the book.",
+            },
             feedback:
               how +
               "For this unit's grammar: if a child says 'The book is her', point to the board and pause: 'The book is her...?' and let them say 'hers'. If they say 'it's tail', say 'its' without an apostrophe and write both on the board. If they say 'my two brother's bikes', hold up two fingers for two brothers and point to where the apostrophe goes. If they say 'She asked me where did I live', repeat it with a rising voice and then ask 'She asked me where I...?'. Example: child says 'This pen is mine, and that is her.' Teacher says 'that one is...?' and the child says 'hers'.",
@@ -1008,18 +1158,23 @@ export const rhL3U5Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 8
     "rh-l3-u5-l8": {
       objectives: ["I can ask and answer 'Have you ever ...?' and say what I have already, just or never done, fast."],
-      trim: { "Transfer: test our big idea": 10, "Video case: matter is everywhere": 4, "Mock review: explain the answers": 9 },
+      trim: {
+        "Transfer: test our big idea": 10,
+        "Video case: matter is everywhere": 4,
+        "Mock review: explain the answers": 4,
+      },
       add: [
         { after: "Present perfect with ever, never, already, yet, just", slide: drill8 },
         {
           after: "Mock review: explain the answers",
           slide: {
             kind: "fluency",
-            title: "Have you ever ...? Question chain",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 5,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops.",
+            title: "Have you ever ...? Ask and tell (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Have you ever seen snow?",
               "No, I haven't. I have never seen snow.",
@@ -1027,23 +1182,41 @@ export const rhL3U5Lab: UnitLab = {
               "The ice hasn't melted yet.",
               "I have just washed my hands.",
             ],
-            recycle: ["If you heat ice, it melts.", "The bones were studied by scientists.", "While I was cooking, he was washing up."],
+            recycle: [
+              "If you heat ice, it melts.",
+              "The bones were studied by scientists.",
+              "A cactus is a plant which stores water in its stem.",
+              "First, my neighbor needed help with her heavy bags.",
+            ],
             rounds: [
-              { seconds: 60, say: "Slow chain round the circle. Everyone holds an experience card." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left: 'Have you ever ___?'",
-              "They answer: 'Yes, I have. I have ___.' or 'No, I haven't. I have never ___.' Then they ask the next friend.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "No, I haven't. I have never seen snow. I have already finished my homework. The ice hasn't melted yet. I have just washed my hands.",
+            },
             prompts: ["Have you ever ___?", "Has it ___ yet?"],
             feedback:
               how +
               "For this unit's grammar: if a child says 'I have ever seen it', point to 'never' on the board and pause: 'I have n...?'. If they say 'I have seen snow last year', hold up a finger for the finished time and say 'Last year, I...?' so they say 'saw'. If they say 'Have you finished already?', point to where 'already' goes. Example: child says 'The rice hasn't cook yet.' Teacher says 'hasn't cook...?' and the child says 'cooked'.",
-            teacherNote: "The chain makes every child ask and answer many times in a short time, which is what makes 'Have you ever ...?' automatic before the wrap-up test. Keep the rule simple: ever and never with experiences, already and yet with things you expected, just for a very short time ago. Listen for 'has' with he, she and it, and the -ed on 'finished' and 'washed'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frames and pass the question on.", frames: ["Yes, I have. / No, I haven't.", "I have never ___."] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -1091,6 +1264,95 @@ export const rhL3U5Lab: UnitLab = {
               { level: "Core", task: "Write the whole paragraph: six or seven sentences, about 80 words." },
               { level: "Stretch", task: "Write about 100 words and add one past simple detail with a finished time: 'I saw the sea last summer.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "harvest", from: "Unit 4" },
+              { word: "agriculture / farmer", from: "Unit 4" },
+              { word: "seed", from: "Unit 3" },
+              { word: "cycle", from: "Unit 3" },
+              { word: "gift", from: "Unit 1" },
+              { word: "volunteer", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: What causes matter to change?",
+            prompt: "Talk for one minute about the Big Question: What causes matter to change? Say what you learned in Unit 5, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In this unit, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Unit 5.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: [
+              "solid / liquid",
+              "melt / freeze",
+              "temperature",
+              "thermometer",
+              "form",
+              "alter",
+              "occur",
+              "state",
+            ],
+            fluencyCheck: true,
           },
         },
       ],

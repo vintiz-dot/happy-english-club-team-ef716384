@@ -36,6 +36,10 @@ export type DeckLab = {
 export type UnitLab = { decks: Record<string, DeckLab> };
 
 /** What the children do between rounds of a fluency routine with `rotate` (screen card and paper copy). */
+// Where a repeated talk was first given: "Unit 3", or "Lesson 2" when it is an earlier
+// lesson of the same unit (Reach Higher, Sun Class).
+export const repeatWhere = (r: { unit: number; lesson?: number }): string => (r.lesson ? `Lesson ${r.lesson}` : `Unit ${r.unit}`);
+
 export const ROTATE_SAY: Record<"lines" | "circle", string> = {
   lines: "New partner! Line B, move one step. The child at the end goes to the start.",
   circle: "New partner! Outside circle, move one place to the right.",

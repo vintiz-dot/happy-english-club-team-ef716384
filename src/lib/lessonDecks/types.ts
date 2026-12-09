@@ -226,9 +226,11 @@ export type Slide =
       //   children hear what a good round sounds like before they start.
       // `repeatOf`: this is the same talk the class gave about a week ago, in the
       //   first unit of the Big Question pair (unit number and that slide's title).
+      //   `lesson` is set when the talk comes from an earlier lesson of the same unit
+      //   (Reach Higher, where each unit has its own Big Question; Sun Class, weekly).
       rotate?: "lines" | "circle";
       model?: { title: string; text: string };
-      repeatOf?: { unit: number; title: string };
+      repeatOf?: { unit: number; title: string; lesson?: number };
     }
   | {
       // A writing routine (see WritingRoutine). `text` is an original short text: a

@@ -324,3 +324,10 @@ verify_jwt = true
 
 [functions.parent-push]
 verify_jwt = true
+
+# Admin > Control center (owner, 9 Dec 2026): Supabase's view of the project, service health, the database server's
+# machine figures, and the restart button. Admin JWT only. verify_jwt MUST stay true: while the database is frozen
+# the function lets in the admins listed in HEC_CONTROL_ADMINS on the token alone, which is safe only because
+# Supabase has checked the token's signature and expiry before the function runs.
+[functions.ops-control]
+verify_jwt = true

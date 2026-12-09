@@ -1,4 +1,20 @@
 {
+ "advertisement": {
+  "photo": "advertisement.jpg",
+  "file": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
+  "author": "Stephen Armstrong",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/203576338"
+ },
+ "agriculture / farmer": {
+  "photo": "agriculture-farmer.jpg",
+  "file": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
+  "author": "Benjamin Smith",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/132249197"
+ },
  "airplane": {
   "photo": "airplane.jpg",
   "file": "Airliners 28.07.2009 10-01-28.JPG",
@@ -38,6 +54,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/174007148"
+ },
+ "artist / carve / wood": {
+  "photo": "artist-carve-wood.jpg",
+  "file": "Tschaggatta (26).JPG",
+  "author": "Yan Schweizer",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3551383"
  },
  "astronaut": {
   "photo": "astronaut.jpg",
@@ -503,6 +527,14 @@
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2525301"
  },
+ "competition": {
+  "photo": "competition.jpg",
+  "file": "2014-11-15 Relay race on the Sports day of Haikou Elementary School (Zhunan).jpg",
+  "author": "曾 成訓",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/116273717"
+ },
  "computer": {
   "photo": "computer.jpg",
   "file": "Scientist working with personal computer, 2013 (Dell Precision T3500 Workstation).jpeg",
@@ -711,6 +743,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/109341210"
  },
+ "direction": {
+  "photo": "direction.jpg",
+  "file": "Plastic-compass.jpg",
+  "author": "Evan-Amos",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11441568"
+ },
  "diver": {
   "photo": "diver.jpg",
   "file": "Underwater photograph of a recreational scuba diver in Playa del Carmen 2006.jpg",
@@ -831,6 +871,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/83080885"
  },
+ "ecosystem": {
+  "photo": "ecosystem.jpg",
+  "file": "Coral reef fish swim above the coral slope.jpg",
+  "author": "jadhav vikram",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/59609761"
+ },
  "eggs": {
   "photo": "eggs.jpg",
   "file": "Акулиновка 26.jpg",
@@ -863,6 +911,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/150831129"
  },
+ "erupt": {
+  "photo": "erupt.jpg",
+  "file": "Stromboli Eruption.jpg",
+  "author": "Wolfgang Beyer",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/34243"
+ },
  "escalator": {
   "photo": "escalator.jpg",
   "file": "Copenhagen Metro escalators.jpg",
@@ -878,6 +934,14 @@
   "license": "CC BY 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/5295922"
+ },
+ "explore / discover": {
+  "photo": "explore-discover.jpg",
+  "file": "Ice Cave Explorer - Iceland.jpg",
+  "author": "Eric Kilby",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/164989350"
  },
  "eyeglasses": {
   "photo": "eyeglasses.jpg",
@@ -966,6 +1030,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/109600"
+ },
+ "flow": {
+  "photo": "flow.jpg",
+  "file": "Pāhoehoe and Aa flows at Hawaii.jpg",
+  "author": "Brocken Inaglory",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/4401455"
  },
  "flower": {
   "photo": "flower.jpg",
@@ -1503,6 +1575,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/65639173"
  },
+ "kilometer": {
+  "photo": "kilometer.jpg",
+  "file": "Bowling Green Distance Sign cropped.jpg",
+  "author": "Analogue Kid (talk)",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/7548386"
+ },
  "kitchen": {
   "photo": "kitchen.jpg",
   "file": "Kitchenwhitehouse.jpg",
@@ -1687,6 +1767,22 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/13251723"
  },
+ "market / buyer / seller": {
+  "photo": "market-buyer-seller.jpg",
+  "file": "DFC 1752 A vendor wearing a face mask hands a bag of fresh fruit to a customer at a bustling outdoor market stall filled with bananas grapes and other produce.jpg",
+  "author": "PattayaPatrol",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/190867609"
+ },
+ "measurement": {
+  "photo": "measurement.jpg",
+  "file": "Measuring-tape.jpg",
+  "author": "Evan-Amos",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11294046"
+ },
  "medicine": {
   "photo": "medicine.jpg",
   "file": "VariousPills.jpg",
@@ -1695,6 +1791,22 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1570359"
  },
+ "melt / freeze": {
+  "photo": "melt-freeze.jpg",
+  "file": "Spring is melting fast in Calgary (8649420397).jpg",
+  "author": "Thank you for visiting my page from Canada",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/66200668"
+ },
+ "meter": {
+  "photo": "meter.jpg",
+  "file": "Metre pliant 500px.png",
+  "author": "Za",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/356191"
+ },
  "milk": {
   "photo": "milk.jpg",
   "file": "Glass of Milk (33657535532).jpg",
@@ -1702,6 +1814,14 @@
   "license": "CC BY 2.0",
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/82983911"
+ },
+ "mixture / combine": {
+  "photo": "mixture-combine.jpg",
+  "file": "Planters-Trail-Mix.jpg",
+  "author": "Evan-Amos",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/14830314"
  },
  "money": {
   "photo": "money.jpg",
@@ -1782,6 +1902,14 @@
   "license": "CC BY-SA 2.5",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/519111"
+ },
+ "music / perform": {
+  "photo": "music-perform.jpg",
+  "file": "United States Army Concert Band performs at Hylton Performing Arts Center in Manassas, Virginia on April 17, 2026 - 14.jpg",
+  "author": "usarmyband",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/190154816"
  },
  "musician": {
   "photo": "musician.jpg",
@@ -1982,6 +2110,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/50109961"
+ },
+ "pay / money": {
+  "photo": "pay-money.jpg",
+  "file": "Euro coins and banknotes (cropped).jpg",
+  "author": "Avij (talk · contribs)",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/143175160"
  },
  "penguin": {
   "photo": "penguin.jpg",
@@ -2206,6 +2342,14 @@
   "license": "Public domain",
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/542046"
+ },
+ "rescue": {
+  "photo": "rescue.jpg",
+  "file": "Coast Guard rescue boat in 2016 Baton Rouge Louisiana flood.jpg",
+  "author": "U.S. Department of Defense Current Photos Petty Officer 3rd Class Brandon Giles/U.S. Coast Guard District 8",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/51072479"
  },
  "ride a bicycle": {
   "photo": "ride-a-bicycle.jpg",
@@ -2599,6 +2743,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3810176"
  },
+ "solid / liquid": {
+  "photo": "solid-liquid.jpg",
+  "file": "Ice cubes on water.jpg",
+  "author": "Cleiton Andrade Andrade from Alfenas, Brasil",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/74961246"
+ },
  "soup": {
   "photo": "soup.jpg",
   "file": "Vegetable beef barley soup.jpg",
@@ -2686,6 +2838,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/26118676"
+ },
+ "storyteller / tale": {
+  "photo": "storyteller-tale.jpg",
+  "file": "Storytelling and Puppet Making Workshop - Flickr - Pratham Books (30).jpg",
+  "author": "Pratham Books from India",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/26086735"
  },
  "stream": {
   "photo": "stream.jpg",
@@ -2959,6 +3119,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/203790837"
  },
+ "tsunami / wave": {
+  "photo": "tsunami-wave.jpg",
+  "file": "Broken Wave, Big Sur, Chris (13387801713).jpg",
+  "author": "inkknife_2000 (7.5 million views +)",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/57536456"
+ },
  "tuba": {
   "photo": "tuba.jpg",
   "file": "Tuba Melton Meinl Weston.png",
@@ -2999,6 +3167,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2437380"
  },
+ "vine / weed": {
+  "photo": "vine-weed.jpg",
+  "file": "Vine on a tree, Monsanto Forest Park, Lisbon, Portugal (approx. GPS location) julesvernex2.jpg",
+  "author": "Jules Verne Times Two",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/134784898"
+ },
  "vines": {
   "photo": "vines.jpg",
   "file": "ŽH Strážov 21.jpg",
@@ -3030,6 +3206,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11915821"
+ },
+ "warn": {
+  "photo": "warn.jpg",
+  "file": "Warning sign - geograph.org.uk - 6250261.jpg",
+  "author": "Bill Kasman",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/144965450"
  },
  "wash": {
   "photo": "wash.jpg",

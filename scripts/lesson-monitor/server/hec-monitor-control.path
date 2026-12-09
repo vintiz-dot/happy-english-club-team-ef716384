@@ -1,0 +1,12 @@
+# The lesson server's control helper, part 1 (owner, 9 Dec 2026: Admin > Control center). The lesson monitor writes
+# control/request between lessons when a button there was pressed; this starts hec-monitor-control.service for it.
+# Installed and enabled by `setup_oracle_vm.sh install`.
+[Unit]
+Description=HEC lesson monitor: a button pressed in Admin > Control center
+
+[Path]
+PathExists=/var/lib/hec-monitor/control/request
+Unit=hec-monitor-control.service
+
+[Install]
+WantedBy=multi-user.target
