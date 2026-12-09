@@ -18,6 +18,8 @@
 # Updates after the first install come from Admin > Fix it, "Update the server" (8 Dec 2026): `install` also sets up
 # the updater (hec-monitor-update.path + .service, self_update.sh), which installs main's newest code from GitHub
 # between lessons. push_to_vm.ps1 still works, and is needed once to bring the updater to a server without it.
+# `install` also sets up the control helper (hec-monitor-control.path + .service, control.sh, 9 Dec 2026), which does
+# what the buttons in Admin > Control center ask: restart the monitor, restart or remake the backup copy, reboot.
 #
 # `install` expects what push_to_vm.ps1 copied to /opt/hec-monitor/incoming: code.tar (scripts/lesson-monitor and
 # scripts/lesson-eval/common.py from the repo), models/ (faster-whisper large-v3-turbo and the six voice models),
@@ -32,6 +34,8 @@ CRED=/etc/credstore.encrypted
 UNIT=/etc/systemd/system/hec-lesson-monitor.service
 UPATH=/etc/systemd/system/hec-monitor-update.path         # the updater (8 Dec 2026): Admin > Fix it, "Update the server"
 USVC=/etc/systemd/system/hec-monitor-update.service
+CPATH=/etc/systemd/system/hec-monitor-control.path       # the control helper (9 Dec 2026): Admin > Control center's buttons
+CSVC=/etc/systemd/system/hec-monitor-control.service
 HUNIT=/etc/systemd/system/hec-lesson-highlights.service   # lesson highlights (1 Dec 2026), its own service
 HL=$DATA/highlights                                        # its own sign-in, quota books and logs
 USR=hecmon
@@ -69,7 +73,7 @@ cmd_install() {
   say "the job's user and folders"
   id $USR >/dev/null 2>&1 || useradd --system --home-dir $DATA --shell /usr/sbin/nologin $USR
   install -d -m 0755 $BASE
-  install -d -m 0700 -o $USR -g $USR $DATA $PILOT $PILOT/audio $PILOT/step0 $PILOT/state $DATA/models $DATA/update
+  install -d -m 0700 -o $USR -g $USR $DATA $PILOT $PILOT/audio $PILOT/step0 $PILOT/state $DATA/models $DATA/update $DATA/control
   install -d -m 0755 $ETC
   # Audio lives in memory only: a tmpfs over the audio folder, owned by the job, readable by nobody else.
   if ! grep -q " $PILOT/audio " /etc/fstab; then
@@ -118,8 +122,13 @@ cmd_install() {
   # The updater: the monitor asks it (update/request) between lessons when Admin > Fix it pressed "Update the server".
   install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-monitor-update.service $USVC
   install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-monitor-update.path $UPATH
+  # The control helper: the monitor asks it (control/request) between lessons when a button in Admin > Control center
+  # was pressed (restart the monitor, restart or remake the backup copy, restart the server).
+  install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-monitor-control.service $CSVC
+  install -m 0644 $BASE/code/scripts/lesson-monitor/server/hec-monitor-control.path $CPATH
   systemctl daemon-reload
   systemctl enable --now hec-monitor-update.path
+  systemctl enable --now hec-monitor-control.path
 
   say "SSH and firewall"
   if sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes'; then
@@ -244,7 +253,8 @@ cmd_delete_everything() {
   systemctl disable --now hec-lesson-monitor 2>/dev/null || true
   systemctl disable --now hec-lesson-highlights 2>/dev/null || true
   systemctl disable --now hec-monitor-update.path 2>/dev/null || true
-  rm -f $UNIT $HUNIT $UPATH $USVC; systemctl daemon-reload
+  systemctl disable --now hec-monitor-control.path 2>/dev/null || true
+  rm -f $UNIT $HUNIT $UPATH $USVC $CPATH $CSVC; systemctl daemon-reload
   if mountpoint -q $PILOT/audio && ! umount $PILOT/audio; then
     echo "Could not unmount $PILOT/audio (something still uses it). Nothing was removed; stop what uses it and run again."
     exit 1

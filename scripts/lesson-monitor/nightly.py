@@ -1291,6 +1291,33 @@ def upload_drafts(api) -> dict:
 
 
 # ------------------------------------------------------------------ main
+CONTROL_LOOK_S = 60  # while --watch waits between lessons, Admin > Control center's buttons are looked for this often
+
+
+def _control_look(api) -> None:
+    """Take a button pressed in Admin > Control center, if any (control.py). Never ends the watch."""
+    try:
+        import control
+        control.look(api, pc.log)
+    except Exception as e:  # noqa: BLE001 - a button that cannot be taken now is taken at a later look
+        pc.log(f"control: look failed error_{type(e).__name__.lower()}")
+
+
+def _idle_wait(api, seconds: float, controls: bool, sleep=time.sleep, clock=time.monotonic) -> None:
+    """The --watch wait between looks (owner, 9 Dec 2026: a real control center). A button pressed in Admin >
+    Control center is taken within a minute, not only at the next look; the kill switch still ends the wait."""
+    end = clock() + seconds
+    while True:
+        left = end - clock()
+        if left <= 0:
+            return
+        sleep(min(CONTROL_LOOK_S, left))
+        if pc.stopped():
+            return
+        if controls and end - clock() > 1:
+            _control_look(api)
+
+
 HICCUPS_MAX = 10  # with --watch: this many failed rounds in a row (about 30 min) and the service restarts itself
 
 
@@ -1391,6 +1418,8 @@ def main(argv=None) -> int:
                 # The backup database's password verifier goes to the main database once (standby_hook.py).
                 import standby_hook
                 standby_hook.look(api, pc.log)
+                # A button pressed in Admin > Control center (restart, fresh backup copy, reboot): control.py.
+                _control_look(api)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
                 _lark_raw(api)  # Lark files sent whole become mic tracks first, so their lessons can go next
             model = _run_batch(api, a, step0, model, progress, transcribe)
@@ -1416,7 +1445,8 @@ def main(argv=None) -> int:
                 return 0
             _say("idle")
             try:
-                time.sleep(max(1, a.poll_minutes) * 60)
+                controls = CHECKIN is not None and not a.no_upload and not (a.cls or a.date)
+                _idle_wait(api, max(1, a.poll_minutes) * 60, controls)
             except KeyboardInterrupt:
                 pc.log("watch: stopped by the person at the keyboard")
                 return 0

@@ -180,6 +180,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Reception TV", "/admin?tab=reception", "Tv"),
   ] },
   { id: "system", label: "System", sections: [
+    // The main database (Supabase) and the lesson server (Oracle Cloud): how they are, and their buttons (owner, 9 Dec 2026).
+    one("Control center", "/admin?tab=control-center", "Gauge", "control center supabase oracle server database restart status memory backup copy vm"),
     // Every recent lesson's problem with its reason and the button that fixes it (owner, 8 Dec 2026).
     one("Fix it", "/admin?tab=fix-it", "Wrench", "fix it health problems failed upload refused report consent lark mics repair stuck"),
     one("Automation", "/admin?tab=automation", "Settings2"),

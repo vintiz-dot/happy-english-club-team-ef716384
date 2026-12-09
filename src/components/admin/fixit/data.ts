@@ -241,7 +241,9 @@ export async function noteFix(c: Client, action: string, recordingId: string | n
 
 /** The last presses on this page. `missing`: the uploads migration is not pasted yet. */
 export async function readFixLog(c: Client): Promise<{ rows: FixLogRow[]; missing: boolean }> {
-  const { data, error } = await c.from("ops_fix_log").select("at, action, recording_id, mic, ok, detail").order("at", { ascending: false }).limit(20);
+  // The control center's own presses (restart the database, the lesson server's buttons) are listed on that page.
+  const { data, error } = await c.from("ops_fix_log").select("at, action, recording_id, mic, ok, detail")
+    .not("action", "in", "(db_restart,server_control,server_control_done)").order("at", { ascending: false }).limit(20);
   if (error) {
     if (isMissingFunction(error)) return { rows: [], missing: true };
     throw new Error(err(error));

@@ -310,6 +310,10 @@ console.log('\n2. every RPC called is pinned');
     report_parent_link_renew: "no (admin only: a child's new secret page; the old one's phones are dropped)",
     parent_push_claim: 'no (service role: the alerts to send now, with the phones)',
     parent_push_done: "no (service role: the push services' answer for one alert; drops phones that are gone)",
+    // Admin > Control center (20261210010000, 9 Dec 2026): read before pinning; no money anywhere.
+    ops_db_vitals: 'read (admin only: the database\'s own figures: size, connections, last restart, recording now)',
+    ops_server_command_request: 'no (admin only: one button press for the lesson server in ops_server_commands, refused while it works)',
+    ops__control_busy: 'read (service role only, from ops-control: how many lessons record and Lark uploads move now)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
