@@ -30,6 +30,7 @@ const eq = (n, got, want) => {
 const code = musicJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 eq("music.js never makes an <audio> or <video> element", /createElement\(\s*["'](audio|video)["']\s*\)/.test(code), false);
 eq("music.js never plays or touches #keepawake", /getElementById\(\s*["']keepawake["']/.test(code), false);
+eq("highlights play with sound (so families hear the children)", /videoScene\(\{ video_url: h\.video_url, sound: true/.test(appJs), true);
 eq("music.js plays through Web Audio (decodeAudioData + a buffer source)", /decodeAudioData\(/.test(code) && /createBufferSource\(/.test(code), true);
 let es5 = true;
 try { acorn.parse(musicJs, { ecmaVersion: 5 }); acorn.parse(appJs, { ecmaVersion: 5 }); } catch (e) { es5 = e.message; }
@@ -44,7 +45,7 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
   const sources = [], xhrs = [];
   const ctx = {
     currentTime: 0, destination: {},
-    createGain() { return { gain: { value: 1 }, connect() {} }; },
+    createGain() { return (ctx.gainNode = { gain: { value: 1 }, connect() {} }); },
     createBufferSource() {
       const s = { buffer: null, started: null, stopped: false, connect() {}, disconnect() {},
         start(when, off) { s.started = off; }, stop() { s.stopped = true; } };
@@ -115,14 +116,16 @@ const songs = [{ name: "A.m4a", title: "A", url: "https://x/A.m4a", bytes: 1000 
   t.document.videos = [{ id: "keepawake", muted: true, paused: true }, { muted: true, paused: false, ended: false, volume: 1 }];
   t.run(5000);
   eq("a muted highlight plays with the music still on", t.playing().length, 1);
-  // A video with sound: the music fades out and keeps its place.
-  t.document.videos = [{ muted: false, paused: false, ended: false, volume: 1 }];
-  t.run(5000);
-  eq("a video with sound: music stops", [t.playing().length, t.win.HEC_MUSIC_STATE], [0, "quiet: video"]);
+  // A highlight with sound (owner, 9 Dec 2026: "we want to hear the students"): the music dips, it does not stop.
+  const loud = { muted: false, paused: false, ended: false, volume: 1 };
+  t.document.videos = [loud];
+  t.run(3000);
+  const gainNow = () => t.ctx.gainNode.gain.value;
+  eq("a highlight with sound: the music plays on at a fifth of its volume", [t.playing().length, Math.round(gainNow() * 100), t.win.HEC_MUSIC_STATE], [1, 8, "playing softly"]);
   t.document.videos = [];
   t.run(5000);
-  const again = t.playing()[0];
-  eq("after it, the same song resumes where it was (not from the start)", !!again && again.started > 5, true);
+  eq("after the highlight the music comes back to its volume", [t.playing().length, Math.round(gainNow() * 100), t.win.HEC_MUSIC_STATE], [1, 40, "playing"]);
+  eq("the same song carried on throughout (never restarted)", t.sources.filter((x) => x.started != null).length, 1);
   // The lesson starts at 17:30.
   t.run(30 * 60 * 1000);
   eq("quiet for the lesson", [t.playing().length, t.win.HEC_MUSIC_STATE], [0, "quiet: lesson"]);
