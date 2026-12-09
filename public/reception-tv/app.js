@@ -629,8 +629,8 @@
       '<div class="left">' +
         '<div class="eyebrow rise">English the ELA way · Hanoi</div>' +
         '<div class="h-xl rise d1" style="margin-top:22px">Use it,<br>don’t just <span class="gold">memorise</span> it.</div>' +
-        '<div class="lead rise d2" style="margin-top:26px">US Common Core ELA with a US-certified teacher and foreign &amp; Vietnamese TAs. Never more than 12 in a class.' +
-          '<span class="vi-strong">Dùng tiếng Anh, không chỉ học thuộc. Chuẩn ELA Hoa Kỳ, giáo viên Mỹ, tối đa 12 học sinh mỗi lớp.</span></div>' +
+        '<div class="lead rise d2" style="margin-top:26px">US Common Core ELA with a US-licensed teacher and foreign &amp; Vietnamese TAs. Never more than 12 in a class.' +
+          '<span class="vi-strong">Dùng tiếng Anh, không chỉ học thuộc. Chuẩn ELA Hoa Kỳ, giáo viên tốt nghiệp tại Mỹ, tối đa 12 học sinh mỗi lớp.</span></div>' +
         '<div class="row stats rise d3">' +
           stat(s.students, "Students learning now", "Học sinh đang theo học") +
           stat(s.classes, "Classes this term", "Lớp học") +
@@ -678,7 +678,7 @@
   // language first, with the centre's live figures underneath as proof.
   var PILLARS = [
     ["ELA", "Chuẩn ELA Hoa Kỳ", "Con học đọc hiểu, viết và thuyết trình theo chuẩn Common Core ELA của Mỹ, không chỉ từ vựng và ngữ pháp.", "US Common Core ELA"],
-    ["US", "Giáo viên Mỹ có chứng chỉ", "Cùng trợ giảng nước ngoài và Việt Nam: con nói tiếng Anh cả buổi, ba mẹ luôn có người trao đổi bằng tiếng Việt.", "US-certified teacher, foreign & Vietnamese TAs"],
+    ["US", "Giáo viên tốt nghiệp tại Mỹ", "Cùng trợ giảng nước ngoài và Việt Nam: con nói tiếng Anh cả buổi, ba mẹ luôn có người trao đổi bằng tiếng Việt.", "US-licensed teacher, foreign & Vietnamese TAs"],
     ["12", "Tối đa 12 học sinh", "Lớp nhỏ để thầy cô biết tên, hiểu điểm mạnh và kèm sát từng con.", "Never more than 12 in a class"],
     ["App", "Ba mẹ theo dõi mỗi ngày", "Điểm thưởng, bài tập, video bài nói và báo cáo tiến bộ của con, ngay trên app HEC.", "Follow your child's progress in the HEC app"]
   ];
