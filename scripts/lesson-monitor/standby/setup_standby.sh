@@ -26,7 +26,10 @@ cmd_install() {
   command -v docker >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io >/dev/null || return 1
   systemctl enable --now docker >/dev/null 2>&1 || true
 
-  install -d -m 0700 -o root -g root "$DATA" "$DATA/pgdata" "$DATA/dump"
+  install -d -m 0700 -o root -g root "$DATA" "$DATA/dump"
+  # The copy's data folder belongs to the Postgres user inside the container once it has started: make it only when
+  # it is missing, never chown it again (9 Dec 2026: a second install set it back to root and the copy stopped).
+  [ -d "$DATA/pgdata" ] || install -d -m 0700 "$DATA/pgdata"
   id $USR >/dev/null 2>&1 && install -d -m 0750 -o $USR -g $USR "$HAND"
 
   echo "standby: passwords"
