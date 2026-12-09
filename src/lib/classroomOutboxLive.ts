@@ -116,11 +116,12 @@ function isNoAnswer(error: unknown): boolean {
 const deps: OutboxDeps = {
   async insertIgnoringRepeats(table, rows, waitMs): Promise<Answer> {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one call for two tables; rows are built in pointsHelper
-      const { error, status } = await (supabase as any)
-        .from(table)
-        .upsert(rows, { onConflict: "id", ignoreDuplicates: true })
-        .abortSignal(waitSignal(waitMs));
+      // Each table named as itself (scripts/pgtest/money-write-paths: no writes through a variable table name).
+      const signal = waitSignal(waitMs);
+      const { error, status } =
+        table === "skill_assessments"
+          ? await supabase.from("skill_assessments").upsert(rows as never, { onConflict: "id", ignoreDuplicates: true }).abortSignal(signal)
+          : await supabase.from("point_transactions").upsert(rows as never, { onConflict: "id", ignoreDuplicates: true }).abortSignal(signal);
       if (!error) return { ok: true };
       const code = typeof status === "number" ? status : 0;
       if (code === 0 || code >= 500) noteNoAnswer();
