@@ -164,7 +164,11 @@ export const rhL3U2Lab: UnitLab = {
               "Where does a camel live?",
               "How many eggs did the bird lay?",
             ],
-            recycle: ["She helps her neighbours every Sunday.", "My friends and I carry the bags."],
+            recycle: [
+              "She helps her neighbours every Sunday.",
+              "My friends and I carry the bags.",
+              "First, my neighbor needed help with her heavy bags.",
+            ],
             rounds: [
               { seconds: 60, say: "Everyone together: the teacher shows a statement card, the class asks the whole question." },
               { seconds: 60, say: "Pairs: one shows a card, the other asks the question. Swap when you hear the clap." },
@@ -273,6 +277,7 @@ export const rhL3U2Lab: UnitLab = {
             title: "Chain reaction: same story, new partner",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same chain-reaction story three times. In each round Partner A tells it, then Partner B. Each round is smoother and you say more.",
             chunks: [
@@ -282,7 +287,11 @@ export const rhL3U2Lab: UnitLab = {
               "Plant more flowers!",
               "What a sad garden!",
             ],
-            recycle: ["She helps her neighbours every day.", "My cousins play chess on Sundays."],
+            recycle: [
+              "She helps her neighbours every day.",
+              "My cousins play chess on Sundays.",
+              "Then she smiled and said thank you.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells a chain of four events with 'so' and 'because', then Partner B tells theirs. Use the picture cards. Then change partners." },
               { seconds: 45, say: "Round 2: New partner. Partner A tells the same chain again, then Partner B. Fewer stops." },
@@ -294,6 +303,10 @@ export const rhL3U2Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "The listener's job: count the 'so' and 'because' sentences and show the number on their fingers.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The flowers died, so the bees left. The bees left because the flowers died. Plant more flowers! What a sad garden!",
+            },
             prompts: ["(card: no rain)", "(card: dry river)", "(card: fish die)", "(card: birds leave)"],
             feedback:
               fixMinute +
@@ -509,6 +522,7 @@ export const rhL3U2Lab: UnitLab = {
             title: "Before and after 4-3-2: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same before-and-after talk to three partners. In each round Partner A talks, then Partner B talks. Each talk is shorter and smoother.",
             chunks: [
@@ -518,7 +532,11 @@ export const rhL3U2Lab: UnitLab = {
               "There are a few fish and a little water left.",
               "How many birds can you see, and how much water is there?",
             ],
-            recycle: ["The flowers died, so the bees left.", "What a sad garden!"],
+            recycle: [
+              "The flowers died, so the bees left.",
+              "What a sad garden!",
+              "The volunteers are cleaning the beach, and each child has a job.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the before-and-after talk, then Partner B. The listener counts how many quantity words they hear. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A tells the same talk in less time, then Partner B." },
@@ -530,6 +548,10 @@ export const rhL3U2Lab: UnitLab = {
               "In each round, Partner A talks, then Partner B talks. When the bell rings, line B moves one seat to the left: a new partner. Each child tells the same talk again.",
               "The listener's job: tick a card each time they hear fewer, less, a few or a little.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At the start there were a lot of bees and many flowers. In the end there were fewer bees and less honey. There is less water in the lake than last year. There are a few fish and a little water left.",
+            },
             feedback:
               fixMinute +
               "ask 'Can you count it?' and point to the 'fewer / less' frame when a child says 'less birds'; start the sentence and pause ('There were f...?'). If a child says 'many water', hold up a finger and ask 'Water: many or much?' " +
@@ -622,11 +644,12 @@ export const rhL3U2Lab: UnitLab = {
           after: "Exam practice: conditional rewrites",
           slide: {
             kind: "fluency",
-            title: "What will happen if...? Question chain",
-            routine: "question chain",
-            mode: "groups",
-            minutes: 7,
-            goal: "Ask 'What will happen if ...?', answer with 'If ..., ... will ...' and pass the chain on with no stops.",
+            title: "What will happen if...? Ask and tell (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What will happen if we cut down the trees?",
               "If we cut down the trees, the soil will wash away.",
@@ -634,24 +657,41 @@ export const rhL3U2Lab: UnitLab = {
               "If the rain doesn't come, the plants will die.",
               "The plants will die unless we water them.",
             ],
-            recycle: ["There were fewer birds and less water.", "The bees left because the flowers died."],
+            recycle: [
+              "There were fewer birds and less water.",
+              "The bees left because the flowers died.",
+              "Next, she asked me, and I carried them upstairs.",
+            ],
             rounds: [
-              { seconds: 75, say: "Groups of four in a circle. Ask the friend on your left a 'What will happen if ...?' question from your card. They answer, then ask the next friend." },
-              { seconds: 60, say: "Swap cards. Go faster: can the chain go all the way round before the bell?" },
-              { seconds: 45, say: "Make your own 'if' card question. The chain goes round again." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Take a card: it shows a change (no rain, no trees, too many fish taken from the sea).",
-              "Ask: 'What will happen if ...?' The friend answers with 'If ..., ... will ...'.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
-              "In round 3, add one 'unless' sentence if you can.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "If we cut down the trees, the soil will wash away. If the rain doesn't come, the plants will die. The plants will die unless we water them.",
+            },
             prompts: ["(card: no rain)", "(card: no trees)", "(card: too many fish taken)", "(card: a new road through the park)"],
             feedback:
               fixMinute +
               "start the sentence and pause ('If it rains, we ...?'), point to the Condition + comma + will frame, or hold up a finger for the extra 'will'. If a child says 'If it will rain', repeat the error with a rising voice ('If it will rain?') so the child hears it and says 'If it rains'. " +
               sound,
-            teacherNote: "Each child asks AND answers many times in a few minutes, which is what makes 'If + present, will + verb' automatic; the chain does the repeating. Time the whole circle and tell them: children like to beat their own time. A common error is 'will' in the if part. Listen for -s on third person in the if part ('If it rains') and the comma pause after the if part.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and point to the card.", frames: ["If ___, ___ will ___.", "What will happen if ___?"] },
               { level: "Core", task: "Ask and answer without looking at the frame." },
@@ -754,40 +794,65 @@ export const rhL3U2Lab: UnitLab = {
           after: "Sound spot and rewrites",
           slide: {
             kind: "fluency",
-            title: "Used to sprint: then and now",
-            routine: "chunk sprint",
+            title: "Talk again: Chain reaction: same story, new partner",
+            repeatOf: { unit: 2, title: "Chain reaction: same story, new partner", lesson: 2 },
+            routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Say each whole sentence fast and right, with a clear -d and -ed at the end.",
+            goal: "You gave this talk in Lesson 2. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this part of the unit.",
             chunks: [
-              "Wolves used to hunt in the park.",
-              "The farmers killed the wolves, so the elk ate the young trees.",
-              "Did you use to have a pet? Yes, I did. / No, I didn't.",
-              "I didn't use to like spiders.",
-              "We helped, we played and we wanted to stay.",
+              "The flowers died, so the bees left.",
+              "The bees left because the flowers died.",
+              "Why did the bees leave?",
+              "Plant more flowers!",
+              "What a sad garden!",
             ],
             recycle: ["If we cut down the trees, the soil will wash away.", "There were fewer fish and less water."],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 45, say: "Faster! New partner. How many correct sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 50,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 35,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a whole 'used to' sentence about the then-and-now pictures.",
-              "Listen for the clap: it means change.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
-              "In round 3, count your correct sentences on your fingers.",
+              "Remember: this is the talk from Lesson 2. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Take the four picture cards (rain stops, river dries, fish die, birds leave). Put them in order.",
+              "Tell the chain: 'The rain stopped, so the river dried up. The fish died because the river dried up ...' In each round, Partner A tells it, then Partner B. Then change partners.",
+              "The listener's job: count the 'so' and 'because' sentences and show the number on their fingers.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(card: wolves in a park)", "(card: a farm with no trees)", "(card: a child with a small pet)", "(card: a child afraid of a spider)"],
-            feedback:
-              fixMinute +
-              "point to the frame ('used to' + plain verb), start the phrase and pause ('Wolves used ...?'), or hold up a finger when 'use to' has lost its -d. For 'Did they used to', repeat the error with a rising voice ('Did they used?') and let the child fix it to 'use to'. For the -ed endings in 'helped, played, wanted', recast: say the word right, the child echoes, and exaggerate the /t/, /d/ and /ɪd/ endings. " +
-              sound,
-            teacherNote: "'Used to' sounds the same as 'use to' in fast speech, so the -d is the hardest part to hear and the most frequently dropped: say it clearly. Mix in the unit's earlier phrases so the conditional and quantity words stay available. Listen for 'use to' in the wrong place and for three different -ed sounds: helped /t/, played /d/, wanted /ɪd/.",
+            model: {
+              title: "Example talk",
+              text: "The flowers died, so the bees left. The bees left because the flowers died. Plant more flowers! What a sad garden!",
+            },
+            prompts: [
+              "(card: no rain)",
+              "(card: dry river)",
+              "(card: fish die)",
+              "(card: birds leave)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three grammar mistakes (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: children who then say it again use the fixed form. For grammar, prompt the child to fix it rather than saying it for them: point to the cause on the card and ask 'What happened first?', hold up two fingers for 'so / because', or start the sentence and pause ('The river dried up, s...?'). If a child says 'Because the river dried up. The fish died.', put one finger on each part and ask 'Is that one idea?' so they join the two parts. For a sound (final -s, -ed, the th in 'the'), just say the word right and let the child echo it. Say every final -s and -ed clearly yourself: children copy what they hear, and many Vietnamese speakers drop them.",
+            teacherNote: "The same talk a few lessons later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). It takes the place of this lesson's sprint; the grammar drill still practises the lesson's grammar. Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp, Jupiter).",
             tiers: [
-              { level: "Support", task: "Say the sentence with the frame and point to the picture.", frames: ["___ used to ___.", "Did you use to ___?"] },
-              { level: "Core", task: "Say the sentence alone, without looking at the board." },
-              { level: "Stretch", task: "Add 'but now': 'Wolves used to hunt in the park, but now the park is quiet.'" },
+              {
+                level: "Support",
+                task: "Tell the chain with 'so' only and point to the cards.",
+                frames: ["___, so ___.", "Then ___, so ___."],
+              },
+              { level: "Core", task: "Use both 'so' and 'because' without looking at the cards." },
+              {
+                level: "Stretch",
+                task: "Add a 'Why?' question from the listener and a command: 'Why did the fish die?' 'Because the river dried up. Protect the rivers!'",
+              },
             ],
           },
         },
@@ -950,6 +1015,7 @@ export const rhL3U2Lab: UnitLab = {
             title: "Retell: how the park changed",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Retell the story of the park three times. In each round Partner A retells it, then Partner B. Each retelling is shorter, smoother and faster.",
             chunks: [
@@ -958,7 +1024,11 @@ export const rhL3U2Lab: UnitLab = {
               "The river has changed because the trees have grown.",
               "How long have you lived here? I've lived here for five years.",
             ],
-            recycle: ["The wolves went away, so the elk ate the young trees.", "Wolves used to hunt in the park."],
+            recycle: [
+              "The wolves went away, so the elk ate the young trees.",
+              "Wolves used to hunt in the park.",
+              "First, my neighbor needed help with her heavy bags.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A retells the story with the three-picture timeline (before, when the wolves returned, now), then Partner B. Then change partners." },
               { seconds: 50, say: "Round 2: New partner. Partner A retells it again in less time, then Partner B." },
@@ -970,6 +1040,10 @@ export const rhL3U2Lab: UnitLab = {
               "In each round, Partner A retells it, then Partner B. Change partners when you hear the bell.",
               "The listener's job: ask one follow-up question at the end: 'How long ...?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "Since the wolves came back, the elk have moved more. More young trees have grown since then. The river has changed because the trees have grown.",
+            },
             prompts: ["(picture: a park with no wolves)", "(picture: wolves return)", "(picture: a park with young trees)"],
             feedback:
               fixMinute +
@@ -1072,6 +1146,7 @@ export const rhL3U2Lab: UnitLab = {
             title: "One-breath summary: three partners",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Say the same short summary to three partners. In each round Partner A says it, then Partner B. Each time it is smoother and the signposts come easily.",
             chunks: [
@@ -1081,7 +1156,11 @@ export const rhL3U2Lab: UnitLab = {
               "Both the wolves and the beavers help the river.",
               "In the end, the park is in balance again.",
             ],
-            recycle: ["Since the wolves returned, more trees have grown.", "If we cut down the trees, the soil will wash away."],
+            recycle: [
+              "Since the wolves returned, more trees have grown.",
+              "If we cut down the trees, the soil will wash away.",
+              "Then she smiled and said thank you.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A says the summary, then Partner B. Use the five signposts: about, first, so, although, in the end. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A says the same summary, smoother, then Partner B." },
@@ -1093,6 +1172,10 @@ export const rhL3U2Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "The listener's job: tick each signpost they hear, and say which one was missing.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The article is about how wolves changed a park. First the wolves returned, so the elk moved away from the river. Although wolves are dangerous, they help the park stay healthy. Both the wolves and the beavers help the river.",
+            },
             prompts: ["The article is about ...", "First ...", "So ...", "Although ...", "In the end ..."],
             feedback:
               fixMinute +
@@ -1104,6 +1187,29 @@ export const rhL3U2Lab: UnitLab = {
               { level: "Core", task: "Say all five signposts without the cards." },
               { level: "Stretch", task: "Add 'However, ___.' and a 'Both ... and ...' sentence." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "gift", from: "Unit 1" },
+              { word: "volunteer", from: "Unit 1" },
+              { word: "river", from: "This unit" },
+              { word: "competition", from: "This unit" },
+              { word: "ecosystem", from: "This unit" },
+              { word: "drought", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -1139,7 +1245,12 @@ export const rhL3U2Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 8
     "rh-l3-u2-l8": {
       objectives: ["I can say 'the more ..., the more ...' and 'too' and 'enough' sentences fast and right."],
-      trim: { "Mock review: explain the answers": 6, "Transfer: test our big idea on a new case": 8, "Wonder Wall: which questions can we answer now?": 3, "Rehearse the self-introduction": 5 },
+      trim: {
+        "Mock review: explain the answers": 3,
+        "Transfer: test our big idea on a new case": 8,
+        "Wonder Wall: which questions can we answer now?": 3,
+        "Rehearse the self-introduction": 5,
+      },
       add: [
         {
           after: "Change together: the more ..., the more; too, enough, so ... that",
@@ -1228,11 +1339,12 @@ export const rhL3U2Lab: UnitLab = {
           after: "Transfer: test our big idea on a new case",
           slide: {
             kind: "fluency",
-            title: "Change together: question chain",
-            routine: "question chain",
-            mode: "groups",
-            minutes: 6,
-            goal: "Ask, answer and pass the chain on: whole sentences, with no stops.",
+            title: "Change together: ask and tell (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What happens if we plant more trees?",
               "The more trees we plant, the cleaner the air becomes.",
@@ -1240,29 +1352,126 @@ export const rhL3U2Lab: UnitLab = {
               "It was so dry that the plants died.",
               "The pond isn't big enough for the ducks.",
             ],
-            recycle: ["If we cut down the trees, the soil will wash away.", "Although wolves are dangerous, they help the park."],
+            recycle: [
+              "If we cut down the trees, the soil will wash away.",
+              "Although wolves are dangerous, they help the park.",
+              "The volunteers are cleaning the beach, and each child has a job.",
+            ],
             rounds: [
-              { seconds: 75, say: "Groups of four in a circle. Ask your friend a question from your card; they answer with the structure and then ask the next friend." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Make up your own question about a river, a park or a pond." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Take a card with a picture and a structure (the more / too / enough / so ... that).",
-              "Ask a question about the picture. Your friend answers with a whole sentence.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
-              "In round 3, use a different structure in every answer.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The more trees we plant, the cleaner the air becomes. It was so dry that the plants died. The pond isn't big enough for the ducks.",
+            },
             prompts: ["(card: a dirty river)", "(card: a dry field)", "(card: a small pond)", "(card: a park with new trees)"],
             feedback:
               fixMinute +
               "start the sentence and pause ('The more trees we plant, the ...?'), point to the 'the + comparative, the + comparative' frame, or hold up a finger for the missing 'the'. If a child says 'He is enough tall', repeat the error with a rising voice ('enough tall?') so the child puts 'enough' after the adjective. " +
               sound,
-            teacherNote: "This is the whole unit in one chain: children ask and answer many times with this lesson's structures, mixed with conditionals and contrast from earlier. The mock test is fresh in their mind: if two or three mock-test errors are the same, use those as your one-minute fix. Listen for the missing 'the', for 'enough' after the adjective, and for 'so' with 'that'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and point to the card.", frames: ["The more ___, the ___.", "It was too ___ for ___ to ___."] },
               { level: "Core", task: "Ask and answer without looking at the frame." },
               { level: "Stretch", task: "Answer with two structures: 'The pond was so small that the more ducks came, the more crowded it became.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "gift", from: "Unit 1" },
+              { word: "volunteer", from: "Unit 1" },
+              { word: "drought", from: "This unit" },
+              { word: "river", from: "This unit" },
+              { word: "competition", from: "This unit" },
+              { word: "ecosystem", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: What happens when nature loses its balance?",
+            prompt: "Talk for one minute about the Big Question: What happens when nature loses its balance? Say what you learned in Unit 2, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In this unit, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Unit 2.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["amount", "increase", "decrease", "supply", "behavior", "balance", "control", "interact"],
+            fluencyCheck: true,
           },
         },
       ],

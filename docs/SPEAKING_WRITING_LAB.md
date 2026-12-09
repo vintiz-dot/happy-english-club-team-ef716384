@@ -133,15 +133,18 @@ Discover 1-3 Lab (Jupiter and Sun Class followed the same day; see below):
 Both already had a long talk in most lessons (Jupiter's book 4/3/2 slides and Lab retells;
 Sun Class's 4/3/2 warm-up every lesson), so the work was the other gaps:
 
-- **Jupiter.** The 11 question chains, and the 9 sprints in lessons with no other long
-  talk, became three-partner talks; sprints next to the book's own 4/3/2 stay. Every long
+- **Jupiter.** 14 question chains and sprints in lessons with no other long talk became
+  three-partner talks, and 7 more became the repeat talk below; sprints next to the
+  book's own 4/3/2 stay. Every long
   talk has `rotate` and an example talk where its phrases make one, and "From earlier
   units" adds phrases from 2 and 4 units back. Each Reach Higher unit has its own Big
   Question, so the repeat is inside the unit: Lesson 2's talk (else 3, else 1) comes back
   in Lesson 5-7 to new partners (`repeatOf.lesson`), in place of that lesson's sprint. The
   last lesson of Units 2-8 has a fluency check on the unit's Big Question. Picture recall
-  is added only where a lesson has three free minutes: every Jupiter lesson already opens
-  with an eight-minute retrieval sprint of last unit's words, which is the same research.
+  (17 lessons) is added only where a lesson has three free minutes: every Jupiter lesson
+  already opens with an eight-minute retrieval sprint of last unit's words, which is the
+  same research. 23 more of Jupiter's words have real photos (a market, a wood carver, a
+  lava flow, a compass); ideas such as balance, heritage or endurance get none.
 - **Sun Class.** The warm-up asked for 4, 3 and 2 minutes each with both partners speaking:
   18 minutes of talk in a 12-14 minute slot. It is now a timed 4-3-2 slide (`fluency`,
   routine "4-3-2", title "Warm-up talk: ...") whose rounds fit the slide (about 2:40 /

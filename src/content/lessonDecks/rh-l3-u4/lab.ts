@@ -74,7 +74,11 @@ export const rhL3U4Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "rh-l3-u4-l1": {
       objectives: ["I can say sentences with want to, enjoy -ing and let me fast, without stopping."],
-      trim: { "The paper tower challenge": 9, "Is it cooperation? (concept formation)": 9, "Write: a 'help wanted' advert": 13 },
+      trim: {
+        "The paper tower challenge": 7,
+        "Is it cooperation? (concept formation)": 9,
+        "Write: a 'help wanted' advert": 13,
+      },
       add: [
         {
           after: "Verb patterns: to + verb, verb-ing, bare verb",
@@ -116,7 +120,11 @@ export const rhL3U4Lab: UnitLab = {
               "Our teacher let us choose our groups.",
               "Thanks for helping me!",
             ],
-            recycle: ["Seeds need water, light and warm soil.", "A gardener is a person who looks after plants."],
+            recycle: [
+              "Seeds need water, light and warm soil.",
+              "A gardener is a person who looks after plants.",
+              "The flowers died, so the bees left.",
+            ],
             rounds: [
               { seconds: 90, say: "Together: the teacher shows a card (want + play), the class says the whole sentence. Then in pairs, A shows, B says." },
               { seconds: 60, say: "New partner. Same cards, faster. Count your sentences on your fingers." },
@@ -183,6 +191,27 @@ export const rhL3U4Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "vine / weed", from: "Unit 3" },
+              { word: "blossom", from: "Unit 3" },
+              { word: "river", from: "Unit 2" },
+              { word: "competition", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -222,6 +251,7 @@ export const rhL3U4Lab: UnitLab = {
             title: "Market reporter: say it twice",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 6,
             goal: "Report on the same market picture twice, with two different partners. Partner A reports, then Partner B. The second report is smoother.",
             chunks: [
@@ -231,7 +261,11 @@ export const rhL3U4Lab: UnitLab = {
               "Usually the buyers bargain, but today they are in a hurry.",
               "I know that stall, and I like the sweet pineapples.",
             ],
-            recycle: ["The school garden is watered every morning.", "Seeds need water, light and warm soil."],
+            recycle: [
+              "The school garden is watered every morning.",
+              "Seeds need water, light and warm soil.",
+              "Plant more flowers!",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A describes the market picture, then Partner B does. What do people do every day, and what are they doing right now? Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A gives the same report, then Partner B. Fast and smooth! Listener: tick every 'is / are + -ing' you hear." },
@@ -242,6 +276,10 @@ export const rhL3U4Lab: UnitLab = {
               "When the bell rings, change partners and give the same report again (Partner A, then Partner B).",
               "The listener says one thing they liked, then swap.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Every morning, the sellers arrange their fruit. Right now, a woman is weighing some mangoes. At the moment, two children are carrying baskets. Usually the buyers bargain, but today they are in a hurry.",
+            },
             prompts: ["(picture: a busy morning market)", "Every morning ___.", "Right now ___ is ___ing."],
             feedback:
               base +
@@ -380,11 +418,12 @@ export const rhL3U4Lab: UnitLab = {
           after: "Plan a surprise in threes",
           slide: {
             kind: "fluency",
-            title: "Suggestion chain: Why don't we ___?",
-            routine: "question chain",
-            mode: "whole",
+            title: "Suggestion talk: Why don't we ...? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Suggest, answer, then turn and suggest to the next friend. Keep the chain going.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Why don't we set up a stall?",
               "Sure, why not? That sounds great.",
@@ -392,24 +431,40 @@ export const rhL3U4Lab: UnitLab = {
               "I'd rather make posters, because I'm good at drawing.",
               "Don't give up! We'll work it out together.",
             ],
-            recycle: ["The lotus grows in the pond, among the reeds.", "If people cut the trees, the animals will lose their homes."],
+            recycle: [
+              "The lotus grows in the pond, among the reeds.",
+              "If people cut the trees, the animals will lose their homes.",
+              "At the start there were a lot of bees and many flowers.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Each child holds a problem card (our garden has no water)." },
-              { seconds: 60, say: "Swap cards. Go faster: suggest, answer, pass." },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle with a problem card. Suggest a plan to the friend on your left: 'Why don't we ___?'",
-              "They agree ('Sure, why not?') or say no politely ('I'd rather ___, because ___.'). Then they turn and suggest to the next friend.",
-              "Use one phrasal verb in each turn: set up, work out, give up, carry on.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'How about go') and fix them with the class; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I'd rather make posters, because I'm good at drawing. Don't give up! We'll work it out together.",
+            },
             prompts: ["(card: no water for the garden)", "(card: the stall is too hot)", "(card: not enough helpers)", "(card: the poster is too small)"],
             feedback:
               base +
               "Here: for 'How about go swimming?', say 'How about ...?' and make the -ing shape with your hand. For 'Let's to play', say 'Let's ...' and stop at the word 'to', shaking your head. For 'She turned down it', say 'She turned ... down' and point to the word 'it'.",
-            teacherNote:
-              "A chain makes every child suggest AND answer many times in a few minutes. The polite 'no' is the hard part for children who only know 'No': give a reason every time. Listen for 'How about + -ing', 'Let's' with no 'to', and the position of the pronoun in 'turn it down'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Use the frames: suggest with 'Why don't we ___?' and answer 'Sure, why not?'", frames: ["Why don't we ___?", "Sure, why not?"] },
               { level: "Core", task: "Suggest and answer without the frames, with one phrasal verb." },
@@ -486,6 +541,7 @@ export const rhL3U4Lab: UnitLab = {
             title: "Retell Ba's story, faster each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 6,
             goal: "Retell the story of Ba's booth three times (50, 40 and 30 seconds each). Partner A retells, then Partner B. Each retelling is shorter and smoother.",
             chunks: [
@@ -495,7 +551,11 @@ export const rhL3U4Lab: UnitLab = {
               "In the end, everyone helps, and the family works as a team.",
               "Nobody wants to work alone.",
             ],
-            recycle: ["Many cities have gardens on their roofs.", "The seeds are in the soil."],
+            recycle: [
+              "Many cities have gardens on their roofs.",
+              "The seeds are in the soil.",
+              "There is less water in the lake than last year.",
+            ],
             rounds: [
               { seconds: 50, say: "Round 1: Partner A tells the story with the three-part map (the problem, the idea, the end), then Partner B. Then change partners." },
               { seconds: 40, say: "Round 2: new partner. Partner A retells it in less time, then Partner B. Then change partners." },
@@ -507,6 +567,10 @@ export const rhL3U4Lab: UnitLab = {
               "When the bell rings, change partners. Partner A tells the story again, then Partner B.",
               "The listener counts how many times you say everyone, each or both, and gives a thumbs up.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At the fair, everyone is busy, but nobody stops at Ba's booth. Both daughters want to help their father. Each daughter tries her own way to help. In the end, everyone helps, and the family works as a team.",
+            },
             prompts: ["(map: problem, idea, end)", "At the beginning ___.", "In the end ___."],
             feedback:
               base +
@@ -625,40 +689,65 @@ export const rhL3U4Lab: UnitLab = {
           after: "Exam practice: modals and rewrites",
           slide: {
             kind: "fluency",
-            title: "Rules sprint: must, mustn't, have to",
-            routine: "chunk sprint",
+            title: "Talk again: Market reporter: say it twice",
+            repeatOf: { unit: 4, title: "Market reporter: say it twice", lesson: 2 },
+            routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 6,
-            goal: "Say each rule as one smooth sentence, with the right helping verb.",
+            goal: "You gave this talk in Lesson 2. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this part of the unit.",
             chunks: [
-              "Farmers have to get up early.",
-              "You mustn't run near the pond; it's dangerous.",
-              "You don't have to come early; the class starts at nine.",
-              "We should save water, and we could use rainwater.",
-              "She can drive a tractor, but she can't swim.",
+              "Every morning, the sellers arrange their fruit.",
+              "Right now, a woman is weighing some mangoes.",
+              "At the moment, two children are carrying baskets.",
+              "Usually the buyers bargain, but today they are in a hurry.",
+              "I know that stall, and I like the sweet pineapples.",
             ],
             recycle: ["Why don't we set up a stall?", "Each daughter tries her own way to help."],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows a rule card (pond, run) and the class says the sentence." },
-              { seconds: 60, say: "Pairs: A shows a card, B says the rule. Swap when you hear the clap." },
-              { seconds: 45, say: "New partner. Faster! Say the rule without looking at the board." },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 25,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a rule, advice or a 'no need' sentence.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'mustn't pay' for 'don't have to') and fix them with the class; then go on.",
-              "Listen for the clap: it means change.",
-              "In round 3, listen for your partner's helping verb: no 'to' after must, should and can.",
+              "Remember: this is the talk from Lesson 2. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Look at the same market picture each time. In each round, Partner A reports, then Partner B reports. First say what people usually do, then what they are doing now.",
+              "When the bell rings, change partners and give the same report again (Partner A, then Partner B).",
+              "The listener says one thing they liked, then swap.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(card: pond + run)", "(card: harvest + early)", "(card: free + pay)", "(card: water + save)"],
-            feedback:
-              base +
-              "Here: for 'She cans swim' or 'You should to rest', say 'She ... swim' and let them find 'can'; for 'You mustn't pay; it's free', say 'It's free, so you ...?' and point to 'don't have to'. Say the contrast clearly yourself: mustn't = no, don't have to = not needed.",
-            teacherNote:
-              "The hard contrast is mustn't (not allowed) and don't have to (not needed): it is a common exam item, and children say 'mustn't' for both. Repeating both with a clear reason after each ('because it's dangerous' / 'because it's free') makes the meaning stick. Listen for 'to' after modals and the -s on 'has to'.",
+            model: {
+              title: "Example talk",
+              text: "Every morning, the sellers arrange their fruit. Right now, a woman is weighing some mangoes. At the moment, two children are carrying baskets. Usually the buyers bargain, but today they are in a hurry.",
+            },
+            prompts: [
+              "(picture: a busy morning market)",
+              "Every morning ___.",
+              "Right now ___ is ___ing.",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, write them on the board and let the class fix them in one minute: children who then say it again use the fixed form. For grammar, prompt the child to fix it (start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the error with a rising voice) rather than saying it for them; for a sound, say it right and let them echo it. Say every final -s and -ed clearly yourself: children copy what they hear. Here: if a child says 'Look! The baby sleeps', say 'Look! The baby ...?' and point to 'now' on the board so they find 'is sleeping'. For 'He go to market every day', hold up one finger and wait for the -es. For 'She is knowing', say 'know ...?' with a shake of the head and let them find 'knows'.",
+            teacherNote: "The same talk a few lessons later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). It takes the place of this lesson's sprint; the grammar drill still practises the lesson's grammar. Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp, Jupiter).",
             tiers: [
-              { level: "Support", task: "Use the frames and say the rule with a friend.", frames: ["You must ___.", "You mustn't ___ because ___."] },
-              { level: "Core", task: "Say the rule alone, without the board." },
-              { level: "Stretch", task: "Give a rule and advice in one go: 'You don't have to come early, but you should bring water.'", frames: ["You don't have to ___, but you should ___."] },
+              {
+                level: "Support",
+                task: "Use the frames and the picture; say one 'every day' and one 'right now' sentence.",
+                frames: ["Every morning, the sellers ___.", "Right now, a woman is ___."],
+              },
+              { level: "Core", task: "Give a full report of four or five sentences without the board." },
+              {
+                level: "Stretch",
+                task: "Add a contrast: 'Usually she sells fish, but today she is selling flowers.'",
+                frames: ["Usually ___, but today ___ is ___ing."],
+              },
             ],
           },
         },
@@ -743,6 +832,7 @@ export const rhL3U4Lab: UnitLab = {
             title: "If I were: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give the same 'if' talk to three partners. Each talk is shorter and smoother.",
             chunks: [
@@ -752,7 +842,11 @@ export const rhL3U4Lab: UnitLab = {
               "What would you do if you were the principal?",
               "If I were you, I wouldn't give up.",
             ],
-            recycle: ["Why don't we set up a stall?", "You mustn't run near the pond; it's dangerous."],
+            recycle: [
+              "Why don't we set up a stall?",
+              "You mustn't run near the pond; it's dangerous.",
+              "The plants will die unless we water them.",
+            ],
             rounds: [
               { seconds: 60, say: "Partner 1: say your 'if I were' talk. The listener counts the 'would' sentences on their fingers." },
               { seconds: 45, say: "Partner 2: the same talk in less time." },
@@ -764,6 +858,10 @@ export const rhL3U4Lab: UnitLab = {
               "When the bell rings, move to a new partner and give the same talk faster.",
               "The listener says 'What would you do if ...?' and you answer in one sentence.",
             ],
+            model: {
+              title: "Example talk",
+              text: "If I were a farmer, I would keep ducks in my fields. If everyone helped, the work would be easy. If I had more time, I would learn to drive a tractor. If I were you, I wouldn't give up.",
+            },
             feedback:
               base +
               "Here: for 'If I would have time', say 'If I ...?' and point to the word 'would', crossing your hands, so the child finds 'had'. For 'If I am rich, I would buy a farm', say 'If I ...' and wait for 'were'. Say 'would' clearly (it is often swallowed) and the final -d sound.",
@@ -881,11 +979,12 @@ export const rhL3U4Lab: UnitLab = {
           after: "Exam practice: looking back",
           slide: {
             kind: "fluency",
-            title: "Regret sprint: should have, wish",
-            routine: "chunk sprint",
+            title: "Regret talk: should have, wish (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 5,
-            goal: "Say each sentence smooth and fast: the regret sentences and the essay opener.",
+            rotate: "lines",
+            minutes: 6,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "He should have worked harder.",
               "She shouldn't have waited so long.",
@@ -893,23 +992,40 @@ export const rhL3U4Lab: UnitLab = {
               "I wish I had started my project earlier.",
               "I strongly believe that we should work together.",
             ],
-            recycle: ["If I were a farmer, I would keep ducks in my fields.", "Farmers have to get up early."],
+            recycle: [
+              "If I were a farmer, I would keep ducks in my fields.",
+              "Farmers have to get up early.",
+              "The farmers killed the wolves, so the elk ate the young trees.",
+            ],
             rounds: [
-              { seconds: 45, say: "Together: the teacher shows a card (grasshopper, play) and the class says the sentence." },
-              { seconds: 45, say: "Pairs: A shows a card, B says the regret. Swap." },
-              { seconds: 30, say: "New partner. Fast! Say the 'wish' and the 'should have' sentences." },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card and say a regret or a piece of advice about the grasshopper.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'should worked' or 'If he would have') and fix them with the class; then go on.",
-              "Say 'I strongly believe that ...' to finish your last turn.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "He should have worked harder. She shouldn't have waited so long. If he had listened, he would have had food. I wish I had started my project earlier.",
+            },
             prompts: ["(card: grasshopper + play)", "(card: ant + work)", "(card: winter + food)"],
             feedback:
               base +
               "Here: for 'He should worked harder', say 'He should ... worked' and hold up a finger for 'have'. For 'If he would have listened', say 'If he ...' and point at 'had'. Say 'should have' as 'should've' clearly so children hear the word 'have'.",
-            teacherNote:
-              "This is stretch grammar, so keep it short and joyful: the aim is a few automatic chunks, not a rule lesson. The chunks double as essay language. Listen for 'have' after should, and the past participle (worked, listened, started).",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the 'should have' sentences with the frame.", frames: ["He should have ___ed."] },
               { level: "Core", task: "Say all five chunks without the board." },
@@ -952,7 +1068,11 @@ export const rhL3U4Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 8
     "rh-l3-u4-l8": {
       objectives: ["I can tell what someone said with 'said that', and say what I learned about teamwork."],
-      trim: { "Transfer: test our big idea": 10, "Mock review: explain the answers": 9, "Video case: cleaning up the coasts": 8 },
+      trim: {
+        "Transfer: test our big idea": 10,
+        "Mock review: explain the answers": 7,
+        "Video case: cleaning up the coasts": 8,
+      },
       add: [
         {
           after: "Reported statements (stretch)",
@@ -985,6 +1105,7 @@ export const rhL3U4Lab: UnitLab = {
             title: "Pass the message: he said that ...",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Pass the same messages three times. Each time you report them faster and right.",
             chunks: [
@@ -994,7 +1115,11 @@ export const rhL3U4Lab: UnitLab = {
               "She told me that the bags were not heavy.",
               "I said that I was ready.",
             ],
-            recycle: ["If everyone helped, the work would be easy.", "I'd rather make posters, because I'm good at drawing."],
+            recycle: [
+              "If everyone helped, the work would be easy.",
+              "I'd rather make posters, because I'm good at drawing.",
+              "We helped, we played and we wanted to stay.",
+            ],
             rounds: [
               { seconds: 60, say: "Partner A reads a message card out loud ('I am tired'); B reports it ('He said that he was tired')." },
               { seconds: 45, say: "New partner. The same cards, faster. Swap roles." },
@@ -1006,6 +1131,10 @@ export const rhL3U4Lab: UnitLab = {
               "Change partners when you hear the bell and report the same cards again.",
               "In round 3, add 'told me': 'She told me that the bags were not heavy.'",
             ],
+            model: {
+              title: "Example talk",
+              text: "He said that he was tired. They said they would help. She said she could swim. She told me that the bags were not heavy.",
+            },
             prompts: ["(card: \"I am tired.\")", "(card: \"We will help.\")", "(card: \"I can swim.\")", "(card: \"The bags are not heavy.\")"],
             feedback:
               base +
@@ -1059,6 +1188,93 @@ export const rhL3U4Lab: UnitLab = {
               { level: "Core", task: "Write the whole paragraph: six or seven sentences, about 80 words." },
               { level: "Stretch", task: "Add two more things people said, one with 'could' and one with 'would'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "seed", from: "Unit 3" },
+              { word: "cycle", from: "Unit 3" },
+              { word: "competition", from: "Unit 2" },
+              { word: "ecosystem", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: What's the best way to get things done?",
+            prompt: "Talk for one minute about the Big Question: What's the best way to get things done? Say what you learned in Unit 4, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In this unit, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Unit 4.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: [
+              "market / buyer / seller",
+              "pay / money",
+              "advertisement",
+              "reward",
+              "plenty",
+              "purpose",
+              "cooperation",
+              "accomplish",
+            ],
+            fluencyCheck: true,
           },
         },
       ],
