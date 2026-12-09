@@ -371,7 +371,7 @@ export function LarkImport({ recordingId, scheduledStart, scheduledEnd, onClose,
                         setPicked((o) => o.map((x) => (x.key === p.key ? { ...x, tx } : x)));
                       }}>
                       <option value="">Not used</option>
-                      {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>Transmitter {n}</option>)}
+                      {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>Transmitter {n}</option>)}
                     </select>
                   )}
                 </li>

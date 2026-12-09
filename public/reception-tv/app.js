@@ -291,6 +291,12 @@
     // Parents are here and proud: the asks that turn that into word of mouth.
     if (on("feedback") && f.qr && f.qr.google && f.qr.google.svg && fc[0].mode === "leave") list.push({ t: ["Proud of today?", "Ba mẹ tự hào về con?"], html: reviewAsk(f), secs: 1.2 });
     if (on("parents") && f.qr && f.qr.zalo && f.qr.zalo.svg) list.push({ t: ["Bring a friend", "Rủ bạn cùng học"], html: friendAsk(f, fc), secs: 1.2 });
+    // News and events (a class's play, a holiday) also show while families are here
+    // at drop-off and pick-up, not only in the quiet loop (owner, 9 Dec 2026: "Sky 1's play" never showed).
+    if (on("announcements")) {
+      var notes = filter(f.items || [], function (x) { return x.kind === "announcement" || x.kind === "event"; });
+      if (notes.length) list.push({ t: ["News & Events", "Tin tức & Sự kiện"], html: announcements(notes.slice(0, 3)), secs: 1.2 });
+    }
     // Other classes' highlights when this class has none yet.
     if (!(fc[0].highlight_ids ? fc[0].highlight_ids.length : highlightsOf(f, fc[0].class_name).length)) {
       var other = takeHighlights(f, null, 2);
@@ -483,9 +489,11 @@
       '<div class="hotline rise d4">Zalo / Hotline <b>0975 679 889</b></div></div>' +
       '<div class="bigqr col center rise d2"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div></div>';
   }
-  // A teacher's clip from a lesson, approved by an admin. Muted: reception.
+  // A teacher's clip from a lesson, approved by an admin. With sound, so
+  // families hear the children (owner, 9 Dec 2026); music.js plays the
+  // background music softly under it.
   function highlightScene(h, at) {
-    var sc = videoScene({ video_url: h.video_url, sound: false, play_seconds: null, at: at || 0,
+    var sc = videoScene({ video_url: h.video_url, sound: true, play_seconds: null, at: at || 0,
       title_vi: h.caption_vi || h.title || ("Khoảnh khắc lớp " + h.class_name), title_en: h.caption_en || (h.caption_vi ? "" : "Moments from " + h.class_name),
       badge: "#HECmoments · " + h.class_name + (h.lesson_date ? " · " + h.lesson_date.split("-").reverse().slice(0, 2).join("/") : "") });
     sc.t = ["Class highlights · " + h.class_name, "Khoảnh khắc lớp " + h.class_name];
@@ -629,8 +637,8 @@
       '<div class="left">' +
         '<div class="eyebrow rise">English the ELA way · Hanoi</div>' +
         '<div class="h-xl rise d1" style="margin-top:22px">Use it,<br>don’t just <span class="gold">memorise</span> it.</div>' +
-        '<div class="lead rise d2" style="margin-top:26px">US Common Core ELA with a US-certified teacher and foreign &amp; Vietnamese TAs. Never more than 12 in a class.' +
-          '<span class="vi-strong">Dùng tiếng Anh, không chỉ học thuộc. Chuẩn ELA Hoa Kỳ, giáo viên Mỹ, tối đa 12 học sinh mỗi lớp.</span></div>' +
+        '<div class="lead rise d2" style="margin-top:26px">US Common Core ELA with a US-licensed teacher and foreign &amp; Vietnamese TAs. Never more than 12 in a class.' +
+          '<span class="vi-strong">Dùng tiếng Anh, không chỉ học thuộc. Chuẩn ELA Hoa Kỳ, giáo viên tốt nghiệp tại Mỹ, tối đa 12 học sinh mỗi lớp.</span></div>' +
         '<div class="row stats rise d3">' +
           stat(s.students, "Students learning now", "Học sinh đang theo học") +
           stat(s.classes, "Classes this term", "Lớp học") +
@@ -678,7 +686,7 @@
   // language first, with the centre's live figures underneath as proof.
   var PILLARS = [
     ["ELA", "Chuẩn ELA Hoa Kỳ", "Con học đọc hiểu, viết và thuyết trình theo chuẩn Common Core ELA của Mỹ, không chỉ từ vựng và ngữ pháp.", "US Common Core ELA"],
-    ["US", "Giáo viên Mỹ có chứng chỉ", "Cùng trợ giảng nước ngoài và Việt Nam: con nói tiếng Anh cả buổi, ba mẹ luôn có người trao đổi bằng tiếng Việt.", "US-certified teacher, foreign & Vietnamese TAs"],
+    ["US", "Giáo viên tốt nghiệp tại Mỹ", "Cùng trợ giảng nước ngoài và Việt Nam: con nói tiếng Anh cả buổi, ba mẹ luôn có người trao đổi bằng tiếng Việt.", "US-licensed teacher, foreign & Vietnamese TAs"],
     ["12", "Tối đa 12 học sinh", "Lớp nhỏ để thầy cô biết tên, hiểu điểm mạnh và kèm sát từng con.", "Never more than 12 in a class"],
     ["App", "Ba mẹ theo dõi mỗi ngày", "Điểm thưởng, bài tập, video bài nói và báo cáo tiến bộ của con, ngay trên app HEC.", "Follow your child's progress in the HEC app"]
   ];
@@ -845,10 +853,15 @@
       html += '<div class="course card col rise d' + ((i % 5) + 1) + '">' +
         '<div class="cn">' + esc(c.name) + '</div><div class="cc">' + esc(filter([c.curriculum, c.age_range], function (x) { return !!x; }).join(" · ")) + "</div>" +
         '<div class="cd">' + esc(c.description_en || "") + '</div><div class="cdv">' + esc(c.description_vi || "") + "</div>" +
-        '<div class="seats grow col" style="-webkit-justify-content:flex-end;justify-content:flex-end"><div class="bar"><div style="width:' + pct + '%"></div></div>' +
-        '<div class="st">' + (left > 0
-          ? (left <= 3 ? '<b class="hot">Chỉ còn ' + left + " chỗ!</b>" : "Còn " + left + " chỗ") + " · " + left + (left === 1 ? " place left" : " places left")
-          : "Đã đủ chỗ, đăng ký danh sách chờ · Full, join the waiting list") + "</div></div></div>";
+        // Seats left only when 3 or fewer, like hanoienglish.com (8 Dec 2026); otherwise how many children learn in it.
+        '<div class="seats grow col" style="-webkit-justify-content:flex-end;justify-content:flex-end">' +
+        (left <= 3 ? '<div class="bar"><div style="width:' + pct + '%"></div></div>' : "") +
+        '<div class="st">' + (left <= 0
+          ? "Đã đủ chỗ, đăng ký danh sách chờ · Full, join the waiting list"
+          : left <= 3
+            ? '<b class="hot">' + (left === 1 ? "Còn 1 chỗ cuối!" : "Chỉ còn " + left + " chỗ!") + "</b> · " + (left === 1 ? "Last place" : "Only " + left + " places left")
+            : (c.seats_taken ? "<b>" + c.seats_taken + "</b> học sinh đang theo học · " + c.seats_taken + (c.seats_taken === 1 ? " child" : " children") + " already learning here" : "Đang nhận học sinh · Now enrolling")) +
+        "</div></div></div>";
     }
     return '<div class="row wrap courses">' + html + "</div>";
   }

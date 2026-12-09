@@ -33,6 +33,9 @@ extern "C" {
 #include "lwip/etharp.h"
 #include "lwip/ip4_addr.h"
 #include "lwip/tcpip.h"
+#include "lwip/netif.h"
+#include "lwip/pbuf.h"
+#include "lwip/inet_chksum.h"
 }
 #include "secrets.h"
 #include "root_ca.h"
@@ -125,12 +128,37 @@ static void parseMac(const char *s, uint8_t out[6]) {
 // hold or drop broadcasts for a station in power save, and the TV ignored nine
 // broadcast wakes at 22:04 on 8 Dec 2026 while it had power. So the packet also
 // goes straight to the TV's own address. A sleeping TV cannot answer "who has
-// this address?", so the TV's MAC is pinned in the ARP table first (a static
-// entry, added in lwIP's own thread); otherwise the unicast would never leave.
+// this address?", and this core's lwIP has no static ARP entries, so the direct
+// packet is a whole Ethernet frame (IPv4/UDP) addressed to the TV's MAC, handed
+// to the Wi-Fi interface in lwIP's own thread: no ARP lookup at all.
 // Each wake is a burst of 3, to ports 9 and 7.
-static ip4_addr_t pinIp;
-static struct eth_addr pinMac;
-static void pinArp(void *) { etharp_remove_static_entry(&pinIp); etharp_add_static_entry(&pinIp, &pinMac); }
+static ip4_addr_t directIp;
+static uint8_t directMac[6];
+static uint8_t directMagic[102];
+static void sendDirectFrame(uint16_t port) {
+  struct netif *nif = nullptr;
+  for (struct netif *n = netif_list; n; n = n->next)
+    if (netif_is_up(n) && !ip4_addr_isany_val(*netif_ip4_addr(n)) && n->hwaddr_len == 6) { nif = n; break; }
+  if (!nif) return;
+  const uint16_t ipLen = 20 + 8 + sizeof directMagic;
+  struct pbuf *p = pbuf_alloc(PBUF_RAW, 14 + ipLen, PBUF_RAM);
+  if (!p) return;
+  uint8_t *f = (uint8_t *)p->payload;
+  memcpy(f, directMac, 6); memcpy(f + 6, nif->hwaddr, 6); f[12] = 0x08; f[13] = 0x00;
+  uint8_t *ip = f + 14;
+  memset(ip, 0, 20);
+  ip[0] = 0x45; ip[2] = ipLen >> 8; ip[3] = ipLen & 0xff; ip[8] = 64; ip[9] = 17;
+  memcpy(ip + 12, &netif_ip4_addr(nif)->addr, 4); memcpy(ip + 16, &directIp.addr, 4);
+  uint16_t sum = inet_chksum(ip, 20); memcpy(ip + 10, &sum, 2);
+  uint8_t *udp = ip + 20;
+  const uint16_t udpLen = 8 + sizeof directMagic;
+  udp[0] = 0xc3; udp[1] = 0x50; udp[2] = port >> 8; udp[3] = port & 0xff;
+  udp[4] = udpLen >> 8; udp[5] = udpLen & 0xff; udp[6] = 0; udp[7] = 0;  // UDP checksum 0 = none
+  memcpy(udp + 8, directMagic, sizeof directMagic);
+  nif->linkoutput(nif, p);
+  pbuf_free(p);
+}
+static void sendDirect(void *) { sendDirectFrame(9); sendDirectFrame(7); }
 
 static void wake() {
   uint8_t mac[6]; parseMac(TV_MAC, mac);
@@ -140,18 +168,18 @@ static void wake() {
   IPAddress tv;
   bool direct = tv.fromString(tvIp);
   if (direct) {
-    IP4_ADDR(&pinIp, tv[0], tv[1], tv[2], tv[3]);
-    memcpy(pinMac.addr, mac, 6);
-    tcpip_callback(pinArp, nullptr);
-    delay(20);
+    IP4_ADDR(&directIp, tv[0], tv[1], tv[2], tv[3]);
+    memcpy(directMac, mac, 6);
+    memcpy(directMagic, pkt, sizeof pkt);
   }
   WiFiUDP udp;
-  IPAddress targets[3] = {WiFi.broadcastIP(), IPAddress(255, 255, 255, 255), tv};
+  IPAddress targets[2] = {WiFi.broadcastIP(), IPAddress(255, 255, 255, 255)};
   for (int burst = 0; burst < 3; burst++) {
-    for (int t = 0; t < (direct ? 3 : 2); t++) {
+    for (int t = 0; t < 2; t++) {
       udp.beginPacket(targets[t], 9); udp.write(pkt, sizeof pkt); udp.endPacket();
       udp.beginPacket(targets[t], 7); udp.write(pkt, sizeof pkt); udp.endPacket();
     }
+    if (direct) tcpip_callback(sendDirect, nullptr);
     delay(100);
   }
   logf("Wake-on-LAN sent (broadcast%s)", direct ? " and direct to the TV" : "");

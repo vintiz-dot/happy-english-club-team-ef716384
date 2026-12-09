@@ -70,8 +70,26 @@ export function reloadForNewVersion(store: StoreLike | null = safeSession(), now
   const url = window.location.pathname + window.location.search + window.location.hash;
   if (!mayReload(store?.getItem(RELOAD_KEY) ?? null, url, nowMs)) return false;
   try { store?.setItem(RELOAD_KEY, JSON.stringify({ url, at: nowMs })); } catch { /* private window: reload anyway */ }
-  window.location.reload();
+  // Mars, 9 Dec 2026: the service worker's cache held a web page under a script's address, so every reload got the
+  // same bad copy and the page reloaded without end. Empty the app's own cache first (never the "hec-" feature
+  // caches, such as the voice points model) and ask for the newest worker, then reload. At most 2 s.
+  const done = () => window.location.reload();
+  Promise.race([clearAppCaches(), new Promise((r) => setTimeout(r, 2000))]).then(done, done);
   return true;
+}
+
+/** Drop the service worker's app cache (not the "hec-" feature caches) and ask the browser for the newest worker. */
+export async function clearAppCaches(): Promise<void> {
+  try {
+    if (typeof caches !== "undefined") {
+      const names = await caches.keys();
+      await Promise.all(names.filter((n) => !n.startsWith("hec-")).map((n) => caches.delete(n)));
+    }
+  } catch { /* no cache access: reload anyway */ }
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update();
+  } catch { /* no worker: nothing to update */ }
 }
 
 function safeSession(): StoreLike | null {

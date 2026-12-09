@@ -301,6 +301,15 @@ console.log('\n2. every RPC called is pinned');
     zalo_report_done: "no (service role: Zalo's answer for one message)",
     report_parent_link_token: "no (service role: a child's secret report link)",
     lesson_report_file_by_link: "read (service role: a report picture for a parent's secret link)",
+    // Lesson reports reach parents as free phone alerts (20261209230000, 9 Dec 2026): no money anywhere.
+    parent_link_seen: "write (anon, by a child's secret link: report_parent_links.last_seen_at only; says if this phone has alerts on)",
+    parent_push_subscribe: "write (anon, by a child's secret link: one parent_push_subs row for this phone)",
+    parent_push_unsubscribe: "write (anon, by a child's secret link: deletes this phone's parent_push_subs row)",
+    parent_links_overview: 'read (admin only: every active child, their page, visits and phones with alerts)',
+    parent_link_for_student: "no (admin only: a child's secret report page, made the first time)",
+    report_parent_link_renew: "no (admin only: a child's new secret page; the old one's phones are dropped)",
+    parent_push_claim: 'no (service role: the alerts to send now, with the phones)',
+    parent_push_done: "no (service role: the push services' answer for one alert; drops phones that are gone)",
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

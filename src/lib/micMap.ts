@@ -3,11 +3,22 @@
 // at or before a moment wins. No row = unknown seat (the engine searches the class).
 
 export const MICS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+/**
+ * The mics a teacher picks from (owner, 9 Dec 2026: "i only have 5 mics not 8"): the 4 Lark transmitters and the
+ * students' mic as mic 5. Mics 6-8 stay valid in the data (a spare students' mic) and show only where already used.
+ */
+export const SHOWN_MICS = [1, 2, 3, 4, 5] as const;
+/** The mics to show: 1-5, plus any higher mic that is already in use. */
+export function shownMics(inUse: Iterable<number | null | undefined> = []): Mic[] {
+  const extra = new Set<number>();
+  for (const m of inUse) if (isMic(m) && m > SHOWN_MICS.length) extra.add(m);
+  return [...SHOWN_MICS, ...[...extra].sort((a, b) => a - b)] as Mic[];
+}
 export type Mic = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export interface SeatRow { student_id: string; mic: number; at: string }
 export type Seating = Record<string, Mic | null>;
 
-const isMic = (n: unknown): n is Mic => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 8;
+export const isMic = (n: unknown): n is Mic => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 8;
 
 /** Where each child sits at `atMs` (default: the latest rows). Children without a row are absent from the result. */
 export function seatsAt(rows: SeatRow[] | null | undefined, atMs: number = Number.POSITIVE_INFINITY): Record<string, Mic> {
