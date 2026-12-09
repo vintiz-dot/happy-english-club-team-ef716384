@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMicMap } from "@/hooks/useMicMap";
-import { byMic, MICS, setSeat, type Mic as MicN, type Seating } from "@/lib/micMap";
+import { byMic, isMic, setSeat, shownMics, type Mic as MicN, type Seating } from "@/lib/micMap";
 import { suggestionSummary } from "@/lib/micBoardSuggest";
 
 /**
@@ -19,9 +19,29 @@ import { suggestionSummary } from "@/lib/micBoardSuggest";
  * chart. Shown as set in class, or set there when it was not: the lesson monitor counts a seat saved after the
  * lesson for the whole lesson (multimic.seats_in_lesson).
  */
-export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessionId: string; classId?: string; afterClass?: boolean }) {
+/**
+ * Taps not yet confirmed are kept on this device for the lesson (owner, 9 Dec 2026, Mars: the chart set in class was
+ * asked for again at the Lark upload). A reload, another tab or the after-class board starts from them.
+ */
+const draftKey = (sessionId: string) => `hec-mic-draft:${sessionId}`;
+function readDraft(sessionId: string): Seating {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(draftKey(sessionId)) ?? "{}") as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(v).filter(([, m]) => m === null || isMic(m))) as Seating;
+  } catch { return {}; }
+}
+function writeDraft(sessionId: string, taps: Seating | null) {
+  try {
+    if (taps && Object.keys(taps).length) window.localStorage.setItem(draftKey(sessionId), JSON.stringify(taps));
+    else window.localStorage.removeItem(draftKey(sessionId));
+  } catch { /* private window: the taps stay on screen only */ }
+}
+
+export function MicMapBoard({ sessionId, classId, afterClass = false, onSaved }: { sessionId: string; classId?: string; afterClass?: boolean; onSaved?: () => void }) {
   const map = useMicMap(sessionId, classId);
   const [draft, setDraft] = useState<Seating>({});
+  // The teacher's own taps (kept on this device until confirmed); they win over a suggestion.
+  const [taps, setTaps] = useState<Seating>(() => readDraft(sessionId));
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -29,7 +49,7 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
   const ids = useMemo(() => map.kids.map((k) => k.student_id), [map.kids]);
   // Start the draft from what was confirmed, else from last lesson's seating; keep what the teacher already tapped.
   useEffect(() => {
-    setDraft((d) => Object.fromEntries(ids.map((id) => [id, id in d ? d[id] : (map.current[id] ?? map.suggested[id] ?? null)])));
+    setDraft((d) => Object.fromEntries(ids.map((id) => [id, id in d ? d[id] : id in taps ? taps[id] : (map.current[id] ?? map.suggested[id] ?? null)])));
   }, [ids, map.current, map.suggested]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (map.unavailable || map.loading || !ids.length) return null;
@@ -45,7 +65,7 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
         </div>
         {afterClass ? <p className="text-sm text-hec-ink-soft">Who sat at which Lark mic in this lesson. Change it if it is wrong: what you save now counts for the whole lesson.</p> : null}
         <ul className="text-sm text-hec-ink-soft space-y-0.5">
-          {MICS.map((m) => <li key={m} className="break-words">Mic {m}: {g.mics[m].map(name).join(", ") || "nobody"}</li>)}
+          {shownMics(Object.values(map.current)).map((m) => <li key={m} className="break-words">Mic {m}: {g.mics[m].map(name).join(", ") || "nobody"}</li>)}
           {g.unseated.length ? <li className="break-words">No mic: {g.unseated.map(name).join(", ")}</li> : null}
         </ul>
       </section>
@@ -58,15 +78,28 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
   // On a re-confirm only the children whose mic changed get a new row.
   const changed: Seating = Object.fromEntries(Object.entries(draft).filter(([id, m]) => m && map.current[id] !== m));
   const confirm = async () => {
+    const rows = editing ? changed : draft;
+    if (!Object.values(rows).some((m) => !!m)) { toast.message("Tap a mic for at least one child first."); return; }
     setBusy(true);
-    const err = await map.confirm(editing ? changed : draft);
+    const err = await map.confirm(rows);
     setBusy(false);
-    if (err) { toast.error(`Mic map not saved: ${err}`); return; }
+    if (err) { toast.error(`${afterClass ? "Seating chart" : "Mic map"} not saved: ${err}`); return; }
+    writeDraft(sessionId, null);
+    setTaps({});
     setEditing(false);
+    toast.success(afterClass ? "Seating chart saved for this lesson." : "Mic map saved for this lesson. The Lark upload uses it.");
+    onSaved?.();
+  };
+  const tap = (id: string, m: MicN) => {
+    const next = setSeat(draft, id, m);
+    setDraft(next);
+    if (!editing) { const t = { ...taps, [id]: next[id] }; setTaps(t); writeDraft(sessionId, t); }
   };
 
   // Labels only while nothing is confirmed for this lesson and the draft still holds the suggestion.
-  const showSuggestion = (id: string) => !editing && !map.confirmed && !!map.suggestions[id]?.mic && draft[id] === map.suggestions[id].mic;
+  const showSuggestion = (id: string) => !editing && !map.confirmed && !(id in taps) && !!map.suggestions[id]?.mic && draft[id] === map.suggestions[id].mic;
+  const tappedEarlier = !editing && !map.confirmed && Object.values(taps).some((m) => !!m);
+  const choices = shownMics([...Object.values(draft), ...Object.values(map.current)]);
   const sum = !editing && !map.confirmed ? suggestionSummary(map.suggestions) : null;
 
   return (
@@ -75,6 +108,9 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
       <p className="text-sm text-hec-ink-soft">{afterClass
         ? "Tap the Lark mic each child sat at during the lesson, then confirm. It counts for the whole lesson and helps the lesson monitor tell the children apart. Children you leave without a mic are still found."
         : "Tap the mic each child is sitting at, then confirm. Children you leave without a mic are still found."}</p>
+      {tappedEarlier ? (
+        <p className="text-sm text-hec-ink" data-board-draft>Filled in from the seats you tapped earlier on this computer. Check them, then press Confirm to save.</p>
+      ) : null}
       {sum && sum.guesses ? (
         <p className="text-sm text-hec-ink" data-board-suggested>
           Filled in from the voices heard in this lesson: <strong>{sum.guesses} {sum.guesses === 1 ? "guess" : "guesses"} to check</strong>{sum.none ? `, ${sum.none} not heard clearly enough to place` : ""}. Change any that are wrong, then confirm.
@@ -93,9 +129,9 @@ export function MicMapBoard({ sessionId, classId, afterClass = false }: { sessio
               ) : null}
             </span>
             <div className="flex flex-wrap gap-2" role="group" aria-label={`Mic for ${k.full_name}`}>
-              {MICS.map((m) => (
+              {choices.map((m) => (
                 <button key={m} type="button" aria-pressed={draft[k.student_id] === m}
-                  onClick={() => setDraft((d) => setSeat(d, k.student_id, m))}
+                  onClick={() => tap(k.student_id, m)}
                   className={cn("h-12 w-12 rounded-xl border-2 text-lg font-semibold touch-manipulation select-none",
                     draft[k.student_id] === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted")}>
                   {m}
@@ -124,7 +160,7 @@ export function MovedToMic({ sessionId, classId, childId, childName }: { session
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`${childName} moved to mic`}>
       <span className="text-sm text-hec-ink-soft">{childName} moved to mic</span>
-      {MICS.map((m) => (
+      {shownMics().map((m) => (
         <Button key={m} variant={now === m ? "default" : "outline"} className="min-h-11 min-w-11 px-3" disabled={busy || now === m}
           onClick={async () => { setBusy(true); const e = await map.moveTo(childId, m as MicN); setBusy(false); if (e) toast.error(`Not saved: ${e}`); else toast.success(`${childName} is at mic ${m}`); }}>
           {m}
