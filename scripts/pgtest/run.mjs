@@ -328,6 +328,7 @@ const SUITES = [
   { name: "finance and reception navigation", file: "../finance-reception-navigation.test.mjs", migrations: [] },
   { name: "lesson workspace", file: "lesson-workspace.test.mjs", migrations: [] },
   { name: "chunk reload", file: "chunk-reload.test.mjs", migrations: [] },
+  { name: "service worker never keeps a page as a script", file: "service-worker-cache.test.mjs", migrations: [] },
   // The leaderboard: one calculation for every board (rank, ties, periods,
   // categories, level, streak, what a family sees of classmates, the TV).
   { name: "leaderboard engine", file: "leaderboard.test.mjs", migrations: ["20261117120000_leaderboard_engine.sql", "20261117130000_leaderboard_review_fixes.sql", "20261117140000_leaderboard_recheck_fixes.sql"] },
