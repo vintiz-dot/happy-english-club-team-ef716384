@@ -1,5 +1,5 @@
 # Contact sheets of the candidate photos, so a person can pick by eye; and,
-# in final mode, converts each download to a small JPEG (max 480 px wide).
+# in final mode, converts each download to a small JPEG (max 320 px).
 import json, os, sys, glob
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -9,8 +9,8 @@ if mode == "final":
         im = Image.open(src); im = ImageOps.exif_transpose(im)
         if im.mode in ("RGBA", "LA", "P"):
             im = im.convert("RGBA"); bg = Image.new("RGB", im.size, "white"); bg.paste(im, mask=im.split()[-1]); im = bg
-        im = im.convert("RGB"); im.thumbnail((480, 480))
-        im.save(src[:-4] + ".jpg", quality=80, optimize=True, progressive=True)
+        im = im.convert("RGB"); im.thumbnail((320, 320))
+        im.save(src[:-4] + ".jpg", quality=78, optimize=True, progressive=True)
         os.remove(src)
     sys.exit(0)
 

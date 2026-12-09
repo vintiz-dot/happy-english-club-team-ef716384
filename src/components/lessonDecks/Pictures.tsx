@@ -2,18 +2,37 @@
 // a word's picture on a vocabulary card, the "Words you need" strip on a talk slide,
 // the picture-recall warm-up (pictures first, words on a tap), the "New partner!"
 // card between fluency rounds, and the example talk the children hear before a round.
-// Pictures come from pictures.ts (Fluent Emoji, MIT); the diagrams are drawn here.
+// Pictures are real photos from Wikimedia Commons, one chosen by eye per word (owner,
+// 9 Dec 2026: "find real images"); see pictures.ts. Their credits are on
+// /deck-photos/credits.html, linked under the photos. The diagrams are drawn here.
 import { useState } from "react";
 import { Eye, EyeOff, Volume2 } from "lucide-react";
-import { pictureFor } from "@/lib/lessonDecks/pictures";
+import { PHOTO_CREDITS, pictureFor } from "@/lib/lessonDecks/pictures";
 import { ROTATE_SAY } from "@/lib/lessonDecks/lab";
 import type { Audience } from "@/lib/lessonDecks/audience";
 
-/** A word's picture, or nothing when the word has none. Decorative: the word is always written next to it. */
+/** A word's photo, or nothing when the word has none. Decorative: the word is always written next to it. */
 export function WordPicture({ word, size = 72, className = "" }: { word: string; size?: number; className?: string }) {
   const src = pictureFor(word);
   if (!src) return null;
-  return <img src={src} alt="" aria-hidden width={size} height={size} loading="lazy" draggable={false} className={`shrink-0 select-none ${className}`} />;
+  return <Photo src={src} size={size} className={className} />;
+}
+
+function Photo({ src, size, className = "" }: { src: string; size: number; className?: string }) {
+  return (
+    <img src={src} alt="" aria-hidden width={size} height={size} loading="lazy" draggable={false}
+      style={{ width: size, height: size }}
+      className={`shrink-0 select-none rounded-xl bg-white object-cover shadow-sm ring-1 ring-black/10 ${className}`} />
+  );
+}
+
+/** The small credit line under photos: the licences ask for it. */
+export function PhotoCredit() {
+  return (
+    <a href={PHOTO_CREDITS} target="_blank" rel="noreferrer" className="text-xs text-hec-ink-soft underline-offset-2 hover:underline print:hidden">
+      Photos: Wikimedia Commons (credits)
+    </a>
+  );
 }
 
 /** "Words you need": the pictures of the unit's words that a talk uses, each with its word. */
@@ -22,11 +41,12 @@ export function WordStrip({ items }: { items: { word: string; src: string }[] })
   return (
     <div className="flex flex-wrap items-end gap-3" aria-label="Words you need">
       {items.map((p) => (
-        <figure key={p.word} className="flex w-24 flex-col items-center gap-1 rounded-2xl bg-white/80 p-2 shadow-sm ring-1 ring-hec-line dark:bg-hec-surface">
-          <img src={p.src} alt="" aria-hidden width={56} height={56} loading="lazy" draggable={false} className="select-none" />
+        <figure key={p.word} className="flex w-28 flex-col items-center gap-1 rounded-2xl bg-white/80 p-2 shadow-sm ring-1 ring-hec-line dark:bg-hec-surface">
+          <Photo src={p.src} size={88} />
           <figcaption className="text-center text-base font-medium leading-tight text-hec-ink">{p.word}</figcaption>
         </figure>
       ))}
+      <PhotoCredit />
     </div>
   );
 }
@@ -57,7 +77,7 @@ export function PictureRecall({ pictures, audience, speak }: {
           return (
             <Tag key={i} {...(audience ? {} : { type: "button" as const, onClick: () => toggle(i), "aria-label": open ? p.word : `Picture ${i + 1}: tap to show the word` })}
               className="flex flex-col items-center gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-3 text-center dark:border-amber-800 dark:bg-amber-950/30">
-              <WordPicture word={p.word} size={88} />
+              <WordPicture word={p.word} size={150} />
               {open
                 ? <span className="text-xl font-semibold text-hec-ink">{p.word}</span>
                 : <span className="text-xl text-hec-ink-soft">{audience === "student" ? "________" : "?"}</span>}
@@ -66,6 +86,7 @@ export function PictureRecall({ pictures, audience, speak }: {
           );
         })}
       </div>
+      <PhotoCredit />
     </div>
   );
 }

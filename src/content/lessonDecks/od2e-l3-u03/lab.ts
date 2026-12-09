@@ -735,11 +735,11 @@ export const odL3U3Lab: UnitLab = {
             ],
             pictures: [
               { word: "lake", from: "Unit 2" },
-              { word: "toss", from: "Unit 2" },
               { word: "curry", from: "This unit" },
-              { word: "untangled", from: "This unit" },
               { word: "ice skating", from: "This unit" },
               { word: "sledding", from: "This unit" },
+              { word: "cliff", from: "Unit 2" },
+              { word: "monsoon", from: "This unit" },
             ],
             teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },

@@ -7,7 +7,7 @@
 //     copies and make labelled contact sheets with sheets.py
 //     (/tmp/ph/review, not committed) so a person can pick the right one by eye.
 //   mode "final": download the chosen Commons file for each word into
-//     public/deck-photos/<slug>.jpg and write public/deck-photos/credits.json
+//     public/deck-photos/<slug>.jpg (320 px, by sheets.py) and write public/deck-photos/credits.json
 //     (author, licence, source page) for the attribution the licences need.
 //
 // Only freely licensed Commons files are used (no "fair use" images).

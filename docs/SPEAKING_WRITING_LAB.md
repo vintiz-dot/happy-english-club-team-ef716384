@@ -120,8 +120,10 @@ Discover 1-3 Lab (Reach Higher and Sun Class are unchanged):
    speed can dip while a child tries longer sentences. Speech recognition is weaker on
    children's voices, so the numbers are a guide beside the teacher's ear.
 6. **Pictures and examples.** Vocabulary cards, picture recall and a "Words you need"
-   strip on talk slides show Fluent Emoji pictures (868 of 923 words; no picture rather
-   than a wrong one). Every long talk has an "Example talk" the browser can read aloud.
+   strip on talk slides show real photos from Wikimedia Commons, chosen by eye (about 400
+   concrete words; owner, 9 Dec 2026: "find real images" after emoji drawings proved
+   misleading). Abstract words get no picture rather than a wrong one. Credits:
+   /deck-photos/credits.html. Every long talk has an "Example talk" the browser can read aloud.
 7. **Phrases to flashcards.** A lesson's talk sentences go into each present child's
    Fix-It flashcards (one word hidden, first-letter hint), so they come back days and
    weeks later.

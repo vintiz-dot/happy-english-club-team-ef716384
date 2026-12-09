@@ -32,16 +32,25 @@ const T = await bundle("src/lib/lessonDecks/talk.ts", "rv-talk");
 
 console.log("pictures");
 const files = Object.values(P.PICTURES);
-const missing = [...new Set(files)].filter((n) => !existsSync(resolve(repo, "public/deck-pictures", `${n}.svg`)));
-ok(`every picture in pictures.ts is a file in public/deck-pictures (${new Set(files).size} files)`, missing.length === 0, missing.slice(0, 5).join(", "));
-ok("the pictures' licence travels with them", existsSync(resolve(repo, "public/deck-pictures/LICENSE.txt")));
-eq("a word, its article and its case find the picture", [P.pictureFor("Eagle"), P.pictureFor("the eagle"), P.pictureFor("zzzz")], ["/deck-pictures/eagle.svg", "/deck-pictures/eagle.svg", null]);
+const missing = [...new Set(files)].filter((n) => !existsSync(resolve(repo, "public/deck-photos", n)));
+ok(`every picture in pictures.ts is a file in public/deck-photos (${new Set(files).size} files)`, missing.length === 0, missing.slice(0, 5).join(", "));
+// Owner, 9 Dec 2026: "find real images". Every picture is a photo with a credit, or a colour swatch / shape we drew.
+const credits = JSON.parse(readFileSync(resolve(repo, "public/deck-photos/credits.json"), "utf8"));
+const credited = new Set(Object.values(credits).map((c) => c.photo));
+const uncredited = [...new Set(files)].filter((n) => !credited.has(n) && !/^(color|shape)-[a-z]+\.svg$/.test(n));
+ok("every photo has its author and licence in credits.json", uncredited.length === 0, uncredited.slice(0, 5).join(", "));
+ok("every credit names an author, a free licence and the source page", Object.values(credits).every((c) => c.author && c.license && /^https:\/\/commons\.wikimedia\.org\//.test(c.page) && !/fair use|non-free/i.test(c.license)));
+ok("the credits page is there and the slides link to it", existsSync(resolve(repo, "public/deck-photos/credits.html")) && P.PHOTO_CREDITS === "/deck-photos/credits.html");
+ok("no emoji drawings are left", !existsSync(resolve(repo, "public/deck-pictures")) && files.every((n) => /\.(jpg|svg)$/.test(n)));
+for (const w of ["adjective", "benefit", "behavior", "baton", "accurate"]) ok(`an abstract or unphotographed word has no picture (${w})`, P.pictureFor(w) === null);
+eq("a word, its article and its case find the picture", [P.pictureFor("Eagle"), P.pictureFor("the eagle"), P.pictureFor("zzzz")], ["/deck-photos/eagle.jpg", "/deck-photos/eagle.jpg", null]);
 eq("pictures in a sentence: whole words, plurals, in order", P.picturesIn("Two eagles live in a nest near the pond.", ["pond", "nest", "eagle", "ant"]).map((p) => p.word), ["eagle", "nest", "pond"]);
 ok("no part-word match ('ant' is not in 'giant')", P.picturesIn("a giant tree", ["ant"]).length === 0);
 const od = UNITS.filter((u) => u.curriculum === "oxford-discover-2e");
 const vocab = new Set(od.flatMap((u) => u.decks.flatMap((d) => d.slides.flatMap((s) => (s.kind === "vocab" ? s.words.map((w) => w.word) : [])))));
 const pictured = [...vocab].filter((w) => P.pictureFor(w)).length;
-ok(`most Oxford Discover words have a picture (${pictured} of ${vocab.size})`, pictured / vocab.size >= 0.85);
+// Only words a photo shows honestly get one, so not every word does (about half of the Oxford Discover list).
+ok(`many Oxford Discover words have a photo (${pictured} of ${vocab.size})`, pictured / vocab.size >= 0.4);
 
 console.log("Oxford Discover lessons after the revamp");
 const LONG = ["4-3-2", "retell", "task repeat"];
