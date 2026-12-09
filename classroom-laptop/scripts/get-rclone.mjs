@@ -31,10 +31,23 @@ if (got !== want) throw new Error(`rclone zip checksum differs: got ${got}, want
 
 const tmp = mkdtempSync(join(tmpdir(), "hec-rclone-"));
 writeFileSync(join(tmp, "rclone.zip"), zip);
-// tar unpacks zip files on Windows 10+ and macOS (bsdtar); unzip elsewhere.
-let r = spawnSync("tar", ["-xf", "rclone.zip"], { cwd: tmp, stdio: "inherit" });
-if (r.status !== 0) r = spawnSync("unzip", ["-q", "rclone.zip"], { cwd: tmp, stdio: "inherit" });
-if (r.status !== 0) throw new Error("could not unpack rclone");
+// Windows' own tar.exe (bsdtar, Windows 10+) reads zip files, but the `tar` that Git Bash puts first on the PATH
+// (GNU tar) does not, and newer Git for Windows builds no longer bring `unzip` (9 Dec 2026: the main build stopped
+// here on a runner with Git 2.56.1.windows.2). So Windows asks System32's tar.exe, then PowerShell's Expand-Archive;
+// elsewhere tar (bsdtar on macOS), then unzip.
+const unpackers = process.platform === "win32"
+  ? [
+      [join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-xf", "rclone.zip"]],
+      ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath rclone.zip -DestinationPath . -Force"]],
+    ]
+  : [["tar", ["-xf", "rclone.zip"]], ["unzip", ["-q", "rclone.zip"]]];
+let unpackedBy = "";
+for (const [cmd, args] of unpackers) {
+  const r = spawnSync(cmd, args, { cwd: tmp, stdio: "inherit" });
+  if (r.status === 0) { unpackedBy = cmd; break; }
+  console.log(`rclone zip: ${cmd} could not unpack it (${r.error ? r.error.code || r.error.message : `exit ${r.status}`}), trying the next way`);
+}
+if (!unpackedBy) throw new Error("could not unpack rclone");
 const exe = PLATFORM.startsWith("windows") ? "rclone.exe" : "rclone";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -42,4 +55,4 @@ cpSync(join(tmp, name, exe), join(out, exe));
 for (const f of readdirSync(join(tmp, name))) if (/^(README|LICENSE|COPYING)/i.test(f)) cpSync(join(tmp, name, f), join(out, f));
 readFileSync(join(out, exe));
 rmSync(tmp, { recursive: true, force: true });
-console.log(`rclone ${VERSION} (${PLATFORM}) checked (sha256 ${got.slice(0, 12)}...) and put in ${out}`);
+console.log(`rclone ${VERSION} (${PLATFORM}) checked (sha256 ${got.slice(0, 12)}...), unpacked by ${unpackedBy}, put in ${out}`);
