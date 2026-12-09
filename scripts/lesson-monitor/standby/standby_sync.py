@@ -170,19 +170,28 @@ class Applier:
     def __init__(self, local: psycopg.Connection):
         self.local = local
         self.cols: dict[tuple[str, str], dict[str, str]] = {}
+        # Columns made GENERATED ALWAYS AS IDENTITY (9 Dec 2026: ops_fix_log stopped the copy, "cannot insert a
+        # non-DEFAULT value into column id"). Main's value is written with OVERRIDING SYSTEM VALUE on insert, and
+        # such a column is never SET by an update (Postgres allows only DEFAULT there; main cannot change it either).
+        self.always: dict[tuple[str, str], set[str]] = {}
 
     def columns(self, schema: str, table: str) -> dict[str, str]:
         key = (schema, table)
         if key not in self.cols:
             rows = self.local.execute(
-                "SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attgenerated <> '' "
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attgenerated <> '', a.attidentity = 'a' "
                 "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
                 "WHERE n.nspname = %s AND c.relname = %s AND a.attnum > 0 AND NOT a.attisdropped",
                 (schema, table)).fetchall()
             if not rows:
                 raise LookupError(f"no table {schema}.{table} in the copy")
-            self.cols[key] = {n: ("" if gen else t) for n, t, gen in rows}
+            self.cols[key] = {n: ("" if gen else t) for n, t, gen, _ in rows}
+            self.always[key] = {n for n, _, _, always in rows if always}
         return self.cols[key]
+
+    def identity_always(self, schema: str, table: str) -> set[str]:
+        self.columns(schema, table)
+        return self.always[(schema, table)]
 
     def _vals(self, schema, table, items):
         types = self.columns(schema, table)
@@ -219,23 +228,29 @@ class Applier:
             self.local.execute(sql.SQL("DELETE FROM {} WHERE ").format(t) + where, [v for _, _, v in vals])
             return
         vals = self._vals(schema, table, ch.get("columns") or [])
+        always = self.identity_always(schema, table)
+        settable = [v for v in vals if v[0] not in always]
         if act == "U":
             # Update the row in place by its old key (the key may have changed; unchanged large values are left
             # out of the change, so an insert could not carry them). Only a row the copy lacks is inserted.
             ident = {i["name"]: i for i in ch.get("identity") or []}
             given = {i["name"]: i for i in ch.get("columns") or []}
             keys = self._vals(schema, table, [ident.get(k) or given[k] for k in pk])
-            sets = sql.SQL(", ").join(sql.SQL("{} = %s::{}").format(sql.Identifier(n), sql.SQL(ty)) for n, ty, _ in vals)
             where = sql.SQL(" AND ").join(sql.SQL("{} = %s::{}").format(sql.Identifier(n), sql.SQL(ty)) for n, ty, _ in keys)
-            cur = self.local.execute(sql.SQL("UPDATE {} SET ").format(t) + sets + sql.SQL(" WHERE ") + where,
-                                     [v for *_, v in vals] + [v for *_, v in keys])
+            if settable:
+                sets = sql.SQL(", ").join(sql.SQL("{} = %s::{}").format(sql.Identifier(n), sql.SQL(ty)) for n, ty, _ in settable)
+                cur = self.local.execute(sql.SQL("UPDATE {} SET ").format(t) + sets + sql.SQL(" WHERE ") + where,
+                                         [v for *_, v in settable] + [v for *_, v in keys])
+            else:
+                cur = self.local.execute(sql.SQL("SELECT 1 FROM {} WHERE ").format(t) + where, [v for *_, v in keys])
             if cur.rowcount:
                 return
         names = [n for n, _, _ in vals]
-        ins = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-            t, sql.SQL(", ").join(map(sql.Identifier, names)),
+        overriding = sql.SQL(" OVERRIDING SYSTEM VALUE") if any(n in always for n in names) else sql.SQL("")
+        ins = sql.SQL("INSERT INTO {} ({}){} VALUES ({})").format(
+            t, sql.SQL(", ").join(map(sql.Identifier, names)), overriding,
             sql.SQL(", ").join(sql.SQL("%s::{}").format(sql.SQL(ty)) for _, ty, _ in vals))
-        rest = [n for n in names if n not in pk]
+        rest = [n for n in names if n not in pk and n not in always]
         if rest:
             ins += sql.SQL(" ON CONFLICT ({}) DO UPDATE SET {}").format(
                 sql.SQL(", ").join(map(sql.Identifier, pk)),
