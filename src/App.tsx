@@ -29,6 +29,8 @@ const LarkImportsBoot = lazyRetry(() => import("./components/recorder/LarkImport
 const DesktopLarkAutopilot = lazyRetry(() => import("./components/recorder/DesktopLarkAutopilot").then((m) => ({ default: m.DesktopLarkAutopilot })));
 // The classroom laptop says which app version it runs, for Admin > Fix it (8 Dec 2026). Only inside the app.
 const DesktopCheckin = lazyRetry(() => import("./components/desktop/DesktopCheckin").then((m) => ({ default: m.DesktopCheckin })));
+/** Points and attendance kept on this device while the server does not answer, sent by themselves (9 Dec 2026). */
+const ClassroomOutbox = lazyRetry(() => import("./components/classroom-tools/ClassroomOutbox").then((m) => ({ default: m.ClassroomOutbox })));
 // Checkpoint 7 review (mobile sign-in performance): the profile picker (and the family copy it reads) is its own chunk,
 // and it, the announcements and the recorder's boot mount from the first sign-in on: a signed-out first visit (the
 // sign-in page) downloads none of them. They stay mounted after a sign-out, so each still sees the user go.
@@ -180,6 +182,7 @@ function AppContent() {
               <Suspense fallback={null}><ProfilePicker /></Suspense>
               <Suspense fallback={null}><AnnouncementRenderer /></Suspense>
               <Suspense fallback={null}><RecorderBoot /></Suspense>
+              <Suspense fallback={null}><ClassroomOutbox /></Suspense>
               <Suspense fallback={null}><HighlightUploadsBoot /></Suspense>
               <Suspense fallback={null}><LarkImportsBoot /></Suspense>
               {isDesktop() && <Suspense fallback={null}><DesktopLarkAutopilot /></Suspense>}
