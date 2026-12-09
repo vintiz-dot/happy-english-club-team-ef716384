@@ -365,6 +365,8 @@ const SUITES = [
   { name: "reception now on the TV", file: "reception-now.test.mjs", migrations: [] },
   // Reception TV background music: kids' music when no lesson runs (music.js, reception-music, admin naming).
   { name: "reception music", file: "reception-music.test.mjs", migrations: [] },
+  // Reception TV counts (9 Dec 2026): seats only when 3 or fewer, homework 1 per lesson per child, news at drop-off/pick-up.
+  { name: "reception TV counts", file: "reception-tv-counts.test.mjs", migrations: [] },
   // One media element at a time on the TV (8 Dec 2026): music through Web Audio, so highlights and the keep-awake clip play.
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
   // Reception TV on/off hours from the timetable (ESP32 + PC helper ask reception-feed op "hours").

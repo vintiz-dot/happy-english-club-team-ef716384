@@ -19,6 +19,7 @@ import QRCode from "npm:qrcode@1.5.4";
 import { fileStoreEnvFromDeno, signedReadUrls } from "../_lib/file-store.ts";
 import { highlightLinksForToday } from "../_lib/reception-highlight-links.ts";
 import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_lib/reception-lesson-cards.ts";
+import { homeworkThisMonth } from "../_lib/reception-homework.ts";
 import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
 
 const corsHeaders = {
@@ -221,7 +222,7 @@ Deno.serve(async (req) => {
 
     const t = hanoiToday();
 
-    const [classesRes, enrollRes, pointsRes, leadersRes, itemsRes, feedbackRes, hwRes, attTotalRes, attPresentRes, engineRes, todayRes, highlightsRes] = await Promise.all([
+    const [classesRes, enrollRes, pointsRes, leadersRes, itemsRes, feedbackRes, hwRes, attTotalRes, attPresentRes, engineRes, todayRes, highlightsRes, monthSessionsRes] = await Promise.all([
       db.from("classes").select("id, name, curriculum, age_range, description, max_students").eq("is_active", true).order("name"),
       db.from("enrollments").select("student_id, class_id, start_date, end_date, allowed_days, students!inner(id, full_name, avatar_url, is_active, family_id)")
         .lte("start_date", t.today).or(`end_date.is.null,end_date.gte.${t.today}`).limit(5000),
@@ -250,6 +251,8 @@ Deno.serve(async (req) => {
       // that migration is pasted this errors and the screen simply has none.
       db.from("class_highlights").select("*").eq("status", "approved").or(`show_until.is.null,show_until.gte.${t.today}`)
         .order("approved_at", { ascending: false }).limit(60),
+      // This month's lessons so far: homework counts one per lesson per enrolled child (owner, 9 Dec 2026).
+      db.from("sessions").select("class_id").gte("date", t.monthStart).lte("date", t.today).neq("status", "Canceled").limit(5000),
     ]);
     for (const r of [classesRes, enrollRes, pointsRes, itemsRes]) if (r.error) throw r.error;
 
@@ -391,7 +394,7 @@ Deno.serve(async (req) => {
       students: kids.size,
       classes: classes.length,
       points_this_month: pointsMonth,
-      homework_this_month: hwRes.count ?? 0,
+      homework_this_month: homeworkThisMonth(monthSessionsRes && !monthSessionsRes.error ? monthSessionsRes.data ?? [] : [], roster, hwRes.count ?? 0),
       attendance_rate: attTotal > 0 ? Math.round(((attPresentRes.count ?? 0) / attTotal) * 100) : null,
       max_class_size: 12,
       review_score: "5.0",
