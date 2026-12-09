@@ -11,7 +11,10 @@
  * fetch any of its photos). Only then is the file read, with the service key,
  * from R2 or Supabase (_lib/file-store.ts), and returned.
  *
- * Input:  { kind: "photo" | "work", id: string, student_id?: string }
+ * A parent's secret link (/r/<token>, owner 9 Dec 2026, Zalo lesson reports) has no session: with `token` in the
+ * body, lesson_report_file_by_link answers with the same rules for the link's child (service key).
+ *
+ * Input:  { kind: "photo" | "work", id: string, student_id?: string, token?: string }
  * Output: the file's bytes, Content-Type from its name. 403 when not allowed.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
@@ -44,14 +47,25 @@ Deno.serve(async (req) => {
   if (!UUID.test(id)) return json({ error: "id is required" }, 400);
   if (student !== null && !UUID.test(student)) return json({ error: "student_id is not an id" }, 400);
 
-  // As the caller: the database decides.
-  const asCaller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: auth } },
-  });
-  const { data: where, error } = await asCaller.rpc("lesson_report_file", {
-    p_kind: kind, p_id: id, p_student: student,
-  });
-  if (error) return json({ error: "Could not check access" }, 500);
+  const token = typeof body.token === "string" ? body.token.trim() : "";
+  let where: { bucket?: string; path?: string } | null = null;
+  if (token) {
+    if (!/^[0-9a-f]{32}$/.test(token)) return json({ error: "Not available" }, 403);
+    const svc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data, error } = await svc.rpc("lesson_report_file_by_link", { p_token: token, p_kind: kind, p_id: id });
+    if (error) return json({ error: "Could not check access" }, 500);
+    where = data;
+  } else {
+    // As the caller: the database decides.
+    const asCaller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: auth } },
+    });
+    const { data, error } = await asCaller.rpc("lesson_report_file", {
+      p_kind: kind, p_id: id, p_student: student,
+    });
+    if (error) return json({ error: "Could not check access" }, 500);
+    where = data;
+  }
   if (!where?.bucket || !where?.path) return json({ error: "Not available" }, 403);
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

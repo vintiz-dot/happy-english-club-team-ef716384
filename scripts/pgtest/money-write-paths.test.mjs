@@ -290,6 +290,17 @@ console.log('\n2. every RPC called is pinned');
     bank_transfer_recorded: 'no (admin only: marks a transfer recorded once the payments row with its id exists)',
     bank_transfer_set_aside: 'no (admin only: a transfer set aside as not school fees, or back)',
     bill_gap_answer: 'no (admin only: "they still owe it" for a bill paid short, in bill_gap_answers)',
+    // Lesson reports to parents by Zalo (20261209200000, 9 Dec 2026): no money anywhere.
+    zalo_reports_status: 'read (admin only: the Zalo connection, mode and counts; never the secrets)',
+    zalo_reports_set_mode: 'no (admin only: off / test / live for Zalo lesson-report messages)',
+    zalo_reports_save: 'no (admin only: Zalo app id, secret, template id, test number)',
+    zalo_family_set: "no (admin only: a family's Zalo number and opt-out, families.zalo_phone)",
+    zalo_report_send_again: 'no (admin only: a failed Zalo message back to waiting)',
+    zalo_claim_refresh: 'no (service role: one Zalo token renewal at a time)',
+    zalo_report_claim: 'no (service role: the Zalo messages to send now)',
+    zalo_report_done: "no (service role: Zalo's answer for one message)",
+    report_parent_link_token: "no (service role: a child's secret report link)",
+    lesson_report_file_by_link: "read (service role: a report picture for a parent's secret link)",
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
