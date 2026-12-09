@@ -81,11 +81,12 @@ export const odL3U3Lab: UnitLab = {
           after: "Indoors, outdoors or both? (SB 28 B)",
           slide: {
             kind: "fluency",
-            title: "Moving sprint: say the whole idea",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 5,
-            goal: "Say the whole sentence about a family that is moving, fast and smooth, with no stops.",
+            title: "Moving talk: say the whole idea (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 6,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The family is packing the boxes.",
               "Maybe they are moving because Dad has a new job.",
@@ -93,21 +94,34 @@ export const odL3U3Lab: UnitLab = {
               "She is meeting the new neighbors and shopping for a warm coat.",
               "People move to new places because they want a better life.",
             ],
-            recycle: ["Skipping is fun.", "We enjoy dancing together.", "What do you do for fun?"],
+            recycle: ["Skipping is fun.", "My favorite sport is swimming."],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture of a moving family and the class says the matching sentence." },
-              { seconds: 60, say: "Pairs: one child points to a picture, the other says the whole sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many whole sentences can you say in one minute? Count them on your fingers." },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture. Listen to the teacher say the sentence, then say it back as one smooth piece.",
-              "Say the sentence with the chorus, then with your partner, then alone.",
-              "Mix in last unit's sentences when the teacher holds up a game card.",
-              "Teacher: after round 2, stop for one minute. Write two mistakes you heard on the board (no names) and let the class fix them. Then go on to round 3.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The family is packing the boxes. Maybe they are moving because Dad has a new job. They might feel nervous because everything is new. She is meeting the new neighbors and shopping for a warm coat.",
+            },
             prompts: ["(picture: boxes)", "(picture: a father with a job letter)", "(picture: a nervous girl)", "(picture: a girl meeting the new neighbors)", "(picture: a big city street)"],
             feedback: correct,
-            teacherNote: "Whole sentences only, never single words: 'Maybe they are moving because Dad has a new job' should come out as one smooth piece. This lesson introduces no new grammar, so the sprint is where the Big Question language (maybe, might, because) becomes fast. Listen for a dropped -s in 'neighbors' and 'boxes', and for 'Dad have' instead of 'Dad has'. Say the final sounds clearly yourself.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentences with the frames on the board, together with a friend.", frames: ["The family is ___.", "They are moving because ___."] },
               { level: "Core", task: "Say the sentences alone, without looking at the board." },
@@ -116,7 +130,7 @@ export const odL3U3Lab: UnitLab = {
           },
         },
         {
-          after: "Moving sprint: say the whole idea",
+          after: "Moving talk: say the whole idea (3 partners)",
           slide: drill({
             title: "Grammar drill: move, because, can and could",
             minutes: 6,
@@ -200,6 +214,7 @@ export const odL3U3Lab: UnitLab = {
             title: "Letters retell: shorter each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the story of the letters in three rounds. In each round you tell it, then your partner tells it. Each round is shorter, smoother and faster.",
             chunks: [
@@ -208,7 +223,7 @@ export const odL3U3Lab: UnitLab = {
               "After a few months, she had new friends at school.",
               "In the last letter, she feels happy because she has a place of her own.",
             ],
-            recycle: ["Swimming is fun.", "I enjoy reading stories.", "Where do you like to play?"],
+            recycle: ["Swimming is fun.", "I like it because it is fun."],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the whole story with the four key-word cards (first, next, after a few months, last letter). Then Partner B tells it. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells it again in less time, with only two key-word cards. Then Partner B. Then change partners." },
@@ -220,6 +235,10 @@ export const odL3U3Lab: UnitLab = {
               "Teacher: after round 1 (both partners have talked), stop for one minute. Write two mistakes you heard on the board (no names) and let the class fix them. Then go on to round 2.",
               "When the bell rings after each round, find a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, she moved to a new town and she felt shy. Next, she wrote to her friend because she missed her. After a few months, she had new friends at school. In the last letter, she feels happy because she has a place of her own.",
+            },
             prompts: ["(card: First)", "(card: Next)", "(card: After a few months)", "(card: In the last letter)"],
             feedback: correct,
             teacherNote: "This is a retell with the same story three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. A fix between the first and second telling is what makes accuracy improve too; without it, fluency grows but the mistakes stay. Listen for a dropped -ed ('moved', 'missed'), 'she feel' for 'she feels', and the missing 'because' part.",
@@ -398,6 +417,7 @@ export const odL3U3Lab: UnitLab = {
             title: "Then-and-now talk: 4-3-2",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same then-and-now talk to three friends. In each round both partners talk, and each talk is shorter and smoother (75, 60, 45 seconds).",
             chunks: [
@@ -406,7 +426,7 @@ export const odL3U3Lab: UnitLab = {
               "Last year my sister couldn't swim, but now she can swim very well.",
               "My grandfather could run very fast when he was young.",
             ],
-            recycle: ["Swimming is fun.", "I enjoy dancing.", "What do you do for fun?"],
+            recycle: ["Swimming is fun.", "I would love to go because it looks fun."],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the then-and-now talk, then Partner B. The listener counts how many times you say can and could on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -418,6 +438,10 @@ export const odL3U3Lab: UnitLab = {
               "Teacher: after round 1 (both lines have talked), stop for one minute. Write two mistakes you heard on the board (no names) and let the class fix them. Then go on to round 2.",
               "When the bell rings after each round, line B moves one step to the left: a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "When I was little, I couldn't ride a bike, but now I can. Last year I couldn't read long stories, but now I can. Last year my sister couldn't swim, but now she can swim very well. My grandfather could run very fast when he was young.",
+            },
             feedback: correctCanCould,
             teacherNote: "Same talk, less time, new listener: Nation's 4/3/2 made for eight- to ten-year-olds. The repeat makes can, can't, could and couldn't automatic. The one-minute fix in the middle is what also makes the grammar more accurate. Do not add new language between rounds. Listen for 'Last year I can', 'I didn't could' and 'she can swims'. Always have the child say the plain verb after can and could.",
             tiers: [
@@ -487,11 +511,12 @@ export const odL3U3Lab: UnitLab = {
           after: "Asking for help (SB 34 C)",
           slide: {
             kind: "fluency",
-            title: "Help chain: could you help me?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 5,
-            goal: "Ask for help, answer and pass it on. Keep the chain going, polite and smooth, with no stops!",
+            title: "Help chain: could you help me?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Excuse me, could you help me, please?",
               "Of course. What do you need?",
@@ -499,22 +524,34 @@ export const odL3U3Lab: UnitLab = {
               "Sure, no problem. First you go straight, then you turn left.",
               "Thank you so much! You're welcome.",
             ],
-            recycle: ["I couldn't ___, but now I can.", "People move to new places because ___."],
+            recycle: ["I couldn't ___, but now I can.", "I'm interested in dances."],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds a help card (a place or a thing to find)." },
-              { seconds: 60, say: "Swap cards. Go faster! Pass the question on right away." },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit or stand in a circle. Hold your help card so only you can see it.",
-              "Ask the friend on your left: 'Excuse me, could you help me, please?'",
-              "They answer: 'Of course. What do you need?' You say what you need, they help, and then they turn and ask the next friend.",
-              "The listener across the circle has a job: say 'Thank you' or 'You're welcome' at the right time and nod if the question was polite.",
-              "Teacher: after the first round, stop for one minute. Write two mistakes you heard on the board (no names) and let the class fix them. Then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Sure, no problem. First you go straight, then you turn left. Thank you so much! You're welcome.",
+            },
             prompts: ["(card: the library)", "(card: the market)", "(card: the bus stop)", "(card: how to open the door)", "(card: how to use the bus card)"],
             feedback: correctCanCould,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes the polite request automatic. Time the whole circle and tell the children; they love beating their own time. Listen for 'Could you helping me', 'Could you to show me', and 'Can you help me please' without could. Prompt with a raised finger for the plain verb after could, or start the phrase and pause: 'Could you sh...?'",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board and pass the question on.", frames: ["Could you help me, please?", "Of course. What do you need?"] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -582,10 +619,7 @@ export const odL3U3Lab: UnitLab = {
     "od2e-l3-u03-l5": {
       objectives: ["I can say what a family could do before and can do now in a new place, again and again, in whole sentences."],
       drop: ["Remember it!"],
-      trim: {
-        "Time machine: now or before?": 5,
-        "Find the match: the six movers": 10,
-      },
+      trim: { "Time machine: now or before?": 4, "Find the match: the six movers": 10 },
       add: [
         {
           after: "Grammar: can, can't, could and couldn't: now and before",
@@ -618,6 +652,7 @@ export const odL3U3Lab: UnitLab = {
             title: "Champion talk again: plan, then go",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Plan, then give the champion talk again with new partners. Both partners talk in each round, with a better plan and fewer stops.",
             chunks: [
@@ -626,7 +661,10 @@ export const odL3U3Lab: UnitLab = {
               "Now he can ride the bus alone because he learned the way, so he feels proud.",
               "People move to new places because they want better jobs and schools.",
             ],
-            recycle: ["Excuse me, could you help me, please?", "First she moved, then she felt happy."],
+            recycle: [
+              "Excuse me, could you help me, please?",
+              "It was exciting, so I felt excited.",
+            ],
             rounds: [
               { seconds: 45, say: "Round 1: plan in silence. Look at your notes and choose the four sentences you will say. Write three key words, not sentences. Partner A says the plan aloud in one sentence, then Partner B. Then change partners." },
               { seconds: 75, say: "Round 2: Partner A gives the champion talk, then Partner B. The listener counts your because and but sentences. Then change partners." },
@@ -638,6 +676,10 @@ export const odL3U3Lab: UnitLab = {
               "Talk to your partner: Partner A talks, then Partner B. The listener asks one follow-up question: 'Why did they move?'",
               "Teacher: after round 1 (both partners have talked), stop for one minute. Write two mistakes you heard on the board (no names) and let the class fix them. Then go on to the second talk.",
             ],
+            model: {
+              title: "Example talk",
+              text: "When I was little, I couldn't swim, but now I can swim very well. In the old place people couldn't buy fresh bread, but in the new place they can. Now he can ride the bus alone because he learned the way, so he feels proud. People move to new places because they want better jobs and schools.",
+            },
             prompts: ["Why did the family move?", "What couldn't they do before?", "What can they do now?"],
             feedback: correctCanCould,
             teacherNote: "Task repetition (Bygate) is the same speaking task again after a planning minute and a fix: the second telling is more fluent and more accurate because the child has thought about what to say and heard the mistakes. A new partner keeps the repetition real. Listen for the plain verb after can and could, a clear 'couldn't', and a because part with a real reason. Do not give new language: the gain comes from saying the same thing better.",
@@ -677,6 +719,29 @@ export const odL3U3Lab: UnitLab = {
               { level: "Core", task: "Fix all five items." },
               { level: "Stretch", task: "Write two new notes with a mistake for your partner to fix." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "lake", from: "Unit 2" },
+              { word: "curry", from: "This unit" },
+              { word: "ice skating", from: "This unit" },
+              { word: "sledding", from: "This unit" },
+              { word: "cliff", from: "Unit 2" },
+              { word: "monsoon", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

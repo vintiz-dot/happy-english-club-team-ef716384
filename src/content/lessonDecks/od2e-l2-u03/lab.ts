@@ -33,7 +33,7 @@ export const odL2U3Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, say no, join two ideas, change the time or the person. Then talk about your own life.",
             chunks: [
               "When the temperature rises, the ice melts, and the water starts to flow.",
@@ -45,9 +45,18 @@ export const odL2U3Lab: UnitLab = {
             ],
             recycle: ["I usually take the bus to school, although it is slow.", "My friends sometimes play football after class."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and holds up a sign. ? = ask it, X = say no, + = join with because, although, so or when, T = change the time (in summer, in winter, every day), P = change the person (I, we, ice cubes). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it and says the whole new sentence. Swap at the clap." },
-              { seconds: 90, say: "Real talk: ask your partner about their own life: drinks, food, the weather in your city, how they keep cool or warm. Answer with the full short answer and one more sentence with because or although." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and holds up a sign. ? = ask it, X = say no, + = join with because, although, so or when, T = change the time (in summer, in winter, every day), P = change the person (I, we, ice cubes). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it and says the whole new sentence. Swap at the clap.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about their own life: drinks, food, the weather in your city, how they keep cool or warm. Answer with the full short answer and one more sentence with because or although.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with does, X = say no with doesn't, + = join with a second idea, T = change the time, P = change the person.",
@@ -112,32 +121,49 @@ export const odL2U3Lab: UnitLab = {
           after: "Cause and effect ping-pong",
           slide: {
             kind: "fluency",
-            title: "Hot and cold sprint: what happens?",
-            routine: "chunk sprint",
+            title: "Hot and cold talk: what happens? (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say the whole cause-and-effect sentence, fast and smooth, with no stops, and add a reason or an example.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "When it is hot in my city, the ice in my drink melts quickly.",
               "When the temperature drops below zero, water freezes and becomes ice.",
               "I heat the water, so it makes steam and the window gets wet.",
               "Water flows, but ice stays hard because it is a solid.",
             ],
-            recycle: ["My brother sometimes plays games after school.", "I never drink hot tea in summer."],
+            recycle: [
+              "My brother sometimes plays games after school.",
+              "Fish have scales, and scales protect them in the water.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher shows a picture card (ice in a drink, a puddle at night, a kettle, a freezer), the class says the whole sentence with a reason." },
-              { seconds: 90, say: "Pairs: one shows a card, the other says the sentence and an example from their own life. Swap when you hear the clap." },
-              { seconds: 90, say: "New partner. Longer! Say two linked sentences about each card, with because or although." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a WHOLE sentence about it, with 'When it is ...'.",
-              "Add a reason or an example: 'because the sun is strong', 'for example in July'.",
-              "Listen for the clap: it means change.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "When it is hot in my city, the ice in my drink melts quickly. When the temperature drops below zero, water freezes and becomes ice. I heat the water, so it makes steam and the window gets wet. Water flows, but ice stays hard because it is a solid.",
+            },
             prompts: ["(card: ice cube in a hot drink)", "(card: puddle on a cold night)", "(card: kettle)", "(card: a river in winter)"],
             feedback: correctNow,
-            teacherNote: "Whole sentences only, never single words: 'When it is hot, the ice melts' must become one smooth piece, and at this age it grows a reason or an example every round. The cause-and-effect pattern is the engine of the whole unit, so it is worth saying fifty times today. Mix in a 'sometimes / never' sentence from Unit 2 every few turns so last unit's frequency words stay fast. Listen for the final -s of melts, freezes and flows.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a partner.", frames: ["When it is ___, the ___ ___s.", "It ___s because ___."] },
               { level: "Core", task: "Say the sentence alone, with a reason, without looking at the board." },
@@ -152,7 +178,7 @@ export const odL2U3Lab: UnitLab = {
     "od2e-l2-u03-l2": {
       objectives: ["I can explain the journey of water three times, with reasons and examples, faster each time."],
       drop: ["What's missing? Words from last time", "Cause calls, effect moves"],
-      trim: { "Mystery state": 5 },
+      trim: { "Mystery state": 5, "Our class chart: solid, liquid, gas": 9 },
       add: [
         {
           after: "Hot, cold and what happens (SB 31)",
@@ -161,7 +187,7 @@ export const odL2U3Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, say no, join two ideas, change the time or the person. Then ask about real things.",
             chunks: [
               "When the sun heats a lake, some of the water turns into a gas.",
@@ -173,9 +199,18 @@ export const odL2U3Lab: UnitLab = {
             ],
             recycle: ["First, I do my homework. Then I relax.", "My cousin rarely wakes up early, although he has school."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and holds up a sign. ? = ask it, X = say no, + = join with because, although, so or when, T = change the time (in winter, at night), P = change the person (I, we, ice cubes). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it and says the whole new sentence. Swap at the clap. Change the person too: it, they, we, I." },
-              { seconds: 90, say: "Real talk: ask your partner about real things: how they keep a drink cold, what they do when it is very hot, what happens to wet clothes on a sunny day. Answer with the full short answer and one more sentence with because or although." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and holds up a sign. ? = ask it, X = say no, + = join with because, although, so or when, T = change the time (in winter, at night), P = change the person (I, we, ice cubes). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it and says the whole new sentence. Swap at the clap. Change the person too: it, they, we, I.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about real things: how they keep a drink cold, what they do when it is very hot, what happens to wet clothes on a sunny day. Answer with the full short answer and one more sentence with because or although.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with does or do, X = say no with doesn't or don't, + = join with a second idea, T = change the time, P = change the person.",
@@ -243,6 +278,7 @@ export const odL2U3Lab: UnitLab = {
             title: "The journey of water: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Explain the journey of water three times. Each time is smoother and faster, with a reason and an example.",
             chunks: [
@@ -251,7 +287,10 @@ export const odL2U3Lab: UnitLab = {
               "Next, the water is a liquid, and it flows across the table.",
               "At the end, the water goes up as steam, because the heat turns it into a gas.",
             ],
-            recycle: ["First, ___. Then ___.", "Birds hardly ever walk far."],
+            recycle: [
+              "First, ___. Then ___.",
+              "Frogs have wet skin, but they also breathe through it.",
+            ],
             rounds: [
               { seconds: 80, say: "Explain the whole journey to your partner. Use the four picture cards in order and add a reason to each step." },
               { seconds: 70, say: "New partner. Explain it again in less time, and add one example from real life." },
@@ -263,6 +302,10 @@ export const odL2U3Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "When the bell rings, find a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, the ice is a solid, so it is hard and cold. Then the sun is hot, and the ice melts, which is why the water flows. Next, the water is a liquid, and it flows across the table. At the end, the water goes up as steam, because the heat turns it into a gas.",
+            },
             prompts: ["(picture: ice cube)", "(picture: ice melting in the sun)", "(picture: water on a table)", "(picture: steam above a pot)"],
             feedback: correctNow,
             teacherNote: "The same journey three times on purpose: the second and third tellings free the students to speak faster because they are not searching for words, and they can add a reason or an example. Telling it again does not make it more accurate by itself; the one-minute fix between round 1 and round 2 is what does that. Keep the four pictures on the board for the Support group. Both partners explain in every round, so the listener always becomes the speaker.",
@@ -271,6 +314,29 @@ export const odL2U3Lab: UnitLab = {
               { level: "Core", task: "Explain all four parts, with a reason, without the frames." },
               { level: "Stretch", task: "Add the cause and a contrast each time: 'The ice melts because it is hot, although the pot is still cold.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "berries", from: "Unit 2" },
+              { word: "liquid", from: "This unit" },
+              { word: "wings", from: "Unit 1" },
+              { word: "worm", from: "Unit 2" },
+              { word: "ice", from: "This unit" },
+              { word: "gills", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -398,6 +464,7 @@ export const odL2U3Lab: UnitLab = {
             title: "Then and now: say it three times",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same then-and-now talk three times, with a new partner. Each time it is smoother, faster and a little longer.",
             chunks: [
@@ -406,7 +473,10 @@ export const odL2U3Lab: UnitLab = {
               "My school was small when I was seven. Now it is big, and there are more students.",
               "Was your city busy then? Yes, it was, although the streets were smaller.",
             ],
-            recycle: ["My cousin sometimes sleeps late on Sundays.", "My uncle is usually late."],
+            recycle: [
+              "My cousin sometimes sleeps late on Sundays.",
+              "Most birds lay eggs, but mammals usually give birth to babies.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Choose three things that changed (ice, a puddle, your school, a shop, your phone). Partner A says a then-and-now sentence with a reason for each, then Partner B. Then change partners." },
               { seconds: 60, say: "Round 2: Same three things, new partner. Partner A says the sentences again, faster and with an extra detail, then Partner B. Then change partners." },
@@ -418,6 +488,10 @@ export const odL2U3Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "In round 3, count the ticks. Can you get all three?",
             ],
+            model: {
+              title: "Example talk",
+              text: "The ice was hard. Now it is water, because the room is warm. The puddles were ice this morning. Now they are water. My school was small when I was seven. Now it is big, and there are more students.",
+            },
             prompts: ["(picture: ice, then water)", "(picture: puddles, then dry ground)", "(your own idea: a place or a thing that changed)"],
             feedback: correctWas,
             teacherNote: "Task repeat: the same task, with the same three things, three times with a new listener. The second and third go faster because the words are already found. The new listener keeps the repetition real. Do not add new topics between rounds; the gain comes from saying the same thing more fluently, and the minute of correction in the middle is what makes it more accurate too. Both partners speak in every round.",
@@ -450,7 +524,7 @@ export const odL2U3Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, say no, join two ideas, change the time or the person. Then talk about real things.",
             chunks: [
               "Can you pass the water, please? I'm really thirsty because it's hot.",
@@ -462,9 +536,18 @@ export const odL2U3Lab: UnitLab = {
             ],
             recycle: ["I always bring water to school.", "My friends were at the game last night."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and holds up a sign. ? = ask it, X = say no, + = join with because, although, so or when, T = change the time (now, last night, in summer), P = change the person (I, we, the butter). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it and says the whole new sentence. Swap at the clap. Change the person too." },
-              { seconds: 90, say: "Real talk: ask your partner for things politely ('Can you pass ...?') and ask what they do when food gets too hot or too cold. Answer with the full short answer and one more sentence with because or although." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and holds up a sign. ? = ask it, X = say no, + = join with because, although, so or when, T = change the time (now, last night, in summer), P = change the person (I, we, the butter). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it and says the whole new sentence. Swap at the clap. Change the person too.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner for things politely ('Can you pass ...?') and ask what they do when food gets too hot or too cold. Answer with the full short answer and one more sentence with because or although.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question, X = say no, + = join with a second idea, T = change the time, P = change the person.",
@@ -518,6 +601,7 @@ export const odL2U3Lab: UnitLab = {
             title: "Thing that changes: 4-3-2 with three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Give the same talk to three classmates. Each talk is shorter, smoother and has a reason and an example.",
             chunks: [
@@ -526,7 +610,10 @@ export const odL2U3Lab: UnitLab = {
               "It was hard in my bag. Now it is soft, so I put it in the fridge.",
               "For example, on a hot day in my city, a chocolate bar changes in minutes.",
             ],
-            recycle: ["I put the ice in the glass. It melts.", "Can you pass the ___, please?"],
+            recycle: [
+              "I put the ice in the glass. It melts.",
+              "My favorite animal group is mammals, because they are so varied.",
+            ],
             rounds: [
               { seconds: 90, say: "Partner 1: give your talk about one thing that changes. The listener counts the steps on their fingers." },
               { seconds: 70, say: "Partner 2: the same talk in less time." },
@@ -538,6 +625,10 @@ export const odL2U3Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "When the bell rings, line B moves one step to the left: a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Chocolate is a solid, but it changes easily. When it is hot, it melts, because the heat makes it soft. It was hard in my bag. Now it is soft, so I put it in the fridge. For example, on a hot day in my city, a chocolate bar changes in minutes.",
+            },
             feedback: correctWas,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity at grades 6-7 pace. Fluency gains are real, but accuracy does not rise on its own; the correction minute between rounds 1 and 2 is what does that. The listener's job (count the changes, then ask one follow-up question) keeps the student listening, which is real practice too. Both partners speak in every round. Do not add new language between rounds.",
             tiers: [
@@ -545,6 +636,29 @@ export const odL2U3Lab: UnitLab = {
               { level: "Core", task: "Say all four sentences without the board." },
               { level: "Stretch", task: "Add a contrast: 'It melts because the heat changes it, although it stays chocolate.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "worm", from: "Unit 2" },
+              { word: "ice", from: "This unit" },
+              { word: "berries", from: "Unit 2" },
+              { word: "liquid", from: "This unit" },
+              { word: "fur", from: "Unit 1" },
+              { word: "freeze", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -599,32 +713,45 @@ export const odL2U3Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Question chain: Was it? Were they?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with a reason, turn and ask the next classmate. Keep the chain going with no stops!",
+            title: "Ask and tell: Was it? Were they? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Was it hard? Yes, it was, and it was cold too.",
               "Were they cold? No, they weren't, because the room was warm.",
               "What was it? It was ice, although it looked like glass.",
               "What were they? They were puddles, so my shoes were wet.",
             ],
-            recycle: ["Does it melt? Yes, it does.", "When it is hot, the ice melts."],
+            recycle: [
+              "Does it melt? Yes, it does.",
+              "For example, whales are mammals, although they live in the sea.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a picture card (one thing or two or more). Answer with a reason." },
-              { seconds: 90, say: "Swap cards. Go faster, and add a detail." },
-              { seconds: 75, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the classmate on your left: 'Was it ___?' (one thing) or 'Were they ___?' (more than one).",
-              "They answer: 'Yes, it was.' / 'No, it wasn't.' / 'Yes, they were.' / 'No, they weren't.' Then they add a reason or a detail and ask the next classmate.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["Was it ___?", "Were they ___?", "What was it?", "What were they?"],
             feedback: correctWas,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'Was it ...? / Were they ...?' automatic. The answers are longer now: a short answer plus a reason or a detail. Time the whole circle and tell them; students like beating their own time. Watch for 'Yes, it do' and 'Were it ...?' and prompt with a raised finger: 'Yes, it w...?' Listen for the /nt/ at the end of wasn't and weren't.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the short answers on the board and pass the question on.", frames: ["Yes, it was. / No, it wasn't.", "Yes, they were. / No, they weren't."] },
               { level: "Core", task: "Ask and answer with a reason, without looking at the board." },
@@ -660,6 +787,29 @@ export const odL2U3Lab: UnitLab = {
               { level: "Core", task: "Fix all five sentences." },
               { level: "Stretch", task: "Write two new sentences, each with a was / were mistake and a joining word, for your partner to fix." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "popcorn", from: "This unit" },
+              { word: "liquid", from: "This unit" },
+              { word: "freeze", from: "This unit" },
+              { word: "worm", from: "Unit 2" },
+              { word: "ice pop", from: "This unit" },
+              { word: "wings", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

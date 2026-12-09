@@ -133,6 +133,58 @@ export interface PronunciationSummary {
   words_assessed: number;
   seconds_assessed: number;
   weak_words: { word: string; accuracy: number; error_type: string }[];
+  /** Timing measures of fluency from Azure's word times (fluencyMeasures); absent on older summaries. */
+  fluency_measures?: FluencyMeasures | null;
+}
+
+/**
+ * The three numbers fluency research measures on a short monologue (fluency
+ * revamp, owner 9 Dec 2026; de Jong & Perfetti 2011, Suzuki & Hanzawa 2022):
+ *   speed     words_per_minute: words over the time from the first word to the
+ *             last, pauses included (speech rate).
+ *   breakdown long_pauses_per_minute: silences of LONG_PAUSE_S or more between
+ *             two words.
+ *   runs      mean_run_words: the average number of words said between two
+ *             pauses of RUN_PAUSE_S or more (mean length of run).
+ * Pauses usually fall first, and speed can dip while a child tries longer
+ * sentences, so the three are read together and against the child's own past.
+ * Measured by a machine on a child's voice: a guide next to the teacher's ear.
+ */
+export interface FluencyMeasures {
+  words_per_minute: number;
+  long_pauses_per_minute: number;
+  mean_run_words: number;
+  speaking_seconds: number;
+  words: number;
+}
+
+export const LONG_PAUSE_S = 1;
+export const RUN_PAUSE_S = 0.25;
+
+/** Word times in seconds ({start, end}) -> the three measures; null with fewer than 10 words or 10 seconds. */
+export function fluencyMeasures(times: { start: number; end: number }[]): FluencyMeasures | null {
+  const w = times.filter((t) => Number.isFinite(t.start) && Number.isFinite(t.end) && t.end >= t.start).sort((a, b) => a.start - b.start);
+  if (w.length < 10) return null;
+  const span = w[w.length - 1].end - w[0].start;
+  if (!(span >= 10)) return null;
+  let long = 0;
+  const runs: number[] = [];
+  let run = 1;
+  for (let i = 1; i < w.length; i++) {
+    const gap = w[i].start - w[i - 1].end;
+    if (gap >= LONG_PAUSE_S) long++;
+    if (gap >= RUN_PAUSE_S) { runs.push(run); run = 1; } else run++;
+  }
+  runs.push(run);
+  const minutes = span / 60;
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  return {
+    words_per_minute: Math.round(w.length / minutes),
+    long_pauses_per_minute: r1(long / minutes),
+    mean_run_words: r1(runs.reduce((a, b) => a + b, 0) / runs.length),
+    speaking_seconds: Math.round(span),
+    words: w.length,
+  };
 }
 
 const num = (v: unknown): number | null => {
@@ -152,6 +204,7 @@ export function aggregatePronunciation(results: unknown[]): PronunciationSummary
   const sums = { accuracy: 0, fluency: 0, prosody: 0, completeness: 0, pronunciation: 0 };
   const weights = { accuracy: 0, fluency: 0, prosody: 0, completeness: 0, pronunciation: 0 };
   const weak = new Map<string, { word: string; accuracy: number; error_type: string }>();
+  const times: { start: number; end: number }[] = [];
 
   for (const raw of results) {
     if (!raw || typeof raw !== "object") continue;
@@ -181,6 +234,9 @@ export function aggregatePronunciation(results: unknown[]): PronunciationSummary
     }
 
     for (const w of list) {
+      // Azure gives each word's Offset and Duration in 100-nanosecond ticks from the start of the audio.
+      const off = num(w?.Offset), wd = num(w?.Duration);
+      if (off !== null && wd !== null) times.push({ start: off / 10_000_000, end: (off + wd) / 10_000_000 });
       const word = String(w?.Word ?? "").toLowerCase().trim();
       const acc = num(w?.PronunciationAssessment?.AccuracyScore);
       const type = String(w?.PronunciationAssessment?.ErrorType ?? "None");
@@ -202,6 +258,7 @@ export function aggregatePronunciation(results: unknown[]): PronunciationSummary
     words_assessed: words,
     seconds_assessed: Math.round(seconds),
     weak_words: [...weak.values()].sort((a, b) => a.accuracy - b.accuracy).slice(0, 12),
+    fluency_measures: fluencyMeasures(times),
   };
 }
 

@@ -522,6 +522,7 @@ const SUITES = [
   { name: "student lesson shelf", file: "student-lesson-shelf.test.mjs", migrations: ["20261205131000_student_class_deck_now.sql"] },
   { name: "week homework", file: "week-homework.test.mjs", migrations: [] },
   { name: "speaking and writing lab", file: "lesson-decks-lab.test.mjs", migrations: [] },
+  { name: "fluency revamp in the lesson decks", file: "lesson-decks-revamp.test.mjs", migrations: [] },
   // Class plays: one script cast to any class size, every play against its rules (25 Nov 2026).
   { name: "class plays", file: "lesson-plays.test.mjs", migrations: [] },
   // Where each class left off in its book and decks, and its homework interest groups (22 Nov 2026).

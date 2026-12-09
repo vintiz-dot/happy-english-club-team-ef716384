@@ -4,6 +4,8 @@ import { HomeworkGuide } from "./HomeworkGuide";
 import { MediaBar } from "./MediaBar";
 import type { Assessment, BookRef, CreativeTask, Deck, Mode, ScriptLine, Slide, Tier, TierLevel, Unit } from "@/lib/lessonDecks/types";
 import { BOTH_SPEAK, FluencyRounds, WritingText } from "./LabParts";
+import { ModelTalk, PictureRecall, WordPicture, WordStrip } from "./Pictures";
+import { picturesIn } from "@/lib/lessonDecks/pictures";
 import type { FlipTarget } from "@/lib/lessonDecks/bookPages";
 import { RUBRIC, PEER_STEPS } from "@/lib/lessonDecks/ieltsRubric";
 import type { Audience } from "@/lib/lessonDecks/audience";
@@ -306,8 +308,20 @@ export function SlideView({ slide, lab }: { slide: Slide; lab?: boolean }) {
   );
 }
 
+/** Every vocabulary word of the unit, for the "Words you need" strip on its talk slides. */
+const unitWordCache = new WeakMap<Unit, string[]>();
+function unitWords(unit?: Unit): string[] {
+  if (!unit) return [];
+  let w = unitWordCache.get(unit);
+  if (!w) {
+    w = [...new Set(unit.decks.flatMap((d) => d.slides.flatMap((s) => (s.kind === "vocab" ? s.words.map((x) => x.word) : []))))];
+    unitWordCache.set(unit, w);
+  }
+  return w;
+}
+
 function SlideBody({ slide }: { slide: Slide }) {
-  const { unit, deck, audience, speakScript } = useContext(SlideContext);
+  const { unit, deck, audience, speakScript, speak } = useContext(SlideContext);
   switch (slide.kind) {
     case "title":
       return (
@@ -337,6 +351,7 @@ function SlideBody({ slide }: { slide: Slide }) {
           <H>{slide.title}</H>
           <Meta tag={slide.tag} mode={slide.mode} minutes={slide.minutes} book={slide.book} />
           <MediaBar media={slide.media} />
+          {slide.pictures?.length ? <PictureRecall pictures={slide.pictures} audience={audience} speak={speak} /> : null}
           <List items={slide.steps} ordered />
           {slide.prompts?.length ? (
             <div className="rounded-2xl border-2 border-dashed border-hec-line p-5">
@@ -363,10 +378,13 @@ function SlideBody({ slide }: { slide: Slide }) {
           <MediaBar media={slide.media} />
           <div className="grid gap-4 md:grid-cols-2">
             {slide.words.map((w, i) => (
-              <div key={i} className="rounded-2xl border border-hec-line bg-hec-surface p-4">
-                <p className="text-2xl md:text-3xl font-semibold text-hec-ink">{w.word}<Say text={w.word} label="Say the word" /></p>
-                <p className="text-lg text-hec-ink-soft">{w.meaning}</p>
-                <p className="mt-1 text-lg text-hec-ink">“{w.example}”<Say text={w.example} /></p>
+              <div key={i} className="flex gap-4 rounded-2xl border border-hec-line bg-hec-surface p-4">
+                <WordPicture word={w.word} size={80} className="mt-1" />
+                <div className="min-w-0">
+                  <p className="text-2xl md:text-3xl font-semibold text-hec-ink">{w.word}<Say text={w.word} label="Say the word" /></p>
+                  <p className="text-lg text-hec-ink-soft">{w.meaning}</p>
+                  <p className="mt-1 text-lg text-hec-ink">“{w.example}”<Say text={w.example} /></p>
+                </div>
               </div>
             ))}
           </div>
@@ -430,6 +448,7 @@ function SlideBody({ slide }: { slide: Slide }) {
             </div>
           )}
           <MediaBar media={slide.media} />
+          <WordStrip items={picturesIn([...slide.frames, ...slide.prompts].join(" "), unitWords(unit))} />
           {slide.steps?.length ? <List items={slide.steps} ordered /> : null}
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 p-5">
@@ -614,9 +633,16 @@ function SlideBody({ slide }: { slide: Slide }) {
         <div className="space-y-5">
           <H Icon={Zap}>{slide.title}</H>
           <Meta tag={`Fluency · ${slide.routine}`} mode={slide.mode} minutes={slide.minutes} />
+          {slide.repeatOf && (
+            <Chip tone="accent" title="Saying the same talk again about a week later, to new partners, is what makes it come out smoothly.">
+              <Repeat className="h-4 w-4" />Same talk as Unit {slide.repeatOf.unit}: “{slide.repeatOf.title}”
+            </Chip>
+          )}
           <p className="text-2xl font-medium text-amber-700 dark:text-amber-300">{slide.goal}</p>
+          <WordStrip items={picturesIn([...slide.chunks, ...(slide.prompts ?? [])].join(" "), unitWords(unit))} />
           <List items={slide.steps} ordered />
-          <FluencyRounds rounds={slide.rounds} audience={audience} eachSpeaker={BOTH_SPEAK.includes(slide.routine)} />
+          {slide.model && <ModelTalk model={slide.model} speak={speak} />}
+          <FluencyRounds rounds={slide.rounds} audience={audience} eachSpeaker={BOTH_SPEAK.includes(slide.routine)} rotate={slide.rotate} />
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-2xl bg-emerald-50 p-5 dark:bg-emerald-950/40">
               <p className="mb-2 text-sm uppercase tracking-widest text-emerald-800 dark:text-emerald-200">Say it fast and smooth</p>

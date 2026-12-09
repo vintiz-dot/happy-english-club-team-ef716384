@@ -68,18 +68,19 @@ export const odL3U7Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u07-l1": {
       objectives: ["I can say how long things take, fast and smooth, without stopping."],
-      trim: { "Time tools table": 3, "Word and meaning pairs": 4 },
-      drop: ["Day and night with a flashlight"],
+      trim: { "Word and meaning pairs": 3 },
+      drop: ["Day and night with a flashlight", "Time tools table"],
       add: [
         {
           after: "How much time does it take? (SB 68 B)",
           slide: {
             kind: "fluency",
-            title: "Time sprint: it takes me ...",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 5,
-            goal: "Say the whole sentence, fast and smooth, with no stops.",
+            title: "Time talk: it takes me ... (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 6,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "It takes me five minutes to brush my teeth.",
               "It takes me one hour to do my homework.",
@@ -87,21 +88,38 @@ export const odL3U7Lab: UnitLab = {
               "That's true. It takes me an hour, too.",
               "I'm not so sure. It takes me ten minutes.",
             ],
-            recycle: ["I was reading when the lights went out.", "What were you doing when the bell rang?"],
+            recycle: [
+              "I was reading when the lights went out.",
+              "A ladybug is small and red.",
+              "Maybe they are moving because Dad has a new job.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows an action card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "New partner. Faster! How many sentences can you say without stopping?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the action card. Say a WHOLE sentence: 'It takes me ___ to ...'",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (a missing 'to', a dropped -s on minutes or hours) and let the class fix them, then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It takes me five minutes to brush my teeth. It takes me one hour to do my homework. It takes about sixty seconds to run around the yard. That's true. It takes me an hour, too.",
+            },
             prompts: ["(card: brush my teeth)", "(card: do my homework)", "(card: eat lunch)", "(card: walk to school)", "(card: read a book)"],
             feedback: correct,
-            teacherNote: "Whole sentences only, never single words: 'It takes me ten minutes to walk to school' should come out as one smooth piece. Listen for the dropped final -s in 'minutes' and 'hours' and for the missing 'to'. Mix in Unit 6's 'was ... when' cards every few turns so those phrases stay quick. The times on the cards are the children's own, so the answers are never wrong; only the sentence is checked.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["It takes me ___ to ...", "It takes about ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -110,7 +128,7 @@ export const odL3U7Lab: UnitLab = {
           },
         },
         {
-          after: "Time sprint: it takes me ...",
+          after: "Time talk: it takes me ... (3 partners)",
           slide: drill({
             title: "Grammar drill: it takes, it will take",
             minutes: 6,
@@ -174,13 +192,36 @@ export const odL3U7Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "angelfish", from: "Unit 6" },
+              { word: "sledding", from: "Unit 3" },
+              { word: "letter", from: "Unit 6" },
+              { word: "shopping", from: "Unit 3" },
+              { word: "ladybug", from: "Unit 5" },
+              { word: "suburb", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l3-u07-l2": {
       objectives: ["I can explain how the Earth makes day and night, again and again, a little faster each time."],
-      trim: { "Multiplying time: a challenge": 5 },
+      trim: { "Multiplying time: a challenge": 5, "Be the Earth": 4 },
       drop: ["Time zone quiz", "Human time ladder"],
       add: [
         {
@@ -190,6 +231,7 @@ export const odL3U7Lab: UnitLab = {
             title: "Day and night: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Explain the same diagram three times. Each time is shorter, smoother and faster.",
             chunks: [
@@ -199,7 +241,11 @@ export const odL3U7Lab: UnitLab = {
               "The Earth orbits the sun once a year.",
               "This diagram shows that the Earth never stops moving.",
             ],
-            recycle: ["The rain taps on the roof.", "The wind whispers in the trees."],
+            recycle: [
+              "The rain taps on the roof.",
+              "A beetle has a hard shell.",
+              "She is meeting the new neighbors and shopping for a warm coat.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A explains the diagram, then Partner B. Use the key-word cards: spin, day, night, orbit, year. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A explains it again in less time, then Partner B. Then change partners." },
@@ -211,6 +257,10 @@ export const odL3U7Lab: UnitLab = {
               "Each round, both partners talk: Partner A talks, then Partner B talks. When the bell rings, find a new partner. The listener has a job: count how many of the five key words you used, then tell you.",
               "In round 3, try to use all five key words.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The Earth spins once every day. When our side faces the sun, it is day. When our side turns away from the sun, it is night. The Earth orbits the sun once a year.",
+            },
             prompts: ["spin", "day", "night", "orbit", "year"],
             feedback: correct,
             teacherNote: "This is the same explanation three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. The one-minute fix between round 1 and round 2 is what turns the extra speed into more accurate speech. Listen for 'spins' (the -s after the Earth) and 'is' in 'it is day'. Keep the key-word cards on the board for Support children.",
@@ -285,6 +335,29 @@ export const odL3U7Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "letter", from: "Unit 6" },
+              { word: "curry", from: "Unit 3" },
+              { word: "snowflakes", from: "Unit 6" },
+              { word: "raking leaves", from: "Unit 3" },
+              { word: "planet", from: "This unit" },
+              { word: "beetle", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -355,6 +428,7 @@ export const odL3U7Lab: UnitLab = {
             title: "4-3-2: my plan for tomorrow",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell your plan for tomorrow to three partners. The same talk, a little shorter and smoother each time.",
             chunks: [
@@ -364,7 +438,11 @@ export const odL3U7Lab: UnitLab = {
               "I won't play games until I finish my homework.",
               "Tomorrow night, I will go to bed at nine o'clock.",
             ],
-            recycle: ["I was reading when the lights went out.", "It takes me ten minutes to walk to school."],
+            recycle: [
+              "I was reading when the lights went out.",
+              "A kangaroo is not an insect.",
+              "First, she moved to a new town and she felt shy.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the plan for tomorrow for one minute and a quarter, then Partner B. The listener only listens. Then change partners." },
               { seconds: 60, say: "Round 2: Tell the same plan in one minute. Partner A, then Partner B. Then change partners." },
@@ -376,6 +454,10 @@ export const odL3U7Lab: UnitLab = {
               "Listen: the listener's job is to count how many times you said 'will' and tell you at the end.",
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'it will five o'clock' or 'I will goes') and let the class fix them. Then start round 2.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Tomorrow, I will get up at six o'clock. In one hour, it will be seven o'clock, so I will go to school. At noon, I will eat lunch with my friends. I won't play games until I finish my homework.",
+            },
             prompts: ["(small clock: six o'clock)", "(small clock: seven o'clock)", "(small clock: noon)", "(small clock: nine o'clock)"],
             feedback: correct,
             teacherNote: "The 4-3-2 works because the same ideas come out faster each round; it builds speed but not accuracy by itself. The one-minute fix between round 1 and round 2 is what makes the second telling more correct, not just quicker. Listen for 'will be' with a clock time and for the plain verb after will. Say 'won't' and 'minutes' with a clear final sound yourself.",
@@ -428,6 +510,29 @@ export const odL3U7Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "snowflakes", from: "Unit 6" },
+              { word: "angelfish", from: "Unit 6" },
+              { word: "surgeon", from: "Unit 3" },
+              { word: "orbit", from: "This unit" },
+              { word: "butterfly", from: "Unit 5" },
+              { word: "factory", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -457,6 +562,7 @@ export const odL3U7Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["When I ___, my friend in Tokyo will ___.", "I won't ___ because ___."], tips: ["Add what it will be in another time zone, and a reason with 'because'."] },
         ],
       },
+      trim: { "Clock countdown": 3 },
     },
 
     // ------------------------------------------------------------------ Lesson 4
@@ -491,11 +597,12 @@ export const odL3U7Lab: UnitLab = {
           after: "Pick a city and talk about tomorrow (SB 75 C)",
           slide: {
             kind: "fluency",
-            title: "Question chain: what will it be like tomorrow?",
-            routine: "question chain",
-            mode: "whole",
+            title: "Ask and tell: what will it be like tomorrow? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 8,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going all the way round with no stops!",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What will the weather be like in Tokyo tomorrow?",
               "It will be sunny, and the high will be thirty degrees.",
@@ -503,21 +610,38 @@ export const odL3U7Lab: UnitLab = {
               "What time will the sun rise tomorrow?",
               "It will rise at six in the morning, and it will set at six in the evening.",
             ],
-            recycle: ["It takes me ten minutes to walk to school.", "The wind whispers in the tall trees."],
+            recycle: [
+              "It takes me ten minutes to walk to school.",
+              "It is about a beetle that cannot sleep.",
+              "After a few months, she had new friends at school.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a city card with a weather picture." },
-              { seconds: 75, say: "Swap cards. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Hold your city card. Ask the child next to you: 'What will the weather be like in ___ tomorrow?'",
-              "Answer with a whole sentence, then turn and ask the next friend a new question.",
-              "The listener has a job: tick the card if the answer used 'will' and a weather word.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'It will rains' or 'It will sunny') and let the class fix them. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It will be sunny, and the high will be thirty degrees. It will rise at six in the morning, and it will set at six in the evening.",
+            },
             prompts: ["(card: Tokyo, sunny)", "(card: Singapore, rainy)", "(card: Beijing, cloudy)", "(card: Dubai, hot)", "(card: Hanoi, windy)"],
             feedback: correct,
-            teacherNote: "A chain gives every child a turn at both the question and the answer, and the whole class hears many models of the same sentences. Keep the question and the answer as whole sentences, not words. Listen for 'will be' before a weather word and for the plain verb after will. If a child stops, point to the frame and let them start again: the chain is more important than perfect words.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Read the question frame and answer with the frame.", frames: ["What will the weather be like in ___ tomorrow?", "It will be ___."] },
               { level: "Core", task: "Ask and answer without reading, and add the high temperature." },
@@ -562,7 +686,7 @@ export const odL3U7Lab: UnitLab = {
     "od2e-l3-u07-l5": {
       objectives: ["I can talk about the day camp and the time zones with 'will', again and again, without stopping."],
       trim: { "Grammar mystery: The Clock Keeper of Sun Hill": 6 },
-      drop: ["Clock hop"],
+      drop: ["Clock hop", "Human clock stretch"],
       add: [
         {
           after: "Grammar: future facts with will and won't",
@@ -594,6 +718,7 @@ export const odL3U7Lab: UnitLab = {
             title: "Day camp again: ask, answer, swap",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the day camp task again with a new partner, with the same sentences and fewer mistakes.",
             chunks: [
@@ -603,7 +728,11 @@ export const odL3U7Lab: UnitLab = {
               "When it is noon in Hanoi, it will be two o'clock in Tokyo.",
               "In three hours, it will be four o'clock, so they will go home.",
             ],
-            recycle: ["It takes me ten minutes to walk to school.", "The Earth spins once every day."],
+            recycle: [
+              "It takes me ten minutes to walk to school.",
+              "The poet is saying that the night is very quiet.",
+              "My grandfather could run very fast when he was young.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A asks and Partner B answers about the camp plan, then they swap. Then change partners." },
               { seconds: 75, say: "Round 2, after the one-minute fix: same task, Partner A then Partner B, smoother and faster. Use different times!" },
@@ -614,6 +743,10 @@ export const odL3U7Lab: UnitLab = {
               "Teacher: after the first task, stop for one minute. Write two mistakes you heard on the board and let the class fix them. Then change partners and do the task again.",
               "The listener has a job: ask one follow-up question ('Why not?' or 'What time will it be in Tokyo?').",
             ],
+            model: {
+              title: "Example talk",
+              text: "At nine o'clock, they will make a sundial. When it is noon in Hanoi, it will be two o'clock in Tokyo. In three hours, it will be four o'clock, so they will go home.",
+            },
             prompts: ["(camp plan: nine o'clock)", "(camp plan: noon)", "(camp plan: three o'clock)", "(time zone card: Tokyo, +2)"],
             feedback: correct,
             teacherNote: "Task repeat works because the second time the children already know what to say, so they can spend attention on how they say it. The planning minute makes the first telling better; the one-minute fix makes the second more accurate. Listen for the plain verb after will, 'will be' before a time, and the answer shape 'No, they won't. They will ...'.",
@@ -650,6 +783,29 @@ export const odL3U7Lab: UnitLab = {
               { level: "Core", task: "Write the paragraph in your own words with the frames: five or six sentences." },
               { level: "Stretch", task: "Write seven sentences and add 'so' and 'because'.", frames: ["It will be ___, so ...", "I won't ___ because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "shopping", from: "Unit 3" },
+              { word: "letter", from: "Unit 6" },
+              { word: "sledding", from: "Unit 3" },
+              { word: "orbit", from: "This unit" },
+              { word: "beetle", from: "Unit 5" },
+              { word: "shopping mall", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

@@ -23,18 +23,19 @@ export const odL1U13Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l1-u13-l1": {
       objectives: ["I can say where I live and ask a friend, with and, but or because, without stopping."],
-      trim: { "Hello, neighbor!": 4, "Small to big (SB 128 C)": 6 },
+      trim: { "Hello, neighbor!": 3, "Small to big (SB 128 C)": 6 },
       drop: ["Run to the picture", "Sleepy street"],
       add: [
         {
           after: "Show me, tell me",
           slide: {
             kind: "fluency",
-            title: "Place sprint: I live in a ___",
-            routine: "chunk sprint",
-            mode: "whole",
+            title: "Place talk: I live in a ___ (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Say the whole sentence, fast and smooth, with no stops, and join two ideas.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I live in a house, and I like it.",
               "I live in an apartment, but my friend lives in a house.",
@@ -42,21 +43,39 @@ export const odL1U13Lab: UnitLab = {
               "Do you live in a small town or a big city?",
               "This is my street, and it is quiet.",
             ],
-            recycle: ["A helper helps me, and I say thank you.", "I need water because I am thirsty."],
+            recycle: [
+              "A helper helps me, and I say thank you.",
+              "I sell milk, and I sell three plain hats.",
+              "I can count to twenty, and I can count by twos.",
+              "There are five fish in the pond, but there are no mice.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence and adds 'and', 'but' or 'because'." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says the sentence and asks a question back. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many joined sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence: 'I live in a house, and I like it.'",
-              "Listen for the clap: it means change.",
-              "In round 3, count your joined sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'I live house' or 'I live in apartment') and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I live in a house, and I like it. I live in an apartment, but my friend lives in a house. I live in a big city because my mom works there. This is my street, and it is quiet.",
+            },
             prompts: ["(card: house)", "(card: apartment, + but)", "(card: city, + because)", "(card: town)", "(card: a street, + and)"],
             feedback: fix + " In this unit, the usual slips are a missing 'in' ('I live house'), a missing a/an ('I live in apartment') and a dropped end sound ('tow', 'worl'). Example: the child says 'I live in apartment.' You say 'I live in ... ?' and hold up one finger for the small word: the child says 'I live in an apartment.' If the child joins two ideas with no word between them ('I live in a city I like it'), hold up a finger and say 'I live in a city ... and ...?'",
-            teacherNote: "Whole sentences only, never single words: 'I live in an apartment, but my friend lives in a house' should come out as one smooth piece. Pictures on the cards stop children translating in their heads, and the clap keeps the pressure gentle. Grades 2-4 can hold two ideas in one sentence, so push for and, but and because every round. Mix in Unit 12's 'I need ___' cards every few turns so last unit's phrases stay fast. Listen for the end sounds of 'town', 'city' and 'world'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the whole sentence with a friend, and add a feeling: 'I like it!'", frames: ["I live in a ___, and I like it.", "I live in an ___."] },
               { level: "Core", task: "Say the sentence alone and join it with 'and' or 'but'.", frames: ["I live in a ___, but my friend lives in a ___."] },
@@ -65,13 +84,13 @@ export const odL1U13Lab: UnitLab = {
           },
         },
         {
-          after: "Place sprint: I live in a ___",
+          after: "Place talk: I live in a ___ (3 partners)",
           slide: {
             kind: "fluency",
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Do, answer it, say it with don't, then join it. Then ask about where you really live.",
             chunks: [
               "I live in a house.",
@@ -83,9 +102,18 @@ export const odL1U13Lab: UnitLab = {
             ],
             recycle: ["I need water because I am thirsty.", "A helper helps me."],
             rounds: [
-              { seconds: 60, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they." },
-              { seconds: 90, say: "Real talk: ask your partner about their home and street. Answer with the full short answer and one more sentence with 'and', 'but' or 'because'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it in the negative, + = add 'but', 'and' or 'because'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about their home and street. Answer with the full short answer and one more sentence with 'and', 'but' or 'because'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do, X = say it with don't, + = add 'and', 'but' or 'because ___'.",
@@ -138,6 +166,29 @@ export const odL1U13Lab: UnitLab = {
               { level: "Core", task: "Write five sentences, one for each frame, with 'and' or 'but' at least twice." },
               { level: "Stretch", task: "Write six sentences with 'and', 'but' and 'because', and end with a question: 'Where do you live?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "sandwich", from: "Unit 12" },
+              { word: "soda", from: "Unit 12" },
+              { word: "pet", from: "Unit 9" },
+              { word: "nest", from: "Unit 5" },
+              { word: "woods", from: "Unit 5" },
+              { word: "police officer", from: "Unit 12" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -195,6 +246,7 @@ export const odL1U13Lab: UnitLab = {
             title: "Three places: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same three-place story three times. Each time is shorter, smoother and faster, and each time you add a joining word.",
             chunks: [
@@ -203,7 +255,12 @@ export const odL1U13Lab: UnitLab = {
               "In a city, there are tall buildings and many cars.",
               "I live in a city because my mom works there. Where do you live?",
             ],
-            recycle: ["I live in a house, and I like it.", "A helper helps me."],
+            recycle: [
+              "I live in a house, and I like it.",
+              "It's plain, but it's pretty. Thank you!",
+              "I count five pencils, but my friend counts six erasers.",
+              "The honeybee lives in a hive because it is warm and safe.",
+            ],
             rounds: [
               { seconds: 75, say: "Tell your partner about the three places, then your partner tells you. Use the three picture cards." },
               { seconds: 60, say: "New partner. Tell it again in less time, then your partner tells you." },
@@ -215,6 +272,10 @@ export const odL1U13Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (for example 'In the city, have buildings') and fix them together; then go on.",
               "The listener asks one question at the end: 'Where do you live?' and says 'Wow!'",
             ],
+            model: {
+              title: "Example talk",
+              text: "In the country, there are farms and animals. In a town, there are shops, but there are not many tall buildings. In a city, there are tall buildings and many cars.",
+            },
             prompts: ["(picture: a farm)", "(picture: a small town street)", "(picture: tall buildings)"],
             feedback: fix + " The grammar here is 'there are' and the plural -s. Example: the child says 'In the city, have buildings.' Point to the frame on the board, say 'In the city, there ... ?' and pause: the child says 'In the city, there are tall buildings.' For 'farm' and 'farms', hold up one finger, then two fingers, and let the child hear the difference. If the child says 'In a town there are shops there are not tall buildings' with no joining word, hold up a finger and say 'shops, ... ?' for 'but'.",
             teacherNote: "The same three places three times on purpose: the second and third tellings free the children to speak faster because they are no longer searching for words. Both partners tell it in every round, so everyone speaks six times. Many Vietnamese learners say 'There have' because Vietnamese uses one word for 'have' and 'there is'; model 'There are' slowly and let them see it on the frame. Keep the picture cards up for Support children.",
@@ -250,6 +311,29 @@ export const odL1U13Lab: UnitLab = {
               { level: "Core", task: "Build the whole text with your group, with the joining words." },
               { level: "Stretch", task: "Build the text, then write two more sentences about the town with 'and' and 'but'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "cookie", from: "Unit 12" },
+              { word: "police officer", from: "Unit 12" },
+              { word: "friend", from: "Unit 9" },
+              { word: "hive", from: "Unit 5" },
+              { word: "squirrel", from: "Unit 5" },
+              { word: "food", from: "Unit 12" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -296,7 +380,7 @@ export const odL1U13Lab: UnitLab = {
             title: "Grammar drill: whose is it? say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say it with isn't, then join it. Then ask about things that really belong to your classmates.",
             chunks: [
               "It's Nina's hat.",
@@ -308,9 +392,18 @@ export const odL1U13Lab: UnitLab = {
             ],
             recycle: ["There are tall buildings in a city.", "I live in a house, and I like it."],
             rounds: [
-              { seconds: 60, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use different owners: Nina's, Max's, my teacher's." },
-              { seconds: 90, say: "Real talk: pick up a real thing from the table or a classmate's desk. Ask whose it is. Answer with the full short answer and one more sentence with 'and' or 'but'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it in the negative, + = add 'but', 'and' or 'because'). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use different owners: Nina's, Max's, my teacher's.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: pick up a real thing from the table or a classmate's desk. Ask whose it is. Answer with the full short answer and one more sentence with 'and' or 'but'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Is this, X = say it with isn't, + = add 'and', 'but' or 'because ___'.",
@@ -332,32 +425,47 @@ export const odL1U13Lab: UnitLab = {
           after: "Practice with a partner (SB 133 E)",
           slide: {
             kind: "fluency",
-            title: "Question chain: Is this Pip's hat?",
-            routine: "question chain",
-            mode: "whole",
+            title: "Ask and tell: Is this Pip's hat? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops, and make your answer longer!",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Whose hat is this?",
               "Is this Max's hat? Yes, it is. It's red.",
               "No, it isn't. It's Nina's hat, and it's new.",
               "Whose bag is that? It's Bo's, but it isn't big.",
             ],
-            recycle: ["Does she have a red pencil? Yes, she does.", "What does he want? He wants a game."],
+            recycle: [
+              "Does she have a red pencil? Yes, she does.",
+              "Then he buys the hat, but his wife is angry.",
+              "The answer is five because two plus three equals five.",
+              "There are five fish in the pond, but there are no mice.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a thing with a name card." },
-              { seconds: 75, say: "Swap things. Go faster, and add a joined sentence." },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Each thing has a name card: Pip, Max, Nina, Bo.",
-              "Ask the friend on your left: 'Is this Max's hat?'",
-              "They answer: 'Yes, it is.' or 'No, it isn't. It's Nina's hat, and it's new.' Then they turn and ask the next friend.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["Is this ___'s ___?", "Whose ___ is this?"],
             feedback: fix + " The usual slips here are 'Pip hat' (no 's), 'The hat Pip' and 'Yes, it's'. Example: the child says 'It's Pip hat.' You point to the 's on the board, say 'It's Pip ... ?' and pause with your voice going up: the child says 'It's Pip's hat.' For 'Yes, it's', hold up a finger and say 'Yes, it ... ?'",
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Is this ___'s ___?' automatic. Time the whole circle and tell them; children love beating their own time. Write the 's on the board in a different color and say it with a clear /s/ or /z/ sound: Vietnamese has no ending like it, so children miss it unless they hear it again and again.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board.", frames: ["Is this ___'s ___?", "Yes, it is. / No, it isn't."] },
               { level: "Core", task: "Answer 'No' and say whose it is: 'No, it isn't. It's Nina's hat.'", frames: ["No, it isn't. It's ___'s ___."] },
@@ -402,6 +510,29 @@ export const odL1U13Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "money", from: "Unit 12" },
+              { word: "hat", from: "Unit 9" },
+              { word: "field", from: "Unit 5" },
+              { word: "eagle", from: "Unit 5" },
+              { word: "store", from: "Unit 12" },
+              { word: "pet", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -418,6 +549,7 @@ export const odL1U13Lab: UnitLab = {
             title: "My place talk 70-60-50: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same place talk to three friends. In each round you talk, then your partner talks. Each talk is shorter and smoother, and you add a question at the end.",
             chunks: [
@@ -426,7 +558,12 @@ export const odL1U13Lab: UnitLab = {
               "My street is long, but it isn't safe for bikes.",
               "Do you like your room? I like my room and my bed!",
             ],
-            recycle: ["It's Pip's hat, and it's red.", "In a town, there are shops."],
+            recycle: [
+              "It's Pip's hat, and it's red.",
+              "She has a doll, and she wants a kite.",
+              "You have a pencil, but you don't have an eraser.",
+              "The honeybee lives in a hive because it is warm and safe.",
+            ],
             rounds: [
               { seconds: 70, say: "Round 1: Partner A tells the place talk, then Partner B. The listener counts the joining words on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells the same talk in less time, then Partner B. Then change partners." },
@@ -438,6 +575,10 @@ export const odL1U13Lab: UnitLab = {
               "When both partners have talked, the bell rings. Line B moves one step to the left: a new partner.",
               "Do the same in rounds 2 and 3: A talks, then B, then change partners. End with a question for your partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I live in a big city, and my neighborhood is noisy but interesting. My room is quiet because it is small. My street is long, but it isn't safe for bikes.",
+            },
             feedback: fix + " Here the usual slips are 'My room quiet' (no 'is'), 'I live in big city' and 'noisy' said as 'noi'. Example: the child says 'My room quiet.' You say 'My room ... ?' and hold up a finger for the missing little word: the child says 'My room is quiet.' If two ideas run together with no joining word, hold up a finger and say 'My room is quiet ... ?' for 'because'.",
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity scaled for grades 2-4. Both partners talk in every round, so each child speaks six times. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more smoothly. The 'is' is the word to listen for: Vietnamese does not need a word for 'be' before a describing word, so 'She happy' and 'My room quiet' are very common.",
             tiers: [
@@ -517,6 +658,29 @@ export const odL1U13Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "teacher", from: "Unit 12" },
+              { word: "bicycle", from: "Unit 9" },
+              { word: "mouse", from: "Unit 5" },
+              { word: "tree hollow", from: "Unit 5" },
+              { word: "juice", from: "Unit 12" },
+              { word: "friend", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -572,6 +736,7 @@ export const odL1U13Lab: UnitLab = {
             title: "Whose house? Do it again, faster",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same house game three times with new partners. Each time, say it faster and smoother, with longer answers.",
             chunks: [
@@ -580,7 +745,12 @@ export const odL1U13Lab: UnitLab = {
               "Max's farm is in the country, but it isn't far from the town.",
               "Is this Bo's house? No, it isn't. It's Pip's apartment because it has a blue door.",
             ],
-            recycle: ["I live in an apartment.", "Is this Pip's hat? Yes, it is."],
+            recycle: [
+              "I live in an apartment.",
+              "I have a doll, but I want a comic book.",
+              "I'm seven years old, and I have three pencils.",
+              "There are five fish in the pond, but there are no mice.",
+            ],
             rounds: [
               { seconds: 70, say: "Partner A points to a house card and asks 'Whose house is this?' Partner B answers and says where it is, then you swap. Both of you ask and answer." },
               { seconds: 60, say: "New partner. Same game, a little faster. Both of you." },
@@ -592,6 +762,10 @@ export const odL1U13Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
               "When the bell rings, find a new partner and do it again.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Nina's house is in the city, and it is tall. Max's farm is in the country, but it isn't far from the town.",
+            },
             prompts: ["(card: Nina, the city, tall)", "(card: Max, the country, a farm)", "(card: Bo, a small town, quiet)", "(card: Pip, an apartment, a blue door)"],
             feedback: fix + " The slips to listen for are 'Nina house' and 'It's Max.' for 'It's Max's.' Example: the child says 'It's Max.' You say 'Yes! It's Max ... ?' and point to the 's on the board: the child says 'It's Max's house.' A quick recast is fine for sounds: if 'farm' comes out as 'far', say 'farm' and let the child echo it. If two ideas run together with no joining word, hold up a finger and say 'in the city ... ?' for 'and'.",
             teacherNote: "Task repetition (the same task again with a new partner) is one of the best ways to build fluency, and the second and third times children also fix their own grammar because they are not planning what to say. Both partners ask and answer in every round, so each child speaks six times. Do not change the cards between rounds. This is the last lesson of the unit, so listen especially for the 's, which is the hardest ending for Vietnamese speakers.",
@@ -637,6 +811,29 @@ export const odL1U13Lab: UnitLab = {
               { level: "Core", task: "Write five sentences, one for each frame, with 'and' or 'but' at least twice." },
               { level: "Stretch", task: "Write six sentences with 'and', 'but' and 'because', and end with a question: 'Whose house do you like?'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "farmer", from: "Unit 12" },
+              { word: "chick", from: "Unit 5" },
+              { word: "crab", from: "Unit 5" },
+              { word: "police officer", from: "Unit 12" },
+              { word: "pet", from: "Unit 9" },
+              { word: "frog", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

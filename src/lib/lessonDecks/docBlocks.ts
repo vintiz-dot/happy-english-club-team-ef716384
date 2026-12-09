@@ -7,6 +7,7 @@
 // reach that document whatever the template does. Imports nothing at run time.
 import type { Assessment, CreativeTask, Deck, Slide, Unit, Worksheet } from "./types";
 import type { Audience } from "./audience";
+import { ROTATE_SAY } from "./lab";
 import { GUIDE_INTRO, HOMEWORK_GUIDE } from "@/content/lessonDecks/hec-ielts/homeworkGuide";
 
 export type DocItem = { q: string; options?: string[]; answer?: string };
@@ -70,7 +71,9 @@ export function slideBlock(s: Slide, teacher: boolean): DocBlock | null {
     case "activity":
       return clean({
         heading: s.title, eyebrow: s.tag, chips: chips(s.minutes, s.mode),
-        lists: nonEmpty([list("steps", s.steps), list("bullets", s.prompts, "Ask / say"), list("frames", s.frames, "Sentence frames")]),
+        lists: nonEmpty([list("steps", s.steps), list("bullets", s.prompts, "Ask / say"), list("frames", s.frames, "Sentence frames"),
+          // Picture recall: the words are the answers, so only the teacher's copy lists them.
+          teacher ? list("bullets", s.pictures?.map((p) => (p.from ? `${p.word} (${p.from})` : p.word)), "Pictures to recall") : null]),
         paragraphs: s.fluencyTip ? [`Fluency tip: ${s.fluencyTip}`] : undefined,
         tiers: s.tiers, teacher: teacher ? nonEmpty([note("Teacher note", [s.teacherNote])]) : undefined,
       });
@@ -114,10 +117,10 @@ export function slideBlock(s: Slide, teacher: boolean): DocBlock | null {
     case "fluency":
       return clean({
         heading: s.title, eyebrow: `Fluency · ${s.routine}`, chips: chips(s.minutes, s.mode),
-        paragraphs: [s.goal],
+        paragraphs: nonEmpty([s.goal, s.repeatOf ? `Same talk as Unit ${s.repeatOf.unit} ("${s.repeatOf.title}"), about a week later.` : null, s.model ? `${s.model.title}: ${s.model.text}` : null]),
         lists: nonEmpty([
           list("steps", s.steps),
-          list("bullets", s.rounds.map((r, n) => `Round ${n + 1} (${mmss(r.seconds)}${["4-3-2", "retell", "task repeat"].includes(s.routine) ? " each" : ""}): ${r.say}`), "Rounds"),
+          list("bullets", s.rounds.map((r, n) => `Round ${n + 1} (${mmss(r.seconds)}${["4-3-2", "retell", "task repeat"].includes(s.routine) ? " each" : ""}): ${r.say}${s.rotate && n < s.rounds.length - 1 ? ` Then: ${ROTATE_SAY[s.rotate]}` : ""}`), "Rounds"),
           list("frames", s.chunks, "Say these fast and smooth"),
           list("frames", s.recycle, "From earlier units"),
           list("bullets", s.prompts, "Cues"),

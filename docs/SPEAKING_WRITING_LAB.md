@@ -58,8 +58,9 @@ put two mistakes on the board, fix them together, then go on". Chunk sprints and
 question chains end with the same one-minute fix.
 
 ### 4. Spread the repetitions out. (low confidence)
-- Six tellings in a row slowed speech and made children repeat word for word; spacing
-  them reduced this (Suzuki & Hanzawa 2022, adults).
+- Six tellings in a row slowed speech and made learners repeat word for word; spacing
+  them reduced this (Suzuki & Hanzawa 2022). The learners were Japanese university
+  students, not children (corrected 9 Dec 2026).
 
 **In the Lab:** at most three rounds per routine. Earlier units' phrases come back in
 "From earlier units", and the recorded talk repeats the class routine at home days later.
@@ -86,12 +87,61 @@ experience with Vietnamese learners.
 Most verified studies are with adults or children of 10-12. Evidence for 6-8-year-olds
 (Venus) is thin, so watch what works in Venus and adjust.
 
+## Fluency revamp (owner, 9 Dec 2026)
+
+The owner asked for research on what most improves second-language speaking fluency and
+for the decks to follow it, starting from Oxford Discover. The report is in the project
+files (`deep-research/reports/Speaking fluency slide revamp.md`). Its verdict: the Lab
+already matched most of the evidence, with four gaps. What changed in every Oxford
+Discover 1-3 Lab (Reach Higher and Sun Class are unchanged):
+
+1. **Long talks are the main routine.** Repeating one talk to new listeners, with less
+   time each round, is the best-supported way to cut pauses (de Jong & Perfetti 2011;
+   moderate evidence, mostly adults). The 136 chunk sprints and question chains became
+   three-partner talks (4-3-2, or task repeat for a question chain) with the same phrases,
+   cues, feedback and tiers. Every lesson keeps one grammar drill, trimmed towards five
+   minutes where a lesson needed the time.
+2. **A new partner every round.** A long talk in pairs carries `rotate`; the player shows
+   a "New partner!" card with a picture of the move when a round ends, and the paper copy
+   prints it between rounds.
+3. **The same talk about a week later.** The second unit of each Big Question pair has one
+   "Big Question repeat" (`repeatOf`): a talk from the first unit, to new partners. A
+   one-week gap gave the most consistent results in the task-repetition meta-analysis
+   (Liu & Tang 2025, written tasks); spaced beat massed (Suzuki & Hanzawa 2022, adults).
+4. **Older units come back.** "From earlier units" now draws on 2, 4 and 8 units back,
+   not mostly last unit; and most lessons open with a three-minute picture recall
+   (pictures only, words on a tap) from last unit, four and eight units back. Retrieval
+   practice is strong evidence in real classrooms (Agarwal et al. 2021).
+5. **Measured.** The last lesson of every second unit has a fluency check: a one-minute
+   Big Question talk, set with "Set fluency check" as video homework. The app measures
+   words per minute, long pauses (1 s or more) per minute and words between pauses
+   (0.25 s or more) from Azure's word times (`fluencyMeasures` in videoHomework.ts), and
+   Class speaking > Fluency checks shows each child's trend. Pauses usually fall first;
+   speed can dip while a child tries longer sentences. Speech recognition is weaker on
+   children's voices, so the numbers are a guide beside the teacher's ear.
+6. **Pictures and examples.** Vocabulary cards, picture recall and a "Words you need"
+   strip on talk slides show real photos from Wikimedia Commons, chosen by eye (about 400
+   concrete words; owner, 9 Dec 2026: "find real images" after emoji drawings proved
+   misleading). Abstract words get no picture rather than a wrong one. Credits:
+   /deck-photos/credits.html. Every long talk has an "Example talk" the browser can read aloud.
+7. **Phrases to flashcards.** A lesson's talk sentences go into each present child's
+   Fix-It flashcards (one word hidden, first-letter hint), so they come back days and
+   weeks later.
+
+Untested as a package: nobody has trialled this whole lesson with Vietnamese children of
+6-14. The honest test is the fluency checks: compare a class's trend over a term.
+Tran & Saito (2021) and Sun & Révész (2021) below were not re-checked in the December
+research; confirm their samples before quoting them to parents or staff.
+
 ### Sources
 - Lyster, R. & Saito, K. (2010). Oral feedback in classroom SLA: a meta-analysis. *Studies in Second Language Acquisition* 32(2), 265-302.
 - Lyster, R., Saito, K. & Sato, M. (2013). Oral corrective feedback in second language classrooms. *Language Teaching* 46(1).
 - Sun & Révész (2021). The effects of task repetition on child EFL learners' oral performance. *Canadian Journal of Applied Linguistics* 24(2).
 - Tran, M. N. & Saito, K. (2021). *Language Teaching Research*: 4/3/2 fluency training with and without an accuracy step, 36 Vietnamese EFL learners. https://discovery.ucl.ac.uk/10128571/1/LTR2021.pdf
-- Suzuki, Y. & Hanzawa, K. (2022). *Studies in Second Language Acquisition* 44, 536-561: massed and spaced repetition of a speaking task.
+- Suzuki, Y. & Hanzawa, K. (2022). *Studies in Second Language Acquisition* 44, 536-561: massed and spaced repetition of a speaking task (Japanese university students).
+- de Jong, N. & Perfetti, C. A. (2011). Fluency training in the ESL classroom. *Language Learning* 61(2): 4/3/2 on the same topic cut pauses and the gain carried over to new topics.
+- Liu & Tang (2025). *Language Teaching Research*: meta-analysis of task repetition (written tasks); a one-week gap worked best.
+- Agarwal, P. K. et al. (2021). Retrieval practice consistently benefits student learning. *Educational Psychology Review* 33.
 - Deng et al. (2022). *Journal of Language and Education* 8(4): focused and unfocused written corrective feedback. https://jle.hse.ru/article/download/16039/15434
 - Schenck (2020). Meta-analysis of corrective feedback with Korean EFL learners. https://link.springer.com/article/10.1186/s40862-020-00097-9
 

@@ -122,7 +122,6 @@ export const odL3U18Lab: UnitLab = {
     "od2e-l3-u18-l1": {
       objectives: ["I can say why people use goggles and what sea animals do, fast and without stopping."],
       trim: {
-        "Dive into what we know": 3,
         "Stand on the line": 3,
         "Sea sort: animal or plant? Group, describe, name": 4,
         "Have you seen it? (SB 176 B)": 8,
@@ -134,11 +133,12 @@ export const odL3U18Lab: UnitLab = {
           after: "Why do people use goggles? (SB 176 C)",
           slide: {
             kind: "fluency",
-            title: "Goggles sprint: say it all in one breath",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole sentence, fast and smooth, with no stops.",
+            title: "Goggles talk: say it all in one breath (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "People use goggles because the water hurts their eyes.",
               "Without goggles, the water gets in my eyes.",
@@ -146,21 +146,39 @@ export const odL3U18Lab: UnitLab = {
               "The otter floats on its back and eats.",
               "I want to see a humpback whale!",
             ],
-            recycle: ["First, go along the river. Then walk up the hill.", "We sailed past the lighthouse."],
+            recycle: [
+              "First, go along the river. Then walk up the hill.",
+              "A gardener looks after the garden.",
+              "Glass is clear, but it breaks easily.",
+              "We never use a helicopter because it is too expensive.",
+            ],
             rounds: [
-              { seconds: 90, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence two times, the second time faster." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "New partner. Faster! The listener counts the sentences on their fingers. How many can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say the WHOLE sentence, not just the word.",
-              "Listen for the clap: it means change.",
-              "In round 3, the listener counts your sentences. Try to beat your own number.",
-              "Teacher: after the last round, stop for one minute. Put two mistakes you heard on the board (no names) and let the class fix them.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "People use goggles because the water hurts their eyes. Without goggles, the water gets in my eyes. I wore goggles when I swam in the pool. The otter floats on its back and eats.",
+            },
             prompts: ["(card: goggles)", "(card: pool)", "(card: otter)", "(card: whale)", "(card: eyes)"],
             feedback: feedbackSea,
-            teacherNote: "Whole sentences only: the aim is for 'People use goggles because ...' to come out as one smooth piece. Every few turns mix in a Unit 17 route sentence so the old phrases stay fast too (spaced retrieval). Listen for the -s on goggles, otters and hurts, and the -ed on past verbs like hurt, played or wanted when children tell about before: model them clearly yourself.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with a friend, with the frames on the board.", frames: ["People use goggles because ___.", "I wore goggles when I ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -169,7 +187,7 @@ export const odL3U18Lab: UnitLab = {
           },
         },
         {
-          after: "Goggles sprint: say it all in one breath",
+          after: "Goggles talk: say it all in one breath (3 partners)",
           slide: drill({
             title: "Grammar drill: want to, need to, ask it, say no",
             goal: "Say a want to or need to sentence about the sea, then change it fast with a sign.",
@@ -233,7 +251,31 @@ export const odL3U18Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "subway", from: "Unit 10" },
+              { word: "island", from: "Unit 17" },
+              { word: "glass", from: "Unit 14" },
+              { word: "fire engine", from: "Unit 10" },
+              { word: "gardener", from: "Unit 16" },
+              { word: "soil", from: "Unit 15" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Dive into what we know"],
     },
 
     // ------------------------------------------------------------------ Lesson 2
@@ -245,7 +287,7 @@ export const odL3U18Lab: UnitLab = {
         "Monitor and clarify: question-mark notes": 6,
         "Read it in different ways": 6,
         "Gist talk": 4,
-        "Organize: problem, idea, result": 6,
+        "Organize: problem, idea, result": 4,
         "Poster talks": 8,
         "A short biography": 6,
       },
@@ -257,6 +299,7 @@ export const odL3U18Lab: UnitLab = {
             title: "Explorer story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Retell the same explorer story three times. Each time is shorter, smoother and faster.",
             chunks: [
@@ -266,7 +309,12 @@ export const odL3U18Lab: UnitLab = {
               "The result was that she saw amazing sea life.",
               "I think exploring is important because we learn about the sea.",
             ],
-            recycle: ["The journey started in ... and ended in ...", "Before we sailed, we packed a map."],
+            recycle: [
+              "The journey started in ... and ended in ...",
+              "I put the beans in the vegetable box.",
+              "My grandmother wears eyeglasses when she reads.",
+              "In my ending, Hector uses the sun's energy.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the story with the key-word cards: problem, idea, result. Then Partner B tells it. The listener counts the three parts on their fingers. Then change partners." },
               { seconds: 45, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. The listener says one thing that was better this time. Then change partners." },
@@ -278,6 +326,10 @@ export const odL3U18Lab: UnitLab = {
               "In each round, Partner A tells the story, then Partner B tells it. When the bell rings, find a new partner.",
               "Listener jobs: count the three parts, then say what was better, then ask one question.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The explorer wanted to see the deep ocean. The problem was that people could not breathe underwater. Her idea was to find a way to bring air down. The result was that she saw amazing sea life.",
+            },
             prompts: ["(card: wanted)", "(card: problem)", "(card: idea)", "(card: result)"],
             feedback: feedbackRetell,
             teacherNote: "It is the same story three times on purpose: by the second and third telling the children are not searching for words, so they speak faster and more smoothly. Fluency alone does not fix grammar, so the one-minute fix between round 1 and round 2 is the key step: children can use a correction straight away when it comes between the first and second telling. Use the explorer from the lesson's reading; the chunks only give the shape. Listen for -ed on wanted and -s on 'the result was'.",
@@ -343,6 +395,29 @@ export const odL3U18Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "waterfall", from: "Unit 17" },
+              { word: "glass", from: "Unit 14" },
+              { word: "pitcher", from: "Unit 14" },
+              { word: "ambulance", from: "Unit 10" },
+              { word: "helicopter", from: "Unit 10" },
+              { word: "hail", from: "Unit 17" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -380,7 +455,6 @@ export const odL3U18Lab: UnitLab = {
         "Which ocean animal? (SB 180 Think)": 3,
         "A floating research lab (SB 180 B)": 4,
         "Song time (SB 181 D)": 5,
-        "Choice or must? Traffic lights": 3,
         "Pack for an exploration": 7,
         "Discover the rule": 8,
         "Our big idea": 3,
@@ -419,38 +493,62 @@ export const odL3U18Lab: UnitLab = {
           after: "Want and need chart (SB 181 G)",
           slide: {
             kind: "fluency",
-            title: "Question chain: want, need, have to",
-            routine: "question chain",
-            mode: "whole",
+            title: "Big Question repeat: 4-3-2: my trip with before and after",
+            repeatOf: { unit: 17, title: "4-3-2: my trip with before and after" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 8,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            goal: "You gave this talk in Unit 17. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "Do you want to dive with a dolphin? Yes, I do. / No, I don't.",
-              "What do you need to take on a dive?",
-              "I need to take goggles, so I can see.",
-              "She wants to swim, but she has to wait for the boat.",
-              "Does he have to wear a life jacket? Yes, he does.",
+              "Before we left, we packed a map and a big bag.",
+              "After we crossed the river, we had lunch.",
+              "We saw the waterfall after we walked along the coast.",
+              "Before it got dark, we sat around the fire.",
+              "After we came home, I wrote in my journal.",
             ],
             recycle: ["Walk around the pond and then across the bridge.", "How do I get to the library?"],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds an explorer card. Ask your friend on the left." },
-              { seconds: 75, say: "Swap cards. Go faster! Add 'He / She wants to ...' to tell about your friend's answer." },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A tells about the trip, then Partner B. Use before and after. The listener does not speak. Then change partners.",
+              },
+              {
+                seconds: 50,
+                say: "Round 2: Partner A tells the same trip again in less time, then Partner B. Then change partners.",
+              },
+              { seconds: 40, say: "Round 3: Partner A tells it a third time, faster and smoother, then Partner B!" },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left: 'Do you want to ___?' or 'What do you need to take?'",
-              "They answer, then turn and ask the next friend.",
-              "Tell the class one thing about the friend on your right: 'He wants to ___.' or 'She needs to ___.'",
-              "Teacher: after the last round, stop for one minute. Put two mistakes you heard on the board (no names) and let the class fix them.",
+              "Remember: this is the talk from Unit 17. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Plan quickly: draw three small pictures of your trip, in order. Say one before or after sentence for each.",
+              "Round 1: Partner A tells the trip, then Partner B. The listener has a job: count how many before / after sentences they hear. Then change partners.",
+              "Rounds 2 and 3: Partner A tells it, then Partner B, then change partners. Same trip, less time.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["Do you want to ___?", "What do you need to take?", "Does she have to ___?"],
-            feedback: feedbackWant,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Do you want to ...?' and the 'wants / needs / has to' endings automatic. Time the whole circle and tell them; children like to beat their own time. Listen for the -s on wants, needs and has (many Vietnamese learners drop it), and for 'Does she has to'. Mix in two Unit 17 route sentences so those stay fast too.",
+            model: {
+              title: "Example talk",
+              text: "Before we left, we packed a map and a big bag. After we crossed the river, we had lunch. We saw the waterfall after we walked along the coast. Before it got dark, we sat around the fire.",
+            },
+            prompts: [
+              "(picture 1: packing)",
+              "(picture 2: the journey)",
+              "(picture 3: the best part)",
+            ],
+            feedback: "During a round, do not stop the talk. Listen for the past -ed ending (we crossed, we packed), the subject after before / after ('Before arrive at the coast' should be 'Before we arrived'), and the comma when the sentence starts with Before or After. Between rounds 1 and 2, stop for one minute and put two of these on the board; the class fixes them. Prompt the child to self-correct: start the phrase and pause ('After we cross... ?'), hold up a finger for the missing -ed, or repeat the error with a rising voice and wait. For a sound, say it right and let the child echo it. Say every final -ed and -s clearly yourself. Example for this unit: if a child says 'Before we leave, we pack a map' for a past trip, say 'Before we ...?' and hold up a finger for -ed, or repeat 'Before we leave?' with a rising voice.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Ask and answer with the frames on the board and pass the question on.", frames: ["Do you want to ___?", "I need to ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board." },
-              { level: "Stretch", task: "Add a reason: 'He needs to take goggles because the water hurts his eyes.'", frames: ["He / She needs to ___ because ___."] },
+              {
+                level: "Support",
+                task: "Point to your three pictures and say one sentence for each.",
+                frames: ["Before we ___, we ___.", "After we ___, we ___."],
+              },
+              { level: "Core", task: "Tell about your whole trip with before and after, without looking at the frames." },
+              {
+                level: "Stretch",
+                task: "Add a feeling and a reason: 'After we saw the waterfall, I felt happy because it was beautiful.'",
+                frames: ["After ___, I felt ___ because ___."],
+              },
             ],
           },
         },
@@ -496,7 +594,31 @@ export const odL3U18Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "island", from: "Unit 17" },
+              { word: "coast", from: "Unit 17" },
+              { word: "fire engine", from: "Unit 10" },
+              { word: "storm", from: "Unit 17" },
+              { word: "glassblower", from: "Unit 14" },
+              { word: "traffic jam", from: "Unit 10" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Choice or must? Traffic lights"],
     },
 
     // ------------------------------------------------------------------ Lesson 4
@@ -519,6 +641,7 @@ export const odL3U18Lab: UnitLab = {
             title: "Although talk: plan once, say it twice",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Say an although sentence about an explorer. Plan it once, then say it again to a new partner, smoother.",
             chunks: [
@@ -528,7 +651,12 @@ export const odL3U18Lab: UnitLab = {
               "I like octopuses although I have never seen one.",
               "Although it was dangerous, the diver had to go down.",
             ],
-            recycle: ["After we crossed the river, we wrote in the journal.", "Before we sailed, we packed a map."],
+            recycle: [
+              "After we crossed the river, we wrote in the journal.",
+              "After that, something important happens.",
+              "Clara solved the problem by using glass in a new way.",
+              "I have a lot of books in my bag.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: One minute to plan. Then Partner A tells three although sentences about an explorer, then Partner B. Use the chunks on the board for ideas. Then change partners." },
               { seconds: 45, say: "Round 2: New partner. Partner A says the same three sentences again, smoother, with no stops. Then Partner B. Then change partners." },
@@ -540,6 +668,10 @@ export const odL3U18Lab: UnitLab = {
               "In each round, Partner A talks, then Partner B talks. When the bell rings, find a new partner.",
               "Listener job: tick each although sentence and say if the comma is in the right place.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Although the water was freezing, the explorer wanted to swim. She needed to wear a suit, although it was hard to move. Although I feel nervous, I want to try. I like octopuses although I have never seen one.",
+            },
             feedback: feedbackAlthough,
             teacherNote: "Task repetition: the same task with a new partner and less planning lets children spend their attention on fluency and form in rounds 2 and 3. Do not add new language between rounds. Listen for 'Although ..., but ...' (a common mistake: Vietnamese uses a pair of linking words) and for the comma pause after a first although part.",
             tiers: [
@@ -647,7 +779,6 @@ export const odL3U18Lab: UnitLab = {
     "od2e-l3-u18-l5": {
       objectives: ["I can talk about my exploration plan three times, faster each time."],
       trim: {
-        "Two units in 60 seconds": 3,
         "Read the interview (SB 184 A)": 6,
         "Answer and trace the route (SB 184 B)": 4,
         "Interview role play": 4,
@@ -664,6 +795,7 @@ export const odL3U18Lab: UnitLab = {
             title: "Exploration talk 4-3-2: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 11,
             goal: "Give the same exploration talk to three friends. Each talk is shorter and smoother.",
             chunks: [
@@ -673,7 +805,12 @@ export const odL3U18Lab: UnitLab = {
               "We have to be careful because the water is deep.",
               "Although it is dangerous, we want to go!",
             ],
-            recycle: ["Let's go to ... because ...", "First, go along the river. Then walk up the hill."],
+            recycle: [
+              "Let's go to ... because ...",
+              "The story made me feel happy because gardens help people.",
+              "I run faster than you.",
+              "There are a few pencils and a little glue.",
+            ],
             rounds: [
               { seconds: 120, say: "Partner 1: give your exploration talk. The listener counts the reasons on their fingers." },
               { seconds: 90, say: "Partner 2: the same talk in less time. The listener says one thing that was better." },
@@ -685,6 +822,10 @@ export const odL3U18Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner for line A.",
               "Swap jobs: line B gives the talk, and line A moves at each bell.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Our group wants to explore the deep sea. We chose it because we want to see new animals. We need to take a camera, so we can show everyone. We have to be careful because the water is deep.",
+            },
             feedback: feedbackTalk,
             teacherNote: "This is the 4/3/2 routine scaled for 8-10 year olds: same talk, less time, a new listener each time, so the repetition feels real. It builds fluency; the one-minute fix after round 1 is what builds accuracy, so do not skip it. It is also the rehearsal for the group presentations that follow: children say the group's plan to the whole class more smoothly. Do not add new language between rounds.",
             tiers: [
@@ -750,13 +891,42 @@ export const odL3U18Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "fog", from: "Unit 17" },
+              { word: "glass", from: "Unit 14" },
+              { word: "pitcher", from: "Unit 14" },
+              { word: "elevator", from: "Unit 10" },
+              { word: "clouds", from: "Unit 17" },
+              { word: "vase", from: "Unit 14" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Two units in 60 seconds"],
     },
 
     // ------------------------------------------------------------------ Lesson 6
     "od2e-l3-u18-l6": {
       objectives: ["I can say sentences with want to, need to and have to, fast and right."],
-      trim: { "Remember it!": 3, "Pack the submarine": 6, "Grammar detectives: Is / Is Not": 8, "Write it: my exploration plan": 10 },
+      trim: {
+        "Remember it!": 3,
+        "Pack the submarine": 3,
+        "Grammar detectives: Is / Is Not": 8,
+        "Write it: my exploration plan": 10,
+      },
       add: [
         {
           after: "Grammar: want to, need to, have to",
@@ -786,11 +956,12 @@ export const odL3U18Lab: UnitLab = {
           after: "Pack the submarine",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: want, need, have to",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 7,
-            goal: "Say every champion sentence fast and right, with the little word to and the right ending.",
+            title: "Champion talk: want, need, have to (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The explorer wants to find a new kind of fish.",
               "Divers need to check their air, so they are safe.",
@@ -798,21 +969,39 @@ export const odL3U18Lab: UnitLab = {
               "Does she have to carry the rope? Yes, she does.",
               "He doesn't need to take a coat. The water is warm.",
             ],
-            recycle: ["Don't walk across the ice! It may break.", "The ship sailed past the lighthouse."],
+            recycle: [
+              "Don't walk across the ice! It may break.",
+              "Yes, I am. I'm happy with my tomato plants.",
+              "Before lamps were invented, people used candles.",
+              "A bicycle does not need fuel.",
+            ],
             rounds: [
-              { seconds: 90, say: "Together: the teacher shows a card, the class says the whole sentence two times." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "Champion round: new partner, as fast as you can. Count your sentences on your fingers." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Listen for the clap: it means change.",
-              "Teacher: after the last round, stop for one minute. Put the two mistakes you heard most on the board (no names) and let the class fix them.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The explorer wants to find a new kind of fish. Divers need to check their air, so they are safe. We have to wear life jackets on the boat. He doesn't need to take a coat. The water is warm.",
+            },
             prompts: ["(card: find a new fish)", "(card: check air)", "(card: life jackets)", "(card: carry the rope)", "(card: take a coat)"],
             feedback: feedbackWant,
-            teacherNote: "A high-energy recall that mixes this unit's grammar with Unit 17's route words: mixing old and new phrases (spaced retrieval) keeps both from fading. Whole sentences only. Listen for the same three slips as all week: the -s on wants, needs and has, the word to, and does + plain verb.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with a friend, with the frames on the board.", frames: ["The explorer wants to ___.", "Divers need to ___."] },
               { level: "Core", task: "Say the sentence alone, without the board." },
@@ -852,6 +1041,86 @@ export const odL3U18Lab: UnitLab = {
               { level: "Core", task: "Expand all four items." },
               { level: "Stretch", task: "Write two more sentences about your own exploration with because and so, and one dream sentence: 'If I explored the deep sea, I would ...'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "river", from: "Unit 17" },
+              { word: "subway", from: "Unit 10" },
+              { word: "fog", from: "Unit 17" },
+              { word: "glass", from: "Unit 14" },
+              { word: "fire engine", from: "Unit 10" },
+              { word: "humpback whale", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: Why do we explore?",
+            prompt: "Talk for one minute about the Big Question: Why do we explore? Say what you learned in Units 17 and 18, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 17, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 17 and 18.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["island", "windy", "waterfall", "clouds", "hail", "coast", "fog", "storm"],
+            fluencyCheck: true,
           },
         },
       ],

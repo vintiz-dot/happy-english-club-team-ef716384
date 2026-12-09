@@ -8,6 +8,7 @@ import {
 import { PeriodPicker } from "@/components/speakingJourney/PeriodPicker";
 import { CONFIDENCE_TONE } from "@/components/speakingJourney/JourneyDetail";
 import { HowCounted } from "@/components/speakingJourney/HowCounted";
+import { FluencyChecks } from "@/components/speakingJourney/FluencyChecks";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -183,6 +184,8 @@ export default function SpeakingJourney() {
 
           </>
         )}
+
+        <FluencyChecks classId={effectiveClass || undefined} nameOf={nameOf} />
 
         <HowCounted />
       </Page>

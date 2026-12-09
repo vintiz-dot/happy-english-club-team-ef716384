@@ -69,11 +69,12 @@ export const odL1U2Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Animal sprint: do you like it?",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole long sentence, fast and smooth, with no stops.",
+            title: "Animal talk: do you like it? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I like elephants, but I don't like snakes.",
               "I like to play with my friends.",
@@ -81,21 +82,34 @@ export const odL1U2Lab: UnitLab = {
               "Yes, I do, because they are funny.",
               "No, I don't, but I like zebras.",
             ],
-            recycle: ["This is my family.", "My family is big."],
+            recycle: ["This is my family.", "This is my mother, and this is my father."],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows an animal card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 45, say: "Faster! New partner. How many sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the animal card. Say a WHOLE sentence: 'I like elephants, but I don't like snakes.'",
-              "Ask your partner: 'Do you like elephants? Why?' They answer 'Yes, I do, because ___.' or 'No, I don't.'",
-              "Listen for the clap: it means change.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I like elephants, but I don't like snakes. I like to play with my friends. Yes, I do, because they are funny. No, I don't, but I like zebras.",
+            },
             prompts: ["(card: elephant)", "(card: tortoise)", "(card: zebra)", "(card: lion)", "(card: this is my family)"],
             feedback: correct,
-            teacherNote: "Whole sentences only, never single words: 'I like elephants, but I don't like snakes' is one smooth piece. Say the -s on 'elephants' and 'tortoises' loudly yourself, because many Vietnamese children leave plural endings off. Mix in Unit 1's 'This is my ___.' cards every few turns so last unit's phrases stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frame on the board and a friend.", frames: ["I like ___, but I don't like ___.", "Do you like ___?"] },
               { level: "Core", task: "Say the sentence alone and add a reason: 'I like elephants. They are big!'", frames: ["I like ___. They are ___!"] },
@@ -150,7 +164,7 @@ export const odL1U2Lab: UnitLab = {
         "I can ask 'Is he happy?' and answer 'Yes, he is.' or 'No, he isn't.'",
       ],
       drop: ["Zebra, lion, run!"],
-      trim: { "Act out the story": 5 },
+      trim: { "Act out the story": 5, "Walk, walk, walk chant": 6 },
       add: [
         {
           after: "First, then, at last",
@@ -159,7 +173,7 @@ export const odL1U2Lab: UnitLab = {
             title: "Grammar drill: is, are, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Is or Are, answer it, say it with not, and join it with because. Then ask about your own feelings.",
             chunks: [
               "The elephant is lonely.",
@@ -171,9 +185,18 @@ export const odL1U2Lab: UnitLab = {
             ],
             recycle: ["I like elephants.", "Do you like animals?"],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with Is or Are, X = say no with not, + = add 'because' or 'but' and one more thing). The class says the new sentence together." },
-              { seconds: 75, say: "Pairs: A says a sentence about the story and shows a sign card, B changes it. Swap at the clap. Change the person too: I am, you are, he is, we are, they are." },
-              { seconds: 75, say: "Real talk: ask your partner how they feel today and how their friend feels. Answer with the short answer and one more sentence with because or but." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it with Is or Are, X = say no with not, + = add 'because' or 'but' and one more thing). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence about the story and shows a sign card, B changes it. Swap at the clap. Change the person too: I am, you are, he is, we are, they are.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner how they feel today and how their friend feels. Answer with the short answer and one more sentence with because or but.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = start with Is or Are, X = say it with not, + = add 'because ___' or 'but ___'.",
@@ -198,6 +221,7 @@ export const odL1U2Lab: UnitLab = {
             title: "Two friends: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same short story three times. Each time is shorter, smoother and faster.",
             chunks: [
@@ -206,7 +230,7 @@ export const odL1U2Lab: UnitLab = {
               "At last, they play together and they are happy.",
               "Now they are best friends, and they play every day.",
             ],
-            recycle: ["We play together.", "Friends help each other."],
+            recycle: ["We play together.", "My family is big, and I love it."],
             rounds: [
               { seconds: 60, say: "Tell your partner the story. Use the four picture cards." },
               { seconds: 50, say: "New partner. Tell it again in less time." },
@@ -218,6 +242,10 @@ export const odL1U2Lab: UnitLab = {
               "When the bell rings, find a new partner.",
               "The listener asks one question at the end ('Is the elephant happy now?') and gives a thumbs up.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, the elephant is lonely and sad because he has no friends. At last, they play together and they are happy. Now they are best friends, and they play every day.",
+            },
             prompts: ["(picture: a lonely elephant)", "(picture: a rabbit says hello)", "(picture: two friends play)", "(picture: best friends)"],
             feedback: correct,
             teacherNote: "This is the same short story three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. The story is the school's own, so it works for the whole class; the book story is not retold word for word. Listen for 'is' ('The elephant lonely'), 'because he has' and 'they play'. Accept short tellings: the shrinking time does the work. The listener's question keeps both partners thinking.",
@@ -263,6 +291,29 @@ export const odL1U2Lab: UnitLab = {
               { level: "Core", task: "Write four sentences: First, Then, what they say and At last, with because once." },
               { level: "Stretch", task: "Write five or six sentences: add what the two friends say and why the ending is happy." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "family", from: "Unit 1" },
+              { word: "elephant", from: "This unit" },
+              { word: "friend", from: "Unit 1" },
+              { word: "tortoise", from: "This unit" },
+              { word: "big family", from: "Unit 1" },
+              { word: "sleep", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -313,7 +364,7 @@ export const odL1U2Lab: UnitLab = {
             title: "Grammar drill: this, that, these, those",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: near or far, one or more, a question, a no, and a joined sentence with but or and. Then talk about real things in the room.",
             chunks: [
               "This is a zebra, and that is a lion.",
@@ -325,9 +376,18 @@ export const odL1U2Lab: UnitLab = {
             ],
             recycle: ["I like elephants.", "This is my family."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher shows a picture card and says a sentence with a sign (? = ask it, X = say no, + = add 'but' or 'and' with the other one, S = swap near and far). The class says the new sentence together." },
-              { seconds: 75, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change one thing to more than one, and near to far." },
-              { seconds: 75, say: "Real talk: touch things near you and point to things far away. Ask your partner 'What is that?' or 'What are those?' and answer with one more sentence with and or but." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher shows a picture card and says a sentence with a sign (? = ask it, X = say no, + = add 'but' or 'and' with the other one, S = swap near and far). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change one thing to more than one, and near to far.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: touch things near you and point to things far away. Ask your partner 'What is that?' or 'What are those?' and answer with one more sentence with and or but.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = ask it with Is or Are, X = say it with not, + = add 'but' or 'and', S = swap near and far.",
@@ -349,37 +409,53 @@ export const odL1U2Lab: UnitLab = {
           after: "Grammar drill: this, that, these, those",
           slide: {
             kind: "fluency",
-            title: "Near and far: say it three times",
+            title: "Big Question repeat: Family talk 3-2-1: three partners",
+            repeatOf: { unit: 1, title: "Family talk 3-2-1: three partners" },
             routine: "task repeat",
             mode: "pairs",
-            minutes: 7,
-            goal: "Do the same near-and-far game again and again. Each time you say it better.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 1. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "This is a zebra, and that is a lion.",
-              "These are zebras, but those are lions.",
-              "What is that? That is a tortoise.",
-              "What are those? Those are elephants, and they are big.",
-              "Is this a zebra? No, it isn't. It is a lion.",
+              "Hello! This is my uncle, and he is very funny.",
+              "This is my cousin, and she is ten years old, but I'm eight.",
+              "My parents are kind because they help me.",
+              "We play together, and we help each other at home.",
+              "Nice to meet you! Is this your family?",
             ],
             recycle: ["I like elephants.", "This is my family."],
             rounds: [
-              { seconds: 60, say: "Touch things near you. Point to things far away. Say the sentence for each one, and ask 'What is that?' once." },
-              { seconds: 50, say: "Same game, new partner. Say it faster." },
-              { seconds: 40, say: "Same game, third partner. Smooth and fast, no stops!" },
+              { seconds: 70, say: "Partner 1: give your family talk. The listener counts the people on their fingers." },
+              { seconds: 60, say: "Partner 2: the same talk in less time." },
+              {
+                seconds: 50,
+                say: "Partner 3: fast and smooth! The listener says 'Nice to meet you!' at the end and asks one question.",
+              },
             ],
             steps: [
-              "Touch it and say 'This is a ___.' Point and say 'That is a ___.'",
-              "One thing: 'a'. More than one: 'These are' or 'Those are' and the -s. Join near and far with and or but.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
-              "Change partner when you hear the clap and play the same game again.",
+              "Remember: this is the talk from Unit 1. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Stand in two lines facing each other. In every round, both partners give their talk.",
+              "When the bell rings, line B moves one step to the left: a new partner for round 2, and again for round 3.",
+              "Use 'and', 'but' or 'because' at least once in your talk.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(picture cards: zebra, lion, elephant, tortoise, one and two of each)"],
-            feedback: correct,
-            teacherNote: "Task repetition: the same task done again and again with a new partner. The meaning is the same, so the children can concentrate on saying it fast and right. Listen for 'This are zebras' and 'Those are lion'. Prompt with a raised finger for the missing -s. Keep the cards the same so nobody searches for new words.",
+            model: {
+              title: "Example talk",
+              text: "Hello! This is my uncle, and he is very funny. This is my cousin, and she is ten years old, but I'm eight. My parents are kind because they help me. We play together, and we help each other at home.",
+            },
+            feedback: "For 'My parents is kind', say 'My parents ... ' with a rising voice and hold up two fingers. For 'This is my cousin. She's ten.' about a boy, point to the card and ask 'He or she?'. For 'This my uncle', point to the frame and pause after 'This'. For the end sound of 'cousin' or 'uncle', give a quick recast and let the child echo it. Between rounds 1 and 2, write the two mistakes you heard most on the board (no names) and let the class fix them in one minute: children who then say the same thing again use the fixed form. For grammar, prompt the child to fix it themselves (start the phrase and pause, point to the frame, hold up a finger for the missing word, or repeat the mistake with a rising voice) rather than saying it for them. For a sound, just say it right and let them echo it. Say every final sound and -s clearly yourself: children copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Use the frames on the board and say one long sentence for each pair of cards.", frames: ["This is a ___, and that is a ___.", "These are ___s, but those are ___s."] },
-              { level: "Core", task: "Say all the sentences without the board, and ask and answer: 'What is that?' 'That is a lion.'" },
-              { level: "Stretch", task: "Add a describing word and a reason: 'Those are lions. I don't like them because they are fast.'" },
+              {
+                level: "Support",
+                task: "Say three sentences with the frames, joining two with 'and'.",
+                frames: ["Hello! This is my ___, and he / she is ___.", "My ___ is kind."],
+              },
+              { level: "Core", task: "Say four or five sentences without the board, with 'and', 'but' or 'because'." },
+              {
+                level: "Stretch",
+                task: "Say a long talk with two joining words and finish with a question: 'My cousin is ten, but I'm eight. We play together because we are friends. Is this your family?'",
+              },
             ],
           },
         },
@@ -413,6 +489,29 @@ export const odL1U2Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "friend", from: "This unit" },
+              { word: "lion", from: "This unit" },
+              { word: "father", from: "Unit 1" },
+              { word: "elephant", from: "This unit" },
+              { word: "family", from: "Unit 1" },
+              { word: "tortoise", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -423,7 +522,7 @@ export const odL1U2Lab: UnitLab = {
         "I can say 'I don't have a ___, but I have a ___.'",
       ],
       drop: ["Pass the bag"],
-      trim: { "Pet shop role play": 7, "Listening detectives (SB 22 C-D)": 8 },
+      trim: { "Pet shop role play": 7, "Listening detectives (SB 22 C-D)": 8, "Pet sounds chant": 4 },
       add: [
         {
           after: "Pet shop role play",
@@ -432,7 +531,7 @@ export const odL1U2Lab: UnitLab = {
             title: "Grammar drill: I have, he has, do you have?",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Do, answer it, say it with don't, and join it with and or but. Then ask about real pets.",
             chunks: [
               "I have a rabbit.",
@@ -444,9 +543,18 @@ export const odL1U2Lab: UnitLab = {
             ],
             recycle: ["This is my friend.", "I like animals."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'but' or 'and' and one more pet). The class says the new sentence together." },
-              { seconds: 75, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, he, she." },
-              { seconds: 75, say: "Real talk: ask your partner about pets they really have, or want. Answer with the full short answer and one more sentence. Then tell a friend about your partner: 'He has ___.'" },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add 'but' or 'and' and one more pet). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, he, she.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner about pets they really have, or want. Answer with the full short answer and one more sentence. Then tell a friend about your partner: 'He has ___.'",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Do, X = say it with don't, + = add 'but I have ___' or 'and ___'.",
@@ -468,11 +576,12 @@ export const odL1U2Lab: UnitLab = {
           after: "Grammar drill: I have, he has, do you have?",
           slide: {
             kind: "fluency",
-            title: "Pet question chain: who has a pet?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Pet question chain: who has a pet?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Do you have a rabbit? Do you like it?",
               "Yes, I do. I have a rabbit and a bird.",
@@ -480,21 +589,37 @@ export const odL1U2Lab: UnitLab = {
               "She has a kitten, and he has a hamster.",
               "What do you have? I have a lizard because I like small animals.",
             ],
-            recycle: ["I like animals.", "This is my friend."],
+            recycle: [
+              "I like animals.",
+              "We play together, but we help each other too.",
+            ],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds a pet card." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your pet card so only you can see it.",
-              "Ask the friend on your left: 'Do you have a ___?'",
-              "They answer: 'Yes, I do.' or 'No, I don't, but I have a ___.' Then they turn and ask the next friend.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Yes, I do. I have a rabbit and a bird. No, I don't, but I have a goldfish. She has a kitten, and he has a hamster.",
+            },
             prompts: ["Do you have a ___?", "What do you have?", "(card: hamster, goldfish, bird, rabbit, lizard, kitten)"],
             feedback: correct,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Do you have ...?' automatic. After the chain, point at a child and say about them: 'He has a bird. She has a kitten.' Say the -s of 'has' clearly: many children say 'He have'. Prompt with a raised finger.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with 'Yes, I do.' or 'No, I don't.' and one more sentence with the frame on the board.", frames: ["Yes, I do. I have a ___.", "No, I don't, but I have a ___."] },
               { level: "Core", task: "Ask and answer without looking at the board, and tell about a friend too: 'He has a rabbit. She has a kitten.'" },
@@ -530,6 +655,29 @@ export const odL1U2Lab: UnitLab = {
               { level: "Core", task: "Do all five." },
               { level: "Stretch", task: "Join three things and add a reason: 'My friend has a rabbit, a bird and a kitten because she likes animals.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "big family", from: "Unit 1" },
+              { word: "lion", from: "This unit" },
+              { word: "sleep", from: "This unit" },
+              { word: "elephant", from: "This unit" },
+              { word: "mother", from: "Unit 1" },
+              { word: "zebra", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -619,6 +767,7 @@ export const odL1U2Lab: UnitLab = {
             title: "My friend talk 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Give the same friend talk to three friends. Each talk is shorter and smoother.",
             chunks: [
@@ -627,7 +776,7 @@ export const odL1U2Lab: UnitLab = {
               "We are happy because we are friends.",
               "Do you have a good friend? Tell me about him or her.",
             ],
-            recycle: ["My family is big.", "I like elephants."],
+            recycle: ["My family is big.", "I love my family because they are kind."],
             rounds: [
               { seconds: 60, say: "Partner 1: tell your friend talk. The listener counts the sentences on their fingers." },
               { seconds: 50, say: "Partner 2: the same talk in less time." },
@@ -639,6 +788,10 @@ export const odL1U2Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Line B talks next with the same three rounds.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This is my friend, and we play together. He has a rabbit, but he doesn't have a bird. We are happy because we are friends.",
+            },
             feedback: correct,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity for grades 2-4. The new partner keeps the repetition real. Do not add new language between rounds; the gain comes from saying the same thing more fluently. Listen for 'He has' / 'She has', for the plural -s and for the joining words. The listener's question at the end makes both partners think.",
             tiers: [
@@ -685,6 +838,29 @@ export const odL1U2Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "hamster", from: "This unit" },
+              { word: "kitten", from: "This unit" },
+              { word: "lion", from: "This unit" },
+              { word: "family", from: "Unit 1" },
+              { word: "elephant", from: "This unit" },
+              { word: "friend", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -695,7 +871,7 @@ export const odL1U2Lab: UnitLab = {
         "I can ask 'What are those?' and join my ideas with and and but.",
       ],
       drop: ["Dance, freeze, point"],
-      trim: { "Pet shop shout": 4 },
+      trim: { "Pet shop shout": 4, "Remember it!": 4 },
       add: [
         {
           after: "Shelf secrets",
@@ -704,7 +880,7 @@ export const odL1U2Lab: UnitLab = {
             title: "Grammar drill: near, far, one, many",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: near or far, one or more, a question, a no, and a joined sentence. Then talk about real things in the room.",
             chunks: [
               "This is my bag, but that is your bag.",
@@ -716,9 +892,18 @@ export const odL1U2Lab: UnitLab = {
             ],
             recycle: ["He has a bird.", "Do you like animals?"],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher touches or points and says a sentence with a sign (? = ask it, X = say no, + = add 'and' or 'but' with another thing, S = swap near and far). The class says the new sentence together." },
-              { seconds: 75, say: "Pairs: A touches or points and says a sentence with a sign card, B changes it. Swap at the clap. Change one thing to more than one." },
-              { seconds: 75, say: "Real talk: ask your partner about things in the room: 'Is this your pencil?' 'What are those?' Answer with the short answer and one more sentence with and or but." },
+              {
+                seconds: 50,
+                say: "Whole class: the teacher touches or points and says a sentence with a sign (? = ask it, X = say no, + = add 'and' or 'but' with another thing, S = swap near and far). The class says the new sentence together.",
+              },
+              {
+                seconds: 60,
+                say: "Pairs: A touches or points and says a sentence with a sign card, B changes it. Swap at the clap. Change one thing to more than one.",
+              },
+              {
+                seconds: 60,
+                say: "Real talk: ask your partner about things in the room: 'Is this your pencil?' 'What are those?' Answer with the short answer and one more sentence with and or but.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = ask it with Is or Are, X = say it with not, + = add 'and' or 'but', S = swap near and far.",
@@ -740,11 +925,12 @@ export const odL1U2Lab: UnitLab = {
           after: "Grammar drill: near, far, one, many",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: this, that, these, those",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole long sentence, fast and smooth, with no stops.",
+            title: "Champion talk: this, that, these, those (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "This is my pet, and that is a rabbit.",
               "These are my pets, but those are my friends.",
@@ -752,21 +938,34 @@ export const odL1U2Lab: UnitLab = {
               "Is that a rabbit? No, it isn't. It is a cat.",
               "Those are big, but these are little.",
             ],
-            recycle: ["He has a bird.", "Do you like animals?"],
+            recycle: ["He has a bird.", "She's nine years old, but he's seven."],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher touches or points, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one points, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 45, say: "Faster! New partner. How many sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Touch it or point at it. Say a WHOLE sentence.",
-              "One thing: 'This is' or 'That is'. More than one: 'These are' or 'Those are' and the -s. Join two with 'and' or 'but'.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
-              "Listen for the clap: it means change.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "This is my pet, and that is a rabbit. These are my pets, but those are my friends. Those are big, but these are little.",
+            },
             prompts: ["(a bag, two pencils, a far chair, two far books)"],
             feedback: correct,
-            teacherNote: "Whole sentences only. This is the last practice of the unit, so keep the pace. Mix the spaced phrases ('He has a bird', 'Do you like animals?') in every few turns so they stay fast. Listen for 'These are pet' and 'Those is'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the long sentences with the frames on the board and a friend.", frames: ["This is my ___, and that is a ___.", "These are my ___s, but those are ___s."] },
               { level: "Core", task: "Say the sentences alone, without the board, and add a question: 'What are those?'" },
@@ -802,6 +1001,86 @@ export const odL1U2Lab: UnitLab = {
               { level: "Core", task: "Write all five big sentences with the extra part in the brackets." },
               { level: "Stretch", task: "Write two big sentences of your own, one near and one far, each with a joining word." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "mother", from: "Unit 1" },
+              { word: "rabbit", from: "This unit" },
+              { word: "sleep", from: "This unit" },
+              { word: "hamster", from: "This unit" },
+              { word: "father", from: "Unit 1" },
+              { word: "zebra", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: Who are your family and friends?",
+            prompt: "Talk for one minute about the Big Question: Who are your family and friends? Say what you learned in Units 1 and 2, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 1, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 1 and 2.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["mother", "father", "brother", "sister", "grandmother", "grandfather", "family", "friend"],
+            fluencyCheck: true,
           },
         },
       ],

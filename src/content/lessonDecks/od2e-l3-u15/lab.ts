@@ -78,11 +78,12 @@ export const odL3U15Lab: UnitLab = {
           after: "What do plants need? (SB 149 F)",
           slide: {
             kind: "fluency",
-            title: "Plant sprint: if and because",
-            routine: "chunk sprint",
+            title: "Plant talk: if and because (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 5,
-            goal: "Say the whole cause-and-effect sentence, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 6,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "If a plant has no water, it dies.",
               "Because the roots take in water, the plant grows.",
@@ -90,21 +91,39 @@ export const odL3U15Lab: UnitLab = {
               "Plants give us oxygen, so we need them.",
               "The stem holds the flower up.",
             ],
-            recycle: ["A jet flies faster than a car.", "Before lamps were invented, people used candles."],
+            recycle: [
+              "A jet flies faster than a car.",
+              "I use a lever to lift heavy things.",
+              "A scientist is a person who studies the world.",
+              "It takes about sixty seconds to run around the yard.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture card (roots, leaves, sun, water) and the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 45, say: "New partner. Faster! How many sentences can you say?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence about it, not just one word.",
-              "Listen for the clap: it means swap.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (often 'the plant no water' or 'the roots takes') and let the class fix them; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "If a plant has no water, it dies. Because the roots take in water, the plant grows. The leaves use sunlight to make food. Plants give us oxygen, so we need them.",
+            },
             prompts: ["(card: roots and water)", "(card: leaves and sun)", "(card: a plant with no water)", "(card: a stem and a flower)", "(card: oxygen)"],
             feedback: correct,
-            teacherNote: "Whole sentences only, never single words. The unit's cause-and-effect language is the grammar of this lesson; saying it as one smooth piece is what makes it available later when a child wants to explain. Listen for 'has no water' (children say 'no have water'), the -s on 'roots' and 'leaves', and for 'takes' versus 'take' (one plant, many roots). Mix last unit's comparing phrases in every few turns so they stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["If a plant has no ___, it ___.", "Because the ___, the plant ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -113,7 +132,7 @@ export const odL3U15Lab: UnitLab = {
           },
         },
         {
-          after: "Plant sprint: if and because",
+          after: "Plant talk: if and because (3 partners)",
           slide: drill({
             title: "Grammar drill: if, because, so with plants",
             goal: "Change the plant sentence fast and right: ask it, say no, join it with if, because or so, change the time or the person. Then talk about plants you know.",
@@ -184,7 +203,12 @@ export const odL3U15Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 2
     "od2e-l3-u15-l2": {
       objectives: ["I can tell the life of a sunflower in order, shorter and faster each time."],
-      trim: { "Tell the story of a seed": 6, "Home talk: show and tell": 3, "I am a sunflower seed (interview)": 4 },
+      trim: {
+        "Tell the story of a seed": 6,
+        "Home talk: show and tell": 3,
+        "I am a sunflower seed (interview)": 4,
+        "Life cycle chart": 4,
+      },
       add: [
         {
           after: "Tell the story of a seed",
@@ -193,6 +217,7 @@ export const odL3U15Lab: UnitLab = {
             title: "Sunflower story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same sunflower story three times, each round. In every round partner A tells it, then partner B. Each round is shorter, smoother and faster (75, 60, 45 seconds each).",
             chunks: [
@@ -202,7 +227,12 @@ export const odL3U15Lab: UnitLab = {
               "Because the sunflower gets water and sun, it grows tall.",
               "In the end, the seeds fall down, so new sunflowers can grow.",
             ],
-            recycle: ["Clara solved the problem by using glass in a new way.", "Before lamps were invented, people used candles."],
+            recycle: [
+              "Clara solved the problem by using glass in a new way.",
+              "My dad uses an axe to cut wood.",
+              "A cello is an instrument that you play with a bow.",
+              "I'm not so sure. It takes me ten minutes.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the whole life of a sunflower, then Partner B tells it. Use the five picture cards. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. Say fewer extra words, same story. Then change partners." },
@@ -214,6 +244,10 @@ export const odL3U15Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two sentences you heard with a mistake on the board (often 'the roots grows' or a missing 'the') and let the class fix them; then start round 2.",
               "When the bell rings, change partners. Each round, both partners talk.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, a seed goes into the soil. Then the roots grow down and the stem grows up. After a few weeks, a flower opens. Because the sunflower gets water and sun, it grows tall.",
+            },
             prompts: ["(card: seed in soil)", "(card: roots and stem)", "(card: flower opens)", "(card: sun and water)", "(card: seeds fall down)"],
             feedback: correct,
             teacherNote: "Retelling the same story three times with less time is what builds speed: the children are no longer searching for ideas, so they can work on saying the words smoothly. Repeating is not enough for accuracy, so the one-minute fix between round 1 and round 2 matters most. Listen for 'the roots grow' (plural, no -s on the verb) versus 'the stem grows' (one thing, -s). Say 'grows' and 'grow' clearly yourself.",
@@ -289,6 +323,29 @@ export const odL3U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "glass", from: "Unit 14" },
+              { word: "pitcher", from: "Unit 14" },
+              { word: "beekeeper", from: "Unit 11" },
+              { word: "eyeglasses", from: "Unit 14" },
+              { word: "bassoon", from: "Unit 11" },
+              { word: "planet", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -323,7 +380,6 @@ export const odL3U15Lab: UnitLab = {
     "od2e-l3-u15-l3": {
       objectives: ["I can ask and answer with 'a bag of ...' and 'two boxes of ...' fast, round the circle."],
       trim: {
-        "Count it or cannot count it?": 3,
         "At the market (role play)": 6,
         "Make a shopping list (SB 153 G)": 6,
         "Song time (SB 153 D)": 4,
@@ -394,11 +450,12 @@ export const odL3U15Lab: UnitLab = {
           after: "Make a shopping list (SB 153 G)",
           slide: {
             kind: "fluency",
-            title: "Shopping chain: how many bags of ...?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Shopping chain: how many bags of ...?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "How many bottles of water do you need?",
               "I need two bottles of water.",
@@ -406,22 +463,36 @@ export const odL3U15Lab: UnitLab = {
               "Can I have a loaf of bread, please?",
               "Here you are. Anything else?",
             ],
-            recycle: ["A jet flies faster than a car.", "I like inventions, and my partner does, too."],
+            recycle: [
+              "A jet flies faster than a car.",
+              "This is a ramp. It helps us go up without stairs.",
+              "First, they heard a strange sound.",
+              "When our side faces the sun, it is day.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a food-and-container card." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it (for example: a box of cookies, a bag of rice).",
-              "Ask the friend on your left: 'How many ___ of ___ do you need?'",
-              "They answer with a number, 'I need ___ ___ of ___.', then turn and ask the next friend.",
-              "The listener's job: if you hear 'of' and the -s on the container, tap your head.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (often 'two rice' or 'three box') and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: { title: "Example talk", text: "I need two bottles of water. I have a bag of rice and a jar of honey." },
             prompts: ["(card: bag of rice)", "(card: bottle of water)", "(card: jar of jam)", "(card: box of cookies)", "(card: loaf of bread)"],
             feedback: correct,
-            teacherNote: "The chain gives every child many turns at asking and answering in a few minutes, which makes the measure-word pattern automatic. The three typical errors are leaving out 'of' ('a bag rice'), counting the food instead of the container ('two rices') and a missing -s or -es on the container ('three box'). Prompt with a finger for 'of' and a rising 'three box?'. Time the whole circle; children love beating their own time.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame and pass the question on.", frames: ["I need ___ ___ of ___.", "How many ___ of ___ do you need?"] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -471,13 +542,43 @@ export const odL3U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "trombone", from: "Unit 11" },
+              { word: "glassblower", from: "Unit 14" },
+              { word: "astronaut", from: "Unit 11" },
+              { word: "orbit", from: "Unit 7" },
+              { word: "seeds", from: "This unit" },
+              { word: "wedge", from: "Unit 13" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Count it or cannot count it?"],
     },
 
     // ------------------------------------------------------------------ Lesson 4
     "od2e-l3-u15-l4": {
       objectives: ["I can explain how to grow a plant with First, Second, Then and Finally, three times, faster each time."],
-      trim: { "Bees and flowers: think and share (Listening, Think)": 3, "May I borrow ...? (SB 155 C)": 7, "Explain it to a visitor": 3, "Word families: strong, strength (SB 155 D)": 3 },
+      trim: {
+        "Bees and flowers: think and share (Listening, Think)": 3,
+        "May I borrow ...? (SB 155 C)": 7,
+        "Explain it to a visitor": 3,
+        "Word families: strong, strength (SB 155 D)": 3,
+        "Big Question Review: Why do we need plants?": 7,
+      },
       add: [
         {
           after: "Explain it to a visitor",
@@ -486,6 +587,7 @@ export const odL3U15Lab: UnitLab = {
             title: "Plant steps 4-3-2: explain it three times",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Explain how to grow a plant to three friends. In each round both partners explain it, one after the other. Each talk is shorter and smoother (75, 60, 45 seconds each).",
             chunks: [
@@ -495,7 +597,12 @@ export const odL3U15Lab: UnitLab = {
               "Finally, put the pot near a sunny window.",
               "Plants need water and sun, so don't forget them!",
             ],
-            recycle: ["A jet flies faster than a car.", "Because the roots take in water, the plant grows."],
+            recycle: [
+              "A jet flies faster than a car.",
+              "It makes the work easier because we push less.",
+              "Then they found out the truth.",
+              "The Earth orbits the sun once a year.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A explains how to grow a plant, then Partner B. The listener counts the order words on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A, then Partner B: the same talk in less time. Then change partners." },
@@ -507,6 +614,10 @@ export const odL3U15Lab: UnitLab = {
               "When both partners have talked and the bell rings, line B moves one step to the left: a new partner.",
               "Do the same again in rounds 2 and 3, each time shorter.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, fill a small pot with soil. Second, push a seed into the soil. Next, give the seed a little water every day. Finally, put the pot near a sunny window.",
+            },
             feedback: correct,
             teacherNote: "The same talk, less time, a new listener: the 4/3/2 routine scaled for ten-year-olds. The new partner keeps the repetition real. Do not add new language between rounds: the gain comes from saying the same things more smoothly. The correction minute between round 1 and round 2 is what also raises accuracy. Listen for the pause (comma) after First, Second, Finally, and for the verb: 'give the seed' not 'gives the seed' after First and Next.",
             tiers: [
@@ -569,13 +680,36 @@ export const odL3U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "cello", from: "Unit 11" },
+              { word: "conductor", from: "Unit 11" },
+              { word: "orbit", from: "Unit 7" },
+              { word: "eyeglasses", from: "Unit 14" },
+              { word: "timpani", from: "Unit 11" },
+              { word: "planet", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u15-l5": {
       objectives: ["I can say what I need for a plant party with 'a bag of', 'two boxes of' and 'because'."],
-      trim: { "Market run": 3, "Remember it!": 3, "Grammar Champion check": 3 },
+      trim: { "Market run": 3, "Grammar Champion check": 3 },
       add: [
         {
           after: "Two kitchens: find the differences",
@@ -584,6 +718,7 @@ export const odL3U15Lab: UnitLab = {
             title: "Party shopping: say it again, better",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same shopping talk with a new partner in each round. In every round Partner A talks, then Partner B. Say it smoother and with fewer mistakes (75, 60, 45 seconds each).",
             chunks: [
@@ -593,7 +728,12 @@ export const odL3U15Lab: UnitLab = {
               "I will buy a bunch of flowers for the party table.",
               "How many bottles of water do you need?",
             ],
-            recycle: ["Before lamps were invented, people used candles.", "A good solution is to ask for help."],
+            recycle: [
+              "Before lamps were invented, people used candles.",
+              "I don't like loud machines, and my friend doesn't, either.",
+              "A drum is louder than a flute.",
+              "Tomorrow, I will get up at six o'clock.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Plan for one minute. Then Partner A tells what you will buy for the party and why, then Partner B. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A, then Partner B: do the same talk again, with the fixes. Then change partners." },
@@ -605,6 +745,10 @@ export const odL3U15Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (often 'two box of' or 'a bag rice') and fix them together; then go on.",
               "Change partners when you hear the bell, and do it again: in each round both partners talk.",
             ],
+            model: {
+              title: "Example talk",
+              text: "For my plant party, I will buy a bag of soil. I need two boxes of cookies because we are hungry. We have no bread, so I will buy a loaf of bread. I will buy a bunch of flowers for the party table.",
+            },
             prompts: ["(list: a party for 8 children)", "(list: plants and flowers)"],
             feedback: correct,
             teacherNote: "Repeating the same task with a planning minute and a new partner lets children focus on accuracy the second time, because the ideas are already ready (task repetition). Do not give a new topic in round 3. Listen for 'of' after every container, the plural ending on the container (not on the food), and the 'because' or 'so' part.",
@@ -671,6 +815,29 @@ export const odL3U15Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "glass", from: "Unit 14" },
+              { word: "pitcher", from: "Unit 14" },
+              { word: "bassoon", from: "Unit 11" },
+              { word: "vase", from: "Unit 14" },
+              { word: "orchestra", from: "Unit 11" },
+              { word: "orbit", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -700,6 +867,7 @@ export const odL3U15Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["We have no ___, so I will buy ___.", "Plants give us ___, so ___."], tips: ["Add what you already have and a sentence about why plants matter."] },
         ],
       },
+      drop: ["Remember it!"],
     },
   },
 };

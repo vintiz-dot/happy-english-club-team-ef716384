@@ -65,8 +65,8 @@ export const odL3U9Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u09-l1": {
       objectives: ["I can say 'The ___ uses energy.' and 'The ___ is a source of energy.' fast, in whole sentences."],
-      trim: { "Energy detectives": 4, "Wind power or other power? (SB 88 B)": 6 },
-      drop: ["Power sort relay"],
+      trim: { "Wind power or other power? (SB 88 B)": 6 },
+      drop: ["Power sort relay", "Energy detectives"],
       add: [
         {
           after: "Talk about the big picture (SB 86 B)",
@@ -94,11 +94,12 @@ export const odL3U9Lab: UnitLab = {
           after: "Talk about the big picture (SB 86 B)",
           slide: {
             kind: "fluency",
-            title: "Energy sprint: what uses energy?",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 7,
-            goal: "Say each whole sentence fast and smooth, with the -s sounds at the end.",
+            title: "Energy talk: what uses energy? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The wind turbine uses wind to make electricity.",
               "The sailboat uses wind to move.",
@@ -106,21 +107,39 @@ export const odL3U9Lab: UnitLab = {
               "Coal and oil make pollution.",
               "I think this is a city because I can see tall buildings.",
             ],
-            recycle: ["I'm going to take my passport to the airport.", "What are you going to do?"],
+            recycle: [
+              "I'm going to take my passport to the airport.",
+              "It takes me five minutes to brush my teeth.",
+              "A grasshopper can leap very far.",
+              "I like it because it is fun.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many sentences can you say without stopping?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence about it, not just one word.",
-              "Listen for the clap: it means change partners.",
-              "In round 3, count your sentences on your fingers.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The wind turbine uses wind to make electricity. The sailboat uses wind to move. Coal is a source of energy. Coal and oil make pollution.",
+            },
             prompts: ["(card: wind turbine)", "(card: sailboat)", "(card: coal)", "(card: oil)", "(card: a city street)"],
             feedback: fixSteps + " For example, if a child says 'The turbine use wind', start 'The turbine ...' and pause, or hold up a finger for the missing -s.",
-            teacherNote: "Whole sentences only, never single words: the aim is to say 'The sailboat uses wind to move' as one smooth piece. Listen for the -s on uses, for 'is' in 'Coal is a source', and for the final sounds of coal and oil. Mix in a Unit 8 card every few turns so last unit's phrases stay fast. Saying the same sentences many times, a little faster each round, is what moves them from slow to automatic.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["The ___ uses ___.", "___ is a source of energy."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -158,6 +177,29 @@ export const odL3U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "washcloth", from: "Unit 8" },
+              { word: "katydid", from: "Unit 5" },
+              { word: "airport", from: "Unit 8" },
+              { word: "ladybug", from: "Unit 5" },
+              { word: "folk dance", from: "Unit 1" },
+              { word: "orbit", from: "Unit 7" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -165,12 +207,11 @@ export const odL3U9Lab: UnitLab = {
     "od2e-l3-u09-l2": {
       objectives: ["I can explain how a water turbine makes electricity: First, Next, Then, So."],
       trim: {
-        "Energy word chain": 3,
         "Draw the energy's journey": 4,
         "Green energy or fossil fuel? Sort what we read": 4,
         "Home talk: where does our electricity come from?": 5,
       },
-      drop: ["Quiz show: what do we know now?"],
+      drop: ["Quiz show: what do we know now?", "Energy word chain"],
       add: [
         {
           after: "Explain the diagram: how a water turbine works",
@@ -179,6 +220,7 @@ export const odL3U9Lab: UnitLab = {
             title: "Turbine story: tell it three times",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell how a water turbine works three times. Each time is shorter, smoother and faster.",
             chunks: [
@@ -188,7 +230,12 @@ export const odL3U9Lab: UnitLab = {
               "So the water helps to make power.",
               "Water is renewable, so we can use it again and again.",
             ],
-            recycle: ["It's night there, so I'll send a message.", "I'm going to call my cousin tomorrow."],
+            recycle: [
+              "It's night there, so I'll send a message.",
+              "It takes about sixty seconds to run around the yard.",
+              "A cricket sings at night.",
+              "I would love to go because it looks fun.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells how a water turbine works, then Partner B. Use the diagram. Then change partners." },
               { seconds: 45, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -200,6 +247,10 @@ export const odL3U9Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "When the bell rings, find a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, the water falls and hits the turbine. Next, the turbine turns. Then electricity goes along the wires to our homes. So the water helps to make power.",
+            },
             prompts: ["(diagram: water falls)", "(diagram: turbine turns)", "(diagram: wires to homes)"],
             feedback: fixSteps + " For example, if a child says 'The turbine turn', start 'The turbine ...' and pause, or point to the -s on the board. If a child says 'Then electricity go', repeat it with a rising voice: 'Electricity go?'",
             teacherNote: "This is a retell: the same four-step story, three times, with a new partner each time and less time. The one-minute fix between rounds 1 and 2 is what makes it an accuracy gain as well as a fluency game, because children use the fixed forms when they tell it again. Listen for -s on turns and goes, for 'the' before turbine, and for the sequence words said in the right order. Accept short tellings; the shrinking time does the work.",
@@ -274,6 +325,29 @@ export const odL3U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "tissues", from: "Unit 8" },
+              { word: "grasshopper", from: "Unit 5" },
+              { word: "folk dance", from: "Unit 1" },
+              { word: "medicine", from: "Unit 8" },
+              { word: "beetle", from: "Unit 5" },
+              { word: "race", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -308,7 +382,6 @@ export const odL3U9Lab: UnitLab = {
     "od2e-l3-u09-l3": {
       objectives: ["I can say what I may or might do, fast and without adding -s or to."],
       trim: {
-        "Sure or not sure? The line game": 3,
         "Mystery bag guessing game": 4,
         "The future of energy: what might happen?": 3,
         "Our big idea": 3,
@@ -377,6 +450,7 @@ export const odL3U9Lab: UnitLab = {
             title: "Weekend maybe: say it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Say your weekend plan with may and might three times. Each time is smoother and has no stops.",
             chunks: [
@@ -386,7 +460,12 @@ export const odL3U9Lab: UnitLab = {
               "My friend may come to my house.",
               "I might not go out if it rains.",
             ],
-            recycle: ["I'm going to visit my cousin on Saturday.", "We aren't going to take a taxi."],
+            recycle: [
+              "I'm going to visit my cousin on Saturday.",
+              "I'm not so sure. It takes me ten minutes.",
+              "Our poem is called 'The Sleepy Beetle'.",
+              "I'm interested in dances.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells the weekend maybes, then Partner B. Use three sentences. Then change partners." },
               { seconds: 45, say: "Round 2: New partner. Partner A says the same maybes a little faster, then Partner B. Then change partners." },
@@ -398,6 +477,10 @@ export const odL3U9Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
               "Change partners when you hear the bell.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I may go to the park this weekend. I might play soccer if it's sunny. It might rain, so I may read a book. My friend may come to my house.",
+            },
             prompts: ["(card: park)", "(card: soccer)", "(card: a book)", "(card: a friend)", "(card: rain)"],
             feedback: fixSteps + " For example, if a child says 'I mights go' or 'I may to go', point to the rule on the board (no -s, no to) and pause after 'I may ...'. If a child says 'She might goes', hold up a finger and say 'might ... go?'",
             teacherNote: "Task repeat means the same task again with a new listener. The fluency comes from repetition; the accuracy comes from the one-minute fix in the middle. Listen for 'mights', 'may to', 'might goes' and 'might will': these are the unit's typical mistakes. Say the final /t/ of 'might' clearly, because it is often dropped. Let children choose their own maybes so that they mean what they say.",
@@ -450,14 +533,37 @@ export const odL3U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "passport", from: "Unit 8" },
+              { word: "bee", from: "Unit 5" },
+              { word: "sneezing", from: "Unit 8" },
+              { word: "butterfly", from: "Unit 5" },
+              { word: "folk dance", from: "Unit 1" },
+              { word: "pollution", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Sure or not sure? The line game"],
     },
 
     // ------------------------------------------------------------------ Lesson 4
         "od2e-l3-u09-l4": {
       objectives: ["I can ask and answer 'Will you ...?' questions about saving energy, fast and without stopping."],
       trim: {
-        "Sentence builder: is, are, was, were": 4,
         "Opposite words (SB 95 D)": 6,
         "Big Question Review (SB 94-95)": 6,
         "Electric things at home (SB 94 Think)": 5,
@@ -493,11 +599,12 @@ export const odL3U9Lab: UnitLab = {
           after: "Ask about the future with will (SB 95 C)",
           slide: {
             kind: "fluency",
-            title: "Question chain: Will you save energy?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Ask and tell: Will you save energy? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Will you turn off the lights tomorrow?",
               "Yes, I will. I will turn off the lights, because it saves electricity.",
@@ -505,21 +612,39 @@ export const odL3U9Lab: UnitLab = {
               "What time will you turn off the TV?",
               "How will you save energy?",
             ],
-            recycle: ["It may rain, so I might take an umbrella.", "I'm going to walk to school."],
+            recycle: [
+              "It may rain, so I might take an umbrella.",
+              "When our side faces the sun, it is day.",
+              "I can see a tiny green beetle in my mind.",
+              "It was exciting, so I felt excited.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds an energy card." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left a 'Will you ...?' question about your card.",
-              "They answer 'Yes, I will.' or 'No, I won't.' and add one more sentence. Then they ask the next friend.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Yes, I will. I will turn off the lights, because it saves electricity. No, I won't. I will turn them off later.",
+            },
             prompts: ["(card: lights)", "(card: TV)", "(card: water tap)", "(card: bike)", "(card: heater)"],
             feedback: fixSteps + " For example, if a child says 'Will you turns off?' or 'I will turns', hold up a finger for 'will' and pause 'Will you turn ...?' If a child says 'Yes, I do', point to the frame 'Yes, I will'.",
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Will you ...?' and 'I will / I won't' automatic. Time the whole circle and tell them; children like beating their own time. Listen for 'will' followed by the plain verb (no -s, no to), for 'won't' said clearly, and for the final -s of 'saves'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with 'Yes, I will.' or 'No, I won't.' and pass the question on with the frame on the board.", frames: ["Will you ___ tomorrow?", "Yes, I will. / No, I won't."] },
               { level: "Core", task: "Ask and answer without looking at the board, and add a reason." },
@@ -557,7 +682,31 @@ export const odL3U9Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "washcloth", from: "Unit 8" },
+              { word: "kangaroo", from: "Unit 5" },
+              { word: "winner", from: "Unit 1" },
+              { word: "passport", from: "Unit 8" },
+              { word: "ladybug", from: "Unit 5" },
+              { word: "folk dance", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      drop: ["Sentence builder: is, are, was, were"],
     },
 
     // ------------------------------------------------------------------ Lesson 5
@@ -603,6 +752,7 @@ export const odL3U9Lab: UnitLab = {
             title: "Forecast talk 4-3-2",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same forecast to three friends. Each talk is shorter and smoother.",
             chunks: [
@@ -612,7 +762,12 @@ export const odL3U9Lab: UnitLab = {
               "We will not use coal because it makes pollution.",
               "Do you think it might rain on Saturday?",
             ],
-            recycle: ["First, the water hits the turbine.", "Will you turn off the lights? Yes, I will."],
+            recycle: [
+              "First, the water hits the turbine.",
+              "The Earth orbits the sun once a year.",
+              "I like it because the lines rhyme.",
+              "I felt tired because the walk was tiring.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the forecast, then Partner B. The listener counts will, may and might on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. Partner A gives the same forecast in less time, then Partner B. Then change partners." },
@@ -624,6 +779,10 @@ export const odL3U9Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
               "When the bell rings, line B moves one step to the left: a new partner.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Tomorrow the sun will shine, so the solar panels will make power. The wind may blow tonight, so the turbines might spin fast. We might use more wind power if the weather is windy. We will not use coal because it makes pollution.",
+            },
             feedback: fixSteps + " For example, if a child says 'It might will rain', point to the rule 'will OR might', or if a child says 'It mights rain', start 'It might ...' and pause. Say 'will' and 'might' with a clear final sound yourself.",
             teacherNote: "This is the 4-3-2 activity (here 75, 60 and 45 seconds for each speaker) for eight-to-ten-year-olds. The same talk to a new listener keeps the repetition real. The gain in fluency comes from saying the same thing more smoothly; the gain in accuracy comes from the one-minute fix after round 1. Do not add new language between rounds. Listen for the sure/not sure choice: will for the sure things, may or might for the maybes.",
             tiers: [
@@ -674,6 +833,29 @@ export const odL3U9Lab: UnitLab = {
               { level: "Core", task: "Write your own forecast with one sure sentence and two maybes." },
               { level: "Stretch", task: "Add a closing sentence about the future: 'In the future, we may use more ___ because ___.'", frames: ["In the future, we may ___ because ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "tissues", from: "Unit 8" },
+              { word: "ladybug", from: "Unit 5" },
+              { word: "race", from: "Unit 1" },
+              { word: "washcloth", from: "Unit 8" },
+              { word: "beetle", from: "Unit 5" },
+              { word: "folk dance", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

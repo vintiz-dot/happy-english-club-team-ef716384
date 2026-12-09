@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { Play, Pause, RotateCcw, Turtle, Volume2, Timer } from "lucide-react";
 import type { ScriptLine } from "@/lib/lessonDecks/types";
 import type { Audience } from "@/lib/lessonDecks/audience";
+import { NewPartnerCard } from "./Pictures";
+import { ROTATE_SAY } from "@/lib/lessonDecks/lab";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const said = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}` : `${s} s`);
@@ -32,7 +34,9 @@ function bell() {
 /** Routines in which every partner gives the talk in every round: the round time is each speaker's. */
 export const BOTH_SPEAK = ["4-3-2", "retell", "task repeat"];
 
-export function FluencyRounds({ rounds, audience, eachSpeaker }: { rounds: { seconds: number; say: string }[]; audience?: Audience; eachSpeaker?: boolean }) {
+// `rotate`: the children change partner between rounds; the screen shows a "New partner!" card when a
+// round's time is up (and before the next one starts), and the paper copy prints the move between rounds.
+export function FluencyRounds({ rounds, audience, eachSpeaker, rotate }: { rounds: { seconds: number; say: string }[]; audience?: Audience; eachSpeaker?: boolean; rotate?: "lines" | "circle" }) {
   const [cur, setCur] = useState<number | null>(null);
   const [left, setLeft] = useState(0);
   const [running, setRunning] = useState(false);
@@ -52,7 +56,7 @@ export function FluencyRounds({ rounds, audience, eachSpeaker }: { rounds: { sec
   if (audience) {
     return (
       <ol className="list-decimal space-y-1 pl-8 text-xl text-hec-ink">
-        {rounds.map((r, n) => <li key={n}><strong>Round {n + 1}, {said(r.seconds)}{eachSpeaker ? " each" : ""}:</strong> {r.say}</li>)}
+        {rounds.map((r, n) => <li key={n}><strong>Round {n + 1}, {said(r.seconds)}{eachSpeaker ? " each" : ""}:</strong> {r.say}{rotate && n < rounds.length - 1 ? <em className="block text-lg text-rose-700">Then: {ROTATE_SAY[rotate]}</em> : null}</li>)}
       </ol>
     );
   }
@@ -82,6 +86,7 @@ export function FluencyRounds({ rounds, audience, eachSpeaker }: { rounds: { sec
             </button>
           </div>
           <p className="min-w-[14rem] flex-1 text-xl text-hec-ink">{rounds[cur].say}</p>
+          {rotate && left === 0 && cur < rounds.length - 1 && <div className="w-full"><NewPartnerCard how={rotate} afterBoth={eachSpeaker} /></div>}
         </div>
       ) : (
         <p className="mt-3 text-lg text-hec-ink-soft">Tap a round to start its timer. A bell rings when time is up.{eachSpeaker ? " Each partner talks for the round's time: tap the round again for the second speaker." : ""}</p>

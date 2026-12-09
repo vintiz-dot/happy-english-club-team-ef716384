@@ -90,11 +90,12 @@ export const odL3U1Lab: UnitLab = {
           after: "My favorite sport (SB 8 C)",
           slide: {
             kind: "fluency",
-            title: "Favorite sport sprint",
-            routine: "chunk sprint",
-            mode: "whole",
+            title: "Favorite sport talk (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 5,
-            goal: "Say the whole sentence, fast and smooth, with no long stops.",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "My favorite sport is swimming.",
               "What's yours?",
@@ -104,21 +105,33 @@ export const odL3U1Lab: UnitLab = {
             ],
             recycle: ["How many crayons are there?", "There are a lot of markers.", "I have glue, chalk and markers."],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a sport card and the class says 'My favorite sport is ___.'" },
-              { seconds: 60, say: "Pairs: one asks 'What's yours?' and the other answers 'Mine is ___.' Swap when you hear the clap." },
-              { seconds: 45, say: "New partner. Add 'I like it because it is fun.' How many whole sentences can you say?" },
+              {
+                seconds: 35,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 25,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 20,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the sport card. Say a WHOLE sentence, not just one word.",
-              "Listen for the clap: it means swap or change partner.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them with the class. Then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "My favorite sport is swimming. Mine is soccer, too! I like it because it is fun. I play with my friends.",
+            },
             prompts: ["(card: swimming)", "(card: soccer)", "(card: table tennis)", "(card: running)", "(card: kite flying)"],
             feedback:
               "If a child says 'My favorite sport swimming', point to the frame and pause: 'My favorite sport ... ?' and wait for 'is'. If a child says 'I like it because fun', hold up a finger for the missing words and say 'because it ... ?'. For 'my friend' when they mean more than one, hold up a finger for the -s and say 'friend ... ?' with a rising voice. For a sound, say it right and let the child echo. " + fix,
-            teacherNote:
-              "Whole sentences only, never single words: 'My favorite sport is swimming' should come out as one smooth piece. The sprint works because the same few sentences come back many times with a new card and a new partner, under a little time pressure. Listen for the dropped 'is' ('It fun') and the dropped -s in 'sports' and 'friends'. Mix the earlier phrases in every few turns so they stay quick.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["My favorite sport is ___.", "Mine is ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -127,7 +140,7 @@ export const odL3U1Lab: UnitLab = {
           },
         },
         {
-          after: "Favorite sport sprint",
+          after: "Favorite sport talk (3 partners)",
           slide: drill({
             title: "Grammar drill: my sport, ask it, say no",
             minutes: 7,
@@ -241,6 +254,7 @@ export const odL3U1Lab: UnitLab = {
             title: "Event retell: again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell about the same event three times. Each time is shorter, smoother and faster. In every round, both partners tell it.",
             chunks: [
@@ -419,11 +433,12 @@ export const odL3U1Lab: UnitLab = {
           after: "Feelings charades: Are you ...?",
           slide: {
             kind: "fluency",
-            title: "Feelings chain: How was it?",
-            routine: "question chain",
-            mode: "whole",
+            title: "Feelings chain: How was it?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no long stops!",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "How was the show? It was amazing.",
               "How did you feel? I felt amazed.",
@@ -433,22 +448,30 @@ export const odL3U1Lab: UnitLab = {
             ],
             recycle: ["How many ___ are there?", "I think it is fun because ...", "My favorite sport is ___."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds an event card with a face on it." },
-              { seconds: 60, say: "Swap cards. Go faster!" },
-              { seconds: 45, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it: an event and a face.",
-              "Ask the friend on your left: 'How was the ___?'",
-              "They answer 'It was ___.' (the event word), then 'I felt ___.' (the feeling word), and ask the next friend.",
-              "Listener's job: tick when you hear -ing for the thing and -ed for the person.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them with the class. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: { title: "Example talk", text: "The race was tiring, so I felt tired. I'm interested in dances." },
             prompts: ["(card: a long queue, a bored face)", "(card: a magic show, an amazed face)", "(card: a race, a tired face)", "How was the ___?", "How did you feel?"],
             feedback:
               "If a child says 'I felt exciting', point to yourself and say 'I felt ... ?' and wait for 'excited', then point to the thing: 'The race was ... ?' for 'exciting'. If 'I feel tire' or 'I am bore', hold up a finger for the missing -d and say 'tire ... ?' with a rising voice; say 'tired' and 'bored' with a clear final /d/ yourself. For a mixed-up sentence, point to the frame 'The ___ was ___, so I felt ___.' For a sound, say it right and let the child echo. " + fix,
-            teacherNote:
-              "The chain makes each child ask AND answer many times in a few minutes, which is what makes the -ed / -ing choice quick. The rule to keep saying: -ing tells about the thing, -ed tells about the person. Pointing to the person or the thing is a silent prompt: it makes the child fix it without being told. Time the whole circle and tell them; children like to beat their own time.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board.", frames: ["It was ___.", "I felt ___."] },
               { level: "Core", task: "Ask and answer without looking at the board." },
@@ -575,6 +598,7 @@ export const odL3U1Lab: UnitLab = {
             title: "Last weekend: tell it 4-3-2",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same story to three partners. You get less time each time (75, 60, then 45 seconds), so say it smoother and faster. In every round, both partners tell their story.",
             chunks: [
@@ -595,6 +619,7 @@ export const odL3U1Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them with the class. Then go on to round 2.",
               "Rounds 2 and 3: the same story, a new partner, less time. Partner A tells it, then Partner B. Cut the extra words, not the time words.",
             ],
+            model: { title: "Example talk", text: "On Saturday, my cousins arrived. It was exciting, so I felt excited." },
             prompts: ["(timeline: morning, noon, night)", "(picture cards: noodles, football, dance)"],
             feedback:
               "If a child says 'I go to the fair yesterday', hold up a finger, point back over your shoulder for the past and say 'Last weekend, I ... ?' and wait for 'went'. If 'We danced in Saturday', point to the frame 'on + day' and pause: 'We danced ... Saturday?'. If the child says 'play' for a past event, say 'Last weekend, I ... ?' with a rising voice. For a sound, say it right and let the child echo; say 'played' and 'danced' with a clear final /d/ and /t/ yourself. " + fix,
@@ -678,6 +703,7 @@ export const odL3U1Lab: UnitLab = {
             title: "Same event, new friend",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same talk three times with a new partner. Say it with fewer stops each time. In every round, both partners give the talk.",
             chunks: [
@@ -699,6 +725,10 @@ export const odL3U1Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them with the class. Then go on to round 2.",
               "Change partner when you hear the bell. Tell the same talk: Partner A, then Partner B.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The magic show was amazing, so I felt amazed. I felt tired because the walk was tiring.",
+            },
             prompts: ["(card: a lantern night)", "(card: a sports day)", "(card: a birthday party)"],
             feedback:
               "If a child says 'The show was amazed', point to the thing and pause: 'The show was ... ?' for 'amazing'. If 'I felt tiring', point to yourself: 'I felt ... ?' for 'tired'. If the -ed is missing in 'I feel tire', hold up a finger and say it right with a clear /d/ for the child to echo. For 'Last weekend I go', point back over your shoulder: 'Last weekend, I ... ?'. " + fix,

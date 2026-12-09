@@ -30,7 +30,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Does, answer it, say it with doesn't, join it with but. Then ask about real things.",
             chunks: [
               "A cat breathes.",
@@ -42,9 +42,18 @@ export const odL1U17Lab: UnitLab = {
             ],
             recycle: ["Can you clap? Yes, I can.", "I like to sing."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add but, and or because). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the thing too: a cat, cats, a plant, plants." },
-              { seconds: 85, say: "Real talk: ask your partner about themselves and their pet or a plant at home: 'Do you have a pet? Does your pet sleep a lot?' Answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add but, and or because). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the thing too: a cat, cats, a plant, plants.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about themselves and their pet or a plant at home: 'Do you have a pet? Does your pet sleep a lot?' Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Does or Do, X = say it with doesn't or don't, + = add 'but', 'and' or 'because' and a new idea.",
@@ -68,11 +77,12 @@ export const odL1U17Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Living sprint: does it breathe?",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 6,
-            goal: "Say the whole sentence, with a joining word, fast and smooth, with no stops.",
+            title: "Living talk: does it breathe? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "A cat breathes, and it grows.",
               "A toy cat doesn't breathe, but it looks like a cat.",
@@ -80,23 +90,40 @@ export const odL1U17Lab: UnitLab = {
               "A plant grows because it is living.",
               "A robot moves, but it doesn't breathe. Is it living?",
             ],
-            recycle: ["Can you clap? Yes, I can.", "I like to sing."],
+            recycle: [
+              "Can you clap? Yes, I can.",
+              "I want a drum, please, because it is loud.",
+              "I live in an apartment, but my friend lives in a house.",
+              "Six is an even number because I can make three pairs.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence and does the action." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says the sentence with a joining word. Swap when you hear the clap." },
-              { seconds: 75, say: "Faster! New partner. How many long sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence with a joining word: 'A cat breathes, and it grows.' or 'A toy cat doesn't breathe, but it looks like a cat.'",
-              "Do the action too: breathe in and out, wiggle, stand still like a toy.",
-              "Listen for the clap: it means change partners.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'A cat breathe, and it grow.') and let the class fix them. Then go on with rounds 2 and 3.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A cat breathes, and it grows. A toy cat doesn't breathe, but it looks like a cat. A plant grows because it is living.",
+            },
             prompts: ["(card: cat)", "(card: toy cat)", "(card: plant)", "(card: robot)", "(card: bird)", "(card: doll)"],
             feedback:
               "Grammar: point to the end of the word and hold up a finger for the missing -s: 'A cat breathe...?' (child: 'breathes!'). If a child says 'A toy cat don't breathe', start the phrase and pause: 'A toy cat does...?' If the joining word is missing, tap the board where 'and, but, because' are written. Pronunciation: if breathes comes out as 'breed', say it right ('breathes') and let them echo. " + fix,
-            teacherNote:
-              "Whole sentences only, never single words: 'A cat breathes, and it grows' is one smooth piece. Vietnamese children often drop the final -s on breathes, grows and moves, so say every one of them clearly and let the children feel the s on their lips. Mix in Unit 16's 'Can you ...?' cards every few turns so those phrases stay fast too.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["A ___ breathes.", "A toy ___ doesn't breathe, but ___."] },
               { level: "Core", task: "Say a pair: 'A cat breathes, but a toy cat doesn't breathe.'", frames: ["A ___ breathes, but a toy ___ doesn't."] },
@@ -135,7 +162,31 @@ export const odL1U17Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "ballet", from: "Unit 16" },
+              { word: "town", from: "Unit 13" },
+              { word: "pet", from: "Unit 9" },
+              { word: "sing", from: "Unit 16" },
+              { word: "street", from: "Unit 13" },
+              { word: "hat", from: "Unit 9" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      trim: { "Our hello chant": 4 },
     },
 
     // ------------------------------------------------------------------ Lesson 2
@@ -151,7 +202,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Grammar drill: living things say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, say it with doesn't, make it plural, join it with but. Then ask about real things.",
             chunks: [
               "A plant grows and needs water.",
@@ -163,9 +214,18 @@ export const odL1U17Lab: UnitLab = {
             ],
             recycle: ["What do you see?", "Can you clap? Yes, I can."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add but, and or because, 'many' = say it for many things). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use the story's things: a plant, a cat, a rock, a robot." },
-              { seconds: 85, say: "Real talk: ask your partner about their home: 'Do you have a plant? Does your pet need food?' Answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say no, + = add but, and or because, 'many' = say it for many things). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use the story's things: a plant, a cat, a rock, a robot.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about their home: 'Do you have a plant? Does your pet need food?' Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Does or Do, X = say it with doesn't or don't, + = add 'but', 'and' or 'because' and a new idea.",
@@ -192,6 +252,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Living or nonliving: tell it again",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same thing three times, with joining words. Each time is shorter, smoother and faster.",
             chunks: [
@@ -201,7 +262,12 @@ export const odL1U17Lab: UnitLab = {
               "A cat breathes, but a toy cat doesn't. Why not?",
               "Do you have a living thing at home? What does it need?",
             ],
-            recycle: ["What do you see?", "Can you clap? Yes, I can."],
+            recycle: [
+              "What do you see?",
+              "My favorite instrument is the drum because it is loud and big.",
+              "This is my street, and it is quiet.",
+              "Two plus three equals five, so I have five things in all.",
+            ],
             rounds: [
               { seconds: 65, say: "Round 1: Partner A tells about living and nonliving things, then Partner B. Use the picture cards on the board. Then change partners." },
               { seconds: 60, say: "Round 2: New partner. A tells it again in less time, then B. Then change partners." },
@@ -213,6 +279,10 @@ export const odL1U17Lab: UnitLab = {
               "The listener has a job: count the joining words your partner says, ask one question at the end, and say 'Wow!'.",
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'Living things grow.' said as 'Living thing grow') and let the class fix them. Then go on with rounds 2 and 3.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Living things grow, breathe and need food and water. Nonliving things don't grow, and they don't breathe. A plant is living because it grows. A rock is nonliving because it doesn't breathe.",
+            },
             prompts: ["(picture: plant)", "(picture: cat)", "(picture: rock)", "(picture: robot)"],
             feedback:
               "Grammar: for 'Living thing grow' point to the word 'things' on the board and hold up two fingers: 'Living thing...?' (child: 'things!'). For 'Nonliving things not grow', start the phrase and pause: 'Nonliving things don't...?' If a child tells only short sentences, point to 'because' or 'but' on the board. Pronunciation: say the final s in things and plants clearly and let the child echo. " + fix,
@@ -272,6 +342,29 @@ export const odL1U17Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "parade", from: "Unit 16" },
+              { word: "street", from: "Unit 13" },
+              { word: "apartment", from: "Unit 13" },
+              { word: "friend", from: "Unit 9" },
+              { word: "cymbals", from: "Unit 16" },
+              { word: "city", from: "Unit 13" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -306,7 +399,7 @@ export const odL1U17Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l1-u17-l3": {
       objectives: ["I can ask 'Can it ...?', answer 'Yes, it can.' or 'No, it can't.' and join my ideas with and, but and because, fast."],
-      trim: { "Can it? Cards in the hoops": 6 },
+      trim: { "Can it? Cards in the hoops": 6, "Can you? Yes, I can!": 3 },
       drop: ["Freeze dance: can and can't", "Whisper chant: breathe and rest"],
       add: [
         {
@@ -316,7 +409,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say can't",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it with Can, answer it, say it with can't, join it with but. Then ask about real things.",
             chunks: [
               "A fish can swim.",
@@ -328,9 +421,18 @@ export const odL1U17Lab: UnitLab = {
             ],
             recycle: ["A cat breathes.", "I like to dance."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with can't, + = add but, and or because, or a new person: I, you, we, they). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she." },
-              { seconds: 85, say: "Real talk: ask your partner about themselves: 'Can you swim? Can you ride a bike?' Answer: 'Yes, I can.' or 'No, I can't, but I can ___.'" },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with can't, + = add but, and or because, or a new person: I, you, we, they). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, they, he, she.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about themselves: 'Can you swim? Can you ride a bike?' Answer: 'Yes, I can.' or 'No, I can't, but I can ___.'",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Can, X = say it with can't, + = add 'but', 'and' or 'because' and a new idea.",
@@ -354,11 +456,12 @@ export const odL1U17Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say can't",
           slide: {
             kind: "fluency",
-            title: "Question chain: Can it ...?",
-            routine: "question chain",
-            mode: "whole",
+            title: "Ask and tell: Can it ...? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
             minutes: 7,
-            goal: "Ask, answer with a longer sentence, ask a question back, then turn and ask the next friend. Keep the chain going with no stops!",
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Can a bird fly? Yes, it can. Can a fish fly too?",
               "Can a rock swim? No, it can't, but a fish can.",
@@ -366,23 +469,36 @@ export const odL1U17Lab: UnitLab = {
               "Can a puppy jump? Yes, it can, and it can run too.",
               "Can a ball move by itself? No, it can't. Can you kick it?",
             ],
-            recycle: ["Can you sing? Yes, I can.", "I like to dance."],
+            recycle: [
+              "Can you sing? Yes, I can.",
+              "It has a big, round top, and it makes a deep sound.",
+              "In a city, there are tall buildings and many cars.",
+              "I have a pet fish, and I don't have a kite.",
+            ],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds a picture card. Answer with a longer sentence." },
-              { seconds: 75, say: "Swap cards. Go faster! Ask a question back before you turn." },
-              { seconds: 75, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the friend on your left about their card: 'Can a ___ fly?'",
-              "They answer: 'Yes, it can.' or 'No, it can't.' and add one more sentence with 'and' or 'but': 'No, it can't, but a bird can.' Then they turn and ask the next friend.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["(card: fish)", "(card: bird)", "(card: rock)", "(card: ball)", "(card: puppy)", "(card: chair)"],
             feedback:
               "Grammar: if a child says 'Yes, it is', hold up a finger and start the answer: 'Yes, it c...?' If a child says 'Can a fish swims?', point to the word can on the frame and say 'Can a fish sw...?' and pause. If the answer has no second sentence, tap 'and' or 'but' on the board. Pronunciation: can't should end with a clear t sound; say it right and let the child echo. " + fix,
-            teacherNote:
-              "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Can it ...?' automatic, and the extra sentence makes it a real conversation. Time the whole circle and tell them; children love beating their own time. After can and can't the verb never takes -s: listen for 'A bird can flies'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with 'Yes, it can.' or 'No, it can't.' and pass the question on with the frame on the board.", frames: ["Can a ___ ___?", "Yes, it can. / No, it can't."] },
               { level: "Core", task: "Answer and add a sentence: 'No, it can't. A rock can't swim, but a fish can.'" },
@@ -420,6 +536,29 @@ export const odL1U17Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "city", from: "Unit 13" },
+              { word: "hat", from: "Unit 9" },
+              { word: "ballet", from: "Unit 16" },
+              { word: "street", from: "Unit 13" },
+              { word: "pet", from: "Unit 9" },
+              { word: "plant", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -435,7 +574,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Grammar drill: can see, is there, there isn't",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say it with isn't, join it with but. Then ask about a real park.",
             chunks: [
               "In my park I can see a bench and two trees.",
@@ -447,9 +586,18 @@ export const odL1U17Lab: UnitLab = {
             ],
             recycle: ["Can you sing? Yes, I can.", "A plant grows."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't or can't, + = add but, and or because). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use the park cards: bench, bush, statue, rose, fountain." },
-              { seconds: 85, say: "Real talk: ask your partner about a park near home or school: 'Is there a ___ in your park? Can you see ___ there?' Answer with the full short answer and one more sentence." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with isn't or can't, + = add but, and or because). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Use the park cards: bench, bush, statue, rose, fountain.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about a park near home or school: 'Is there a ___ in your park? Can you see ___ there?' Answer with the full short answer and one more sentence.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Is there or Can you see, X = say it with there isn't or can't, + = add 'but', 'and' or 'because' and a new idea.",
@@ -476,6 +624,7 @@ export const odL1U17Lab: UnitLab = {
             title: "My park: say it three times",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell your partner about the park three times, with joining words. Each time is shorter and smoother.",
             chunks: [
@@ -485,7 +634,12 @@ export const odL1U17Lab: UnitLab = {
               "There is a fountain, and the water goes up.",
               "Is there a fountain in your park? What can you see in your park?",
             ],
-            recycle: ["Can you sing? Yes, I can.", "A plant grows."],
+            recycle: [
+              "Can you sing? Yes, I can.",
+              "Rosie isn't striking the drum because she has a tambourine.",
+              "My room is quiet because it is small.",
+              "We have two hats, and they have two bicycles.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells about the park, then Partner B. Use the park cards. Then change partners." },
               { seconds: 50, say: "Round 2: New partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -497,6 +651,10 @@ export const odL1U17Lab: UnitLab = {
               "Partner A tells it, then Partner B tells it. When the bell rings, find a new partner and tell it again, faster.",
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'Is there have a fountain?') and let the class fix them. Then go on with rounds 2 and 3.",
             ],
+            model: {
+              title: "Example talk",
+              text: "In my park I can see a bench, a bush and two trees. A bush is a living thing because it grows. A statue is a nonliving thing, but it looks like a person. There is a fountain, and the water goes up.",
+            },
             prompts: ["(card: bench)", "(card: bush)", "(card: statue)", "(card: tree)", "(card: rose)", "(card: fountain)"],
             feedback:
               "Grammar: Vietnamese children often say 'There have a bench' for 'There is a bench'. Point to the frame 'Is there a ___?' and start the answer: 'Yes, there i...?' If a child drops a or an, hold up a finger and say 'In my park I can see ... bench?' (child: 'a bench'). If the joining word is missing, tap 'because' or 'but' on the board. Pronunciation: if bush sounds like 'bus', say it right and let them echo. " + fix,
@@ -557,6 +715,29 @@ export const odL1U17Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "bicycle", from: "Unit 9" },
+              { word: "take pictures", from: "Unit 16" },
+              { word: "city", from: "Unit 13" },
+              { word: "friend", from: "Unit 9" },
+              { word: "plant", from: "This unit" },
+              { word: "cymbals", from: "Unit 15" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -572,7 +753,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Grammar drill: can, can't and because",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 6,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer it, say it with can't, join it with but and because. Then ask about real things.",
             chunks: [
               "A puppy can run.",
@@ -584,9 +765,18 @@ export const odL1U17Lab: UnitLab = {
             ],
             recycle: ["A cat breathes.", "In my park I can see a bush."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with can't, + = add but, and or because, or a new person: I, you, we, they). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the thing or person too." },
-              { seconds: 85, say: "Real talk: ask your partner what they can and can't do: 'Can you ___?' Answer 'Yes, I can.' or 'No, I can't, but I can ___.' Then tell the class one thing your partner can do." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it with can't, + = add but, and or because, or a new person: I, you, we, they). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the thing or person too.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner what they can and can't do: 'Can you ___?' Answer 'Yes, I can.' or 'No, I can't, but I can ___.' Then tell the class one thing your partner can do.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = make a question with Can, X = say it with can't, + = add 'but', 'and' or 'because' and a new idea.",
@@ -613,6 +803,7 @@ export const odL1U17Lab: UnitLab = {
             title: "Champion sprint: say it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Do the same task three times with new partners. Each time, say it smoother and faster, with a joining word.",
             chunks: [
@@ -622,7 +813,12 @@ export const odL1U17Lab: UnitLab = {
               "It's living because it can grow and breathe.",
               "A rock can't move, but a puppy can.",
             ],
-            recycle: ["A cat breathes.", "In my park I can see a bush."],
+            recycle: [
+              "A cat breathes.",
+              "I want a drum, please, because it is loud.",
+              "Nina's house is in the city, and it is tall.",
+              "I'm seven, too! But I don't have a ruler.",
+            ],
             rounds: [
               { seconds: 55, say: "Round 1: Partner A picks a card and asks 'Can a ___ ___?' Partner B answers with a joining word. Then swap: Partner B asks. Then change partners." },
               { seconds: 50, say: "Round 2: New partner. Same task, A then B. Go faster! Then change partners." },
@@ -634,6 +830,10 @@ export const odL1U17Lab: UnitLab = {
               "When the bell rings, new partner: same task again.",
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board and let the class fix them. Then go on with rounds 2 and 3.",
             ],
+            model: {
+              title: "Example talk",
+              text: "A fish can swim, but it can't walk. It's living because it can grow and breathe. A rock can't move, but a puppy can.",
+            },
             prompts: ["(card: fish)", "(card: puppy)", "(card: ball)", "(card: rock)", "(card: plant)", "(card: toy car)"],
             feedback:
               "Grammar: if a child says 'A rock not can swim', point to the frame and say 'A rock c...?' with a finger up for can't. If a child says 'A fish can swims', repeat the error with rising voice: 'A fish can swims?' and let the child hear and fix it. If the joining word is missing, tap 'and, but, because' on the board. Pronunciation: make the final t of can't clear; say it right and let the child echo. " + fix,
@@ -693,6 +893,29 @@ export const odL1U17Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "street", from: "Unit 13" },
+              { word: "parade", from: "Unit 16" },
+              { word: "neighborhood", from: "Unit 13" },
+              { word: "pet", from: "Unit 9" },
+              { word: "rose", from: "This unit" },
+              { word: "instruments", from: "Unit 15" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -722,6 +945,7 @@ export const odL1U17Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["Can a ___ ___? Yes, it can, and it can ___.", "A ___ is nonliving because it can't ___, but ___."], tips: ["Ask a toy a Can question and answer it yourself, then end with a question for the viewer."] },
         ],
       },
+      trim: { "Remember it!": 5 },
     },
   },
 };

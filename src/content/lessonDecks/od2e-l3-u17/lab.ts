@@ -105,18 +105,23 @@ export const odL3U17Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u17-l1": {
       objectives: ["I can say sentences about weather and places fast and smoothly, and write a longer sentence about a trip."],
-      trim: { "Explorer or not?": 3, "Word and meaning cards (SB 168 A)": 6, "Talk about the big picture (SB 166 B)": 5, "My long trip (SB 169 F)": 6 },
-      drop: ["Weather mime and guess"],
+      trim: {
+        "Word and meaning cards (SB 168 A)": 6,
+        "Talk about the big picture (SB 166 B)": 5,
+        "My long trip (SB 169 F)": 6,
+      },
+      drop: ["Weather mime and guess", "Explorer or not?"],
       add: [
         {
           after: "More weather words (SB 169 C)",
           slide: {
             kind: "fluency",
-            title: "Weather sprint: say the whole sentence",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 5,
-            goal: "Say the whole sentence, fast and smooth, with no long stops.",
+            title: "Weather talk: say the whole sentence (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 6,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "It is windy on the coast.",
               "I can see a big waterfall.",
@@ -124,21 +129,39 @@ export const odL3U17Lab: UnitLab = {
               "The storm is very loud!",
               "Last summer I went to an island.",
             ],
-            recycle: ["I'm curious about plants because they help us.", "We need plants because they give us food."],
+            recycle: [
+              "I'm curious about plants because they help us.",
+              "If a plant has no water, it dies.",
+              "A ramp helps people go up without stairs.",
+              "Coal is a source of energy.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture card, the class says the whole sentence." },
-              { seconds: 60, say: "Pairs: one shows a card, the other says the sentence. Swap when you hear the clap." },
-              { seconds: 60, say: "New partner. Faster! How many whole sentences can you say?" },
+              {
+                seconds: 50,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 40,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say a WHOLE sentence about it, not one word.",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'It windy' or 'There have fog') and let the class fix them. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It is windy on the coast. I can see a big waterfall. There is fog on the island. The storm is very loud!",
+            },
             prompts: ["(card: coast + wind)", "(card: waterfall)", "(card: island + fog)", "(card: storm)", "(card: a summer trip)"],
             feedback: correctWords + " Example for this unit: if a child says 'It windy on the coast', point to the frame and pause: 'It ___ windy.' If they say 'There have fog', hold up one finger and say 'There ...?' and wait.",
-            teacherNote: "Whole sentences only: 'It is windy on the coast' as one smooth piece. Vietnamese learners often leave out 'is' ('It windy') and say 'There have' for 'There is'; listen for both. Mix in Unit 16's phrases every few cards so last unit's language stays fast. The first sentence comes back in Lesson 2 as a recycled phrase, so say it again then.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a friend.", frames: ["It is ___ on the ___.", "There is ___ on the ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board." },
@@ -147,7 +170,7 @@ export const odL3U17Lab: UnitLab = {
           },
         },
         {
-          after: "Weather sprint: say the whole sentence",
+          after: "Weather talk: say the whole sentence (3 partners)",
           slide: drill({
             title: "Grammar drill: before, after and the past",
             minutes: 6,
@@ -214,6 +237,29 @@ export const odL3U17Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "crowd", from: "Unit 16" },
+              { word: "beans", from: "Unit 16" },
+              { word: "wind farm", from: "Unit 9" },
+              { word: "electricity", from: "Unit 9" },
+              { word: "gardener", from: "Unit 16" },
+              { word: "wedge", from: "Unit 13" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -257,6 +303,7 @@ export const odL3U17Lab: UnitLab = {
             title: "Retell the voyage, shorter each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same journey three times: 75, 60 and 45 seconds each. Each time it is shorter, smoother and faster.",
             chunks: [
@@ -265,7 +312,12 @@ export const odL3U17Lab: UnitLab = {
               "They sailed through a narrow strait and past an island.",
               "At the end, the ship arrived and everyone was tired but proud.",
             ],
-            recycle: ["It is windy on the coast.", "I'm curious about ___ because ..."],
+            recycle: [
+              "It is windy on the coast.",
+              "The leaves use sunlight to make food.",
+              "A seesaw goes up and down.",
+              "I think this is a city because I can see tall buildings.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the journey, then Partner B. Use the key-word cards: ship, storm, strait, arrive. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells it again in less time, then Partner B. Keep going! Then change partners." },
@@ -277,6 +329,10 @@ export const odL3U17Lab: UnitLab = {
               "When the bell rings, change partners. The listener says 'Wow!' at the end.",
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'The ship sail' or 'They arrive' for the past) and let the class fix them. Then go on to rounds 2 and 3.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The journey started on a ship, and it was very long. In the middle, the weather was bad, but the sailors kept going. They sailed through a narrow strait and past an island. At the end, the ship arrived and everyone was tired but proud.",
+            },
             prompts: ["(card: ship)", "(card: storm)", "(card: strait)", "(card: arrive)"],
             feedback: correctWords + " Example for this unit: if a child says 'They sail through the strait' for a past event, say 'They ...?' and hold up a finger for -ed. If a child says 'The weather bad', point to the frame and pause: 'The weather ___ bad.'",
             teacherNote: "This is the same story three times on purpose: the second and third tellings free the child to speak faster because they are not searching for ideas. Change a chunk to match what your class read in the journal; the chunks are a safe outline, not book text. Retelling on its own mostly trains speed; the one-minute fix between rounds 1 and 2 gives the later rounds a chance to be more correct too. Listen for past -ed endings and the 'was' in 'it was very long'.",
@@ -362,8 +418,8 @@ export const odL3U17Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l3-u17-l3": {
       objectives: ["I can ask for and give directions fast with down, through and around, and write them correctly."],
-      trim: { "Teacher says: directions game": 3, "Our big idea": 3, "What was most interesting? (Think)": 6, "Back-to-back map game": 9 },
-      drop: ["The lost visitor"],
+      trim: { "Our big idea": 3, "What was most interesting? (Think)": 6, "Back-to-back map game": 9 },
+      drop: ["The lost visitor", "Teacher says: directions game"],
       add: [
         {
           after: "Prepositions of movement: down, through, around",
@@ -395,11 +451,12 @@ export const odL3U17Lab: UnitLab = {
           after: "Act it out (SB 172 C)",
           slide: {
             kind: "fluency",
-            title: "Direction chain: How do I get to ...?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 6,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no long stops!",
+            title: "Direction chain: How do I get to ...?: talk (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "How do I get to the library?",
               "Go down the corridor and through the big door.",
@@ -407,21 +464,39 @@ export const odL3U17Lab: UnitLab = {
               "Don't run through the puddle!",
               "Thanks! Is it far?",
             ],
-            recycle: ["What are you curious about?", "I'm curious about ___ because ..."],
+            recycle: [
+              "What are you curious about?",
+              "The stem holds the flower up.",
+              "A lever helps us lift heavy things.",
+              "Next, the turbine turns.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Each child holds a place card (library, pond, gym) and answers for it." },
-              { seconds: 75, say: "Swap cards. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Ask the child on your right: 'How do I get to the ___?'",
-              "They answer with a route: 'Go ___ the ___ and ___ the ___.' Then they turn and ask the next child.",
-              "Use down, through and around in the route. Do not say 'Walk in the park'.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board and let the class fix them. Then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Go down the corridor and through the big door. Then walk around the pond. Don't run through the puddle!",
+            },
             prompts: ["(card: library)", "(card: pond)", "(card: gym)", "(card: cafeteria)", "(card: playground)"],
             feedback: correctRoute,
-            teacherNote: "Whole sentences only: the route is one smooth piece, 'Go down the corridor and through the big door.' The chain gives every child many turns, but they do not all speak at once, so a quiet child can listen first and still join in. Mix in Unit 16's phrases every few turns. Listen for 'through' versus 'in' and the missing 'the'.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the route with the route-word card in front of you.", frames: ["Go down the ___.", "Go through the ___."] },
               { level: "Core", task: "Say a two-step route alone, without looking at the card." },
@@ -469,6 +544,29 @@ export const odL3U17Lab: UnitLab = {
               { level: "Core", task: "Write the whole paragraph: five or six sentences." },
               { level: "Stretch", task: "Add a reason and a warning: 'We go around the pond because it is wet. Don't run!'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "vines", from: "Unit 16" },
+              { word: "shopping cart", from: "Unit 16" },
+              { word: "light bulb", from: "Unit 13" },
+              { word: "wind turbine", from: "Unit 9" },
+              { word: "gardener", from: "Unit 16" },
+              { word: "wedge", from: "Unit 13" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -559,6 +657,7 @@ export const odL3U17Lab: UnitLab = {
             title: "4-3-2: my trip with before and after",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell about your trip three times: 60, 50 and 40 seconds each. Each time the time is shorter, so you speak smoother and faster.",
             chunks: [
@@ -568,7 +667,12 @@ export const odL3U17Lab: UnitLab = {
               "Before it got dark, we sat around the fire.",
               "After we came home, I wrote in my journal.",
             ],
-            recycle: ["We need plants because they give us food.", "I'm curious about ___ because ..."],
+            recycle: [
+              "We need plants because they give us food.",
+              "Then the roots grow down and the stem grows up.",
+              "My dad uses a ramp every day, and I do, too.",
+              "So the water helps to make power.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells about the trip, then Partner B. Use before and after. The listener does not speak. Then change partners." },
               { seconds: 50, say: "Round 2: Partner A tells the same trip again in less time, then Partner B. Then change partners." },
@@ -580,6 +684,10 @@ export const odL3U17Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'After we cross the river' or a missing comma) and let the class fix them. Then go on to rounds 2 and 3.",
               "Rounds 2 and 3: Partner A tells it, then Partner B, then change partners. Same trip, less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Before we left, we packed a map and a big bag. After we crossed the river, we had lunch. We saw the waterfall after we walked along the coast. Before it got dark, we sat around the fire.",
+            },
             prompts: ["(picture 1: packing)", "(picture 2: the journey)", "(picture 3: the best part)"],
             feedback: correctTime + " Example for this unit: if a child says 'Before we leave, we pack a map' for a past trip, say 'Before we ...?' and hold up a finger for -ed, or repeat 'Before we leave?' with a rising voice.",
             teacherNote: "4-3-2 means the same talk to three partners with less time each round. The repeat makes the words come easily, and the shrinking time makes the child push. The repeat is meant to build fluency; the one-minute correction between rounds 1 and 2 gives the later rounds a chance to be more accurate, so do not skip it. The listener's job (count the before / after sentences, then ask one question) keeps the partner active. Accept short tellings in round 3.",
@@ -596,7 +704,7 @@ export const odL3U17Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l3-u17-l5": {
       objectives: ["I can give a route with route words, again and again, without stopping, and write a clear route."],
-      trim: { "Write it: a route note for a new explorer": 8, "Remember it!": 4 },
+      trim: { "Write it: a route note for a new explorer": 8, "Remember it!": 3, "Expedition: walk the map": 9 },
       drop: ["Freeze and travel: movement break"],
       add: [
         {
@@ -632,6 +740,7 @@ export const odL3U17Lab: UnitLab = {
             title: "Route repeat: plan, tell, tell again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 6,
             goal: "Tell the same route two times, 75 and 60 seconds each, with a new partner each time. The second time it is smoother.",
             chunks: [
@@ -641,7 +750,12 @@ export const odL3U17Lab: UnitLab = {
               "Don't walk across the ice!",
               "Finally, go along the river and you will arrive.",
             ],
-            recycle: ["Before we left, we packed a map.", "After we crossed the river, we had lunch."],
+            recycle: [
+              "Before we left, we packed a map.",
+              "Because the sunflower gets water and sun, it grows tall.",
+              "I can ride a bike. I can, too.",
+              "I may go to the park this weekend.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the route, then Partner B. Use at least three route words. Then change partners." },
               { seconds: 60, say: "Round 2: Partner A tells the same route again, smoother, then Partner B. Can you do it without stopping?" },
@@ -652,6 +766,10 @@ export const odL3U17Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (for example 'Walk in the lake' or 'We sail past') and let the class fix them. Then go on to round 2.",
               "Round 2: change partners. Partner A tells the same route, then Partner B. Same route, same meaning, smoother words.",
             ],
+            model: {
+              title: "Example talk",
+              text: "First, go down the hill. Then walk through the forest. Walk around the lake because it is deep. We sailed past the lighthouse. Don't walk across the ice!",
+            },
             prompts: ["(map card: hill, forest, lake)", "(map card: river, lighthouse, beach)", "(map card: ice, bridge, tunnel)"],
             feedback: correctRoute + " Example for this unit: if a child says 'We sail past the lighthouse' for a past trip, say 'We ...?' with a finger for -ed. If a child says 'Walk the lake around', point to the route-word card and ask 'Where does around go?'",
             teacherNote: "Task repetition helps because the child has already worked out WHAT to say, so the repeat leaves more attention for HOW to say it: smoother, more accurate, faster. Keep the map card the same across the two rounds; change only the partner. Use the planning minute to let Support children finish their route. Space this with Lesson 3's Direction chain: the language is the same, but the task is new.",
@@ -695,6 +813,29 @@ export const odL3U17Lab: UnitLab = {
               { level: "Core", task: "Write a route note of four or five sentences." },
               { level: "Stretch", task: "Write a route note with a reason and a warning, and a final sentence that says what you will see." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "gardener", from: "Unit 16" },
+              { word: "doorknob", from: "Unit 13" },
+              { word: "wind farm", from: "Unit 9" },
+              { word: "electricity", from: "Unit 9" },
+              { word: "garden", from: "Unit 16" },
+              { word: "wedge", from: "Unit 13" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

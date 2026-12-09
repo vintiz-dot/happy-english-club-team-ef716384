@@ -29,8 +29,12 @@ export const odL1U5Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l1-u05-l1": {
       objectives: ["I can say 'The eagle lives in a nest, and the nest is in a tree.' fast, without stopping."],
-      trim: { "Chant: Home, home, home!": 3, "Animals and places (SB 48 B)": 5, "Look and guess: title and picture (SB 49 C-D)": 8 },
-      drop: ["Flashcard slap and What's missing?", "Whisper chant and thumbs"],
+      trim: { "Animals and places (SB 48 B)": 5, "Look and guess: title and picture (SB 49 C-D)": 8 },
+      drop: [
+        "Flashcard slap and What's missing?",
+        "Whisper chant and thumbs",
+        "Chant: Home, home, home!",
+      ],
       add: [
         {
           after: "Who lives here? (home match)",
@@ -75,11 +79,12 @@ export const odL1U5Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Home sprint: who lives where?",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 8,
-            goal: "Say the whole sentence, with a joining word, fast and smooth, with no stops.",
+            title: "Home talk: who lives where? (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "The eagle lives in a nest, and the nest is in a tall tree.",
               "The honeybee lives in a hive because it is warm and safe.",
@@ -87,21 +92,38 @@ export const odL1U5Lab: UnitLab = {
               "Where does the chick live? It lives in a nest. Is it safe?",
               "Does the crab live in a hive? No, it doesn't. It lives in a shell.",
             ],
-            recycle: ["The ball is on the desk, and the pencil is under the chair.", "It's next to the bag."],
+            recycle: [
+              "The ball is on the desk, and the pencil is under the chair.",
+              "It isn't red, but it's orange.",
+              "This is my brother, and he is kind.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows an animal card, the class says the whole sentence with its joining word." },
-              { seconds: 70, say: "Pairs: one shows a card, the other says the sentence and asks a follow-up question. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many sentences can you say?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the animal card. Say a WHOLE sentence with 'and', 'but' or 'because': 'The eagle lives in a nest, and the nest is high.'",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers.",
-              "Teacher: after round 3, play 'Fix the home': two mistakes from the rounds go on the board and the class fixes them in one minute.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The eagle lives in a nest, and the nest is in a tall tree. The honeybee lives in a hive because it is warm and safe. The crab lives in a shell, but the opossum lives in a tree hollow.",
+            },
             prompts: ["(card: eagle)", "(card: honeybee)", "(card: crab)", "(card: opossum)", "(card: chick)"],
             feedback: fixLives,
-            teacherNote: "Whole sentences only, never single words: the point is to say 'The crab lives in a shell, but the opossum lives in a tree hollow' as one smooth piece. Listen for the -s on 'lives' and for the /v/ in 'hive' and 'lives'. Every few turns slip in a Unit 4 card ('The ball is on the desk') so last unit's phrases stay fast.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence alone with the frame on the board, and join it with 'and'.", frames: ["The ___ lives in a ___, and ___."] },
               { level: "Core", task: "Join two ideas with and, but or because, without looking at the board.", frames: ["The ___ lives in a ___ because ___."] },
@@ -141,6 +163,29 @@ export const odL1U5Lab: UnitLab = {
               { level: "Core", task: "Write four or five sentences about your animal and its home, with 'and' and 'because'." },
               { level: "Stretch", task: "Write five or six sentences and compare two animals' homes with 'but': 'The eagle lives in a nest, but the crab lives in a shell.'" },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "jacket", from: "Unit 4" },
+              { word: "pants", from: "Unit 4" },
+              { word: "mural", from: "Unit 4" },
+              { word: "mother", from: "Unit 1" },
+              { word: "yellow", from: "Unit 3" },
+              { word: "elephant", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -197,6 +242,7 @@ export const odL1U5Lab: UnitLab = {
             title: "Home facts: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell what you learned about animal homes three times, with 'and', 'but' and 'because'. Each time is shorter, smoother and faster.",
             chunks: [
@@ -206,7 +252,11 @@ export const odL1U5Lab: UnitLab = {
               "Animals live in different homes, and each home is safe for its animal.",
               "Which home do you like best? Why?",
             ],
-            recycle: ["The blue pencil is in the bag, and the ruler is on the desk.", "Where is the starfish? It's under the seaweed."],
+            recycle: [
+              "The blue pencil is in the bag, and the ruler is on the desk.",
+              "I don't like gray, but I like my gray cat.",
+              "My family is small, but we are happy.",
+            ],
             rounds: [
               { seconds: 75, say: "Tell your partner about two animals and their homes. Use your picture cards. The listener asks one follow-up question." },
               { seconds: 60, say: "New partner. Tell it again in less time." },
@@ -218,6 +268,10 @@ export const odL1U5Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then go on.",
               "When the bell rings, find a new partner for rounds 2 and 3. Both partners tell it in every round.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The eagle lives in a nest, and the nest is high in a tree. The honeybees live in a hive because it is warm and safe. The crab has a shell, but the opossum lives in a tree hollow. Animals live in different homes, and each home is safe for its animal.",
+            },
             prompts: ["(card: eagle)", "(card: honeybee)", "(card: crab)", "(card: opossum)"],
             feedback: fixLives,
             teacherNote: "Same facts three times on purpose: the second and third tellings free the children to speak faster because they are not searching for words. Both partners tell it in every round, so each child speaks three times. Retelling builds fluency but not accuracy on its own, which is why the one-minute fix sits between round 1 and round 2. Listen for 'lives' with its -s and for 'honeybees live' (no -s on live).",
@@ -251,6 +305,29 @@ export const odL1U5Lab: UnitLab = {
               { level: "Core", task: "Build all six sentences with a partner." },
               { level: "Stretch", task: "Build the text, then add two sentences about the opossum with 'and' or 'because'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "ocean", from: "Unit 4" },
+              { word: "family", from: "Unit 1" },
+              { word: "seashell", from: "Unit 4" },
+              { word: "friend", from: "Unit 1" },
+              { word: "tree hollow", from: "This unit" },
+              { word: "green", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -297,7 +374,7 @@ export const odL1U5Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change the sentence fast and right: ask it with Where, say no with isn't or aren't, join it with and, but or because. Then ask about real things.",
             chunks: [
               "The frog is in the pond.",
@@ -333,11 +410,12 @@ export const odL1U5Lab: UnitLab = {
           after: "Look at the picture, ask your partner (SB 53 D)",
           slide: {
             kind: "fluency",
-            title: "Question chain: Where's it? Where are they?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 8,
-            goal: "Ask, answer, add a second fact, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Ask and tell: Where's it? Where are they? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 7,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Where's the eagle? It's in the sky, and it's near the cloud.",
               "Where are the chicks? They're in the nest, and the nest is in the tree.",
@@ -345,21 +423,34 @@ export const odL1U5Lab: UnitLab = {
               "Where are the frogs? They're on the log because the pond is cold.",
               "What's next to the nest? A branch is next to the nest.",
             ],
-            recycle: ["The eagle lives in a nest, and the nest is high.", "Does the honeybee live in a hive? Yes, it does."],
+            recycle: [
+              "The eagle lives in a nest, and the nest is high.",
+              "There are three blue birds, but there isn't a pink bird.",
+              "I live with my mother and father, and we eat together.",
+            ],
             rounds: [
-              { seconds: 75, say: "Slow chain round the circle. Everyone holds an animal card. Add a second fact." },
-              { seconds: 65, say: "Swap cards. Go faster!" },
-              { seconds: 55, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 45,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 30,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Put your animal card on the floor in a place: in, on, under or next to something.",
-              "Look at the card in front of the friend on your left. Ask: 'Where's the ___?' (one) or 'Where are the ___?' (many).",
-              "They answer with 'It's ...' or 'They're ...' and add a second fact with 'and', 'but' or 'because'. Then they turn and ask the next friend.",
-              "Teacher: after the last round, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
             prompts: ["Where's the ___?", "Where are the ___?", "What's next to the ___?"],
             feedback: fixWhere,
-            teacherNote: "The chain makes every child ask AND answer many times in a few minutes, which is what makes 'Where's ...?' automatic. The second fact (and, but, because) makes the answers longer than 'It's in the nest.' Time the whole circle and tell them; children love beating their own time. Use one card and two cards so the children must choose between 'Where's' and 'Where are'. Listen for 'It' without the 's.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Answer with the frame on the board and add 'and' with one more place.", frames: ["It's in / on / under the ___, and ___.", "They're in / on / under the ___, and ___."] },
               { level: "Core", task: "Answer and add a second fact with and, but or because, without looking at the board.", frames: ["It's ___ the ___ because ___."] },
@@ -401,14 +492,41 @@ export const odL1U5Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "seashell", from: "Unit 4" },
+              { word: "primary colors", from: "Unit 4" },
+              { word: "father", from: "Unit 1" },
+              { word: "crab", from: "This unit" },
+              { word: "brown", from: "Unit 3" },
+              { word: "friend", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 4
     "od2e-l1-u05-l4": {
       objectives: ["I can say 'I see two frogs and three foxes, and they live in the woods.' with the -s sounds."],
-      trim: { "Chant: Who lives here?": 3, "Many animals: plurals game (SB 55 F)": 6 },
-      drop: ["Freeze dance: one and many", "Calm close: sleepy animals"],
+      trim: { "Many animals: plurals game (SB 55 F)": 6 },
+      drop: [
+        "Freeze dance: one and many",
+        "Calm close: sleepy animals",
+        "Chant: Who lives here?",
+      ],
       add: [
         {
           after: "More than one: -s, -es, and special words",
@@ -456,6 +574,7 @@ export const odL1U5Lab: UnitLab = {
             title: "Pond talk 3-2-1: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same animal talk to three friends, with joined sentences. Each talk is shorter and smoother.",
             chunks: [
@@ -464,7 +583,11 @@ export const odL1U5Lab: UnitLab = {
               "The mice live in the field because it is quiet and safe.",
               "Do you see the eagles? They live in big nests.",
             ],
-            recycle: ["Where are the chicks? They're in the nest, and the nest is in the tree.", "Where's the eagle? It's in the sky."],
+            recycle: [
+              "Where are the chicks? They're in the nest, and the nest is in the tree.",
+              "Look! Colors everywhere!",
+              "My family is big because my grandmother lives with us.",
+            ],
             rounds: [
               { seconds: 75, say: "Partner 1: tell your animal talk. The listener counts the animals on their fingers and asks one question." },
               { seconds: 60, say: "Partner 2: the same talk in less time." },
@@ -476,6 +599,10 @@ export const odL1U5Lab: UnitLab = {
               "After each round, line B moves one step to the left: a new partner for every round.",
               "Then line B talks, with the same three rounds.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I see two frogs in the pond, and three foxes sleep in the woods. There are five fish in the pond, but there are no mice. The mice live in the field because it is quiet and safe.",
+            },
             feedback: fixPlural,
             teacherNote: "Same talk, less time, new listener: the 4/3/2 activity for children in grades 2-4. The new partner keeps the repetition real, and both lines talk, so every child speaks in six rounds. 4-3-2 builds fluency, not accuracy, so the one-minute fix between round 1 and 2 is where the plural -s gets better. Do not add new language between rounds.",
             tiers: [
@@ -515,13 +642,36 @@ export const odL1U5Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "primary colors", from: "Unit 4" },
+              { word: "big family", from: "Unit 1" },
+              { word: "jacket", from: "Unit 4" },
+              { word: "mother", from: "Unit 1" },
+              { word: "nest", from: "This unit" },
+              { word: "orange", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l1-u05-l5": {
       objectives: ["I can ask and answer 'Where's the ___? Where are the ___?' three times, with joined sentences, faster."],
-      trim: { "Remember it!": 5 },
+      trim: { "Remember it!": 4 },
       drop: ["Hide and find the animals", "Hands, feet and heads"],
       add: [
         {
@@ -531,7 +681,7 @@ export const odL1U5Lab: UnitLab = {
             title: "Grammar drill: ask it, answer it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change the sentence fast and right: ask it, answer with It's or They're, say no, and join it with and, but or because. Then ask about real things.",
             chunks: [
               "The squirrel is next to the tree.",
@@ -544,9 +694,18 @@ export const odL1U5Lab: UnitLab = {
             ],
             recycle: ["I see two frogs in the pond.", "Where's the eagle? It's in the sky."],
             rounds: [
-              { seconds: 60, say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it in the negative, + = add 'and', 'but' or 'because', change = one or many). The class says the new sentence together." },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we and he / she." },
-              { seconds: 90, say: "Real talk: ask your partner where their things are (shoes, hat, books, friends). Answer with the full short answer and one more sentence with 'and' or 'because'." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = ask it, X = say it in the negative, + = add 'and', 'but' or 'because', change = one or many). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we and he / she.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner where their things are (shoes, hat, books, friends). Answer with the full short answer and one more sentence with 'and' or 'because'.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = ask with Where's or Where are, X = say it with isn't or aren't, + = add 'and ___', 'but ___' or 'because ___'.",
@@ -571,6 +730,7 @@ export const odL1U5Lab: UnitLab = {
             title: "Animal map again: three tries",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Do the same animal map talk three times with new partners, with joined sentences. Each time, say it more smoothly.",
             chunks: [
@@ -579,7 +739,11 @@ export const odL1U5Lab: UnitLab = {
               "Where's the squirrel? It's next to the tree, but the mice are under the leaves.",
               "Where are the mice? They're under the leaves. Is the fox near them?",
             ],
-            recycle: ["Watch out! It's a hive, and it is full of bees.", "Three foxes sleep in the woods, but two mice sleep in the field."],
+            recycle: [
+              "Watch out! It's a hive, and it is full of bees.",
+              "My favorite color is blue.",
+              "I'm eight years old, and my brother is ten.",
+            ],
             rounds: [
               { seconds: 75, say: "Partner 1: use the animal map. Ask and answer about every animal, and add a second fact." },
               { seconds: 60, say: "New partner. The same map, a little faster." },
@@ -632,6 +796,29 @@ export const odL1U5Lab: UnitLab = {
               { level: "Core", task: "Write four or five sentences, with 'and' or 'because' and a question at the end." },
               { level: "Stretch", task: "Write five or six sentences and add a fourth animal with 'next to' or 'on', and a sentence with 'but'." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "jellyfish", from: "Unit 4" },
+              { word: "hat", from: "Unit 4" },
+              { word: "family", from: "Unit 1" },
+              { word: "frog", from: "This unit" },
+              { word: "red", from: "Unit 3" },
+              { word: "elephant", from: "Unit 2" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

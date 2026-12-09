@@ -104,7 +104,7 @@ export const odL3U8Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 1
     "od2e-l3-u08-l1": {
       objectives: ["I can say doctor and patient sentences fast, without stopping.", "I can write a long, clear sentence about a health problem."],
-      trim: { "Airport or doctor? Four corners": 4, "What is a problem? Is / Is not sort": 6, "Dictionary duo": 3 },
+      trim: { "Airport or doctor? Four corners": 3, "What is a problem? Is / Is not sort": 4, "Dictionary duo": 3 },
       drop: ["Ache charades"],
       add: [
         {
@@ -134,11 +134,12 @@ export const odL3U8Lab: UnitLab = {
           after: "Doctor, doctor! Role-play",
           slide: {
             kind: "fluency",
-            title: "Doctor sprint: say it in one breath",
-            routine: "chunk sprint",
+            title: "Doctor talk: say it in one breath (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 7,
-            goal: "Say the whole doctor and patient sentence, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "What's the matter? I have a headache.",
               "I have a fever and an earache.",
@@ -146,23 +147,39 @@ export const odL3U8Lab: UnitLab = {
               "You should take some medicine and rest.",
               "Thank you, doctor. I'll go home and sleep.",
             ],
-            recycle: ["In two hours, it will be six o'clock.", "It won't be dark at noon."],
+            recycle: [
+              "In two hours, it will be six o'clock.",
+              "I can see a bright moon in my mind.",
+              "In an urban area there are tall buildings and busy streets.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a picture (a sick patient), the class says the whole sentence." },
-              { seconds: 90, say: "Pairs: Doctor and Patient. The Doctor shows a picture, the Patient answers with a whole sentence. Swap at the clap." },
-              { seconds: 60, say: "New partner. Faster! How many whole sentences can you say before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the picture card. Say the whole sentence, not one word.",
-              "Say it again at the clap, a little faster.",
-              "Listener's job: count the sentences on your fingers and tick the ones with no long stop.",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names), fix them with the class, then go on to round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I have a fever and an earache. You should take some medicine and rest. Thank you, doctor. I'll go home and sleep.",
+            },
             prompts: ["(card: headache)", "(card: fever)", "(card: earache)", "(card: sneezing)", "(card: sick, in bed)"],
             feedback:
               "Listen for 'I have a headache' (not 'I headache'), the a / an before the word (a fever, an earache), and 'should take' with a plain verb. Prompt it: point to the frame and say 'I ... ?' and wait; hold up a finger for the missing 'a'. A pronunciation slip, such as the final -s in 'headaches' or the th in 'thank you', gets a quick recast: say it right once and the child echoes. Say the endings clearly yourself.",
-            teacherNote:
-              "The chunks are whole sentences, so the child practices saying 'You should take some medicine' as one smooth piece. The three rounds are the same sentences with less time, so the second and third are easier and faster. Mix in last unit's will phrases every few turns so they stay quick.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with a friend, looking at the frame.", frames: ["I have a ___.", "You should take some ___."] },
               { level: "Core", task: "Say each whole sentence alone, without looking." },
@@ -199,6 +216,29 @@ export const odL3U8Lab: UnitLab = {
               { level: "Core", task: "Expand all four sentences." },
               { level: "Stretch", task: "Write one more bare sentence and expand it three times, adding a new detail each time." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "orbit", from: "Unit 7" },
+              { word: "rural area", from: "Unit 4" },
+              { word: "factory", from: "Unit 4" },
+              { word: "planet", from: "Unit 7" },
+              { word: "suburb", from: "Unit 4" },
+              { word: "letter", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -240,6 +280,7 @@ export const odL3U8Lab: UnitLab = {
             title: "Molly's story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same story three times (about 60, 50 and 40 seconds each). Each time is shorter, smoother and faster.",
             chunks: [
@@ -248,7 +289,11 @@ export const odL3U8Lab: UnitLab = {
               "It's day here, but it's night there, so Molly sends a message.",
               "Molly sends a text, and that is a good solution.",
             ],
-            recycle: ["It's noon here, so it's two o'clock there.", "I'll call you tomorrow."],
+            recycle: [
+              "It's noon here, so it's two o'clock there.",
+              "I can smell the sweet flowers.",
+              "People work at the hospital and live in the suburb.",
+            ],
             rounds: [
               { seconds: 60, say: "Round 1: Partner A tells the story with the four key-word cards: mother, father, time, solution. Then Partner B tells it. Then change partners." },
               { seconds: 50, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -260,6 +305,10 @@ export const odL3U8Lab: UnitLab = {
               "When both partners have told the story, find a new partner.",
               "Listener's job: ask one follow-up question at the end, for example 'Why was she worried?'",
             ],
+            model: {
+              title: "Example talk",
+              text: "Molly's mother is going to travel, and she is worried. Molly's father is sick, so Molly has a problem. It's day here, but it's night there, so Molly sends a message. Molly sends a text, and that is a good solution.",
+            },
             prompts: ["(card: mother)", "(card: father)", "(card: time)", "(card: solution)"],
             feedback: goingTo,
             teacherNote:
@@ -378,39 +427,73 @@ export const odL3U8Lab: UnitLab = {
           after: "Guess my plan",
           slide: {
             kind: "fluency",
-            title: "Plan chain: What are you going to do?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer, turn and ask the next friend. Keep the chain going with no stops!",
+            title: "Big Question repeat: Ask and tell: what will it be like tomorrow?",
+            repeatOf: { unit: 7, title: "Ask and tell: what will it be like tomorrow? (3 partners)" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 7. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "What are you going to do on Saturday?",
-              "I'm going to visit my cousin.",
-              "Are you going to travel by train? Yes, I am. / No, I'm not.",
-              "Where is she going to stay?",
-              "We aren't going to take a taxi; we're going to take the bus.",
+              "What will the weather be like in Tokyo tomorrow?",
+              "It will be sunny, and the high will be thirty degrees.",
+              "Will it rain in Singapore tomorrow? No, it won't.",
+              "What time will the sun rise tomorrow?",
+              "It will rise at six in the morning, and it will set at six in the evening.",
             ],
             recycle: ["In one hour, it will be noon.", "Will it be night in Tokyo? No, it won't."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds a plan card: a place and a way to travel." },
-              { seconds: 75, say: "Swap cards. Go faster!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your plan card so only you can see it.",
-              "Ask the friend on your left: 'What are you going to do on Saturday?' Your friend answers with a whole sentence.",
-              "Then your friend turns and asks the next question to the friend on their left.",
-              "Listener's job: ask one yes / no question to the friend, such as 'Are you going to travel by train?'",
-              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names), fix them together, then go on.",
+              "Remember: this is the talk from Unit 7. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["(card: Tokyo, plane)", "(card: grandma's house, bus)", "(card: the beach, car)", "(card: the airport, taxi)", "What are you going to ___?", "Where are you going to ___?"],
-            feedback: goingTo,
-            teacherNote:
-              "A chain makes every child ask AND answer many times in a few minutes, which is what makes 'am / is / are + going to' automatic. Time the whole circle and tell the class, so they try to beat their own time. Listen especially for the missing 'am / are' ('I going to ...') and the short answer ('Yes, I am', not 'Yes, I going'). Prompt it with a finger and 'Yes, I a...?'.",
+            model: {
+              title: "Example talk",
+              text: "It will be sunny, and the high will be thirty degrees. It will rise at six in the morning, and it will set at six in the evening.",
+            },
+            prompts: [
+              "(card: Tokyo, sunny)",
+              "(card: Singapore, rainy)",
+              "(card: Beijing, cloudy)",
+              "(card: Dubai, hot)",
+              "(card: Hanoi, windy)",
+            ],
+            feedback: "During a round, listen and do not stop the talk. Note two or three grammar mistakes you hear (no names). Between rounds 1 and 2, stop for one minute, write them on the board and let the class fix them: children who then say it again use the fixed form. For grammar, prompt the child to fix it rather than saying it for them: start the phrase and pause ('In two hours, it will ...'), point to the frame, hold up a finger for the missing word, or repeat the error with a rising voice ('It will rains?'). Typical slips here: 'it will five o'clock' (be is missing), 'will rises' (no -s after will), 'it will don't', and a dropped final -s on minutes, hours and seconds. For a sound, just say it right and let the child echo it. Say every final -s and -t clearly yourself (minutes, hours, won't): children copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Ask and answer with the frame on the board.", frames: ["What are you going to ___?", "I'm going to ___."] },
-              { level: "Core", task: "Ask and answer without looking at the board." },
-              { level: "Stretch", task: "Add a reason or a second plan: 'I'm going to take the bus because it's cheap. Then I'm going to visit my cousin.'" },
+              {
+                level: "Support",
+                task: "Read the question frame and answer with the frame.",
+                frames: [
+                  "What will the weather be like in ___ tomorrow?",
+                  "It will be ___.",
+                ],
+              },
+              { level: "Core", task: "Ask and answer without reading, and add the high temperature." },
+              {
+                level: "Stretch",
+                task: "Add a second sentence with 'but' or 'so': 'It won't rain, but it will be cloudy.'",
+                frames: [
+                  "It won't ___, but it will be ___.",
+                  "It will be ___, so I will ...",
+                ],
+              },
             ],
           },
         },
@@ -496,6 +579,7 @@ export const odL3U8Lab: UnitLab = {
             title: "Trip talk 4-3-2: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Give the same trip talk to three friends. Each talk is shorter and smoother.",
             chunks: [
@@ -505,7 +589,11 @@ export const odL3U8Lab: UnitLab = {
               "When it's noon here, it's two o'clock there.",
               "You're going to love it!",
             ],
-            recycle: ["It won't be dark at noon.", "Will it be afternoon in Tokyo?"],
+            recycle: [
+              "It won't be dark at noon.",
+              "Next you choose exact words for a picture.",
+              "Now they live in an urban area.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A gives the whole trip talk, then Partner B gives theirs. The listener counts the plans on their fingers. Then change partners." },
               { seconds: 60, say: "Round 2: new partner. Partner A gives the same talk in less time, then Partner B. Then change partners." },
@@ -517,6 +605,10 @@ export const odL3U8Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names), fix them together, then go on.",
               "When both partners have talked, line B moves one step to the left: a new partner each round. Next lesson, line B talks first.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Next summer I'm going to visit Tokyo. I'll travel by plane, and it'll take about five hours. I'm going to see a museum when I get there. When it's noon here, it's two o'clock there.",
+            },
             feedback: goingTo,
             teacherNote:
               "This is the 4/3/2 activity (Nation) in a short form: the same talk, less time, new listener. The new partner keeps the repetition meaningful. Fluency improves without new language, but accuracy improves only with the one-minute fix between rounds, so keep it. Listen for the contractions I'm / it'll / you're: say them clearly so children can copy them.",
@@ -635,7 +727,11 @@ export const odL3U8Lab: UnitLab = {
               "You'll see big buildings and eat great food.",
               "Would you like to join us?",
             ],
-            recycle: ["It's noon here, so it's two o'clock there.", "She is going to take the bus."],
+            recycle: [
+              "It's noon here, so it's two o'clock there.",
+              "I was reading a poem when the lights went out.",
+              "When I'm thirsty, I drink water.",
+            ],
             rounds: [
               { seconds: 75, say: "Plan one minute. Round 1: Group A gives the ad, then Group B gives theirs. Then change groups." },
               { seconds: 60, say: "Round 2: new group. Same ad, say it again, smoother and with more voice and without looking at your notes. Group A gives the ad, then Group B. Then change groups." },
@@ -646,6 +742,10 @@ export const odL3U8Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then go on.",
               "In round 2, say your ad again to the next group, then listen to theirs. Try to look up, not down.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Come with us to Tokyo! We're going to fly there in five hours. It's two o'clock there when it's noon here. You'll see big buildings and eat great food.",
+            },
             feedback: goingTo,
             teacherNote:
               "Task repetition (Bygate): the second telling of the same task is freer and more accurate because the child already has the language. Give the planning minute before round 1 only. The listener jobs keep the audience active, which matters in a talk to a group. Listen for 'We are going to fly' and for 'when it's noon here, it's two o'clock there' (the present, not will).",
@@ -734,11 +834,12 @@ export const odL3U8Lab: UnitLab = {
           after: "Gates game: am, is or are?",
           slide: {
             kind: "fluency",
-            title: "Champion sprint: going to",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 7,
-            goal: "Say every going to sentence fast and right: with I, he, she, we and they.",
+            title: "Champion talk: going to (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I am going to wake up at six tomorrow.",
               "She is going to take the train.",
@@ -746,21 +847,38 @@ export const odL3U8Lab: UnitLab = {
               "We aren't going to fly; we're going to drive.",
               "Are you going to leave at seven? Yes, I am.",
             ],
-            recycle: ["In two hours, it will be six o'clock.", "I'm going to take a taxi because I'm late."],
+            recycle: [
+              "In two hours, it will be six o'clock.",
+              "We were playing football when it started to rain.",
+              "When it rains, we stay inside.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a picture and a name; the class says the whole sentence." },
-              { seconds: 75, say: "Pairs: one shows the card, the other says the sentence. Swap at the clap." },
-              { seconds: 60, say: "New partner. Faster! One sentence for each card. How many can you say?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute. Write two mistakes you heard on the board (no names), fix them together, then do round 2.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I am going to wake up at six tomorrow. She is going to take the train. They are going to stay at home. We aren't going to fly; we're going to drive.",
+            },
             prompts: ["(card: I, six o'clock)", "(card: she, train)", "(card: they, home)", "(card: we, drive)", "(card: you?, seven)"],
             feedback: goingTo,
-            teacherNote:
-              "This is a high-energy recall of the unit's one grammar rule in many persons: am / is / are + going to + plain verb. Mixing the old will phrases in every few turns spaces the retrieval, so last unit's grammar does not fade. Listen for the missing be verb and the extra -s on the verb after going to.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frame on the board.", frames: ["I am going to ___.", "She is going to ___."] },
               { level: "Core", task: "Say the whole sentence without looking at the board." },
@@ -799,6 +917,86 @@ export const odL3U8Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "factory", from: "Unit 4" },
+              { word: "rural area", from: "Unit 4" },
+              { word: "planet", from: "Unit 7" },
+              { word: "clinic", from: "Unit 4" },
+              { word: "tissues", from: "This unit" },
+              { word: "snowflakes", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How do we measure time?",
+            prompt: "Talk for one minute about the Big Question: How do we measure time? Say what you learned in Units 7 and 8, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 7, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 7 and 8.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: ["second", "minute", "hour", "month", "year", "noon", "spin", "orbit"],
+            fluencyCheck: true,
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -828,6 +1026,7 @@ export const odL3U8Lab: UnitLab = {
           { level: "Stretch", who: "Children who are ready for more", frames: ["If it rains, I'll ___ instead.", "My family isn't going to ___ because ___.", "What are you going to do?"], tips: ["No paper: talk naturally.", "Add a second plan and a question for the viewer."] },
         ],
       },
+      drop: ["Pack and fly"],
     },
   },
 };

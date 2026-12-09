@@ -122,11 +122,12 @@ export const odL2U9Lab: UnitLab = {
           after: "At home I can, at school I can't (SB 89 Think)",
           slide: {
             kind: "fluency",
-            title: "Rule sprint: at home and at school",
-            routine: "chunk sprint",
+            title: "Rule talk: at home and at school (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 7,
-            goal: "Say the whole sentence with its reason, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "At home I can stay up late, but at school I can't, because lessons start early.",
               "At school we have to take turns, so everyone gets a chance to speak.",
@@ -134,21 +135,39 @@ export const odL2U9Lab: UnitLab = {
               "You shouldn't litter in the park, because it hurts the animals and spoils the view.",
               "The crossing guard helps us every morning, so the road is safe.",
             ],
-            recycle: ["I think he was wrong because he was greedy.", "Did he take the money? Yes, he did, but he gave it back."],
+            recycle: [
+              "I think he was wrong because he was greedy.",
+              "I'd like twelve notebooks, please, because we need them for the project.",
+              "Now, we send messages in seconds, although some people still write letters.",
+              "Frogs have wet skin, but they also breathe through it.",
+            ],
             rounds: [
-              { seconds: 75, say: "Everyone together: the teacher shows a photo card, the class says the whole sentence with the reason." },
-              { seconds: 75, say: "Pairs: one shows a card, the other says a sentence and adds a reason. Swap when you hear the clap." },
-              { seconds: 60, say: "Faster! New partner. How many different sentences with a reason can you say?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the photo card. Say a WHOLE sentence with a reason: 'At school I can't use my phone, because it distracts me.'",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers and beat your own number from round 2.",
-              "Teacher: after round 1, take one minute. Put two mistakes you heard on the board (no names) and the class fixes them; then go on with rounds 2 and 3.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At home I can stay up late, but at school I can't, because lessons start early. At school we have to take turns, so everyone gets a chance to speak. Students can't use their phones in class, although they often want to. You shouldn't litter in the park, because it hurts the animals and spoils the view.",
+            },
             prompts: ["(photo: a phone in class)", "(photo: a student taking turns)", "(photo: a crossing guard)", "(photo: litter in a park)", "(photo: a student asleep at a desk)", "(photo: a library sign: Silence)"],
             feedback: fixRules,
-            teacherNote: "Whole sentences with a reason, never single words: 'At school I can't use my phone, because it distracts me' should come out as one smooth piece. Mix in a card from Unit 8 every few turns ('I think he was ... because ...', 'Did he ...?') so last unit's past tense stays fast. Listen for 'can't' without the t sound, 'have to' without the 'to', 'take turn' without the -s and 'because' with no reason after it.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say it with a friend and point to the frames on the board.", frames: ["At home I can ___.", "At school I can't ___ because ___."] },
               { level: "Core", task: "Say the sentence with a reason, alone, without looking at the board." },
@@ -157,7 +176,7 @@ export const odL2U9Lab: UnitLab = {
           },
         },
         {
-          after: "Rule sprint: at home and at school",
+          after: "Rule talk: at home and at school (3 partners)",
           slide: drill({
             title: "Grammar drill: can, can't and have to",
             goal: "Change the sentence fast and right: ask it, say no, join it with a reason, change the time or the person. Then talk about the real rules in your own life.",
@@ -178,7 +197,31 @@ export const odL2U9Lab: UnitLab = {
             stretchFrames: ["___, although ___.", "Do you think it is fair?"],
           }),
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "scales", from: "Unit 1" },
+              { word: "jar", from: "Unit 8" },
+              { word: "airplane", from: "Unit 5" },
+              { word: "fur", from: "Unit 1" },
+              { word: "crowded", from: "Unit 6" },
+              { word: "sugar", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
+      trim: { "Which go together? Why?": 7 },
     },
 
     // ------------------------------------------------------------------ Lesson 2
@@ -236,6 +279,7 @@ export const odL2U9Lab: UnitLab = {
             title: "Rule talk 4-3-2: three partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 10,
             goal: "Give the same rule talk to three classmates. Each talk is shorter and smoother. Both partners talk in every round.",
             chunks: [
@@ -244,7 +288,12 @@ export const odL2U9Lab: UnitLab = {
               "At home I have to clean up my room, although I'd rather be online.",
               "Rules help us because they keep us safe, and they make life fairer for everyone.",
             ],
-            recycle: ["I think he was wrong because he was greedy.", "Did he keep the money? No, he didn't."],
+            recycle: [
+              "I think he was wrong because he was greedy.",
+              "I ate lunch at school yesterday, but I didn't eat the vegetables.",
+              "No, I didn't. I studied for a test because it was important.",
+              "Most birds lay eggs, but mammals usually give birth to babies.",
+            ],
             rounds: [
               { seconds: 90, say: "Partner 1: tell your rule talk. The listener counts the reasons on their fingers. Then swap, so Partner 2 gives the talk too." },
               { seconds: 70, say: "Partner 2 (a new listener): the same talk in less time. Then swap." },
@@ -256,6 +305,10 @@ export const odL2U9Lab: UnitLab = {
               "When the bell rings, line B moves one step to the left: a new partner.",
               "Both partners give the talk in every round: Partner A, then Partner B.",
             ],
+            model: {
+              title: "Example talk",
+              text: "At my school we have to take turns, so everyone gets a chance to speak. At the pool you can't run, because the floor is wet and someone could slip. At home I have to clean up my room, although I'd rather be online. Rules help us because they keep us safe, and they make life fairer for everyone.",
+            },
             feedback: fixRules,
             teacherNote: "Same talk, less time, new listener: Nation's 4/3/2. The new partner keeps the repetition real. The one-minute fix between round 1 and round 2 is what adds accuracy; repeating alone builds speed but not correctness. Do not add new language between rounds. Listen for 'can' and 'can't' (students often make them sound alike), 'have to' without 'to', the missing -s in 'rules' and 'turns', and 'because' followed by nothing.",
             tiers: [
@@ -287,6 +340,29 @@ export const odL2U9Lab: UnitLab = {
             stretchFrames: ["If there were no rules, ___.", "What do you think?"],
           }),
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "hand", from: "Unit 8" },
+              { word: "news", from: "Unit 5" },
+              { word: "eggs", from: "Unit 1" },
+              { word: "nose", from: "Unit 8" },
+              { word: "radio", from: "Unit 5" },
+              { word: "wings", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -315,13 +391,19 @@ export const odL2U9Lab: UnitLab = {
           { level: "Stretch", who: "Students who are ready for more", frames: ["If there were no rules, ___ could happen.", "I think ___ is unfair, although ___."], tips: ["Say what could happen with no rule, and give a rule you would change."] },
         ],
       },
+      trim: { "Our class chart: places, rules and helpers": 7 },
     },
 
     // ------------------------------------------------------------------ Lesson 3
     "od2e-l2-u09-l3": {
       objectives: ["I can ask 'Whose is it?' and answer with mine, yours, hers, his, ours or theirs, with a reason, fast."],
       drop: ["Run and touch: helpers and places"],
-      trim: { "Listen and sing (SB 93 D)": 6, "Ask about your group's things (SB 93 E)": 8, "Walk, point and ask (SB 93 F)": 8 },
+      trim: {
+        "Listen and sing (SB 93 D)": 6,
+        "Ask about your group's things (SB 93 E)": 8,
+        "Walk, point and ask (SB 93 F)": 8,
+        "Whose is it? The mystery table": 7,
+      },
       add: [
         {
           after: "Match my to mine (SB 93 E)",
@@ -379,38 +461,79 @@ export const odL2U9Lab: UnitLab = {
           after: "Walk, point and ask (SB 93 F)",
           slide: {
             kind: "fluency",
-            title: "Question chain: Whose is it?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with a reason, turn and ask the next classmate. Keep the chain going with no stops!",
+            title: "Ask and tell: Whose is it? (3 partners)",
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Whose phone is this? I think it's {s1}'s, because it has a blue case.",
               "It isn't mine, but it might be yours.",
               "Whose headphones are these? They're hers, because her name is on the case.",
               "These notebooks are ours, so we have to take care of them.",
             ],
-            recycle: ["At school we have to take turns.", "I think he was wrong because he was greedy."],
+            recycle: [
+              "At school we have to take turns.",
+              "Twenty take away eleven is nine, so I had nine dollars left.",
+              "They didn't travel by airplane, so a trip was slow and hard.",
+              "My favorite animal group is mammals, because they are so varied.",
+            ],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds one thing they can share. Answer with a reason and ask the next question." },
-              { seconds: 75, say: "Swap things. Go faster, and use a different reason each time!" },
-              { seconds: 60, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold a thing from your bag that you do not mind sharing.",
-              "Ask the classmate on your left: 'Whose ___ is this?' (or 'Whose ___ are these?').",
-              "They answer with a reason: 'It's mine, because my name is on it.' or 'It's ___'s, because ___.' Then they turn and ask the next classmate.",
-              "Use 'They're' for more than one thing.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "It isn't mine, but it might be yours. These notebooks are ours, so we have to take care of them.",
+            },
             prompts: ["Whose ___ is this?", "Whose ___ are these?", "How do you know?"],
             feedback: fixMine,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'Whose ___ is this?' automatic. The reason in every answer is the step up: students have to say how they know. Time the whole circle and tell them; students like beating their own time. Watch for 'This is whose?' (prompt with a rising voice: 'Whose ___ is this?') and 'It's mine pencils'. Use only things that nobody minds sharing.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a question chain; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Ask and answer with the frames on the board.", frames: ["Whose ___ is this?", "It's mine / yours, because ___."] },
               { level: "Core", task: "Ask and answer with a reason, without looking at the board." },
               { level: "Stretch", task: "Answer with a name and a doubt, then ask a follow-up question: 'It might be {s2}'s, although I'm not sure. Is it yours?'", frames: ["It might be ___'s, although ___.", "Is it yours?"] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "motorcycle", from: "Unit 5" },
+              { word: "jar", from: "Unit 8" },
+              { word: "cable car", from: "Unit 5" },
+              { word: "swim", from: "Unit 1" },
+              { word: "traffic light", from: "This unit" },
+              { word: "crowded", from: "Unit 6" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -428,6 +551,7 @@ export const odL2U9Lab: UnitLab = {
             title: "Sorry and OK: say it again",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Say the same short talk three times with a new partner, each time smoother and faster. Both partners talk in every round.",
             chunks: [
@@ -436,7 +560,12 @@ export const odL2U9Lab: UnitLab = {
               "That's all right. Don't worry about it, but please ask next time.",
               "Thanks for understanding. I'll be more careful in the future.",
             ],
-            recycle: ["Whose bag is this? It's mine, because my name is on it.", "I think he was wrong because he was greedy."],
+            recycle: [
+              "Whose bag is this? It's mine, because my name is on it.",
+              "I gave away two to my cousin, so four are left.",
+              "Long ago, people sent letters because they had no phones.",
+              "For example, whales are mammals, although they live in the sea.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A does the talk (ask about the turn, say sorry with a reason), Partner B says 'That's OK' and gives advice. Then swap, so Partner B does the talk too. Use the frames if you need them. Then change partners." },
               { seconds: 65, say: "Round 2: new partner. The same talk: Partner A, then Partner B. Try it without the frames. Then change partners." },
@@ -448,6 +577,10 @@ export const odL2U9Lab: UnitLab = {
               "When the bell rings, change partners.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board and fix them together; then go on.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I'm really sorry. I didn't realize it was yours, so I took it by mistake. That's all right. Don't worry about it, but please ask next time. Thanks for understanding. I'll be more careful in the future.",
+            },
             feedback: fixRules,
             teacherNote: "Task repetition (Bygate): the same task with a new partner makes the speaking smoother because the meaning is already clear and the students' attention can go to the words. The voice matters here: an apology has to sound sincere, so ask students to say 'I'm really sorry' as they would to a friend. Listen for 'It's {s1} turn' without the 's, 'I sorry' (missing am) and 'Is my turn?' (missing it).",
             tiers: [
@@ -516,8 +649,12 @@ export const odL2U9Lab: UnitLab = {
     // ------------------------------------------------------------------ Lesson 5
     "od2e-l2-u09-l5": {
       objectives: ["I can retell the lost-and-found story with mine, hers, theirs and ours, with reasons, faster each time."],
-      trim: { "Remember it!": 3 },
-      drop: ["Movement break: freeze and point", "Point and say: mine, yours, ours!"],
+      trim: {  },
+      drop: [
+        "Movement break: freeze and point",
+        "Point and say: mine, yours, ours!",
+        "Remember it!",
+      ],
       add: [
         {
           after: "Champion talk: 3 rounds",
@@ -526,6 +663,7 @@ export const odL2U9Lab: UnitLab = {
             title: "Lost-and-found retell: faster each time",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 9,
             goal: "Tell the same story three times. Each time is shorter, smoother and faster. Both partners tell it in every round.",
             chunks: [
@@ -534,7 +672,12 @@ export const odL2U9Lab: UnitLab = {
               "The sports bag is theirs, because their team practices here every day.",
               "In the end, we return everything, because the owner might need it.",
             ],
-            recycle: ["At school we have to take turns.", "I think he was wrong because he was greedy."],
+            recycle: [
+              "At school we have to take turns.",
+              "Twelve take away four is eight, but we still need more.",
+              "My grandfather rode a bike to school because the bus was expensive.",
+              "Its soft feathers keep it warm, and they make it almost silent.",
+            ],
             rounds: [
               { seconds: 75, say: "Round 1: Partner A tells the story, then Partner B tells it. Use the four picture cards. Then change partners." },
               { seconds: 65, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Then change partners." },
@@ -546,6 +689,10 @@ export const odL2U9Lab: UnitLab = {
               "In each round Partner A tells the story, then Partner B tells it. When the bell rings, change partners.",
               "The listener gives a thumbs up and says one thing the story needed (a reason, an example) if it was missing.",
             ],
+            model: {
+              title: "Example talk",
+              text: "The jacket isn't mine, and it isn't yours, but it might be his. The sports bag is theirs, because their team practices here every day. In the end, we return everything, because the owner might need it.",
+            },
             prompts: ["(picture: a jacket in a hallway)", "(picture: students asking 'Whose is it?')", "(picture: a sports bag and a team)", "(picture: a lost-and-found desk)"],
             feedback: fixMine,
             teacherNote: "This is the same story three times on purpose: the second and third tellings free students to speak faster because they are not searching for words. The one-minute fix between round 1 and round 2 is what keeps the speed from costing accuracy. Keep the four picture cards on the board for Support students. Accept short tellings; the shrinking time does the work.",
@@ -619,6 +766,29 @@ export const odL2U9Lab: UnitLab = {
               { level: "Core", task: "Write six or seven sentences, one or two for each box." },
               { level: "Stretch", task: "Write eight sentences with a contrast using although or however, and a question and answer: 'Whose idea was it? It was theirs.'", frames: ["Whose ___ is this? It's ___."] },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "cable car", from: "Unit 5" },
+              { word: "airplane", from: "Unit 5" },
+              { word: "scales", from: "Unit 1" },
+              { word: "jar", from: "Unit 8" },
+              { word: "letter", from: "Unit 5" },
+              { word: "wings", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],

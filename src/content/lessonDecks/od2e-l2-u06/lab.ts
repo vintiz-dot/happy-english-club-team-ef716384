@@ -25,7 +25,7 @@ export const odL2U6Lab: UnitLab = {
     "od2e-l2-u06-l1": {
       objectives: ["I can talk about how I travel and why, and say what I did on a trip, in sentences with a reason."],
       drop: ["Run and touch", "Travel says: act the words", "Chant: Here we go!"],
-      trim: { "Old way, new way: the picture puzzle": 5 },
+      trim: { "Old way, new way: the picture puzzle": 4 },
       add: [
         {
           after: "Complete the sentences (SB 56 B)",
@@ -34,7 +34,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say it in the past",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change a travel sentence fast and right: ask it, say no, join it with a reason, then say it about last summer. Then talk about your own trips.",
             chunks: [
               "I visit my aunt in Hue every summer because I love the food there.",
@@ -46,9 +46,18 @@ export const odL2U6Lab: UnitLab = {
             ],
             recycle: ["Long ago, people wrote letters, but now we send messages."],
             rounds: [
-              { seconds: 60, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a travel sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, my cousin." },
-              { seconds: 90, say: "Real talk: ask your partner about their own trips and how they come to school. Answer in full, give a reason and ask a follow-up question." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a travel sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, my cousin.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: ask your partner about their own trips and how they come to school. Answer in full, give a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Do or Did, X = don't or didn't, + = join with because, although or so, T = now or last summer, P = a new person.",
@@ -70,11 +79,12 @@ export const odL2U6Lab: UnitLab = {
           after: "Trip game: where, how, why?",
           slide: {
             kind: "fluency",
-            title: "Trip sprint: say it in one breath",
-            routine: "chunk sprint",
+            title: "Trip talk: say it in one breath (3 partners)",
+            routine: "4-3-2",
             mode: "pairs",
-            minutes: 6,
-            goal: "Say a whole trip sentence with a reason, fast and smooth, with no stops.",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "I visit my aunt in Hue every summer because I love the food there.",
               "We usually go by train because it is cheaper than a plane.",
@@ -82,21 +92,38 @@ export const odL2U6Lab: UnitLab = {
               "My city is busy in the morning, so I leave home early.",
               "I want to visit Da Nang next year because my friends say the beach is great.",
             ],
-            recycle: ["I come to school by bike.", "Long ago, people wrote letters."],
+            recycle: [
+              "I come to school by bike.",
+              "It is a liquid, although the fruit in it is solid.",
+              "Next, they run behind a rock, so the fox loses them.",
+            ],
             rounds: [
-              { seconds: 60, say: "Everyone together: the teacher shows a topic card, the class says the whole sentence with its reason." },
-              { seconds: 90, say: "Pairs: one shows a topic card, the other says a sentence about their own life with a reason. Swap when you hear the clap." },
-              { seconds: 90, say: "Faster! New partner. Say as many true sentences with because, although or so as you can." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Look at the card. Say a WHOLE sentence with a reason, not one word.",
-              "Listen for the clap: it means change.",
-              "In round 3, count your sentences on your fingers and try to beat your first count.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I visit my aunt in Hue every summer because I love the food there. We usually go by train because it is cheaper than a plane. Although the bus is crowded, it is the fastest way to my school. My city is busy in the morning, so I leave home early.",
+            },
             prompts: ["(card: your city)", "(card: transport to school)", "(card: a place you want to visit)", "(card: a crowded place)", "(card: a plan for the holidays)"],
             feedback: correct,
-            teacherNote: "Whole sentences with a reason: 'I go by train' is not enough at this age; push for 'because', 'although' or 'so'. Say the final sounds clearly yourself ('visit', 'arrive', 'o'clock') and listen for 'I go to train' (by, not to) and 'It crowded' (the missing is). Mix in a Unit 5 card every few turns so old phrases stay quick.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Point to the frame on the board and say it with a partner.", frames: ["I go by ___ because it is ___.", "I want to visit ___ because ___."] },
               { level: "Core", task: "Say the sentence alone, without looking at the board, with a reason." },
@@ -147,6 +174,29 @@ export const odL2U6Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "airplane", from: "Unit 5" },
+              { word: "worm", from: "Unit 2" },
+              { word: "sugar", from: "Unit 4" },
+              { word: "liquid", from: "Unit 3" },
+              { word: "fur", from: "Unit 1" },
+              { word: "news", from: "Unit 5" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -163,7 +213,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change a sentence about the story fast and right: ask it, say no, join it with a reason, change the person or the time. Then talk about real journeys.",
             chunks: [
               "Carlo traveled by ship, and the ship was crowded.",
@@ -202,6 +252,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grandpa's story: tell it again, faster",
             routine: "retell",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same story twice: first in full, then shorter, smoother and faster, with a reason for what happened.",
             chunks: [
@@ -210,7 +261,11 @@ export const odL2U6Lab: UnitLab = {
               "Carlo asked Grandpa a question because he wanted to understand life in the old days.",
               "At the end of the trip, the ship arrived, and everyone felt tired but happy.",
             ],
-            recycle: ["Long ago, people listened to the radio.", "Now, we send e-mails, so letters are rare."],
+            recycle: [
+              "Long ago, people listened to the radio.",
+              "It is a liquid, although the fruit in it is solid.",
+              "A penguin never flies, but it is an excellent swimmer.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A tells the story from the key-word cards, then Partner B. Include one reason with because or so. Then change partners." },
               { seconds: 75, say: "Round 2: new partner. Partner A tells it again in less time, then Partner B. Keep the reasons and the contrast but cut the extra words." },
@@ -221,6 +276,10 @@ export const odL2U6Lab: UnitLab = {
               "The listener has a job: count the reasons (because, so) on your fingers and tell the speaker how many you heard.",
               "Teacher: after round 1, stop for one minute. Write two sentences you heard with a mistake on the board; the class fixes them. Then go on with round 2 (both partners talk again, each in less time).",
             ],
+            model: {
+              title: "Example talk",
+              text: "Long ago, Carlo traveled by ship because there were no cheap flights. The ship was crowded, but the passengers talked and played cards to pass the time. Carlo asked Grandpa a question because he wanted to understand life in the old days. At the end of the trip, the ship arrived, and everyone felt tired but happy.",
+            },
             prompts: ["(key words: ship, long, crowded)", "(key words: passengers, talk, play)", "(key words: Grandpa, question, old days)", "(key words: arrive, tired, happy)"],
             feedback: correct,
             teacherNote: "Same story twice on purpose: the second telling frees students to speak faster because they are not searching for words. The one-minute fix between rounds is what lifts accuracy as well as speed, so do not skip it. Keep the key-word cards on the board for Support students and listen for the -ed on 'traveled' and 'asked'. The sentences are longer than the book's; if someone loses the thread, they can say two short sentences instead.",
@@ -274,6 +333,29 @@ export const odL2U6Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "news", from: "Unit 5" },
+              { word: "radio", from: "Unit 5" },
+              { word: "berries", from: "Unit 2" },
+              { word: "crowded", from: "This unit" },
+              { word: "freezer", from: "Unit 4" },
+              { word: "ice pop", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
       talk: {
         kind: "vlog",
@@ -318,7 +400,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change a sentence about the past fast and right: ask it, say no, join it with a reason, change the person or the time. Then talk about your own weekend.",
             chunks: [
               "Last weekend I visited my cousin, and we played football in the park.",
@@ -354,38 +436,59 @@ export const odL2U6Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Did-chain: what did you do?",
-            routine: "question chain",
-            mode: "whole",
-            minutes: 7,
-            goal: "Ask, answer with a reason, ask a follow-up question, then turn and ask the next student. Keep the chain going with no stops.",
+            title: "Big Question repeat: Long-ago talk 3-2-1: three partners",
+            repeatOf: { unit: 5, title: "Long-ago talk 3-2-1: three partners" },
+            routine: "task repeat",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "You gave this talk in Unit 5. Give it again to three new partners: smoother, with fewer stops, and add one new idea from this unit.",
             chunks: [
-              "Did you walk to school yesterday? Yes, I did, because it was sunny.",
-              "No, I didn't. I traveled by bus because I woke up late.",
-              "Where did you play? I played in the park, and I met a friend there.",
-              "Did you enjoy it? Yes, I did, although it was crowded.",
-              "What did you do after school? I did my homework and watched a video.",
+              "Long ago, people traveled by horse and by boat because there were no cars.",
+              "They didn't travel by airplane, so a trip was slow and hard.",
+              "Now, we travel by bus, car and train, for example from Hanoi to Hue.",
+              "I think modern travel is better, although it is not always good for the environment.",
             ],
             recycle: ["I listened to a podcast last night.", "I didn't watch TV because I was tired."],
             rounds: [
-              { seconds: 90, say: "Slow chain round the circle. Everyone holds an action card. Answer with a reason and ask a follow-up question." },
-              { seconds: 90, say: "Swap cards. Go faster and make the questions harder (Why? How? Who with?)." },
-              { seconds: 75, say: "Swap again. Can the chain go all the way round before the bell?" },
+              {
+                seconds: 60,
+                say: "Round 1: Line A tells the long-ago talk, then Line B tells theirs. The listener counts the reasons and examples on their fingers. Then change partners.",
+              },
+              {
+                seconds: 50,
+                say: "Round 2: new partner. Line A tells the same talk in less time, then Line B. Then change partners.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: new partner. Fast and smooth! Line A talks, then Line B. The listener says 'Got it. Thanks!' and asks one follow-up question.",
+              },
             ],
             steps: [
-              "Sit in a circle. Hold your card so only you can see it.",
-              "Ask the student on your left: 'Did you ___?'",
-              "They answer: 'Yes, I did.' or 'No, I didn't.', give a reason and ask a follow-up question. Then they turn and ask the next student.",
-              "The listener has a job: tick on your fingers when you hear 'did' and then the plain verb.",
+              "Remember: this is the talk from Unit 5. Look at the phrases for 30 seconds, then put them away if you can.",
+              "Stand in two lines facing each other. In each round, Line A talks first, then Line B.",
+              "When the bell rings, Line B moves one step to the left: a new partner.",
+              "The listener may say 'Would you repeat that, please?' once, and the speaker says it again.",
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
             ],
-            prompts: ["Did you ___?", "Where did you ___?", "(cards: walk, play, visit, arrive, ask)"],
-            feedback: correct,
-            teacherNote: "The chain makes every student ask AND answer many times in a few minutes, which is what makes 'Did you ...?' automatic. The common slip is 'Did you visited?' (the -ed is already in 'did'). Prompt it with a raised finger and 'Did you visit ...?' with a rising voice, and let the student repeat it. Time the whole circle and tell them the time: students like beating their own record.",
+            model: {
+              title: "Example talk",
+              text: "Long ago, people traveled by horse and by boat because there were no cars. They didn't travel by airplane, so a trip was slow and hard. Now, we travel by bus, car and train, for example from Hanoi to Hue. I think modern travel is better, although it is not always good for the environment.",
+            },
+            feedback: "During a round, listen and do not stop the talk. Note two or three mistakes you hear (no names). Between rounds 1 and 2, stop for one minute, write them on the board and let the class fix them; students who then say it again use the fixed form. For grammar, prompt the student to fix it rather than saying it for them: start the phrase and pause ('Yesterday I play... ?' with a rising voice), point to the frame, or tap the board where the -ed is missing. For 'didn't + verb', point to the board word 'didn't' and say 'one past word only'. For a sound ('talk-ed' in two beats), just say it right ('talked', one beat) and let the student echo it. Say every final -ed, -s and /t/ clearly yourself: students copy what they hear.",
+            teacherNote: "The same talk about a week later, to new partners: spaced repetition of one task is what turns it into fluent speech (Suzuki & Hanzawa 2022: spread repeats out; Liu & Tang 2025: a one-week gap worked best). Expect fewer and shorter pauses rather than faster speech. Added 9 Dec 2026 (fluency revamp).",
             tiers: [
-              { level: "Support", task: "Answer with 'Yes, I did.' or 'No, I didn't.' and pass the question on with the frame on the board.", frames: ["Did you ___?", "Yes, I did. / No, I didn't."] },
-              { level: "Core", task: "Ask and answer without looking at the board, and give a reason." },
-              { level: "Stretch", task: "Add a contrast and a follow-up: 'No, I didn't. I traveled by bus because it was raining. How did you get here?'" },
+              {
+                level: "Support",
+                task: "Say three sentences with the frames.",
+                frames: ["Long ago, people ___ed.", "They didn't ___, so ___."],
+              },
+              { level: "Core", task: "Say four or five sentences without the board, with one reason." },
+              {
+                level: "Stretch",
+                task: "Add an example and an opinion: 'Now we travel by airplane because it is fast. For example, ... I think ..., although ...'",
+                frames: ["Now we ___ because ___.", "I think ___, although ___."],
+              },
             ],
           },
         },
@@ -432,6 +535,29 @@ export const odL2U6Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "motorcycle", from: "Unit 5" },
+              { word: "cable car", from: "Unit 5" },
+              { word: "worm", from: "Unit 2" },
+              { word: "crowded", from: "This unit" },
+              { word: "salad", from: "Unit 4" },
+              { word: "popcorn", from: "Unit 3" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -448,7 +574,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 6,
             goal: "Change a sentence with -ed verbs fast and right: ask it, say no, join it with a reason, change the person or the time. Then talk about your own trips.",
             chunks: [
               "Last month my family visited my grandparents, and we traveled by train.",
@@ -487,6 +613,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Trip talk again: new partner",
             routine: "task repeat",
             mode: "pairs",
+            rotate: "lines",
             minutes: 8,
             goal: "Tell the same trip to new partners, smoother and with more detail and reasons each time.",
             chunks: [
@@ -496,7 +623,11 @@ export const odL2U6Lab: UnitLab = {
               "The bus arrived late, so we missed the first show.",
               "I enjoyed the trip because I learned something new about my family.",
             ],
-            recycle: ["Did you walk to school? Yes, I did.", "Long ago, people traveled by ship."],
+            recycle: [
+              "Did you walk to school? Yes, I did.",
+              "It is a liquid, although the fruit in it is solid.",
+              "A penguin never flies, but it is an excellent swimmer.",
+            ],
             rounds: [
               { seconds: 60, say: "Plan for a minute with your partner: choose a trip and plan three or four sentences with one reason." },
               { seconds: 60, say: "Tell the trip to a NEW partner. Say it smoothly, with no stops." },
@@ -509,6 +640,10 @@ export const odL2U6Lab: UnitLab = {
               "The listener has a job: show a thumb up for each -ed word you hear.",
               "Round 3: new partner. Add one new detail with because, although or so.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Last month my family visited my grandparents, and we traveled by train. We arrived at noon, although the train left late. We entered the old house and asked about its history because I was curious. The bus arrived late, so we missed the first show.",
+            },
             prompts: ["(card: visit)", "(card: travel)", "(card: arrive)", "(card: enter)", "(card: ask)"],
             feedback: correct,
             teacherNote: "Task repetition: the same task again with a new partner lets students spend less effort finding words and more on saying the -ed clearly and adding detail. Listen for the -ed on 'visited', 'traveled', 'arrived', 'entered' and 'asked', and for a plain 'visit' after 'last month'. The -ed is said three ways: -t (asked), -d (traveled) or -id (visited).",
@@ -547,6 +682,29 @@ export const odL2U6Lab: UnitLab = {
               { level: "Core", task: "Do all five." },
               { level: "Stretch", task: "Write one sentence of your own with three clauses about a trip, for your partner to check." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "boat", from: "Unit 5" },
+              { word: "horse", from: "Unit 5" },
+              { word: "worm", from: "Unit 2" },
+              { word: "airplane", from: "Unit 5" },
+              { word: "berries", from: "Unit 2" },
+              { word: "crowded", from: "This unit" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },
         },
       ],
@@ -592,7 +750,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change an interview sentence fast and right: ask it, say no, join it with a reason, change the person or the time. Then interview your partner for real.",
             chunks: [
               "Did you walk to school when you were young? Yes, I did, and I walked with my friends.",
@@ -604,9 +762,18 @@ export const odL2U6Lab: UnitLab = {
             ],
             recycle: ["Last weekend I visited my cousin.", "Long ago, people traveled by ship."],
             rounds: [
-              { seconds: 60, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence from an interview and shows a sign card, B changes it. Swap at the clap. Change the person too: I, my grandma, they, you." },
-              { seconds: 90, say: "Real talk: interview your partner about their childhood or last weekend. Ask three questions with Did, listen to the answers and ask one follow-up question." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence from an interview and shows a sign card, B changes it. Swap at the clap. Change the person too: I, my grandma, they, you.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: interview your partner about their childhood or last weekend. Ask three questions with Did, listen to the answers and ask one follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Did, X = didn't, + = join with because, although or so, T = long ago or now, P = a new person.",
@@ -657,6 +824,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Interview report: tell it to new partners",
             routine: "4-3-2",
             mode: "pairs",
+            rotate: "lines",
             minutes: 7,
             goal: "Tell the same interview report to two new partners. The second telling is shorter and smoother, and keeps the reasons.",
             chunks: [
@@ -665,7 +833,11 @@ export const odL2U6Lab: UnitLab = {
               "She didn't have a phone, so she wrote letters to her cousins.",
               "Although life was harder, she enjoyed it, and I think that is interesting.",
             ],
-            recycle: ["People listened to the radio long ago.", "People didn't travel by plane very often."],
+            recycle: [
+              "People listened to the radio long ago.",
+              "It is a liquid, although the fruit in it is solid.",
+              "Next, they run behind a rock, so the fox loses them.",
+            ],
             rounds: [
               { seconds: 90, say: "Round 1: Partner A tells the interview report, then Partner B. The listener counts the reasons on their fingers. Then change partners." },
               { seconds: 75, say: "Round 2: new partner. Partner A tells the same report in less time, then Partner B. Keep the reasons, cut the extra words. The listener asks one question at the end." },
@@ -675,6 +847,10 @@ export const odL2U6Lab: UnitLab = {
               "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
               "After each round, line B moves one step to the left: a new partner for the next round.",
             ],
+            model: {
+              title: "Example talk",
+              text: "I asked my grandma three questions about her school days. She walked to school because her village didn't have a bus. She didn't have a phone, so she wrote letters to her cousins. Although life was harder, she enjoyed it, and I think that is interesting.",
+            },
             feedback: correct,
             teacherNote: "Same report, less time, new listener: the 4/3/2 activity in a shorter form. The new partner keeps the repetition real. Accuracy rises because of the one-minute fix between rounds 1 and 2: fix the same two mistakes on the board and tell the students to listen for them. Do not add new language between rounds.",
             tiers: [
@@ -684,6 +860,29 @@ export const odL2U6Lab: UnitLab = {
             ],
           },
         },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "cable car", from: "Unit 5" },
+              { word: "airplane", from: "Unit 5" },
+              { word: "letter", from: "Unit 5" },
+              { word: "worm", from: "Unit 2" },
+              { word: "crowded", from: "This unit" },
+              { word: "plastic bags", from: "Unit 4" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
       ],
     },
 
@@ -691,7 +890,7 @@ export const odL2U6Lab: UnitLab = {
     "od2e-l2-u06-l6": {
       objectives: ["I can say 'Long ago, people ___ed ___' and 'Did you ___?' fast and give reasons, without looking."],
       drop: ["Three sounds, one spelling: freeze dance"],
-      trim: { "Remember it!": 4, "Pip's secret day: ask and win": 7 },
+      trim: { "Remember it!": 3, "Pip's secret day: ask and win": 4 },
       add: [
         {
           after: "Then and now: Ben and Mia",
@@ -700,7 +899,7 @@ export const odL2U6Lab: UnitLab = {
             title: "Grammar drill: say it, ask it, say no",
             routine: "grammar drill",
             mode: "pairs",
-            minutes: 7,
+            minutes: 5,
             goal: "Change a sentence about the past fast and right: ask it, say no, join it with a reason, change the person or the time. Then compare long ago with your own life.",
             chunks: [
               "Long ago, people traveled by ship because planes were not common.",
@@ -712,9 +911,18 @@ export const odL2U6Lab: UnitLab = {
             ],
             recycle: ["My grandma walked to school because there was no bus.", "Last summer I visited my aunt in Hue."],
             rounds: [
-              { seconds: 60, say: drillSigns },
-              { seconds: 90, say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, people." },
-              { seconds: 90, say: "Real talk: compare long ago with your own life. Ask your partner what they did yesterday, give an opinion with a reason and ask a follow-up question." },
+              {
+                seconds: 45,
+                say: "Whole class: the teacher says a sentence and shows a sign (? = make it a question, X = make it negative, + = join with because, although, so or when, T = change the time, P = change the person). The class says the new sentence together.",
+              },
+              {
+                seconds: 65,
+                say: "Pairs: A says a sentence and shows a sign card, B changes it. Swap at the clap. Change the person too: I, you, we, people.",
+              },
+              {
+                seconds: 65,
+                say: "Real talk: compare long ago with your own life. Ask your partner what they did yesterday, give an opinion with a reason and ask a follow-up question.",
+              },
             ],
             steps: [
               "Listen to the sentence. Look at the sign. Change it: ? = a question with Did, X = didn't, + = join with because, although or so, T = long ago or now, P = a new person.",
@@ -736,11 +944,12 @@ export const odL2U6Lab: UnitLab = {
           after: "Grammar drill: say it, ask it, say no",
           slide: {
             kind: "fluency",
-            title: "Grammar sprint: -ed and Did",
-            routine: "chunk sprint",
-            mode: "whole",
-            minutes: 5,
-            goal: "Say every sentence with a reason, fast and right: this unit's and last unit's.",
+            title: "Grammar talk: -ed and Did (3 partners)",
+            routine: "4-3-2",
+            mode: "pairs",
+            rotate: "lines",
+            minutes: 8,
+            goal: "Give the same short talk to three partners. Each time it is a little shorter and smoother.",
             chunks: [
               "Long ago, people traveled by ship, but now they travel by plane.",
               "Yesterday I played in the park, although it was cold.",
@@ -748,20 +957,38 @@ export const odL2U6Lab: UnitLab = {
               "She didn't arrive on time because the bus was crowded.",
               "Where did they play? They played in the yard, so they didn't hear the bell.",
             ],
-            recycle: ["People listened to the radio long ago.", "We didn't watch TV in class."],
+            recycle: [
+              "People listened to the radio long ago.",
+              "It is a liquid, although the fruit in it is solid.",
+              "A penguin never flies, but it is an excellent swimmer.",
+            ],
             rounds: [
-              { seconds: 60, say: "Together: the teacher flashes a card, the class says the sentence." },
-              { seconds: 60, say: "Half the class asks, the other half answers with a reason. Then swap." },
-              { seconds: 60, say: "Sprint round: one student at a time, as fast as you can, with a reason." },
+              {
+                seconds: 70,
+                say: "Round 1: Partner A talks about the cues with whole sentences from the box, then Partner B. The listener asks one question.",
+              },
+              {
+                seconds: 55,
+                say: "Round 2: New partner. The same talk again in less time. Add one more idea with 'and' or 'because'.",
+              },
+              {
+                seconds: 40,
+                say: "Round 3: New partner. The same talk, fast and smooth. The listener tells you one thing they heard.",
+              },
             ],
             steps: [
-              "Watch the card. Say the whole sentence when it flips.",
-              "If you hear a mistake, show a thumbs down and say it the right way.",
-              "Teacher: after round 1, stop for one minute: put the two mistakes you heard most on the board (no names) and fix them together; then go on.",
+              "Warm up: say the phrases in the box together once, fast.",
+              "Stand in two lines facing a partner (line A and line B). In every round A talks first, then B. Keep going; do not stop to fix small things.",
+              "Teacher: after round 1, stop for one minute. Put two mistakes you heard on the board (no names) and fix them together; then go on.",
+              "At the bell: new partner. Line B moves one step. The same talk, with a little less time.",
             ],
+            model: {
+              title: "Example talk",
+              text: "Long ago, people traveled by ship, but now they travel by plane. Yesterday I played in the park, although it was cold. She didn't arrive on time because the bus was crowded.",
+            },
             prompts: ["(card: long ago + ship)", "(card: yesterday + park)", "(card: Did you ...?)", "(card: didn't + arrive)"],
             feedback: correct,
-            teacherNote: "A quick, high-energy recall of Units 5 and 6 together: mixing old and new phrases (spaced retrieval) is what keeps last unit's grammar from fading. Listen for 'didn't arrived' and 'Did you played', and prompt with a finger and a rising voice rather than telling the student.",
+            teacherNote: "Same talk, less time, new listener (the 4/3/2 activity, Nation; de Jong & Perfetti 2011). This was a chunk sprint; on 9 Dec 2026 it became a three-partner talk, because repeating one talk to new listeners is the best-supported way to cut pauses (docs/SPEAKING_WRITING_LAB.md, \"Fluency revamp\"). Keep the phrases on the board; children who need them read, the others look up and talk.",
             tiers: [
               { level: "Support", task: "Say the sentence with the frame on the board.", frames: ["Long ago, people ___ed ___.", "Did you ___?"] },
               { level: "Core", task: "Say it alone without looking, with a reason." },
@@ -797,6 +1024,95 @@ export const odL2U6Lab: UnitLab = {
               { level: "Core", task: "Fix all five lines." },
               { level: "Stretch", task: "Write a new blog line with two mistakes for your partner to fix." },
             ],
+          },
+        },
+        {
+          after: "@objectives",
+          slide: {
+            kind: "activity",
+            title: "Picture recall: say it again",
+            tag: "Review",
+            mode: "whole",
+            minutes: 3,
+            steps: [
+              "Look at a picture. Say the word, then a whole sentence with it. Then the teacher taps the picture to show the word.",
+              "Pairs: point to a picture and ask 'What's this?' or 'What can you say about it?'. Your partner answers with a whole sentence.",
+            ],
+            pictures: [
+              { word: "bus", from: "Unit 5" },
+              { word: "berries", from: "Unit 2" },
+              { word: "lamp", from: "This unit" },
+              { word: "tea", from: "Unit 4" },
+              { word: "popcorn", from: "Unit 3" },
+              { word: "swim", from: "Unit 1" },
+            ],
+            teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (4 and 8 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
+          },
+        },
+        {
+          after: "@homework",
+          slide: {
+            kind: "vlog",
+            title: "Fluency check: How are things different now from long ago?",
+            prompt: "Talk for one minute about the Big Question: How are things different now from long ago? Say what you learned in Units 5 and 6, give an example, and say what you think.",
+            length: "1 minute",
+            tiers: [
+              {
+                level: "Support",
+                who: "If you need the frames",
+                frames: [
+                  "I learned that ___.",
+                  "For example, ___.",
+                  "I think ___ because ___.",
+                ],
+                tips: ["Look at the frames, then look at the camera and talk."],
+              },
+              {
+                level: "Core",
+                who: "Most children",
+                frames: [
+                  "In Unit 5, we found out that ___.",
+                  "Another thing is that ___.",
+                  "In my opinion, ___ because ___.",
+                ],
+                tips: [
+                  "Keep going for the whole minute. If you stop, say 'and another thing...'",
+                ],
+              },
+              {
+                level: "Stretch",
+                who: "If you can talk easily",
+                frames: ["What surprised me most was ___.", "On the other hand, ___."],
+                tips: ["Join your ideas with because, so, but and for example."],
+              },
+            ],
+            steps: [
+              "Do not write it first: this check is about talking, not reading.",
+              "Think for 30 seconds about the question.",
+              "Press record and talk for one minute. Keep going, even if you make a small mistake.",
+            ],
+            maxSeconds: 75,
+            rubric: [
+              { label: "Keeps going", description: "Talks for the whole minute with few long stops.", weight: 3 },
+              {
+                label: "Whole sentences",
+                description: "Says whole sentences, joined with and, because, but or so.",
+                weight: 2,
+              },
+              { label: "Unit words", description: "Uses words from Units 5 and 6.", weight: 1 },
+            ],
+            kidSummary: "Talk for one whole minute without long stops. Mistakes are OK: keep going!",
+            words: [
+              "travel",
+              "communication",
+              "airplane",
+              "news",
+              "letter",
+              "text message",
+              "e-mail",
+              "radio",
+            ],
+            fluencyCheck: true,
           },
         },
       ],
