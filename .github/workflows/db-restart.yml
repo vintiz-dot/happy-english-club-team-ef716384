@@ -1,22 +1,24 @@
 name: Database restart
-run-name: Database restart ${{ github.event_name == 'workflow_run' && 'nightly' || 'by hand' }}
+run-name: Database restart ${{ github.event_name == 'schedule' && 'nightly' || 'by hand' }}
 
 # Restart the database server every night (owner, 8 Dec 2026: "Stay free, restart nightly").
 # Why: the free "Nano" server has 0.5 GB of memory and the app needs more, so it borrows slow disk (swap) and fills
 # it up during the day. On 8 Dec at 19:20 Hanoi it stopped answering and the app could not sign in until a restart.
 # A restart empties the swap. It takes about 4 minutes, so it runs at night:
-#   - right after the nightly backup finishes (03:00 Hanoi), so the two never overlap;
+#   - at 04:17 Hanoi (21:17 UTC), after the 03:00 backup; it waits while a backup is still running. (It first
+#     ran "after the backup finished", but on 9 Dec GitHub never started the 03:00 backup, so nothing restarted.
+#     Its own schedule, off the busy top of the hour, does not depend on the backup running.)
 #   - not while a lesson is recording or a Lark upload is moving (it tries again the next night).
 # Run workflow (Actions > Database restart) restarts it now, with the same checks.
 # Secrets (already there for the automatic deploys): SUPABASE_ACCESS_TOKEN and SUPABASE_DB_URL.
 on:
-  workflow_run:
-    workflows: ["Database backup"]
-    types: [completed]
+  schedule:
+    - cron: "17 21 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: db-restart
@@ -28,10 +30,8 @@ env:
 jobs:
   restart:
     name: Restart the database server
-    # Nightly only after the scheduled backup; a backup run by hand in the day never restarts anything.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Check the keys are there
         env:
@@ -41,7 +41,21 @@ jobs:
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error title=No Supabase token::Add the repository secret SUPABASE_ACCESS_TOKEN"; exit 1; }
           [ -n "$SUPABASE_DB_URL" ] || { echo "::error title=No database key::Add the repository secret SUPABASE_DB_URL"; exit 1; }
 
+      - name: Wait for a backup that is still running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            n=$(gh api "repos/${{ github.repository }}/actions/workflows/db-backup.yml/runs?status=in_progress" --jq '.total_count' 2>/dev/null || echo 0)
+            q=$(gh api "repos/${{ github.repository }}/actions/workflows/db-backup.yml/runs?status=queued" --jq '.total_count' 2>/dev/null || echo 0)
+            [ "$((n + q))" = "0" ] && exit 0
+            echo "A backup is running; waiting ($i)"; sleep 30
+          done
+          echo "::notice title=Not restarted::A backup was still running after 15 minutes. Trying again tomorrow night."
+          echo "skip=1" >> "$GITHUB_ENV"
+
       - name: Is anything recording or uploading?
+        if: env.skip != '1'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
