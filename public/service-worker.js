@@ -1,4 +1,20 @@
-const CACHE_NAME = "happy-class-mate-v1";
+// v2 (9 Dec 2026): v1 caches could hold a web page saved under a script's address (a network filter's page, or the
+// site's "page not found" page, both answered 200). The app then asked for that script, got the page, and reloaded
+// without end (Mars, 9 Dec). A new name drops every v1 cache when this worker takes over.
+const CACHE_NAME = "happy-class-mate-v2";
+
+// Is this response what the request asked for? A script or style sheet that comes back as a web page is never kept
+// and never served from the cache.
+function fitsRequest(request, response) {
+  if (!response) return false;
+  const type = (response.headers.get("content-type") || "").toLowerCase();
+  const path = new URL(request.url).pathname;
+  if (/\.(m?js)$/i.test(path)) return type.includes("javascript");
+  if (/\.css$/i.test(path)) return type.includes("css");
+  if (/\.(png|jpe?g|gif|svg|ico|webp|avif)$/i.test(path)) return !type.includes("html");
+  if (/\.(woff2?|ttf|otf)$/i.test(path)) return !type.includes("html");
+  return true;
+}
 const ASSETS_TO_CACHE = [
   "/",
   "/index.html",
@@ -70,12 +86,18 @@ self.addEventListener("fetch", (event) => {
 
   // Stale-While-Revalidate caching strategy for static resources
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
+    caches.match(event.request).then((cached) => {
+      let cachedResponse = cached;
+      if (cachedResponse && !fitsRequest(event.request, cachedResponse)) {
+        // A bad copy (a web page kept under a script's address): drop it and go to the network.
+        caches.open(CACHE_NAME).then((cache) => cache.delete(event.request));
+        cachedResponse = undefined;
+      }
       if (cachedResponse) {
         // Fetch a fresh version in the background to update the cache
         fetch(event.request)
           .then((networkResponse) => {
-            if (networkResponse.status === 200) {
+            if (networkResponse.status === 200 && fitsRequest(event.request, networkResponse)) {
               caches.open(CACHE_NAME).then((cache) => {
                 cache.put(event.request, networkResponse);
               });
@@ -91,7 +113,7 @@ self.addEventListener("fetch", (event) => {
       return fetch(event.request)
         .then((networkResponse) => {
           // Verify valid response before caching
-          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== "basic") {
+          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== "basic" || !fitsRequest(event.request, networkResponse)) {
             return networkResponse;
           }
 
