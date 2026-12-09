@@ -6,8 +6,8 @@ export interface BackupRow { at: string; ok: boolean; bytes: number | null; erro
 export type BackupLevel = "ok" | "act" | "unknown";
 export interface BackupWords { level: BackupLevel; title: string; why: string; fix: string | null; runUrl: string | null }
 
-/** A copy is made every night at 03:00 Hanoi: older than this and a night was missed. */
-export const BACKUP_STALE_H = 36;
+/** A copy is made every night at 03:23 Hanoi: older than this and last night's copy is missing (seen by morning). */
+export const BACKUP_STALE_H = 26;
 
 const sizeMb = (b: number | null) => (b == null ? "" : `, ${Math.max(0.1, Math.round(b / 1e5) / 10)} MB`);
 
@@ -23,7 +23,7 @@ export function whenWords(iso: string, now: number): string {
 export function backupWords(rows: BackupRow[], now: number): BackupWords {
   const last = rows[0];
   if (!last) {
-    return { level: "unknown", title: "No database backup yet", why: "The first copy is made tonight at 03:00.", fix: null, runUrl: null };
+    return { level: "unknown", title: "No database backup yet", why: "The first copy is made tonight at 03:23.", fix: null, runUrl: null };
   }
   const good = rows.find((r) => r.ok);
   const goodWords = good ? `The last good copy was made ${whenWords(good.at, now)}${sizeMb(good.bytes)}.` : "No good copy has been made yet.";
