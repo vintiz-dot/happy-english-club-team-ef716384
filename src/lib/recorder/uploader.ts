@@ -121,6 +121,8 @@ export interface UploaderOptions {
   perfNow?: () => number;
   /** Least time between two saves of the timings to the server (default 2 min). */
   statsEveryMs?: number;
+  /** A register or confirm call that has not answered in this long is given up and tried again (default 60 s). */
+  callTimeoutMs?: number;
 }
 
 /**
@@ -132,6 +134,23 @@ const TRACK_ENDING: ServerRefusal[] = ["stop_requested", "after_stop", "after_wi
 /** Refusals that stop the whole recording. */
 const HALTING: ServerRefusal[] = ["recording_closed", "not_your_recording", "not_started", "no_longer_teaching"];
 const TRACK_ROLES: TrackRole[] = ["teacher", "room"];
+
+/**
+ * 10 Dec 2026: register and confirm are small RPCs through supabase-js, which has no time limit of its own. On
+ * 8 Dec 2026 the database froze for 21 minutes and calls waited on it; one hung register held the track's
+ * registration lane, and with it the pass every later run() shares, so nothing of the recording moved until the
+ * call came back. A call that has not answered in `ms` now fails as "the server did not answer" and is tried again
+ * on the chunk's backoff. Both are safe to repeat (the same bytes register to the same row; a confirmed chunk
+ * confirms again as true), so a late answer to the cut call changes nothing. 60 s is long for a small call and
+ * shorter than the 120 s with nothing registered after which the server takes a recording over. Uploads and
+ * read-backs are not limited here: the file store cuts those itself, after a time that grows with the size.
+ */
+function callLimit<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new RecorderError("server_unavailable", `The server did not answer in time (${Math.round(ms / 1000)} s): it is tried again`, { retryable: true })), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
 
 type PassState = { offline: boolean; lastError: RecorderError | null; halted: ServerRefusal | null };
 
@@ -145,6 +164,7 @@ export class Uploader {
   private rescanMs: number;
   private maxPassMs: number;
   private statsEveryMs: number;
+  private callTimeoutMs: number;
   /** Upload lanes per `${recording}|${track}`: maxLanes at first, halved by a failed try, +1 per confirmed chunk. */
   private laneLimit = new Map<string, number>();
   /** Where a track ended (`${recording}|${track}`), known here at once - before the store has it. */
@@ -166,6 +186,7 @@ export class Uploader {
     this.rescanMs = Math.max(1, o.rescanMs ?? 1000);
     this.maxPassMs = Math.max(1, o.maxPassMs ?? 2 * 60000);
     this.statsEveryMs = Math.max(0, o.statsEveryMs ?? 2 * 60000);
+    this.callTimeoutMs = Math.max(1, o.callTimeoutMs ?? 60000);
   }
 
   /** One pass over a recording; concurrent calls for the same recording share the pass. */
@@ -398,7 +419,7 @@ export class Uploader {
           this.o.onError?.(new RecorderError("server_refused", `Chunk ${c.seq} of the ${c.track} track would be refused (${r}): the track ends there, its audio is kept here`, { refusal: r }), c);
           return true;
         }
-        const r = await this.timed(rec.id, "register", () => this.backend.registerChunk({ recording: rec.id, track: c.track, seq: c.seq, byteSize: c.byteSize, sha256: c.sha256, tStartMs: c.tStartMs, tEndMs: c.tEndMs }));
+        const r = await this.timed(rec.id, "register", () => callLimit(this.backend.registerChunk({ recording: rec.id, track: c.track, seq: c.seq, byteSize: c.byteSize, sha256: c.sha256, tStartMs: c.tStartMs, tEndMs: c.tEndMs }), this.callTimeoutMs));
         c.chunkId = r.chunk_id; c.storagePath = r.storage_path;
         if (!c.registeredAt) c.registeredAt = this.now();
         // The server's verdict when it gives one; otherwise our own estimate
@@ -426,7 +447,7 @@ export class Uploader {
         // The recording halted, the network went, or the track ended below this chunk meanwhile: no confirm.
         if (halt?.()) return false;
         await this.timed(rec.id, "confirm", async () => {
-          if (!(await this.backend.confirmChunk(c.chunkId!, sha))) throw new RecorderError("server_refused", "The server did not confirm the chunk", { refusal: "not_in_storage", retryable: true });
+          if (!(await callLimit(this.backend.confirmChunk(c.chunkId!, sha), this.callTimeoutMs))) throw new RecorderError("server_refused", "The server did not confirm the chunk", { refusal: "not_in_storage", retryable: true });
         });
         c.state = "confirmed"; c.confirmedAt = this.now();
         this.collector(rec.id).confirmed(c.confirmedAt, c.registeredAt ? c.confirmedAt - c.registeredAt : null);

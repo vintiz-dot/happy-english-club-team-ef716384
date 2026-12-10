@@ -127,7 +127,10 @@ export function isTransientRefusal(r: ServerRefusal): boolean {
 export function looksOffline(err: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator && navigator.onLine === false) return true;
   const m = String((err as any)?.message ?? err ?? "");
-  return /failed to fetch|networkerror|network request failed|load failed|fetch failed|ERR_INTERNET_DISCONNECTED|ECONNREFUSED|offline/i.test(m)
+  // 10 Dec 2026: `\bload failed` (Safari's "Load failed"), not `load failed`, which also matched the file store's
+  // "Upload failed (403)": every upload the Worker answered without JSON (a refusal or a gateway 5xx) read as "no
+  // connection", stopped every lane of the recording and was tried again on the next tick with no backoff.
+  return /failed to fetch|networkerror|network request failed|\bload failed|fetch failed|ERR_INTERNET_DISCONNECTED|ECONNREFUSED|offline/i.test(m)
     || (err as any)?.name === "TypeError" && /fetch/i.test(m);
 }
 
@@ -139,7 +142,8 @@ export function looksOffline(err: unknown): boolean {
 export function looksUnavailable(err: unknown): boolean {
   const e = err as any;
   const status = String(e?.status ?? e?.statusCode ?? e?.code ?? "");
-  if (/^5\d\d$/.test(status)) return true;
+  // 10 Dec 2026: 408 (request timeout) and 429 (too many requests) ask to come back later, like a 5xx.
+  if (/^(?:5\d\d|408|429)$/.test(status)) return true;
   const m = errMessage(err);
   return /upstream request timeout|gateway time-?out|bad gateway|service unavailable|temporarily unavailable|timed out|request timeout|ECONNRESET|socket hang up|did not answer in time/i.test(m);
 }
