@@ -120,6 +120,23 @@ export async function allowDrives(dirs: DirEntry[]): Promise<boolean> {
   return got.every((g) => g === "granted");
 }
 
+// ---- a file the transmitter began and never wrote ----
+
+/**
+ * 10 Dec 2026, transmitter 3: one file, `20261210_1736_0066_32Float_5T79.wav`, was too small to hold even a WAV header
+ * (the transmitter was switched off as it opened the file). The panel read that as a problem with the TRANSMITTER, so
+ * none of its recordings were sent, for Venus or for Jupiter, and nothing the teacher could press would change it.
+ *
+ * Such a file holds no recording: under NO_SOUND_BYTES there is room for at most 20 ms of a Lark's sound (48 kHz,
+ * 32-bit float, 192 KB a second), and it is either no WAV at all or a WAV with no audio in it. It is left out, and the
+ * transmitter's real recordings go. A bigger file that cannot be read still refuses the transmitter: that one may be
+ * a real recording, and the teacher has to know.
+ */
+export const NO_SOUND_BYTES = 4096;
+export function holdsNoSound(bytes: number, code: string | null | undefined): boolean {
+  return Number.isFinite(bytes) && bytes < NO_SOUND_BYTES && (code === "not_wav" || code === "truncated");
+}
+
 // ---- freeing the transmitter (owner, 5 Dec 2026: "delete lark files after upload to save space") ----
 
 /**
