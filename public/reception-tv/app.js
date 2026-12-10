@@ -857,7 +857,7 @@
     return '<div class="row feature">' +
       '<div class="media rise">' + media + "</div>" +
       '<div class="copy">' +
-        '<div class="ribbon" data-fx="stamp" data-at="8">' + esc(label) + "</div>" +
+        '<div class="ribbon" data-fx="stamp" data-from="1.6" data-at="8">' + esc(label) + "</div>" +
         (item.student ? '<div class="h-md rise d2" style="margin-top:30px;color:#e2c078">' + esc(item.student.name) + "</div>" : "") +
         '<div class="h-lg" data-fx="words" data-at="8" style="margin-top:' + (item.student ? 10 : 30) + 'px">' + esc(item.title_en) + "</div>" +
         (item.title_vi ? '<div class="vi rise d3" style="font-size:32px;margin-top:10px">' + esc(item.title_vi) + "</div>" : "") +
@@ -880,7 +880,7 @@
     }
     var w = "";
     for (var j = 0; j < wins.length && j < 6; j++) {
-      w += '<div class="win card row" data-fx="slide" data-at="' + (22 + j * 3) + '" style="-webkit-align-items:center;align-items:center"><div class="wv" data-fx="stamp" data-at="' + (30 + j * 3) + '">' + esc(wins[j].stat_value || "★") +
+      w += '<div class="win card row" data-fx="slide" data-at="' + (22 + j * 3) + '" style="-webkit-align-items:center;align-items:center"><div class="wv" data-fx="stamp" data-from="1.6" data-at="' + (30 + j * 3) + '">' + esc(wins[j].stat_value || "★") +
         '</div><div class="grow"><div class="wt">' + esc(wins[j].title_en) + "</div>" + (wins[j].title_vi ? '<div class="vi" style="font-size:20px;margin-top:4px">' + esc(wins[j].title_vi) + "</div>" : "") + "</div></div>";
     }
     return '<div class="row bignums">' + html + '</div><div class="row wrap wins">' + w + "</div>";

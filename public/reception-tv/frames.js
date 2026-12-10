@@ -49,6 +49,7 @@
  *   nudge                  two small beats every five seconds (a call to act)
  *   hop                    a little jump, then again every seven seconds (faces, as a wave)
  *   data-at="N"            starts N frames later than its .dN says
+ *   data-from="1.6"        how big a stamp starts (2.6 if not said; less for a wide part)
  *
  * Nothing tilts in 3D: on a wall of cards the last ones to land (on the right)
  * were caught leaning, and it read as a fault (owner, 10 Dec 2026). Entrances
@@ -331,6 +332,7 @@
         if (kind === "count") { it.n = wrapNumber(el); if (!it.n) continue; it.star = hidden("i", "fx-star", it.n.num); }
         if (kind === "words") it.words = maskWords(el);
         if (kind === "letters") it.letters = splitLetters(el);
+        if (kind === "stamp") it.from = +(el.getAttribute("data-from") || 2.6); // how big it starts (less for a wide part)
         if (kind === "grow") el.style[TO] = "50% 100%";
         if (kind === "bar") el.style[TO] = "0 50%";
         if (kind === "sheen") it.band = el.querySelector(".fx-sheen") || hidden("i", "fx-sheen", el);
@@ -372,7 +374,7 @@
       if (it.n) {
         var cs = w.getComputedStyle ? w.getComputedStyle(it.el) : null, fs = cs ? parseFloat(cs.fontSize) : NaN;
         it.big = it.up || !(fs < 40); // only the big numbers count up (and a small one that asks: countup); a wall of small ones only lands
-        it.wide = it.n.num.offsetWidth || 0;
+        it.wide = 0;
         it.align = !it.n.alone ? (it.n.after ? "right" : "left") : (cs && cs.textAlign === "center" ? "center" : cs && (cs.textAlign === "right" || cs.textAlign === "end") ? "right" : "left");
       }
       if (it.words) {
@@ -384,6 +386,9 @@
         }
       }
     }
+    // a web font still on its way would give the wrong widths: frame() sizes the numbers then
+    var late = fontsBusy();
+    if (!late) sizeNumbers(items);
     // 3. set the sizes
     var last = 0;
     for (i = 0; i < items.length; i++) {
@@ -392,7 +397,25 @@
       var len = it.kind === "count" ? 70 : it.kind === "words" ? 60 + 4 * it.words.length : it.kind === "confetti" ? 125 : 45;
       last = Math.max(last, it.at + len);
     }
-    return { items: items, end: last };
+    return { items: items, end: last, late: late };
+  }
+  function fontsBusy() { var fs = doc.fonts; return !!(fs && fs.status === "loading"); }
+  // How wide the box of each counting number must be. Digits differ in width, so a number on
+  // its way up can be wider than the one it ends on and run into the word beside it
+  // ("484pts"): the box takes the widest the number can get. Four layouts, once a scene.
+  function sizeNumbers(items) {
+    var pass = [null, "8", "0", "4"], p, i, it, tn, list = [];
+    for (i = 0; i < items.length; i++) {
+      it = items[i];
+      if (!it.n || !it.big || !it.n.num.firstChild || it.n.num.firstChild.nodeType !== 3) continue;
+      it.n.num.style.width = ""; it.held = null; it.wide = 0;
+      list.push(it);
+    }
+    for (p = 0; p < pass.length; p++) {
+      for (i = 0; i < list.length; i++) list[i].n.num.firstChild.nodeValue = pass[p] ? list[i].n.text.replace(/\d/g, pass[p]) : list[i].n.text;
+      for (i = 0; i < list.length; i++) list[i].wide = Math.max(list[i].wide, list[i].n.num.offsetWidth || 0);
+    }
+    for (i = 0; i < list.length; i++) { tn = list[i].n.num; tn.firstChild.nodeValue = tn.__txt || list[i].n.text; }
   }
 
   // The eye-catchers that ride on a part's own movement: a transform to add, or "".
@@ -419,6 +442,7 @@
 
   function frame(pl, f) {
     var its = pl.items;
+    if (pl.late && !fontsBusy()) { pl.late = false; sizeNumbers(its); }
     for (var i = 0; i < its.length; i++) {
       var it = its[i], el = it.el, t = f - it.at, s, q, c, j, tf = null, op = 1;
       switch (it.kind) {
@@ -455,7 +479,7 @@
           // lands from big in 7 frames, then a small settle
           q = interpolate(t, [0, 7], [0, 1], Easing["in"]);
           s = spring(t - 7, PUNCH);
-          tf = t > 45 ? "" : "scale(" + n3(t < 7 ? 2.6 - 1.6 * q : 1 + 0.1 * (1 - s)) + ")";
+          tf = t > 45 ? "" : "scale(" + n3(t < 7 ? it.from - (it.from - 1) * q : 1 + 0.1 * (1 - s)) + ")";
           op = Math.min(1, q * 2.5);
           break;
         case "drop":
