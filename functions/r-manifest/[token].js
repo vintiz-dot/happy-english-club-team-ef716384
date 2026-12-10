@@ -16,7 +16,9 @@ export function manifestFor(token) {
     short_name: "HEC báo cáo",
     id: `/r/${token}`,
     start_url: `/r/${token}`,
-    scope: `/r/${token}`,
+    // The whole app (10 Dec 2026): a parent who signs up from this page goes on to the child's app, and the icon's
+    // window must not treat that as leaving (a browser bar would appear over it). The icon still opens the child's page.
+    scope: "/",
     display: "standalone",
     theme_color: "#6366f1",
     background_color: "#ffffff",

@@ -32,7 +32,12 @@ t("parent link, child or family signed in: the homework", () => {
 t("LessonReports draws the button through reviewQuizTarget", () => {
   const src = readFileSync(resolve(repo, "src/components/student/LessonReports.tsx"), "utf8");
   assert.match(src, /reviewQuizTarget\(linkToken/);
-  assert.equal((src.match(/\/student\/assignments\?homework=/g) || []).length, 1, "one homework link, inside ReviewQuizLink");
+  // Two places name the homework page, both inside ReviewQuizLink: the link for a signed-in child or family, and the
+  // page the one-tap sign-up lands on from a parent's link (10 Dec 2026).
+  assert.equal((src.match(/\/student\/assignments\?homework=/g) || []).length, 2, "the homework page is named only inside ReviewQuizLink");
+  const quiz = src.slice(src.indexOf("function ReviewQuizLink"), src.indexOf("function LessonReportCard"));
+  assert.equal((quiz.match(/\/student\/assignments\?homework=/g) || []).length, 2, "both inside ReviewQuizLink");
+  assert.match(quiz, /target === "signin" && linkSignIn/, "the sign-up is offered only when nobody is signed in");
 });
 t("the homework page tells staff whose page it is instead of 'Choose a child'", () => {
   const src = readFileSync(resolve(repo, "src/pages/StudentAssignments.tsx"), "utf8");

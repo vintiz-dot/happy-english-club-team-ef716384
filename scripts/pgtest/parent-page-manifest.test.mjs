@@ -9,7 +9,7 @@ const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? 
 const T = "0123456789abcdef0123456789abcdef";
 
 const m = manifestFor(T);
-ok("start_url, id and scope are the child's page", m.start_url === `/r/${T}` && m.id === `/r/${T}` && m.scope === `/r/${T}`);
+ok("start_url and id are the child's page; the scope is the whole app, so the sign-up can go on into it", m.start_url === `/r/${T}` && m.id === `/r/${T}` && m.scope === "/");
 ok("standalone (iPhone alerts need it)", m.display === "standalone");
 ok("icons are the app's", m.icons.every((i) => i.src.startsWith("/icons/")));
 ok("token shape", TOKEN.test(T) && !TOKEN.test("../etc") && !TOKEN.test(T.toUpperCase()) && !TOKEN.test(T + "0"));
