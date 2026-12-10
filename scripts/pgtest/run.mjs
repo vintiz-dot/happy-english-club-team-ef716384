@@ -56,6 +56,11 @@ const SUITES = [
   { name: "voice award flow", file: "voice-award-flow.test.mjs", migrations: [] },
   { name: "voice listener", file: "voice-listener.test.mjs", migrations: [] },
   { name: "voice close-mic check", file: "voice-close-mic.test.mjs", migrations: [] },
+  // Voice points with no set-up (owner, 10 Dec 2026): the phrase spotter on real (synthetic) speech, the engine
+  // and the talk key around it, and the record of every try.
+  { name: "voice phrase spotter", file: "voice-phrase-spotter.test.mjs", migrations: [] },
+  { name: "voice no set-up and talk key", file: "voice-no-setup.test.mjs", migrations: [] },
+  { name: "voice try record", file: "voice-try-log.test.mjs", migrations: ["20261210120000_voice_point_tries.sql"] },
   // Voice points always on (1 Dec 2026): the state machine, microphone claims, the lesson-now rule, the resampler.
   { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },

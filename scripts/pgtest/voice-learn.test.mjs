@@ -50,8 +50,10 @@ ok("short threshold never above the long one", p1.shortThreshold <= p1.threshold
 
 console.log("wiring");
 const ctx = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "utf8");
-ok("a near-miss card waits (sure: false)", /sure: false, reason: UNSURE_VOICE_REASON/.test(ctx));
-ok("a near-miss never confirms or undoes by voice", /asked\.learn && \(action\.type === "save" \|\| action\.type === "undo"\)/.test(ctx));
+// 10 Dec 2026: "unsure" also covers a command with no voiceprint to compare with (UNSURE_OPEN_REASON).
+ok("a near-miss card waits (sure: false)", /sure: false, reason: asked\.learn \? UNSURE_VOICE_REASON : UNSURE_OPEN_REASON/.test(ctx));
+ok("unsure is a near-miss or a command nobody could place", ctx.includes("const unsure = !!asked.unsure || !!asked.learn;"));
+ok("an unsure command never confirms or undoes by voice", /unsure && \(action\.type === "save" \|\| action\.type === "undo"\)/.test(ctx));
 ok("a saved near-miss card teaches the voiceprint", ctx.includes("if (c.learn) void learnVoice(c.learn);"));
 ok("the rejection line gives the score", ctx.includes("voice match"));
 

@@ -1,19 +1,24 @@
 /**
  * The listening state machine. Pure of the browser: it is fed 16 kHz samples and
- * calls the ListenerEvents; the speaker check is handed in as `embed`.
+ * calls the ListenerEvents; the phrase spotter and the speaker check are handed in.
  *
- *   listening  every speech onset (speech after a pause of 200 ms) is scored against the
- *              teacher's "HEC" templates (subsequence DTW) once 1.2 s of it exists, or as
- *              soon as the speaker pauses
- *   recording  wake word heard: keep going until 800 ms of silence or 7 s, then cut the clip
- *              (200 ms before the wake word .. 200 ms after the last sound)
- *   checking   embed the clip, cosine against the profile, send or reject. On the teacher's
- *              clip-on mic (hooks.closeMic, 7 Dec 2026) loudness comes first: a command about
- *              as loud as the wearer usually is counts as the teacher (closeVerdict below)
+ *   listening  speech (and 1.5 s after it) goes to the phrase spotter (hooks.spot, 10 Dec 2026),
+ *              which knows "HEC add", "HEC give", "HEC yes"... in any voice, with no set-up.
+ *              Without a spotter (it could not load) and with a voiceprint, the old way: every
+ *              speech onset is scored against the teacher's own "HEC" samples (subsequence DTW).
+ *              talk() (the talk key or button) starts a command with no wake word at all.
+ *   recording  a command began: keep going until 900 ms of quiet or 7 s, then cut the clip
+ *              (from just before the wake word to 200 ms after the last sound)
+ *   checking   who said it. The talk key: the teacher. On the teacher's clip-on mic
+ *              (hooks.closeMic, 7 Dec 2026) loudness comes first: a command about as loud as
+ *              the wearer usually is counts as the teacher. With a voiceprint the voice is
+ *              compared too (closeVerdict, speakerVerdict); without one, anything that loudness
+ *              cannot settle is "unsure": it is sent, and the card waits for a tap (openVerdict).
  *
- * Imports only listener modules and types.
+ * Imports only listener modules, kws/stream (types) and types.
  */
-import type { CommandClip, ListenerEvents, VoiceprintProfile } from "../listenerApi";
+import type { ClipTrigger, CommandClip, ListenerEvents, VoiceprintProfile } from "../listenerApi";
+import type { SpotFeed, SpotResult } from "../kws/stream";
 import { cosine, energyDb } from "./dsp";
 import { wakeScore } from "./dtw";
 import { fitForEmbedding } from "./embedding";
@@ -36,6 +41,29 @@ const PAUSE_CHECK = 25; // frames of quiet after the onset that make it score ea
 const WINDOW_FRAMES = 130;
 const RING_SECONDS = 20;
 const FEAT_RING = 1000;
+
+/** The spotter gets the sound from this long before speech was noticed (the start of a word is quiet). */
+export const SPOT_LEAD_S = 0.4;
+/** ... and for this many quiet frames after it (a phrase counts once a pause follows it). */
+export const SPOT_TAIL_FRAMES = 150;
+/** Sound goes to the spotter in pieces of this many samples (0.16 s). */
+export const SPOT_BLOCK = 2560;
+/** Pieces the spotter may be behind by; past that the sound is dropped and it starts afresh. */
+export const SPOT_MAX_BUSY = 12;
+/**
+ * The clip starts this long before the wake word's first piece was heard: the spotter hears a piece
+ * 0.03-0.40 s after its sound begins (75 test sentences, 10 Dec 2026).
+ */
+export const SPOT_PRE_ROLL_S = 0.5;
+/** A phrase heard longer ago than this is not acted on (the spotter was far behind). */
+export const SPOT_STALE_S = 5;
+/** After the talk key: how long to wait for the first word. */
+export const TALK_WAIT_S = 5;
+/** On the clip-on with no voiceprint: a command this much quieter than the wearer is somebody else. */
+export const FAR_GAP_DB = 15;
+/** Feeds that failed in a row before the engine reports that the spotter stopped. */
+const SPOT_FAILS = 3;
+export const SPOT_STOPPED = "The listener stopped working. Trying again.";
 
 /**
  * The teacher-check threshold for a clip of this length (1 Dec 2026): short
@@ -77,8 +105,24 @@ export function closeVerdict(check: CloseMicCheck, score: number, threshold: num
   return speakerVerdict(score, threshold);
 }
 
+/**
+ * With no voiceprint (10 Dec 2026): what loudness alone says. On the clip-on, about as loud as the
+ * wearer: the teacher. Far quieter (FAR_GAP_DB): somebody else, nothing is sent. Anything else,
+ * and every microphone that is not a clip-on: unsure, the card waits for a tap.
+ */
+export function openVerdict(check: CloseMicCheck | null): "sure" | "near" | "no" {
+  if (!check || check.close === null || check.clipDb === null || check.refDb === null) return "near";
+  if (check.close) return "sure";
+  return check.refDb - check.clipDb > FAR_GAP_DB ? "no" : "near";
+}
+
 export interface EngineHooks {
-  embed(wave: Float32Array): Promise<Float32Array>;
+  /** The speaker model. Absent when there is no voiceprint to compare with. */
+  embed?(wave: Float32Array): Promise<Float32Array>;
+  /** The phrase spotter. With one, the teacher's own "HEC" samples are not used. */
+  spot?: SpotFeed;
+  /** Diagnostics only: a phrase came back from the spotter (`used` false: too late, or a command was already running). */
+  onSpot?(hit: SpotResult, used: boolean): void;
   /**
    * Is the microphone in use the teacher's clip-on now, and is it the one the profile was set up
    * with (whose `speechDb` may then stand in until the running level is known)? Absent = no.
@@ -113,17 +157,40 @@ export class ListenerEngine {
   private checks = 0;
   private levels = new LevelTracker();
   private readonly templates: Float32Array[][];
+  /** The teacher's own "HEC" samples are matched only when there is no spotter. */
+  private readonly useTemplates: boolean;
 
-  private profile: VoiceprintProfile;
+  // what started the command being recorded
+  private trigger: ClipTrigger = "samples";
+  private phrase: string | null = null;
+  private phraseProb: number | null = null;
+  /** The talk key: no speech heard yet since it was pressed. */
+  private waitingSpeech = false;
+  private talkFrame = 0;
 
-  constructor(profile: VoiceprintProfile, private readonly events: ListenerEvents, private readonly hooks: EngineHooks) {
+  // the phrase spotter's feed
+  private spotOn = false;
+  private spotFresh = true;
+  private spotFed = 0; // stream position (samples) handed over so far
+  private spotFloor = 0; // nothing before this goes to the spotter again (it was a command)
+  private spotBusy = 0;
+  private spotEpoch = 0; // answers asked for before a command began, a pause or a gap are not acted on
+  private spotFails = 0;
+  private spotDrops = 0;
+
+  private profile: VoiceprintProfile | null;
+
+  constructor(profile: VoiceprintProfile | null, private readonly events: ListenerEvents, private readonly hooks: EngineHooks) {
     this.profile = profile;
-    this.templates = profile.wakeTemplates.map(fromStored);
+    this.templates = profile ? profile.wakeTemplates.map(fromStored) : [];
+    this.useTemplates = !hooks.spot && this.templates.length > 0;
   }
 
   /** A voiceprint learnt from a Confirm: same wake templates, new speaker centre and thresholds. */
   updateProfile(profile: VoiceprintProfile): void {
-    this.profile = { ...profile, wakeTemplates: this.profile.wakeTemplates, wakeThreshold: this.profile.wakeThreshold };
+    this.profile = this.profile
+      ? { ...profile, wakeTemplates: this.profile.wakeTemplates, wakeThreshold: this.profile.wakeThreshold }
+      : profile;
   }
 
   /** Feed 16 kHz mono samples in [-1,1]. */
@@ -147,6 +214,7 @@ export class ListenerEngine {
   pause(): void {
     if (this.paused) return;
     this.paused = true;
+    this.forgetHalfHeard();
     this.events.onState("paused");
   }
 
@@ -154,14 +222,12 @@ export class ListenerEngine {
     if (!this.paused) return;
     this.paused = false;
     this.phase = "listening";
-    this.pending = [];
-    this.vad.reset();
-    this.speechRun = 0; this.silenceRun = 99; this.gapBeforeRun = 99;
+    this.forgetHalfHeard();
     this.nextFrame = Math.ceil(this.total / MFCC_HOP);
     this.events.onState("listening");
   }
 
-  stop(): void { this.stopped = true; }
+  stop(): void { this.stopped = true; this.spotEpoch++; }
 
   /**
    * The sound had a gap (the microphone was opened again after a call, a
@@ -171,11 +237,20 @@ export class ListenerEngine {
     if (this.stopped) return;
     const was = this.phase;
     this.phase = "listening";
+    this.forgetHalfHeard();
+    this.nextFrame = Math.ceil(this.total / MFCC_HOP);
+    if (was === "recording" && !this.paused) this.events.onState("listening");
+  }
+
+  private forgetHalfHeard(): void {
     this.pending = [];
     this.vad.reset();
     this.speechRun = 0; this.silenceRun = 99; this.gapBeforeRun = 99;
-    this.nextFrame = Math.ceil(this.total / MFCC_HOP);
-    if (was === "recording" && !this.paused) this.events.onState("listening");
+    this.waitingSpeech = false;
+    this.spotOn = false;
+    this.spotFresh = true;
+    this.spotFloor = this.total;
+    this.spotEpoch++;
   }
 
   /** Another microphone is in use: the wearer's level heard so far was another microphone's. */
@@ -183,6 +258,49 @@ export class ListenerEngine {
 
   /** Number of wake checks run so far (for the tests). */
   get wakeChecks(): number { return this.checks; }
+
+  /** Pieces of sound the spotter could not keep up with (for the tests and the record of tries). */
+  get spotDropped(): number { return this.spotDrops; }
+
+  /**
+   * The talk key or button (10 Dec 2026): a command starts now, with no wake word. Pressed again
+   * while it records: that was all (or, with nothing said yet, never mind).
+   *   started  recording; say the command
+   *   ended    the second press
+   *   busy     paused, stopped, or a spoken command is being recorded already
+   */
+  talk(by: "key" | "button" = "key"): "started" | "ended" | "busy" {
+    if (this.stopped || this.paused) return "busy";
+    if (this.phase === "recording") {
+      if (this.trigger !== "key" && this.trigger !== "button") return "busy";
+      if (this.waitingSpeech) this.nothingSaid();
+      else this.finishClip();
+      return "ended";
+    }
+    this.spotEpoch++;
+    this.spotOn = false;
+    this.phase = "recording";
+    this.trigger = by;
+    this.phrase = null;
+    this.phraseProb = null;
+    this.waitingSpeech = true;
+    this.talkFrame = this.nextFrame;
+    this.wakeFrame = this.nextFrame;
+    this.wakeEnd = this.nextFrame;
+    this.pending = [];
+    this.clipStart = this.total;
+    this.events.onHeard?.({ trigger: by });
+    this.events.onState("recording");
+    return "started";
+  }
+
+  private nothingSaid(): void {
+    this.phase = "listening";
+    this.waitingSpeech = false;
+    this.spotFloor = this.total;
+    this.events.onRejected("nothing_said", undefined, undefined, undefined, { trigger: this.trigger });
+    this.events.onState("listening");
+  }
 
   private slice(a: number, b: number): Float32Array {
     const out = new Float32Array(b - a);
@@ -193,7 +311,7 @@ export class ListenerEngine {
   private frame(f: number): void {
     const o = f * MFCC_HOP;
     const samples = this.slice(o, o + MFCC_FRAME);
-    this.feats[f % FEAT_RING] = mfccStatic(samples);
+    if (this.useTemplates) this.feats[f % FEAT_RING] = mfccStatic(samples);
     const db = energyDb(samples);
     const speech = this.vad.update(db);
     if (speech) this.levels.push(db);
@@ -205,10 +323,23 @@ export class ListenerEngine {
     }
 
     if (this.phase === "recording") {
+      if (this.waitingSpeech) {
+        if (speech && this.speechRun >= ONSET_DEBOUNCE) {
+          // The first word after the talk key: the command starts here.
+          this.waitingSpeech = false;
+          this.wakeFrame = Math.max(this.talkFrame, f - this.speechRun + 1);
+          this.wakeEnd = this.wakeFrame;
+          this.clipStart = Math.max(0, this.wakeFrame * MFCC_HOP - Math.round(PRE_ROLL_S * RATE), this.total - this.cap + 1);
+        } else if (((f - this.talkFrame) * MFCC_HOP) / RATE >= TALK_WAIT_S) this.nothingSaid();
+        return;
+      }
       const elapsed = (f * MFCC_HOP + MFCC_FRAME - this.wakeFrame * MFCC_HOP) / RATE;
       if (this.silenceRun >= END_SILENCE_FRAMES || elapsed >= MAX_CLIP_S) this.finishClip();
       return;
     }
+
+    if (this.hooks.spot) this.feedSpot(f, speech);
+    if (!this.useTemplates) return;
 
     if (speech && this.speechRun === ONSET_DEBOUNCE && this.gapBeforeRun >= ONSET_GAP) {
       this.pending.push({ frame: f - ONSET_DEBOUNCE + 1 });
@@ -220,12 +351,75 @@ export class ListenerEngine {
     if (age >= CHECK_AFTER || spokeAndStopped) {
       this.pending.shift();
       const end = this.checkWake(p.frame, f);
-      if (end !== null) this.startRecording(p.frame, end);
+      if (end !== null) {
+        this.trigger = "samples";
+        this.phrase = null;
+        this.phraseProb = null;
+        this.startRecording(p.frame, end, PRE_ROLL_S);
+      }
     }
+  }
+
+  /** Speech, and the quiet just after it, goes to the phrase spotter; silence does not. */
+  private feedSpot(f: number, speech: boolean): void {
+    const now = f * MFCC_HOP + MFCC_FRAME;
+    if (!this.spotOn) {
+      if (!speech || this.speechRun < ONSET_DEBOUNCE) return;
+      this.spotOn = true;
+      this.spotFresh = true;
+      this.spotFed = Math.max(0, now - Math.round(SPOT_LEAD_S * RATE), this.total - this.cap + 1, this.spotFloor);
+    }
+    const over = this.silenceRun >= SPOT_TAIL_FRAMES;
+    if (now - this.spotFed >= SPOT_BLOCK || over) this.sendSpot(this.spotFed, now);
+    if (over) this.spotOn = false;
+  }
+
+  private sendSpot(from: number, to: number): void {
+    const spot = this.hooks.spot;
+    if (!spot || to <= from) return;
+    if (this.spotBusy >= SPOT_MAX_BUSY) {
+      // It cannot keep up (a slow phone): let this piece go and start afresh with the next.
+      this.spotFed = to;
+      this.spotFresh = true;
+      this.spotDrops++;
+      return;
+    }
+    const fresh = this.spotFresh;
+    this.spotFresh = false;
+    this.spotFed = to;
+    const epoch = this.spotEpoch;
+    this.spotBusy++;
+    spot.accept(this.slice(from, to), from, fresh).then(
+      (hits) => {
+        this.spotBusy--;
+        this.spotFails = 0;
+        for (const h of hits) this.onSpotHit(h, epoch);
+      },
+      () => {
+        this.spotBusy--;
+        this.spotFresh = true; // whatever answers next knows nothing of what came before
+        if (this.stopped) return;
+        if (++this.spotFails === SPOT_FAILS) this.events.onState("error", SPOT_STOPPED);
+      },
+    );
+  }
+
+  private onSpotHit(h: SpotResult, epoch: number): void {
+    const late = this.total - h.end > SPOT_STALE_S * RATE;
+    if (this.stopped || this.paused || epoch !== this.spotEpoch || this.phase !== "listening" || late || h.end <= this.spotFloor) {
+      this.hooks.onSpot?.(h, false);
+      return;
+    }
+    this.hooks.onSpot?.(h, true);
+    this.trigger = "phrase";
+    this.phrase = h.phrase;
+    this.phraseProb = h.prob;
+    this.startRecording(Math.floor(h.wakeStart / MFCC_HOP), Math.floor(h.wakeEnd / MFCC_HOP), SPOT_PRE_ROLL_S);
   }
 
   /** Returns the absolute frame where the wake word ended, or null when it was not heard. */
   private checkWake(onset: number, now: number): number | null {
+    if (!this.profile) return null;
     const t0 = performance.now();
     const from = Math.max(onset - 2, now - FEAT_RING + 1, 0);
     const to = Math.min(now, onset + WINDOW_FRAMES);
@@ -239,56 +433,81 @@ export class ListenerEngine {
     return heard ? from + Math.max(0, end) : null;
   }
 
-  private startRecording(onset: number, wakeEnd: number): void {
+  private startRecording(onset: number, wakeEnd: number, preRollS: number): void {
+    this.spotEpoch++;
+    this.spotOn = false;
     this.phase = "recording";
+    this.waitingSpeech = false;
     this.wakeFrame = onset;
     this.wakeEnd = wakeEnd;
     this.pending = [];
-    this.clipStart = Math.max(0, onset * MFCC_HOP - Math.round(PRE_ROLL_S * RATE), this.total - this.cap + 1);
+    this.clipStart = Math.max(0, onset * MFCC_HOP - Math.round(preRollS * RATE), this.total - this.cap + 1, this.spotFloor);
+    this.events.onHeard?.({ trigger: this.trigger, ...(this.phrase ? { phrase: this.phrase } : {}), ...(this.phraseProb !== null ? { prob: this.phraseProb } : {}) });
     this.events.onState("recording");
   }
 
   private finishClip(): void {
     const end = Math.min(this.total, this.lastSpeechFrame * MFCC_HOP + MFCC_FRAME + Math.round(0.2 * RATE));
     const start = this.clipStart;
+    const trigger = this.trigger;
+    const phrase = this.phrase;
+    const prob = this.phraseProb;
+    const heard = { trigger, ...(phrase ? { phrase } : {}), ...(prob !== null ? { phraseProb: prob } : {}) };
     this.phase = "listening";
     this.pending = [];
     this.speechRun = 0;
+    this.spotFloor = Math.max(this.spotFloor, end);
     const clip = this.slice(start, Math.max(start, end));
+    const durationMs = Math.round((clip.length / RATE) * 1000);
     const afterWake = this.lastSpeechFrame - this.wakeEnd;
-    if (clip.length < MIN_CLIP_S * RATE || afterWake < MIN_AFTER_WAKE_FRAMES) {
-      this.events.onRejected("too_short");
+    // The teacher's own "HEC" matched: something must follow it. A spotted phrase already holds its
+    // command word, and after the talk key everything said is the command.
+    if (clip.length < MIN_CLIP_S * RATE || (trigger === "samples" && afterWake < MIN_AFTER_WAKE_FRAMES)) {
+      this.events.onRejected("too_short", undefined, undefined, undefined, { trigger, ...(phrase ? { phrase } : {}), durationMs });
       this.events.onState("listening");
       return;
     }
+    const cm = this.hooks.closeMic?.();
+    const profile = this.profile;
+    const check = cm?.on
+      ? closeMicCheck(
+          speechLevelDb(clip),
+          this.levels.wearerDb(),
+          profile && cm.sameMicAsProfile && typeof profile.speechDb === "number" ? profile.speechDb : null,
+        )
+      : null;
+    const send = (verdict: "sure" | "near", score: number | null, threshold: number | null, emb: Float32Array | null) => {
+      const c: CommandClip = {
+        wavBase64: floatToWavBase64(clip, RATE),
+        durationMs,
+        speakerScore: score ?? Number.NaN,
+        ...(threshold !== null ? { speakerThreshold: threshold } : {}),
+        ...(emb ? { embedding: Array.from(emb) } : {}),
+        ...(verdict === "near" ? { unsure: true } : {}),
+        ...(check ? { closeMic: check } : {}),
+        ...heard,
+      };
+      this.events.onCommand(c);
+    };
+    const manual = trigger === "key" || trigger === "button";
+    const embed = this.hooks.embed;
+    if (manual || !profile || !embed) {
+      // The talk key was pressed by whoever holds the laptop or the clicker: the teacher.
+      // No voiceprint: loudness on the clip-on decides, and what it cannot decide waits for a tap.
+      const verdict = manual ? "sure" : openVerdict(check);
+      if (verdict === "no") this.events.onRejected("not_teacher", undefined, undefined, check ?? undefined, { trigger, ...(phrase ? { phrase } : {}), durationMs });
+      else send(verdict, null, null, null);
+      if (!this.paused) this.events.onState("listening");
+      return;
+    }
     this.events.onState("checking");
-    this.hooks.embed(fitForEmbedding(clip)).then(
+    embed(fitForEmbedding(clip)).then(
       (emb) => {
-        const score = cosine(emb, this.profile.embedding);
-        const threshold = speakerThresholdFor(this.profile, clip.length / RATE);
-        const cm = this.hooks.closeMic?.();
-        const check = cm?.on
-          ? closeMicCheck(
-              speechLevelDb(clip),
-              this.levels.wearerDb(),
-              cm.sameMicAsProfile && typeof this.profile.speechDb === "number" ? this.profile.speechDb : null,
-            )
-          : null;
+        const score = cosine(emb, profile.embedding);
+        const threshold = speakerThresholdFor(profile, clip.length / RATE);
         const verdict = check ? closeVerdict(check, score, threshold) : speakerVerdict(score, threshold);
-        const near = verdict === "near";
-        if (verdict !== "no") {
-          const wavBase64 = floatToWavBase64(clip, RATE);
-          const c: CommandClip = {
-            wavBase64,
-            durationMs: Math.round((clip.length / RATE) * 1000),
-            speakerScore: score,
-            speakerThreshold: threshold,
-            embedding: Array.from(emb),
-            ...(near ? { unsure: true } : {}),
-            ...(check ? { closeMic: check } : {}),
-          };
-          this.events.onCommand(c);
-        } else this.events.onRejected("not_teacher", score, threshold, check ?? undefined);
+        if (verdict !== "no") send(verdict, score, threshold, emb);
+        else this.events.onRejected("not_teacher", score, threshold, check ?? undefined, { trigger, ...(phrase ? { phrase } : {}), durationMs });
         if (this.phase === "listening" && !this.paused) this.events.onState("listening");
       },
       (err) => {

@@ -302,7 +302,8 @@ export function VoiceEnrolDialog({ open, onOpenChange }: { open: boolean; onOpen
         <DialogHeader>
           <DialogTitle>Set up your voice</DialogTitle>
           <DialogDescription>
-            Your voiceprint stays on this device and is never uploaded; it only lets the assistant ignore other voices.
+            Optional: voice points hears HEC without it. With a voiceprint, a command also saves by itself on a microphone that is
+            not your clip-on. It stays on this device and is never uploaded; it only lets the assistant ignore other voices.
           </DialogDescription>
         </DialogHeader>
 

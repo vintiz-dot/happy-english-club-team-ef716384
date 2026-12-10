@@ -18,6 +18,8 @@ import { buildProfileCore } from "./calibrate";
 import { sameMicLabel } from "./closeMic";
 import { ListenerEngine } from "./engine";
 import { getEmbedService } from "./embedClient";
+import { getSpotService, type SpotService } from "../kws/kwsClient";
+import type { SpotFeed } from "../kws/stream";
 import { deleteProfile, loadProfile, loadProfileStatus, saveProfile } from "./profileStore";
 
 const pct = (f: number) => Math.round(f * 100);
@@ -48,8 +50,26 @@ function abortError(): Error {
   return new MicError("aborted", "Stopped.");
 }
 
+/**
+ * The phrase spotter for a listener: the page's one worker, started again when it has stopped.
+ * A new worker knows nothing of what the old one heard, so its first piece is marked fresh.
+ */
+function spotFeed(first: SpotService): SpotFeed {
+  let cur = first;
+  return {
+    async accept(samples, at, fresh) {
+      let f = fresh;
+      if (!cur.alive()) {
+        cur = await getSpotService();
+        f = true;
+      }
+      return cur.accept(samples, at, f);
+    },
+  };
+}
+
 async function startListener(
-  profile: VoiceprintProfile,
+  profile: VoiceprintProfile | null,
   events: ListenerEvents,
   opts: MicOpenOptions = {},
 ): Promise<ListenerHandle> {
@@ -82,14 +102,31 @@ async function startListener(
     if (signal?.aborted) onAbort();
   });
   aborted.catch(() => undefined);
+  let mode: NonNullable<ListenerHandle["mode"]> = "phrase";
   try {
-    const embedder = await Promise.race([embedderWithProgress((text) => events.onState("loading", text)), aborted]);
+    // The phrase spotter (10 Dec 2026): 6 MB from the app's own address, once. When it cannot load,
+    // a teacher with a voiceprint is still heard through their own "HEC" samples, and the talk key works.
+    let lastPct = -1;
+    const spotter = await Promise.race([
+      getSpotService((f) => {
+        const p = pct(f);
+        if (p !== lastPct) { lastPct = p; events.onState("loading", `Downloading the listening model ${p}%`); }
+      }).catch(() => null),
+      aborted,
+    ]);
+    if (stopped) throw abortError();
+    if (!spotter) mode = profile ? "samples" : "key";
+    // The speaker model (26.5 MB) only for a teacher who has a voiceprint to compare with.
+    const embedder = profile
+      ? await Promise.race([embedderWithProgress((text) => events.onState("loading", text)), aborted])
+      : null;
     if (stopped) throw abortError();
     engine = new ListenerEngine(profile, events, {
-      embed: (w) => embedder.embed(w).catch(() => { throw new Error(VOICE_CHECK_STOPPED); }),
+      ...(embedder ? { embed: (w: Float32Array) => embedder.embed(w).catch(() => { throw new Error(VOICE_CHECK_STOPPED); }) } : {}),
+      ...(spotter ? { spot: spotFeed(spotter) } : {}),
       closeMic: () => {
         const label = mic?.label ?? null;
-        return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: sameMicLabel(label, profile.micLabel) };
+        return { on: !!opts.isCloseMic?.(label), sameMicAsProfile: !!profile && sameMicLabel(label, profile.micLabel) };
       },
     });
   } catch (e) {
@@ -130,6 +167,8 @@ async function startListener(
     },
     pause() { eng.pause(); },
     updateProfile(p: VoiceprintProfile) { eng.updateProfile(p); },
+    talk(by) { return mic ? eng.talk(by) : "busy"; },
+    mode,
     resume() { eng.resume(); },
     releaseMic() {
       releases++;
@@ -173,6 +212,10 @@ export const listener: ListenerModule = {
 
 export { loadProfile, loadProfileStatus, saveProfile, deleteProfile, buildProfile, startListener, startRecording };
 export { MicError } from "./capture";
+/** Starts downloading the listening model ahead of time (when voice points is switched on). */
+export function preloadPhraseModel(): Promise<void> {
+  return getSpotService().then(() => undefined);
+}
 /** Starts downloading the model ahead of time (e.g. when the enrolment dialog opens). */
 export function preloadVoiceModel(onProgress?: (fraction: number) => void): Promise<void> {
   return getEmbedService(onProgress).then(() => undefined);

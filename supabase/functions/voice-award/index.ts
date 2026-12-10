@@ -151,7 +151,8 @@ Deno.serve(async (req) => {
     }
     roster.sort((a, b) => a.fullName.localeCompare(b.fullName));
 
-    const prompt = buildPrompt(roster);
+    // The talk key or button (10 Dec 2026): the clip may hold no wake word.
+    const prompt = buildPrompt(roster, { talkKey: body?.trigger === "key" || body?.trigger === "button" });
     let res: Response;
     try {
       res = await askGemini(key, audio, prompt, true);
