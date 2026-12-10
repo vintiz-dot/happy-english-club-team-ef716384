@@ -58,6 +58,8 @@ function cleanNow(raw: unknown): Record<string, unknown> | null {
     awake: s(r.awake, 20),
     // A clip's clock and decoded frames, or why it went to its backup (10 Dec 2026).
     clip: s(r.clip, 40),
+    // How the screens move: "frames 30 fps", or "css (slow 9 fps)" when the TV fell back (frames.js, 10 Dec 2026).
+    fx: s(r.fx, 40),
     focus: Array.isArray(r.focus)
       ? r.focus.slice(0, 6).map((f) => ({ c: s((f as Record<string, unknown>)?.c, 80), m: s((f as Record<string, unknown>)?.m, 10) }))
       : [],

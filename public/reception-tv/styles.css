@@ -47,12 +47,21 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
   opacity: 0; -webkit-transition: opacity 900ms ease; transition: opacity 900ms ease;
 }
 .scene.on { opacity: 1; }
-.scene.on .rise { -webkit-animation: rise 900ms ease both; animation: rise 900ms ease both; }
-.scene.on .rise.d1 { -webkit-animation-delay: 120ms; animation-delay: 120ms; }
-.scene.on .rise.d2 { -webkit-animation-delay: 240ms; animation-delay: 240ms; }
-.scene.on .rise.d3 { -webkit-animation-delay: 360ms; animation-delay: 360ms; }
-.scene.on .rise.d4 { -webkit-animation-delay: 480ms; animation-delay: 480ms; }
-.scene.on .rise.d5 { -webkit-animation-delay: 600ms; animation-delay: 600ms; }
+.fx-css .scene.on .rise { -webkit-animation: rise 900ms ease both; animation: rise 900ms ease both; }
+.fx-css .scene.on .rise.d1 { -webkit-animation-delay: 120ms; animation-delay: 120ms; }
+.fx-css .scene.on .rise.d2 { -webkit-animation-delay: 240ms; animation-delay: 240ms; }
+.fx-css .scene.on .rise.d3 { -webkit-animation-delay: 360ms; animation-delay: 360ms; }
+.fx-css .scene.on .rise.d4 { -webkit-animation-delay: 480ms; animation-delay: 480ms; }
+.fx-css .scene.on .rise.d5 { -webkit-animation-delay: 600ms; animation-delay: 600ms; }
+/* The frame engine (frames.js) moves .rise and [data-fx] elements frame by frame; the CSS rise above is the
+   fallback, used only when the engine is off (.fx-css: missing, an error, or the TV too slow). */
+.fx-w { display: inline-block; }
+[data-fx~="sheen"] { position: relative; overflow: hidden; }
+.fx-sheen { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; opacity: 0; pointer-events: none;
+  background: -webkit-linear-gradient(left, rgba(255,240,200,0), rgba(255,240,200,0.28), rgba(255,240,200,0));
+  background: linear-gradient(90deg, rgba(255,240,200,0), rgba(255,240,200,0.28), rgba(255,240,200,0)); }
+.fx-css .fx-sheen { display: none; }
+.fx-css .scene.on [data-fx~="pop"], .fx-css .scene.on [data-fx~="slide"], .fx-css .scene.on [data-fx~="words"] { -webkit-animation: rise 900ms ease both; animation: rise 900ms ease both; }
 @-webkit-keyframes rise { from { opacity: 0; -webkit-transform: translateY(28px); } to { opacity: 1; -webkit-transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
 
