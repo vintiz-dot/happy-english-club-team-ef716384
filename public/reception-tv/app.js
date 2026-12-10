@@ -791,7 +791,7 @@
       var p = order[i];
       if (!p) { pods += '<div class="pod"></div>'; continue; }
       pods += '<div class="pod rise d' + (i + 1) + '">' +
-        (p.rank === 1 ? '<div class="crown" data-fx="bob" data-at="26">♛</div>' : "") +
+        (p.rank === 1 ? '<div class="fx-burst" data-fx="halo confetti" data-at="34"></div><div class="crown" data-fx="drop" data-at="24">♛</div>' : "") +
         photo(p, p.rank === 1 ? 170 : 140) +
         '<div class="name">' + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div>" +
         '<div class="block" data-fx="grow' + (p.rank === 1 ? " sheen" : "") + '" data-at="' + [10, 4, 16][i] + '" style="height:' + heights[i] + 'px"><div class="rk">' + p.rank + '</div><div class="pts" data-fx="count" data-at="' + [18, 12, 24][i] + '">' + fmt(p.points) + " pts</div></div></div>";
@@ -802,7 +802,7 @@
       rest += '<div class="item card row" data-fx="slide" data-at="' + (24 + (j - 3) * 3) + '" style="-webkit-align-items:center;align-items:center"><div class="rk">' + r.rank + "</div>" + photo(r, 56) +
         '<div style="margin-left:14px;min-width:0" class="grow"><div class="nm">' + esc(r.name) + '</div><div class="pt">' + fmt(r.points) + " pts</div></div></div>";
     }
-    return '<div class="row podium">' + pods + '</div><div class="row wrap rest">' + rest + "</div>";
+    return '<div class="row podium" data-fx="beams" data-at="2">' + pods + '</div><div class="row wrap rest">' + rest + "</div>";
   }
 
   function boards(list) {
@@ -1189,7 +1189,8 @@
     // a scene with pictures lays itself out now, when its pictures have been measured
     el.innerHTML = typeof sc.html === "function" ? sc.html() : sc.html;
     // frames.js moves the new scene frame by frame (screens designed in Remotion, 10 Dec 2026)
-    if (FX) { FX.stop(old); if (!sc.play || sc.kind === "motion") FX.start(el); }
+    // (a video, a highlight or an album moves by itself: the engine stands still for it)
+    if (FX) FX.enter(el, old, !sc.play || sc.kind === "motion");
     $("section-title").innerHTML = '<div class="vi-t">' + esc(sc.t[1]) + "</div>" + (sc.t[0] !== sc.t[1] ? '<div class="en-t">' + esc(sc.t[0]) + "</div>" : "");
     // let the new content lay out before fading it in
     setTimeout(function () { old.className = "scene"; el.className = "scene on"; }, 30);

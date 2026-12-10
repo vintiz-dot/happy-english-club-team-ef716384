@@ -9,6 +9,8 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ?
 const all = [...readFileSync(new URL("./src/scenes.ts", import.meta.url), "utf8").matchAll(/id: "(\w+)"/g)].map((m) => m[1]);
 const ids = arg("ids") ? arg("ids").split(",") : all;
 const extra = arg("browser-executable") ? [`--browser-executable=${arg("browser-executable")}`] : [];
+// a full Chrome (not the headless shell) loads the web fonts where the shell's certificates fail
+if (arg("chrome-mode")) extra.push(`--chrome-mode=${arg("chrome-mode")}`);
 mkdirSync("out", { recursive: true });
 for (const id of ids) {
   console.log(`rendering ${id}`);

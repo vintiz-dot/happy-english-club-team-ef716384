@@ -29,8 +29,8 @@ eq("frames.js and app.js parse as ES5 (Chromium 38)", es5, true);
 const code = framesJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 eq("frames.js makes no media element or canvas (one media element on this TV, its memory)",
   /createElement\(\s*["'](audio|video|canvas)["']/.test(code) || /<(audio|video|canvas)\b/.test(code) || /\.play\(/.test(code), false);
-eq("frames.js changes only transform and opacity (and a counter's text)",
-  [...code.matchAll(/\.style\.(\w+)\s*=/g)].map((m) => m[1]).filter((p) => p !== "opacity").length, 0);
+eq("frames.js changes only transform and opacity per frame (visibility of a leaving scene, a paper's colour once)",
+  [...code.matchAll(/\.style\.(\w+)\s*=/g)].map((m) => m[1]).filter((p) => !["opacity", "visibility", "backgroundColor"].includes(p)), []);
 eq("one requestAnimationFrame loop", (code.match(/raf\.call\(w, tick\)/g) || []).length, 2);
 const at = (s) => indexHtml.indexOf(s);
 eq("index.html loads frames.js before app.js", at('src="frames.js"') > 0 && at('src="frames.js"') < at('src="app.js"'), true);
@@ -81,23 +81,24 @@ for (const pick of picks) {
   const moving = F.seek(0);
   const hidden = [...root.querySelectorAll(".rise, [data-fx]")].filter((e) => e.style.opacity === "0").length;
   F.seek(400);
-  const left = [...root.querySelectorAll(".rise, [data-fx]:not([data-fx~=bob]):not([data-fx~=pulse])")].filter((e) => e.style.opacity !== "" || (e.style.transform || e.style.webkitTransform || "") !== "").length;
+  const left = [...root.querySelectorAll(".rise, [data-fx]:not([data-fx~=bob]):not([data-fx~=pulse]):not([data-fx~=drop])")].filter((e) => e.style.opacity !== "" || (e.style.transform || e.style.webkitTransform || "") !== "").length;
   const counts = [...root.querySelectorAll('[data-fx~="count"]')].map((e) => e.textContent);
   eq(`${pick}: moves, starts hidden, settles in place by frame 400, no error`, [moving, hidden > 0, left, errors], [true, true, 0, []]);
   if (counts.length) eq(`${pick}: counters end on the real numbers`, counts.every((c) => /\d/.test(c) && !/^0 pts$/.test(c)), true);
   w.close();
 }
 {
-  // a counter shows the exact text the scene was built with when it ends
+  // a number rolls like a scoreboard: every digit column starts on 0 and stops on its own digit
   const { w } = page("?demo=1&capture=1&frames=seek&pick=Our%20Success");
-  const F = w.HECFrames;
-  const els = [...w.document.querySelectorAll('#scenes [data-fx~="count"]')];
+  const F = w.HECFrames, d = w.document;
+  const cols = [...d.querySelectorAll("#scenes .fx-odc")];
+  const pos = () => cols.map((c) => +(/translate3d\(0(px)?, ?(-?[\d.]+)%/.exec(c.style.transform || c.style.webkitTransform) || [0, 0, "0"])[2]);
   F.seek(0);
-  const start = els.map((e) => e.textContent);
+  const start = pos();
   F.seek(400);
-  const end = els.map((e) => e.textContent);
+  const end = pos(), want = cols.map((c) => -Math.round(+c.parentNode.querySelector(".fx-odw").textContent / 11 * 100 * 1000) / 1000);
+  eq("numbers roll from 0 and stop on the real digits", [cols.length > 3, start.every((v) => v === 0), end.every((v, i) => Math.abs(v - want[i]) < 0.01)], [true, true, true]);
   w.close();
-  eq("counters start at 0 and end on a real number", [start.every((t) => /(^|\D)0(\D|$)/.test(t)), end.length > 0 && end.every((t) => /[1-9]/.test(t))], [true, true]);
 }
 
 // ---------------------------------------------------------------- too slow for the TV: back to CSS
@@ -113,8 +114,33 @@ for (const pick of picks) {
   const queue = [];
   const { w } = page("?demo=1&capture=1&pick=Our%20Success", { raf: (fn) => queue.push(fn) });
   let t = 0, n = 0;
+  while (queue.length && n < 300) { t += 33.4; queue.shift()(t); n++; }
+  eq("at TV speed the frames keep running and say so", /^frames 30 fps$/.test(w.HECFrames.state()), true);
+  w.close();
+}
+{
+  // a highlight plays: once the change of scene is over, nothing moves, so the one video player has the TV
+  const queue = [];
+  const { w } = page("?demo=1&capture=1&pick=Class%20highlights", { raf: (fn) => queue.push(fn) });
+  let t = 0, n = 0;
   while (queue.length && n < 1000) { t += 33.4; queue.shift()(t); n++; }
-  eq("a scene with nothing left to move stops its loop", [n < 200, /^frames 30 fps$/.test(w.HECFrames.state())], [true, true]);
+  eq("during a highlight the loop stops after the change of scene", [n > 20, n < 80], [true, true]);
+  w.close();
+}
+{
+  const { w } = page("?demo=1&capture=1&frames=seek&pick=Leaderboard");
+  const d = w.document, F = w.HECFrames;
+  eq("the stage's light and the gold sweep are made once", [d.querySelectorAll("#fx-ambient").length, d.querySelectorAll("#fx-wipe").length, d.querySelectorAll(".fx-spark").length], [1, 1, 22]);
+  F.seek(11);
+  const mid = d.getElementById("fx-wipe").style.transform || d.getElementById("fx-wipe").style.webkitTransform;
+  F.seek(60);
+  const after = d.getElementById("fx-wipe").style.transform || d.getElementById("fx-wipe").style.webkitTransform;
+  eq("the sweep crosses the screen, then goes away", [/translate3d\(-?\d{1,3}(\.\d)?px/.test(mid), /-3000px/.test(after)], [true, true]);
+  const bits = [...d.querySelectorAll(".fx-bit")];
+  F.seek(60);
+  eq("the winner gets a burst of paper, then it is gone", [bits.length, bits.some((b) => b.style.opacity === "")], [48, true]);
+  F.seek(400);
+  eq("... and none is left on screen", bits.every((b) => b.style.opacity === "0"), true);
   w.close();
 }
 eq("the TV's report says how the frames run (fx)", /fx: FX \? FX\.state\(\) : "none"/.test(appJs), true);

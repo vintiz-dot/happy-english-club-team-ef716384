@@ -4,4 +4,4 @@ import { Config } from "@remotion/cli/config";
 // so a composition shows the real page and not a copy of it.
 Config.setPublicDir("../public");
 Config.setVideoImageFormat("jpeg");
-Config.setConcurrency(2);
+Config.setConcurrency(4);

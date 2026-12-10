@@ -12,7 +12,7 @@ export const TvScreen: React.FC<{ pick: string; at?: string }> = ({ pick, at }) 
   const [ready, setReady] = useState(false);
   const [wait] = useState(() => delayRender("The TV page and its scene"));
   const src = staticFile("reception-tv/index.html") +
-    `?demo=1&capture=1&frames=seek&pick=${encodeURIComponent(pick)}` + (at ? `&at=${at}` : "");
+    `?demo=1&demomedia=local&capture=1&frames=seek&pick=${encodeURIComponent(pick)}` + (at ? `&at=${at}` : "");
 
   // The page builds its scenes from the demo feed after it loads; wait until the scene is on.
   useEffect(() => {
