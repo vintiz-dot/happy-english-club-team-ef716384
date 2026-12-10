@@ -359,3 +359,64 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
 .lh-skill { display: inline-block; margin: 4px 4px 0; padding: 2px 12px; font-size: 18px; color: #dfe6f5; border: 1px solid rgba(226,192,120,0.45);
   border-radius: 999px; }
 .lh-skill .en { color: #aebbd6; }
+
+/* ------------------------------------------------------------ highlight backup (backup.js, owner 10 Dec 2026)
+   A clip the TV cannot play: its best still drifting slowly, its cleaned sound,
+   sound bars that follow the real loudness, and the words as they are said.
+   Wide stills fill the scene; upright (phone) stills stand in a frame on the
+   left over a soft backdrop (a 48 px copy stretched: a blur the TV need not draw). */
+.videoscene.hb-on .cap { display: none; }
+.videoscene.hb-on .vbadge { z-index: 5; }
+.videoscene .hb-snd { position: absolute; right: 0; bottom: 0; width: 2px; height: 2px; opacity: 0.01; }
+.hlback { position: absolute; left: 0; top: 0; width: 1920px; height: 880px; overflow: hidden; background: #071330;
+  -webkit-animation: hb-in 700ms ease-out both; animation: hb-in 700ms ease-out both; }
+@-webkit-keyframes hb-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hb-in { from { opacity: 0; } to { opacity: 1; } }
+.hlback .hb-bg { position: absolute; left: -60px; top: -60px; width: 2040px; height: 1000px; background-size: cover; background-position: center; opacity: 0.85; }
+.hlback .hb-shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  background: linear-gradient(180deg, rgba(7,19,48,0) 0%, rgba(7,19,48,0.05) 38%, rgba(5,13,34,0.82) 66%, rgba(4,10,28,0.96) 100%); }
+.hlback .hb-pic { position: absolute; left: 0; top: 0; width: 1920px; height: 880px; overflow: hidden; }
+.hlback .hb-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-size: cover; background-position: center;
+  -webkit-animation: hb-drift 26s ease-in-out infinite alternate; animation: hb-drift 26s ease-in-out infinite alternate; }
+@-webkit-keyframes hb-drift { from { -webkit-transform: scale(1.02) translate(0, 0); } to { -webkit-transform: scale(1.12) translate(-24px, -12px); } }
+@keyframes hb-drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-24px, -12px); } }
+/* a wide still: picture, then the shade over it, then the panel */
+.hlback .hb-pic { z-index: 0; }
+.hlback .hb-shade { z-index: 1; }
+
+.hlback .hb-panel { position: absolute; left: 80px; right: 80px; bottom: 46px; z-index: 2; }
+.hlback .hb-chip { display: inline-block; font-size: 24px; font-weight: 600; color: #0b1b3a; background: #e2c078;
+  padding: 10px 22px 10px 18px; border-radius: 30px; letter-spacing: 0.2px; }
+.hlback .hb-chip em { font-style: normal; font-weight: 500; opacity: 0.8; }
+.hlback .hb-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #b4242c; margin-right: 12px; vertical-align: 1px;
+  -webkit-animation: hb-pulse 1.4s ease-in-out infinite; animation: hb-pulse 1.4s ease-in-out infinite; }
+@-webkit-keyframes hb-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes hb-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.hlback .hb-title { font-family: "Playfair Display", Georgia, serif; font-size: 40px; font-weight: 700; color: #f7f1e3; margin-top: 18px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hlback .hb-bars { position: absolute; right: 0; top: 0; width: 392px; height: 110px; white-space: nowrap; text-align: right; }
+.hlback .hb-bars i { display: inline-block; width: 8px; height: 110px; margin-left: 6px; border-radius: 4px; vertical-align: middle;
+  background: linear-gradient(180deg, #f3dca6 0%, #e2c078 50%, #c49a4a 100%);
+  -webkit-transform: scaleY(0.05); transform: scaleY(0.05);
+  -webkit-transition: -webkit-transform 110ms linear; transition: transform 110ms linear; }
+.hlback .hb-sub { margin-top: 26px; min-height: 152px; }
+.hlback .hb-line { font-size: 56px; line-height: 1.32; font-weight: 600; color: #fff; max-width: 1640px;
+  text-shadow: 0 2px 18px rgba(0,0,0,0.55); -webkit-transition: opacity 250ms ease; transition: opacity 250ms ease; }
+.hlback .hb-line.gone { opacity: 0; }
+.hlback .hb-line.quiet { font-size: 40px; font-weight: 500; color: #e9e2d0; }
+.hlback .hb-line .w { color: rgba(255,255,255,0.42); -webkit-transition: color 160ms ease; transition: color 160ms ease; }
+.hlback .hb-line .w.on { color: #fff; }
+.hlback .hb-prog { margin-top: 22px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); overflow: hidden; }
+.hlback .hb-prog i { display: block; height: 4px; width: 100%; background: #e2c078;
+  -webkit-transform-origin: 0 50%; transform-origin: 0 50%; -webkit-transform: scaleX(0); transform: scaleX(0); }
+
+/* an upright still: framed on the left, the panel beside it, the bars and words larger */
+.hlback.portrait .hb-shade { background: linear-gradient(90deg, rgba(5,13,34,0.6) 0%, rgba(5,13,34,0.82) 36%, rgba(4,10,28,0.93) 100%); }
+.hlback.portrait .hb-pic { left: 120px; top: 116px; width: 410px; height: 728px; border-radius: 28px; z-index: 2;
+  box-shadow: 0 30px 80px rgba(0,0,0,0.55), 0 0 0 2px rgba(226,192,120,0.55); }
+.hlback.portrait .hb-panel { left: 640px; right: 90px; top: 116px; bottom: auto; }
+.hlback.portrait .hb-bars { position: static; width: auto; height: 170px; margin-top: 44px; text-align: left; }
+.hlback.portrait .hb-bars i { width: 12px; height: 170px; margin: 0 8px 0 0; border-radius: 6px; }
+.hlback.portrait .hb-sub { margin-top: 40px; min-height: 230px; }
+.hlback.portrait .hb-line { font-size: 62px; max-width: 1170px; }
+.hlback.portrait .hb-prog { margin-top: 30px; max-width: 1170px; }

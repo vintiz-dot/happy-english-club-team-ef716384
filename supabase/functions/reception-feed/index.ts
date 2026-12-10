@@ -18,6 +18,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import QRCode from "npm:qrcode@1.5.4";
 import { fileStoreEnvFromDeno, signedReadUrls } from "../_lib/file-store.ts";
 import { highlightLinksForToday } from "../_lib/reception-highlight-links.ts";
+import { backupPaths, tvBackup } from "../_lib/reception-highlight-backup.ts";
 import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_lib/reception-lesson-cards.ts";
 import { homeworkThisMonth } from "../_lib/reception-homework.ts";
 import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
@@ -55,6 +56,8 @@ function cleanNow(raw: unknown): Record<string, unknown> | null {
     // What the background music is doing, and whether the black keep-awake clip is moving (8 Dec 2026).
     music: s(r.music, 40),
     awake: s(r.awake, 20),
+    // A clip's clock and decoded frames, or why it went to its backup (10 Dec 2026).
+    clip: s(r.clip, 40),
     focus: Array.isArray(r.focus)
       ? r.focus.slice(0, 6).map((f) => ({ c: s((f as Record<string, unknown>)?.c, 80), m: s((f as Record<string, unknown>)?.m, 10) }))
       : [],
@@ -427,7 +430,9 @@ Deno.serve(async (req) => {
       // Each clip is read from wherever it is stored: R2 (a file_objects row) or Supabase Storage.
       let linked: Record<string, string> = {};
       if (ok.length) {
-        try { linked = await signedReadUrls(db as any, fileStoreEnvFromDeno(), "class-highlights", ok.map((h) => h.storage_path), 12 * 3600); }
+        // The backup's still and sound (highlight_backup.py on the lesson monitor server) are signed with the clip.
+        const paths = ok.flatMap((h) => [h.storage_path, ...backupPaths(h)]);
+        try { linked = await signedReadUrls(db as any, fileStoreEnvFromDeno(), "class-highlights", paths, 12 * 3600); }
         catch (e) { console.warn("reception-feed: highlight links failed", e instanceof Error ? e.message : e); }
       }
       const urlOf = new Map<string, string>(Object.entries(linked));
@@ -437,6 +442,7 @@ Deno.serve(async (req) => {
         caption_vi: h.caption_vi ?? null, caption_en: h.caption_en ?? null,
         duration_seconds: h.duration_seconds ?? null, lesson_date: h.session_id ? sessionDates.get(h.session_id) ?? null : null,
         video_url: urlOf.get(h.storage_path),
+        backup: tvBackup(h, urlOf),
       }));
     }
 

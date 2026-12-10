@@ -47,6 +47,14 @@ const VIDEO: Record<string, { tone: "ok" | "wait" | "bad"; words: string }> = {
   playing: { tone: "ok", words: "Video playing" },
   failed: { tone: "bad", words: "This video did not play on the TV, so it moved on" },
   stalled: { tone: "bad", words: "This video stopped part-way (too slow to load), so it moved on" },
+  // A class highlight the TV could not play: its backup (still picture, cleaned sound, subtitles) took over.
+  "backup:playing": { tone: "ok", words: "Video would not play, so its backup is on: still picture, sound and subtitles" },
+  "backup:error": { tone: "wait", words: "Video would not play on the TV, starting its backup" },
+  "backup:no-start": { tone: "wait", words: "Video did not start, starting its backup" },
+  "backup:stalled": { tone: "wait", words: "Video stopped moving, starting its backup" },
+  "backup:frozen": { tone: "wait", words: "Video picture froze, starting its backup" },
+  "backup:known": { tone: "wait", words: "This video failed here before, starting its backup" },
+  "backup:failed": { tone: "bad", words: "Neither the video nor its backup played, so it moved on" },
 };
 
 export function describeTvNow(
