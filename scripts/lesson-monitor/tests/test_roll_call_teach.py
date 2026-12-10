@@ -172,7 +172,7 @@ def test_a_named_roll_call_becomes_two_auto_samples_and_is_marked_learned(pilot_
 
 def test_a_roll_call_the_database_refuses_teaches_nothing_and_an_older_database_too(pilot_root, monkeypatch):
     monkeypatch.setattr(nightly, "VOICE", {"allowed": {KA}})
-    for why in ("paused", "not_reading"):                 # not_reading: a database from before 20261210100000
+    for why in ("paused", "not_reading"):                 # not_reading: a database from before 20261210140000
         api = AutoApi(named=[], refused=[{"key": "G2", "why": why}])
         nightly.finish_voice(api, ROW, {"groups": [decided(roll_call())], "samples": {}, "shown_model": "ecapa", "ch": "lark"})
         assert voiceprints.load(KA) is None and api.learned == []

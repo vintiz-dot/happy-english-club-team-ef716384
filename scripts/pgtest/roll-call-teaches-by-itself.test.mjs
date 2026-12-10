@@ -1,4 +1,4 @@
-// 20261210100000_roll_call_teaches_by_itself.sql (owner, 10 Dec 2026: "Yes, when the roll call is clean"): a voice roll
+// 20261210140000_roll_call_teaches_by_itself.sql (owner, 10 Dec 2026: "Yes, when the roll call is clean"): a voice roll
 // call the lesson server found clean is named by the database with no teacher's answer first. Held here, on the real
 // chain (the voice step, the speaking journey and 20261208100000):
 //   * install: refuses without 20261208100000; safe to run twice; grants unchanged;
@@ -29,7 +29,7 @@ const NAMES = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "20261129090000_class_highlights", "20261130140000_transcribe_stopped_late_recordings", "20261201180000_lesson_highlights",
   "20261205140000_speaking_journey", "20261207090000_learning_journey", "20261207120000_learning_journey",
   "20261207150000_learning_journey_sentences", "20261208100000_voice_groups_save_one_refresh",
-  "20261210100000_roll_call_teaches_by_itself"];
+  "20261210140000_roll_call_teaches_by_itself"];
 const CHAIN = NAMES.map(find);
 if (CHAIN.some((f) => !f)) {
   console.log(`usage: roll-call-teaches-by-itself.test.mjs <its ${NAMES.length} migrations>; missing: ${NAMES.filter((n, i) => !CHAIN[i]).join(", ")}`);

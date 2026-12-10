@@ -1189,7 +1189,7 @@ def auto_teach(api, row: dict, res) -> list[str]:
     about them are named automatically by the database (lesson_monitor_auto_name_voice_groups, admin only, which
     checks consent again, a reading's trust, and that the child is not paused). Only the keys it NAMED become "auto"
     samples here, and are then marked learned; a refused key keeps waiting for the teacher with the database's reason.
-    A database without the function names nothing (they wait), and one from before 20261210100000 answers
+    A database without the function names nothing (they wait), and one from before 20261210140000 answers
     "not_reading" for a roll call. Returns the named keys. Never stops anything."""
     if not res:
         return []
