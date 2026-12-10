@@ -314,6 +314,8 @@ console.log('\n2. every RPC called is pinned');
     ops_db_vitals: 'read (admin only: the database\'s own figures: size, connections, last restart, recording now)',
     ops_server_command_request: 'no (admin only: one button press for the lesson server in ops_server_commands, refused while it works)',
     ops__control_busy: 'read (service role only, from ops-control: how many lessons record and Lark uploads move now)',
+    // The database server's memory, kept every half hour (20261210140000, 10 Dec 2026): read before pinning; no money.
+    ops_db_memory_note: 'no (service role only, from ops-db-memory: one memory reading into ops_db_memory_samples, 30 days kept)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

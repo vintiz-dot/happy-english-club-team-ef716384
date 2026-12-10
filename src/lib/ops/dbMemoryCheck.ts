@@ -1,41 +1,77 @@
 /**
  * Admin > Fix it, the database server's memory line (owner, 8 Dec 2026: the app froze at 19:20 Hanoi because the
- * free "Nano" server, 0.5 GB of memory, had been borrowing ~0.9 GB of slow disk all day; a restart cleared it).
+ * free "Nano" server, 0.4 GB of memory, had about 0.9 GB of slow disk borrowed all day; a restart cleared it).
  * Pure: the server's own memory figures (edge function ops-db-memory, from Supabase's metrics) in, plain words out.
+ *
+ * The levels were measured, 10 Dec 2026 (owner: "i restarted already but no change"; Supabase's own charts for
+ * 9-10 Dec): this server ALWAYS borrows disk. A restart took it from about 400 MB to 285 MB, and 20 minutes later it
+ * was back at about 370 MB; it sat between 320 and 440 MB for the whole day before, with one-minute peaks near
+ * 500 MB, through every lesson, with the disk idle (2 to 4 operations a second). So borrowed disk is not a fault by
+ * itself and a restart does not lower it; leaving that band is the fault.
  */
 export interface DbMemory { memTotal: number; memAvailable: number; swapTotal: number; swapFree: number }
 export type DbMemoryLevel = "ok" | "watch" | "act";
 export interface DbMemoryWords { level: DbMemoryLevel; title: string; why: string; fix: string | null }
 
-/** Borrowed disk ("swap") above this: pages slow down in busy lessons. */
-export const SWAP_WATCH_MB = 150;
-/** Above this, the server is close to freezing (8 Dec 2026 it froze with ~900 MB borrowed on a 0.5 GB server). */
-export const SWAP_ACT_MB = 400;
+/** Borrowed disk ("swap") above this is past anything seen in normal running: restart between lessons. */
+export const SWAP_WATCH_MB = 600;
+/** Above this, the server is close to freezing (8 Dec 2026 it froze with ~900 MB borrowed of the 1,024 MB there is). */
+export const SWAP_ACT_MB = 800;
 
 const mb = (b: number) => Math.round(b / 1048576);
 
 export const RESTART_URL = "https://supabase.com/dashboard/project/aswgmbefikhsnhogtryv/settings/general";
 
+const HOW = "Supabase > Settings > General > Restart project (about 4 minutes offline)";
+
 export function dbMemoryWords(m: DbMemory): DbMemoryWords {
-  const swapUsed = Math.max(0, m.swapTotal - m.swapFree);
-  const sizeWords = `The server has ${mb(m.memTotal)} MB of memory; ${mb(m.memAvailable)} MB is free`;
-  if (mb(swapUsed) >= SWAP_ACT_MB) {
+  const swapUsed = mb(Math.max(0, m.swapTotal - m.swapFree));
+  if (swapUsed >= SWAP_ACT_MB) {
     return {
       level: "act",
-      title: "The database server is out of memory",
-      why: `${sizeWords}, and it is borrowing ${mb(swapUsed)} MB of slow disk to make up the rest. In this state the app slows down and can stop answering (it froze on 8 Dec at 7:20 PM).`,
-      fix: "Restart it when no lesson is running: Supabase > Settings > General > Restart project (about 4 minutes offline). For good: a bigger server.",
+      title: "The database server is nearly out of memory",
+      why: `It is borrowing ${swapUsed} MB of slow disk out of ${mb(m.swapTotal)} MB, and has ${mb(m.memAvailable)} MB of its own memory free. Near 900 MB it stops answering (it froze on 8 Dec at 7:20 PM).`,
+      fix: `Restart it as soon as no lesson is running: ${HOW}. For good: a bigger server.`,
     };
   }
-  if (mb(swapUsed) >= SWAP_WATCH_MB) {
+  if (swapUsed >= SWAP_WATCH_MB) {
     return {
       level: "watch",
-      title: "The database server is short of memory",
-      why: `${sizeWords}, and it is borrowing ${mb(swapUsed)} MB of slow disk. Pages may load slowly in busy lessons.`,
-      fix: "If it gets past 400 MB, restart it between lessons.",
+      title: "The database server's memory is filling up",
+      why: `It is borrowing ${swapUsed} MB of slow disk. Its usual level is 300 to 500 MB, and it froze on 8 Dec near 900 MB.`,
+      fix: `Restart it between lessons today: ${HOW}. A restart brings it back to about 350 MB.`,
     };
   }
-  return { level: "ok", title: "Database server has enough memory", why: `${sizeWords}.`, fix: null };
+  return {
+    level: "ok",
+    title: "Database server memory is at its usual level",
+    why: `The server has ${mb(m.memTotal)} MB of memory and always borrows 300 to 500 MB of slow disk on top, even right after a restart, so a restart does not lower it. It is borrowing ${swapUsed} MB now. Trouble starts past ${SWAP_WATCH_MB} MB.`,
+    fix: null,
+  };
+}
+
+/** "8:03 AM", in the school's time (Hanoi). */
+export function clockWords(at: number | string): string {
+  const t = typeof at === "number" ? at : Date.parse(at);
+  if (!Number.isFinite(t)) return "";
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Ho_Chi_Minh", hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(new Date(t));
+  const get = (k: string) => parts.find((p) => p.type === k)?.value ?? "";
+  return `${get("hour")}:${get("minute")} ${get("dayPeriod").toUpperCase()}`;
+}
+
+/**
+ * When the figures on the line were read. The line used to read once, when the page opened, and say nothing about
+ * when: on 10 Dec 2026 it went on showing a reading from before the owner's restart. Now it reads every minute.
+ * `failing` is true when the newest try did not get an answer: the line keeps the last figures and says so.
+ */
+export function readWords(readAt: string | null, now: number, failing: boolean): string {
+  const t = readAt ? Date.parse(readAt) : NaN;
+  if (!Number.isFinite(t)) return "";
+  const mins = Math.max(0, Math.round((now - t) / 60_000));
+  if (failing || mins >= 5) {
+    return `Read at ${clockWords(t)}, ${mins} minutes ago; the server has not given newer figures since. The page keeps asking.`;
+  }
+  return `Read at ${clockWords(t)}. The page reads it again every minute.`;
 }
 
 /** The four node_exporter figures out of Supabase's Prometheus text; null when one is missing. */
