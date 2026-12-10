@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { EmptyState, Page, SkeletonRows } from "@/components/aurelia";
 import { Bi } from "@/components/student/band/Bi";
 import { LkText } from "@/components/student/looking/LkText";
 import { useAuth } from "@/hooks/useAuth";
+import { BUTTON_SECONDARY } from "@/components/student/nova/ivory";
 import { useLoginChallenge } from "@/hooks/useLoginChallenge";
 import { cameFromHome, fetchStudentHomework, groupHomework, nextActionExcept, studentHomeworkKey, type HomeworkItem } from "@/lib/studentHomework";
 import { usePagedList } from "@/components/shared/PagedListControls";
@@ -79,6 +80,16 @@ export default function StudentAssignments() {
             <SkeletonRows rows={3} figure={false} />
           ) : view === "family" ? (
             <FamilyNoChildShown page="homework" />
+          ) : role === "teacher" || role === "admin" ? (
+            // Staff on a child's homework page (owner, 10 Dec 2026: a teacher opened a family's Zalo report and its
+            // "Review quiz"): there is no child to choose here, so say whose page this is and the way to their own.
+            <EmptyState
+              kind="none"
+              as="h1"
+              title="This is a child's homework page"
+              body="Children and families do homework here, signed in with the child's account. Your homework is in the teacher area."
+              action={<Link to="/teacher/assignments" className={BUTTON_SECONDARY}>Open Homework</Link>}
+            />
           ) : (
             <EmptyState kind="none" as="h1" title={<Bi k="hw.title" />} body={<Bi k="hwl.pick" />} />
           )}

@@ -320,6 +320,8 @@ const SUITES = [
   { name: "breadcrumbs", file: "breadcrumbs.test.mjs", migrations: [] },
   { name: "navigation reachability", file: "navigation-reachability.test.mjs", migrations: [] },
   { name: "family learning navigation", file: "family-learning-navigation.test.mjs", migrations: [] },
+  // Owner, 10 Dec 2026: a parent link's "Review quiz" never sends a signed-in teacher to a child's homework page.
+  { name: "review quiz target", file: "review-quiz-target.test.mjs", migrations: [] },
   // Aurelia C1 FAM (30 Nov 2026): ?student= resolved against the family's own children; a late answer never paints.
   { name: "family child switch", file: "family-child-switch.test.mjs", migrations: [] },
   { name: "family week sentence", file: "family-week-sentence.test.mjs", migrations: [] },
