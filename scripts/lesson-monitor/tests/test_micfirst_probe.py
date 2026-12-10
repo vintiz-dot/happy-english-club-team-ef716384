@@ -50,6 +50,9 @@ def test_closed_set_two_voices_apart():
     for mode in ("other_clip", "other_turn"):
         assert cs[mode]["1.2-3"]["clips"] == 8 and cs[mode]["1.2-3"]["nway_right"] == 1.0
         assert cs[mode]["1.2-3"]["pair_right"] == 1.0
+    assert cs["other_turn"]["1.2-3"]["pair_same_mic_right"] is None      # no mic given: nothing counted as one mic
+    shared = mp.closed_set([dict(r, mic="mic2") for r in truth])
+    assert shared["other_turn"]["1.2-3"]["pair_same_mic_right"] == 1.0 and shared["other_turn"]["1.2-3"]["pair_same_mic_s"] == 16.0
     one_turn = [dict(r, turn=0 if r["child"] == KA else 1) for r in truth]
     assert mp.closed_set(one_turn)["other_turn"]["1.2-3"]["clips"] == 0  # nothing from another turn to anchor on
 
@@ -108,6 +111,8 @@ def test_answered_groups_are_truth_and_check_the_bleed_fix():
     assert mf["board"]["unbound"] == 11.0                         # no board: nothing bound by it
     assert mf["own_turns"]["right"] == 11.0 and mf["own_turns"]["wrong"] == 0
     assert mf["own_turns_short_clips"]["right"] == 1.0
+    reach = mp.own_turns_reach(res + [R(150, 151, "mic3", 9.0), R(160, 161, "mic1", 2.0)], bound)
+    assert reach["all"] == {"one": 11.0, "several": 0.0, "nobody": 1.0, "low_lead": 1.0} and reach["children_bound"] == 2
     vp = mp.voice_part(res, turns, mics_of, "ecapa")
     assert vp["truth_clips"] == 5 and vp["truth"]["other_turn"]["1.2-3"]["pair_right"] == 1.0
     chk = mp.answer_check(res, answers)

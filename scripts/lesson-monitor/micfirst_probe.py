@@ -265,6 +265,25 @@ def mic_first_truth(results: list[dict], turns: list[dict], seats: attribute.Sea
     return out
 
 
+def own_turns_reach(results: list[dict], bound: list[tuple], lead_min: float = LEAD_CLEAR) -> dict:
+    """Over the WHOLE lesson: the seconds of child speech at a mic where the lesson's own turns put exactly one
+    child ("one"), several ("several") or nobody ("nobody"); low_lead: no mic led by lead_min. No truth here: it says
+    how far the turns reach, not whether the name would be right (mic_first says that, inside the turns)."""
+    out = {"all": dict.fromkeys(("one", "several", "nobody", "low_lead"), 0.0),
+           "short_clips": dict.fromkeys(("one", "several", "nobody", "low_lead"), 0.0),
+           "children_bound": len({b[0] for b in bound})}
+    for r in results:
+        if not (r.get("mics") and float(r.get("lead_db") or 0.0) >= lead_min):
+            k = "low_lead"
+        else:
+            n = len(children_at(bound, r["mics"][0], mid(r)))
+            k = "nobody" if n == 0 else "one" if n == 1 else "several"
+        out["all"][k] += dur(r)
+        if dur(r) < 1.2:
+            out["short_clips"][k] += dur(r)
+    return out
+
+
 def answer_check(results: list[dict], answers: list[dict] | None) -> dict:
     """The old report's voice groups by the teacher's answer: their seconds, and how many of those seconds TODAY's
     engine still takes for child speech (a group answered "teacher" should mostly be gone since the bleed fix)."""
@@ -362,8 +381,18 @@ def closed_set(truth: list[dict]) -> dict:
     kids = sorted({r["child"] for r in truth})
     if len(kids) < 2:
         return out
+    # each child's usual mic among their truth clips: a pair at ONE mic shares the channel, so only the voice can
+    # tell them apart (pair_same_mic); a pair at two mics may be helped by the mics sounding different
+    home: dict[str, str | None] = {}
+    for k in kids:
+        secs: dict[str, float] = {}
+        for x in truth:
+            if x["child"] == k and x.get("mic"):
+                _add(secs, x["mic"], x["d"])
+        home[k] = max(secs, key=secs.get) if secs else None
     for mode in ("other_clip", "other_turn"):
-        acc = {b: {"clips": 0, "seconds": 0.0, "nway_right_s": 0.0, "pair_right": 0.0, "pair_n": 0.0} for b in LENS}
+        acc = {b: {"clips": 0, "seconds": 0.0, "nway_right_s": 0.0, "pair_right": 0.0, "pair_n": 0.0,
+                   "same_right": 0.0, "same_n": 0.0} for b in LENS}
         for i, r in enumerate(truth):
             cents = {}
             for k in kids:
@@ -381,11 +410,17 @@ def closed_set(truth: list[dict]) -> dict:
                 b["nway_right_s"] += r["d"]
             for k, v in sc.items():
                 if k != r["child"]:
+                    won = r["d"] if sc[r["child"]] > v else 0.0
                     b["pair_n"] += r["d"]
-                    b["pair_right"] += r["d"] if sc[r["child"]] > v else 0.0
+                    b["pair_right"] += won
+                    if home.get(k) and home.get(k) == home.get(r["child"]):
+                        b["same_n"] += r["d"]
+                        b["same_right"] += won
         out[mode] = {b: {"clips": v["clips"], "seconds": v["seconds"],
                          "nway_right": v["nway_right_s"] / v["seconds"] if v["seconds"] else None,
-                         "pair_right": v["pair_right"] / v["pair_n"] if v["pair_n"] else None}
+                         "pair_right": v["pair_right"] / v["pair_n"] if v["pair_n"] else None,
+                         "pair_same_mic_right": v["same_right"] / v["same_n"] if v["same_n"] else None,
+                         "pair_same_mic_s": v["same_n"]}
                      for b, v in acc.items()}
     out["children"] = len(kids)
     return out
@@ -407,7 +442,7 @@ def voice_part(results: list[dict], turns: list[dict], mics_of: list, model: str
         for t, m in zip(turns, mics_of):
             if t["a"] <= mid(r) < t["b"]:
                 if m == r["mics"][0]:
-                    truth.append({"v": v, "child": t["child"], "turn": t["unit"], "d": dur(r)})
+                    truth.append({"v": v, "child": t["child"], "turn": t["unit"], "d": dur(r), "mic": m})
                 break
     return {"clear_clips": len(rows), "pairs": pair_stats(rows, rng), "per_mic": mic_voices(rows, rng),
             "truth_clips": len(truth), "truth": closed_set(truth)}
@@ -442,6 +477,7 @@ def analyse(results: list[dict], act: dict, teacher_spans: list, seats: attribut
                   "answer_spans": sum(1 for t in turns if t["kind"] == "answer"),
                   "answer_children": len({t["child"] for t in turns if t["kind"] == "answer"})},
         "mic_first": mic_first_truth(results, turns, seats, bound),
+        "own_turns_reach": own_turns_reach(results, bound),
         "old_answers": answer_check(results, answers),
         "voice": {m: voice_part(results, turns, mics_of, m) for m in models},
     }
