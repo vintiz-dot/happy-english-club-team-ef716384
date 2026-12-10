@@ -1,82 +1,5 @@
 {
  "mode": "candidates",
- "words": {
-  "cat": "Cat",
-  "dog": "Dog",
-  "duck": "Duck",
-  "pig": "Pig",
-  "monkey": "Monkey",
-  "tiger": "Tiger",
-  "bear": "Bear",
-  "sheep": "Sheep",
-  "chicken": "Chicken",
-  "snake": "Snake",
-  "giraffe": "Giraffe",
-  "turtle": "Turtle",
-  "spider": "Spider",
-  "ant": "Ant",
-  "apple": "Apple",
-  "banana": "Banana",
-  "egg": "Egg as food",
-  "bread": "Bread",
-  "rice": "Cooked rice",
-  "cake": "Cake",
-  "cheese": "Cheese",
-  "pizza": "Pizza",
-  "carrot": "Carrot",
-  "lemon": "Lemon",
-  "tomato": "Tomato",
-  "noodles": "Noodle",
-  "candy": "Candy",
-  "ice cream": "Ice cream",
-  "ball": "Ball",
-  "teddy bear": "Teddy bear",
-  "robot": "Robot",
-  "car": "Car",
-  "train": "Train",
-  "puzzle": "Jigsaw puzzle",
-  "blocks": "Toy block",
-  "book": "Book",
-  "backpack": "Backpack",
-  "pencil": "Pencil",
-  "pen": "Pen",
-  "ruler": "Ruler",
-  "eraser": "Eraser",
-  "crayon": "Crayon",
-  "desk": "Desk",
-  "table": "Table (furniture)",
-  "eye": "Human eye",
-  "ear": "Ear",
-  "mouth": "Human mouth",
-  "head": "Human head",
-  "hair": "Hair",
-  "leg": "Human leg",
-  "arm": "Arm",
-  "teeth": "Human tooth",
-  "finger": "Finger",
-  "shirt": "Shirt",
-  "t-shirt": "T-shirt",
-  "shoes": "Shoe",
-  "socks": "Sock",
-  "skirt": "Skirt",
-  "coat": "Coat",
-  "house": "House",
-  "bed": "Bed",
-  "window": "Window",
-  "tree": "Tree",
-  "sun": "Sun",
-  "moon": "Moon",
-  "cloud": "Cloud",
-  "rainbow": "Rainbow",
-  "umbrella": "Umbrella",
-  "key": "Key (lock)",
-  "cup": "Cup",
-  "spoon": "Spoon",
-  "box": "Box",
-  "bottle": "Bottle",
-  "phone": "Mobile phone",
-  "beach": "Beach"
- },
  "chosen": {
   "advertisement": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
   "agriculture / farmer": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
@@ -502,5 +425,73 @@
   "yawn": "Yawning woman.jpg",
   "zebra": "Plains Zebra Equus quagga.jpg",
   "zoo": "Przewalskis horses exposition, Zoo Prague.jpg"
+ },
+ "search": {
+  "egg": [
+   "chicken egg white background"
+  ],
+  "noodles": [
+   "bowl of noodles"
+  ],
+  "cake": [
+   "birthday cake candles"
+  ],
+  "car": [
+   "red car parked side view"
+  ],
+  "carrot": [
+   "carrots bunch fresh"
+  ],
+  "lemon": [
+   "lemon fruit whole"
+  ],
+  "bottle": [
+   "plastic water bottle"
+  ],
+  "box": [
+   "cardboard box"
+  ],
+  "t-shirt": [
+   "plain t-shirt"
+  ],
+  "shoes": [
+   "pair of sneakers"
+  ],
+  "mouth": [
+   "child open mouth"
+  ],
+  "pen": [
+   "ballpoint pen"
+  ],
+  "spider": [
+   "garden spider web"
+  ],
+  "table": [
+   "wooden dining table"
+  ],
+  "sun": [
+   "sun in blue sky"
+  ],
+  "phone": [
+   "smartphone in hand"
+  ],
+  "train": [
+   "passenger train locomotive"
+  ],
+  "hair": [
+   "girl long hair back view"
+  ],
+  "doll": [
+   "rag doll toy"
+  ],
+  "foot": [
+   "bare foot child"
+  ],
+  "juice": [
+   "glass of orange juice"
+  ],
+  "coat": [
+   "winter coat on hanger"
+  ]
  }
 }
