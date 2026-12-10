@@ -389,6 +389,7 @@ const SUITES = [
   { name: "reception TV song copies", file: "reception-tv-songs.test.mjs", migrations: [] },
   // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
   { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
+  { name: "reception TV screens moved frame by frame (Remotion design)", file: "reception-frames.test.mjs", migrations: [] },
   // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
   { name: "reception highlight backup", file: "reception-highlight-backup.test.mjs", migrations: [] },
   { name: "reception highlight backup database", file: "reception-highlight-backup-db.test.mjs", migrations: [] },

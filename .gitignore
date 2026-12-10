@@ -86,3 +86,4 @@ hec-audio-eval/
 !scripts/lesson-eval/tests/fixtures/hyp.rttm
 
 preview/visual-ux/.vite-cache
+public/reception-tv/demo-media/
