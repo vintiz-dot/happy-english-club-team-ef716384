@@ -83,7 +83,7 @@ describe("the rings", () => {
   test("the database's memory turns red only when it borrows a lot of disk (the 8 Dec freeze)", () => {
     const [mem] = databaseGauges(vitals(), machine(20));
     expect(mem).toMatchObject({ key: "memory", figure: "71%", level: "ok", sub: "of 420 MB, plus 20 MB borrowed from disk" });
-    expect(databaseGauges(vitals(), machine(200))[0].level).toBe("watch");
+    expect(databaseGauges(vitals(), machine(650))[0].level).toBe("watch");
     expect(databaseGauges(vitals(), machine(900))[0].level).toBe("act");
     expect(databaseGauges(vitals(), null)[0]).toMatchObject({ value: null, figure: "–", level: "unknown" });
   });
@@ -138,7 +138,9 @@ describe("the main database's state", () => {
     expect(databaseState(input({ vitals: vitals({ sizeBytes: FREE_DB_LIMIT_BYTES * 0.92 }) })).badge).toBe("Nearly full");
     expect(databaseState(input({ pingMs: 2400 }))).toMatchObject({ level: "watch", badge: "Slow", why: "It takes 2.4 s to answer. Pages feel slow." });
     expect(databaseState(input({ vitals: vitals({ longestS: 45 }) })).why).toContain("45 s");
-    expect(databaseState(input({ view: view({ machine: machine(200) }) })).badge).toBe("Short of memory");
+    expect(databaseState(input({ view: view({ machine: machine(650) }) })).badge).toBe("Short of memory");
+    // 10 Dec 2026: 290 MB right after a restart and 450 MB after a day are this server's usual level, not a fault.
+    expect(databaseState(input({ view: view({ machine: machine(453) }) })).level).toBe("ok");
     expect(databaseState(input({ vitals: null, view: null, pingMs: null }))).toMatchObject({ level: "unknown", badge: "Checking" });
   });
 });

@@ -5,18 +5,34 @@ const MB = 1048576;
 const mem = (swapUsedMb: number) => ({ memTotal: 400 * MB, memAvailable: 60 * MB, swapTotal: 1024 * MB, swapFree: (1024 - swapUsedMb) * MB });
 
 describe("Fix it database memory line", () => {
-  test("little borrowed disk is fine", () => {
-    expect(dbMemoryWords(mem(20)).level).toBe("ok");
+  // Measured on Supabase's own charts, 9-10 Dec 2026: 285 MB ten minutes after a restart, 370 MB twenty minutes
+  // later, 320 to 440 MB all of the day before, one-minute peaks near 500 MB, lessons running normally. None of that
+  // is a fault, and a restart does not change it.
+  test("the level half an hour after a restart (370 MB) is the usual level, and says a restart does not lower it", () => {
+    const w = dbMemoryWords(mem(370));
+    expect(w.level).toBe("ok");
+    expect(w.fix).toBeNull();
+    expect(w.why).toContain("always borrows 300 to 500 MB of slow disk");
+    expect(w.why).toContain("a restart does not lower it");
+    expect(w.why).toContain("It is borrowing 370 MB now");
   });
-  test("150 MB or more borrowed: short of memory", () => {
-    const w = dbMemoryWords(mem(200));
+  test("the level the owner restarted for on 10 Dec (453 MB) is still the usual level", () => {
+    expect(dbMemoryWords(mem(453)).level).toBe("ok");
+    expect(dbMemoryWords(mem(505)).level).toBe("ok");
+  });
+  test("600 MB or more borrowed is past the usual band: restart between lessons", () => {
+    expect(dbMemoryWords(mem(599)).level).toBe("ok");
+    const w = dbMemoryWords(mem(650));
     expect(w.level).toBe("watch");
-    expect(w.why).toContain("200 MB");
+    expect(w.why).toContain("650 MB");
+    expect(w.fix).toContain("Restart project");
   });
-  test("the 8 Dec freeze (about 900 MB borrowed) asks for a restart", () => {
+  test("the 8 Dec freeze (about 900 MB borrowed) asks for a restart now", () => {
     const w = dbMemoryWords(mem(900));
     expect(w.level).toBe("act");
+    expect(w.why).toContain("900 MB of slow disk out of 1024 MB");
     expect(w.fix).toContain("Restart project");
+    expect(dbMemoryWords(mem(800)).level).toBe("act");
   });
   test("reads the node_exporter figures, with or without labels", () => {
     const text = [
