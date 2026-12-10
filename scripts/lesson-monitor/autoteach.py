@@ -31,6 +31,27 @@ THE RULE (D8). Calibration live (scoring.Calibration) and able to judge a readin
 P(own) >= p_auto (0.99) and every other child's P <= 0.01. Otherwise the raw rule: own score >= the model's naming
 threshold + 0.10, own - best other >= 0.15, and the next loaded model also ranks the child first.
 
+A CLEAN ROLL CALL (owner, 10 Dec 2026: "Yes, when the roll call is clean"). A voice roll call (read + talk, kind
+"roll_call") teaches the tapped child's voice at once, with no teacher confirmation first, when decide_roll_call finds
+nothing doubtful. Who the child is comes from the teacher's tap and the child's own mic, not from a voice match, so the
+reading's trust (first_readings), anchors, no_others, auto_share and the random check do not apply. It waits with:
+
+  not_one_voice   one-voice score under 0.65 (the roll call's own bar for a group is 0.55)
+  short           under 20 s of clean speech
+  mic_unclear     its parts were heard at two different mics
+  not_seat_mic    the mic board seats the child at another mic at that moment
+  sounds_like     the voice is clearly closer to another child's print
+  weak_match      the child already has 8 s or more of Lark samples and this voice is under the naming threshold to them
+  close_to_other  another child's print (any consenting child) is over the naming threshold and not 0.15 behind the
+                  child's own
+  same_voice      another child's roll call in the SAME lesson is the same voice by the naming threshold (both wait)
+  auto_off        the circuit breaker
+And from the database: paused (a teacher took one of the child's automatic answers back; lifted by two confirmations),
+no_consent, answered, not_suggested. Its samples carry src "roll" (nightly.auto_src), not "auto": voiceprints.capped
+keeps "auto" samples to half of a print, which would throw a first roll call away. They name the child in later lessons
+but never anchor a reading (D7 stands). The teacher's undo is the same as for a reading ("Not <child>", or Change under Name the
+voices): the samples come back out, the child is paused, and the breaker counts it.
+
 CIRCUIT BREAKER: the teacher's answers to the checks (audited) and every automatic reading a teacher changed or took
 back (corrected) are counted in autoteach.json (ids and counts, no voice data). With at least 50 of them, more than
 2 % wrong switches auto-teach off ("auto_off") until the owner resets the file. Published in Admin > Voices' health.
@@ -56,10 +77,13 @@ SETTINGS = {
     "breaker_min": 50,           # audited + corrected readings needed before the breaker may switch off
     "breaker_wrong_pct": 2.0,    # more than this share wrong switches auto-teach off
     "top_k": 3,
+    # A clean roll call (decide_roll_call)
+    "roll_call_min_s": 20.0,     # clean speech of the child's roll call, both parts together
+    "roll_call_own_min_s": 8.0,  # Lark seconds the child must already have before the roll call is compared with them
 }
 
 WAIT_CODES = ("not_one_voice", "short", "not_seat_mic", "sounds_like", "no_print", "weak_match", "close_to_other",
-              "no_others", "models_disagree", "auto_share", "auto_off", "check")
+              "no_others", "models_disagree", "auto_share", "auto_off", "check", "mic_unclear", "same_voice")
 DB_WAIT_CODES = ("first_readings", "paused", "no_consent", "not_reading", "answered", "not_suggested")
 DETAIL_KEYS = ("score", "other", "margin", "clean_s", "mic", "share", "one_voice", "model", "calibration")
 
@@ -151,6 +175,51 @@ def decide(reading: dict, vecs: dict, child: str, own: dict, others: dict, *, sh
         return wait("auto_off")
     if check:
         return {"teach": False, "eligible": True, "why": "check", "detail": det}
+    return {"teach": True, "eligible": True, "why": None, "detail": det}
+
+
+def decide_roll_call(group: dict, child: str, own: list, others: dict, peers: dict, *, shown: str, threshold: float,
+                     own_s: float = 0.0, seat_mic: str | None = None, breaker_off: bool = False,
+                     s: dict = SETTINGS) -> dict:
+    """{"teach", "eligible", "why", "detail"} for one child's voice roll call (rollcall._part_group, kind "roll_call").
+    Pure. own: the child's Lark sample vectors of the shown model from OTHER lessons (own_s: their seconds); others:
+    {other child: [vectors]}, every consenting child with any sample; peers: {other child: the shown-model vector of
+    their roll call in this same lesson}. The child is known by the tap and the mic, so nothing here needs a print:
+    the prints and the peers can only make it wait."""
+    mics = list((group.get("enrol") or {}).get("mics") or [])
+    one = group.get("score")
+    secs = float(group.get("seconds") or 0.0)
+    det = {"clean_s": _r(secs, 1), "mic": mics[0] if len(mics) == 1 else None, "one_voice": _r(one, 3),
+           "model": shown, "calibration": "roll_call"}
+
+    def wait(why):
+        return {"teach": False, "eligible": False, "why": why, "detail": det}
+    vec = (group.get("vecs") or {}).get(shown)
+    if one is None or not np.isfinite(one) or float(one) < s["one_voice_min"] or vec is None:
+        return wait("not_one_voice")
+    if secs < s["roll_call_min_s"]:
+        return wait("short")
+    if len(mics) != 1:
+        return wait("mic_unclear")
+    if seat_mic and seat_mic != mics[0]:
+        return wait("not_seat_mic")
+    if group.get("sounds_like"):
+        return wait("sounds_like")
+    v = np.asarray(vec, dtype=np.float64)
+    mine = _scores(v, {child: own}, s["top_k"]).get(child) if own_s >= s["roll_call_own_min_s"] and len(own) else None
+    oth = _scores(v, {c: vs for c, vs in (others or {}).items() if c != child}, s["top_k"])
+    best_other = max(oth.values()) if oth else None
+    det.update(score=_r(mine), other=_r(best_other),
+               margin=_r(mine - best_other) if mine is not None and best_other is not None else None)
+    if mine is not None and mine < threshold:
+        return wait("weak_match")
+    if best_other is not None and best_other >= threshold and (mine is None or mine - best_other < s["raw_margin"]):
+        return wait("close_to_other")
+    for c, pv in (peers or {}).items():
+        if c != child and pv is not None and float(np.asarray(pv, dtype=np.float64) @ v) >= threshold:
+            return wait("same_voice")
+    if breaker_off:
+        return wait("auto_off")
     return {"teach": True, "eligible": True, "why": None, "detail": det}
 
 

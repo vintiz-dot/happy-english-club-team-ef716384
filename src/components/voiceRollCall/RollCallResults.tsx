@@ -86,7 +86,7 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
   const hasRoll = results.some((r) => r.part === "read" || r.part === "talk");
   const title = hasScript && hasRoll ? "Voice roll call and daily reading" : hasScript ? "Daily voice reading" : "Voice roll call";
 
-  const answer = (g: string, childId: string, kind: "yes" | "not", wasAuto: boolean) => {
+  const answer = (g: string, childId: string, kind: "yes" | "not", wasAuto: boolean, rollCall = false) => {
     if (!rid) return;
     const child = nameOf(childId);
     name.mutate(
@@ -94,6 +94,7 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
       {
         onSuccess: () => {
           toast.success(kind === "yes" ? `Saved: ${child}.`
+            : wasAuto && rollCall ? `Taken back out. ${child}'s voice waits for your yes the next ${READING_CONFIRMATIONS} times.`
             : wasAuto ? `Taken back out. ${child}'s next ${READING_CONFIRMATIONS} readings wait for you.` : `Saved: not ${child}.`);
         },
         onError: (e: unknown) => toast.error(`Not saved: ${e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)}`),
@@ -117,6 +118,9 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
           // One answer per voice group: a full roll call's read and talk share one group; a reading has its own.
           const readingGroups = [...new Map(k.parts.filter((p) => p.part === "script" && p.outcome === "group" && p.group)
             .map((p): [string, RollCallResult] => [p.group as string, p])).values()];
+          // A roll call that taught by itself (a clean one does since 10 Dec 2026) gets the same undo, once per group.
+          const autoRollCalls = [...new Map(k.parts.filter((p) => p.part !== "script" && p.outcome === "group" && p.group && p.autoLearned)
+            .map((p): [string, RollCallResult] => [p.group as string, p])).values()];
           const words = k.parts.map((p) => resultWords(p, nameOf, { childName: child, confirmedSoFar: confirmedOf(k.childId), onReport: true }));
           return (
             <li key={k.childId} className="space-y-2 py-3">
@@ -139,6 +143,18 @@ export function RollCallResults({ body, rows, nameOf, headingAs = "h2", reportId
                   );
                 })}
               </ul>
+              {rid ? autoRollCalls.map((p) => {
+                const g = p.group as string;
+                return (
+                  <div key={g} className="flex flex-wrap items-center gap-2">
+                    <TextLink className="min-w-hec-target justify-center" onClick={() => listen(g)}>Listen</TextLink>
+                    <Button size="sm" variant="outline" disabled={name.isPending && name.variables?.group === g}
+                      onClick={() => answer(g, k.childId, "not", true, true)}>
+                      Not {child}
+                    </Button>
+                  </div>
+                );
+              }) : null}
               {rid ? readingGroups.map((p) => {
                 const g = p.group as string;
                 const pending = name.isPending && name.variables?.group === g;

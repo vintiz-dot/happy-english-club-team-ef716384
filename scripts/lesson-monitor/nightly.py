@@ -624,6 +624,19 @@ def _lark_prepare(api, row, by, window, folder: Path, guard, use_teacher: bool):
         raise transcribe.Stopped()
 
 
+def error_place(e: BaseException) -> str:
+    """Where an error was raised, as "file.py:line function" of the innermost frame that is this job's own code (else
+    the innermost frame). A code location only: no value, no message."""
+    import traceback
+    here = Path(__file__).resolve().parent
+    frames = traceback.extract_tb(e.__traceback__)
+    own = [f for f in frames if Path(f.filename).resolve().parent == here]
+    f = (own or frames or [None])[-1]
+    if f is None:
+        return "unknown"
+    return f"{Path(f.filename).name}:{f.lineno} {f.name}"[:80]
+
+
 def _lark_finish(api, row, body: dict, lark, window, guard):
     """The new engine's voices; a failure leaves the report as the old path would (no voices), with a code."""
     import multimic
@@ -638,7 +651,12 @@ def _lark_finish(api, row, body: dict, lark, window, guard):
     except multimic.Stopped:
         raise transcribe.Stopped()
     except Exception as e:  # noqa: BLE001
-        pc.log(f"{rid} lark voices skipped: error_{type(e).__name__.lower()}"[:120])
+        where = error_place(e)
+        pc.log(f"{rid} lark voices skipped: error_{type(e).__name__.lower()} at {where}"[:160])
+        # Said in the report too (10 Dec 2026: Jupiter 8 Dec lost its voices in three runs and only the VM's log knew):
+        # the error's type and the line of this code that raised it. Never its message, which may hold an id.
+        if isinstance(body.get("settings"), dict) and isinstance(body["settings"].get("lark"), dict):
+            body["settings"]["lark"]["voices_skipped"] = {"error": type(e).__name__.lower()[:40], "at": where}
         for k in ("voice", "mics"):
             body.pop(k, None)
         for ln in body["lines"]:
@@ -899,7 +917,7 @@ def learn_from_answers(api, ctx: dict) -> int:
                 # Every sample carries the lesson's date, so a print can be seen to need renewing.
                 for model, items in voiceprints.group_samples(g).items():
                     try:
-                        taught += voiceprints.add(a["student_id"], items, "auto" if auto else "answer", rid,
+                        taught += voiceprints.add(a["student_id"], items, auto_src(kind) if auto else "answer", rid,
                                                   a["group_key"], model, day=pending.get("session_date"), ch=ch)
                     except ValueError:
                         continue
@@ -1086,7 +1104,7 @@ def finish_voice(api, row: dict, res) -> None:
                  "score": g["score"]}
             if g.get("kind") in ("enrol", "roll_call", "reading"):   # no kind = an ordinary voice group (D4)
                 d["kind"] = g["kind"]
-            if g.get("wait"):   # a daily reading waiting for the teacher, and why (autoteach.py's code)
+            if g.get("wait"):   # a daily reading or a roll call waiting for the teacher, and why (autoteach.py's code)
                 d["wait"] = g["wait"]
             groups.append(d)
         bad = finite_numbers(groups)  # a NaN here made the database refuse every group of the 28 Nov pilot (HTTP 400)
@@ -1104,7 +1122,7 @@ def finish_voice(api, row: dict, res) -> None:
         g["key"]: (g["vec"], g["seconds"], {"vecs": g.get("vecs"), "guess": g.get("guesses"), "blind": g.get("blind"),
                                            "shown": g["suggested"] is not None, "parts": g.get("parts"),
                                            "kind": g.get("kind"), "eligible": g.get("eligible"), "wait": g.get("wait"),
-                                           "student": g.get("suggested") if g.get("kind") == "reading" else None,
+                                           "student": g.get("suggested") if g.get("kind") in AUTO_KINDS else None,
                                            "detail": _auto_detail(g)})
         for g in res["groups"]}, shown_model, ch=ch, cal=res.get("cal"))
     n = 0
@@ -1115,7 +1133,12 @@ def finish_voice(api, row: dict, res) -> None:
                 n += k
     if n:
         pc.log(f"{rid} voices: {n} voice sample(s) of {len(res['samples'])} child(ren) learned from taps")
-    if saved:   # a reading is named only on a saved group
+    if saved:   # a reading or a roll call is named only on a saved group
+        # A lesson made again (late mics, "Use it anyway") saved NEW groups: what its earlier run taught by itself went
+        # with the old groups, and nobody could take it back any more. This run teaches again what still holds.
+        gone = voiceprints.remove_source(rid, ("auto", "roll"))
+        if gone:
+            pc.log(f"{rid} voices: {gone} sample(s) the lesson's earlier run learned by itself taken back out")
         auto_teach(api, row, res)
 
 
@@ -1143,6 +1166,16 @@ def save_voice_groups(api, rid: str, groups: list, sleep=time.sleep) -> bool:
     return False
 
 
+AUTO_KINDS = ("reading", "roll_call")   # the groups that may teach by themselves (autoteach.py)
+
+
+def auto_src(kind: str | None) -> str:
+    """The source of a sample learned with no teacher's answer: "auto" for a daily reading (named by a voice match, so
+    kept to half of a print, voiceprints.capped) and "roll" for a voice roll call (named by the teacher's tap and the
+    child's own mic, so it may be a child's whole print: a first roll call is)."""
+    return "roll" if kind == "roll_call" else "auto"
+
+
 def _auto_detail(g: dict) -> dict | None:
     d = (g.get("auto_decision") or {}).get("detail")
     if not d:
@@ -1152,15 +1185,16 @@ def _auto_detail(g: dict) -> dict | None:
 
 
 def auto_teach(api, row: dict, res) -> list[str]:
-    """D4: after the groups are saved, the daily readings with nothing doubtful about them are named automatically by
-    the database (lesson_monitor_auto_name_voice_groups, admin only, which checks the child's trust and consent again).
-    Only the keys it NAMED become "auto" samples here, and are then marked learned; a refused key keeps waiting for the
-    teacher with the database's reason. A database without the function names nothing (they wait). Returns the named
-    keys. Never stops anything."""
+    """D4: after the groups are saved, the daily readings and (10 Dec 2026) the voice roll calls with nothing doubtful
+    about them are named automatically by the database (lesson_monitor_auto_name_voice_groups, admin only, which
+    checks consent again, a reading's trust, and that the child is not paused). Only the keys it NAMED become "auto"
+    samples here, and are then marked learned; a refused key keeps waiting for the teacher with the database's reason.
+    A database without the function names nothing (they wait), and one from before 20261210100000 answers
+    "not_reading" for a roll call. Returns the named keys. Never stops anything."""
     if not res:
         return []
     rid = row["recording_id"]
-    teach = [g for g in res.get("groups") or [] if g.get("teach") and g.get("kind") == "reading" and g.get("suggested")]
+    teach = [g for g in res.get("groups") or [] if g.get("teach") and g.get("kind") in AUTO_KINDS and g.get("suggested")]
     if not teach:
         return []
     allowed = (VOICE or {}).get("allowed")
@@ -1190,7 +1224,8 @@ def auto_teach(api, row: dict, res) -> list[str]:
         for model in (g.get("vecs") or {}):
             items = [(p["vecs"][model], p["seconds"], p.get("part")) for p in g.get("parts") or [] if model in (p.get("vecs") or {})]
             try:
-                n += voiceprints.add(g["suggested"], items, "auto", rid, key, model, day=row.get("session_date"), ch="lark")
+                n += voiceprints.add(g["suggested"], items, auto_src(g.get("kind")), rid, key, model,
+                                     day=row.get("session_date"), ch="lark")
             except ValueError:
                 continue
         voiceprints.update_pending(rid, key, auto=g["suggested"])
@@ -1217,7 +1252,8 @@ def auto_teach(api, row: dict, res) -> list[str]:
     whys: dict[str, int] = {}
     for x in refused:
         whys[str(x.get("why") or "refused")[:32]] = whys.get(str(x.get("why") or "refused")[:32], 0) + 1
-    pc.log(f"{rid} daily readings: {len(named)} learned by themselves"
+    n_roll = sum(1 for k in named if by_key[k].get("kind") == "roll_call")
+    pc.log(f"{rid} daily readings: {len(named) - n_roll} learned by themselves, voice roll calls: {n_roll}"
            + (f", waiting: {', '.join(f'{k} {v}' for k, v in sorted(whys.items()))}" if whys else ""))
     return named
 

@@ -1,6 +1,7 @@
 """rollcall.py (voice roll call, 30 Nov 2026): each child reads and talks at their own Lark mic; each part runs to the
 next mark (the teacher's voice never cuts it), read and talk stay separate samples, every part's outcome is reported
-with its reason and numbers, and nothing teaches a voiceprint until the teacher confirms. Synthetic audio only."""
+with its reason and numbers, and a teacher's confirmation teaches a voiceprint (a clean roll call teaching by itself,
+10 Dec 2026: test_roll_call_teach.py). Synthetic audio only."""
 from __future__ import annotations
 
 import numpy as np

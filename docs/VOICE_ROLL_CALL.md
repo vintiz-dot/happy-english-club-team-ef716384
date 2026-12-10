@@ -49,8 +49,13 @@ Teacher, during a recorded lesson with the Lark mics on: Classroom > Voice roll 
   `too_little_speech` (under 20 s clean for the child in this lesson), `not_one_voice`.
 - One voice group per child, suggested as that child, holding one sample PER PART (read, talk). When the child's voice
   is clearly closer to another enrolled child's print, the group says so (`sounds_like`) and the review page warns.
-- Nothing is learned until the teacher confirms the group on the lesson report ("this is <child>"); then
-  `nightly.learn_from_answers` adds each part as its own sample, dated. A tap alone never teaches.
+- Since 10 Dec 2026 (owner: "Yes, when the roll call is clean") a clean roll call teaches the child's voice at once:
+  one voice (0.65), 20 s of clean speech, one mic that the board does not contradict, not like another child's voice
+  or another child's roll call in the same lesson (`autoteach.decide_roll_call`). Each part becomes its own dated
+  sample with `src: "roll"`. The teacher's undo ("Not <child>" on the report) takes them back out and pauses the
+  child until two confirmations. Any doubt waits for the teacher with its reason, and then nothing is learned until
+  the teacher confirms the group ("this is <child>"; `nightly.learn_from_answers`). A tap alone, without the audio
+  passing those checks, never teaches.
 - Every roll-call part's outcome goes into the report (`mics.enrol.roll_call`, ids and numbers only).
 
 ## Where it shows

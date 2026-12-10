@@ -109,7 +109,9 @@ export function VoiceGroups({ reportId, rows, voices, lines, kids, nameOf, play,
               </div>
               {fromRollCall && !done ? (
                 <p className="text-hec-caption text-hec-ink-soft" data-group-why={g.group_key}>
-                  {row.kind === "reading" ? waitWords(row.wait_reason, hint ? nameOf(hint) : "this child") : "From the voice roll call."}
+                  {row.kind === "reading" ? waitWords(row.wait_reason, hint ? nameOf(hint) : "this child")
+                    : row.wait_reason ? `From the voice roll call. ${waitWords(row.wait_reason, hint ? nameOf(hint) : "this child")}`
+                    : "From the voice roll call."}
                   {quick || yes ? "" : audible ? " Listen first: Yes appears once you have played it." : " Nothing to play: choose the child in the list only if you are sure."}
                 </p>
               ) : null}
