@@ -795,7 +795,7 @@
         (p.rank === 1 ? '<div class="fx-glow" data-fx="halo" data-at="34"></div><div class="fx-burst" data-fx="confetti" data-at="34"></div><div class="fx-glint" data-fx="glint" data-r="135" data-at="44"></div><div class="crown" data-fx="drop" data-at="24">♛</div>' : "") +
         photo(p, p.rank === 1 ? 170 : 140) +
         '<div class="name">'  + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div>" +
-        '<div class="block" data-fx="grow' + (p.rank === 1 ? " sheen" : "") + '" data-at="' + [10, 4, 16][i] + '" style="height:' + heights[i] + 'px"><div class="rk" data-fx="stamp" data-at="' + [20, 14, 26][i] + '">' + p.rank + '</div><div class="pts" data-fx="countup" data-at="' + [18, 12, 24][i] + '">' + fmt(p.points) + " pts</div></div></div>";
+        '<div class="block" data-fx="grow' + (p.rank === 1 ? " sheen" : "") + '" data-at="' + [10, 4, 16][i] + '" style="height:' + heights[i] + 'px"><div class="rk" data-fx="stamp" data-at="' + [20, 14, 26][i] + '">' + p.rank + '</div><div class="pts" data-fx="row countup" data-at="' + [18, 12, 24][i] + '">' + fmt(p.points) + " pts</div></div></div>";
     }
     var rest = "";
     for (var j = 3; j < top.length; j++) {
