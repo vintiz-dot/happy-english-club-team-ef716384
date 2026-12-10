@@ -406,6 +406,27 @@ await S.endSession();
   ok("minor: ...and it ends once they are sent", r.disposed === 1);
 }
 console.log("=== full screen hides everything outside it ===");
+{
+  // 10 Dec 2026 (SKY 1, 8 Dec: the teacher's microphone gone for 52 minutes, said only on the recorder screen).
+  const m = S.floatingBarModel("recording", "SKY 1", false, { micsGone: ["teacher"] });
+  ok("a microphone that stopped is said on the bar of every page, as an alert", m.show && m.alert && m.redDot && /THE TEACHER'S MICROPHONE STOPPED/.test(m.text), m.text);
+  ok("the room microphone is named too", /THE ROOM MICROPHONE STOPPED/.test(S.floatingBarModel("recording", "", false, { micsGone: ["room"] }).text));
+  ok("none gone: plain Recording", S.floatingBarModel("recording", "SKY 1", false, { micsGone: [] }).text === "Recording - SKY 1");
+  store.m.clear();
+  const r = fakeRec("recording"); const listeners = [];
+  const on = r.on; r.on = (k, fn) => { if (k === "health") { listeners.push(fn); return () => {}; } return on(k, fn); };
+  S.adopt("t-mic", r);
+  for (const fn of listeners) fn({ kind: "device_unplugged", track: "teacher", tMs: 544000 });
+  ok("the session hears the engine: the bar says it", /TEACHER'S MICROPHONE STOPPED/.test(model()?.text ?? ""), model()?.text);
+  for (const fn of listeners) fn({ kind: "device_lost", track: "teacher", tMs: 604000 });
+  ok("still said once it is 'lost' (gone a minute)", S.barExtra().micsGone.length === 1);
+  for (const fn of listeners) fn({ kind: "device_restored", track: "teacher", tMs: 3654000 });
+  ok("back: the bar is plain again", (model()?.text ?? "").startsWith("Recording") && !model()?.alert, model()?.text);
+  for (const fn of listeners) fn({ kind: "device_unplugged", track: "room", tMs: 1 });
+  r.emit("uploading");
+  ok("the lesson ended: nothing is carried to the next one", S.barExtra().micsGone.length === 0);
+  await S.endSession();
+}
 ok("full screen: drawn even while the recorder screen is attached", S.floatingBarModel("recording", "", true, { fullscreen: true }).show);
 ok("full screen: Stop is there while capturing", S.floatingBarModel("stalled", "", true, { fullscreen: true }).stop);
 {
