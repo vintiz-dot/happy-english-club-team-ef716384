@@ -689,6 +689,10 @@ const SUITES = [
   { name: "speaking games play", file: "speak-games-play.test.mjs", migrations: [] },
   // The youngest classes (owner, 11 Dec 2026): common first words with real photos, for classes with no decks.
   { name: "speaking games first words", file: "speak-first-words.test.mjs", migrations: [] },
+  // Grammar Coach (owner, 11 Dec 2026): a grammar teacher as a game, one rule at a time from the class's own
+  // grammar slides and worksheets; and the one thing the database learns, the game's name.
+  { name: "speaking games grammar coach", file: "speak-coach.test.mjs", migrations: [] },
+  { name: "speaking games grammar coach db", file: "speak-coach-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql"] },
   { name: "teach pip", file: "teach-pip.test.mjs", migrations: [] },
   { name: "teach pip db", file: "teach-pip-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211110000_teach_pip.sql"] },
 ];

@@ -8,13 +8,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coins, Flame, Gem, Hourglass, Mic, Star, Timer } from "lucide-react";
+import { Coins, Flame, Gem, Hourglass, Mic, Shapes, Star, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { PipImage } from "@/components/fx/PipImage";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD, FOCUS } from "@/components/student/nova/ivory";
 import { PHOTO_CREDITS } from "@/lib/lessonDecks/pictures";
 import type { FinishResult, HomeGame, SpeakState, SpeakStore } from "@/lib/speakGames/api";
+import { coachLessons, nextRule, ruleProgress, type CoachLesson } from "@/lib/speakGames/coach";
 import type { SpeakCopyKey } from "@/lib/speakGames/copy";
 import { SPRINT_KINDS, minutesLeft, type GameLog } from "@/lib/speakGames/games";
 import { unitProgress } from "@/lib/speakGames/ladder";
@@ -22,6 +23,7 @@ import { readsAloud } from "@/lib/speakGames/level";
 import { openEar, type Ear, type EarProblem } from "@/lib/speakGames/listen";
 import { pipTopic, type PipLine, type PipTopic } from "@/lib/speakGames/pip";
 import { useClassBank, type GameClass } from "@/lib/speakGames/useClassBank";
+import { GrammarCoach } from "./GrammarCoach";
 import { Results } from "./Results";
 import { SpeakSprint } from "./SpeakSprint";
 import { TeachPip } from "./TeachPip";
@@ -37,9 +39,9 @@ const PROBLEM: Record<EarProblem, [SpeakCopyKey, SpeakCopyKey]> = {
 
 type Mode =
   | { at: "home" }
-  | { at: "game"; game: HomeGame; ear: Ear; round: number }
+  | { at: "game"; game: HomeGame; ear: Ear; round: number; rule?: CoachLesson }
   | { at: "pip"; ear: Ear; topic: PipTopic }
-  | { at: "result"; game: HomeGame; log: GameLog; seconds: number };
+  | { at: "result"; game: HomeGame; log: GameLog; seconds: number; rule?: CoachLesson };
 
 const unitKey = (classId: string) => `hec-speak-unit:${classId}`;
 
@@ -84,7 +86,7 @@ export function SpeakGames({
   const closeEar = useCallback(() => { earRef.current?.close(); earRef.current = null; }, []);
   useEffect(() => closeEar, [closeEar]);
 
-  const play = useCallback(async (game: HomeGame) => {
+  const play = useCallback(async (game: HomeGame, rule?: CoachLesson) => {
     if (opening) return;
     setOpening(game);
     setProblem(null);
@@ -93,7 +95,7 @@ export function SpeakGames({
     setOpening(null);
     if (typeof ear === "string") { setProblem(ear); return; }
     earRef.current = ear;
-    setMode((m) => ({ at: "game", game, ear, round: m.at === "game" ? m.round + 1 : Date.now() }));
+    setMode((m) => ({ at: "game", game, ear, rule, round: m.at === "game" ? m.round + 1 : Date.now() }));
   }, [opening, closeEar, preview, typed]);
 
   const teach = useCallback(async (topic: PipTopic) => {
@@ -108,10 +110,10 @@ export function SpeakGames({
     setMode({ at: "pip", ear, topic });
   }, [opening, closeEar, preview, typed]);
 
-  const onEnd = useCallback((game: HomeGame) => (log: GameLog, seconds: number) => {
+  const onEnd = useCallback((game: HomeGame, rule?: CoachLesson) => (log: GameLog, seconds: number) => {
     closeEar();
     // Stopped before anything was said: there is nothing to save or show.
-    setMode(log.answers.length === 0 ? { at: "home" } : { at: "result", game, log, seconds });
+    setMode(log.answers.length === 0 ? { at: "home" } : { at: "result", game, log, seconds, rule });
   }, [closeEar]);
 
   const home = useCallback(() => {
@@ -125,6 +127,9 @@ export function SpeakGames({
   const progress = useMemo(() => (s ? unitProgress(book.bank, s.mastery) : []), [book.bank, s]);
   const sprintReady = useMemo(() => book.bank.some((b) => SPRINT_KINDS.includes(b.kind)), [book.bank]);
   const topic = useMemo(() => pipTopic(book.focus, book.level, book.bank), [book.focus, book.level, book.bank]);
+  // Grammar Coach: the rules of the unit in play that have enough to say aloud (none for a first-words class).
+  const rules = useMemo(() => (book.focus ? coachLessons(book.focus, book.bank) : []), [book.focus, book.bank]);
+  const startRule = useMemo(() => (s ? nextRule(rules, s.mastery) : null), [rules, s]);
 
   if (book.status === "none") {
     return <EmptyState kind="processing" title={<T k="noBook" />} body={<T k="noBook.body" />} />;
@@ -143,6 +148,10 @@ export function SpeakGames({
   const canPlayAgain = (r: FinishResult) => !store.saves || minutesLeft(r.secondsToday, s.limits.secondsADay) > 0;
   const common = { bank: book.bank, skill: s.skill, mastery: s.mastery, focusUnit: book.focusUnit, readAloud: readsAloud(book.level), savedCoins: s.coins, store };
 
+  if (mode.at === "game" && mode.game === "grammar") {
+    if (!mode.rule) return null;
+    return <GrammarCoach key={mode.round} {...common} rule={mode.rule} ear={mode.ear} onEnd={onEnd("grammar", mode.rule)} />;
+  }
   if (mode.at === "game") {
     const Game = mode.game === "sprint" ? SpeakSprint : TreasureTalk;
     return <Game key={mode.round} {...common} ear={mode.ear} onEnd={onEnd(mode.game)} />;
@@ -153,9 +162,9 @@ export function SpeakGames({
   if (mode.at === "result") {
     return (
       <Results
-        game={mode.game} log={mode.log} seconds={mode.seconds} store={store} bank={book.bank}
+        game={mode.game} log={mode.log} seconds={mode.seconds} store={store} bank={mode.rule ? [...book.bank, ...mode.rule.tasks] : book.bank}
         canPlayAgain={canPlayAgain}
-        onAgain={() => { void qc.invalidateQueries({ queryKey: ["speak-state", storeKey] }); void play(mode.game); }}
+        onAgain={() => { void qc.invalidateQueries({ queryKey: ["speak-state", storeKey] }); void play(mode.game, mode.rule); }}
         onHome={home}
       />
     );
@@ -200,6 +209,41 @@ export function SpeakGames({
             </section>
           ))}
         </div>
+      )}
+
+      {!dayDone && rules.length > 0 && (
+        <section className={cn(CARD, "flex flex-col gap-4")} data-coach-card>
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="inline-flex h-12 w-12 items-center justify-center rounded-hec-md bg-hec-brass-fill text-hec-on-brass"><Shapes className="h-7 w-7" /></span>
+            <h2 className="font-display text-hec-h2 font-medium text-hec-ink"><T k="grammar.name" /></h2>
+          </div>
+          <p className="text-hec-body text-hec-ink-soft"><T k="grammar.body" /></p>
+          <ul className="divide-y divide-hec-line border-y border-hec-line" aria-label={en("grammar.rules")}>
+            {rules.map((r) => {
+              const p = ruleProgress(r, s.mastery);
+              return (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="font-medium text-hec-ink">{r.title}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-hec-small tabular-nums text-hec-ink-soft">
+                      <span className="inline-flex gap-0.5" aria-label={en("grammar.stars", { n: p.stars })}>
+                        {[1, 2, 3].map((n) => <Star key={n} className={cn("h-4 w-4", n <= p.stars ? "fill-hec-brass text-hec-brass" : "text-hec-line-strong")} aria-hidden="true" />)}
+                      </span>
+                      {p.tried === 0
+                        ? <T k={r.id === startRule?.id ? "grammar.rule.next" : "grammar.rule.new"} noVi />
+                        : <T k="grammar.rule.progress" vars={{ tried: p.tried, all: p.tasks, kept: p.learned }} noVi />}
+                    </p>
+                  </div>
+                  <button type="button" className={r.id === startRule?.id ? BUTTON_BRASS : BUTTON_SECONDARY} disabled={opening !== null} onClick={() => void play("grammar", r)} data-coach-play={r.id}>
+                    <Mic className="h-5 w-5" aria-hidden="true" />
+                    <T k="play" viClassName={r.id === startRule?.id ? "text-hec-on-brass/80" : undefined} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {s.best.grammar ? <p className="text-hec-small tabular-nums text-hec-ink-soft"><T k="best" vars={{ n: s.best.grammar }} noVi /></p> : null}
+        </section>
       )}
 
       {/* Teach Pip asks about a unit's big idea; a first-words class (photos only) has none, so no card. */}
