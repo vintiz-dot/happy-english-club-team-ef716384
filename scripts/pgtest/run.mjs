@@ -609,6 +609,9 @@ const SUITES = [
   // Parents sign up from the lesson report link with one tap and a family PIN; the report shows the lesson's class
   // clips, consent checked; Fix it's list grouped by family and class (owner, 10 Dec 2026).
   { name: "parent link signup", file: "parent-link-signup.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql"] },
+  // Approved lesson reports reach parents on Zalo through the school's free Zalo Bot: connect codes, the queue,
+  // test and on (owner, 10 Dec 2026).
+  { name: "zalo bot reports", file: "zalo-bot-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql"] },
   // The database server's memory, kept every half hour for the Fix it line (owner, 10 Dec 2026).
   { name: "ops db memory samples", file: "ops-db-memory-samples.test.mjs", migrations: ["20261210140000_ops_db_memory_samples.sql"] },
   // Admin > Fix it, the database check: which migration files are not in the database (8 Dec 2026).
