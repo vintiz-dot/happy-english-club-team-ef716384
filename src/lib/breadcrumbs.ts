@@ -16,7 +16,7 @@
 export const APP_ROUTES: string[] = [
   "/", "/auth", "/.lovable/oauth/consent", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/r/:token", "/feedback",
   "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/:id", "/classes", "/families", "/families/:id",
-  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId",
+  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId", "/board-preview/:style",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
   "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/speaking-journey", "/teacher/lesson-report/:sessionId", "/teacher/lesson-highlights/:sessionId", "/class-report/:sessionId", "/transcript-matching",

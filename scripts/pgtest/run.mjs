@@ -344,6 +344,7 @@ const SUITES = [
   { name: "leaderboard engine", file: "leaderboard.test.mjs", migrations: ["20261117120000_leaderboard_engine.sql", "20261117130000_leaderboard_review_fixes.sql", "20261117140000_leaderboard_recheck_fixes.sql"] },
   // How the screens read that board: order, ties, per-lesson, the month list.
   { name: "leaderboard board mapping", file: "leaderboard-board.test.mjs", migrations: [] },
+  { name: "leaderboard boards on Remotion", file: "leaderboard-remotion.test.mjs", migrations: [] },
   {
     name: "homework grading",
     file: "homework-grading.test.mjs",
@@ -384,6 +385,8 @@ const SUITES = [
   { name: "reception TV music memory", file: "reception-music-memory.test.mjs", migrations: [] },
   // Reception TV restarts (10 Dec 2026: three in 30 s at the 21:00 pick-up): what the display was doing, on Admin > Reception > Screen.
   { name: "reception TV restarts", file: "reception-restarts.test.mjs", migrations: [] },
+  // The TV's lighter song copies (10 Dec 2026): 24 kHz, one channel, made by scripts/reception-tv-songs.mjs; listed, bundled, streamed.
+  { name: "reception TV song copies", file: "reception-tv-songs.test.mjs", migrations: [] },
   // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
   { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
   { name: "reception TV screens moved frame by frame (Remotion design)", file: "reception-frames.test.mjs", migrations: [] },
