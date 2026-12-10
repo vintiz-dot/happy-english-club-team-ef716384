@@ -197,6 +197,64 @@ def test_a_refusal_is_final_a_dropped_line_is_retried():
     assert api.done[0][2] is True  # back in the queue
 
 
+def test_too_soon_after_the_lesson_is_a_wait_not_a_refusal():
+    """Venus, 10 Dec 2026: the students' mic was in storage a minute after class; its last part was refused as too
+    soon (HTTP 400), read as final, and the mic stayed failed and half made."""
+    from supa import ApiError
+    soon = ApiError(400, "Too soon after the lesson to add this part: try again in a few minutes")
+    assert lr._final(soon) is False
+    assert lr._final(ApiError(400, "This chunk ends after the transmitter's recording does (1 ms)")) is True  # any other 400 is final
+    row, reader = row_for(seconds=600)
+
+    class SoonAtLast(FakeApi):
+        refuse = True
+
+        def rpc(self, fn, args=None):
+            if fn == "recorder_lark_chunk" and args["p_seq"] == 2 and self.refuse:
+                self.calls.append(fn)
+                raise soon
+            return super().rpc(fn, args)
+    api = SoonAtLast()
+    assert lr.run(api, rows=[row], reader=reader, log=lambda *_: None) == 0
+    assert api.done == [("row1", str(soon)[:500], True)]  # back in the queue
+    assert api.deleted == [] and sorted(api.chunks) == [0, 1] and all(c["ok"] for c in api.chunks.values())
+    # The next look, its time come: only the last part is made, and the track is finished.
+    api.refuse, api.claims, api.done = False, {}, []
+    api.calls.clear()
+    assert lr.run(api, rows=[row], reader=reader, log=lambda *_: None) == 1
+    assert api.calls.count("recorder_lark_chunk") == 1 and api.done == [("row1", None, False)]
+
+
+def test_rows_not_handed_out_yet_do_not_hold_the_line():
+    """lark_raw_claim answers False for a row whose time has not come: the rows behind it are still made, at most
+    MAX_ROWS a look."""
+    class NotYet(FakeApi):
+        def rpc(self, fn, args=None):
+            if fn == "lark_raw_claim" and args["p_id"].startswith("early"):
+                self.calls.append(fn)
+                return False
+            return super().rpc(fn, args)
+    row, reader = row_for(seconds=120)
+    early = [dict(row, id=f"early{i}") for i in range(6)]
+    api = NotYet()
+    assert lr.run(api, rows=early + [dict(row, id="ripe")], reader=reader, log=lambda *_: None) == 1
+    assert api.done == [("ripe", None, False)]
+    assert lr.LOOK_ROWS > lr.MAX_ROWS
+
+    class Count(FakeApi):
+        def rpc(self, fn, args=None):
+            if fn == "recorder_lark_begin":
+                self.calls.append(fn)
+                return {"chunks": []}
+            if fn == "recorder_lark_finish":
+                self.calls.append(fn)
+                return {}
+            return super().rpc(fn, args)
+    api = Count()
+    many = [dict(row, id=f"r{i}") for i in range(lr.MAX_ROWS + 3)]
+    assert lr.run(api, rows=many, reader=reader, log=lambda *_: None) == lr.MAX_ROWS
+
+
 def test_in_progress_waits_for_a_fresh_upload_only():
     from datetime import datetime, timedelta, timezone
 

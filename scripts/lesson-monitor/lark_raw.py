@@ -14,6 +14,13 @@ and for it:
 A failure the server refuses (consent, length, "someone else is adding it") is final and said on the row; a dropped
 line or a 5xx puts the row back for the next look.
 
+"Too soon after the lesson" is a wait, never a failure (Venus, 10 Dec 2026). recorder_lark_chunk takes a part that ends
+at t on the recording's timeline only 10 minutes (late_after) after that moment, so a mic part is never proof that a
+lesson ran. The students' mic is in storage a minute after class and its last part ends with the recording, so it
+was refused, read as final like any HTTP 400, and all three of the lesson's mics stayed failed and half made. Now
+lark_raw_claim does not hand a row out before its last part may be added (migration 20261210210000), and a "too
+soon" that still comes back puts the row back in line; the next look carries on from the parts already added.
+
 Logs carry ids, counts and codes only.
 """
 from __future__ import annotations
@@ -32,12 +39,14 @@ OUT_RATE = 16000
 CHUNK_MS = 240000
 CHUNK_FRAMES = OUT_RATE // 1000 * CHUNK_MS
 PAD_OUT = 256          # output samples read either side of a part, so the resampling filter has its context
-MAX_ROWS = 4           # rows per look; lessons first, the next look takes the rest
+MAX_ROWS = 4           # tracks made per look; lessons first, the next look takes the rest
+LOOK_ROWS = 24         # rows read per look: a row the server does not hand out yet (too soon) must not hold the line
 
 
 # ---------------------------------------------------------------- the queue
-def waiting(api, limit: int = MAX_ROWS) -> list[dict]:
-    """Rows whose files are all up (or a claim that went stale), oldest first. Admin reads every row (RLS)."""
+def waiting(api, limit: int = LOOK_ROWS) -> list[dict]:
+    """Rows whose files are all up (or a claim that went stale), oldest first. Admin reads every row (RLS). More than
+    one look makes (run stops at MAX_ROWS): lark_raw_claim answers False for a row whose time has not come."""
     return api.select("lark_raw_uploads", {
         "state": "in.(uploaded,processing)", "select": "id,recording_id,transmitter,duration_ms,source,layout,state,updated_at",
         "order": "uploaded_at.asc.nullslast", "limit": str(limit)})
@@ -193,10 +202,14 @@ class Final(Exception):
 
 FINAL_WORDS = ("only a teacher", "switched off", "consent", "deletion", "deleted", "not this lesson", "not the whole lesson",
                "someone else", "other files", "different audio", "already added", "complete recording", "describe the")
+# A refusal that passes by itself: the part may be added a few minutes later (recorder_lark_chunk's own words).
+WAIT_WORDS = ("too soon after the lesson",)
 
 
 def _final(e: Exception) -> bool:
     m = str(e).lower()
+    if any(w in m for w in WAIT_WORDS):
+        return False
     return any(w in m for w in FINAL_WORDS) or getattr(e, "status", 0) in (400, 401, 403) and "network" not in m
 
 
@@ -248,10 +261,11 @@ def delete_raw(api, row: dict, log=print) -> int:
 
 
 def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, reader=None) -> int:
-    """Take every waiting row in turn. Returns how many tracks were made."""
-    made = 0
+    """Take the waiting rows in turn, at most MAX_ROWS of them (a row the server does not hand out, because another
+    run holds it or its time has not come, is passed over and does not count). Returns how many tracks were made."""
+    made = taken = 0
     for row in rows if rows is not None else waiting(api):
-        if stopped():
+        if stopped() or taken >= MAX_ROWS:
             break
         try:
             if not api.rpc("lark_raw_claim", {"p_id": row["id"]}):
@@ -259,6 +273,7 @@ def run(api, log=print, stopped=lambda: False, rows: list[dict] | None = None, r
         except Exception as e:  # noqa: BLE001
             log(f"lark raw: claim failed error_{type(e).__name__.lower()}")
             continue
+        taken += 1
         try:
             make_track(api, row, reader, log, stopped)
         except InterruptedError:
