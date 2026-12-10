@@ -5,6 +5,11 @@
  * their head is not seen to be fair; a wheel is. So the landing position
  * is genuinely random and the winner is read off where the pointer
  * actually stopped, never decided first and animated to.
+ *
+ * Real names (owner, 10 Dec 2026): opened during a lesson, the wheel holds the children marked present in that
+ * lesson (everyone enrolled until the register is marked, and it says so). A wedge shows the child's class
+ * nickname or bracketed nickname; the child picked is announced by the full official name. Any class, or the
+ * teacher's own typed list, from the menu above the wheel. See useSpinnerClass.ts and spinnerNames.ts.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Disc3, Trash2 } from "lucide-react";
@@ -24,6 +29,15 @@ import { ClassScreen, ClassScreenButton } from "./studio/ClassScreen";
 import { CLASS_SCREEN_ACTION } from "./studio/tokens";
 import { useViewport } from "./studio/useViewport";
 import { playChime, playClick } from "./audio";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { onTheWheel, sourceLine } from "./spinnerNames";
+import { useSpinnerClasses, useSpinnerLesson, useSpinnerPool } from "./useSpinnerClass";
 
 const STORAGE_KEY = "classroom-wheel-entries";
 const SLICE_TONES: StudioTone[] = ["sage", "clay", "sky", "butter", "lilac", "rose"];
@@ -132,25 +146,59 @@ function Wheel({
   );
 }
 
+/** One wedge: what it shows, and the name said when it is picked. */
+interface WheelItem {
+  key: string;
+  label: string;
+  name: string;
+}
+
+/** "auto" = the lesson the Spinner opened on; "own" = the typed list; else a class id. */
+type Choice = "auto" | "own" | string;
+
 export function WheelSpinner() {
   const [raw, setRaw] = useState(() => {
     if (typeof window === "undefined") return "";
     return localStorage.getItem(STORAGE_KEY) ?? "Maya, Sam, Ari, Noor, Quinn, Jude";
   });
+  const [choice, setChoice] = useState<Choice>("auto");
+  const [takenOff, setTakenOff] = useState<Set<string>>(() => new Set());
   const [angle, setAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [winner, setWinner] = useState<string | null>(null);
+  const [winner, setWinner] = useState<WheelItem | null>(null);
   const [editing, setEditing] = useState(false);
   const [projecting, setProjecting] = useState(false);
   const viewport = useViewport();
   const frameRef = useRef<number | null>(null);
   const ivory = useIvory();
 
-  const entries = useMemo(() => parseEntries(raw), [raw]);
+  // Real names (owner, 10 Dec 2026): the lesson in progress, else today's lesson, else a class the teacher picks.
+  const { lesson, ready: lessonReady } = useSpinnerLesson();
+  const classes = useSpinnerClasses();
+  const resolved: Choice = choice === "auto" ? (lesson ? lesson.classId : lessonReady ? "own" : "auto") : choice;
+  const classId = resolved !== "own" && resolved !== "auto" ? resolved : null;
+  const onLesson = !!lesson && classId === lesson.classId;
+  const live = onLesson && lesson!.live;
+  const pool = useSpinnerPool(classId, onLesson ? lesson!.sessionId : null, live);
+
+  const ownEntries = useMemo(() => parseEntries(raw), [raw]);
+  const items: WheelItem[] = useMemo(() => {
+    if (resolved === "own") return ownEntries.map((n, i) => ({ key: `own-${i}-${n}`, label: n, name: n }));
+    return onTheWheel(pool.data?.students ?? [], takenOff)
+      .slice(0, 50)
+      .map((s) => ({ key: s.id, label: s.label, name: s.name }));
+  }, [resolved, ownEntries, pool.data, takenOff]);
+  const labels = useMemo(() => items.map((i) => i.label), [items]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, raw);
   }, [raw]);
+
+  // A different class is a fresh wheel: nobody taken off, nobody picked.
+  useEffect(() => {
+    setTakenOff(new Set());
+    setWinner(null);
+  }, [classId]);
 
   useEffect(
     () => () => {
@@ -160,11 +208,13 @@ export function WheelSpinner() {
   );
 
   const spin = () => {
-    if (entries.length < 2 || spinning) return;
+    if (items.length < 2 || spinning) return;
     setWinner(null);
     setSpinning(true);
 
-    const sliceAngle = 360 / entries.length;
+    // The wheel as it was when the spin began: a register read landing mid-spin must not change the answer.
+    const spun = items;
+    const sliceAngle = 360 / spun.length;
     const finalAngle = angle + (6 + Math.random() * 2) * 360 + Math.random() * 360;
     const startAngle = angle;
     const delta = finalAngle - startAngle;
@@ -190,7 +240,7 @@ export function WheelSpinner() {
         // degrees clockwise, so the pointer now sits over this angle on
         // the wheel's own scale.
         const pointerOnWheel = (((360 - (current % 360)) % 360) + 360) % 360;
-        setWinner(entries[Math.floor(pointerOnWheel / sliceAngle) % entries.length]);
+        setWinner(spun[Math.floor(pointerOnWheel / sliceAngle) % spun.length]);
         playChime();
         return;
       }
@@ -202,9 +252,44 @@ export function WheelSpinner() {
 
   const removeWinner = () => {
     if (!winner) return;
-    setRaw(entries.filter((e) => e !== winner).join(", "));
+    if (resolved === "own") {
+      setRaw(ownEntries.filter((e) => e !== winner.name).join(", "));
+    } else {
+      setTakenOff((prev) => new Set(prev).add(winner.key));
+    }
     setWinner(null);
   };
+
+  const toggleChild = (id: string) => {
+    setWinner(null);
+    setTakenOff((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const classOptions = classes.data ?? [];
+  const selectValue = resolved === "auto" ? "" : resolved;
+  const fullList = pool.data?.students ?? [];
+  const stageMessage =
+    resolved === "auto"
+      ? "Looking for your lesson…"
+      : resolved === "own"
+        ? "Add at least two names below."
+        : pool.isError
+          ? "Could not read this class's names. Pick the class again, or use your own list."
+          : pool.isPending
+            ? "Reading who is here…"
+            : fullList.length === 0
+              ? "Nobody is enrolled in this class yet."
+              : "Fewer than two children left on the wheel. Put some back below.";
+
+  const smallText = ivory ? "text-hec-small text-hec-ink-soft" : "text-xs text-ink-faint";
+  const linkBtn = ivory
+    ? "inline-flex min-h-hec-target items-center self-start rounded-hec-sm px-1 text-hec-small font-medium tabular-nums text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+    : "studio-focus self-start rounded-full px-1 text-xs font-semibold text-ink-faint underline-offset-4 hover:text-ink hover:underline";
 
   return (
     <>
@@ -215,13 +300,40 @@ export function WheelSpinner() {
         description="One name, chosen where everyone can see it happen."
         action={<ClassScreenButton onClick={() => setProjecting(true)} />}
       >
+        <div className="mb-3">
+          <Select
+            value={selectValue}
+            onValueChange={(v) => setChoice(v)}
+          >
+            <SelectTrigger aria-label="Whose names">
+              <SelectValue placeholder="Looking for your lesson…" />
+            </SelectTrigger>
+            <SelectContent>
+              {lesson && !classOptions.some((c) => c.id === lesson.classId) && (
+                <SelectItem value={lesson.classId}>{lesson.className}</SelectItem>
+              )}
+              {classOptions.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {lesson?.classId === c.id ? `${c.name} (${lesson.live ? "now" : "today"})` : c.name}
+                </SelectItem>
+              ))}
+              <SelectItem value="own">My own list</SelectItem>
+            </SelectContent>
+          </Select>
+          {classId && pool.data && fullList.length > 0 && (
+            <p className={`mt-2 ${smallText}`} aria-live="polite">
+              {sourceLine(pool.data.from, live, fullList.length)}
+            </p>
+          )}
+        </div>
+
         <Stage className="mb-4 min-h-[240px] py-4">
-          {entries.length < 2 ? (
+          {items.length < 2 ? (
             <p className={ivory ? "px-6 text-center text-hec-small text-hec-ink-soft" : "px-6 text-center text-sm text-ink-faint"}>
-              Add at least two names below.
+              {stageMessage}
             </p>
           ) : (
-            <Wheel entries={entries} angle={angle} size={210} />
+            <Wheel entries={labels} angle={angle} size={210} />
           )}
         </Stage>
 
@@ -231,15 +343,15 @@ export function WheelSpinner() {
               <span className={ivory ? "text-hec-caption font-medium uppercase tracking-wider text-hec-on-action/80" : "text-[0.6875rem] font-bold uppercase tracking-widest opacity-60"}>
                 Picked
               </span>
-              {/* The picked child's whole name: it wraps, never cut. */}
+              {/* The picked child's whole official name: it wraps, never cut. */}
               <span className={ivory ? "block whitespace-normal break-words hyphens-none text-balance font-display text-hec-h2 font-medium text-hec-on-action" : "studio-title block truncate text-xl text-[hsl(var(--studio-card))]"}>
-                {winner}
+                {winner.name}
               </span>
             </span>
             <button
               type="button"
               onClick={removeWinner}
-              aria-label={`Remove ${winner} from the wheel`}
+              aria-label={`Take ${winner.name} off the wheel`}
               className={
                 ivory
                   ? // On the ink panel the ring is drawn in the panel's own text colour (brass is under 3:1 there).
@@ -252,23 +364,25 @@ export function WheelSpinner() {
           </div>
         )}
 
-        <ActionButton onClick={spin} disabled={spinning || entries.length < 2}>
+        <ActionButton onClick={spin} disabled={spinning || items.length < 2}>
           {spinning ? "Spinning…" : "Spin"}
         </ActionButton>
 
-        <button
-          type="button"
-          onClick={() => setEditing((v) => !v)}
-          aria-expanded={editing}
-          className={
-            ivory
-              ? "mt-3 inline-flex min-h-hec-target items-center self-start rounded-hec-sm px-1 text-hec-small font-medium tabular-nums text-hec-brass underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
-              : "studio-focus mt-3 self-start rounded-full px-1 text-xs font-semibold text-ink-faint underline-offset-4 hover:text-ink hover:underline"
-          }
-        >
-          {editing ? "Hide the list" : `Edit names (${entries.length})`}
-        </button>
-        {editing && (
+        {(resolved === "own" || fullList.length > 0) && (
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            aria-expanded={editing}
+            className={`mt-3 ${linkBtn}`}
+          >
+            {editing
+              ? "Hide the list"
+              : resolved === "own"
+                ? `Edit names (${items.length})`
+                : `Who is on the wheel (${items.length} of ${fullList.length})`}
+          </button>
+        )}
+        {editing && resolved === "own" && (
           <Textarea
             value={raw}
             onChange={(e) => setRaw(e.target.value)}
@@ -277,24 +391,55 @@ export function WheelSpinner() {
             className={ivory ? "mt-2 resize-none" : "mt-2 resize-none rounded-2xl border-studio bg-studio-stage text-sm text-ink focus-visible:ring-0 focus-visible:ring-offset-0"}
           />
         )}
+        {editing && resolved !== "own" && fullList.length > 0 && (
+          <div className="mt-2">
+            <p className={`mb-2 ${smallText}`}>Tap a name to take the child off the wheel, or to put them back.</p>
+            <ul className="flex flex-wrap gap-2">
+              {fullList.map((s) => {
+                const off = takenOff.has(s.id);
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      aria-pressed={!off}
+                      onClick={() => toggleChild(s.id)}
+                      className={
+                        off
+                          ? "inline-flex min-h-hec-target items-center rounded-full border border-dashed border-hec-line px-3 text-hec-small text-hec-ink-soft line-through focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                          : "inline-flex min-h-hec-target items-center rounded-full border border-hec-line bg-hec-raised px-3 text-hec-small font-medium text-hec-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring"
+                      }
+                    >
+                      {s.name}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {takenOff.size > 0 && (
+              <button type="button" onClick={() => setTakenOff(new Set())} className={`mt-2 ${linkBtn}`}>
+                Put everyone back
+              </button>
+            )}
+          </div>
+        )}
       </ToolCard>
 
       <ClassScreen open={projecting} onClose={() => setProjecting(false)} title="Spinner">
         <div className="flex flex-col items-center gap-8">
           <Wheel
-            entries={entries}
+            entries={labels}
             angle={angle}
             size={Math.max(240, Math.min(viewport.w * 0.6, viewport.h * 0.62))}
           />
           {winner && !spinning && (
             <p className={ivory ? "max-w-full whitespace-normal break-words hyphens-none text-balance text-center font-display text-[clamp(2rem,7vw,4.5rem)] font-medium leading-snug text-hec-ink animate-in fade-in slide-in-from-bottom-2 duration-hec-2" : "studio-pop studio-title text-[clamp(2rem,7vw,4.5rem)] leading-none"}>
-              {winner}
+              {winner.name}
             </p>
           )}
           <div className={ivory ? "flex flex-wrap justify-center gap-3" : "flex gap-3"}>
             <ActionButton
               onClick={spin}
-              disabled={spinning || entries.length < 2}
+              disabled={spinning || items.length < 2}
               className={CLASS_SCREEN_ACTION}
             >
               {spinning ? "Spinning…" : "Spin"}
