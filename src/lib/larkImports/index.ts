@@ -17,6 +17,7 @@ import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recor
 import { FairGate, LARK_RAW_BUCKET, LARK_RAW_PART_BYTES, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
 import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
 import { makeLarkQueue } from "./queue";
+import { makeTabLock, type LockManagerLike } from "./tabLock";
 import { makeRcloneUploader } from "./rclone";
 import { desktop } from "@/lib/desktop";
 import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore } from "./store";
@@ -34,17 +35,14 @@ async function rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<
   return data as T;
 }
 
-/** One queue per person per browser: a second tab shows the imports but does not run them. */
-async function tryLock(userId: string): Promise<boolean> {
-  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-  if (!locks?.request) return true;
-  return new Promise<boolean>((resolve) => {
-    void locks.request(`hec-lark-imports:${userId}`, { ifAvailable: true }, (lock) => {
-      resolve(!!lock);
-      return lock ? new Promise<void>(() => { /* held until this tab closes */ }) : undefined;
-    }).catch(() => resolve(true));
-  });
-}
+/**
+ * One queue per person per browser: a second tab shows the imports but does not run them. The page that holds the
+ * lock keeps it when its queue starts again (tabLock.ts: asked twice, the browser would refuse the holder itself).
+ */
+const tryLock = makeTabLock(
+  () => (typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks as unknown as LockManagerLike | undefined : undefined),
+  (userId) => `hec-lark-imports:${userId}`,
+);
 
 const idb = typeof indexedDB !== "undefined";
 
