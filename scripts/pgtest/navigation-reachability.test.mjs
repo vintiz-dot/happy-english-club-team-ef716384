@@ -60,6 +60,7 @@ const PUBLIC = {
   "/watch/:token": "a parent's secret video link, sent by a teacher (TeacherVideoDashboard)",
   "/r/:token": "a parent's secret lesson-report link, the button of the Zalo message (zalo-reports)",
   "/feedback": "the reception QR code (ReceptionTab)",
+  "/board-preview/:style": "the display boards with made-up children, for checking a look (leaderboard AGENTS.md)",
 };
 // CONTEXT[role][route] = the visible control that opens it (detail pages, redirects kept for old links).
 const CONTEXT = {

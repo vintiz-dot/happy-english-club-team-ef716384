@@ -72,6 +72,7 @@ const ClassDetail = lazy(() => import("./pages/ClassDetail"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const TeacherClassDetail = lazy(() => import("./pages/TeacherClassDetail"));
 const ClassBoardWindow = lazy(() => import("./pages/ClassBoardWindow"));
+const BoardPreview = lazy(() => import("./pages/BoardPreview"));
 const TeacherPayroll = lazy(() => import("./pages/TeacherPayroll"));
 const TeacherAttendance = lazy(() => import("./pages/TeacherAttendance"));
 const TeacherAssignments = lazy(() => import("./pages/TeacherAssignments"));
@@ -234,6 +235,8 @@ function AppContent() {
 
                   {/* Teacher routes */}
                   <Route path="/teacher/dashboard" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherDashboard /></ProtectedRoute>} />
+                  {/* Made-up children only: no sign-in, nothing read from the database. */}
+                  <Route path="/board-preview/:style" element={<BoardPreview />} />
                   <Route path="/board-window/:classId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassBoardWindow /></ProtectedRoute>} />
                   <Route path="/teacher/classes/:id" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassDetail /></ProtectedRoute>} />
                   <Route path="/teacher/payroll" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPayroll /></ProtectedRoute>} />
