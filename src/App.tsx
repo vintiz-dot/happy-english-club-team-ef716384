@@ -73,6 +73,9 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const TeacherClassDetail = lazy(() => import("./pages/TeacherClassDetail"));
 const ClassBoardWindow = lazy(() => import("./pages/ClassBoardWindow"));
 const BoardPreview = lazy(() => import("./pages/BoardPreview"));
+const GamesPreview = lazy(() => import("./pages/GamesPreview"));
+const StudentGames = lazy(() => import("./pages/StudentGames"));
+const TeacherSpeakGames = lazy(() => import("./pages/TeacherSpeakGames"));
 const TeacherPayroll = lazy(() => import("./pages/TeacherPayroll"));
 const TeacherAttendance = lazy(() => import("./pages/TeacherAttendance"));
 const TeacherAssignments = lazy(() => import("./pages/TeacherAssignments"));
@@ -237,6 +240,8 @@ function AppContent() {
                   <Route path="/teacher/dashboard" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherDashboard /></ProtectedRoute>} />
                   {/* Made-up children only: no sign-in, nothing read from the database. */}
                   <Route path="/board-preview/:style" element={<BoardPreview />} />
+                  {/* The speaking games with no sign-in: nothing read from the database, nothing saved. */}
+                  <Route path="/games-preview" element={<GamesPreview />} />
                   <Route path="/board-window/:classId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassBoardWindow /></ProtectedRoute>} />
                   <Route path="/teacher/classes/:id" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassDetail /></ProtectedRoute>} />
                   <Route path="/teacher/payroll" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPayroll /></ProtectedRoute>} />
@@ -245,6 +250,7 @@ function AppContent() {
                   <Route path="/teacher/journal" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherJournal /></ProtectedRoute>} />
                   <Route path="/teacher/exam-reports" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherExamReports /></ProtectedRoute>} />
                   <Route path="/teacher/level-defense" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLevelDefense /></ProtectedRoute>} />
+                  <Route path="/teacher/speak-games" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherSpeakGames /></ProtectedRoute>} />
                   <Route path="/teacher/leaderboards" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLeaderboards /></ProtectedRoute>} />
                   <Route path="/teacher/resources" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherResources /></ProtectedRoute>} />
                   <Route path="/teacher/vocabulary-audit" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherVocabularyAudit /></ProtectedRoute>} />
@@ -287,6 +293,7 @@ function AppContent() {
                   <Route path="/student/lesson-reports" element={<StudentLessonReports />} />
                   <Route path="/student/journey" element={<MyJourney />} />
                   <Route path="/student/defend-level" element={<StudentDefendLevel />} />
+                  <Route path="/student/games" element={<StudentGames />} />
                   <Route path="/family/dashboard" element={<FamilyDashboard />} />
 
                   {/* Shared routes */}

@@ -35,7 +35,7 @@
 import { flushSync } from "react-dom";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, ClipboardList, GraduationCap, NotebookPen, Receipt, RotateCw, Sprout } from "lucide-react";
+import { ChevronRight, ClipboardList, GraduationCap, Mic, NotebookPen, Receipt, RotateCw, Sprout } from "lucide-react";
 import { ErrorState, EmptyState, Section, Split, Stat, StatusBadge, surfaceClass } from "@/components/aurelia";
 import { FOCUS, NAME } from "@/components/aurelia/shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -618,6 +618,14 @@ export function ChildPortrait({
           icon={Sprout}
           label="links.journey"
           note="links.journeyNote"
+          noteVars={{ en: { name: given }, vi: { name: given } }}
+        />
+        {/* Speaking games (owner, 10 Dec 2026): the parent opens them and hands the phone to this child. */}
+        <PageRow
+          to={`/student/games?student=${child.id}`}
+          icon={Mic}
+          label="links.games"
+          note="links.gamesNote"
           noteVars={{ en: { name: given }, vi: { name: given } }}
         />
         {/* C1 FAM: the tuition row names its period and opens THIS child's statement (?student=, the same name the

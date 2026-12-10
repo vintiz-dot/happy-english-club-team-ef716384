@@ -680,6 +680,11 @@ const SUITES = [
       "20261022091000_protect_closed_payroll_expenditures.sql",
     ],
   },
+  // Speaking games (owner, 10 Dec 2026): the bank of things to say from every deck, the hearing rule, each child's
+  // ladder; and the database record (skill, boxes, coins, streak, capped class points), compared with ladder.ts.
+  { name: "speaking games", file: "speak-games.test.mjs", migrations: [] },
+  { name: "speaking games db", file: "speak-games-db.test.mjs", migrations: ["20261211100000_speak_games.sql"] },
+  { name: "speaking games play", file: "speak-games-play.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>
