@@ -9,6 +9,8 @@ import { preloadSignIn } from "./scripts/vite/preload-sign-in.mjs";
 import { migrationCheck } from "./scripts/vite/migration-check.mjs";
 // Admin > Fix it's versions check: this build's commit and the code fingerprints of the server and the Worker.
 import { buildStamp } from "./scripts/vite/build-stamp.mjs";
+// Lesson packs: each lesson's outline and the books' lesson order as static files, for the 20:00 Zalo run sheet.
+import { lessonPackOutlines } from "./scripts/vite/lesson-pack-outlines.mjs";
 
 // mcpPlugin regenerates supabase/functions/mcp/index.ts on every build and
 // dev start. On Windows (@lovable.dev/mcp-js 3.3.0) it takes the entry's
@@ -31,6 +33,7 @@ export default defineConfig(({ mode }) => ({
     preloadSignIn(),
     migrationCheck({ dir: path.resolve(__dirname, "./supabase/migrations") }),
     buildStamp({ repo: __dirname }),
+    lessonPackOutlines({ repo: __dirname }),
   ].filter(Boolean),
   resolve: {
     alias: {

@@ -18,6 +18,7 @@ const T = require("../lib/tvHelper.cjs");
 const U = require("../lib/updater.cjs");
 const SC = require("../lib/shortcuts.cjs");
 const R = require("../lib/rclone.cjs");
+const PR = require("../lib/printing.cjs");
 import { EventEmitter } from "node:events";
 
 let pass = 0, fail = 0;
@@ -225,6 +226,98 @@ console.log("\n6. rclone sends the transmitters' files");
   rc.stop("rec/1/1-A.wav");
   eq("stopped: paused", await p1, { ok: false, error: "paused" });
   eq("nothing left running", rc.running(), []);
+}
+
+console.log("\n7. printing a lesson's papers");
+{
+  const canon = { name: PR.CLUB_PRINTER, displayName: PR.CLUB_PRINTER };
+  const other = { name: "M426f-middle school 1", displayName: "HP at another school" };
+  eq("the printer a teacher chose", PR.pickPrinter([other, canon], "M426f-middle school 1"), { name: "M426f-middle school 1", why: "chosen", missing: null });
+  eq("nobody chose: the club's own queue", PR.pickPrinter([other, canon], null), { name: PR.CLUB_PRINTER, why: "club", missing: null });
+  eq("the chosen one is gone: the club's queue, and it says which is missing", PR.pickPrinter([canon], "Old printer"), { name: PR.CLUB_PRINTER, why: "club", missing: "Old printer" });
+  eq("neither is there: NO printer (never Windows' default)", PR.pickPrinter([other], null), { name: null, why: null, missing: null });
+  eq("no list at all", PR.pickPrinter(null, "X"), { name: null, why: null, missing: "X" });
+
+  const html = "<!doctype html><html><body>page</body></html>";
+  eq("an empty job", PR.cleanJob({ docs: [] }), { ok: false, error: "Nothing to print" });
+  eq("too many documents", PR.cleanJob({ docs: Array.from({ length: PR.MAX_DOCS + 1 }, () => ({ title: "t", html })) }).ok, false);
+  eq("an empty document", PR.cleanJob({ docs: [{ title: "t", html: "" }] }), { ok: false, error: "A document is empty or too large" });
+  eq("a title is made safe for the queue", PR.cleanJob({ docs: [{ title: 'Venus "quiz"\n<x>', html }] }).docs[0].title, "Venus  quiz   x ");
+  eq("both sides unless switched off", [PR.cleanJob({ docs: [{ title: "t", html }] }).twoSided, PR.cleanJob({ docs: [{ title: "t", html }], twoSided: false }).twoSided], [true, false]);
+  eq("A4, black and white, both sides, the named printer, no dialog", PR.printOptions("Canon", true),
+    { silent: true, deviceName: "Canon", printBackground: true, color: false, pageSize: "A4", margins: { marginType: "default" }, landscape: false, copies: 1, duplexMode: "longEdge" });
+  eq("one side", PR.printOptions("Canon", false).duplexMode, "simplex");
+
+  eq("no jobs", PR.parseJobs(""), []);
+  eq("one job is an object", PR.parseJobs('{"Id":7,"DocumentName":"HEC pack · Venus cover"}'), [{ id: 7, name: "HEC pack · Venus cover" }]);
+  eq("several are a list", PR.parseJobs('[{"Id":7,"DocumentName":"a"},{"Id":8,"DocumentName":null}]'), [{ id: 7, name: "a" }, { id: 8, name: "" }]);
+  eq("not JSON", PR.parseJobs("Get-PrintJob : The spooler is not running"), []);
+  eq("the watch: three minutes and ten seconds a document", PR.watchMs(12), 300000);
+
+  // A pretend laptop: printers, a queue that empties (or does not), a clock that moves when the code sleeps.
+  const rig = ({ printers = [other, canon], chosen = null, fail = null, queueStays = false, queueBroken = false, leftover = [] } = {}) => {
+    const sent = [], removed = [], busy = [], said = [];
+    let t = 0, q = [...leftover], id = 100, looks = 0;
+    const p = PR.makePrinting({
+      listPrinters: async () => printers,
+      printHtml: async ({ title, options }) => {
+        if (fail && sent.length === fail.at) return { ok: false, error: fail.error };
+        sent.push({ title, printer: options.deviceName, duplex: options.duplexMode });
+        q.push({ id: id++, name: title });
+        return { ok: true };
+      },
+      queue: {
+        list: async () => { if (queueBroken) return null; looks++; if (!queueStays && looks > 2) q = q.filter((j) => !j.name.startsWith(PR.JOB_PREFIX)); return [...q]; },
+        remove: async (_printer, jobId) => { removed.push(jobId); q = q.filter((j) => j.id !== jobId); return true; },
+      },
+      getChosen: () => chosen, setChosen: (n) => { chosen = n; },
+      log: (m) => said.push(m), sleep: async (ms) => { t += ms; }, now: () => t, onBusy: (b) => busy.push(b),
+    });
+    return { p, sent, removed, busy, said, chosen: () => chosen, queue: () => q };
+  };
+  const job = { label: "Venus 17:30", docs: [{ title: "Venus cover", html }, { title: "Venus quiz · An", html }, { title: "Venus quiz · Binh", html }] };
+
+  let r = rig();
+  const listed = await r.p.list();
+  eq("the list: Windows' queues, nothing chosen, the club's queue ready", [listed.printers.map((x) => x.name), listed.chosen, listed.ready, listed.why], [["M426f-middle school 1", PR.CLUB_PRINTER], null, PR.CLUB_PRINTER, "club"]);
+  let out = await r.p.run(job);
+  eq("a pile: every document sent, in order, to the club's printer, both sides", [out.ok, out.printer, out.printed, out.total, out.stuck], [true, PR.CLUB_PRINTER, 3, 3, 0]);
+  eq("each is its own job, named so the watch knows it", r.sent.map((x) => x.title), ["HEC pack · Venus cover", "HEC pack · Venus quiz · An", "HEC pack · Venus quiz · Binh"]);
+  ok("to the named printer only", r.sent.every((x) => x.printer === PR.CLUB_PRINTER && x.duplex === "longEdge"));
+  eq("Windows kept awake while it prints, then let go", r.busy, [true, false]);
+  eq("nothing cancelled", r.removed, []);
+
+  r = rig();
+  eq("a teacher chooses another printer", [await r.p.choose("M426f-middle school 1"), r.chosen()], [{ ok: true }, "M426f-middle school 1"]);
+  eq("a printer Windows does not know is refused", await r.p.choose("Nope"), { ok: false, error: "Windows does not know that printer" });
+  out = await r.p.run(job);
+  ok("the pile goes to the chosen one", out.ok && r.sent.every((x) => x.printer === "M426f-middle school 1"));
+
+  r = rig({ printers: [other] });
+  out = await r.p.run(job);
+  eq("no chosen printer and no club queue: nothing is sent anywhere", [out, r.sent.length], [{ ok: false, error: "Choose the printer first", noPrinter: true }, 0]);
+
+  r = rig({ fail: { at: 1, error: "Invalid printer settings" } });
+  out = await r.p.run(job);
+  eq("the printer refuses the second document: it stops there and says so", [out.ok, out.printed, out.total, out.error], [false, 1, 3, "Invalid printer settings"]);
+
+  r = rig({ queueStays: true });
+  out = await r.p.run(job);
+  eq("the queue never empties (printer off): the pages are cancelled, not left to print later", [out.ok, out.stuck, out.printed, r.removed.length, r.queue().length], [false, 3, 0, 3, 0]);
+  ok("and the reason is in plain words", /did not take 3 of 3 documents/.test(out.error) && /nothing prints later/.test(out.error), out.error);
+
+  r = rig({ queueBroken: true });
+  out = await r.p.run(job);
+  eq("the queue cannot be read: sent, and nothing is claimed about the queue", [out.ok, out.printed, out.watched], [true, 3, false]);
+
+  r = rig({ leftover: [{ id: 5, name: "HEC pack · Mars cover" }, { id: 6, name: "Someone's essay" }] });
+  out = await r.p.run(job);
+  eq("an earlier pile still waiting is cancelled first; other people's jobs are never touched", [out.ok, r.removed, r.queue().map((x) => x.name)], [true, [5], ["Someone's essay"]]);
+
+  r = rig();
+  const [a, b] = await Promise.all([r.p.run(job), r.p.run(job)]);
+  eq("two piles at once: the second waits its turn by being refused", [a.ok, b], [true, { ok: false, error: "The laptop is already printing" }]);
+  eq("not on Windows: no queue to watch", [await PR.windowsQueue("linux").list("x"), await PR.windowsQueue("linux").remove("x", 1)], [[], true]);
 }
 
 console.log(`\nclassroom laptop: ${pass} passed, ${fail} failed`);

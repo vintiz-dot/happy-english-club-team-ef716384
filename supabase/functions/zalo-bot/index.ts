@@ -13,6 +13,14 @@
 //     webhook is set), "disconnect", "check" (Zalo calls our address and says what it got), "test" (one message to
 //     the admin's own chat), "run" (Send waiting now).
 //
+// TEACHERS TOO (lesson packs, owner 10 Dec 2026, migration 20261210200000_lesson_packs.sql): a teacher connects their
+// own Zalo with their own 8-digit code (asked of lesson_pack_zalo_message BEFORE the parents' function, so a teacher's
+// code is never counted as a parent's wrong try), and "run" also sends what waits for teachers: each lesson's run
+// sheet the evening before and a note when its papers were printed or were not (_lib/lesson-pack-run-sheet.ts, the
+// same file the page runs). The lesson's slides are read from the website's own static files (/lesson-pack/*.json,
+// written at build); when they cannot be read the message still goes, with the link. These go to teachers whatever
+// the parents' mode is: the switch for them is lesson_pack_settings.teacher_zalo.
+//
 // NEVER: writes to a chat that did not write to the bot first (Zalo refuses it anyway); hands a token or a secret
 // back to the browser; sends to parents while the mode is not "on".
 
@@ -20,6 +28,10 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { keysMatch, requireRole } from "../_lib/auth.ts";
 import { runnerSecretMatches } from "../_lib/runner-secret.ts";
 import { reportMessage, replyText, sendOutcome, testMessage, type ReplyKind } from "../_lib/zalo-bot-text.ts";
+import {
+  buildRunSheet, packLink, printNoteText, runSheetText, staffReplyText, suggestDeck,
+  type DeckOutline, type PackCatalog, type PackData, type Suggestion,
+} from "../_lib/lesson-pack-run-sheet.ts";
 
 const API = "https://bot-api.zaloplatforms.com/bot";
 
@@ -98,8 +110,19 @@ async function webhook(req: Request, sb: SupabaseClient, presented: string): Pro
     if (!m || !chatId || chatType !== "PRIVATE" || m?.from?.is_bot === true) return json({ ok: true });
 
     const text = String(u?.event_name ?? "") === "message.text.received" ? String(m?.text ?? "").slice(0, 500) : "";
+    const who = String(m?.from?.display_name ?? "").slice(0, 120);
+    // A teacher's own code, or a connected teacher saying stop? (Before the lesson packs migration is in, the
+    // function is not there: the error is passed over and the parents' function decides as before.)
+    if (text) {
+      const staff = await sb.rpc("lesson_pack_zalo_message", { p_bot: mine.id, p_chat: chatId, p_name: who, p_text: text });
+      const s = (staff.error ? null : staff.data) as { handled?: boolean; reply?: string; name?: string | null } | null;
+      if (s?.handled === true && (s.reply === "staff_linked" || s.reply === "staff_stopped")) {
+        await say(sb, mine, chatId, staffReplyText(s.reply, s.name));
+        return json({ ok: true });
+      }
+    }
     const { data, error } = await sb.rpc("zalo_bot_message", {
-      p_bot: mine.id, p_chat: chatId, p_name: String(m?.from?.display_name ?? "").slice(0, 120), p_text: text,
+      p_bot: mine.id, p_chat: chatId, p_name: who, p_text: text,
     });
     if (error) throw error;
     const r = (data ?? {}) as { reply?: ReplyKind; send?: boolean; names?: string[]; left?: number };
@@ -119,7 +142,78 @@ interface Job {
   points: number; clips: number; link: string; mode: string; chats: Chat[];
 }
 
+// ------------------------------------------------------------------ teachers: run sheets and printing notes
+
+/** One of the website's own lesson files; null when it cannot be read (the address answers a page, a fault, late). */
+async function siteJson<T>(base: string, path: string): Promise<T | null> {
+  try {
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) return null;
+    const res = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(8000), headers: { accept: "application/json" } });
+    if (!res.ok || !/json/i.test(res.headers.get("content-type") ?? "")) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+interface StaffJob { id: string; kind: "evening" | "print"; session_id: string; bot: number; chat: string; chat_id: string; data: PackData | null }
+
+async function staffText(j: StaffJob, catalogs: Map<string, PackCatalog | null>): Promise<string> {
+  const d = j.data!;
+  const base = String(d.settings?.site_base || "https://user.hanoienglish.com").replace(/\/+$/, "");
+  const link = packLink(base, j.session_id);
+  if (j.kind === "print") return printNoteText(d, link);
+  if (!catalogs.has(base)) catalogs.set(base, await siteJson<PackCatalog>(base, "/lesson-pack/catalog.json"));
+  const catalog = catalogs.get(base) ?? null;
+  const suggestion: Suggestion = suggestDeck(d.deck, catalog);
+  const outline = suggestion.deckId && /^[a-z0-9-]{1,80}$/.test(suggestion.deckId)
+    ? await siteJson<DeckOutline>(base, `/lesson-pack/decks/${suggestion.deckId}.json`) : null;
+  const usable = outline && outline.id === suggestion.deckId && Array.isArray(outline.steps) ? outline : null;
+  // No outline: the sheet has no plan. Its reason is the rule's own (end of the book, nothing known) unless the site's
+  // files simply could not be read, which is said as that and not as "the app cannot tell which lesson comes next".
+  const unread = !usable && (!catalog || !!suggestion.deckId);
+  const shown: Suggestion = usable ? suggestion : { deckId: null, why: suggestion.why === "book_end" ? "book_end" : "none", after: suggestion.after };
+  const sheet = buildRunSheet(d, usable, shown);
+  if (unread) sheet.lessonNote = "The lesson's plan could not be read just now. It is on the page.";
+  return runSheetText(sheet, { link, printMode: d.settings.print_mode, printMinutesBefore: d.settings.print_minutes_before });
+}
+
+/** What waits for teachers. Before the lesson packs migration is in there is nothing to do. */
+async function runStaff(sb: SupabaseClient, byId: Map<number, Bot>) {
+  const { data, error } = await sb.rpc("lesson_pack_claim_sends", { p_limit: 20 });
+  if (error) return { claimed: 0, sent: 0, failed: 0 };
+  const jobs = (data ?? []) as StaffJob[];
+  const catalogs = new Map<string, PackCatalog | null>();
+  let sent = 0, failed = 0;
+  for (const j of jobs) {
+    let outcome = "bad", why: string | null = null;
+    try {
+      const bot = byId.get(j.bot);
+      if (!bot?.token) why = "The bot is not connected";
+      else if (!j.data?.session) why = "The lesson is not in the timetable any more";
+      else {
+        const r = await say(sb, bot, String(j.chat_id), await staffText(j, catalogs));
+        outcome = r.outcome === "ok" ? "ok" : r.outcome === "gone" ? "gone" : r.outcome === "retry" || r.outcome === "quota" ? "retry" : "bad";
+        why = r.outcome === "ok" ? null : r.outcome === "gone" ? "Zalo will not deliver: the teacher removed or blocked the bot"
+          : r.outcome === "quota" ? "This month's free messages are used up, or too many at once" : r.why;
+      }
+    } catch (e) {
+      outcome = "retry";
+      why = String((e as Error)?.message ?? e).slice(0, 300);
+    }
+    await sb.rpc("lesson_pack_send_done", { p_id: j.id, p_outcome: outcome, p_error: why });
+    outcome === "ok" ? sent++ : failed++;
+  }
+  return { claimed: jobs.length, sent, failed };
+}
+
 async function run(sb: SupabaseClient) {
+  const parents = await runParents(sb);
+  const staff = await runStaff(sb, new Map((await bots(sb)).map((b) => [b.id, b])));
+  return { ...parents, staff };
+}
+
+async function runParents(sb: SupabaseClient) {
   const { data, error } = await sb.rpc("zalo_bot_claim", { p_limit: 20 });
   if (error) throw error;
   const jobs = (data ?? []) as Job[];

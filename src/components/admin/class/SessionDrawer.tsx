@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { files } from "@/lib/files";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Calendar, Clock, User, FileText, Download, Settings } from "lucide-react";
+import { Calendar, Clock, User, FileText, Download, Printer, Settings } from "lucide-react";
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -148,6 +149,19 @@ const SessionDrawer = ({ session, onClose, onEdit, onRefresh }: SessionDrawerPro
                 </div>
               </div>
             </dl>
+
+            {/* The lesson's pack: run sheet, teacher's copy, the paper for the start of class (owner, 10 Dec 2026). The
+                page itself refuses a lesson that is not the viewer's. */}
+            {(role === "admin" || role === "teacher") && session.id && session.status !== "Canceled" && (
+              <div className="border-t border-hec-line pt-6">
+                <Button variant="outline" className="min-h-hec-target" asChild>
+                  <Link to={`/lesson-pack/${session.id}`}>
+                    <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Lesson pack: run sheet and paper
+                  </Link>
+                </Button>
+              </div>
+            )}
 
             {/* Actions, grouped. The destructive ones (cancel, delete) are inside the Actions dialog, behind their own guard. */}
             {(role === "admin" || onEdit) && (

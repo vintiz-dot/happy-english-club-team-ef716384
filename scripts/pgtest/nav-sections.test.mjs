@@ -39,7 +39,7 @@ ok('teacher: without the pilot flag everything else is still there', TEACHER_BEF
 
 const a = nav.navGroupsFor('admin');
 ok('admin: every old route is reachable', ADMIN_BEFORE.every((p) => paths(a).includes(p)), ADMIN_BEFORE.filter((p) => !paths(a).includes(p)));
-ok('admin: 39 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center), no route listed twice', nav.allMembers(a).length === 39 && dups(paths(a)).length === 0, dups(paths(a)));
+ok('admin: 40 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center; 10 Dec 2026: Lesson packs), no route listed twice', nav.allMembers(a).length === 40 && dups(paths(a)).length === 0, dups(paths(a)));
 // Aurelia T11 round 2 (R1-ADMIN-HOME Major 9): Home above the headings with no heading of its own, then seven
 // headings, none over eight entries; the lesson-monitor tools together under Classes & lessons.
 ok('admin: Home first, without a heading', a[0].label === undefined && a[0].sections.length === 1 && a[0].sections[0].label === 'Home');
