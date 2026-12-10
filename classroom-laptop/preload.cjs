@@ -29,7 +29,15 @@ if (ipcRenderer.sendSync("hec:is-main")) {
       run: (job) => ipcRenderer.invoke("hec:print-run", job),
     },
     // Absent in an app from before 8 Dec 2026: the page then never asks which mic an unnumbered transmitter is.
-    numberDrive: (root, transmitter) => ipcRenderer.invoke("hec:lark-number", String(root), Number(transmitter)),
+    // `replace` (from 10 Dec 2026): the teacher pressed "Wrong number?" on a transmitter that has a number.
+    numberDrive: (root, transmitter, replace) => ipcRenderer.invoke("hec:lark-number", String(root), Number(transmitter), replace === true),
+    // Select and upload (owner, 10 Dec 2026; main.cjs "hec:lark-read"). Absent in an older app: the page then says
+    // the app needs its update, and nothing is read.
+    lark: {
+      read: (roots) => ipcRenderer.invoke("hec:lark-read", Array.isArray(roots) ? roots.map(String) : []),
+      files: (token, root, rels) => ipcRenderer.invoke("hec:lark-files", String(token), String(root), Array.isArray(rels) ? rels.map(String) : []),
+      clear: (root, files) => ipcRenderer.invoke("hec:lark-clear", String(root), Array.isArray(files) ? files.map((f) => ({ rel: String(f.rel), bytes: Number(f.bytes), lastModified: Number(f.lastModified) })) : []),
+    },
     onDrives: (cb) => {
       const f = (_e, drives) => { try { cb(drives); } catch { /* the page's problem */ } };
       ipcRenderer.on("hec:drives", f);

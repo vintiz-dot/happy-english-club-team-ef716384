@@ -6,13 +6,20 @@
  *   files  per job and file, how to read it again:
  *            a FileSystemFileHandle where the file was chosen with Chrome's or Edge's file picker (nothing copied;
  *            after a reload the browser may want ONE tap to allow reading it again);
+ *            in the HEC Classroom app, for a recording the app read off a transmitter: which transmitter and where
+ *            on it (`app`, appFiles.ts AppFileRef). The app opens it again from wherever the transmitter is plugged
+ *            in now, with no tap;
  *            else a copy of the file, only while the whole import is small (KEEP_COPIES_BELOW) and the device has
  *            room: a lesson's Lark files are usually far bigger, and copying them would fill the disk;
  *            else nothing: the panel then names the files to choose again.
  * The files are forgotten as soon as every transmitter is done. Where IndexedDB is not there (a private window) every
  * call fails and the queue carries on from memory: a reload then asks for the files again.
  */
-import type { KeptAs, LarkFileKeeper, LarkJobRecord, LarkJobStore } from "./queue";
+import { plainData, type KeptAs, type LarkFileKeeper, type LarkJobRecord, type LarkJobStore } from "./queue";
+import type { AppFileRef } from "./appFiles";
+
+const isAppRef = (h: unknown): h is AppFileRef =>
+  !!h && (h as AppFileRef).hecApp === true && typeof (h as AppFileRef).rel === "string" && Number.isFinite((h as AppFileRef).bytes);
 
 /** A whole import at most this big is copied onto the device where no file handle is available. */
 export const KEEP_COPIES_BELOW = 400 * 1024 * 1024;
@@ -104,7 +111,7 @@ export function indexedDbLarkStore(): LarkJobStore {
   };
 }
 
-interface FileRow { jobId: string; key: string; handle?: Handle; blob?: Blob; bytes: number }
+interface FileRow { jobId: string; key: string; handle?: Handle; blob?: Blob; app?: AppFileRef; bytes: number }
 
 async function roomFor(bytes: number): Promise<boolean> {
   try {
@@ -114,24 +121,31 @@ async function roomFor(bytes: number): Promise<boolean> {
   } catch { return false; }
 }
 
-export function indexedDbLarkKeeper(): LarkFileKeeper {
+/** `reopen`: in the HEC Classroom app, how a transmitter's recording is opened again by its place (appFiles.ts). */
+export function indexedDbLarkKeeper(reopen?: (ref: AppFileRef) => Promise<Blob | null>): LarkFileKeeper {
   return {
     async keep(jobId, key, file, handle, totalBytes): Promise<KeptAs> {
       const db = await open();
       let row: FileRow | null = null;
-      if (isHandle(handle)) row = { jobId, key, handle, bytes: file.size };
+      // A transmitter's recording in the app: only where it lies is kept. Never a copy (owner: "the laptop has no space!").
+      if (isAppRef(handle)) row = { jobId, key, app: { hecApp: true, tagId: String(handle.tagId), transmitter: Number(handle.transmitter), rel: handle.rel, bytes: Number(handle.bytes), lastModified: Number(handle.lastModified) }, bytes: file.size };
+      else if (isHandle(handle)) row = { jobId, key, handle, bytes: file.size };
       else if (totalBytes <= KEEP_COPIES_BELOW && (await roomFor(totalBytes))) row = { jobId, key, blob: file, bytes: file.size };
       if (!row) return "none";
       const tx = db.transaction(FILES, "readwrite");
       tx.objectStore(FILES).put(row);
       await finished(tx);
-      return row.handle ? "handle" : "blob";
+      return row.handle || row.app ? "handle" : "blob";
     },
     async open(jobId, key) {
       const db = await open();
       const row = (await wrap(db.transaction(FILES).objectStore(FILES).get([jobId, key]))) as FileRow | undefined;
       if (!row) return null;
       if (row.blob) return row.blob;
+      if (row.app) {
+        const f = reopen ? await reopen(row.app).catch(() => null) : null;
+        return f && f.size === row.bytes ? f : null; // unplugged, or changed on the transmitter
+      }
       if (!row.handle) return null;
       const state = row.handle.queryPermission ? await row.handle.queryPermission({ mode: "read" }) : "granted";
       if (state !== "granted") return "permission";
@@ -155,4 +169,53 @@ export function indexedDbLarkKeeper(): LarkFileKeeper {
       await finished(tx);
     },
   };
+}
+
+/**
+ * One-time repair (10 Dec 2026): until then an upload started by "Plug in, and it uploads" saved every recording
+ * INSIDE its job record. The panel's file objects reached `layouts` (layoutTransmitter copies each file object, and
+ * the panel's carried the File itself), and IndexedDB stores a File by copying its bytes into the browser's own
+ * storage. So each transmitter's 1 GB of recordings was copied onto the laptop's drive C every time the record was
+ * saved, and a finished record was kept, with its copies, for a week: 25 GB on 10 Dec 2026.
+ *
+ * This rewrites every saved record that still holds a File as plain data (the same record without them; the queue
+ * never read them), which lets the browser delete the copies, and removes kept files whose import is gone. It does
+ * NOT touch a record that holds no File, so a running import's newer save is never overwritten by an older one.
+ * Returns what it found, for the log. Safe to run at every start; after the first it finds nothing.
+ */
+export async function scrubLarkCopies(): Promise<{ records: number; copies: number; bytes: number; orphans: number }> {
+  const out = { records: 0, copies: 0, bytes: 0, orphans: 0 };
+  if (typeof indexedDB === "undefined") return out;
+  const db = await open();
+  const tx = db.transaction([JOBS, FILES], "readwrite");
+  const jobs = tx.objectStore(JOBS);
+  const ids = new Set<string>();
+  await new Promise<void>((resolve, reject) => {
+    const req = jobs.openCursor();
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB cursor failed"));
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return resolve();
+      const rec = c.value as LarkJobRecord;
+      ids.add(rec.id);
+      const found = { copies: 0, bytes: 0 };
+      const clean = plainData(rec, found);
+      if (found.copies) { out.records++; out.copies += found.copies; out.bytes += found.bytes; c.update(clean); }
+      c.continue();
+    };
+  });
+  const files = tx.objectStore(FILES);
+  await new Promise<void>((resolve, reject) => {
+    const req = files.openCursor();
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB cursor failed"));
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return resolve();
+      const row = c.value as FileRow;
+      if (!ids.has(row.jobId)) { out.orphans++; if (row.blob) out.bytes += row.blob.size; c.delete(); }
+      c.continue();
+    };
+  });
+  await finished(tx);
+  return out;
 }

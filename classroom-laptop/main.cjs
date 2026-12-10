@@ -3,8 +3,11 @@
 // A window onto the HEC website (the same pages teachers use in Chrome), plus what a web page cannot do on its own:
 //   1. keep Windows awake while a lesson is recorded or saved and while Lark mics upload (lib/power.cjs);
 //   2. keep running in the tray when the window is closed, so uploads carry on (the page stays loaded, hidden);
-//   3. find Lark transmitters the moment they are plugged in, with no page open (lib/drives.cjs), and hand them to the
-//      website's own import (src/components/recorder/DesktopLarkAutopilot.tsx);
+//   3. find Lark transmitters the moment they are plugged in (lib/drives.cjs) and list them for the website, which
+//      shows a tick box per drive. NOTHING uploads because a drive was plugged in (owner, 10 Dec 2026: "remove
+//      automatic upload"): the teacher ticks the drives and presses Upload, and the app then reads those drives and
+//      hands the website their recordings with no folder dialog (lib/pageFiles.cjs) for the website's own upload
+//      (src/components/recorder/DesktopLarkMics.tsx);
 //   4. run the reception TV helper (lib/tvHelper.cjs);
 //   5. send the transmitters' files with rclone (lib/rclone.cjs), straight from the drive, on until done even when
 //      the page reloads (owner, 7 Dec 2026: "Use rclone inside the app");
@@ -16,7 +19,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadSettings, saveSettings, sameSite } = require("./lib/settings.cjs");
 const { makePower } = require("./lib/power.cjs");
-const { mountRoots, findTransmitters, numberDrive, drivesKey, newlyPlugged, newlyUnnumbered } = require("./lib/drives.cjs");
+const { mountRoots, findTransmitters, drivesKey, newlyPlugged, newlyUnnumbered } = require("./lib/drives.cjs");
+const { registerLark } = require("./lib/larkIpc.cjs");
 const { makeTvHelper, hasConfig, LOG: TV_LOG } = require("./lib/tvHelper.cjs");
 const { startUpdater } = require("./lib/updater.cjs");
 const { fixShortcuts, setWindowDetails } = require("./lib/shortcuts.cjs");
@@ -257,14 +261,14 @@ ipcMain.on("hec:lark", (e, r) => {
 });
 ipcMain.on("hec:show", (e) => { if (win && e.sender === win.webContents) show(); });
 ipcMain.on("hec:drives-now", (e) => { if (win && e.sender === win.webContents) e.sender.send("hec:drives", drives); });
-// The teacher says which mic an unnumbered transmitter is (lib/drives.cjs numberDrive): its number file is written,
-// and the next look finds it as that transmitter.
-ipcMain.handle("hec:lark-number", async (e, root, transmitter) => {
-  if (!win || e.sender !== win.webContents) return { ok: false, error: "Not the app's window" };
-  const r = await numberDrive(fs, drives, String(root), Number(transmitter), require("node:crypto").randomUUID());
-  log(r.ok ? `transmitter at ${root} numbered ${transmitter}` : `numbering ${root} as ${transmitter} refused: ${r.error}`);
-  if (r.ok) { lastDrivesKey = ""; void lookAtDrives(); }
-  return r;
+// Lark transmitters: number, read, files, clear (lib/larkIpc.cjs). The page asks; nothing there starts by itself.
+registerLark({
+  ipcMain, fs,
+  fromPage: (e) => !!win && e.sender === win.webContents,
+  drives: () => drives,
+  look: async (force) => { if (force) lastDrivesKey = ""; await lookAtDrives(); },
+  pageDebugger: () => win.webContents.debugger,
+  log,
 });
 
 let lastReasons = "";
@@ -283,7 +287,7 @@ async function lookAtDrives() {
     if (key !== lastDrivesKey) {
       for (const d of newlyPlugged(drives, now)) {
         log(`transmitter ${d.tag.transmitter} plugged in at ${d.root} (${d.wavs} recordings)`);
-        notify(`Lark transmitter ${d.tag.transmitter} plugged in`, "Its recordings upload by themselves. Keep it plugged in until it says it is cleared.");
+        notify(`Lark transmitter ${d.tag.transmitter} plugged in`, "Nothing uploads by itself. Open HEC Classroom, tick the transmitters and press Upload.");
       }
       for (const d of newlyUnnumbered(drives, now)) {
         log(`a transmitter with no number at ${d.root} (${d.wavs} recordings)`);
