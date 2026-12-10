@@ -372,6 +372,8 @@ const SUITES = [
   { name: "reception TV counts", file: "reception-tv-counts.test.mjs", migrations: [] },
   // One media element at a time on the TV (8 Dec 2026): music through Web Audio, so highlights and the keep-awake clip play.
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
+  // Reception TV memory (10 Dec 2026, "closing this app to free up memory"): each song decoded once, half rate, mono; kept through videos.
+  { name: "reception TV music memory", file: "reception-music-memory.test.mjs", migrations: [] },
   // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
   { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
   // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
