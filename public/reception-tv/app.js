@@ -527,11 +527,13 @@
   // families hear the children (owner, 9 Dec 2026); music.js plays the
   // background music softly under it.
   function highlightScene(h, at) {
-    var sc = videoScene({ video_url: h.video_url, sound: true, play_seconds: null, at: at || 0,
+    var sc = videoScene({ video_url: h.video_url, sound: true, play_seconds: null, at: at || 0, clip: h.id,
+      backup: h.backup && h.backup.audio_url && root_BACKUP() ? h.backup : null,
       title_vi: h.caption_vi || h.title || ("Khoảnh khắc lớp " + h.class_name), title_en: h.caption_en || (h.caption_vi ? "" : "Moments from " + h.class_name),
       badge: "#HECmoments · " + h.class_name + (h.lesson_date ? " · " + h.lesson_date.split("-").reverse().slice(0, 2).join("/") : "") });
     sc.t = ["Class highlights · " + h.class_name, "Khoảnh khắc lớp " + h.class_name];
-    sc.maxMs = ((h.duration_seconds || 90) + 30) * 1000;
+    // + the 8 s a clip may take to fail before its backup plays from the start
+    sc.maxMs = ((h.duration_seconds || 90) + 45) * 1000;
     sc.k = "h:" + h.id; sc.kind = "highlight";
     return sc;
   }
@@ -976,45 +978,88 @@
       (v.badge ? '<div class="vbadge">' + esc(v.badge) + "</div>" : "") +
       ((v.title_en || v.title_vi) ? '<div class="cap">' + (v.title_vi ? '<div class="t-vi">' + esc(v.title_vi) + "</div>" : "") +
         (v.title_en ? '<div class="b-en">' + esc(v.title_en) + "</div>" : "") + "</div>" : "") + "</div>";
-    var cut, stall, frozen, vid;
+    var cut, stall, frozen, vid, back = null;
     return {
       t: ["Life at HEC", "Cuộc sống tại HEC"], html: html, k: v.id ? "v:" + v.id : null, kind: "video",
       maxMs: (v.play_seconds ? v.play_seconds + 30 : 20 * 60) * 1000,
       play: function (el, done) {
         vid = el.getElementsByTagName("video")[0];
+        var box = vid.parentNode;
         keepAwake(false); // one decoder for the real video
-        var finished = false, lastT = -1, still = 0;
+        var finished = false, lastT = -1, still = 0, began = false;
+        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0;
         var end = function (why) {
           if (finished) return; finished = true; clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
           if (why) report(why); done();
         };
+        // The clip will not play here (owner, 10 Dec 2026): with a backup, empty and remove the video, then hold
+        // its best still, play its cleaned sound and show what is said (backup.js). Without one, move on.
+        var fail = function (why) {
+          if (finished || back) return;
+          clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
+          if (!v.backup) { end(why); return; }
+          root_BACKUP().markBad(v.clip);
+          clipInfo = why;
+          if (vid) {
+            vid.onended = vid.onerror = vid.onplaying = vid.onloadedmetadata = null;
+            try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (e) {}
+            if (vid.parentNode) vid.parentNode.removeChild(vid);
+            vid = null;
+          }
+          report("backup:" + why);
+          // a moment for the TV to let go of the decoder before the sound takes it
+          var from = why === "known" ? 0 : Math.max(0, goodT - 0.5);
+          setTimeout(function () {
+            if (finished) return;
+            back = root_BACKUP().start(box, v.backup, v, from, function (st) {
+              if (st === "playing") report("backup:playing");
+              else if (st !== "stopped") end(st === "ended" ? "" : "backup:failed");
+            });
+          }, 400);
+        };
+        if (v.backup && root_BACKUP().isBad(v.clip)) { fail("known"); return; }
         vid.muted = !v.sound;
         if (FOLLOW && v.at > 2) vid.onloadedmetadata = function () { try { if (v.at < vid.duration) vid.currentTime = v.at; } catch (e) {} };
         vid.onended = function () { end(); };
-        vid.onerror = function () { setTimeout(function () { end("failed"); }, 1500); };
+        vid.onerror = function () { if (v.backup) fail("error"); else setTimeout(function () { end("failed"); }, 1500); };
         vid.onplaying = function () {
           clearTimeout(stall);
+          began = true;
           report("playing");
           if (v.play_seconds) { clearTimeout(cut); cut = setTimeout(function () { end(); }, v.play_seconds * 1000); }
         };
-        // Never started (network, a format this TV cannot play): move on
-        // after 15 s rather than leave a black screen.
-        stall = setTimeout(function () { end("failed"); }, 15000);
-        // Started but stopped moving (the network could not keep up) for 12 s: move on.
+        // Never started (network, a format this TV cannot play): to the backup after 8 s, or move on after 15 s
+        // rather than leave a black screen.
+        stall = setTimeout(function () { fail("no-start"); }, v.backup ? 8000 : 15000);
+        // Every second: is the clock moving, and is the picture? "playing" alone proved nothing on 9 Dec 2026
+        // (the picture stood still after a second while the clock ran to the end). The browser's count of
+        // decoded frames must keep rising while the clock moves; it is trusted only once it has counted
+        // something, since a TV that never counts must not send every clip to its backup.
         frozen = setInterval(function () {
           if (!vid || vid.paused || vid.readyState === 0) return;
-          if (vid.currentTime === lastT) { if (++still >= 4) end("stalled"); } else still = 0;
-          lastT = vid.currentTime;
-        }, 3000);
+          var t = vid.currentTime, f = vid.webkitDecodedFrameCount;
+          if (t === lastT) { if (++still >= (v.backup ? 6 : 12)) fail("stalled"); } else still = 0;
+          if (typeof f === "number") {
+            if (f > 0) framesSeen = true;
+            if (began && framesSeen && t > lastT + 0.3 && f === frames) { if (++noNewFrames >= 2) fail("frozen"); }
+            else if (f !== frames || !framesSeen) { noNewFrames = 0; goodT = t; }
+            frames = f;
+          } else if (t !== lastT) goodT = t;
+          clipInfo = "t=" + t.toFixed(1) + " f=" + (typeof f === "number" ? f : "-");
+          lastT = t;
+        }, 1000);
         try { var pr = vid.play(); if (pr && pr["catch"]) pr["catch"](function () {}); } catch (e) {}
       },
       stop: function () {
         clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
+        if (back) { back.stop(); back = null; }
         if (vid) { vid.onended = null; vid.onerror = null; vid.onplaying = null; vid.onloadedmetadata = null; }
+        clipInfo = "";
         keepAwake(true);
       }
     };
   }
+  function root_BACKUP() { return window.HEC_BACKUP || null; }
 
   function photoHtml(p) { measure(p.image_url); return function () { return photoScene(p); }; }
   function photoScene(p) {
@@ -1179,7 +1224,10 @@
       xhr.send(JSON.stringify(body));
     } catch (e) { if (cb) cb(null); }
   }
-  // video: "" = not a video, else "loading" | "playing" | "failed" | "stalled".
+  // video: "" = not a video, else "loading" | "playing" | "failed" | "stalled", or "backup:<why>" /
+  // "backup:playing" when a highlight's backup took over (backup.js). clip: the clip's clock and decoded
+  // frames at the last check ("t=4.0 f=96"), or why it went to its backup.
+  var clipInfo = "";
   function report(video) {
     if (CFG.screen !== "tv" || DEMO || !shown) return;
     lastVideo = video;
@@ -1188,7 +1236,7 @@
     for (i = 0; i < focusNow.length; i++) f.push({ c: focusNow[i].class_name, m: focusNow[i].mode });
     post({ op: "now", now: { k: shown.k, i: idx, n: scenes.length, t: shown.t, kind: shown.kind || "scene", video: lastVideo || null,
       started: new Date(shownAt).toISOString(), build: CFG.build || null, focus: f, list: list,
-      music: window.HEC_MUSIC_STATE || null, awake: awakeState() } });
+      music: window.HEC_MUSIC_STATE || null, awake: awakeState(), clip: clipInfo || null } });
   }
 
   // Admin preview (#follow=1): no loop of its own. Every 4 s it asks what the

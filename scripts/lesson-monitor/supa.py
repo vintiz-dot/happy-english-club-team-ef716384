@@ -372,14 +372,14 @@ class Api:
             return self._download_r2(path)
         return self._download_supabase(path)
 
-    def upload(self, path: str, data: bytes, content_type: str = "audio/flac") -> str:
+    def upload(self, path: str, data: bytes, content_type: str = "audio/flac", bucket: str = BUCKET) -> str:
         """Store one NEW chunk where the recorder's bucket lives now: R2, through the hec-files Worker, as the
         signed-in person (the Worker asks the database whether they may write there). Never overwrites.
         Returns "stored", or "already" when that path already holds a file (an upload that broke off earlier).
         Since 27 Nov 2026 the bucket is in R2: writing to Supabase Storage (the old way) is refused or full."""
         st, raw = self._retry(lambda: self.s._http(
             "POST", f"{files_worker()}/v1/sign", self._h({"Content-Type": "application/json"}),
-            json.dumps({"op": "write", "bucket": BUCKET, "path": path, "size": len(data), "type": content_type}).encode()))
+            json.dumps({"op": "write", "bucket": bucket, "path": path, "size": len(data), "type": content_type}).encode()))
         text = _message(raw)
         if "someone else" in text.lower():  # a row with no file behind it (hec-files row_without_file): not done
             raise ApiError(st, text)
