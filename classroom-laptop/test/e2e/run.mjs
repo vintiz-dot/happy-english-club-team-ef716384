@@ -11,6 +11,7 @@
 //   --electron <exe>   the Electron to run (default: this folder's node_modules)
 //   --modules <folder> another checkout's node_modules to build the page with (when this checkout has none of its own)
 //   --out <folder>     where the report, the pictures and the test app's log go (default: a temp folder)
+//   --hidden           never show the test window (no pictures then): for a run beside a lesson on the school laptop
 //   --work <folder>    where the pretend transmitters and the test app's data go (default: the temp folder); they
 //                      are deleted at the end
 //   --rate <Hz>        the pretend recordings' sample rate (default 48000: files as big as real ones, which take no
@@ -176,7 +177,7 @@ const electron = opt("--electron") ?? join(appDir, "node_modules", "electron", "
 async function launch(cfg, timeoutMs) {
   config = cfg;
   const cfgFile = join(work, "e2e-config.json");
-  fs.writeFileSync(cfgFile, JSON.stringify({ url: `http://127.0.0.1:${PORT}/`, userData, rootsUnder: drivesDir, screenshotTo: out, show: true, readOnly: REAL, debug: !!process.env.HEC_E2E_DEBUG }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ url: `http://127.0.0.1:${PORT}/`, userData, rootsUnder: drivesDir, screenshotTo: out, show: !flag("--hidden"), readOnly: REAL, debug: !!process.env.HEC_E2E_DEBUG }));
   const headless = process.platform === "linux" && !process.env.DISPLAY;
   const cmd = headless ? "xvfb-run" : electron;
   const argv = [...(headless ? ["-a", electron] : []), ...(process.platform === "linux" ? ["--no-sandbox"] : []), join(here, "main.cjs")];
