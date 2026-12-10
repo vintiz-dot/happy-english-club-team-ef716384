@@ -229,6 +229,8 @@ console.log("=== backoff, refusals, schedule ===");
     ["Only a teacher of this class can record it", "not_teacher"],
     ["You no longer teach this lesson: it cannot be recorded by you", "no_longer_teaching"],
     ['duplicate key value violates unique constraint "class_recordings_one_live_per_session"', "already_live"],
+    ["This lesson is already recorded from another screen, so this copy is not needed: the lesson takes no more audio", "already_recorded"],
+    ["Another screen has this lesson and is still saving it: this copy waits until that one has finished", "unknown"],
     ["Some chunks are registered but not confirmed in storage", "complete_refused"],
     ["Not your recording", "not_your_recording"],
   ];
@@ -1554,6 +1556,105 @@ console.log("=== 8 Dec 2026 (Jupiter): the server is down for the whole lesson -
   ok("whole lesson offline: sent after the lesson with the laptop's id, complete", srv?.status === "complete" && !!srv.imported_at, `${srv?.status}`);
   ok("whole lesson offline: every second of it", teacherSeconds(w, row.id) * 1000 >= kept - 1000, `${teacherSeconds(w, row.id)} s of ${Math.round(kept / 1000)} s`);
   ok("whole lesson offline: never 'cannot be sent'", !errors.some((e) => e.code === "start_failed"));
+}
+
+console.log("=== 10 Dec 2026 (Jupiter): another screen recorded the lesson in full - this laptop's copy is not a second recording ===");
+{
+  // The HEC Classroom app recorded the 19:30 lesson; a Chrome window on the same laptop recorded it too (laptop
+  // first) and sent its copy late: a second complete recording, with its own wait for mics and its own report.
+  const lessonOnThisLaptop = async () => {
+    clock = T0;
+    const w = world({ lessonMs: 5 * 60000 });   // a short lesson: five of these in a row must stay light
+    const store = new R.MemoryStore(), src = new FakeSource();
+    const { r, errors, states } = recorder(w, store, src);
+    const notNeeded = [];
+    r.on("copy_not_needed", (e) => notNeeded.push(e));
+    await r.prepare();
+    w.server.offline = true;
+    const row = await r.arm(E(w, "17:05"));
+    r.tick(); await r.settle();
+    await src.play(21 * 60, r, 400);
+    src.played.teacher.length = 0; src.played.room.length = 0;   // nothing below compares samples: let them go
+    const kept = (await store.listChunks(row.id)).filter((c) => c.track === "teacher").reduce((n, c) => n + c.tEndMs - c.tStartMs, 0);
+    return { w, store, r, errors, states, row, kept, notNeeded };
+  };
+  const other = (w, o) => {
+    const id = crypto.randomUUID();
+    w.server.recordings.set(id, { id, class_id: CLASS, session_id: w.sid, armed_session_id: w.sid, started_by: TEACHER, status: "complete",
+      started_at: new Date(T0 - 60000).toISOString(), ended_at: new Date(clock).toISOString(), pre_start_ms: 0,
+      capture_closes_at: new Date(clock + 10 * 60000).toISOString(), late_after_ms: 10 * 60000,
+      audio_deleted_at: null, deletion_requested_at: null, imported_at: null, ...o });
+    return id;
+  };
+  {
+    const { w, store, r, errors, states, row, kept, notNeeded } = await lessonOnThisLaptop();
+    ok("the copy is on this laptop when the lesson ends (about 20 min)", kept >= 19 * 60000, `${Math.round(kept / 1000)} s`);
+    const main = other(w, {});
+    w.server.offline = false;
+    await ticks(r, 8);
+    eq("no second recording of the lesson is made", [...w.server.recordings.values()].filter((x) => x.armed_session_id === w.sid).map((x) => x.id), [main]);
+    eq("the copy is deleted from this laptop", [(await store.listChunks(row.id)).length, (await store.getRecording(row.id)) ?? null], [0, null]);
+    eq("said once, as news, with how much it was", notNeeded.map((e) => [e.recordingId, e.audioMs >= 19 * 60000]), [[row.id, true]]);
+    ok("never an error, never 'cannot be sent'", !errors.some((e) => e.code === "start_failed") && !states.includes("error"), JSON.stringify(countCodes(errors)));
+    const calls = w.server.log.length;
+    await ticks(r, 6);
+    ok("and it is not asked again", !w.server.log.slice(calls).some((l) => l[0] === "late_begin"));
+    await r.dispose();
+  }
+  {
+    const { w, store, r, errors, row, kept, notNeeded } = await lessonOnThisLaptop();
+    const main = other(w, { status: "uploading" });   // stopped, still saving its last parts
+    w.server.offline = false;
+    await ticks(r, 8);
+    const held = (await store.listChunks(row.id)).filter((c) => c.track === "teacher").reduce((n, c) => n + c.tEndMs - c.tStartMs, 0);
+    ok("while the other screen is still saving, the copy is kept here and nothing is sent", held >= kept - 1000 && !w.server.recordings.has(row.id), `${Math.round(held / 1000)} s`);
+    ok("that wait is not an error", !errors.some((e) => e.code === "start_failed") && notNeeded.length === 0);
+    w.server.recordings.get(main).status = "complete";
+    await ticks(r, 8);
+    eq("once the other is complete the copy goes, unsent", [(await store.listChunks(row.id)).length, w.server.recordings.has(row.id), notNeeded.length], [0, false, 1]);
+    await r.dispose();
+  }
+  {
+    const { w, r, errors, row, kept } = await lessonOnThisLaptop();
+    other(w, { status: "abandoned" });                                             // the other screen gave up
+    other(w, { ended_at: new Date(clock - 10 * 60000).toISOString() });             // or stopped 10 minutes early
+    other(w, { started_at: new Date(T0 + 15 * 60000).toISOString() });              // or began 10 minutes into the lesson
+    other(w, { audio_deleted_at: new Date(clock).toISOString() });                  // or its audio is deleted
+    w.server.offline = false;
+    await ticks(r, 8);
+    const srv = w.server.recordings.get(row.id);
+    ok("a copy that holds lesson time the others lack is sent late, as before", srv?.status === "complete" && !!srv.imported_at, `${srv?.status}`);
+    ok("every second of it", teacherSeconds(w, row.id) * 1000 >= kept - 1000 && !errors.some((e) => e.code === "start_failed"));
+    await r.dispose();
+  }
+  {
+    // The other screen died: its row stays 'recording'. This copy is then the only audio of the lesson.
+    const { w, store, r, errors, row, kept, notNeeded } = await lessonOnThisLaptop();
+    other(w, { status: "recording", ended_at: null });
+    w.server.offline = false;
+    await ticks(r, 8);
+    ok("a screen still recording is waited for while its Stop could still come", !w.server.recordings.has(row.id) && (await store.listChunks(row.id)).length > 0);
+    const was = clock;
+    clock += 25 * 60000;                                                           // past its window's close + 10 minutes
+    await ticks(r, 12);
+    const srv = w.server.recordings.get(row.id);
+    ok("after that the wait is over: the copy is sent late, it is the only audio", srv?.status === "complete" && !!srv.imported_at, `${srv?.status}`);
+    ok("all of it, and never 'not needed'", teacherSeconds(w, row.id) * 1000 >= kept - 1000 && notNeeded.length === 0 && !errors.some((e) => e.code === "start_failed"));
+    await r.dispose(); clock = was;
+  }
+  {
+    const { w, r, row, kept, notNeeded } = await lessonOnThisLaptop();
+    other(w, { status: "uploading" });                                              // stopped, and never finished saving
+    w.server.offline = false;
+    await ticks(r, 8);
+    ok("a screen still saving is waited for", !w.server.recordings.has(row.id));
+    const was = clock;
+    clock += 125 * 60000;                                                          // more than 2 hours after it stopped
+    await ticks(r, 12);
+    const srv = w.server.recordings.get(row.id);
+    ok("for 2 hours, then the copy is sent late", srv?.status === "complete" && !!srv.imported_at && teacherSeconds(w, row.id) * 1000 >= kept - 1000 && notNeeded.length === 0, `${srv?.status}`);
+    await r.dispose(); clock = was;   // the tests below go on from the lesson's own time
+  }
 }
 
 console.log("=== 8 Dec 2026: a refusal the server STATES at arming still stops it ===");

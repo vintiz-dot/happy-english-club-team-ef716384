@@ -44,6 +44,7 @@ export type ServerRefusal =
   | "already_live"           // another live recording of this session exists
   | "not_your_recording"
   | "recording_closed"       // status no longer takes audio
+  | "already_recorded"       // 10 Dec 2026: a late send of a lesson another screen recorded in full; this copy is not needed
   | "not_started"            // the server never saw the start
   | "track_missing"          // describe the track first
   | "stop_requested"         // audio after a stop request
@@ -102,6 +103,9 @@ const PATTERNS: [RegExp, ServerRefusal][] = [
   [/storage holds/i, "size_mismatch"],
   [/did not see this recording start/i, "not_started"],
   [/describe the .* track/i, "track_missing"],
+  // Before "takes no more audio": the late send's own text (20261210233000) ends with those words, so a page from
+  // before 10 Dec 2026 reads it as final too.
+  [/already recorded from another screen/i, "already_recorded"],
   [/takes no more audio|cannot go from/i, "recording_closed"],
   [/not your recording|not your class/i, "not_your_recording"],
   [/manifest|not confirmed|chunks in storage|overlap|longer than the server saw|no audio cannot be complete/i, "complete_refused"],
