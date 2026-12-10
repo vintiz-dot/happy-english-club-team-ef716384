@@ -93,6 +93,23 @@ ok("a question about the child stands alone", B.standsAlone("Do you fly a kite?"
 eq("the class's size of task", [B.sizeFor(2).useWords, B.sizeFor(2).talkSeconds, B.sizeFor(6).answerWords, B.sizeFor(6).talkSeconds], [4, 30, 10, 60]);
 ok("a photo is found for a word, with or without 'a'", B.pictureFor("Airplane", PICTURES) === "airplane.jpg" && B.pictureFor("an airplane", PICTURES) === "airplane.jpg" && B.pictureFor("justice", PICTURES) === undefined);
 
+// The class level is the review quiz's (quiz-level.ts baseLevel), copied for the browser: the two must agree.
+{
+  const LV = await bundle("src/lib/speakGames/level.ts", "sg-level");
+  const QL = await bundle("supabase/functions/_lib/quiz-level.ts", "sg-quiz-level");
+  const books = ["Oxford phonics", "Oxford Phonics", "Look 1", "Look 3", "Oxford Discover 2nd edition, Level 1", "Oxford Discover 2nd edition, Level 2",
+    "Oxford Discover 2nd edition, Level 3", "Oxford Discover 2nd edition, Level 6", "Reach Higher, Level 3", "Reach Higher 3A",
+    "HEC IELTS Speaking & Listening, Year 1", "HEC IELTS Speaking & Listening, Year 2", "Something else", "", null];
+  const ageSets = [null, "", "4-6", "5 - 6", "5-7", "7-9", "9-12", "11-14", "14-16", "8", "nine"];
+  const differ = [];
+  for (const b of books) for (const a of ageSets) if (LV.classLevel(b, a) !== QL.baseLevel(b, a).level) differ.push(`${b} / ${a}: ${LV.classLevel(b, a)} vs ${QL.baseLevel(b, a).level}`);
+  ok("the class level is the review quiz's, for every book and age range", differ.length === 0, differ.slice(0, 4).join("; "));
+  eq("the live classes: Stars 0, Mars 1, Venus 2, Sanrio 3, SKY 1 and Jupiter 4, Sun 6",
+    [LV.classLevel("Oxford phonics", "4-6"), LV.classLevel("Look 1", "5 - 6"), LV.classLevel("Oxford Discover 2nd edition, Level 1", null), LV.classLevel("Oxford Discover 2nd edition, Level 2", "11-14"),
+     LV.classLevel("Oxford Discover 2nd edition, Level 3", "9-12"), LV.classLevel("Reach Higher, Level 3", null), LV.classLevel("HEC IELTS Speaking & Listening, Year 1", null)], [0, 1, 2, 3, 4, 4, 6]);
+  ok("the youngest classes are read to", LV.readsAloud(0) && LV.readsAloud(2) && !LV.readsAloud(3));
+}
+
 // Every unit, as the games will read it.
 const contentDir = resolve(repo, "src/content/lessonDecks");
 const files = readdirSync(contentDir).filter((f) => f.endsWith(".ts") && f !== "index.ts" && statSync(join(contentDir, f)).isFile());
