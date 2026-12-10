@@ -987,7 +987,7 @@
         var box = vid.parentNode;
         keepAwake(false); // one decoder for the real video
         var finished = false, lastT = -1, still = 0, began = false;
-        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0;
+        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0, midSaid = false;
         var end = function (why) {
           if (finished) return; finished = true; clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
           if (why) report(why); done();
@@ -1049,6 +1049,8 @@
             frames = f;
           } else if (t !== lastT) goodT = t;
           clipInfo = "t=" + t.toFixed(1) + " f=" + (typeof f === "number" ? f : "-");
+          // one report 5 s in, so the admin can see whether this TV counts decoded frames at all (10 Dec 2026)
+          if (!midSaid && t >= 5) { midSaid = true; report("playing"); }
           lastT = t;
         }, 1000);
         try { var pr = vid.play(); if (pr && pr["catch"]) pr["catch"](function () {}); } catch (e) {}
