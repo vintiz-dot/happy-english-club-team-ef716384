@@ -443,3 +443,31 @@ describe("what the build writes into the site", () => {
     expect(text).toContain("Listen, point, say (SB 116 A)");
   }, 60_000);
 });
+
+// Owner, 10 Dec 2026, minutes before a lesson: "the printing dialogue should never block the screen". The first
+// version asked in a box over the whole page and pulled the window to the front, and its buttons were dead for the
+// minutes a print run takes. These hold the notice to a small corner card for good.
+describe("the laptop's Print notice never blocks the screen", () => {
+  const src = readFileSync(new URL("../src/components/desktop/DesktopPrintAutopilot.tsx", import.meta.url), "utf8");
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  test("it is not a dialog of any kind", () => {
+    expect(code).not.toMatch(/components\/ui\/(alert-dialog|dialog|sheet|drawer|popover)|AlertDialog|<Dialog|<Sheet|<Drawer|createPortal/);
+    expect(code).not.toMatch(/role="(alert)?dialog"|aria-modal/);
+    expect(code).not.toMatch(/inset-0|inset-x-0|inset-y-0|h-screen|w-screen|backdrop/);
+  });
+  test("it never brings the window to the front or takes the keyboard", () => {
+    expect(code).not.toMatch(/\.show\(/);
+    expect(code).not.toMatch(/autoFocus|\.focus\(/);
+    expect(code).not.toMatch(/window\.(alert|confirm|prompt)\(/);
+  });
+  test("it is a small card in a corner that says what it is, folds, and can be folded while it prints", () => {
+    expect(code).toMatch(/role="status"/);
+    expect(code).toMatch(/fixed bottom-20 left-4/);
+    expect(code).toMatch(/w-\[min\(20rem,calc\(100vw-2rem\)\)\]/);
+    expect(code).toMatch(/aria-expanded=\{!folded\}/);
+    // The fold button is never disabled, so a long print run cannot hold the screen.
+    const fold = code.slice(code.indexOf("aria-expanded={!folded}") - 200, code.indexOf("aria-expanded={!folded}") + 120);
+    expect(fold).not.toMatch(/disabled/);
+    expect(code).toMatch(/FOLD_MS/);
+  });
+});
