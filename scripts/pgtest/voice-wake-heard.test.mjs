@@ -33,7 +33,9 @@ const ctx = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "u
 ok("provider announces on the listener's recording state", /if \(st === "recording"\) announceWakeHeard\(\)/.test(ctx));
 ok("provider mounts the burst for staff", ctx.includes("{allowed && <HecHeardBurst />}"));
 const engine = readFileSync(resolve(repo, "src/lib/voiceAward/listener/engine.ts"), "utf8");
-ok("engine enters recording only when the wake word matched (one place)", (engine.match(/onState\("recording"\)/g) || []).length === 1);
+// 10 Dec 2026: two places, the wake word or phrase (startRecording) and the talk key (talk).
+ok("engine enters recording only for a heard wake word or the talk key (two places)", (engine.match(/onState\("recording"\)/g) || []).length === 2
+  && /private startRecording\([^)]*\): void \{[\s\S]*?onState\("recording"\)/.test(engine) && /talk\(by[\s\S]*?onState\("recording"\)/.test(engine));
 const burst = readFileSync(resolve(repo, "src/components/voiceAward/HecHeardBurst.tsx"), "utf8");
 ok("burst never takes a tap and is hidden from screen readers", burst.includes("pointer-events-none") && burst.includes("aria-hidden"));
 ok("burst follows the motion level", burst.includes("useMotionLevel"));

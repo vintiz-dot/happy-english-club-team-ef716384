@@ -37,6 +37,7 @@ import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
 import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
 import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
 import { ParentLinks } from "@/components/admin/fixit/ParentLinks";
+import { VoicePointsTries } from "@/components/admin/fixit/VoicePointsTries";
 import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
 const db = supabase as unknown;
@@ -208,6 +209,8 @@ export default function FixItTab() {
       <BackupCheck />
       <StandbyCheck />
       <LarkKeysCheck />
+      {/* Voice points: did commands save in the last seven days, and when not, why (owner, 10 Dec 2026). */}
+      <VoicePointsTries />
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
         update={upd.isError ? undefined : upd.data} onUpdate={askUpdate} />

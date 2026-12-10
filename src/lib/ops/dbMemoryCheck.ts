@@ -89,3 +89,17 @@ export function parseMemoryMetrics(text: string): DbMemory | null {
   if (memTotal == null || memAvailable == null || swapTotal == null || swapFree == null) return null;
   return { memTotal, memAvailable, swapTotal, swapFree };
 }
+
+/** The newest row of public.ops_db_restarts (migration 20261210100000), written by edge function db-nightly-restart. */
+export interface RestartRow { at: string; outcome: "restarting" | "skipped" | "failed"; detail: string | null }
+
+/** One sentence on the nightly restart (04:17 Hanoi), or null when there is nothing to say yet. */
+export function restartWords(row: RestartRow | null, now: number): { ok: boolean; text: string } | null {
+  if (!row) return null;
+  const h = Math.max(0, Math.round((now - Date.parse(row.at)) / 3.6e6));
+  const when = h < 1 ? "less than an hour ago" : `${h} hours ago`;
+  if (h > 36) return { ok: false, text: `The nightly restart has not run for ${h} hours. Ask Claude to look at it.` };
+  if (row.outcome === "restarting") return { ok: true, text: `Restarted by itself ${when}.` };
+  if (row.outcome === "skipped") return { ok: true, text: `No restart ${when}: ${row.detail ?? "something was busy"}` };
+  return { ok: false, text: `The nightly restart failed ${when}: ${row.detail ?? "no reason given"}` };
+}

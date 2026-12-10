@@ -1,0 +1,12 @@
+# Every night at 03:23 Hanoi (20:23 UTC): after the evening lessons and their reports, before the database's own
+# nightly restart (04:17 Hanoi). Persistent: a night the server was off is made up as soon as it is back.
+[Unit]
+Description=HEC nightly database backup, 03:23 Hanoi
+
+[Timer]
+OnCalendar=*-*-* 20:23:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

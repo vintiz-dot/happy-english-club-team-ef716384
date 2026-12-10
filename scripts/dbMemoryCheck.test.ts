@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dbMemoryWords, parseMemoryMetrics } from "../src/lib/ops/dbMemoryCheck";
+import { dbMemoryWords, parseMemoryMetrics, restartWords } from "../src/lib/ops/dbMemoryCheck";
 
 const MB = 1048576;
 const mem = (swapUsedMb: number) => ({ memTotal: 400 * MB, memAvailable: 60 * MB, swapTotal: 1024 * MB, swapFree: (1024 - swapUsedMb) * MB });
@@ -46,5 +46,25 @@ describe("Fix it database memory line", () => {
   });
   test("a missing figure gives null", () => {
     expect(parseMemoryMetrics("node_memory_MemTotal_bytes 1")).toBeNull();
+  });
+});
+
+describe("Fix it nightly restart sentence", () => {
+  const NOW = Date.parse("2026-12-10T02:00:00Z");
+  const at = (h: number) => new Date(NOW - h * 3.6e6).toISOString();
+  test("nothing yet: says nothing", () => {
+    expect(restartWords(null, NOW)).toBeNull();
+  });
+  test("restarted last night", () => {
+    expect(restartWords({ at: at(5), outcome: "restarting", detail: null }, NOW)).toEqual({ ok: true, text: "Restarted by itself 5 hours ago." });
+  });
+  test("skipped gives the reason", () => {
+    expect(restartWords({ at: at(5), outcome: "skipped", detail: "A lesson was recording." }, NOW)?.text).toContain("A lesson was recording.");
+  });
+  test("failed is not ok", () => {
+    expect(restartWords({ at: at(5), outcome: "failed", detail: "The restart key is missing" }, NOW)?.ok).toBe(false);
+  });
+  test("no row for 36+ hours: the timer stopped", () => {
+    expect(restartWords({ at: at(50), outcome: "restarting", detail: null }, NOW)?.ok).toBe(false);
   });
 });

@@ -1,10 +1,13 @@
 name: Database backup
-run-name: Database backup ${{ github.event_name == 'schedule' && 'nightly' || 'by hand' }}
+run-name: Database backup by hand
 
-# A copy of the whole database every night (owner, 8 Dec 2026: "build the nightly backup"). The Supabase free plan
-# keeps no backups, so before this a bad change or a lost project meant losing every student, bill and report.
+# A copy of the whole database (owner, 8 Dec 2026: "build the nightly backup"). The Supabase free plan keeps no backups.
 #
-#   - 03:23 Hanoi (20:23 UTC), after the evening lessons and the server's reports.
+# THE NIGHTLY COPY IS MADE BY THE ORACLE LESSON SERVER since 10 Dec 2026 (scripts/lesson-monitor/standby/db_backup.py,
+# hec-db-backup.timer, 03:23 Hanoi; migration 20261210130000). GitHub never started this workflow's timer, nor any
+# other workflow's, in this repository (actions/runs?event=schedule: 0), so the timer is gone from here. This
+# workflow stays as the by-hand way: Actions > Database backup > Run workflow makes a copy now, the same files.
+#
 #   - Three files made with the Supabase CLI, as Supabase's own backup guide does: roles.sql, schema.sql and data.sql
 #     (all tables, sign-in accounts with their passwords' hashes, the file list of Storage). Packed as one .tar.gz.
 #   - Sent to the PRIVATE R2 bucket hec-backups: daily/YYYY-MM-DD.tar.gz, kept 14 days (a rule on the bucket deletes
@@ -13,11 +16,8 @@ run-name: Database backup ${{ github.event_name == 'schedule' && 'nightly' || 'b
 # Not copied: the files inside Supabase Storage (photos, avatars, about 400 MB), only their list. Recordings are in R2.
 #
 # Secrets (both already there for the automatic deploys): SUPABASE_DB_URL (deploy.yml) and CLOUDFLARE_API_TOKEN (R2).
-# Restore: docs/BACKUPS.md. Run workflow (Actions > Database backup) makes a copy now.
+# Restore: docs/BACKUPS.md.
 on:
-  schedule:
-    # 03:23 Hanoi. Not on the hour: GitHub drops scheduled runs at busy top-of-the-hour times (9 Dec 2026 never ran).
-    - cron: "23 20 * * *"
   workflow_dispatch:
 
 permissions:
@@ -102,7 +102,7 @@ jobs:
           [ "$OK" = "true" ] && why=""
           # Values go in as psql variables (:'name'), never pasted into the SQL text.
           psql -X -q -w -v ON_ERROR_STOP=1 -d "$SUPABASE_DB_URL" \
-            -v ok="$OK" -v bytes="${bytes:-}" -v k="${key:-}" -v why="$why" -v url="$RUN_URL" <<'SQL' || echo "::warning::Could not write the result for Fix it (is 20261208235000_ops_backups.sql in yet?)"
-          INSERT INTO public.ops_backups (ok, bytes, object_key, error, run_url)
-          VALUES (:'ok'::boolean, NULLIF(:'bytes', '')::bigint, NULLIF(:'k', ''), NULLIF(left(:'why', 500), ''), :'url');
+            -v ok="$OK" -v bytes="${bytes:-}" -v k="${key:-}" -v why="$why" -v url="$RUN_URL" <<'SQL' || echo "::warning::Could not write the result for Fix it (are 20261208235000_ops_backups.sql and 20261210130000_db_backup_on_server.sql in yet?)"
+          INSERT INTO public.ops_backups (ok, bytes, object_key, error, run_url, made_by)
+          VALUES (:'ok'::boolean, NULLIF(:'bytes', '')::bigint, NULLIF(:'k', ''), NULLIF(left(:'why', 500), ''), :'url', 'github');
           SQL
