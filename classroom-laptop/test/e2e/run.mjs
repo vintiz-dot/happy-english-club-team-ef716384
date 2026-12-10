@@ -9,18 +9,24 @@
 //   --page <folder>    use a page built earlier (index.html, bundle.js, style.css) instead of building it here
 //   --build <folder>   only build the page into that folder
 //   --electron <exe>   the Electron to run (default: this folder's node_modules)
+//   --modules <folder> another checkout's node_modules to build the page with (when this checkout has none of its own)
 //   --out <folder>     where the report, the pictures and the test app's log go (default: a temp folder)
+//   --work <folder>    where the pretend transmitters and the test app's data go (default: the temp folder); they
+//                      are deleted at the end
+//   --rate <Hz>        the pretend recordings' sample rate (default 48000: files as big as real ones, which take no
+//                      room on a Linux disk; on Windows they do, so use 4000 there: 13 recordings in about 0.6 GB)
 //
 // What runs for real: the app's preload, its drive reading, its Lark handlers and the hand-off of recordings to the
 // page (test/e2e/main.cjs uses the same modules as main.cjs); the site's Lark mics card, panel, rules, queue and
 // whole-file upload. What is pretend: the server and the file service (test/e2e/page/fake*.ts), and the sign-in.
 import { spawn, spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "..", "..");
@@ -31,7 +37,8 @@ const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : nu
 const opts = (n) => args.flatMap((a, i) => (a === n ? [args[i + 1]] : []));
 const REAL = flag("--real");
 const PORT = Number(opt("--port") ?? 47831);
-const work = fs.mkdtempSync(join(tmpdir(), "hec-lark-e2e-"));
+if (opt("--work")) fs.mkdirSync(resolve(opt("--work")), { recursive: true });
+const work = fs.mkdtempSync(join(opt("--work") ? resolve(opt("--work")) : tmpdir(), "hec-lark-e2e-"));
 const out = resolve(opt("--out") ?? join(work, "out"));
 fs.mkdirSync(out, { recursive: true });
 
@@ -41,11 +48,12 @@ const eq = (n, got, want) => { const a = JSON.stringify(got), b = JSON.stringify
 
 // ---------------------------------------------------------------- the page
 async function buildPage(to) {
-  const { build } = await import("esbuild");
+  const modules = resolve(opt("--modules") ?? join(repo, "node_modules"));
+  const { build } = await import(pathToFileURL(createRequire(join(modules, "x.js")).resolve("esbuild")).href);
   fs.mkdirSync(to, { recursive: true });
   await build({
     entryPoints: [join(here, "page", "entry.tsx")], bundle: true, outfile: join(to, "bundle.js"), format: "iife", platform: "browser", target: "chrome120",
-    jsx: "automatic", logLevel: "error", define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
+    jsx: "automatic", logLevel: "error", nodePaths: [modules], define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
     plugins: [{ name: "stand-ins", setup(b) {
       const swap = { "@/integrations/supabase/client": "fakeSupabase.ts", "@/lib/files": "fakeFiles.ts", "@/hooks/useAuth": "fakeAuth.ts", "@/lib/studentChannel": "stubs.ts" };
       b.onResolve({ filter: /^@\// }, (a) => {
@@ -57,7 +65,7 @@ async function buildPage(to) {
     } }],
   });
   // The site's own look, so the pictures show what the teacher sees. Without it the page still works.
-  const css = spawnSync(process.execPath, [join(repo, "node_modules", "tailwindcss", "lib", "cli.js"), "-c", join(repo, "tailwind.config.ts"), "-i", join(repo, "src", "index.css"), "-o", join(to, "style.css"), "--minify"], { cwd: repo, encoding: "utf8" });
+  const css = spawnSync(process.execPath, [join(modules, "tailwindcss", "lib", "cli.js"), "-c", join(repo, "tailwind.config.ts"), "-i", join(repo, "src", "index.css"), "-o", join(to, "style.css"), "--minify"], { cwd: repo, encoding: "utf8", env: { ...process.env, NODE_PATH: modules } });
   if (css.status !== 0) { fs.writeFileSync(join(to, "style.css"), "body{font-family:system-ui;margin:16px}"); console.log("  (the site's styles could not be built; the page is plain)"); }
   fs.writeFileSync(join(to, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HEC Classroom test</title><link rel="stylesheet" href="/style.css"></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>`);
 }
@@ -66,7 +74,7 @@ const page = opt("--page") ? resolve(opt("--page")) : join(work, "page");
 if (!opt("--page")) await buildPage(page);
 
 // ---------------------------------------------------------------- pretend transmitters
-const SR = 48000, MIN = 60_000, MB = 1048576;
+const SR = Number(opt("--rate") ?? 48000), MIN = 60_000, MB = 1048576;
 const sha = (file, start, len) => { const fd = fs.openSync(file, "r"); const b = Buffer.alloc(len); const n = fs.readSync(fd, b, 0, len, start); fs.closeSync(fd); return createHash("sha256").update(b.subarray(0, n)).digest("hex"); };
 /** A Lark recording made from..to: a real 32-bit float WAV header, its length in bytes, a little sound at each end. */
 function wav(file, from, to) {
@@ -148,7 +156,11 @@ const http = createServer((req, res) => {
     if (u === "/log") { console.log(`    ${j.line}`); return send(200, "application/json", "{}"); }
     if (u === "/move-drive") {
       // A transmitter unplugged and plugged back in at another letter while the page reloads.
-      if (drivesDir && !moved) { fs.renameSync(join(drivesDir, "E"), join(drivesDir, "K")); moved = { from: "E", to: "K" }; }
+      // (Windows will not rename a folder while a file in it is being read; then the transmitter stays where it is.)
+      if (drivesDir && !moved) {
+        try { fs.renameSync(join(drivesDir, "E"), join(drivesDir, "K")); moved = { from: "E", to: "K" }; }
+        catch (e) { moved = { from: "E", to: "E", note: `not moved: ${e.code ?? e.message}` }; }
+      }
       return send(200, "application/json", JSON.stringify(moved));
     }
     if (u === "/result") { send(200, "application/json", "{}"); waiting?.(j); return; }
@@ -161,7 +173,7 @@ const electron = opt("--electron") ?? join(appDir, "node_modules", "electron", "
 async function launch(cfg, timeoutMs) {
   config = cfg;
   const cfgFile = join(work, "e2e-config.json");
-  fs.writeFileSync(cfgFile, JSON.stringify({ url: `http://127.0.0.1:${PORT}/`, userData, rootsUnder: drivesDir, screenshotTo: out, show: true, debug: !!process.env.HEC_E2E_DEBUG }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ url: `http://127.0.0.1:${PORT}/`, userData, rootsUnder: drivesDir, screenshotTo: out, show: true, readOnly: REAL, debug: !!process.env.HEC_E2E_DEBUG }));
   const headless = process.platform === "linux" && !process.env.DISPLAY;
   const cmd = headless ? "xvfb-run" : electron;
   const argv = [...(headless ? ["-a", electron] : []), ...(process.platform === "linux" ? ["--no-sandbox"] : []), join(here, "main.cjs")];
@@ -247,9 +259,11 @@ try {
     eq("each lesson's rows name its own recordings", (R.rows ?? []).map((x) => `${x.lesson} ${x.transmitter} ${x.state} ${x.files.length}`).sort(),
       ["jupiter 1 done 2", "jupiter 2 done 2", "jupiter 3 done 2", "jupiter 4 done 1", "venus 1 done 2", "venus 2 done 2", "venus 3 done 2"].map((x) => x.replace(" done ", " uploaded ")).sort());
 
-    ok("the page was reloaded in the middle, with transmitter 1 moved from E to K", R.landedBeforeReload >= 1 && R.moved?.to === "K", JSON.stringify([R.landedBeforeReload, R.moved]));
+    const at1 = R.moved?.to ?? "E";
+    if (R.moved?.note) console.log(`  (transmitter 1 could not be moved to another letter on this computer, ${R.moved.note}: the reload is still tested)`);
+    ok(`the page was reloaded in the middle${at1 === "K" ? ", with transmitter 1 moved from E to K" : ""}`, R.landedBeforeReload >= 1 && !!R.moved, JSON.stringify([R.landedBeforeReload, R.moved]));
     eq("and the upload carried on by itself: no tap, no files to choose again", R.jobsNeededATap, false);
-    ok("the app opened the recordings again for the page after the reload", (log.match(/lark files: \d+ of [^\n]*handed to the page/g) ?? []).length >= 8 && /lark files: \d+ of [^\n]*[\\/]K handed to the page/.test(log));
+    ok("the app opened the recordings again for the page after the reload", (log.match(/lark files: \d+ of [^\n]*handed to the page/g) ?? []).length >= 8 && new RegExp(`lark files: \\d+ of [^\\n]*[\\\\/]${at1} handed to the page`).test(log));
     eq("after the upload: everything on the server, nothing left to send, no button", [R.after?.lessons, R.after?.button],
       [["Jupiter, " + lessons[1].date + ": 1 on_server, 2 on_server, 3 on_server, 4 on_server", "Venus, " + lessons[0].date + ": 1 on_server, 2 on_server, 3 on_server"], null]);
     eq("no copy of any recording is kept on the laptop by the new upload", [R.copiesAfterUpload?.copies, R.copiesAfterUpload?.bytes], [0, 0]);
@@ -261,16 +275,18 @@ try {
     ok("the emptied transmitters stay listed as having no recordings; the one with left-out files stays tickable", (R.checked?.emptied ?? []).length === 3 && (R.checked?.emptied ?? []).every((l) => /no recordings on it/.test(l)) && (R.checked?.drives ?? []).length === 1 && /^Transmitter 3/.test(R.checked.drives[0]), JSON.stringify([R.checked?.emptied, R.checked?.drives]));
     ok("and the page says what it deleted from each transmitter", (R.checked?.said ?? []).length === 4 && (R.checked?.said ?? []).every((l) => /recordings? the server has checked \(\d+ MB\) deleted from it/.test(l)), JSON.stringify(R.checked?.said));
     const left = (letter) => { try { return fs.readdirSync(join(drivesDir, letter, "REC")).sort(); } catch { try { return fs.readdirSync(join(drivesDir, letter)).filter((n) => /wav$/i.test(n)).sort(); } catch { return ["(no such drive)"]; } } };
-    eq("the checked recordings are gone from the transmitters", [left("K"), left("G"), left("D")], [[], [], []]);
+    eq("the checked recordings are gone from the transmitters", [left(at1), left("G"), left("D")], [[], [], []]);
     eq("what was never sent is still there: the empty file and yesterday's recording", left("F"), [made.empty, made.old.file].map((p) => p.split(/[\\/]/).pop()).sort());
     eq("the unnumbered drive was not touched", left("H"), [made.bare.name]);
-    eq("every transmitter keeps its number file", ["K", "G", "F", "D"].map((l) => fs.existsSync(join(drivesDir, l, "HEC-LARK-MIC.json"))), [true, true, true, true]);
+    eq("every transmitter keeps its number file", [at1, "G", "F", "D"].map((l) => fs.existsSync(join(drivesDir, l, "HEC-LARK-MIC.json"))), [true, true, true, true]);
     ok("the window was never brought to the front by the page", !/asked for the window to come to the front/.test(log));
   }
 } finally {
   http.close();
   if (report) fs.writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
   try { fs.copyFileSync(join(userData, "app.log"), join(out, "app.log")); } catch { /* none */ }
+  // The pretend transmitters and the test app's data are this run's own: they go. (The pictures and the report stay.)
+  if (!out.startsWith(work)) { try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); } catch { console.log(`  (could not delete ${work}; it is safe to delete by hand)`); } }
 }
 console.log(`\nreport, pictures and the test app's log: ${out}`);
 console.log(`\nlark e2e: ${pass} passed, ${fail} failed`);

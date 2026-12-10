@@ -31,6 +31,13 @@ async function look(force) {
   } catch (e) { log(`drive scan: ${e && e.message}`); }
 }
 
+// cfg.readOnly (this computer's REAL transmitters): the Lark handlers get a file system that refuses every change, so
+// no mistake in a test can delete a recording from a transmitter or write a number file on one.
+const CHANGES = /^(unlink|rm|rmdir|writeFile|appendFile|rename|truncate|copyFile|mkdir|utimes|chmod|symlink|link)(Sync)?$/;
+const refuse = (name) => () => { log(`read only: refused ${name}`); const e = new Error("This test only reads the transmitters"); e.code = "EROFS"; throw e; };
+const readOnly = (o) => new Proxy(o, { get: (t, k) => (CHANGES.test(String(k)) ? refuse(String(k)) : k === "promises" ? readOnly(t.promises) : t[k]) });
+const larkFs = cfg.readOnly ? readOnly(fs) : fs;
+
 const fromPage = (e) => !!win && e.sender === win.webContents;
 ipcMain.on("hec:is-main", (e) => { e.returnValue = fromPage(e); });
 ipcMain.on("hec:version", (e) => { e.returnValue = "e2e"; });
@@ -39,7 +46,7 @@ ipcMain.on("hec:busy", (_e, reason, on) => log(`busy: ${reason} ${on ? "on" : "o
 ipcMain.on("hec:lark", (_e, r) => { const said = (r && Array.isArray(r.lines) ? r.lines : []).join(" | "); if (said) log(`lark: ${said}`.slice(0, 1200)); });
 ipcMain.on("hec:show", () => log("the page asked for the window to come to the front"));
 ipcMain.on("hec:drives-now", (e) => { if (fromPage(e)) e.sender.send("hec:drives", drives); });
-registerLark({ ipcMain, fs, fromPage, drives: () => drives, look, pageDebugger: () => win.webContents.debugger, log });
+registerLark({ ipcMain, fs: larkFs, fromPage, drives: () => drives, look, pageDebugger: () => win.webContents.debugger, log });
 
 app.whenReady().then(async () => {
   log(`test app started (Electron ${process.versions.electron}, ${process.platform})`);
