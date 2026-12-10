@@ -50,7 +50,14 @@ writeFileSync(join(build, "src", "secrets.h"), `#pragma once
 #define OTA_PASS ${c(cfg.otaPass)}
 `);
 
-const pio = (args) => spawnSync("python", ["-m", "platformio", ...args], { cwd: build, stdio: "inherit" }).status;
+// With --ota the upload line carries the update password: print the output with it hidden.
+const hide = (b) => String(b ?? "").split(cfg.otaPass).join("********");
+const pio = (args, quiet) => {
+  if (!quiet) return spawnSync("python", ["-m", "platformio", ...args], { cwd: build, stdio: "inherit" }).status;
+  const r = spawnSync("python", ["-m", "platformio", ...args], { cwd: build, maxBuffer: 64 * 1024 * 1024 });
+  process.stdout.write(hide(r.stdout)); process.stderr.write(hide(r.stderr));
+  return r.status;
+};
 const ota = flag("ota");
 const otaArg = arg("ota");
 const otaAddr = otaArg && !otaArg.startsWith("--") ? otaArg : `${OTA_HOST}.local`;
@@ -64,6 +71,6 @@ upload_flags = --auth=${cfg.otaPass}
 const port = arg("port");
 const portArgs = !ota && port ? ["--upload-port", port] : [];
 const env = ["-e", ota ? "ota" : "esp32dev"];
-let code = pio(["run", ...env, ...(flag("build-only") ? [] : ["-t", "upload", ...portArgs])]);
+let code = pio(["run", ...env, ...(flag("build-only") ? [] : ["-t", "upload", ...portArgs])], ota);
 if (code === 0 && flag("monitor")) code = pio(["device", "monitor", "-b", "115200", ...(port ? ["-p", port] : [])]);
 process.exit(code ?? 1);
