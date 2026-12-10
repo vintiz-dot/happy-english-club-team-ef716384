@@ -21,6 +21,13 @@ if (ipcRenderer.sendSync("hec:is-main")) {
         return () => ipcRenderer.removeListener("hec:rclone-progress", f);
       },
     } : null,
+    // Printing a lesson's papers (lib/printing.cjs). Absent in an app from before 10 Dec 2026: the page then offers
+    // its PDF buttons only.
+    print: {
+      list: () => ipcRenderer.invoke("hec:print-list"),
+      choose: (name) => ipcRenderer.invoke("hec:print-choose", String(name)),
+      run: (job) => ipcRenderer.invoke("hec:print-run", job),
+    },
     // Absent in an app from before 8 Dec 2026: the page then never asks which mic an unnumbered transmitter is.
     numberDrive: (root, transmitter) => ipcRenderer.invoke("hec:lark-number", String(root), Number(transmitter)),
     onDrives: (cb) => {

@@ -73,6 +73,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Who's speaking", path: "/teacher/speakers", icon: "MessagesSquare", keywords: SPEAKERS, alsoOn: ["/teacher/speakers/*"] },
         // Each child reads and talks at their Lark mic so the lesson monitor knows their voice (docs/VOICE_ROLL_CALL.md).
         { label: "Voice roll call", path: "/teacher/voice-roll-call", icon: "AudioLines", keywords: ROLL_CALL, alsoOn: ["/teacher/voice-roll-call/*"] },
+        // Each lesson's run sheet, teacher's copy and the paper for the start of class (owner, 10 Dec 2026).
+        { label: "Lesson packs", path: "/lesson-packs", icon: "Printer", keywords: "run sheet print printer paper quiz homework teacher copy zalo plan", alsoOn: ["/lesson-pack/*"] },
       ],
     },
     {
@@ -167,6 +169,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Lesson decks & books", "/teacher/books", "BookOpen", BOOKS, ["/teacher/books?*"]),
     one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
     one("Language support", "/teacher/language-support", "Languages", LANG),
+    // Run sheets and each lesson's paper, with the printing switches (owner, 10 Dec 2026).
+    one("Lesson packs", "/lesson-packs", "Printer", "run sheet print printer paper quiz homework teacher copy zalo plan automatic", ["/lesson-pack/*"]),
   ] },
   { id: "money", label: "Money", sections: [
     one("Finance", "/admin?tab=finance", "PiggyBank"),

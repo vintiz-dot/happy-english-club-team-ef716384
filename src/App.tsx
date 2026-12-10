@@ -18,7 +18,7 @@ import { hookPreloadErrors } from "./lib/chunkReload";
 import { AppLoader } from "./components/AppLoader";
 import { NavProgress } from "./components/NavProgress";
 import { RouteFallback } from "./components/RouteFallback";
-import { isDesktop } from "./lib/desktop";
+import { desktopPrint, isDesktop } from "./lib/desktop";
 const AnnouncementRenderer = lazyRetry(() => import("./components/announcements/AnnouncementRenderer").then((m) => ({ default: m.AnnouncementRenderer })));
 const RecorderBoot = lazyRetry(() => import("./components/recorder/RecorderBoot").then((m) => ({ default: m.RecorderBoot })));
 // 1 Dec 2026: Class highlights clips upload in the background from any page (src/lib/highlightUploads); this keeps the queue running.
@@ -29,6 +29,8 @@ const LarkImportsBoot = lazyRetry(() => import("./components/recorder/LarkImport
 const DesktopLarkAutopilot = lazyRetry(() => import("./components/recorder/DesktopLarkAutopilot").then((m) => ({ default: m.DesktopLarkAutopilot })));
 // The classroom laptop says which app version it runs, for Admin > Fix it (8 Dec 2026). Only inside the app.
 const DesktopCheckin = lazyRetry(() => import("./components/desktop/DesktopCheckin").then((m) => ({ default: m.DesktopCheckin })));
+// Inside an HEC Classroom that can print: each lesson's papers before it starts (owner, 10 Dec 2026).
+const DesktopPrintAutopilot = lazyRetry(() => import("./components/desktop/DesktopPrintAutopilot").then((m) => ({ default: m.DesktopPrintAutopilot })));
 /** Points and attendance kept on this device while the server does not answer, sent by themselves (9 Dec 2026). */
 const ClassroomOutbox = lazyRetry(() => import("./components/classroom-tools/ClassroomOutbox").then((m) => ({ default: m.ClassroomOutbox })));
 // Checkpoint 7 review (mobile sign-in performance): the profile picker (and the family copy it reads) is its own chunk,
@@ -99,6 +101,8 @@ const TranscriptMatching = lazy(() => import("./pages/TranscriptMatching"));
 const TeacherClassReports = lazy(() => import("./pages/TeacherClassReports"));
 const SpeakingJourney = lazy(() => import("./pages/SpeakingJourney"));
 const TeacherLessons = lazy(() => import("./pages/TeacherLessons"));
+const LessonPacks = lazy(() => import("./pages/LessonPacks"));
+const LessonPack = lazy(() => import("./pages/LessonPack"));
 const TeacherPhoneMic = lazy(() => import("./pages/TeacherPhoneMic"));
 const LessonSpeakers = lazy(() => import("./pages/LessonSpeakers"));
 const VoiceRollCall = lazy(() => import("./pages/VoiceRollCall"));
@@ -187,6 +191,7 @@ function AppContent() {
               <Suspense fallback={null}><LarkImportsBoot /></Suspense>
               {isDesktop() && <Suspense fallback={null}><DesktopLarkAutopilot /></Suspense>}
               {isDesktop() && <Suspense fallback={null}><DesktopCheckin /></Suspense>}
+              {desktopPrint() && <Suspense fallback={null}><DesktopPrintAutopilot /></Suspense>}
             </AfterSignIn>
             {/* The selected child's age band, readable by every page (src/hooks/useAgeBand.tsx). Draws nothing. */}
             <AgeBandRoot>
@@ -209,6 +214,8 @@ function AppContent() {
                   <Route path="/r/:token" element={<ParentReports />} />
                   <Route path="/feedback" element={<ReceptionFeedback />} />
                   <Route path="/teacher/videos" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherVideoDashboard /></ProtectedRoute>} />
+                  <Route path="/lesson-packs" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonPacks /></ProtectedRoute>} />
+                  <Route path="/lesson-pack/:sessionId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><LessonPack /></ProtectedRoute>} />
 
                   {/* Admin-only routes */}
                   <Route path="/students" element={<ProtectedRoute allowedRole="admin"><Students /></ProtectedRoute>} />

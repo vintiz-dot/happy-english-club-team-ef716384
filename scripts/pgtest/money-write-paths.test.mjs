@@ -341,6 +341,21 @@ console.log('\n2. every RPC called is pinned');
     parent_pin_set: "no (service role: the family account's first PIN, a salted hash)",
     lesson_report_clip: "read (the child's family: where a class clip of the child's lesson is, consent checked)",
     lesson_report_clip_by_link: "read (service role: the same for a parent's secret link)",
+    // Lesson packs: run sheet, paper from the school laptop, the teacher's Zalo (20261210200000, 10 Dec 2026): read
+    // before pinning; no money anywhere.
+    lesson_pack_days: "read (teachers and admin: the days' lessons with what happened to each pile of paper)",
+    lesson_pack_data: "read (the lesson's teacher, assistants, admin: class list, last lesson's quiz with its answers, last slides)",
+    lesson_pack_set_deck: "no (the lesson's teacher, assistants, admin: which lesson of the book this lesson is)",
+    lesson_pack_print_claim: "no (the lesson's staff or an account that prints for every class: one laptop takes the pile)",
+    lesson_pack_print_done: 'no (the same people: printed, nothing to print, skipped or failed, with the counts)',
+    lesson_pack_zalo_card: "read (a teacher's own code for the bot, and whether their Zalo is connected)",
+    lesson_pack_zalo_unlink: "no (a teacher disconnects their own Zalo)",
+    lesson_pack_admin: 'read (admin only: the settings, who prints for every class, the count of messages to teachers)',
+    lesson_pack_save_settings: 'no (admin only: the one settings row: off, ask first or automatic, minutes, copies)',
+    lesson_pack_set_printer: 'no (admin only: an account that may print for every class)',
+    lesson_pack_zalo_message: "no (service role, from zalo-bot: a teacher's 8-digit code connects their chat; STOP disconnects)",
+    lesson_pack_claim_sends: "no (service role: the run-sheet and printed-or-not messages to send to teachers now)",
+    lesson_pack_send_done: "no (service role: Zalo's answer for one message to a teacher)",
     // Admin > Control center (20261210010000, 9 Dec 2026): read before pinning; no money anywhere.
     ops_db_vitals: 'read (admin only: the database\'s own figures: size, connections, last restart, recording now)',
     ops_server_command_request: 'no (admin only: one button press for the lesson server in ops_server_commands, refused while it works)',

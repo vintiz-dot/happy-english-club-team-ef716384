@@ -9,6 +9,8 @@ const DEFAULTS = {
   keepRunningLidClosed: true,
   /** Run the reception TV helper here (lib/tvHelper.cjs); null = on when this computer has its settings. */
   tvHelper: null,
+  /** The printer lesson papers go to, by its Windows name (lib/printing.cjs); null = the club's own queue if there. */
+  printer: null,
   /** The "keeps running in the tray" notice was shown once. */
   trayHintShown: false,
 };

@@ -64,7 +64,7 @@ export default function NotificationBell() {
         const { data, error } = await supabase
           .from("notifications")
           .select("*")
-          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready,type.eq.lark_mics_added`)
+          .or(`type.eq.homework_submitted,type.eq.journal_collaboration,type.eq.economy_request,type.eq.lesson_report_ready,type.eq.lesson_highlights_ready,type.eq.lark_mics_added,type.eq.lesson_pack_ready`)
           .order("created_at", { ascending: false })
           .limit(50);
 
@@ -78,7 +78,8 @@ export default function NotificationBell() {
           // C9 (from C9-TCH): a journal invitation is addressed to the person invited, whatever its class: a child's
           // journal carries no class, and one sent before 20261202130100 carries none either, so the class test hid them.
           // "Lark mics uploaded" (20261205120000) is addressed to the lesson's teacher the same way.
-          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || n.type === "lark_mics_added"
+          // "Run sheet ready" (lesson packs, 20261210200000) is addressed to the lesson's teacher and assistants.
+          return n.type === "lesson_report_ready" || n.type === "lesson_highlights_ready" || n.type === "lark_mics_added" || n.type === "lesson_pack_ready"
             || (n.type === "journal_collaboration" && n.user_id === user!.id)
             || classIds.includes(metadata.class_id);
         }) || [];
@@ -127,6 +128,9 @@ export default function NotificationBell() {
     if ((notification.type === 'lesson_report_ready' || notification.type === 'lark_mics_added') && metadata.session_id) {
       // The class report a lesson's transcript and class work built (20261127100000): review and approve it.
       navigate(`/teacher/lesson-report/${metadata.session_id}`);
+    } else if (notification.type === 'lesson_pack_ready' && metadata.session_id) {
+      // The lesson's run sheet, teacher's copy and paper (lesson packs, 10 Dec 2026).
+      navigate(`/lesson-pack/${metadata.session_id}`);
     } else if (notification.type === 'lesson_highlights_ready' && metadata.session_id) {
       // The lesson's highlight cards the judge drafted (docs/LESSON_HIGHLIGHTS_BUILD.md): approve them for the TV.
       navigate(`/teacher/lesson-highlights/${metadata.session_id}`);

@@ -155,6 +155,17 @@ export async function makeDocument(type: HecDocType, data: Record<string, unknow
 }
 
 /**
+ * A document as the page the printer would print (checked against its template, rendered in this browser), for a
+ * caller that prints it on paper itself: the classroom laptop app prints a lesson's papers from this
+ * (src/lib/lessonPack/printJob.ts). No network and no cloud printer are used. Throws on data the template refuses.
+ */
+export async function prepareHtml(type: HecDocType, data: Record<string, unknown>, opts: Pick<MakeOptions, "variant"> = {}): Promise<{ html: string; title: string }> {
+  const engine = await loadEngine();
+  const prepared = await engine.prepare(type, plain(data), { sanitiseRich: cleanRichHtml, variant: opts.variant });
+  return { html: prepared.html, title: prepared.meta.title };
+}
+
+/**
  * Try the new path; on any failure log why and return null so the caller
  * runs its old generator.
  */

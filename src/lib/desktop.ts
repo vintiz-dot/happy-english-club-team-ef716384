@@ -36,6 +36,35 @@ export interface LarkReport {
   lines: string[];
 }
 
+/** Printing a lesson's papers in the app (classroom-laptop/lib/printing.cjs, owner 10 Dec 2026). */
+export interface PrintList {
+  /** The queues Windows knows on this laptop. */
+  printers: { name: string; label: string }[];
+  /** The one a teacher chose (kept in the app's settings on this laptop), or null. */
+  chosen: string | null;
+  /** Where a job would go now: the chosen one, else the club's own queue when Windows has it, else null. */
+  ready: string | null;
+  why: "chosen" | "club" | null;
+  /** The chosen printer when Windows no longer knows it. */
+  missing: string | null;
+}
+export interface PrintRunResult {
+  ok: boolean;
+  printer?: string;
+  printed?: number;
+  total?: number;
+  /** Documents that sat in the queue and were cancelled, so they do not print later. */
+  stuck?: number;
+  noPrinter?: boolean;
+  error?: string;
+}
+export interface PrintBridge {
+  list(): Promise<PrintList>;
+  choose(name: string): Promise<{ ok: boolean; error?: string }>;
+  /** One document after another, each its own job, A4 and black and white, on the printer `list().ready` names. */
+  run(job: { label?: string; twoSided: boolean; docs: { title: string; html: string }[] }): Promise<PrintRunResult>;
+}
+
 export interface HecDesktop {
   version: string;
   setBusy(reason: string, on: boolean): void;
@@ -47,6 +76,8 @@ export interface HecDesktop {
   rclone?: import("./larkImports/rclone").RcloneBridge | null;
   /** Write an unnumbered transmitter's number file (classroom-laptop lib/drives.cjs numberDrive); absent in an older app. */
   numberDrive?(root: string, transmitter: number): Promise<{ ok: boolean; error?: string }>;
+  /** Absent in an app from before 10 Dec 2026: the page then offers its PDF buttons only. */
+  print?: PrintBridge;
 }
 
 export function desktop(): HecDesktop | null {
@@ -56,6 +87,12 @@ export function desktop(): HecDesktop | null {
 }
 
 export const isDesktop = () => desktop() != null;
+
+/** The app's printing, or null in a browser and in an older app. */
+export function desktopPrint(): PrintBridge | null {
+  const p = desktop()?.print;
+  return p && typeof p.run === "function" && typeof p.list === "function" ? p : null;
+}
 
 /** Forwarded to the app; never throws (an older app may lack a call). */
 export function desktopBusy(reason: string, on: boolean): void {

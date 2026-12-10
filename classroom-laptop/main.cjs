@@ -7,7 +7,9 @@
 //      website's own import (src/components/recorder/DesktopLarkAutopilot.tsx);
 //   4. run the reception TV helper (lib/tvHelper.cjs);
 //   5. send the transmitters' files with rclone (lib/rclone.cjs), straight from the drive, on until done even when
-//      the page reloads (owner, 7 Dec 2026: "Use rclone inside the app").
+//      the page reloads (owner, 7 Dec 2026: "Use rclone inside the app");
+//   6. print a lesson's papers on a printer chosen by name, with nobody at the print dialog (lib/printing.cjs;
+//      owner, 10 Dec 2026). The website makes the pages and decides when; the app only prints them.
 // Teachers, students and families keep using the website everywhere else; nothing here changes it for them.
 const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, session, shell } = require("electron");
 const fs = require("node:fs");
@@ -19,6 +21,7 @@ const { makeTvHelper, hasConfig, LOG: TV_LOG } = require("./lib/tvHelper.cjs");
 const { startUpdater } = require("./lib/updater.cjs");
 const { fixShortcuts, setWindowDetails } = require("./lib/shortcuts.cjs");
 const { makeRclone } = require("./lib/rclone.cjs");
+const { makePrinting, windowsQueue } = require("./lib/printing.cjs");
 const APP_ID = "club.happyenglish.classroom";
 
 const SCAN_MS = 4000;
@@ -27,6 +30,7 @@ const WORDS = {
   "recorder-saving": "the recording's last pieces are being sent",
   "lark-import": "Lark mics are uploading",
   "lark-rclone": "Lark mics are uploading",
+  printing: "a lesson's papers are printing",
 };
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
@@ -178,6 +182,61 @@ ipcMain.handle("hec:rclone-upload", async (e, req) => {
 });
 ipcMain.on("hec:rclone-stop", (e, id) => { if (win && e.sender === win.webContents) rclone.stop(String(id)); });
 
+// ---------------------------------------------------------------- printing a lesson's papers
+
+// One document: a hidden window of its own (its own empty session, which may fetch from the website only: the
+// documents' fonts, styles and logo) opens the site's blank document page, takes the HTML, waits for the fonts, prints.
+const PRINT_PARTITION = "hec-print";
+let printSessionReady = false;
+function printSession() {
+  const ses = session.fromPartition(PRINT_PARTITION);
+  if (!printSessionReady) {
+    printSessionReady = true;
+    ses.webRequest.onBeforeRequest((details, cb) => {
+      const u = details.url || "";
+      cb({ cancel: !(sameSite(u, settings.site) || u.startsWith("data:") || u.startsWith("blob:") || u.startsWith("about:")) });
+    });
+    ses.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
+  }
+  return ses;
+}
+async function printHtml({ html, title, options }) {
+  const w = new BrowserWindow({
+    show: false, width: 900, height: 1200,
+    webPreferences: { session: printSession(), sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  const timeout = new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "The page took too long to get ready" }), 45_000));
+  const work = (async () => {
+    await w.loadURL(new URL("/hec-docs/blank", settings.site).href);
+    await w.webContents.executeJavaScript(`(async () => {
+      document.open(); document.write(${JSON.stringify(html)}); document.close();
+      if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));
+      await document.fonts.ready;
+      document.title = ${JSON.stringify(title)};
+      return true;
+    })()`, true);
+    return new Promise((resolve) => w.webContents.print(options, (ok, reason) => resolve({ ok: !!ok, error: ok ? null : String(reason || "Print job failed") })));
+  })().catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+  try { return await Promise.race([work, timeout]); } finally { if (!w.isDestroyed()) w.destroy(); }
+}
+const printing = makePrinting({
+  listPrinters: () => (win && !win.isDestroyed() ? win.webContents.getPrintersAsync() : Promise.resolve([])),
+  printHtml, queue: windowsQueue(), log,
+  getChosen: () => settings.printer || null,
+  setChosen: (name) => { settings.printer = name; save(); refreshTray(); },
+  onBusy: (on) => power.set("printing", on),
+});
+const fromPage = (e) => !!win && e.sender === win.webContents;
+ipcMain.handle("hec:print-list", async (e) => {
+  if (!fromPage(e)) return { printers: [], chosen: null, ready: null, why: null, missing: null };
+  const r = await printing.list();
+  refreshTray();
+  return r;
+});
+ipcMain.handle("hec:print-choose", async (e, name) => (fromPage(e) ? printing.choose(String(name)) : { ok: false, error: "Not the app's window" }));
+ipcMain.handle("hec:print-run", async (e, job) => (fromPage(e) ? printing.run(job) : { ok: false, error: "Not the app's window" }));
+
 // ---------------------------------------------------------------- the page <-> the app
 
 ipcMain.on("hec:is-main", (e) => { e.returnValue = !!win && e.sender === win.webContents; });
@@ -284,6 +343,16 @@ function refreshTray() {
     { label: "Import TV helper settings...", click: importTvSettings },
     { label: "Open the TV helper's log", click: () => void shell.openPath(TV_LOG) },
     { type: "separator" },
+    {
+      // The queues Windows knows, as last read (the Lesson packs page reads them too). Never "the default".
+      label: `Printer for lesson papers: ${settings.printer || "not chosen"}`.slice(0, 120),
+      submenu: printing.known().length
+        ? printing.known().map((p) => ({
+          label: p.label.slice(0, 100), type: "radio", checked: p.name === settings.printer,
+          click: () => void printing.choose(p.name).then(refreshTray),
+        }))
+        : [{ label: "Open HEC first: the list is read when the page loads", enabled: false }],
+    },
     {
       label: "Start with Windows", type: "checkbox", checked: settings.startWithWindows,
       click: (item) => { settings.startWithWindows = item.checked; save(); applyLogin(); },

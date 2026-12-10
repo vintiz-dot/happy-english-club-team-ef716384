@@ -25,6 +25,7 @@ export const APP_ROUTES: string[] = [
   "/student/journal", "/student/resources", "/student/my-work", "/student/class-gallery", "/student/videos", "/student/record",
   "/student/language-support", "/student/lessons", "/student/lessons/:id", "/student/lesson-reports", "/student/journey", "/student/defend-level",
   "/family/dashboard", "/schedule", "/tuition", "/vocabulary", "/student/vocabulary",
+  "/lesson-packs", "/lesson-pack/:sessionId",
 ];
 
 /** A level of the URL that is not a page itself, and the page that stands for it. */
@@ -36,6 +37,8 @@ export const PARENT_PAGES: Record<string, string> = {
   "/teacher/lesson-report": "/teacher/class-reports",
   // A lesson's highlights review sits under the same list (the highlights session, 1 Dec 2026).
   "/teacher/lesson-highlights": "/teacher/class-reports",
+  // One lesson's pack sits under the list of packs (10 Dec 2026).
+  "/lesson-pack": "/lesson-packs",
   "/student": "/student/dashboard",
   "/family": "/family/dashboard",
   "/admin/classes": "/admin?tab=classes",
@@ -54,6 +57,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
   "my-student-works": "My student works", "tuition-review": "Tuition review", "transcript-matching": "Transcript matching",
   phone: "Phone microphone",
+  "lesson-packs": "Lesson packs", "lesson-pack": "Lesson packs",
 };
 
 /** Pages that are a person's home: the menu, the breadcrumb, the header and the tab title all say "Home". */
