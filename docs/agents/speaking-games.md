@@ -35,7 +35,7 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 
 ## The preview
 
-`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`. `?book=first` plays the youngest classes' first words.
+`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`. `?book=first` plays the youngest classes' first words. The Grammar Coach card is on it for every book with decks.
 
 ## The youngest classes: first words (owner, 11 Dec 2026)
 
@@ -50,6 +50,21 @@ Stars, Stars 2 (Oxford Phonics) and Mars (Look 1) have no lesson decks in the ap
 - **Sound-alikes.** `accept` may hold a true sound-alike the listening writes for one word said alone ("flour" for flower), never a common word a child says anyway ("I" for eye).
 - **No Teach Pip** for a first-words class: there is no big idea to ask about, so the card is not shown.
 - **Not proven (11 Dec 2026):** no child of four to six has played. One short word said by a small child is the hardest thing for the listening to hear right, so in class use Team Showdown (the teacher decides) until `speak_plays` shows how often a right word is refused.
+
+## Grammar Coach (owner, 11 Dec 2026)
+
+The owner asked for "a grammar teacher built as a game also. It has to be very illustrative and highly explanatory". It is a fourth speaking game (`coach.ts`, `GrammarCoach.tsx`), one rule at a time from the class's own `grammar` slides.
+
+- **Nothing is written by a model here either.** The rule's line, its pattern, the reasons, the examples and the usual mistakes are the teacher's slide; the gap sentences are the worksheet that follows that slide (`worksheet.slide === slide.title`). `coach.ts` imports only the decks' types, `bank.ts` and `ladder.ts`. A slide that changes changes its lesson. To improve a lesson, improve the slide or its worksheet (the lesson decks' own rules apply).
+- **A rule is a lesson in four steps.** See it (the rule in one line with its pattern as blocks, then why, with the slide's "Vietnamese speakers" paragraph set apart as a tip, then up to three examples with the words that matter lit), say it (two examples said back), choose it (a sentence with a gap and the words to choose from: the child SAYS THE WHOLE SENTENCE, the words are never buttons), fix it (the class's usual mistake said right).
+- **After every miss the screen shows why**: the wrong and the right sentence with the changed words marked (`wordDiff`), the slide's own reason, then "Say it once more" with the right sentence in view, and the pattern again underneath. Only the first try is filed.
+- **Which rules.** A slide becomes a lesson only when it has at least four tasks that can be said aloud and two of them are more than repeating (`COACH_MIN_TASKS`, `COACH_MIN_THINKING`). On 11 Dec 2026 that was 207 rules, at least one in every unit of every book. The IELTS decks have few worksheets with gaps, so their rules are say it and fix it only. Two slides of one unit with the same name are one rule.
+- **The tasks are ordinary tasks.** Say-it and fix-it tasks are the class bank's own (same id, so one record of a sentence whichever game asked it). A choose-it task is a `fix` to the ear with a `gap` to draw, under its own id (`deck:gap:...`). A wrong word that only adds to the right one ("might TO go") must be the mistake on screen, because `hear.ts` refuses only that one sentence when every right word was said (`gapTask` puts it first).
+- **Lit words** come from the example's own note when it is written as a change ("I am -> I'm") and from the words the slide's usual mistakes get wrong (`ruleWords`). Nothing is lit when that would be most of the sentence.
+- **Progress is the child's own record**: one star once a rule was played, two when half its tasks were last said right, three when every task is learned (box 3). A second play asks what was missed first, then what was never tried. No child is compared with another.
+- **The database learns only the game's name** (`20261211120000_speak_grammar_coach.sql`: 'grammar' in the play table's check and in `speak__apply`, which is otherwise the first migration's function word for word). Points, coins, limits and boxes are the other games'. Cloudflare may publish the page a few minutes before the deploy applies the migration; in that gap a Coach save is refused as an unknown game and nothing is lost but that play.
+- **Classes that cannot read yet** hear the rule and the examples by themselves (`readAloud`); the long reasons are read only when Listen is tapped. First-words classes have no grammar slides and no Coach.
+- **Not proven (11 Dec 2026):** no child has played it. It is a home and one-child game; in class a teacher can put `/student/games` or the preview on the board and let children take turns, but there is no team version yet.
 
 ## Teach Pip (owner, 10 Dec 2026)
 
@@ -75,4 +90,4 @@ The owner asked for homework where the child teaches a model an idea from the le
 
 ## Tests
 
-`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points), `reception-speakers.test.mjs` (the TV's top speaker of the week), `speak-first-words.test.mjs` (the youngest classes: every word has its photo and credit, the tasks, a whole game from any theme, the wiring).
+`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points), `reception-speakers.test.mjs` (the TV's top speaker of the week), `speak-first-words.test.mjs` (the youngest classes: every word has its photo and credit, the tasks, a whole game from any theme, the wiring). `speak-coach.test.mjs` (Grammar Coach: names and patterns, what a miss shows, gap rows as spoken tasks, every rule and task of every unit in the repo, one play, progress, the wiring), `speak-coach-db.test.mjs` (its migration: the game is saved like any other, unknown games still refused).

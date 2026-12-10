@@ -139,7 +139,7 @@ export function TaskTurn({
   const hidden = item.kind === "recall" && (phase === "listen" || phase === "quiet");
   const verdict = result?.verdict ?? null;
   const model = modelAnswer(item);
-  const doKey: SpeakCopyKey = item.kind === "recall" ? (phase === "look" ? "do.recall.look" : "do.recall") : (`do.${item.kind}` as SpeakCopyKey);
+  const doKey: SpeakCopyKey = item.gap ? "do.gap" : item.kind === "recall" ? (phase === "look" ? "do.recall.look" : "do.recall") : (`do.${item.kind}` as SpeakCopyKey);
   const words = spokenWords(partial).length;
   const still = level !== "full";
 
@@ -162,6 +162,28 @@ export function TaskTurn({
               <span key={i} className="h-3 rounded-full bg-hec-line-strong" style={{ width: `${Math.max(1.5, w.length * 0.7)}rem` }} />
             ))}
           </p>
+        ) : item.gap ? (
+          // Grammar Coach, "choose it": the sentence with its gap and the words to choose from. The words are
+          // not buttons (only the voice answers); once judged, the gap holds the right word.
+          <div data-speak-gap>
+            <p className={cn("text-balance font-display font-medium text-hec-ink", item.gap.text.length > 60 ? "text-hec-h2" : "text-hec-h1")}>
+              {item.gap.text.split(/_{2,}/).map((part, i, all) => (
+                <span key={i}>
+                  {part}
+                  {i < all.length - 1 && (verdict && !plain
+                    ? <span className="rounded-hec-sm bg-hec-leaf/20 px-2 text-hec-leaf">{item.gap!.answer}</span>
+                    : <span aria-label="gap" className="mx-1 inline-block h-[0.9em] w-16 translate-y-1 rounded-hec-sm border-b-4 border-hec-brass bg-hec-brass/10 align-baseline sm:w-24" />)}
+                </span>
+              ))}
+            </p>
+            {item.gap.options.length > 0 && (!verdict || plain) && (
+              <p className="mt-4 flex flex-wrap items-center justify-center gap-3" aria-label="Words to choose from">
+                {item.gap.options.map((o) => (
+                  <span key={o} className="rounded-full border border-hec-brass/60 bg-hec-raised px-4 py-1.5 font-display text-hec-h3 font-medium text-hec-ink">{o}</span>
+                ))}
+              </p>
+            )}
+          </div>
         ) : (
           <p
             className={cn(
@@ -249,9 +271,10 @@ export function TaskTurn({
             </span>
           )}
           <p className="text-hec-h3 font-medium text-hec-ink">
-            <T k={verdict.ok ? (`why.ok.${verdict.stars || 1}` as SpeakCopyKey) : (`why.${verdict.why === "ok" ? "not-it" : verdict.why}` as SpeakCopyKey)} />
+            {/* the Coach draws wrong and right side by side below, so its line points there, not at grey words */}
+            <T k={verdict.ok ? (`why.ok.${verdict.stars || 1}` as SpeakCopyKey) : item.why ? "why.look" : (`why.${verdict.why === "ok" ? "not-it" : verdict.why}` as SpeakCopyKey)} />
           </p>
-          {!verdict.ok && model && (
+          {!verdict.ok && model && !item.why && (
             <p className="text-balance font-display text-hec-h2 font-medium text-hec-ink">
               {verdict.marks && verdict.why === "nearly"
                 ? verdict.marks.map((m, i) => (

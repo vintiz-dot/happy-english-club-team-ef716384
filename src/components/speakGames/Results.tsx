@@ -62,7 +62,7 @@ export function Results({
   const said = en("end.said", { right: log.rights, tasks });
 
   return (
-    <Stage title={en(game === "sprint" ? "sprint.name" : "treasure.name")} onQuit={onHome}>
+    <Stage title={en(`${game}.name` as const)} onQuit={onHome}>
       <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-5 text-center">
         <h2 className="font-display text-hec-h1 font-medium text-hec-ink"><T k={good ? "end.title" : "end.title.low"} /></h2>
         <Suspense fallback={<div className="w-full rounded-hec-lg border border-hec-line bg-hec-surface" style={{ aspectRatio: "800 / 450" }} />}>

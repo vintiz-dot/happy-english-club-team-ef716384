@@ -50,6 +50,13 @@ export interface SpeakItem {
   picture?: string;
   /** seconds the child has to answer */
   seconds: number;
+  /**
+   * Grammar Coach only (coach.ts): the sentence with its gap and the words to choose from. The task is a `fix` to
+   * the ear (`show` is the sentence with the wrong word, or with none), and the screen draws this instead.
+   */
+  gap?: { text: string; answer: string; options: string[] };
+  /** Grammar Coach only: the deck's own reason why the right sentence is right */
+  why?: string;
 }
 
 /** How long and how much, by class level (quiz-level.ts 0-8: 0 first words ... 4 linked sentences ... 6 paragraphs). */
@@ -152,8 +159,13 @@ export function givesAway(clue: string, words: string[]): boolean {
   );
 }
 
+/** A task's key inside its deck: its kind and the words themselves (the wanted words, or what is shown). */
+export const itemKey = (kind: string, words: string) => `${kind}|${words.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
+/** A task's id: stable across builds, and the same wherever the same task is made (bank.ts, coach.ts). */
+export const itemId = (deckId: string, kind: string, words: string) => `${deckId}:${kind}:${hash(itemKey(kind, words))}`;
+
 function push(out: SpeakItem[], seen: Set<string>, deck: Deck, item: Omit<SpeakItem, "id" | "unit" | "lesson" | "deckId">) {
-  const key = `${item.kind}|${(item.say ?? item.show).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`;
+  const key = itemKey(item.kind, item.say ?? item.show);
   // The same phrase is taught in several lessons: it is one task, filed under the lesson that met it first.
   if (seen.has(key)) return;
   seen.add(key);

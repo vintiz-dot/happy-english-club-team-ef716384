@@ -9,7 +9,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { MASTERED_BOX, START_SKILL, nextMastery, nextSkill, type MasteryMap } from "./ladder";
 
-export type HomeGame = "sprint" | "treasure";
+export type HomeGame = "sprint" | "treasure" | "grammar";
 
 export interface SpeakLimits {
   secondsADay: number;
