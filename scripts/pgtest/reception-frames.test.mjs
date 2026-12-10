@@ -52,7 +52,7 @@ function page(query, opts = {}) {
   const w = dom.window;
   if (opts.raf) w.requestAnimationFrame = opts.raf;
   w.eval(demoJs);
-  const files = ["config.js", "focus.js", "motion-content.js", "motion.js", "frames.js", "app.js"];
+  const files = ["config.js", "focus.js", "motion-content.js", "motion.js", "frames.js", "speakers.js", "app.js"];
   for (const f of files) w.eval(read(f));
   return { w, errors };
 }

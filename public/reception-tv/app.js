@@ -557,6 +557,11 @@
     if (on("welcome") && on("mascot")) list.push({ t: ["Say it with Pip", "Nói cùng Pip"], html: sayWithPip });
     if (on("parents")) list.push({ t: ["Why families choose HEC", "Vì sao ba mẹ chọn HEC"], html: whyHec(f), secs: 1.5 });
     if (on("leaderboard") && ranked(f.leaderboard).length) list.push({ t: ["Leaderboard · " + monthName(f.month), "Bảng xếp hạng · " + monthVi(f.month)], html: leaderboard(f), secs: 1.4 });
+    // Speaking games: each class's top speaker of the week (speakers.js; owner, 10 Dec 2026). No scene until a class has one.
+    if (on("leaderboard") && window.HEC_SPEAKERS) {
+      var sp = window.HEC_SPEAKERS.scenes(f.top_speakers, { photo: photo, esc: esc, fmt: fmt, chunk: chunk });
+      for (var si = 0; si < sp.length; si++) list.push(sp[si]);
+    }
     // Every student and their points, EVERYONE_PER_PAGE to a page (owner,
     // 17 Nov 2026: "show every student in the reception tv").
     var all = f.everyone || f.leaderboard || [];

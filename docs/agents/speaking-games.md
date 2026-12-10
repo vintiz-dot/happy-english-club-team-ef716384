@@ -50,6 +50,9 @@ The owner asked for homework where the child teaches a model an idea from the le
 - **Screens.** `TeachPip.tsx` (the talk: Pip's question is read aloud before the microphone opens; a turn ends after 3.5 quiet seconds once something was said, or on the child's button), the card and past talks in `SpeakGames.tsx`, `PipReview.tsx` on the teacher's page. The preview uses `previewPip()`: four set questions, no model, nothing saved.
 - **Not proven (11 Dec 2026):** no real child has talked to Pip; the model's questions have not been read on real talks (read the first ten talks before trusting the prompt); the teacher's screen has been type-checked and its database calls tested, but not seen against the live database; the cost per talk (10 to 20 US cents at list price for ten questions and a draft) is an estimate until `pip_queue`'s month figure has real talks in it.
 
+## On the reception TV (owner, 10 Dec 2026)
+- Each class's top speaker of the week has a scene on the reception TV, "Top speakers this week": the child who said the most right answers out loud since Monday, from `speak_plays`. The rule and the scene live with the TV (`docs/agents/files-docs-reception.md`, `_lib/reception-speakers.ts`, `public/reception-tv/speakers.js`). It is the one place a child is compared with classmates; the games' own screens still compare a child only with their own past. A Teach Pip talk adds nothing to it (its row carries no right answers).
+
 ## Not proven yet (10 Dec 2026)
 
 - Real microphones and real children: Azure's scripted assessment of a child's voice, the pass marks, the pauses, Zalo's in-app browser (the page asks to be opened in Chrome or Safari), iPhone Safari's speech recognition as the fallback.
@@ -58,4 +61,4 @@ The owner asked for homework where the child teaches a model an idea from the le
 
 ## Tests
 
-`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points).
+`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points), `reception-speakers.test.mjs` (the TV's top speaker of the week).

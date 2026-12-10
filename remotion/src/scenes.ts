@@ -8,6 +8,7 @@ export const SCENES: TvScene[] = [
   { id: "SayItWithPip", pick: "Say it with Pip", seconds: 12 },
   { id: "WhyFamiliesChooseHEC", pick: "Why families choose HEC", seconds: 14 },
   { id: "Leaderboard", pick: "Leaderboard", seconds: 14 },
+  { id: "TopSpeakers", pick: "Top speakers", seconds: 12 },
   { id: "EveryStudent", pick: "Every Student", seconds: 12 },
   { id: "ClassStars", pick: "Class Stars", seconds: 12 },
   { id: "Champions", pick: "Champions of", seconds: 12 },

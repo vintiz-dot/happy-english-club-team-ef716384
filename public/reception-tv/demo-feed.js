@@ -328,6 +328,43 @@ window.HEC_DEMO_FEED = {
    "class_name": "Venus"
   }
  ],
+ "top_speakers": [
+  {
+   "class_name": "Jupiter",
+   "name": "Nguyễn Minh Anh",
+   "photo": null,
+   "said": 64,
+   "days": 5
+  },
+  {
+   "class_name": "SKY 1",
+   "name": "Trần Gia Bảo",
+   "photo": null,
+   "said": 51,
+   "days": 4
+  },
+  {
+   "class_name": "Neptune",
+   "name": "Lê Khánh Linh",
+   "photo": null,
+   "said": 47,
+   "days": 4
+  },
+  {
+   "class_name": "Sun (IELTS)",
+   "name": "Phạm Đức Huy",
+   "photo": null,
+   "said": 38,
+   "days": 3
+  },
+  {
+   "class_name": "Venus",
+   "name": "Hoàng Thu Hà",
+   "photo": null,
+   "said": 29,
+   "days": 1
+  }
+ ],
  "class_boards": [
   {
    "class_name": "Jupiter",
