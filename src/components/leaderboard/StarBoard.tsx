@@ -33,13 +33,14 @@
  *  - Empty podium slots keep the source's own treatment: a plain white 120px
  *    step and a white disc, with no rank numeral, no level badge and no name
  *    plate. The step still renders, so the podium never collapses to two.
- *  - The entrance plays on mount as well as on Reveal. StyledClassBoard
- *    already remounts this component on revealKey, and a board that arrives
- *    on a projector mid-animation is the point of the style; revealKey is
- *    also applied to a local key so the replay works for any caller.
- *  - The score count-up is the one piece of JavaScript animation. It owns a
- *    requestAnimationFrame per podium slot, resets by remount rather than by
- *    watching the key, and schedules nothing when `motion` is false.
+ *  - The entrance plays on mount as well as on Reveal (StyledClassBoard
+ *    starts a new Remotion Player on revealKey). Since 10 Dec 2026 every
+ *    entrance move is drawn from the Remotion frame: remotion/keyframes.ts
+ *    reads the @keyframes below, and rise, drop and pop land on a spring.
+ *    Idle loops (clouds, rays, twinkles) stay CSS.
+ *  - The score count-up is frame-driven too, and points that arrive during
+ *    a lesson count up from the old number with a green "+N"; a child who
+ *    climbs onto a step drops in again. Nothing moves when `motion` is false.
  *  - The h1 is capped at 430px and ellipsised. The champion's crown sits 74px
  *    above a 208px avatar, which puts its top ~26px into the header band; at
  *    430px the title pill still stops ~8px short of the crown's column, so a
@@ -55,6 +56,9 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { BOARD_CATEGORIES, type BoardCategory, type BoardRow, type BoardViewProps } from "./types";
 import { fitCount } from "./restPaging";
 import { useRestPaging } from "./useRestPaging";
+import { useVideoConfig } from "remotion";
+import { BOUNCY, parseKeyframes } from "./remotion/keyframes";
+import { DONE, LiveBadge, makeAnimator, useLiveNumber, useRunTime, useSinceChange } from "./remotion/clock";
 
 /* ------------------------------------------------- the strip's arithmetic
  * Every number here is the same number the layout below draws with, so the
@@ -117,6 +121,9 @@ const COUNT_MS = 858;
 
 /** Only two of the drawn 500px cards fit the strip; the rest are counted. */
 
+/** Moves that land, and so run on a spring instead of their drawn bounce. */
+const LANDINGS = { "sb-rise": BOUNCY, "sb-drop": BOUNCY, "sb-pop": BOUNCY };
+
 /* ------------------------------------------------------------- small maths */
 
 function clampPct(n: number): number {
@@ -156,6 +163,9 @@ const CSS = `
 .sb-board .sb-conf{display:none !important}
 }
 `;
+
+/** The entrance moves above, read once for the Remotion frame clock. */
+const KEYFRAMES = parseKeyframes(CSS);
 
 /* ------------------------------------------------------------------ glyphs */
 
@@ -248,61 +258,55 @@ function CategoryGlyph({ k, size }: { k: BoardCategory["key"]; size: number }) {
 /* --------------------------------------------------------------- count-up */
 
 /**
- * Counts a score up to its real value once, then stops. It resets by being
- * remounted, which is what the reveal key does, so it keeps no key state of
- * its own. With motion off it renders the final number and never schedules
- * a frame.
- *
- * It counts on the entrance only. Picking a filter tab changes every score
- * without remounting the board, and the steps and avatars do not re-animate
- * for that, so a number that crawled up again from zero two seconds later
- * would be the only thing moving. After the first run the value is simply
- * followed.
+ * A podium score. On the entrance it counts up from zero in its slot's beat;
+ * once the board is up, points that arrive mid-lesson count up from the old
+ * number with a "+N" beside it. Picking a filter tab is not an award: the
+ * tab is part of `id`, so a new tab simply shows its numbers. Drawn from the
+ * Remotion frame (remotion/clock.tsx); with motion off it is the true
+ * number, still.
  */
 function CountUp({
+  id,
   value,
   delay,
   duration,
-  motion,
+  elapsed,
   style,
 }: {
+  id: string;
   value: number;
   delay: number;
   duration: number;
-  motion: boolean;
+  elapsed: number;
   style?: CSSProperties;
 }) {
-  const [shown, setShown] = useState(motion ? 0 : value);
-  const counted = useRef(false);
-
-  useEffect(() => {
-    if (!motion || counted.current) {
-      setShown(value);
-      return;
-    }
-    counted.current = true;
-    let raf = 0;
-    let start: number | null = null;
-    const tick = (now: number) => {
-      if (start === null) start = now;
-      const x = Math.min(1, Math.max(0, (now - start - delay) / duration));
-      setShown(Math.round(value * (1 - Math.pow(1 - x, 3))));
-      if (x < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    // requestAnimationFrame does not run while the document is hidden, so a
-    // board mounted on a background tab - a projector set up before the
-    // lesson, a second monitor, a teacher who opened the tab and switched
-    // away - would animate no frames and leave every child showing zero.
-    // This timer settles the true number whatever happened to the frames.
-    const settle = window.setTimeout(() => setShown(value), delay + duration + 120);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(settle);
-    };
-  }, [value, delay, duration, motion]);
-
-  return <span style={style}>{shown}</span>;
+  const { shown, delta, badge } = useLiveNumber(id, value, {
+    elapsed: elapsed === DONE ? DONE : elapsed - delay,
+    w0: 0,
+    w1: 1,
+    dur: duration,
+  });
+  return (
+    <span style={{ ...style, position: "relative" }}>
+      {shown}
+      <LiveBadge
+        delta={delta}
+        badge={badge}
+        style={{
+          left: "100%",
+          top: -6,
+          marginLeft: 14,
+          padding: "2px 16px 0",
+          borderRadius: 999,
+          background: "#4CC38A",
+          color: "#FFFFFF",
+          fontSize: 38,
+          boxShadow: "0 6px 0 #2E9A66",
+          zIndex: 4,
+        }}
+      />
+    </span>
+  );
 }
 
 /* ------------------------------------------------------------------ decor */
@@ -473,7 +477,9 @@ function Decor() {
 }
 
 /** Deterministic, so the same reveal looks the same twice. */
-function Confetti() {
+function Confetti({ elapsed }: { elapsed: number }) {
+  const { fps } = useVideoConfig();
+  const anim = makeAnimator(KEYFRAMES, elapsed, fps, LANDINGS);
   const colors = ["#FFC83D", "#F2437F", "#2A52BE", "#1DC9BB", "#6D5BD0", "#FF9D6E"];
   const pieces = Array.from({ length: 46 }, (_, j) => {
     const a = (j * 37 + 11) % 100;
@@ -506,7 +512,7 @@ function Confetti() {
             height: p.h,
             borderRadius: p.radius,
             background: p.color,
-            animation: `sb-conf ${p.dur}ms cubic-bezier(.25,.6,.45,1) ${p.delay}ms both`,
+            ...anim("sb-conf", p.dur, p.delay, "cubic-bezier(.25,.6,.45,1)"),
           }}
         />
       ))}
@@ -600,12 +606,34 @@ function Crown({ motion }: { motion: boolean }) {
   );
 }
 
-function PodiumSlot({ row, place, motion }: { row?: BoardRow; place: 1 | 2 | 3; motion: boolean }) {
+function PodiumSlot({
+  row,
+  place,
+  motion,
+  elapsed,
+  tab,
+}: {
+  row?: BoardRow;
+  place: 1 | 2 | 3;
+  motion: boolean;
+  /** Milliseconds into the entrance, from the Remotion frame. */
+  elapsed: number;
+  /** The filter tab, so a tab switch is not counted as an award. */
+  tab: string;
+}) {
   const m = slotMetrics(place === 1);
   const step = STEP[place];
   const beat = BEAT[place];
+  const { fps } = useVideoConfig();
+  // A child who climbs onto this step mid-lesson (or with a new tab) drops
+  // in again, with the same beat the entrance gave them, from now.
+  const arrived = useSinceChange(row?.studentId, 1500);
+  const entrance = makeAnimator(KEYFRAMES, elapsed, fps, LANDINGS);
+  const again = makeAnimator(KEYFRAMES, arrived, fps, LANDINGS);
   const anim = (name: string, dur: number, delay: number) =>
-    motion ? `${name} ${dur}ms ease-out ${delay}ms both` : undefined;
+    arrived !== DONE && name !== "sb-rise"
+      ? again(name, dur, delay - beat.step)
+      : entrance(name, dur, delay);
 
   /* An empty step still renders, so three columns never become two. */
   if (!row) {
@@ -648,7 +676,7 @@ function PodiumSlot({ row, place, motion }: { row?: BoardRow; place: 1 | 2 | 3; 
           borderRadius: "50%",
           background: ringOf(row.levelPct, PODIUM_TRACK),
           boxShadow: m.avatarShadow,
-          animation: anim("sb-drop", 720, beat.step + 300),
+          ...anim("sb-drop", 720, beat.step + 300),
         }}
       >
         <div
@@ -700,7 +728,7 @@ function PodiumSlot({ row, place, motion }: { row?: BoardRow; place: 1 | 2 | 3; 
               top: -74,
               width: 124,
               height: 98,
-              animation: anim("sb-pop", 620, beat.step + 880),
+              ...anim("sb-pop", 620, beat.step + 880),
             }}
           >
             <Crown motion={motion} />
@@ -717,7 +745,7 @@ function PodiumSlot({ row, place, motion }: { row?: BoardRow; place: 1 | 2 | 3; 
           alignItems: "center",
           gap: 8,
           maxWidth: "100%",
-          animation: anim("sb-up", 520, beat.step + 460),
+          ...anim("sb-up", 520, beat.step + 460),
         }}
       >
         <div
@@ -744,10 +772,11 @@ function PodiumSlot({ row, place, motion }: { row?: BoardRow; place: 1 | 2 | 3; 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Star size={m.starSize} />
           <CountUp
+            id={`${row.studentId}:${tab}`}
             value={row.points}
             delay={beat.countAt}
             duration={COUNT_MS}
-            motion={motion}
+            elapsed={elapsed}
             style={{
               fontFamily: DISPLAY_FONT,
               fontWeight: 800,
@@ -775,7 +804,7 @@ function PodiumSlot({ row, place, motion }: { row?: BoardRow; place: 1 | 2 | 3; 
           display: "flex",
           justifyContent: "center",
           transformOrigin: "50% 100%",
-          animation: anim("sb-rise", 820, beat.step),
+          ...anim("sb-rise", 820, beat.step),
         }}
       >
         <span
@@ -960,6 +989,8 @@ export function StarBoard({
   onReveal,
   motion,
 }: BoardViewProps) {
+  // The whole entrance, confetti included, is about 7.6 seconds of frames.
+  const elapsed = useRunTime(revealKey, 7800);
   const active = BOARD_CATEGORIES.find((c) => c.key === activeCategory) ?? null;
   const modeLabel = active ? `${active.short} points` : "All points";
 
@@ -1212,9 +1243,9 @@ export function StarBoard({
                   gap: 28,
                 }}
               >
-                <PodiumSlot row={second} place={2} motion={motion} />
-                <PodiumSlot row={first} place={1} motion={motion} />
-                <PodiumSlot row={third} place={3} motion={motion} />
+                <PodiumSlot row={second} place={2} motion={motion} elapsed={elapsed} tab={activeCategory ?? "all"} />
+                <PodiumSlot row={first} place={1} motion={motion} elapsed={elapsed} tab={activeCategory ?? "all"} />
+                <PodiumSlot row={third} place={3} motion={motion} elapsed={elapsed} tab={activeCategory ?? "all"} />
               </section>
 
               {/* ------------------------------- everyone else, 170px */}
@@ -1669,7 +1700,7 @@ export function StarBoard({
         )}
       </div>
 
-      {motion && rows.length > 0 && <Confetti key={revealKey} />}
+      {motion && rows.length > 0 && <Confetti elapsed={elapsed} />}
     </div>
   );
 }

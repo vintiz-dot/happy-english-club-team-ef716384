@@ -30,11 +30,12 @@
  *    Everyone else gets a dash. Inventing arrows on a board a whole class
  *    reads is worse than an honest dash.
  *
- *  - No count-up on the scores. The source template drove one from
- *    requestAnimationFrame. Doing that here would re-render the whole
- *    1920x1080 board ~200 times per reveal, on a classroom projector, while
- *    blur, beam and confetti animations run. The scores land with the
- *    plinths instead, via CSS only.
+ *  - The scores count up as their card lands (10 Dec 2026). The CSS-only
+ *    version could not afford a requestAnimationFrame count-up; on Remotion
+ *    the board redraws from the frame only while the Player plays (the
+ *    entrance, a live change) and is paused the rest of the lesson, so the
+ *    count-up the template had is back, and a live award rolls up with a
+ *    "+N" in the accent.
  *
  *  - The strapline is derived, never hardcoded: a month name found in
  *    periodLabel becomes "<MONTH> SEASON · ENDS <last day of that month>".
@@ -51,7 +52,10 @@
  *    the table columns, where space is tight and an icon sits beside them;
  *    the rail has room for the real names, so it uses those.
  */
-import { useState, type CSSProperties } from "react";
+import { type CSSProperties } from "react";
+import { useVideoConfig } from "remotion";
+import { SETTLE, parseKeyframes } from "./remotion/keyframes";
+import { DONE, LiveBadge, makeAnimator, useLiveNumber, useRunTime } from "./remotion/clock";
 import { Crown, RotateCcw, Star, TrendingUp } from "lucide-react";
 import {
   BOARD_CATEGORIES,
@@ -105,6 +109,42 @@ const BODY = "'Chakra Petch', 'Segoe UI', system-ui, sans-serif";
 const DELAY = { R: 200, L: 1050, C: 1950 } as const;
 type SlotKey = keyof typeof DELAY;
 
+/**
+ * A podium score: it rolls up as its card lands (the template's count-up,
+ * which the CSS version had to leave out), and when points arrive in a
+ * lesson it rolls from the old number with a "+N" in the accent. The tab is
+ * in `id`, so switching tabs is not shown as an award.
+ */
+function NlScore({ id, value, elapsed, start }: { id: string; value: number; elapsed: number; start: number }) {
+  const { shown, delta, badge } = useLiveNumber(id, value, {
+    elapsed: elapsed === DONE ? DONE : elapsed - start,
+    w0: 0,
+    w1: 1,
+    dur: 1100,
+  });
+  return (
+    <span style={{ position: "relative" }}>
+      {shown}
+      <LiveBadge
+        delta={delta}
+        badge={badge}
+        style={{
+          right: 0,
+          bottom: "100%",
+          marginBottom: 6,
+          padding: "4px 12px",
+          borderRadius: 6,
+          border: `2px solid ${ACCENT}`,
+          background: "rgba(37,220,203,0.14)",
+          color: ACCENT,
+          fontSize: 30,
+          letterSpacing: "0.04em",
+        }}
+      />
+    </span>
+  );
+}
+
 /* ------------------------------------------------------------ keyframes */
 
 const NL_CSS = `
@@ -128,6 +168,15 @@ const NL_CSS = `
   .nl-board .nl-conf{display:none !important}
 }
 `;
+
+/** The entrance moves above, read once for the Remotion frame clock. */
+const NL_KEYFRAMES = parseKeyframes(NL_CSS);
+/**
+ * Plinths rising and the crown landing run on a critically damped spring:
+ * a broadcast stage settles, it does not bounce (apple-design: bounce only
+ * where momentum earned it).
+ */
+const NL_LANDINGS = { "nl-rise": SETTLE, "nl-pop": SETTLE };
 
 /* -------------------------------------------------------------- helpers */
 
@@ -235,11 +284,15 @@ export function NightLeague({
   motion,
 }: BoardViewProps) {
   // Streamers are the one thing that should not fire on a quiet page load —
-  // they belong to a presenter pressing Reveal in front of the class.
-  const [celebrated, setCelebrated] = useState(false);
-
-  const an = (name: string, dur: number, delay: number, curve?: string): string =>
-    motion ? `${name} ${dur}ms ${curve || "cubic-bezier(.2,.8,.2,1)"} ${delay}ms both` : "none";
+  // they belong to a presenter pressing Reveal in front of the class, which
+  // starts a new Player (StyledClassBoard keys it on revealKey).
+  const celebrated = revealKey > 0;
+  // Every entrance move is drawn from the Remotion frame (remotion/clock.tsx).
+  const elapsed = useRunTime(revealKey, celebrated ? 8200 : 3900);
+  const { fps } = useVideoConfig();
+  const animate = makeAnimator(NL_KEYFRAMES, elapsed, fps, NL_LANDINGS);
+  const an = (name: string, dur: number, delay: number, curve?: string): CSSProperties | undefined =>
+    animate(name, dur, delay, curve || "cubic-bezier(.2,.8,.2,1)");
   const loop = (value: string): string => (motion ? value : "none");
 
   const scoreOf = (row: BoardRow): number =>
@@ -425,7 +478,7 @@ export function NightLeague({
               display: "flex",
               justifyContent: "center",
               transformOrigin: "50% 100%",
-              animation: an("nl-rise", 900, d),
+              ...an("nl-rise", 900, d),
             }}
           >
             <span
@@ -467,7 +520,7 @@ export function NightLeague({
       <div data-student-id={row.studentId} role="button" tabIndex={0} aria-label={`${row.name}, ${row.points} points`} style={{ position: "relative", width: g.colW, display: "flex", flexDirection: "column", alignItems: "center" }}>
         <div
           className="nl-rv"
-          style={{ display: "flex", flexDirection: "column", alignItems: "center", animation: an("nl-card", 700, d + 380) }}
+          style={{ display: "flex", flexDirection: "column", alignItems: "center", ...an("nl-card", 700, d + 380) }}
         >
           <div
             style={{
@@ -539,7 +592,7 @@ export function NightLeague({
                   top: -70,
                   width: 92,
                   height: 72,
-                  animation: an("nl-pop", 600, d + 900),
+                  ...an("nl-pop", 600, d + 900),
                 }}
               >
                 <div
@@ -602,7 +655,7 @@ export function NightLeague({
                 color: "#FFFFFF",
               }}
             >
-              {score}
+              <NlScore id={`${row.studentId}:${activeCategory ?? "all"}`} value={score} elapsed={elapsed} start={d + 380} />
             </span>
             <div
               style={{
@@ -640,7 +693,7 @@ export function NightLeague({
             display: "flex",
             justifyContent: "center",
             transformOrigin: "50% 100%",
-            animation: an("nl-rise", 900, d),
+            ...an("nl-rise", 900, d),
           }}
         >
           <span
@@ -665,7 +718,7 @@ export function NightLeague({
               width: "36%",
               background: `linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,${g.sweep}) 50%, rgba(255,255,255,0) 100%)`,
               transform: "translateX(-120%)",
-              animation: an("nl-sweep", 900, d + 560, "ease-in-out"),
+              ...an("nl-sweep", 900, d + 560, "ease-in-out"),
             }}
           />
         </div>
@@ -858,7 +911,7 @@ export function NightLeague({
           }}
         />
 
-        <div className="nl-rv" style={{ position: "absolute", left: 2, top: -80, width: 520, height: 940, animation: an("nl-beam", 600, DELAY.L, "ease-out") }}>
+        <div className="nl-rv" style={{ position: "absolute", left: 2, top: -80, width: 520, height: 940, ...an("nl-beam", 600, DELAY.L, "ease-out") }}>
           <div
             className="nl-idle"
             style={{
@@ -871,7 +924,7 @@ export function NightLeague({
             }}
           />
         </div>
-        <div className="nl-rv" style={{ position: "absolute", left: 878, top: -80, width: 520, height: 940, animation: an("nl-beam", 600, DELAY.R, "ease-out") }}>
+        <div className="nl-rv" style={{ position: "absolute", left: 878, top: -80, width: 520, height: 940, ...an("nl-beam", 600, DELAY.R, "ease-out") }}>
           <div
             className="nl-idle"
             style={{
@@ -884,7 +937,7 @@ export function NightLeague({
             }}
           />
         </div>
-        <div className="nl-rv" style={{ position: "absolute", left: 400, top: -80, width: 600, height: 940, animation: an("nl-beam", 700, DELAY.C, "ease-out") }}>
+        <div className="nl-rv" style={{ position: "absolute", left: 400, top: -80, width: 600, height: 940, ...an("nl-beam", 700, DELAY.C, "ease-out") }}>
           <div
             className="nl-idle"
             style={{
@@ -909,7 +962,7 @@ export function NightLeague({
             borderRadius: "50%",
             background: "radial-gradient(closest-side, rgba(245,196,81,0.34), rgba(245,196,81,0))",
             opacity: 0.6,
-            animation: an("nl-flare", 1400, DELAY.C + 600, "ease-out"),
+            ...an("nl-flare", 1400, DELAY.C + 600, "ease-out"),
           }}
         />
 
@@ -1036,10 +1089,7 @@ export function NightLeague({
             </div>
             <button
               type="button"
-              onClick={() => {
-                setCelebrated(true);
-                onReveal();
-              }}
+              onClick={() => onReveal()}
               style={{
                 height: 76,
                 padding: "0 26px 0 20px",
@@ -1514,7 +1564,7 @@ export function NightLeague({
                 height: c.h,
                 borderRadius: 2,
                 background: c.color,
-                animation: `nl-conf ${c.dur}ms cubic-bezier(.25,.6,.45,1) ${c.delay}ms both`,
+                ...an("nl-conf", c.dur, c.delay, "cubic-bezier(.25,.6,.45,1)"),
               }}
             />
           ))}

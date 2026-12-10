@@ -344,6 +344,7 @@ const SUITES = [
   { name: "leaderboard engine", file: "leaderboard.test.mjs", migrations: ["20261117120000_leaderboard_engine.sql", "20261117130000_leaderboard_review_fixes.sql", "20261117140000_leaderboard_recheck_fixes.sql"] },
   // How the screens read that board: order, ties, per-lesson, the month list.
   { name: "leaderboard board mapping", file: "leaderboard-board.test.mjs", migrations: [] },
+  { name: "leaderboard boards on Remotion", file: "leaderboard-remotion.test.mjs", migrations: [] },
   {
     name: "homework grading",
     file: "homework-grading.test.mjs",
