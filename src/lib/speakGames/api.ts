@@ -106,11 +106,12 @@ export function parseFinish(v: unknown): FinishResult {
   };
 }
 
-// Not in the generated types until the migration is applied and the types are regenerated.
-type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
-async function call(fn: string, args: Record<string, unknown>): Promise<unknown> {
-  const rpc = supabase.rpc as unknown as Rpc;
-  const { data, error } = await rpc.call(supabase, fn, args);
+// Not in the generated types until the migration is applied and the types are regenerated. Each call below names its
+// function inside db.rpc("…") so the money audit (scripts/pgtest/money-write-paths.test.mjs) sees and pins it.
+type Answer = { data: unknown; error: { message?: string } | null };
+const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<Answer> };
+async function got(answer: PromiseLike<Answer>): Promise<unknown> {
+  const { data, error } = await answer;
   if (error) throw new Error(error.message || "The request failed");
   return data;
 }
@@ -119,15 +120,15 @@ async function call(fn: string, args: Record<string, unknown>): Promise<unknown>
 export function databaseStore(studentId: string, classId: string): SpeakStore {
   return {
     saves: true,
-    load: async () => parseState(await call("speak_state", { p_student: studentId, p_class: classId })),
+    load: async () => parseState(await got(db.rpc("speak_state", { p_student: studentId, p_class: classId }))),
     finish: async (game, seconds, score, coins, answers) =>
-      parseFinish(await call("speak_finish", {
+      parseFinish(await got(db.rpc("speak_finish", {
         p_student: studentId, p_class: classId, p_game: game, p_seconds: Math.round(seconds), p_score: Math.round(score),
         p_coins: Math.round(coins), p_answers: answers,
-      })),
-    spend: async (coins) => num(await call("speak_spend", { p_student: studentId, p_class: classId, p_coins: coins })),
+      }))),
+    spend: async (coins) => num(await got(db.rpc("speak_spend", { p_student: studentId, p_class: classId, p_coins: coins }))),
     classWeek: async () => {
-      try { return num(obj(await call("speak_class_week", { p_class: classId, p_student: studentId })).class_said_right); } catch { return null; }
+      try { return num(obj(await got(db.rpc("speak_class_week", { p_class: classId, p_student: studentId }))).class_said_right); } catch { return null; }
     },
   };
 }

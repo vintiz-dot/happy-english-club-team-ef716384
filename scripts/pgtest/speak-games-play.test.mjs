@@ -218,7 +218,7 @@ console.log("source: routed, on the menus, and the preview is harmless");
   const page = read("src/pages/StudentGames.tsx");
   ok("the page takes its child by the remembered-child rule and saves through the database", /useRememberedChildShown\(\)/.test(page) && /databaseStore\(child, cls\.id\)/.test(page) && /FamilyNoChildShown page="games"/.test(page));
   const api = read("src/lib/speakGames/api.ts"), sql = read("supabase/migrations/20261211100000_speak_games.sql");
-  const called = [...api.matchAll(/call\("(speak_\w+)", \{([^}]*)\}/g)].map((m) => [m[1], [...m[2].matchAll(/(p_\w+):/g)].map((x) => x[1])]);
+  const called = [...api.matchAll(/db\.rpc\("(speak_\w+)", \{([^}]*)\}/g)].map((m) => [m[1], [...m[2].matchAll(/(p_\w+):/g)].map((x) => x[1])]);
   ok("every database call names a function and arguments the migration defines", called.length === 4 && called.every(([fn, args]) => {
     const def = sql.match(new RegExp(`FUNCTION public\\.${fn}\\(([^)]*)\\)`, "s"));
     return !!def && args.every((a) => new RegExp(`\\b${a}\\b`).test(def[1]));
