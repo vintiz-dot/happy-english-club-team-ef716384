@@ -8,7 +8,7 @@ export async function readDbMemory(): Promise<DbMemory | null> {
   return data.memory as DbMemory;
 }
 
-/** Null before migration 20261210090000 is in, or before the first night. */
+/** Null before migration 20261210100000 is in, or before the first night. */
 export async function readLastRestart(): Promise<RestartRow | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase as any).from("ops_db_restarts").select("at, outcome, detail").order("at", { ascending: false }).limit(1);

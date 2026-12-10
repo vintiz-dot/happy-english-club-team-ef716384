@@ -6,7 +6,7 @@ run-name: Database restart, ${{ inputs.what || 'restart' }}
 # it up during the day. On 8 Dec at 19:20 Hanoi it stopped answering and the app could not sign in until a restart.
 # A restart empties the swap. It takes about 4 minutes, so it runs at night:
 #   - NIGHTLY: by the database's own timer, not here. GitHub never fires schedules in this repository (no scheduled
-#     run has ever started), so pg_cron 'db-nightly-restart' (04:17 Hanoi, migration 20261210090000) calls the edge
+#     run has ever started), so pg_cron 'db-nightly-restart' (04:17 Hanoi, migration 20261210100000) calls the edge
 #     function db-nightly-restart, which needs the key HEC_MGMT_TOKEN: Run workflow with "give-key" puts it there.
 #   - BY HAND: Run workflow with "restart" restarts now, with the checks below.
 #   - not while a lesson is recording or a Lark upload is moving (it tries again the next night).

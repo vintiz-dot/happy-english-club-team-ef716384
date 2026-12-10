@@ -1,7 +1,7 @@
 /**
  * db-nightly-restart: restart the database server at night (owner, 8 Dec 2026: "Stay free, restart nightly").
  *
- * Called by pg_cron 'db-nightly-restart' (21:17 UTC = 04:17 Hanoi; migration 20261210090000) with the schedule
+ * Called by pg_cron 'db-nightly-restart' (21:17 UTC = 04:17 Hanoi; migration 20261210100000) with the schedule
  * runner token. The free Nano server (0.5 GB) fills its swap during the day and froze on 8 Dec at 19:20 Hanoi; a
  * restart empties it (about 4 minutes offline).
  *

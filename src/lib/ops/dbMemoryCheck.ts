@@ -54,7 +54,7 @@ export function parseMemoryMetrics(text: string): DbMemory | null {
   return { memTotal, memAvailable, swapTotal, swapFree };
 }
 
-/** The newest row of public.ops_db_restarts (migration 20261210090000), written by edge function db-nightly-restart. */
+/** The newest row of public.ops_db_restarts (migration 20261210100000), written by edge function db-nightly-restart. */
 export interface RestartRow { at: string; outcome: "restarting" | "skipped" | "failed"; detail: string | null }
 
 /** One sentence on the nightly restart (04:17 Hanoi), or null when there is nothing to say yet. */
