@@ -176,6 +176,29 @@ export interface AddInput {
   files: PickedFile[];
 }
 
+/**
+ * A value as plain data: primitives, arrays and plain objects, with every File or Blob, function, and any object
+ * that is not a plain one (a file handle) left out. `found` counts the Files and Blobs dropped and their bytes.
+ *
+ * Why (10 Dec 2026): a job record is saved on the device at every step, and IndexedDB saves a File by COPYING its
+ * bytes. The plug-and-go panel's layouts carried each recording's File (layoutTransmitter copies the file objects
+ * it is given), so every save copied the transmitters' recordings onto the laptop's drive C: 25 GB by 10 Dec 2026.
+ * Nothing that is saved may hold a File: `toRecord` passes the layouts through this.
+ */
+export function plainData<T>(value: T, found?: { copies: number; bytes: number }): T {
+  const walk = (v: unknown): unknown => {
+    if (v === null || typeof v !== "object") return typeof v === "function" ? undefined : v;
+    if (typeof Blob !== "undefined" && v instanceof Blob) { if (found) { found.copies++; found.bytes += v.size; } return undefined; }
+    if (Array.isArray(v)) return v.map((x) => { const y = walk(x); return y === undefined ? null : y; });
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) return undefined;
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) { const y = walk(x); if (y !== undefined) o[k] = y; }
+    return o;
+  };
+  return walk(value) as T;
+}
+
 /** How long a finished import stays on the panel. */
 export const DONE_KEPT_MS = 7 * 24 * 3600 * 1000;
 
@@ -237,7 +260,8 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     return next;
   };
   const toRecord = (i: LarkJobRecord): LarkJobRecord => ({
-    id: i.id, userId: i.userId, recordingId: i.recordingId, label: i.label, layouts: i.layouts,
+    // Plain data only: a File in here would be copied onto the device at every save (see plainData).
+    id: i.id, userId: i.userId, recordingId: i.recordingId, label: i.label, layouts: plainData(i.layouts),
     files: i.files.map((f) => ({ ...f })), states: { ...i.states }, wanted: i.wanted, addedAt: i.addedAt, updatedAt: nowFn(),
     ...(i.raw ? { raw: { ...i.raw } } : {}),
   });
@@ -537,7 +561,9 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
     // A finished import is shown for a week, then forgotten.
     const old = rows.filter((r) => allEnded(r) && nowFn() - r.updatedAt > DONE_KEPT_MS);
     if (holder) for (const r of old) chain = chain.then(() => deps.store.delete(r.id)).catch(() => {});
-    rows = rows.filter((r) => !old.includes(r));
+    // A record saved before 10 Dec 2026 may still carry Files (see plainData): they are not kept in memory, so the
+    // browser can delete its copies once store.ts scrubLarkCopies has rewritten the record.
+    rows = rows.filter((r) => !old.includes(r)).map((r) => ({ ...r, layouts: plainData(r.layouts) }));
     const known = new Set(items.map((i) => i.id));
     const loaded = rows.filter((r) => !known.has(r.id)).map((r) => {
       const it = fresh(r);

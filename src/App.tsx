@@ -25,8 +25,8 @@ const RecorderBoot = lazyRetry(() => import("./components/recorder/RecorderBoot"
 const HighlightUploadsBoot = lazyRetry(() => import("./components/classHighlights/HighlightUploadsBoot").then((m) => ({ default: m.HighlightUploadsBoot })));
 // Lark mic imports outlive their page (2 Dec 2026): src/lib/larkImports, started at sign-in like the highlight clips.
 const LarkImportsBoot = lazyRetry(() => import("./components/recorder/LarkImportsBoot").then((m) => ({ default: m.LarkImportsBoot })));
-// The classroom laptop's desktop app only (src/lib/desktop.ts): Lark transmitters plugged in upload by themselves.
-const DesktopLarkAutopilot = lazyRetry(() => import("./components/recorder/DesktopLarkAutopilot").then((m) => ({ default: m.DesktopLarkAutopilot })));
+// The classroom laptop's desktop app only (src/lib/desktop.ts): the Lark mics card (tick the transmitters, Read, Upload).
+const DesktopLarkMics = lazyRetry(() => import("./components/recorder/DesktopLarkMics").then((m) => ({ default: m.DesktopLarkMics })));
 // The classroom laptop says which app version it runs, for Admin > Fix it (8 Dec 2026). Only inside the app.
 const DesktopCheckin = lazyRetry(() => import("./components/desktop/DesktopCheckin").then((m) => ({ default: m.DesktopCheckin })));
 // Inside an HEC Classroom that can print: each lesson's papers before it starts (owner, 10 Dec 2026).
@@ -190,7 +190,7 @@ function AppContent() {
               <Suspense fallback={null}><ClassroomOutbox /></Suspense>
               <Suspense fallback={null}><HighlightUploadsBoot /></Suspense>
               <Suspense fallback={null}><LarkImportsBoot /></Suspense>
-              {isDesktop() && <Suspense fallback={null}><DesktopLarkAutopilot /></Suspense>}
+              {isDesktop() && <Suspense fallback={null}><DesktopLarkMics /></Suspense>}
               {isDesktop() && <Suspense fallback={null}><DesktopCheckin /></Suspense>}
               {desktopPrint() && <Suspense fallback={null}><DesktopPrintAutopilot /></Suspense>}
             </AfterSignIn>

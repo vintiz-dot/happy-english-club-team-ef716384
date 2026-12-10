@@ -365,6 +365,8 @@ console.log('\n2. every RPC called is pinned');
     ops__control_busy: 'read (service role only, from ops-control: how many lessons record and Lark uploads move now)',
     // The database server's memory, kept every half hour (20261210140000, 10 Dec 2026): read before pinning; no money.
     ops_db_memory_note: 'no (service role only, from ops-db-memory: one memory reading into ops_db_memory_samples, 30 days kept)',
+    // Lark mics, tick the drives and upload (20261211010000, 10 Dec 2026): read before pinning; no money anywhere.
+    lark_raw_waits_for_recording: 'read (any signed-in account: answers true, so the page knows the server holds a mic sent before its recording is saved)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
