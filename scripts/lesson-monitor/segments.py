@@ -14,6 +14,9 @@ Inputs are 16 kHz mono tracks on the room timeline (align.py): `teacher` (the GC
     teacher's usual bleed (a child near one mic raises that mic, not the far ones). The bleed (lapel level minus each
     mic's level while the wearer talks) is measured on the lesson itself, from frames where the lapel is louder
     than every mic; with too few of those there is no teacher reference and nothing is called teacher speech.
+    A mic is measured, and asked, only where it has sound (10 Dec 2026): where a transmitter has no file the aligned
+    track is zeros, and counting those frames put the "bleed" at 47-77 dB in 7 of 9 lessons (the room's real figure
+    is about 17 dB), so the teacher's voice near a mic was taken for a child's for the whole lesson.
   * CHILD speech = a mic says speech and is louder than the teacher's bleed explains by `excess_db`. So a child
     talking OVER the teacher is kept (overlap = True), never dropped as teacher speech.
   * Segments: runs of child frames, split where the loudest mic changes for longer than `switch_s`, each carrying
@@ -47,6 +50,12 @@ SETTINGS = {
     "wearer_db": 6.0,         # the lapel this much louder than every mic = its wearer talking (measures the bleed)
     "bleed_slack_db": 8.0,    # teacher speech: some mic within this of the teacher's usual bleed
     "excess_db": 6.0,         # a mic this much louder than the teacher's bleed explains = a child at that mic
+    # A mic has NO SOUND where its transmitter has no file on the timeline (align.apply writes zeros there: before it
+    # was switched on, after it stopped, a file the alignment left out). Zeros are -120 dB on band_db's scale, which
+    # reads broadband sound about 11 dB under its dBFS: hiss at -90 dBFS (the last bit of a 16-bit file) reads about
+    # -102, so a frame at or under dead_db is "no file here", never a quiet room.
+    "dead_db": -110.0,
+    "bleed_min_frames": 30,   # the wearer's frames a mic needs, with sound of its own, to measure its bleed
     "smooth_frames": 9,       # gaps of up to about 0.3 s inside speech are closed
     "merge_gap_s": 0.3,
     "min_seg_s": 0.4,
@@ -88,6 +97,16 @@ def noise_floor(db: np.ndarray, s: dict = SETTINGS) -> np.ndarray:
     from scipy.ndimage import percentile_filter
     roll = percentile_filter(sec, 20, size=w, origin=(w - 1) // 2, mode="nearest")  # trailing window
     return np.repeat(roll, per)[:n]
+
+
+def live_levels(db: np.ndarray, s: dict = SETTINGS) -> np.ndarray:
+    """The levels a track's noise floor is read from: where the track has no sound (zeros, at or under dead_db) the
+    level is replaced by the low percentile of the frames that have sound. Otherwise the floor sits at -120 dB for
+    most of a minute after a transmitter's file begins, and everything it hears then is "far over its floor"."""
+    dead = db <= s["dead_db"]
+    if not dead.any() or dead.all():
+        return db
+    return np.where(dead, np.percentile(db[~dead], s["floor_pct"]), db)
 
 
 def smooth(mask: np.ndarray, k: int) -> np.ndarray:
@@ -139,7 +158,7 @@ def activity(tracks: dict[str, np.ndarray], use_silero: bool = True, s: dict = S
     def one(name):
         x = tracks[name][: n * HOP]
         d = band_db(x, SR, s)[:n]
-        m = d - noise_floor(d, s)
+        m = d - noise_floor(live_levels(d, s), s)
         p = silero_probs(x) if use_silero else None
         if p is not None and len(p) >= n:
             return name, d, m, (p[:n] >= s["vad_threshold"]) & (m >= s["speech_margin_db"] * 0.5), "silero"
@@ -162,20 +181,33 @@ def activity(tracks: dict[str, np.ndarray], use_silero: bool = True, s: dict = S
 
     teacher = np.zeros(n, dtype=bool)
     bleed: dict[str, float] = {}
+    # where each mic has sound of its own (a transmitter with no file there is zeros: see SETTINGS dead_db)
+    live = {m: db[m] > s["dead_db"] for m in mics}
     if "teacher" in tracks and mics:
         lap = db["teacher"]
         # the wearer: the lapel clearly louder than EVERY mic (a child is never louder on the lapel than at their own mic)
         top_mic = np.max(np.vstack([db[m] for m in mics]), axis=0)
         own = vad["teacher"] & (lap - top_mic >= s["wearer_db"]) & (margin["teacher"] >= s["teacher_margin_db"])
-        if own.sum() >= 30:
-            loud = own & (lap >= np.percentile(lap[own], 50))  # the louder half of the wearer's frames
-            for m in mics:
-                bleed[m] = float(np.median(lap[loud] - db[m][loud]))
-            # the teacher is talking when the lapel says speech and at least one mic hears it at about the teacher's
-            # usual bleed: a child near one mic raises that mic, not the far ones, so overlap stays teacher speech
-            near = np.max(np.vstack([lap - db[m] - bleed[m] for m in mics]), axis=0)
-            teacher = smooth(vad["teacher"] & (margin["teacher"] >= s["teacher_margin_db"]) & (near >= -s["bleed_slack_db"]),
-                             s["smooth_frames"])
+        measured = {}
+        for m in mics:
+            # only the wearer's frames this mic has sound in: a mic with no file there hears nothing, which is not
+            # the room putting the teacher 100 dB down
+            sel = own & live[m]
+            if sel.sum() >= s["bleed_min_frames"]:
+                loud = sel & (lap >= np.percentile(lap[sel], 50))  # the louder half of the wearer's frames
+                measured[m] = float(np.median(lap[loud] - db[m][loud]))
+        if measured:
+            # a mic with too few such frames (its files cover little of the teacher's talk) takes the other mics'
+            # middle figure: the transmitters are the same model, among the same children
+            mid = float(np.median(list(measured.values())))
+            bleed = {m: measured.get(m, mid) for m in mics}
+            # the teacher is talking when the lapel says speech and at least one mic WITH SOUND hears it at about the
+            # teacher's usual bleed: a child near one mic raises that mic, not the far ones, so overlap stays teacher
+            # speech. Where no mic has sound, nothing contradicts the lapel.
+            near = np.max(np.vstack([np.where(live[m], lap - db[m] - bleed[m], -np.inf) for m in mics]), axis=0)
+            none_live = ~np.any(np.vstack([live[m] for m in mics]), axis=0)
+            teacher = smooth(vad["teacher"] & (margin["teacher"] >= s["teacher_margin_db"])
+                             & ((near >= -s["bleed_slack_db"]) | none_live), s["smooth_frames"])
 
     excess, child = {}, {}
     for m in mics:

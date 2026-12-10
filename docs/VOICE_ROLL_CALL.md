@@ -72,8 +72,10 @@ The full roll call above (read + talk) stays for a child with no print or a weak
   one voice). Because young children read short lines or word by word, a reading's speech counts from stretches of
   0.8 s (not 1.5 s), and pauses of up to 0.6 s on the child's mic are bridged when no other mic leads in them (with
   sound of its own) and the teacher is silent. A bridged pause is not counted; a gap of under about 0.15 s of silence
-  is, as in every part. The voice vector comes from 3 s windows of the reading's speech joined in order, and read /
-  talk parts keep the 1.5 s rule.
+  is, as in every part. The voice vector comes from 3 s windows of the reading's speech joined in order. Read /
+  talk parts keep the 1.5 s rule while it finds the child's 20 s; when it does not (a young child reading and
+  answering word by word: 24 of 67 parts in the lessons of 3-9 Dec 2026), both parts are counted this way too, with
+  the same 20 s floor and the split check below on each part (`rollcall.bridge_parts`, the row says `rule: bridged`).
   A bridge joins whatever one mic hears, so a mic-mate's words would sit in every window: a reading is also cut in two
   three ways (first / second half, alternate pieces, two groups by voice), each side embedded whole, and refused as
   `not_one_voice` when the two sides of any cut fall under the one-voice bar (0.55). The weakest cut is the reading's

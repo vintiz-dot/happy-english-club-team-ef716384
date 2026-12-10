@@ -258,3 +258,43 @@ def test_a_lark_lesson_with_a_roll_call_end_to_end(pilot_root, monkeypatch):
     new = [x for x in voiceprints.load(KA).samples if x.get("rid") == TM.REC]
     assert len(voiceprints.load(KA).samples) == before + 2
     assert [(x["c"], x["d"]) for x in new] == [("read", TM.ROW["session_date"]), ("talk", TM.ROW["session_date"])]
+
+
+# ------------------------------------------------------------------ where a refused part was lost (10 Dec 2026)
+def test_a_part_read_at_a_mic_that_never_reached_the_lesson_says_so_in_numbers():
+    """Mars, 9 Dec 2026: two children read at the students' mic, whose track was never uploaded. The room heard
+    them; every Lark mic in the report had sound and heard no speech."""
+    from lark_room import DB, gated
+    from lark_synth import voice as synth
+    tracks, _ = classroom(120, [(2, 18)], {}, bands=BANDS)
+    tracks["room"] += DB(-8) * gated(synth(120, S.SR, 31, f0=300), [(25, 85)])   # in the room, at no Lark mic
+    act = S.activity(tracks, use_silero=False)
+    _, rows = rollcall.enrol_parts(act, tracks, [(KA, 24.0, 86.0, "read")], EMB)
+    r = rows[0]
+    assert r["reason"] == "no_mic_heard"
+    assert r["mics_live"] == 1.0 and r["mic_speech_s"] < 3.0 and r["room_speech_s"] > 25.0
+
+
+def test_a_part_before_the_transmitters_files_begin_says_so_in_numbers():
+    """Jupiter, 3 Dec 2026: the roll call was read 20 minutes before the first Lark file of the lesson begins."""
+    tracks, _ = classroom(200, [(2, 10)], {KA: ("mic2", [(20, 80)], 21)}, bands=BANDS)
+    cut = 100 * S.SR
+    for m in ("mic1", "mic2", "mic3", "mic4"):
+        tracks[m][:cut] = 0.0                                  # no file there: align.apply writes zeros
+    act = S.activity(tracks, use_silero=False)
+    _, rows = rollcall.enrol_parts(act, tracks, [(KA, 19.0, 82.0, "read")], EMB)
+    r = rows[0]
+    assert r["reason"] == "no_mic_heard" and r["mics_live"] == 0.0 and r["mic_speech_s"] == 0.0
+    assert r["room_speech_s"] > 25.0
+
+
+def test_a_part_that_lands_carries_the_same_numbers():
+    tracks, act = lesson({KA: ("mic2", [(20, 90)], 21)})
+    _, rows = rollcall.enrol_parts(act, tracks, [(KA, 19.0, 92.0, "read")], EMB)
+    r = rows[0]
+    assert r["outcome"] == "group" and r["mics_live"] == 1.0 and r["mic_speech_s"] > 30.0 and r["room_speech_s"] > 30.0
+
+
+def test_an_activity_without_levels_adds_nothing():
+    assert rollcall.part_evidence({"child": {"mic1": np.zeros(10, dtype=bool)}}, 0.0, 0.2) == {}
+    assert rollcall.part_evidence({}, 0.0, 5.0) == {}
