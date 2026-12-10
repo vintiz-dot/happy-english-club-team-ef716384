@@ -54,12 +54,12 @@ const M = { holdUntil: null, running: false, importing: false, micTracks: 0, rep
 eq("with them: Transcribe now", [S({ ...base, monitor: M }).key, S({ ...base, monitor: M }).action], ["queued", "now"]);
 const held = { ...base, monitor: { ...M, holdUntil: "2026-11-30T09:40:00Z" } };
 eq("held: waiting for the mics, Done button, no paste", [S(held).key, S(held).tone, S(held).action, S(held).canPaste], ["held", "wait", "done", false]);
-ok("held says Waiting for your Lark mics and when it starts by itself (Hanoi time)", /^Waiting for your Lark mics. Press "Done, transcribe now" when every transmitter is added; otherwise it starts by itself at 16:40./.test(S(held).text), S(held).text);
+ok("held says Waiting for your Lark mics and when it starts by itself (Hanoi time)", /^Waiting for your Lark mics. It starts by itself about 10 minutes after the last transmitter is in, or at 16:40 if none comes. No mics for this lesson\? Press "Done, transcribe now"./.test(S(held).text), S(held).text);
 ok("held while an import runs says so", /^Adding your Lark mics now./.test(S({ ...held, monitor: { ...held.monitor, importing: true } }).text));
 ok("a late stop that is held keeps its note", /stopped after the lesson window/.test(S({ ...late, monitor: held.monitor }).text));
 const running = { ...base, monitor: { ...M, running: true } };
 eq("running: Transcribing now, no button, no paste", [S(running).key, S(running).text, S(running).action, S(running).canPaste], ["running", "Transcribing now.", null, false]);
-ok("running while held: the mics are not in this one", /not in this transcript: when it is ready, transcribe it again with the mics/.test(S({ ...base, monitor: { ...M, running: true, holdUntil: "2026-11-30T09:40:00Z" } }).text));
+ok("running while held: the mics are not in this one", /not in this transcript: when it is ready, it is transcribed again with them by itself/.test(S({ ...base, monitor: { ...M, running: true, holdUntil: "2026-11-30T09:40:00Z" } }).text));
 eq("running beats a failed run an admin sees", S({ ...running, run: { outcome: "failed", reason: "oom" } }).key, "running");
 const off = { ...base, monitor: { ...M, monitorOn: false } };
 eq("monitor off for the class: said plainly, paste offered", [S(off).key, S(off).tone, S(off).canPaste, S(off).action], ["off", "bad", true, null]);
@@ -68,7 +68,7 @@ eq("a failed run offers Transcribe now (with the states)", [S({ ...base, monitor
 const rep = { ...base, hasReport: true };
 eq("a report, no mics added, not held: no button", S({ ...rep, monitor: M }).action, null);
 eq("a report and held: Transcribe again with the mics", [S({ ...rep, monitor: held.monitor }).key, S({ ...rep, monitor: held.monitor }).action], ["ready", "again"]);
-ok("…which says the audio is kept until then", /press "Transcribe again with the mics". The audio is kept for that until 16:40./.test(S({ ...rep, monitor: held.monitor }).text), S({ ...rep, monitor: held.monitor }).text);
+ok("…which says the audio is kept until then", /transcribed again by itself about 10 minutes after the last transmitter is in. To start it yourself, press "Transcribe again with the mics". The audio is kept for that until 16:40./.test(S({ ...rep, monitor: held.monitor }).text), S({ ...rep, monitor: held.monitor }).text);
 eq("a report made before 2 mics were added: again, and says how many", [S({ ...rep, monitor: { ...M, micTracks: 2 } }).action, /2 Lark mics were added after it was transcribed/.test(S({ ...rep, monitor: { ...M, micTracks: 2 } }).text)], ["again", true]);
 eq("a report that used every mic: no button", S({ ...rep, monitor: { ...M, micTracks: 4, reportMicTracks: 4 } }).action, null);
 eq("a report, audio deleted: never again", S({ ...rep, audioDeleted: true, monitor: { ...M, micTracks: 2 } }).action, null);

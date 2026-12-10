@@ -2139,6 +2139,6 @@ export function larkCarryOn(p: LarkProgress, hasReport: boolean): string {
   if (p.audioGone) return "It cannot be carried on: the lesson's audio has been deleted.";
   const how = "The person who started it can carry on: Record & transcripts > Recorded in class, press \"Add Lark mics\" on this lesson and pick the same files again.";
   return hasReport
-    ? `${how} The report was made without these mics: when every transmitter is added, press "Transcribe again with the mics".`
-    : `${how} When every transmitter is added, press "Done, transcribe now".`;
+    ? `${how} The report was made without these mics: it is made again by itself once every transmitter is in; to start it yourself, press "Transcribe again with the mics".`
+    : `${how} The report starts by itself about 10 minutes after the last transmitter is in; to start it sooner, press "Done, transcribe now".`;
 }

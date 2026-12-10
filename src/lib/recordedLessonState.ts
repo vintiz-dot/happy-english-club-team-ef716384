@@ -9,8 +9,9 @@
  * (20261130190000, the caller's own lessons only); without it the words stay as they were.
  *
  * The lesson monitor runs on the school's server and takes a lesson within a few minutes of its
- * recording finishing (owner, 30 Nov 2026: not at night, not on a laptop). A teacher adding Lark mics
- * holds the lesson until "Done, transcribe now" (or 6 hours), and can have a report made again with them.
+ * recording finishing (owner, 30 Nov 2026: not at night, not on a laptop). A lesson that expects Lark mics
+ * is held for them (20261210090000): it starts by itself about 10 minutes after the last transmitter is
+ * in, on "Done, transcribe now", or after 6 hours; a report made before its mics is made again by itself.
  */
 /** What lesson_monitor_recording_states says about one recording. */
 export interface RecordedLessonMonitor {
@@ -128,8 +129,8 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
     const newMics = m ? m.micTracks - m.reportMicTracks : 0;
     const again = !!m && !m.running && m.monitorOn && canAddLarkMics(i) && (held || newMics > 0);
     const note = !again ? ""
-      : held ? ` Waiting for your Lark mics: when every transmitter is added, press "Transcribe again with the mics". The audio is kept for that until ${hanoiClock(m!.holdUntil)}.`
-      : ` ${newMics} Lark mic${newMics === 1 ? " was" : "s were"} added after it was transcribed: transcribe it again to use ${newMics === 1 ? "it" : "them"}.`;
+      : held ? ` Waiting for your Lark mics: it is transcribed again by itself about 10 minutes after the last transmitter is in. To start it yourself, press "Transcribe again with the mics". The audio is kept for that until ${hanoiClock(m!.holdUntil)}.`
+      : ` ${newMics} Lark mic${newMics === 1 ? " was" : "s were"} added after it was transcribed. A late mic is put in by itself within 15 minutes, unless you already answered the voice questions or approved the lesson report; if this note stays, press "Transcribe again with the mics".`;
     return mk("ready", "good", `Transcribed. The audio is deleted from the server a few hours after the transcript was saved.${note}`, false, again ? "again" : null);
   }
   if (i.status === "deleted" || i.audioDeleted) {
@@ -146,7 +147,7 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
     : rescued ? " It was stopped after the lesson window, but the audio is kept and is transcribed." : "";
   if (m?.running) {
     return mk("running", thin ? "bad" : "wait",
-      `Transcribing now.${held ? " Your Lark mics are not in this transcript: when it is ready, transcribe it again with the mics." : ""}${amount}`);
+      `Transcribing now.${held ? " Your Lark mics are not in this transcript: when it is ready, it is transcribed again with them by itself." : ""}${amount}`);
   }
   if (m && !m.monitorOn) {
     return mk("off", "bad", `Not transcribed: the lesson monitor is not switched on for this class on that date. Paste a transcript if you have one.${amount}`, true);
@@ -154,7 +155,7 @@ export function recordedLessonState(i: RecordedLessonInput): RecordedLessonState
   if (held) {
     const until = hanoiClock(m!.holdUntil);
     return mk("held", "wait",
-      `${m!.importing ? "Adding your Lark mics now." : "Waiting for your Lark mics."} Press "Done, transcribe now" when every transmitter is added${until ? `; otherwise it starts by itself at ${until}` : ""}.${late}${amount}`,
+      `${m!.importing ? "Adding your Lark mics now." : "Waiting for your Lark mics."} It starts by itself about 10 minutes after the last transmitter is in${until ? `, or at ${until} if none comes` : ""}. No mics for this lesson? Press "Done, transcribe now".${late}${amount}`,
       false, "done");
   }
   if (i.run?.outcome === "failed") {

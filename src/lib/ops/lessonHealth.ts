@@ -225,6 +225,9 @@ export function sizeWords(bytes: number): string {
   return b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${b > 0 ? Math.max(1, Math.round(b / 1e6)) : 0} MB`;
 }
 
+/** A hold's length (lesson_monitor__hold_until: set_at + 6 h), and how long a held lesson is only "waiting". */
+const HOLD_MS = 6 * 3600_000;
+const HOLD_QUIET_MS = 2 * 3600_000;
 const LEVEL_ORDER: Record<IssueLevel, number> = { act: 0, wait: 1, tidy: 2, info: 3 };
 
 /** Every problem of the given lessons, worst first, newest lesson first within a level. */
@@ -382,11 +385,14 @@ export function lessonHealth(input: HealthInput): LessonHealth {
       if (m.importing || rawComing) {
         working.push({ recordingId: r.id, lesson, text: "Lark mics are being added; the report waits for them." });
       } else {
+        // A hold lasts 6 hours; in its first 2 the transmitters are usually still on their way to the laptop
+        // (10 Dec 2026: a class that used Lark mics last time is held from the moment its recording finishes).
+        const heldFor = now - (Date.parse(m.holdUntil) - HOLD_MS);
         add("held", {
-          level: "act", action: { kind: "start_now", label: "Start now" },
+          level: Number.isFinite(heldFor) && heldFor < HOLD_QUIET_MS ? "wait" : "act", action: { kind: "start_now", label: "Start now" },
           title: `Waiting for Lark mics until ${hanoiWhen(m.holdUntil, now)}`,
           why: "The lesson is held so the report includes the Lark mics, and no mic is uploading now.",
-          fix: "If every mic is in, press Start now so the report does not wait for the hold to run out.",
+          fix: "It starts by itself about 10 minutes after the last mic is in. No mics for this lesson? Press Start now so the report does not wait for the hold to run out.",
         });
       }
       continue;
