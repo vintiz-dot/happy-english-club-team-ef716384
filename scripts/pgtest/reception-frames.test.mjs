@@ -29,8 +29,13 @@ eq("frames.js and app.js parse as ES5 (Chromium 38)", es5, true);
 const code = framesJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 eq("frames.js makes no media element or canvas (one media element on this TV, its memory)",
   /createElement\(\s*["'](audio|video|canvas)["']/.test(code) || /<(audio|video|canvas)\b/.test(code) || /\.play\(/.test(code), false);
-eq("frames.js changes only transform and opacity per frame (visibility of a leaving scene, a paper's colour once)",
-  [...code.matchAll(/\.style\.(\w+)\s*=/g)].map((m) => m[1]).filter((p) => !["opacity", "visibility", "backgroundColor"].includes(p)), []);
+eq("frames.js changes only transform and opacity per frame (visibility of a leaving scene; once per scene a paper's colour and a counting number's width)",
+  [...code.matchAll(/\.style\.(\w+)\s*=/g)].map((m) => m[1]).filter((p) => !["opacity", "visibility", "backgroundColor", "width", "textAlign"].includes(p)), []);
+// "elements on the right look wonky" (owner, 10 Dec 2026): a card caught half-way through a 3D tilt
+// reads as a fault, and so does a wide card that turns. Entrances are straight moves.
+eq("nothing tilts in 3D, and no part of a scene's layout turns (only the crown, Pip, a word rising, a star, paper, a spotlight)",
+  [/rotateY|perspective\(/.test(code), (code.match(/rotateX\(/g) || []).length, /case "(rise|slide|row|pop|grow|stamp|pulse)":[^]*?break;/g.test(code) &&
+    [...code.matchAll(/case "(rise|slide|row|pop|grow|stamp|pulse)":([^]*?)break;/g)].some((m) => /rotate|skew/.test(m[2]))], [false, 1, false]);
 eq("one requestAnimationFrame loop", (code.match(/raf\.call\(w, tick\)/g) || []).length, 2);
 const at = (s) => indexHtml.indexOf(s);
 eq("index.html loads frames.js before app.js", at('src="frames.js"') > 0 && at('src="frames.js"') < at('src="app.js"'), true);
@@ -81,23 +86,53 @@ for (const pick of picks) {
   const moving = F.seek(0);
   const hidden = [...root.querySelectorAll(".rise, [data-fx]")].filter((e) => e.style.opacity === "0").length;
   F.seek(400);
-  const left = [...root.querySelectorAll(".rise, [data-fx]:not([data-fx~=bob]):not([data-fx~=pulse]):not([data-fx~=drop])")].filter((e) => e.style.opacity !== "" || (e.style.transform || e.style.webkitTransform || "") !== "").length;
-  const counts = [...root.querySelectorAll('[data-fx~="count"]')].map((e) => e.textContent);
-  eq(`${pick}: moves, starts hidden, settles in place by frame 400, no error`, [moving, hidden > 0, left, errors], [true, true, 0, []]);
-  if (counts.length) eq(`${pick}: counters end on the real numbers`, counts.every((c) => /\d/.test(c) && !/^0 pts$/.test(c)), true);
+  // what keeps moving for as long as it is shown is allowed a transform: the crown, Pip, a code that breathes, a beat, a hop
+  const KEEPS = /\b(bob|pulse|drop|nudge|hop)\b/;
+  const left = [...root.querySelectorAll(".rise, [data-fx]")].filter((e) => !KEEPS.test(e.getAttribute("data-fx") || ""))
+    .filter((e) => e.style.opacity !== "" || (e.style.transform || e.style.webkitTransform || "") !== "").length;
+  const turned = [...root.querySelectorAll(".rise, [data-fx]")].filter((e) => !/\b(bob|drop)\b/.test(e.getAttribute("data-fx") || ""))
+    .filter((e) => /rotate|skew/.test(e.style.transform || e.style.webkitTransform || "")).length;
+  eq(`${pick}: moves, starts hidden, settles in place by frame 400, nothing left turned, no error`, [moving, hidden > 0, left, turned, errors], [true, true, 0, 0, []]);
   w.close();
 }
 {
-  // a number rolls like a scoreboard: every digit column starts on 0 and stops on its own digit
-  const { w } = page("?demo=1&capture=1&frames=seek&pick=Our%20Success");
+  // a big number counts up in a box of its own, then stops on the real number; a rating never counts
+  const { w } = page("?demo=1&capture=1&frames=seek&pick=Leaderboard");
   const F = w.HECFrames, d = w.document;
-  const cols = [...d.querySelectorAll("#scenes .fx-odc")];
-  const pos = () => cols.map((c) => +(/translate3d\(0(px)?, ?(-?[\d.]+)%/.exec(c.style.transform || c.style.webkitTransform) || [0, 0, "0"])[2]);
-  F.seek(0);
-  const start = pos();
+  const pts = () => [...d.querySelectorAll("#scenes .pod .pts")].map((e) => e.textContent);
+  F.seek(30);
+  const mid = pts();
   F.seek(400);
-  const end = pos(), want = cols.map((c) => -Math.round(+c.parentNode.querySelector(".fx-odw").textContent / 11 * 100 * 1000) / 1000);
-  eq("numbers roll from 0 and stop on the real digits", [cols.length > 3, start.every((v) => v === 0), end.every((v, i) => Math.abs(v - want[i]) < 0.01)], [true, true, true]);
+  eq("the podium's points count up from below and stop on the real numbers", [mid.every((t) => /^\d+ pts$/.test(t)), mid.some((t, i) => parseInt(t, 10) < [940, 980, 905][i]), pts()], [true, true, ["940 pts", "980 pts", "905 pts"]]);
+  w.close();
+}
+{
+  const { w } = page("?demo=1&capture=1&frames=seek&pick=Welcome");
+  const F = w.HECFrames, d = w.document;
+  const all = [...d.querySelectorAll('#scenes [data-fx~="count"]')];
+  const rating = all.filter((e) => /\d\.\d/.test(e.textContent));
+  F.seek(20);
+  eq("a rating (5.0★) is never counted: a number on the way would read as a real score", [rating.length > 0, rating.every((e) => !e.querySelector(".fx-num") && /5\.0/.test(e.textContent))], [true, true]);
+  // the headline: every word in its own window, the gold phrase with a line to draw under it
+  const words = d.querySelectorAll("#scenes .fx-m > .fx-w").length, ul = d.querySelectorAll("#scenes .fx-m > .fx-ul");
+  F.seek(9);
+  const before = [...ul].map((u) => u.style.opacity);
+  F.seek(120);
+  eq("the headline's words sit in masks and the gold phrase gets its line", [words > 4, ul.length, before, [...ul].map((u) => u.style.opacity)], [true, 1, ["0"], [""]]);
+  w.close();
+}
+{
+  // emphasis that repeats: a beat (nudge) grows a part by a few pixels and never turns it
+  const { w } = page("?demo=1&capture=1&frames=seek&pick=Talk%20to%20us");
+  const F = w.HECFrames, d = w.document;
+  const hot = d.querySelector("#scenes .hotline"), qr = d.querySelector("#scenes .bigqr");
+  const tf = (e) => e.style.transform || e.style.webkitTransform || "";
+  const seen = new Set();
+  for (let f = 60; f < 400; f++) { F.seek(f); seen.add(tf(hot)); }
+  const scales = [...seen].map((t) => +(/^scale\(([\d.]+)\)$/.exec(t) || [0, t === "" ? 1 : NaN])[1]);
+  eq("the hotline beats now and then: a small scale only, at rest in between", [seen.has(""), scales.every((v) => v >= 1 && v <= 1.061), Math.max(...scales) > 1.02], [true, true, true]);
+  eq("a code to scan has its rings and never shrinks below its own size (this TV blurs what is drawn small and grown)",
+    [qr.querySelectorAll(".fx-ring").length, (() => { let min = 9; for (let f = 0; f < 200; f++) { F.seek(f); const m = /scale\(([\d.]+)\)/.exec(tf(qr)); if (m) min = Math.min(min, +m[1]); } return min >= 0.97; })()], [2, true]);
   w.close();
 }
 
@@ -124,18 +159,27 @@ for (const pick of picks) {
   const { w } = page("?demo=1&capture=1&pick=Class%20highlights", { raf: (fn) => queue.push(fn) });
   let t = 0, n = 0;
   while (queue.length && n < 1000) { t += 33.4; queue.shift()(t); n++; }
-  eq("during a highlight the loop stops after the change of scene", [n > 20, n < 80], [true, true]);
+  eq("during a highlight the loop stops after the change of scene", [n > 20, n < 90], [true, true]);
+  const sc = [...w.document.querySelectorAll("#scenes .scene")];
+  eq("... and the engine never touches the scene the video is in", [sc.length, sc.every((e) => e.style.opacity === "" && (e.style.transform || e.style.webkitTransform || "") === "")], [2, true]);
   w.close();
 }
 {
   const { w } = page("?demo=1&capture=1&frames=seek&pick=Leaderboard");
   const d = w.document, F = w.HECFrames;
   eq("the stage's light and the gold sweep are made once", [d.querySelectorAll("#fx-ambient").length, d.querySelectorAll("#fx-wipe").length, d.querySelectorAll(".fx-spark").length], [1, 1, 22]);
-  F.seek(11);
-  const mid = d.getElementById("fx-wipe").style.transform || d.getElementById("fx-wipe").style.webkitTransform;
+  const sweep = d.querySelector("#fx-wipe .fx-wipe-move");
+  const xs = [4, 8, 12, 16, 20].map((f) => { F.seek(f); return +(/translate3d\((-?[\d.]+)px/.exec(sweep.style.transform || sweep.style.webkitTransform) || [0, NaN])[1]; });
   F.seek(60);
-  const after = d.getElementById("fx-wipe").style.transform || d.getElementById("fx-wipe").style.webkitTransform;
-  eq("the sweep crosses the screen, then goes away", [/translate3d\(-?\d{1,3}(\.\d)?px/.test(mid), /-3000px/.test(after)], [true, true]);
+  const after = sweep.style.transform || sweep.style.webkitTransform;
+  // eased, it crossed the screen in four frames and nobody saw it
+  eq("the sweep crosses the screen at a steady speed (under 160 px a frame), then goes away",
+    [xs.every((x, i) => i === 0 || (x - xs[i - 1] > 0 && x - xs[i - 1] <= 640)), xs[0] < -900, xs[4] > 900, /-3000px/.test(after)], [true, true, true, true]);
+  eq("the winner's glow is behind the picture and the paper in front (two parts)", [d.querySelectorAll("#scenes .fx-glow .fx-halo").length, d.querySelectorAll("#scenes .fx-burst .fx-halo").length, d.querySelectorAll("#scenes .fx-glint .fx-star").length], [1, 0, 4]);
+  const rk = [...d.querySelectorAll("#scenes .pod .rk")];
+  F.seek(9 + 14 + 3);
+  const big = rk.map((e) => +(/scale\(([\d.]+)\)/.exec(e.style.transform || e.style.webkitTransform || "") || [0, 1])[1]);
+  eq("the ranks land like a stamp: from big to their size", [rk.length, Math.max(...big) > 1.5], [3, true]);
   const bits = [...d.querySelectorAll(".fx-bit")];
   F.seek(60);
   eq("the winner gets a burst of paper, then it is gone", [bits.length, bits.some((b) => b.style.opacity === "")], [48, true]);

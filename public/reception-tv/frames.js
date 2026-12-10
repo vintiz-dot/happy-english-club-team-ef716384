@@ -1,6 +1,7 @@
 /* HEC reception display: the frame engine (owner, 10 Dec 2026: "use remotion
  * to rebuild all the screens of the tv", then "i want premium animation
- * that's captivating").
+ * that's captivating", then "add more animations for emphasis ... elements on
+ * the right look wonky").
  *
  * ES5 ONLY (Chromium 38, see app.js). The screens are designed in Remotion
  * (remotion/ at the repo root): every movement is a function of the frame
@@ -16,31 +17,52 @@
  *   1. The stage: soft gold and blue light drifting behind everything, and
  *      sparks of light rising slowly (#fx-ambient, made once).
  *   2. The change of scene: a band of gold light sweeps across, the old scene
- *      steps back and fades, the new one comes forward from behind it, and
- *      the title in the header slides up (#fx-wipe).
- *   3. The scene's own parts, marked in its markup:
- *   .rise / .rise.d1-.d5     tips up into place in depth, d1-d5 a little later each
- *   data-fx="count"           rolls its number like a scoreboard ("1,240", "96%"); a rating ("5.0★") stays as it is
- *   data-fx="grow"            grows up from its bottom edge (podium blocks)
- *   data-fx="pop"             a card swinging forward out of the screen, with a little overshoot
- *   data-fx="bob"             floats gently up and down for as long as it is shown
- *   data-fx="pulse"           turns to face you, then breathes a little (a QR code to scan)
- *   data-fx="words"           its words rise into view line by line from behind a mask
- *   data-fx="sheen"           a band of light passes over it now and then
- *   data-fx="slide"           swings in from the side (lists of names)
- *   data-fx="drop"            falls in from above and settles with a wobble (the crown)
- *   data-fx="halo"            a glow that swells behind it and keeps breathing
- *   data-fx="beams"           spotlights sweep over it (the podium)
- *   data-fx="confetti"        a burst of gold paper from it, once
- *   data-at="N"               starts N frames later than its .dN says
+ *      steps back and fades, the new one comes forward, the title in the
+ *      header slides up and a gold line draws under it (#fx-wipe).
+ *   3. The scene's own parts, marked in its markup (data-fx, several allowed).
  *
- * Only transform and opacity change (the TV's GPU moves them without
- * repainting), and the nodes are made when a scene is built, never per frame.
- * During a video, a highlight or an album the engine stands still, so the one
- * video player has the TV to itself. If the TV cannot keep up (fewer than 12
- * frames a second over its first two seconds of moving), the display goes back
- * to the plain CSS rise for the page's life and says so in its report
- * ("css (slow N fps)").
+ * How a part comes in (one of these):
+ *   .rise / .rise.d1-.d5   rises into place, d1-d5 a little later each
+ *   slide                  slides in: from the left on the left of the screen, from the right
+ *                          on the right, from below in the middle (cards)
+ *   row                    a line of a list: a short rise inside its card
+ *   pop                    a card springing up with a little overshoot
+ *   grow                   grows up from its bottom edge (podium blocks)
+ *   stamp                  lands from big to its size, like a rubber stamp (ranks, badges)
+ *   drop                   falls in from above and settles with a wobble (the crown)
+ *   bob                    drops in, then floats gently for as long as it is shown (Pip)
+ *   pulse                  comes in from its side, then breathes a little (a QR code to scan)
+ * What draws the eye to it (any of these, with or without the above):
+ *   count                  a big number counts up, lands with a punch and a glint; a small one
+ *                          only gets the punch; a rating ("5.0★") stays as it is
+ *   countup                the same, and it counts up even when small (the podium's points)
+ *   words                  its words rise line by line from behind a mask; a gold phrase
+ *                          gets a line drawn under it
+ *   letters                its characters pop in one after another (rating stars)
+ *   sheen                  a band of light passes over it now and then
+ *   ring                   rings of gold pulse out from it (scan here)
+ *   glint                  small stars twinkle around it
+ *   halo                   a glow that swells behind it and keeps breathing
+ *   beams                  soft spotlights sweep over it (the podium)
+ *   confetti               a burst of gold paper from it, once
+ *   bar                    a progress bar fills
+ *   nudge                  two small beats every five seconds (a call to act)
+ *   hop                    a little jump, then again every seven seconds (faces, as a wave)
+ *   data-at="N"            starts N frames later than its .dN says
+ *
+ * Nothing tilts in 3D: on a wall of cards the last ones to land (on the right)
+ * were caught leaning, and it read as a fault (owner, 10 Dec 2026). Entrances
+ * are straight moves, mirrored left and right.
+ *
+ * Only transform and opacity change per frame (the TV's GPU moves them without
+ * repainting), except the few big numbers that count up. Nodes are made when a
+ * scene is built, never per frame, and a scene is measured once, after all its
+ * nodes are made. Nothing that keeps moving is ever drawn small and grown (this
+ * TV blurs that): a QR code only ever breathes around its own size. During a
+ * video or a highlight the engine does not touch the scene and stops, so the
+ * one video player has the TV to itself. If the TV cannot keep up (fewer than
+ * 12 frames a second), the display goes back to the plain CSS rise for the
+ * page's life and says so in its report ("css (slow N fps)").
  */
 (function (w) {
   "use strict";
@@ -113,9 +135,10 @@
 
   // ------------------------------------------------------------ the springs we use
   var SOFT = { damping: 200 };                    // no bounce: text
-  var GLIDE = { damping: 26, stiffness: 90 };     // cards coming forward
-  var SNAPPY = { damping: 14, stiffness: 140 };   // a small overshoot: medals, tiles
-  var BOUNCY = { damping: 9, stiffness: 120 };    // the crown, Pip
+  var GLIDE = { damping: 26, stiffness: 90 };     // cards and rows coming in
+  var SNAPPY = { damping: 14, stiffness: 140 };   // a small overshoot: tiles, blocks
+  var BOUNCY = { damping: 9, stiffness: 120 };    // the crown, Pip, stars
+  var PUNCH = { damping: 8, stiffness: 180 };     // a number landing
   var STEP = 4;                                   // frames between .d1, .d2 ... (about 130 ms)
   var ENTER = 9;                                  // the new scene starts this many frames into the change
 
@@ -131,6 +154,7 @@
   function n1(v) { return Math.round(v * 10) / 10; }
   function n3(v) { return Math.round(v * 1000) / 1000; }
   function make(tag, cls, parent) { var e = doc.createElement(tag); e.className = cls; if (parent) parent.appendChild(e); return e; }
+  function hidden(tag, cls, parent) { var e = make(tag, cls, parent); put(e, "", 0); return e; }
 
   function delayOf(el) {
     var m = /\bd(\d)\b/.exec(el.className || ""), d = m ? +m[1] * STEP : 0;
@@ -138,38 +162,31 @@
     return d + (at ? +at : 0);
   }
 
-  // ------------------------------------------------------------ a number that rolls
-  // Each digit is a column of 0-9 (and 0 again) inside a window one digit high; the column
-  // rolls to its digit, the left ones a little later and fewer turns, like a scoreboard.
-  function odometer(el) {
+  // ------------------------------------------------------------ a number that counts
+  // The number goes into its own box (.fx-num), which is given the width of the final number
+  // so nothing beside it moves while it counts.
+  function wrapNumber(el) {
+    if (el.children && el.children.length) return null;
     var text = el.textContent, m = /(\d[\d,]*)(\.\d+)?/.exec(text);
-    // a rating ("5.0★") is not rolled: "3.6★" on the way would read as a real score
+    // a rating ("5.0★") is not counted: "3.6★" on the way would read as a real score
     if (!m || m[2]) return null;
-    var digits = m[1], cols = [], frag = doc.createDocumentFragment();
-    frag.appendChild(doc.createTextNode(text.slice(0, m.index)));
-    var nd = digits.replace(/,/g, "").length, k = 0;
-    for (var i = 0; i < digits.length; i++) {
-      var ch = digits.charAt(i);
-      if (ch === ",") { frag.appendChild(doc.createTextNode(",")); continue; }
-      var win = make("span", "fx-od"), col = make("span", "fx-odc", win);
-      col.innerHTML = "0<br>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>0";
-      make("span", "fx-odw", win).textContent = ch; // keeps the window as wide as the real digit
-      frag.appendChild(win);
-      var place = nd - 1 - k++; // 0 = units
-      cols.push({ col: col, to: +ch, turns: Math.min(place, 2) + 1, lag: (nd - 1 - place) * 2 });
-    }
-    frag.appendChild(doc.createTextNode(text.slice(m.index + m[0].length)));
+    var pre = text.slice(0, m.index), post = text.slice(m.index + m[0].length);
     el.textContent = "";
-    el.appendChild(frag);
-    return cols;
+    if (pre) el.appendChild(doc.createTextNode(pre));
+    var num = make("span", "fx-num", el);
+    num.textContent = m[1];
+    if (post) el.appendChild(doc.createTextNode(post));
+    return { num: num, text: m[1], to: +m[1].replace(/,/g, ""), comma: m[1].indexOf(",") > 0,
+      alone: !/\S/.test(pre + post), after: /\S/.test(post) };
   }
-  function rollTo(c, t) {
-    var p = interpolate(t - c.lag, [0, 38], [0, c.turns * 10 + c.to], Easing.outQuint) % 10;
-    put(c.col, "translate3d(0," + n3(-p / 11 * 100) + "%,0)", 1);
+  function fmtNumber(n, v) {
+    var s = String(Math.round(v));
+    return n.comma ? s.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : s;
   }
 
   // ------------------------------------------------------------ words behind a mask
   // Each word sits in a window as tall as its line; the word rises into it from below.
+  // A gold phrase (an element inside the headline) also gets a line to draw under it.
   function maskWords(el) {
     var out = [], kids = el.childNodes, list = [];
     for (var i = 0; i < kids.length; i++) list.push(kids[i]);
@@ -190,15 +207,20 @@
         el.replaceChild(mb, n);
         mb.appendChild(n);
         n.className += " fx-w";
+        if (/\bgold\b/.test(n.className)) n.__ul = hidden("i", "fx-ul", mb);
         out.push(n);
       }
     }
-    // the line of each word, read once the words are laid out: a new line starts a little later
-    var top = null, line = -1;
-    for (var q = 0; q < out.length; q++) {
-      var y = out[q].parentNode.offsetTop;
-      if (top === null || y > top + 4) { line++; top = y; }
-      out[q].__line = line;
+    return out;
+  }
+  function splitLetters(el) {
+    var text = el.textContent, out = [];
+    el.textContent = "";
+    for (var i = 0; i < text.length; i++) {
+      if (/\s/.test(text.charAt(i))) { el.appendChild(doc.createTextNode(text.charAt(i))); continue; }
+      var s = make("span", "fx-l", el);
+      s.textContent = text.charAt(i);
+      out.push(s);
     }
     return out;
   }
@@ -218,14 +240,21 @@
       sparks.push({ el: make("div", "fx-spark" + (i % 3 ? "" : " big"), box),
         x: random(i * 7.1) * 1920, speed: 0.35 + random(i * 3.3) * 0.7, phase: random(i * 1.9) * 1100, sway: 10 + random(i) * 30, tw: 20 + random(i * 5) * 40 });
     }
-    // the gold sweep that carries one scene into the next
+    // the gold sweep that carries one scene into the next; it crosses the scenes only, so
+    // the header and the ticker stay steady
     var wipe = make("div", "", null);
     wipe.id = "fx-wipe";
-    make("div", "fx-wipe-band", wipe);
-    make("div", "fx-wipe-line", wipe);
+    var move = make("div", "fx-wipe-move", wipe);
+    make("div", "fx-wipe-band", move);
+    make("div", "fx-wipe-line", move);
     stage.insertBefore(wipe, scenes.nextSibling);
-    put(wipe, "translate3d(-3000px,0,0)", 0);
-    ambient = { orbs: orbs, sparks: sparks, wipe: wipe, title: doc.getElementById("section-title") };
+    put(move, "translate3d(-3000px,0,0)", 0);
+    // the line that draws under the title in the header
+    var line = make("div", "", null);
+    line.id = "fx-titleline";
+    stage.appendChild(line);
+    put(line, "scaleX(0)", 0);
+    ambient = { orbs: orbs, sparks: sparks, wipe: move, line: line, title: doc.getElementById("section-title") };
   }
   function drawAmbient(g) {
     if (!ambient) return;
@@ -245,134 +274,270 @@
     }
   }
   // The change of scene, f frames into it: the old scene leaves over 0-12, the light
-  // sweeps over 0-22, the new scene comes forward from ENTER.
+  // sweeps over 0-24, the new scene comes forward from ENTER. ch.how: "move" (a scene
+  // this engine moves), "still" (an album: it only fades in) or "video" (not touched).
   function drawChange(ch, f) {
     if (!ambient) return;
-    var x = interpolate(f, [0, 22], [-1, 1], Easing.inOut);
-    put(ambient.wipe, f >= 24 ? "translate3d(-3000px,0,0)" : "translate3d(" + n1(x * 2600) + "px,0,0) skewX(-18deg)", f >= 24 ? 0 : 1);
-    if (ch.old) {
-      var e = interpolate(f, [0, 12], [0, 1], Easing["in"]);
-      if (f >= 13) {
-        if (!ch.oldDone) { ch.oldDone = true; ch.old.style.visibility = ""; put(ch.old, "", 1); }
-      } else {
-        ch.oldDone = false;
-        ch.old.style.visibility = "visible";
-        put(ch.old, "translate3d(" + n1(-60 * e) + "px,0,0) scale(" + n3(1 - 0.06 * e) + ")", 1 - e);
+    if (ch.how !== "video") {
+      // at one steady speed: eased, it crossed the screen in four frames and nobody saw it
+      var x = interpolate(f, [0, 24], [-1, 1]);
+      put(ambient.wipe, f >= 24 ? "translate3d(-3000px,0,0)" : "translate3d(" + n1(x * 1750) + "px,0,0) skewX(-18deg)", f >= 24 ? 0 : 1);
+      if (ch.old) {
+        var e = interpolate(f, [0, 12], [0, 1], Easing["in"]);
+        if (f >= 13) {
+          if (!ch.oldDone) { ch.oldDone = true; ch.old.style.visibility = ""; put(ch.old, "", 1); }
+        } else {
+          ch.oldDone = false;
+          ch.old.style.visibility = "visible";
+          put(ch.old, "translate3d(" + n1(-60 * e) + "px,0,0) scale(" + n3(1 - 0.06 * e) + ")", 1 - e);
+        }
       }
+      var s = spring(f - ENTER, GLIDE);
+      if (ch.root) put(ch.root, s >= 0.999 || ch.how === "still" ? "" : "scale(" + n3(1.045 - 0.045 * s) + ")", Math.min(1, s * 1.8));
     }
-    var s = spring(f - ENTER, GLIDE);
-    if (ch.root) put(ch.root, s >= 0.999 ? "" : "scale(" + n3(1.045 - 0.045 * s) + ")", Math.min(1, s * 1.8));
-    if (ambient.title) {
-      var ts = spring(f - ENTER - 2, SOFT);
-      put(ambient.title, ts >= 0.999 ? "" : "translate3d(0," + n1((1 - ts) * 34) + "px,0)", ts);
-    }
+    var ts = spring(f - ENTER - 2, SOFT);
+    if (ambient.title) put(ambient.title, ts >= 0.999 ? "" : "translate3d(0," + n1((1 - ts) * 34) + "px,0)", ts);
+    // the line under the title closes with the old scene, then draws again
+    put(ambient.line, "scaleX(" + n3(f <= 9 ? 1 - f / 9 : spring(f - ENTER - 8, GLIDE)) + ")", 0.9);
   }
 
   // ------------------------------------------------------------ one scene
-  // Collects what moves in a scene once; frame(f) then only does arithmetic and
-  // writes the values that changed.
+  var PRIMARY = { rise: 1, slide: 1, row: 1, pop: 1, grow: 1, stamp: 1, drop: 1, bob: 1, pulse: 1 };
+  var MOD = { nudge: 1, hop: 1 };
+
+  // Collects what moves in a scene once: makes every node it needs, then measures, then
+  // sets sizes. frame(f) afterwards only does arithmetic and writes the values that changed.
   function plan(root) {
-    var items = [], last = 0, i, el;
-    var rise = root.getElementsByClassName("rise");
-    for (i = 0; i < rise.length; i++) {
-      el = rise[i];
-      if (el.getAttribute("data-fx")) continue; // its own movement
-      el.style[TO] = "50% 100%";
-      items.push({ kind: "rise", el: el, at: delayOf(el) });
-    }
-    var fx = root.querySelectorAll("[data-fx]");
+    var items = [], i, k, el, it;
+    var rise = root.getElementsByClassName("rise"), fx = root.querySelectorAll("[data-fx]"), els = [];
+    for (i = 0; i < rise.length; i++) if (!rise[i].getAttribute("data-fx")) els.push([rise[i], ["rise"]]);
     for (i = 0; i < fx.length; i++) {
-      el = fx[i];
-      var kinds = el.getAttribute("data-fx").split(" ");
-      for (var k = 0; k < kinds.length; k++) {
-        var it = { kind: kinds[k], el: el, at: delayOf(el), seed: i * 31 + k };
-        if (it.kind === "count") { it.cols = odometer(el); if (!it.cols) continue; }
-        if (it.kind === "words") it.words = maskWords(el);
-        if (it.kind === "grow" || it.kind === "pop") el.style[TO] = "50% 100%";
-        if (it.kind === "sheen") { it.band = el.querySelector(".fx-sheen") || make("i", "fx-sheen", el); put(it.band, "", 0); }
-        if (it.kind === "halo") { it.glow = make("i", "fx-halo", null); el.insertBefore(it.glow, el.firstChild); put(it.glow, "", 0); }
-        if (it.kind === "beams") {
-          it.beams = [];
-          for (var b = 0; b < 3; b++) { it.beams.push(make("i", "fx-beam", el)); put(it.beams[b], "", 0); }
+      var kinds = fx[i].getAttribute("data-fx").split(/\s+/);
+      // .rise with only eye-catchers (a sheen, a nudge) still rises
+      if (/\brise\b/.test(fx[i].className)) { var has = false; for (k = 0; k < kinds.length; k++) if (PRIMARY[kinds[k]]) has = true; if (!has) kinds.unshift("rise"); }
+      els.push([fx[i], kinds]);
+    }
+    // 1. make the nodes
+    for (i = 0; i < els.length; i++) {
+      el = els[i][0];
+      var ks = els[i][1], at = delayOf(el), mods = [], b, c;
+      for (k = 0; k < ks.length; k++) if (MOD[ks[k]]) mods.push(ks[k]);
+      for (k = 0; k < ks.length; k++) {
+        var kind = ks[k];
+        if (!kind || MOD[kind]) continue;
+        it = { kind: kind === "countup" ? "count" : kind, el: el, at: at, seed: i * 31 + k, dir: -1, up: kind === "countup" };
+        kind = it.kind;
+        if (PRIMARY[kind]) { it.mods = mods; mods = []; }
+        if (kind === "count") { it.n = wrapNumber(el); if (!it.n) continue; it.star = hidden("i", "fx-star", it.n.num); }
+        if (kind === "words") it.words = maskWords(el);
+        if (kind === "letters") it.letters = splitLetters(el);
+        if (kind === "grow") el.style[TO] = "50% 100%";
+        if (kind === "bar") el.style[TO] = "0 50%";
+        if (kind === "sheen") it.band = el.querySelector(".fx-sheen") || hidden("i", "fx-sheen", el);
+        if (kind === "halo") { it.glow = hidden("i", "fx-halo", null); el.insertBefore(it.glow, el.firstChild); }
+        if (kind === "ring") it.rings = [hidden("i", "fx-ring", el), hidden("i", "fx-ring", el)];
+        if (kind === "beams") { it.beams = []; for (b = 0; b < 3; b++) it.beams.push(hidden("i", "fx-beam", el)); }
+        if (kind === "glint") {
+          it.stars = []; // around the upper half only: a star over the name below would smudge it
+          var R = +(el.getAttribute("data-r") || 120);
+          for (b = 0; b < 4; b++) {
+            var ang = (195 + b * 42 + random(it.seed + b) * 24) * Math.PI / 180, rr = R * (0.85 + random(it.seed + b * 7) * 0.4);
+            it.stars.push({ el: hidden("i", "fx-star" + (b % 2 ? " small" : ""), el), x: Math.cos(ang) * rr, y: Math.sin(ang) * rr });
+          }
         }
-        if (it.kind === "confetti") {
+        if (kind === "confetti") {
           it.bits = [];
           var COL = ["#e2c078", "#f7f1e3", "#f3d58c", "#7fa6e8", "#c9a24f"];
-          for (var c = 0; c < 48; c++) {
-            var bit = make("i", "fx-bit" + (c % 4 ? "" : " round"), el);
+          for (c = 0; c < 48; c++) {
+            var bit = hidden("i", "fx-bit" + (c % 4 ? "" : " round"), el);
             bit.style.backgroundColor = COL[c % COL.length];
             var a = -Math.PI / 2 + (random(it.seed + c) - 0.5) * 2.9, v = 7 + random(it.seed + c * 3) * 9;
             it.bits.push({ el: bit, vx: Math.cos(a) * v, vy: Math.sin(a) * v, spin: (random(c * 5.7) - 0.5) * 40, flut: 3 + random(c * 2.3) * 5, sz: 0.7 + random(c * 9.1) * 0.8 });
-            put(bit, "translate3d(0,0,0)", 0);
           }
         }
         items.push(it);
       }
+      // a nudge or a hop on a part with no entrance of its own
+      if (mods.length) items.push({ kind: "none", el: el, at: at, mods: mods, seed: i, dir: -1 });
     }
+    // 2. measure (one layout): which side of the screen, how wide the numbers end, the lines of the words
+    var stage = doc.getElementById("stage"), sr = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
     for (i = 0; i < items.length; i++) {
-      var x = items[i], len = x.kind === "count" ? 60 : x.kind === "words" ? 45 + 4 * (x.words ? x.words.length : 0) : x.kind === "confetti" ? 125 : 45;
-      last = Math.max(last, x.at + len);
+      it = items[i];
+      if ((it.kind === "slide" || it.kind === "pulse") && sr && sr.width) {
+        var r = it.el.getBoundingClientRect(), cx = (r.left + r.width / 2 - sr.left) / sr.width;
+        it.dir = it.kind === "pulse" ? (cx > 0.5 ? 1 : -1) : (cx < 0.4 ? -1 : cx > 0.6 ? 1 : 0);
+      }
+      if (it.mods && it.mods.length) it.amp = Math.min(0.06, 16 / (it.el.offsetWidth || 400));
+      if (it.n) {
+        var cs = w.getComputedStyle ? w.getComputedStyle(it.el) : null, fs = cs ? parseFloat(cs.fontSize) : NaN;
+        it.big = it.up || !(fs < 40); // only the big numbers count up (and a small one that asks: countup); a wall of small ones only lands
+        it.wide = it.n.num.offsetWidth || 0;
+        it.align = !it.n.alone ? (it.n.after ? "right" : "left") : (cs && cs.textAlign === "center" ? "center" : cs && (cs.textAlign === "right" || cs.textAlign === "end") ? "right" : "left");
+      }
+      if (it.words) {
+        var top = null, line = -1;
+        for (k = 0; k < it.words.length; k++) {
+          var y = it.words[k].parentNode.offsetTop;
+          if (top === null || y > top + 4) { line++; top = y; }
+          it.words[k].__line = line;
+        }
+      }
+    }
+    // 3. set the sizes
+    var last = 0;
+    for (i = 0; i < items.length; i++) {
+      it = items[i];
+      if (it.n && it.big) it.n.num.style.textAlign = it.align; // its width is set while it counts (frame)
+      var len = it.kind === "count" ? 70 : it.kind === "words" ? 60 + 4 * it.words.length : it.kind === "confetti" ? 125 : 45;
+      last = Math.max(last, it.at + len);
     }
     return { items: items, end: last };
+  }
+
+  // The eye-catchers that ride on a part's own movement: a transform to add, or "".
+  function modsOf(it, t) {
+    var out = "", m = it.mods, c;
+    if (!m) return out;
+    for (var i = 0; i < m.length; i++) {
+      if (m[i] === "nudge" && t >= 60) {
+        // two quick beats, like a heart; it grows by the same few pixels whatever its
+        // width and never turns (a wide card that turned looked crooked at its right end)
+        c = (t - 60) % 150;
+        if (c < 26) out += " scale(" + n3(1 + it.amp * (c < 13 ? Math.sin(Math.PI * c / 13) : 0.6 * Math.sin(Math.PI * (c - 13) / 13))) + ")";
+      }
+      if (m[i] === "hop" && t >= 70) {
+        c = (t - 70) % 210;
+        if (c < 16) out += " translate3d(0," + n1(-18 * Math.sin(Math.PI * c / 16)) + "px,0)";
+      }
+    }
+    return out;
+  }
+  function star(el, x, y, k, turn) {
+    put(el, "translate3d(" + n1(x) + "px," + n1(y) + "px,0) scale(" + n3(k) + ") rotate(" + n1(turn) + "deg)", k);
   }
 
   function frame(pl, f) {
     var its = pl.items;
     for (var i = 0; i < its.length; i++) {
-      var it = its[i], el = it.el, t = f - it.at, s, q;
+      var it = its[i], el = it.el, t = f - it.at, s, q, c, j, tf = null, op = 1;
       switch (it.kind) {
+        case "none":
+          tf = "";
+          break;
         case "rise":
           s = spring(t, GLIDE);
-          put(el, s >= 0.999 ? "" : "perspective(900px) translate3d(0," + n1((1 - s) * 46) + "px,0) rotateX(" + n1((1 - s) * 38) + "deg)", Math.min(1, s * 1.4));
+          tf = s >= 0.999 ? "" : "translate3d(0," + n1((1 - s) * 44) + "px,0)";
+          op = Math.min(1, s * 1.5);
           break;
         case "slide":
           s = spring(t, GLIDE);
-          put(el, s >= 0.999 ? "" : "perspective(900px) translate3d(" + n1((1 - s) * -90) + "px,0,0) rotateY(" + n1((1 - s) * 28) + "deg)", Math.min(1, s * 1.5));
+          tf = s >= 0.999 ? "" : "translate3d(" + n1((1 - s) * 80 * it.dir) + "px," + (it.dir ? 0 : n1((1 - s) * 44)) + "px,0)";
+          op = Math.min(1, s * 1.6);
+          break;
+        case "row":
+          // a line of a list: a short rise inside its card, so it never crosses the card's edge
+          s = spring(t, GLIDE);
+          tf = s >= 0.999 ? "" : "translate3d(0," + n1((1 - s) * 22) + "px,0)";
+          op = Math.min(1, s * 1.6);
           break;
         case "pop":
           s = spring(t, SNAPPY);
           q = spring(t, GLIDE);
-          put(el, s >= 0.999 && t > 45 ? "" : "perspective(1100px) translate3d(0," + n1((1 - q) * 80) + "px,0) rotateX(" + n1((1 - q) * 55) + "deg) scale(" + n3(0.72 + 0.28 * s) + ")", Math.min(1, q * 1.6));
+          tf = s >= 0.999 && t > 45 ? "" : "translate3d(0," + n1((1 - q) * 56) + "px,0) scale(" + n3(0.86 + 0.14 * s) + ")";
+          op = Math.min(1, q * 1.7);
           break;
         case "grow":
           s = spring(t, SNAPPY);
-          put(el, s >= 0.999 && t > 45 ? "" : "scaleY(" + Math.max(0.001, n3(s)) + ")", 1);
+          tf = s >= 0.999 && t > 45 ? "" : "scaleY(" + Math.max(0.001, n3(s)) + ")";
           break;
-        case "count":
-          for (var c = 0; c < it.cols.length; c++) rollTo(it.cols[c], t);
-          break;
-        case "words":
-          for (var w2 = 0; w2 < it.words.length; w2++) {
-            s = spring(t - it.words[w2].__line * 6 - w2 * 1.2, GLIDE);
-            put(it.words[w2], s >= 0.999 ? "" : "translate3d(0," + n1((1 - s) * 110) + "%,0) rotate(" + n1((1 - s) * 7) + "deg)", 1);
-          }
-          break;
-        case "bob":
-          s = spring(t, BOUNCY);
-          put(el, "translate3d(0," + n1(Math.sin(Math.max(0, t) / 22) * 10 + (1 - s) * -80) + "px,0) rotate(" + n1(Math.sin(Math.max(0, t) / 31) * 2) + "deg)", Math.min(1, s * 1.5));
+        case "stamp":
+          // lands from big in 7 frames, then a small settle
+          q = interpolate(t, [0, 7], [0, 1], Easing["in"]);
+          s = spring(t - 7, PUNCH);
+          tf = t > 45 ? "" : "scale(" + n3(t < 7 ? 2.6 - 1.6 * q : 1 + 0.1 * (1 - s)) + ")";
+          op = Math.min(1, q * 2.5);
           break;
         case "drop":
           s = spring(t, BOUNCY);
-          put(el, "translate3d(0," + n1((1 - s) * -260 + Math.sin(Math.max(0, t - 30) / 20) * 5) + "px,0) rotate(" + n1((1 - s) * -40) + "deg) scale(" + n3(0.6 + 0.4 * Math.min(1, s)) + ")", Math.min(1, s * 2));
+          tf = "translate3d(0," + n1((1 - s) * -260 + Math.sin(Math.max(0, t - 30) / 20) * 5) + "px,0) rotate(" + n1((1 - s) * -40) + "deg)";
+          op = Math.min(1, s * 2);
+          break;
+        case "bob":
+          s = spring(t, BOUNCY);
+          tf = "translate3d(0," + n1(Math.sin(Math.max(0, t) / 22) * 10 + (1 - s) * -80) + "px,0) rotate(" + n1(Math.sin(Math.max(0, t) / 31) * 2) + "deg)";
+          op = Math.min(1, s * 1.5);
           break;
         case "pulse":
-          s = spring(t, SNAPPY);
-          q = 1 + 0.03 * Math.sin(Math.max(0, t - 30) / 12);
-          put(el, "perspective(1100px) rotateY(" + n1((1 - s) * -50) + "deg) scale(" + n3((0.8 + 0.2 * s) * q) + ")", Math.min(1, s * 1.6));
+          // comes in from its side at its own size, then breathes 2% (never drawn small and grown)
+          q = spring(t, GLIDE);
+          tf = "translate3d(" + n1((1 - q) * 110 * it.dir) + "px,0,0) scale(" + n3(1 + 0.02 * Math.sin(Math.max(0, t - 30) / 12)) + ")";
+          op = Math.min(1, q * 1.6);
+          break;
+        case "count":
+          var n = it.n, land = it.big ? 44 : 12, txt = n.text;
+          if (it.big && t < land) txt = fmtNumber(n, interpolate(t, [4, land], [0, n.to], Easing.out));
+          if (n.num.__txt !== txt) {
+            n.num.__txt = txt;
+            if (n.num.firstChild && n.num.firstChild.nodeType === 3) n.num.firstChild.nodeValue = txt; else n.num.insertBefore(doc.createTextNode(txt), n.num.firstChild);
+          }
+          // the landing: a punch, and on a big number a glint at its corner
+          q = t - land;
+          // the box keeps the final number's width only while it counts: a font that loads
+          // late must not leave the number in a box measured with another font
+          if (it.big && it.wide && it.held !== (q <= 40)) { it.held = q <= 40; n.num.style.width = it.held ? it.wide + "px" : ""; }
+          c = q < 0 || q > 40 ? 0 : interpolate(q, [0, 3], [0, 1]) * (1 - spring(q - 3, PUNCH));
+          put(n.num, c ? "scale(" + n3(1 + (it.big ? 0.16 : 0.1) * c) + ")" : "", 1);
+          if (it.big) {
+            c = q < 0 || q > 22 ? 0 : Math.sin(Math.PI * q / 22);
+            star(it.star, 0, 0, c, q * 6);
+          }
+          break;
+        case "words":
+          for (j = 0; j < it.words.length; j++) {
+            var wd = it.words[j], wt = t - wd.__line * 6 - j * 1.2;
+            s = spring(wt, GLIDE);
+            put(wd, s >= 0.999 ? "" : "translate3d(0," + n1((1 - s) * 110) + "%,0) rotate(" + n1((1 - s) * 6) + "deg)", wt > 0 ? 1 : 0);
+            if (wd.__ul) put(wd.__ul, "scaleX(" + n3(spring(wt - 16, GLIDE)) + ")", wt > 16 ? 1 : 0);
+          }
+          break;
+        case "letters":
+          for (j = 0; j < it.letters.length; j++) {
+            s = spring(t - j * 3, BOUNCY);
+            put(it.letters[j], s >= 0.999 && t - j * 3 > 60 ? "" : "scale(" + n3(0.2 + 0.8 * s) + ") rotate(" + n1((1 - s) * -70) + "deg)", Math.min(1, s * 2));
+          }
+          break;
+        case "bar":
+          s = spring(t, GLIDE);
+          put(el, s >= 0.999 ? "" : "scaleX(" + Math.max(0.001, n3(s)) + ")", 1);
+          break;
+        case "ring":
+          for (j = 0; j < 2; j++) {
+            q = t - 24 - j * 36;
+            c = q < 0 ? 0 : (q % 72) / 72;
+            put(it.rings[j], "scale(" + n3(1 + 0.2 * c) + ")", q < 0 ? 0 : (1 - c) * 0.75);
+          }
+          break;
+        case "glint":
+          for (j = 0; j < it.stars.length; j++) {
+            q = t - j * 20;
+            c = q < 0 ? 0 : (q % 80) / 80;
+            star(it.stars[j].el, it.stars[j].x, it.stars[j].y, c < 0.5 ? Math.sin(Math.PI * c / 0.5) : 0, c * 180);
+          }
           break;
         case "halo":
           s = spring(t, SOFT);
           put(it.glow, "scale(" + n3(0.4 + 0.6 * s + 0.08 * Math.sin(Math.max(0, t) / 14)) + ")", s * (0.75 + 0.25 * Math.sin(Math.max(0, t) / 9)));
           break;
         case "beams":
-          for (var b = 0; b < it.beams.length; b++) {
-            var on = interpolate(t, [b * 6, b * 6 + 24], [0, 1], Easing.out);
-            put(it.beams[b], "rotate(" + n1((b - 1) * 24 + Math.sin((Math.max(0, t) + b * 40) / 38) * 14) + "deg)", on * (0.55 + 0.2 * Math.sin((t + b * 17) / 23)));
+          for (j = 0; j < it.beams.length; j++) {
+            q = interpolate(t, [j * 6, j * 6 + 24], [0, 1], Easing.out);
+            put(it.beams[j], "rotate(" + n1((j - 1) * 22 + Math.sin((Math.max(0, t) + j * 40) / 38) * 12) + "deg)", q * (0.8 + 0.2 * Math.sin((t + j * 17) / 23)));
           }
           break;
         case "confetti":
-          for (var p = 0; p < it.bits.length; p++) {
-            var bt = it.bits[p];
+          for (j = 0; j < it.bits.length; j++) {
+            var bt = it.bits[j];
             if (t <= 0 || t > 120) { put(bt.el, "translate3d(0,0,0)", 0); continue; }
             // thrown up, slowed by the air, pulled down, fluttering side to side
             var drag = (1 - Math.pow(0.94, t)) / 0.06;
@@ -383,10 +548,11 @@
           break;
         case "sheen":
           // every 6 seconds a band of light crosses, taking 1 second
-          var cy = (t - 30) % 180, x = interpolate(cy, [0, 30], [-120, 260], Easing.inOut);
-          put(it.band, "translate3d(" + n1(x) + "%,0,0) skewX(-20deg)", t < 30 ? 0 : (cy < 30 ? 1 : 0));
+          c = (t - 30) % 180;
+          put(it.band, "translate3d(" + n1(interpolate(c, [0, 30], [-120, 260], Easing.inOut)) + "%,0,0) skewX(-20deg)", t < 30 ? 0 : (c < 30 ? 1 : 0));
           break;
       }
+      if (tf !== null) put(el, (tf + modsOf(it, t)).replace(/^ /, ""), op);
     }
   }
 
@@ -396,11 +562,11 @@
   var mode = (raf || SEEK) ? "frames" : "css";
   var state = "frames";
   var cur = null;      // the scene: { root, plan, f0 }
-  var change = null;   // the change of scene: { old, root, f0 }
-  var still = false;   // a video, a highlight or an album is on: nothing moves
+  var change = null;   // the change of scene: { old, root, f0, how }
+  var still = false;   // a video, a highlight or an album is on: nothing of ours moves
   var g = 0;           // frames since the page started (the stage's light)
   var t0 = null, prev = null, running = false;
-  var gaps = [];
+  var gaps = [], slow = 0;
 
   function setMode(m, why) {
     mode = m;
@@ -409,22 +575,27 @@
     if (b) b.className = (b.className.replace(/\bfx-(frames|css)\b/g, "") + " fx-" + m).replace(/^\s+/, "");
   }
 
+  // Everything in its final place, the extras gone (when the display goes back to CSS).
   function settle(pl) {
-    for (var i = 0; i < pl.items.length; i++) {
-      var it = pl.items[i];
-      if (it.cols) for (var c = 0; c < it.cols.length; c++) put(it.cols[c].col, "translate3d(0," + n3(-it.cols[c].to / 11 * 100) + "%,0)", 1);
-      if (it.words) for (var j = 0; j < it.words.length; j++) put(it.words[j], "", 1);
+    var i, j, it;
+    for (i = 0; i < pl.items.length; i++) {
+      it = pl.items[i];
+      if (it.n) { if (it.n.num.firstChild) it.n.num.firstChild.nodeValue = it.n.text; it.n.num.style.width = ""; put(it.n.num, "", 1); put(it.star, "", 0); }
+      if (it.words) for (j = 0; j < it.words.length; j++) { put(it.words[j], "", 1); if (it.words[j].__ul) put(it.words[j].__ul, "", 1); }
+      if (it.letters) for (j = 0; j < it.letters.length; j++) put(it.letters[j], "", 1);
       if (it.band) put(it.band, "", 0);
-      if (it.bits) for (var k = 0; k < it.bits.length; k++) put(it.bits[k].el, "", 0);
-      if (it.beams) for (var b = 0; b < it.beams.length; b++) put(it.beams[b], "", 0);
       if (it.glow) put(it.glow, "", 0);
+      if (it.rings) for (j = 0; j < it.rings.length; j++) put(it.rings[j], "", 0);
+      if (it.beams) for (j = 0; j < it.beams.length; j++) put(it.beams[j], "", 0);
+      if (it.stars) for (j = 0; j < it.stars.length; j++) put(it.stars[j].el, "", 0);
+      if (it.bits) for (j = 0; j < it.bits.length; j++) put(it.bits[j].el, "", 0);
       put(it.el, "", 1);
     }
   }
   function fallBack(why) {
     if (cur) settle(cur.plan);
-    if (change) { if (change.old) { change.old.style.visibility = ""; put(change.old, "", 1); } if (change.root) put(change.root, "", 1); }
-    if (ambient) { put(ambient.wipe, "translate3d(-3000px,0,0)", 0); if (ambient.title) put(ambient.title, "", 1); }
+    if (change) { if (change.old) { change.old.style.visibility = ""; put(change.old, "", 1); } if (change.root && change.how !== "video") put(change.root, "", 1); }
+    if (ambient) { put(ambient.wipe, "translate3d(-3000px,0,0)", 0); put(ambient.line, "", 0); if (ambient.title) put(ambient.title, "", 1); }
     cur = null; change = null; running = false;
     setMode("css", why);
   }
@@ -435,7 +606,7 @@
     if (change) {
       var cf = f - change.f0;
       drawChange(change, cf);
-      if (cf > 40) change = null;
+      if (cf > 50) change = null;
     }
     if (cur) frame(cur.plan, f - cur.f0);
   }
@@ -443,15 +614,23 @@
   function tick(now) {
     if (mode !== "frames") { running = false; return; }
     if (t0 === null) t0 = now;
-    if (prev !== null && gaps.length < 60 && !still) {
-      gaps.push(now - prev);
-      if (gaps.length === 60) {
-        var srt = gaps.slice().sort(function (a, b) { return a - b; }), med = srt[30];
-        if (med > 1000 / 12) { fallBack("slow " + Math.round(1000 / med) + " fps"); return; } // the TV can't keep up
-        state = "frames " + Math.round(1000 / med) + " fps";
+    var gap = prev === null ? 0 : now - prev;
+    prev = now;
+    // a hidden tab or a paused page is not a slow TV
+    if (gap > 0 && gap < 1000 && !still) {
+      if (gaps.length < 60) {
+        gaps.push(gap);
+        if (gaps.length === 60) {
+          var srt = gaps.slice().sort(function (a, b) { return a - b; }), med = srt[30];
+          if (med > 1000 / 12) { fallBack("slow " + Math.round(1000 / med) + " fps"); return; } // the TV can't keep up
+          state = "frames " + Math.round(1000 / med) + " fps";
+        }
+      } else {
+        // later scenes too: three seconds of frames slower than 11 a second
+        slow = gap > 90 ? slow + 1 : Math.max(0, slow - 1);
+        if (slow > 33) { fallBack("slow scene"); return; }
       }
     }
-    prev = now;
     var f = Math.floor((now - t0) / (1000 / FPS));
     if (f !== g) {
       g = f;
@@ -463,24 +642,25 @@
   }
   function wake() { if (!running && !SEEK && mode === "frames") { running = true; prev = null; raf.call(w, tick); } }
 
-  // app.js calls enter() as a scene is built: root the new scene, old the one leaving,
-  // moving false for a video, a highlight or an album (they move by themselves).
-  function enter(root, old, moving) {
+  // app.js calls enter() as a scene is built: root the new scene, old the one leaving, how
+  // "move" (the engine moves its parts), "still" (an album: it moves by itself) or "video"
+  // (a video or a highlight: the scene is not touched at all).
+  function enter(root, old, how) {
     if (mode !== "frames" || !root) return;
+    how = how === true || how === undefined ? "move" : how === false ? "still" : how;
     if (!ambient) buildAmbient();
-    if (cur && cur.root !== root) settle(cur.plan);
     if (change && change.old && change.old !== old) { change.old.style.visibility = ""; put(change.old, "", 1); }
     var pl = null;
-    if (moving) { try { pl = plan(root); } catch (e) { fallBack("error"); return; } }
+    if (how === "move") { try { pl = plan(root); } catch (e) { fallBack("error"); return; } }
     var f0 = SEEK ? 0 : g;
-    still = !moving;
-    var leaving = old && old.innerHTML ? old : null;
-    change = { old: leaving, root: root, f0: f0, oldDone: false };
+    still = how !== "move";
+    change = { old: old && old.innerHTML && how !== "video" ? old : null, root: root, f0: f0, how: how, oldDone: false };
+    // the scene before keeps the pose it has while it leaves; only the new one is moved
     cur = pl && pl.items.length ? { root: root, plan: pl, f0: f0 + ENTER } : null;
-    try { draw(f0); } catch (e) { fallBack("error"); return; }
+    try { draw(f0); } catch (e2) { fallBack("error"); return; }
     wake();
   }
-  function start(root) { enter(root, null, true); }
+  function start(root) { enter(root, null, "move"); }
   function stop(root) { if (cur && (!root || cur.root === root)) cur = null; }
 
   // Remotion Studio (and the preview script) set the frame themselves: the scene as it
