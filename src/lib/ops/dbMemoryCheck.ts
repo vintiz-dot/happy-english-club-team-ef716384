@@ -64,6 +64,6 @@ export function restartWords(row: RestartRow | null, now: number): { ok: boolean
   const when = h < 1 ? "less than an hour ago" : `${h} hours ago`;
   if (h > 36) return { ok: false, text: `The nightly restart has not run for ${h} hours. Ask Claude to look at it.` };
   if (row.outcome === "restarting") return { ok: true, text: `Restarted by itself ${when}.` };
-  if (row.outcome === "skipped") return { ok: true, text: `The nightly restart was skipped ${when}: ${row.detail ?? "something was busy"}` };
+  if (row.outcome === "skipped") return { ok: true, text: `No restart ${when}: ${row.detail ?? "something was busy"}` };
   return { ok: false, text: `The nightly restart failed ${when}: ${row.detail ?? "no reason given"}` };
 }
