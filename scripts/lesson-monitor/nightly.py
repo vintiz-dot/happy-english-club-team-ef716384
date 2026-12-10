@@ -77,6 +77,8 @@ VOICE: dict | None = None
 REMOTE: list | None = None
 # --watch: the server's check-in for Admin > Fix it (checkin.py, 8 Dec 2026); None outside --watch.
 CHECKIN = None
+# --watch: the thread that makes Lark mic tracks beside the report (lark_lane.py, 10 Dec 2026); None outside --watch.
+LANE = None
 
 
 def _say(state: str, **detail) -> None:
@@ -544,6 +546,8 @@ def _highlight_backups(api, model, transcribe):
 def _lark_raw(api) -> None:
     """Between lessons: Lark transmitters' files the laptop sent whole, made into mic tracks (lark_raw.py, 5 Dec
     2026). Never ends the watch; a database without the table yet is quiet."""
+    if LANE is not None and LANE.alive():
+        return  # 10 Dec 2026: the lane makes them beside the report; this is the fallback if it ever died
     import lark_raw
     try:
         rows = lark_raw.waiting(api)
@@ -1391,6 +1395,15 @@ def _hiccup(e) -> bool:
 
 
 def main(argv=None) -> int:
+    """The run, and on any way out of it the Lark lane is asked to stop first: the mic in hand goes back in line."""
+    try:
+        return _main(argv)
+    finally:
+        if LANE is not None:
+            LANE.stop()
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--max-lessons", type=int, default=3)
     ap.add_argument("--until", default="07:00", help="the laptop must be free by this local time (hh:mm)")
@@ -1468,6 +1481,13 @@ def main(argv=None) -> int:
         global CHECKIN
         CHECKIN = checkin.Checkin(api, pc.log)
         _say("idle")
+        if not a.no_upload and not (a.cls or a.date):
+            # Owner, 10 Dec 2026: "uploading is more important than transcribing". Lark files sent whole become mic
+            # tracks in their own thread, whatever this loop is doing (a report took 40 minutes that night).
+            import lark_lane
+            global LANE
+            LANE = lark_lane.Lane(api, pc.log, pc.stopped).start()
+            lark_lane.on_terminate(LANE, pc.log)
     hiccups = 0  # database calls that failed in a row (timeouts, 5xx): see _hiccup
     while True:
         try:

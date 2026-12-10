@@ -49,6 +49,8 @@ export interface RecorderEvents {
   backup: { status: "off" | "on" | "needs_permission" | "failed"; detail?: string };
   /** 8 Dec 2026 (laptop first): audio recorded while the server did not answer is being sent after the lesson. */
   sent_late: { recordingId: string; audioMs: number };
+  /** 10 Dec 2026: another screen recorded this lesson in full, so this laptop's copy was not sent and is deleted here. */
+  copy_not_needed: { recordingId: string; audioMs: number };
 }
 
 export type Listener<K extends keyof RecorderEvents> = (e: RecorderEvents[K]) => void;

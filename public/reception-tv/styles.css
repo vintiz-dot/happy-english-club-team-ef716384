@@ -47,12 +47,86 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
   opacity: 0; -webkit-transition: opacity 900ms ease; transition: opacity 900ms ease;
 }
 .scene.on { opacity: 1; }
-.scene.on .rise { -webkit-animation: rise 900ms ease both; animation: rise 900ms ease both; }
-.scene.on .rise.d1 { -webkit-animation-delay: 120ms; animation-delay: 120ms; }
-.scene.on .rise.d2 { -webkit-animation-delay: 240ms; animation-delay: 240ms; }
-.scene.on .rise.d3 { -webkit-animation-delay: 360ms; animation-delay: 360ms; }
-.scene.on .rise.d4 { -webkit-animation-delay: 480ms; animation-delay: 480ms; }
-.scene.on .rise.d5 { -webkit-animation-delay: 600ms; animation-delay: 600ms; }
+.fx-css .scene.on .rise { -webkit-animation: rise 900ms ease both; animation: rise 900ms ease both; }
+.fx-css .scene.on .rise.d1 { -webkit-animation-delay: 120ms; animation-delay: 120ms; }
+.fx-css .scene.on .rise.d2 { -webkit-animation-delay: 240ms; animation-delay: 240ms; }
+.fx-css .scene.on .rise.d3 { -webkit-animation-delay: 360ms; animation-delay: 360ms; }
+.fx-css .scene.on .rise.d4 { -webkit-animation-delay: 480ms; animation-delay: 480ms; }
+.fx-css .scene.on .rise.d5 { -webkit-animation-delay: 600ms; animation-delay: 600ms; }
+/* The frame engine (frames.js) moves .rise and [data-fx] elements frame by frame; the CSS rise above is the
+   fallback, used only when the engine is off (.fx-css: missing, an error, or the TV too slow). */
+.fx-w { display: inline-block; }
+/* frames.js draws the change of scene itself: no CSS fade, the old scene stays visible while it leaves */
+.fx-frames .scene { opacity: 1; -webkit-transition: none; transition: none; visibility: hidden; }
+.fx-frames .scene.on { visibility: visible; }
+.fx-css #fx-ambient, .fx-css #fx-wipe, .fx-css #fx-titleline { display: none; }
+/* the stage's light: drifting glows and rising sparks (made by frames.js, which also sets their opacity:
+   an opacity of 1 is written as "" so the CSS here must not hide them) */
+#fx-ambient { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+.fx-orb { position: absolute; left: 0; top: 0; width: 640px; height: 640px; border-radius: 50%; }
+.fx-orb-gold { background: -webkit-radial-gradient(center, circle, rgba(226,192,120,0.20) 0%, rgba(226,192,120,0.07) 40%, rgba(226,192,120,0) 70%);
+  background: radial-gradient(circle, rgba(226,192,120,0.20) 0%, rgba(226,192,120,0.07) 40%, rgba(226,192,120,0) 70%); }
+.fx-orb-blue { background: -webkit-radial-gradient(center, circle, rgba(70,120,215,0.30) 0%, rgba(70,120,215,0.10) 40%, rgba(70,120,215,0) 70%);
+  background: radial-gradient(circle, rgba(70,120,215,0.30) 0%, rgba(70,120,215,0.10) 40%, rgba(70,120,215,0) 70%); }
+.fx-spark { position: absolute; left: 0; top: 0; width: 4px; height: 4px; border-radius: 50%; background: #f6dc9c; box-shadow: 0 0 10px 3px rgba(243,213,140,0.55); }
+.fx-spark.big { width: 7px; height: 7px; box-shadow: 0 0 18px 5px rgba(243,213,140,0.45); }
+/* the gold sweep between scenes: it crosses the scenes only, the header and the ticker stay steady */
+#fx-wipe { position: absolute; left: 0; top: 121px; width: 1920px; height: 879px; overflow: hidden; pointer-events: none; z-index: 20; }
+.fx-wipe-move { position: absolute; left: 0; top: 0; width: 1920px; height: 879px; }
+.fx-wipe-band { position: absolute; left: 560px; top: -220px; width: 700px; height: 1320px;
+  background: -webkit-linear-gradient(left, rgba(7,19,48,0) 0%, rgba(7,19,48,0.94) 28%, rgba(11,27,58,0.97) 72%, rgba(226,192,120,0.35) 97%, rgba(226,192,120,0) 100%);
+  background: linear-gradient(90deg, rgba(7,19,48,0) 0%, rgba(7,19,48,0.94) 28%, rgba(11,27,58,0.97) 72%, rgba(226,192,120,0.35) 97%, rgba(226,192,120,0) 100%); }
+.fx-wipe-line { position: absolute; left: 1252px; top: -220px; width: 6px; height: 1320px; background: #f6dc9c; box-shadow: 0 0 40px 14px rgba(243,213,140,0.55), 0 0 120px 40px rgba(226,192,120,0.25); }
+/* the line that draws under the title in the header */
+#fx-titleline { position: absolute; left: 710px; top: 117px; width: 500px; height: 5px; border-radius: 3px; pointer-events: none;
+  background: -webkit-linear-gradient(left, rgba(246,220,156,0), #f6dc9c 50%, rgba(246,220,156,0));
+  background: linear-gradient(90deg, rgba(246,220,156,0), #f6dc9c 50%, rgba(246,220,156,0)); }
+/* a number that counts: a box as wide as the final number, so nothing beside it moves */
+.fx-num { display: inline-block; position: relative; white-space: nowrap; }
+/* words rising from behind their line: the window is padded (and pulled back by the same margins) so
+   Vietnamese accents above and tails below are never cut */
+.fx-m { display: inline-block; position: relative; overflow: hidden; vertical-align: top; padding: 0.3em 0.06em 0.18em; margin: -0.3em -0.06em -0.18em; }
+.fx-ul { position: absolute; left: 0.06em; right: 0.06em; bottom: 0.05em; height: 0.06em; border-radius: 0.03em;
+  background: -webkit-linear-gradient(left, #e2c078, #f6dc9c 50%, #e2c078); background: linear-gradient(90deg, #e2c078, #f6dc9c 50%, #e2c078);
+  -webkit-transform-origin: 0 50%; transform-origin: 0 50%; }
+.fx-l { display: inline-block; }
+.seats .st .hot { display: inline-block; }
+/* a twinkling star: a soft dot with a cross of light */
+.fx-star { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: none; z-index: 4;
+  background: -webkit-radial-gradient(center, circle, rgba(255,246,214,0.95) 0%, rgba(246,220,156,0.45) 18%, rgba(246,220,156,0) 42%);
+  background: radial-gradient(circle, rgba(255,246,214,0.95) 0%, rgba(246,220,156,0.45) 18%, rgba(246,220,156,0) 42%); }
+.fx-star:before, .fx-star:after { content: ""; position: absolute; left: 0; top: 50%; width: 100%; height: 4px; margin-top: -2px; border-radius: 2px;
+  background: -webkit-linear-gradient(left, rgba(255,246,214,0), rgba(255,246,214,0.95) 50%, rgba(255,246,214,0));
+  background: linear-gradient(90deg, rgba(255,246,214,0), rgba(255,246,214,0.95) 50%, rgba(255,246,214,0)); }
+.fx-star:after { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+.fx-star.small { width: 28px; height: 28px; margin: -14px 0 0 -14px; }
+.fx-num > .fx-star { left: auto; right: 0; top: 0.14em; margin: -22px -22px 0 0; }
+/* rings of gold pulsing out of a code to scan */
+[data-fx~="ring"] { position: relative; }
+.fx-ring { position: absolute; left: -2px; top: -2px; right: -2px; bottom: -2px; border: 3px solid rgba(226,192,120,0.85); border-radius: 30px; pointer-events: none; }
+/* the leaderboard's light: soft spotlights, the glow behind the winner, the stars, the paper */
+.podium { position: relative; }
+.podium .pod { position: relative; z-index: 1; }
+.fx-beam { position: absolute; left: 50%; top: -170px; width: 560px; height: 1060px; margin-left: -280px; z-index: 0; pointer-events: none;
+  background: -webkit-radial-gradient(50% 0%, 280px 1060px, rgba(255,236,190,0.26) 0%, rgba(255,236,190,0.10) 42%, rgba(255,236,190,0) 78%);
+  background: radial-gradient(280px 1060px at 50% 0%, rgba(255,236,190,0.26) 0%, rgba(255,236,190,0.10) 42%, rgba(255,236,190,0) 78%);
+  -webkit-transform-origin: 50% 0; transform-origin: 50% 0; }
+.fx-burst { position: absolute; left: 50%; top: 40px; width: 0; height: 0; z-index: 3; }
+/* the glow sits behind the winner's picture, the paper flies in front of it */
+.fx-glow { position: absolute; left: 50%; top: 40px; width: 0; height: 0; z-index: 0; }
+.podium .pod .ph { position: relative; z-index: 1; }
+.fx-glint { position: absolute; left: 50%; top: 155px; width: 0; height: 0; z-index: 3; }
+.fx-halo { position: absolute; left: -260px; top: -200px; width: 520px; height: 520px; border-radius: 50%;
+  background: -webkit-radial-gradient(center, circle, rgba(246,220,156,0.50) 0%, rgba(226,192,120,0.16) 40%, rgba(226,192,120,0) 70%);
+  background: radial-gradient(circle, rgba(246,220,156,0.50) 0%, rgba(226,192,120,0.16) 40%, rgba(226,192,120,0) 70%); }
+.fx-bit { position: absolute; left: -7px; top: 0; width: 14px; height: 22px; border-radius: 2px; }
+.fx-bit.round { width: 13px; height: 13px; border-radius: 50%; }
+[data-fx~="sheen"] { position: relative; overflow: hidden; }
+.fx-sheen { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none;
+  background: -webkit-linear-gradient(left, rgba(255,240,200,0), rgba(255,240,200,0.28), rgba(255,240,200,0));
+  background: linear-gradient(90deg, rgba(255,240,200,0), rgba(255,240,200,0.28), rgba(255,240,200,0)); }
+.fx-css .fx-sheen { display: none; }
+.fx-css .scene.on [data-fx~="pop"], .fx-css .scene.on [data-fx~="slide"], .fx-css .scene.on [data-fx~="row"], .fx-css .scene.on [data-fx~="words"] { -webkit-animation: rise 900ms ease both; animation: rise 900ms ease both; }
 @-webkit-keyframes rise { from { opacity: 0; -webkit-transform: translateY(28px); } to { opacity: 1; -webkit-transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
 
@@ -100,7 +174,7 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
 .pod .block { margin-top: 16px; border-radius: 18px 18px 0 0; background: -webkit-linear-gradient(top, rgba(226,192,120,0.35), rgba(226,192,120,0.06)); background: linear-gradient(180deg, rgba(226,192,120,0.35), rgba(226,192,120,0.06)); border: 1px solid rgba(226,192,120,0.4); border-bottom: 0; }
 .pod .block .rk { font-family: "Playfair Display", Georgia, serif; font-size: 64px; font-weight: 800; color: #e2c078; padding-top: 10px; }
 .pod .block .pts { font-size: 24px; color: #f7f1e3; }
-.crown { font-size: 40px; line-height: 1; color: #e2c078; margin-bottom: 4px; }
+.crown { font-size: 66px; line-height: 1; color: #e2c078; margin-bottom: 4px; }
 .rest { margin-top: 22px; -webkit-justify-content: center; justify-content: center; }
 .rest .item { width: 340px; margin: 0 12px 16px; padding: 14px 18px; }
 .rest .item .rk { font-family: "Playfair Display", Georgia, serif; font-size: 34px; color: #e2c078; width: 56px; font-weight: 700; }
@@ -291,7 +365,7 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
 .proof .sep { color: rgba(226,192,120,0.5); margin: 0 26px; }
 
 /* talk to us */
-.ask .hotline { margin-top: 40px; font-size: 30px; color: #aebbd6; }
+.ask .hotline { display: table; margin-top: 40px; font-size: 30px; color: #aebbd6; }
 .ask .hotline b { color: #e2c078; font-family: "Playfair Display", Georgia, serif; font-size: 52px; margin-left: 14px; }
 .bigqr { width: 520px; margin-left: 60px; padding: 34px; background: rgba(255,255,255,0.05); border: 1px solid rgba(226,192,120,0.35); border-radius: 28px; }
 .bigqr .code { width: 380px; height: 380px; background: #fff; border-radius: 20px; padding: 16px; }

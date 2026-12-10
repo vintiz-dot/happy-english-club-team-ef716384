@@ -520,6 +520,10 @@ export class Recorder {
     } catch (e) {
       const err = toRecorderError(e);
       if (err.code === "not_signed_in") await this.refreshAuth();
+      if (err.code === "server_refused" && err.refusal === "already_recorded") {
+        await this.copyNotNeeded(rec, durationMs);
+        return false;
+      }
       if (err.code === "server_refused" && !!err.refusal && LATE_STATED_REFUSALS.includes(err.refusal)) {
         await this.startNeverPossible(rec, err.message);
       }
@@ -536,6 +540,26 @@ export class Recorder {
     await this.saveRec(rec);
     this.events.emit("sent_late", { recordingId: rec.id, audioMs: durationMs });
     return true;
+  }
+
+  /**
+   * 10 Dec 2026 (Jupiter): this laptop recorded a lesson that another screen was recording (the server refused the
+   * arm as "already live", and the audio was kept here in case that screen died). The other recording is complete
+   * and holds this audio's whole time, so the server refused the late send: a second recording of one lesson gets
+   * its own wait for Lark mics and its own report. Nothing is lost, so nothing is said as an error: the copy is
+   * deleted from this laptop and the lesson reads as recorded.
+   */
+  private async copyNotNeeded(rec: LocalRecording, audioMs: number) {
+    rec.phase = "abandoned"; rec.stopPending = false; rec.serverPending = undefined; rec.armInput = undefined;
+    rec.abandonedAt = rec.abandonedAt ?? this.o.now();
+    // A row this laptop armed earlier and the server never started (none, usually): given up, never left open.
+    await this.o.backend.abandon(rec.id, "another screen recorded this lesson in full").catch(() => null);
+    rec.serverStatus = "abandoned";
+    await this.saveRec(rec);
+    await this.forgetLabels(rec.id);
+    await this.o.store.purgeRecording(rec.id, { allowUnconfirmed: true }).catch((e) => this.events.emit("error", toRecorderError(e)));
+    this.events.emit("copy_not_needed", { recordingId: rec.id, audioMs });
+    if (this.active?.rec.id === rec.id) { this.active.rec.phase = "abandoned"; this.setState("complete"); }
   }
 
   private newActive(rec: LocalRecording, stopAt: number): Active {

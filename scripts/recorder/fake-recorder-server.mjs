@@ -128,6 +128,22 @@ export function createFakeServer(opts = {}) {
     const opens = sess.start - st.pre_roll_minutes * MIN, closes = sess.end + st.grace_minutes * MIN;
     if (first < opens - st.clock_tolerance_seconds * 1000 || fileEnd > closes + 10 * MIN) return err("This audio is not from the lesson's recording time");
     if (now > sess.end + 7 * 86400000) return err("This lesson is more than 7 days old: ask an admin to import it");
+    // 10 Dec 2026 (20261210233000, recorder__late_send_check): a lesson another screen recorded in full is not
+    // recorded a second time; one still being saved makes this copy wait.
+    if (!s.recordings.get(a.p_recording)?.imported_at) {
+      const SLACK = 2 * MIN;
+      const others = [...s.recordings.values()].filter((o) => o.armed_session_id === sess.id && o.id !== a.p_recording
+        && ["recording", "uploading", "complete"].includes(o.status) && !o.audio_deleted_at && !o.deletion_requested_at
+        && o.started_at && Date.parse(o.started_at) - (o.pre_start_ms ?? 0) <= first + SLACK)
+        .sort((x, y) => (y.status === "complete") - (x.status === "complete"));
+      for (const o of others) {
+        const end = o.ended_at ? Date.parse(o.ended_at) : null;
+        if (o.status === "complete" && end !== null && end >= fileEnd - SLACK) return err("This lesson is already recorded from another screen, so this copy is not needed: the lesson takes no more audio");
+        // The wait ends: a row still 'recording' only while its Stop would be taken, one still saving for 2 hours.
+        if ((o.status === "recording" && now <= Date.parse(o.capture_closes_at) + o.late_after_ms)
+          || (o.status === "uploading" && end !== null && end >= fileEnd - SLACK && now < end + 120 * MIN)) return err("Another screen has this lesson and is still saving it: this copy waits until that one has finished");
+      }
+    }
     const old = s.recordings.get(a.p_recording);
     if (old) {
       if (old.started_by !== uid) return err("Not your recording", "42501");
