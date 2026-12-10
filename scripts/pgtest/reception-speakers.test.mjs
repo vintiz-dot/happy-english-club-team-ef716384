@@ -212,7 +212,7 @@ const at = (s) => indexHtml.indexOf(s);
 eq("index.html loads speakers.js before app.js", at('src="speakers.js"') > 0 && at('src="speakers.js"') < at('src="app.js"'), true);
 ok("app.js adds the scene after the leaderboard, only while that section is on",
   /html: leaderboard\(f\)[^\n]*\n[^\n]*\n\s*if \(on\("leaderboard"\) && window\.HEC_SPEAKERS\) \{\s*var sp = window\.HEC_SPEAKERS\.scenes\(f\.top_speakers, \{ photo: photo, esc: esc, fmt: fmt, chunk: chunk \}\);/.test(appJs));
-ok("Remotion Studio lists the scene", /\{ id: "TopSpeakers", pick: "Top speakers", seconds: 12 \}/.test(readFileSync(resolve(repo, "remotion/src/scenes.ts"), "utf8")));
+ok("Remotion Studio lists the scene", /\{ id: "TopSpeakers", pick: "Top speakers", secs: 1\.2 \}/.test(readFileSync(resolve(repo, "remotion/src/scenes.ts"), "utf8")));
 
 // ------------------------------------------------------------------------------------------------ the display's loop
 console.log("=== the display (app.js in jsdom, the demo feed) ===");

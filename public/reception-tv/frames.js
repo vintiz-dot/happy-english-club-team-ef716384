@@ -142,6 +142,16 @@
   var PUNCH = { damping: 8, stiffness: 180 };     // a number landing
   var STEP = 4;                                   // frames between .d1, .d2 ... (about 130 ms)
   var ENTER = 9;                                  // the new scene starts this many frames into the change
+  // How fast the choreography runs: the change of scene and everything a scene's parts do
+  // are written at 30 frames a second and played at TEMPO times that. Owner, 10 Dec 2026,
+  // on the preview: "running too fast", so every move takes about half as long again
+  // (a card lands in about 0.8 s, a big number counts for 2 s, the gold sweep takes 1.2 s).
+  // The stage's light and falling paper keep real time. ?tempo=1 tries another speed.
+  var TEMPO = 0.65;
+  (function () {
+    var m = /[?&]tempo=([\d.]+)/.exec(w.location.search);
+    if (m && +m[1] >= 0.2 && +m[1] <= 2) TEMPO = +m[1];
+  })();
 
   // ------------------------------------------------------------ style writing
   var TF = "webkitTransform" in doc.documentElement.style ? "webkitTransform" : "transform";
@@ -564,14 +574,16 @@
           }
           break;
         case "confetti":
+          // paper falls at its real speed whatever the tempo: slowed, it hung in the air
+          var ct = t / TEMPO;
           for (j = 0; j < it.bits.length; j++) {
             var bt = it.bits[j];
-            if (t <= 0 || t > 120) { put(bt.el, "translate3d(0,0,0)", 0); continue; }
+            if (ct <= 0 || ct > 120) { put(bt.el, "translate3d(0,0,0)", 0); continue; }
             // thrown up, slowed by the air, pulled down, fluttering side to side
-            var drag = (1 - Math.pow(0.94, t)) / 0.06;
-            var bx = bt.vx * drag * 1.6 + Math.sin(t / bt.flut) * 14, by = bt.vy * drag + 0.11 * t * t;
-            put(bt.el, "translate3d(" + n1(bx) + "px," + n1(by) + "px,0) rotate(" + n1(bt.spin * t) + "deg) rotateX(" + n1(t * 17) + "deg) scale(" + n3(bt.sz) + ")",
-              interpolate(t, [0, 4, 80, 120], [0, 1, 1, 0]));
+            var drag = (1 - Math.pow(0.94, ct)) / 0.06;
+            var bx = bt.vx * drag * 1.6 + Math.sin(ct / bt.flut) * 14, by = bt.vy * drag + 0.11 * ct * ct;
+            put(bt.el, "translate3d(" + n1(bx) + "px," + n1(by) + "px,0) rotate(" + n1(bt.spin * ct) + "deg) rotateX(" + n1(ct * 17) + "deg) scale(" + n3(bt.sz) + ")",
+              interpolate(ct, [0, 4, 80, 120], [0, 1, 1, 0]));
           }
           break;
         case "sheen":
@@ -632,11 +644,11 @@
   function draw(f) {
     if (!still) drawAmbient(f);
     if (change) {
-      var cf = f - change.f0;
+      var cf = (f - change.f0) * TEMPO;
       drawChange(change, cf);
       if (cf > 50) change = null;
     }
-    if (cur) frame(cur.plan, f - cur.f0);
+    if (cur) frame(cur.plan, (f - cur.f0) * TEMPO - ENTER);
   }
 
   function tick(now) {
@@ -684,7 +696,7 @@
     still = how !== "move";
     change = { old: old && old.innerHTML && how !== "video" ? old : null, root: root, f0: f0, how: how, oldDone: false };
     // the scene before keeps the pose it has while it leaves; only the new one is moved
-    cur = pl && pl.items.length ? { root: root, plan: pl, f0: f0 + ENTER } : null;
+    cur = pl && pl.items.length ? { root: root, plan: pl, f0: f0 } : null;
     try { draw(f0); } catch (e2) { fallBack("error"); return; }
     wake();
   }
@@ -697,15 +709,15 @@
     if (!change && !cur) return false;
     g = f;
     drawAmbient(f);
-    if (change) drawChange(change, f);
-    if (cur) frame(cur.plan, f - ENTER);
+    if (change) drawChange(change, f * TEMPO);
+    if (cur) frame(cur.plan, f * TEMPO - ENTER);
     return true;
   }
 
   if (doc.body) setMode(mode); else doc.addEventListener("DOMContentLoaded", function () { setMode(mode); });
 
   w.HECFrames = {
-    FPS: FPS, spring: spring, interpolate: interpolate, Easing: Easing, random: random,
+    FPS: FPS, TEMPO: TEMPO, spring: spring, interpolate: interpolate, Easing: Easing, random: random,
     enter: enter, start: start, stop: stop, seek: seek,
     state: function () { return state; },
     on: function () { return mode === "frames"; }

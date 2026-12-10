@@ -1,5 +1,5 @@
 import { Composition, Folder } from "remotion";
-import { SCENES } from "./scenes";
+import { SCENES, framesOf } from "./scenes";
 import { TvScreen } from "./TvScreen";
 
 export const Root: React.FC = () => (
@@ -10,7 +10,7 @@ export const Root: React.FC = () => (
         id={s.id}
         component={TvScreen}
         defaultProps={{ pick: s.pick, at: s.at }}
-        durationInFrames={s.seconds * 30}
+        durationInFrames={framesOf(s, 30)}
         fps={30}
         width={1920}
         height={1080}
