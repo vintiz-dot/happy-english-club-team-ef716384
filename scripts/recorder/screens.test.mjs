@@ -367,15 +367,23 @@ await S.endSession();
   await S.endSession();
 }
 {
-  // No sound after a reload: never armed silently; the bar asks for the click; the click arms it.
+  // No sound after a reload (10 Dec 2026; Mars, 9 Dec: reloaded 19:28, armed 19:36 on the first click): the lesson is
+  // armed all the same, because the engine can start its audio once the microphones are open. Never silently: the
+  // bar asks for the click, as an alert, until the engine's audio runs.
   store.m.clear(); T = H("09:45");
   const r = armRec(); r.contextRunning = false; S.adopt("t-a", r); S.pressReady("t-a", DATE);
   S.setPrepared({ contextRunning: false, devicesOk: true });
   S.startDay(day([L("s1", "10:00", "11:00")])); await flush();
   const m = model();
-  ok("R4-2: sound not allowed: not armed, the bar asks for 'Allow sound' as an alert", r.arms.length === 0 && !!m?.allowSound && m.alert, JSON.stringify(m));
+  ok("sound not allowed: armed all the same (no click)", r.arms.length === 1, String(r.arms.length));
+  ok("…and the bar still asks for 'Allow sound' as an alert", !!m?.allowSound && m.alert && /Allow sound/.test(m.text), JSON.stringify(m));
+  r.soundRunning = true; await S.armTick(); await flush();
+  const m2 = model();
+  ok("the engine's audio runs once the microphones are open: the bar stops asking", !!m2 && !m2.allowSound && !m2.alert && /starts at .* by itself/.test(m2.text), JSON.stringify(m2));
+  r.soundRunning = false; await S.armTick(); await flush();
+  ok("…and asks again if it is held back again", !!model()?.allowSound);
   r.contextRunning = true; await S.allowSound(); await flush();
-  ok("R4-2: 'Allow sound' (a click) arms it", r.arms.length === 1);
+  ok("R4-2: 'Allow sound' (a click) clears it, and nothing is armed twice", r.arms.length === 1 && !model()?.allowSound, JSON.stringify(model()));
   await S.endSession();
 }
 {

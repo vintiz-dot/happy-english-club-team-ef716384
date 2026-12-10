@@ -330,6 +330,12 @@ export class Recorder {
   /** 19 Nov 2026: the armed lesson's microphones are already open (opened early). False while armed without them. */
   get micsOpen(): boolean { return !!this.early && this.active?.rec.id === this.early.recId; }
   /**
+   * 10 Dec 2026: the engine's audio is running NOW. After a reload with no click the browser holds it back, but once
+   * the microphones are open the engine makes its audio anew and Chrome lets that run (openTracks), so what
+   * prepare() said earlier can be out of date.
+   */
+  get soundRunning(): boolean { return this.o.source.contextState === "running"; }
+  /**
    * The server's time (B2): measured, then carried on the monotonic clock.
    * Before the first measurement: the laptop clock.
    */

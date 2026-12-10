@@ -23,7 +23,7 @@ import { studentChannelSink } from "@/lib/studentChannel";
 /** What the daily screen uses of a Recorder. */
 export type RecorderLike = Pick<Recorder,
   "state" | "recordingId" | "on" | "prepare" | "recover" | "arm" | "marker" | "stop" | "swapMeasurement" | "extend" | "uploadProgress" | "dispose" | "serverNow" | "setProfile"
-  | "signOut" | "othersPending" | "heldAudio" | "durable" | "discardLocal" | "current"> & Partial<Pick<Recorder, "micsOpen" | "resend" | "localIds" | "unfinished" | "armedSessions" | "startNow">>;
+  | "signOut" | "othersPending" | "heldAudio" | "durable" | "discardLocal" | "current"> & Partial<Pick<Recorder, "micsOpen" | "soundRunning" | "resend" | "localIds" | "unfinished" | "armedSessions" | "startNow">>;
 
 export interface ProbeClip { url: string; seconds: number; peakDb: number }
 export interface ProbeResult {

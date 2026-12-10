@@ -269,7 +269,7 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
       return bar(`NOT RECORDING - the audio stopped${what} - click anywhere on this page`, { alert: true, stop: true });
     case "starting": return bar(`Recording${what} - saved on this laptop, sent to the school server by itself`, { stop: true });
     case "armed":
-      if (extra.needsClick) return bar(now ? `NOT RECORDING${what} - press Start recording now` : `NOT READY - click "Allow sound" or this lesson is not recorded${what}`, { alert: true, startNow: now });
+      if (extra.needsClick) return bar(now ? `NOT RECORDING${what} - press Start recording now` : `NOT READY - click "Allow sound" so this lesson is recorded${what}`, { alert: true, startNow: now });
       if (extra.startOverdue) return bar(`NOT RECORDING YET${what} - press Start recording now; if it still does not start, open the recorder to see why`, { alert: true, startNow: true });
       if (extra.micsOpen === false) return bar(`Armed${what} - click anywhere on this page once before ${extra.armedAt ?? "the lesson's start"} so the browser lets the recorder open the microphones`, { startNow: now });
       return bar(`Armed${what} - recording starts at ${extra.armedAt ?? "the lesson's start"} by itself`);
@@ -346,13 +346,18 @@ export function resumeView(r: Session["resume"], nowMs: number): BarExtra["resum
  * hearing anything, is used to let the sound run (no special button to find).
  */
 let wakeHooked = false;
+/**
+ * The browser is holding sound back, as far as anyone knows: the last prepare() said so and the engine's audio is
+ * not running now (10 Dec 2026: it can start by itself once the microphones are open, with no click).
+ */
+function soundHeld(s: Session): boolean { return s.contextRunning === false && s.rec.soundRunning !== true; }
 function hookWakeClick() {
   if (wakeHooked || typeof document === "undefined") return;
   wakeHooked = true;
   const wake = () => {
     const c = current;
     if (!c) return;
-    if (c.state === "stalled" || c.contextRunning === false) void allowSound();
+    if (c.state === "stalled" || soundHeld(c)) void allowSound();
   };
   document.addEventListener("pointerdown", wake, true);
   document.addEventListener("keydown", wake, true);
@@ -453,7 +458,13 @@ export async function armTick(): Promise<void> {
       try { const p = await withTimeout(s.rec.prepare(), CALL_LIMIT_MS); s.contextRunning = p.contextRunning; s.devicesOk = p.devices.status === "ok"; } catch { /* said by the engine */ }
     }
     if (s.devicesOk === false) { d.problem = "a microphone is not plugged in"; return; }
-    if (s.devicesOk !== true || s.contextRunning !== true) return;              // the bar asks for the click
+    if (s.devicesOk !== true) return;
+    // 10 Dec 2026 (audit of the recording chain): sound the browser holds back no longer stops the arming. Before,
+    // a page reloaded with no click after it armed nothing until someone clicked (Mars, 9 Dec: reloaded 19:28,
+    // armed 19:36 on the first click; 6 of 9 lessons that week began 6 to 66 minutes late). The engine opens the
+    // microphones first and makes its audio anew while they are live, which Chrome lets run with no click
+    // (docs/evidence/C2-capture-core.md, "Arm and start WITHOUT a click"). Never silent: the bar keeps asking
+    // for the click, as an alert, until the engine's audio runs (soundHeld).
     if (!CAN_ARM.includes(s.state) || now < d.retryAt) return;
     const next = nextAfter(lesson, d.lessons ?? [], d.w);
     const stopAt = next ? lessonTimes(next, d.w).start : undefined;
@@ -849,7 +860,7 @@ export function barExtra(): BarExtra {
   return {
     next: ready && d?.next ? { className: d.next.className, at: d.next.at } : null,
     problem: d?.problem ?? null,
-    needsClick: s.contextRunning === false,
+    needsClick: soundHeld(s),
     fullscreen: !!fullscreenEl(),
     interrupted: d?.interrupted ?? false,
     armedAt: d?.armedAt?.at ?? null,
