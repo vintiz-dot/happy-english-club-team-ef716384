@@ -74,6 +74,10 @@ eq("the clip's video is emptied and removed BEFORE the backup's sound starts",
   && failFn.indexOf("root_BACKUP().start(") > failFn.indexOf("removeChild(vid)") && /setTimeout\(function \(\) \{\s*if \(finished\) return;\s*back = root_BACKUP\(\)\.start/.test(failFn), true);
 eq("a clip that failed before goes straight to its backup", /if \(v\.backup && root_BACKUP\(\)\.isBad\(v\.clip\)\) \{ fail\("known"\); return; \}/.test(vs), true);
 eq("without a backup a failing clip still moves on as before", /if \(!v\.backup\) \{ end\(why\); return; \}/.test(failFn), true);
+eq("a clip whose picture stops part-way plays to there, then its backup from that second, and is not marked bad",
+  /t >= v\.backup\.picture_end - 0\.3\) \{ goodT = v\.backup\.picture_end; fail\("picture-end"\)/.test(vs) && /if \(why !== "picture-end"\) root_BACKUP\(\)\.markBad/.test(failFn)
+  && /why === "picture-end" \? goodT/.test(failFn), true);
+eq("the feed passes picture_end", tvBackup({ backup_state: "ready", backup: { ...ready.backup, picture_end: 17.2 } }, urls).picture_end, 17.2);
 eq("leaving the scene stops the backup", /if \(back\) \{ back\.stop\(\); back = null; \}/.test(vs), true);
 
 // ---------------------------------------------------------------- backup.js: logic, in a sandbox
@@ -98,7 +102,7 @@ eq("the backup's HTML: picture in single-quoted url(), no quote can break out, t
 // ---------------------------------------------------------------- Admin "Now on the TV"
 const nowTs = read("src/lib/receptionNow.ts");
 eq("Admin's Now on the TV has words for each backup state",
-  ["backup:playing", "backup:error", "backup:no-start", "backup:stalled", "backup:frozen", "backup:known", "backup:failed"].every((k) => nowTs.includes(`"${k}"`)), true);
+  ["backup:playing", "backup:picture-end", "backup:error", "backup:no-start", "backup:stalled", "backup:frozen", "backup:known", "backup:failed"].every((k) => nowTs.includes(`"${k}"`)), true);
 
 // ---------------------------------------------------------------- the database
 const mig = read("supabase/migrations/20261210050000_class_highlight_backup.sql");
