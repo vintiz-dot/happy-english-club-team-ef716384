@@ -393,7 +393,11 @@
     var last = 0;
     for (i = 0; i < items.length; i++) {
       it = items[i];
-      if (it.n && it.big) it.n.num.style.textAlign = it.align; // its width is set while it counts (frame)
+      if (it.n && it.big) {
+        it.n.num.style.textAlign = it.align; // its width is set while it counts (frame)
+        // the punch grows away from the word beside the number ("980 pts"), not into it
+        if (it.align !== "center") it.n.num.style[TO] = it.align === "right" ? "100% 50%" : "0 50%";
+      }
       var len = it.kind === "count" ? 70 : it.kind === "words" ? 60 + 4 * it.words.length : it.kind === "confetti" ? 125 : 45;
       last = Math.max(last, it.at + len);
     }
