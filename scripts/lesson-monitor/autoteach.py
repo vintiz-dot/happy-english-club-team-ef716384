@@ -63,8 +63,6 @@ import json
 
 import numpy as np
 
-import pilot_common as pc
-
 SETTINGS = {
     "one_voice_min": 0.65,
     "clean_min_s": 8.0,
@@ -102,8 +100,12 @@ def _scores(vec: np.ndarray, prints: dict[str, list], k: int) -> dict[str, float
     out = {}
     for sid, vs in prints.items():
         if len(vs):
-            c = np.sort(np.asarray(vs, dtype=np.float64) @ np.asarray(vec, dtype=np.float64))[::-1]
-            out[sid] = float(np.mean(c[:k]))
+            c = np.asarray(vs, dtype=np.float64) @ np.asarray(vec, dtype=np.float64)
+            # as attribute.child_scores (10 Dec 2026): a NaN sample is left out, never the child's whole score. A NaN
+            # passed every "too weak / too close" test below (a comparison with NaN is False) and so could teach.
+            c = np.sort(c[np.isfinite(c)])[::-1]
+            if len(c):
+                out[sid] = float(np.mean(c[:k]))
     return out
 
 
@@ -139,10 +141,13 @@ def decide(reading: dict, vecs: dict, child: str, own: dict, others: dict, *, sh
     if confirmed_s < s["confirmed_min_s"] or not len(own.get(shown) or []) or shown not in vecs:
         return wait("no_print")
     v = np.asarray(vecs[shown], dtype=np.float64)
+    if not np.all(np.isfinite(v)):
+        return wait("not_one_voice")  # a vector that is not a number says nothing about whose voice it is
     mine = _scores(v, {child: own[shown]}, s["top_k"]).get(child)
     oth = _scores(v, {c: vs for c, vs in (others.get(shown) or {}).items() if c != child}, s["top_k"])
     best_other = max(oth.values()) if oth else None
-    det.update(score=_r(mine), other=_r(best_other), margin=_r(mine - best_other) if best_other is not None else None)
+    det.update(score=_r(mine), other=_r(best_other),
+               margin=_r(mine - best_other) if mine is not None and best_other is not None else None)
     if best_other is None:
         return wait("no_others")      # nobody to compare with: the margin would prove nothing (precision first)
     post = calib.reading_posteriors(shown, mine, oth, float(reading.get("clean_s") or 0.0)) if calib is not None else None
@@ -195,7 +200,8 @@ def decide_roll_call(group: dict, child: str, own: list, others: dict, peers: di
     def wait(why):
         return {"teach": False, "eligible": False, "why": why, "detail": det}
     vec = (group.get("vecs") or {}).get(shown)
-    if one is None or not np.isfinite(one) or float(one) < s["one_voice_min"] or vec is None:
+    if one is None or not np.isfinite(one) or float(one) < s["one_voice_min"] or vec is None \
+            or not np.all(np.isfinite(np.asarray(vec, dtype=np.float64))):
         return wait("not_one_voice")
     if secs < s["roll_call_min_s"]:
         return wait("short")
@@ -216,7 +222,10 @@ def decide_roll_call(group: dict, child: str, own: list, others: dict, peers: di
     if best_other is not None and best_other >= threshold and (mine is None or mine - best_other < s["raw_margin"]):
         return wait("close_to_other")
     for c, pv in (peers or {}).items():
-        if c != child and pv is not None and float(np.asarray(pv, dtype=np.float64) @ v) >= threshold:
+        if c == child or pv is None:
+            continue
+        cos = float(np.asarray(pv, dtype=np.float64) @ v)
+        if not np.isfinite(cos) or cos >= threshold:   # a peer that cannot be compared is not shown to be another voice
             return wait("same_voice")
     if breaker_off:
         return wait("auto_off")
@@ -265,7 +274,10 @@ def load_state() -> dict:
 
 
 def save_state(d: dict) -> None:
-    pc.out(state_file()).write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
+    # whole or not at all (10 Dec 2026, engine review): a half-written file read as {} and switched a tripped breaker
+    # back on
+    import voiceprints
+    voiceprints.write_atomic(state_file(), json.dumps(d, separators=(",", ":")))
 
 
 def note_teacher_answer(rid: str, key: str, g: dict, a: dict) -> None:
