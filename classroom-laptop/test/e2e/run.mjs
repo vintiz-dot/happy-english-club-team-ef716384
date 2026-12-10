@@ -14,7 +14,8 @@
 //   --work <folder>    where the pretend transmitters and the test app's data go (default: the temp folder); they
 //                      are deleted at the end
 //   --rate <Hz>        the pretend recordings' sample rate (default 48000: files as big as real ones, which take no
-//                      room on a Linux disk; on Windows they do, so use 4000 there: 13 recordings in about 0.6 GB)
+//                      room on a Linux disk; on Windows they may, so use 8000 there, the lowest a Lark file may
+//                      have: 13 recordings in about 1.4 GB at most)
 //
 // What runs for real: the app's preload, its drive reading, its Lark handlers and the hand-off of recordings to the
 // page (test/e2e/main.cjs uses the same modules as main.cjs); the site's Lark mics card, panel, rules, queue and
@@ -87,6 +88,8 @@ function wav(file, from, to) {
   const fd = fs.openSync(file, "w");
   fs.writeSync(fd, b, 0, 44, 0);
   fs.writeSync(fd, randomBytes(4096), 0, 4096, 44);
+  // Windows gives a file all its room at once unless it is marked sparse first (it stays whole where that is refused).
+  if (process.platform === "win32") spawnSync("fsutil", ["sparse", "setflag", file], { stdio: "ignore" });
   fs.ftruncateSync(fd, 44 + dataBytes);                    // the rest is silence, and takes no room on disk
   fs.writeSync(fd, randomBytes(4096), 0, 4096, 44 + dataBytes - 4096);
   fs.closeSync(fd);
