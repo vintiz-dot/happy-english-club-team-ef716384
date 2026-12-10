@@ -889,6 +889,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     # the enrolment groups count toward the offered maximum, so the voice groups get what is left of it
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
     groups = merge_groups(attribute.make_groups(rest, rid, budget, prints=prints, roster=klass), rest, egroups)
+    same_lesson = same_lesson_shadow(results, rest, rgroups, rturns, rid, log)
     n_read = reading_decisions(groups, rid, list(embedders), allowed, seats, calib=calib, log=log)
     n_roll = roll_call_decisions(groups, rid, allowed, seats, log=log)
     short_n, short_s = attribute.not_offered(rest)
@@ -912,7 +913,8 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     body["mics"] = {"teacher_worn": True, "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
                     "speaking": speaking, "map_suggestions": sugg,
                     "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused,
-                              "roll_call": rollcall.name_rows(rc_rows)},
+                              "roll_call": rollcall.name_rows(rc_rows),
+                              **({"same_lesson": same_lesson} if same_lesson else {})},
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
                                  "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "timing_s": lk.timing,
@@ -1016,6 +1018,27 @@ def reading_decisions(groups: list[dict], rid: str, models: list[str], allowed: 
                              check=autoteach.is_check(rid, g["key"]))
         g.update(auto_decision=d, wait=d["why"], eligible=d["eligible"], teach=d["teach"])
     return len(readings)
+
+
+def same_lesson_shadow(results: list[dict], rest: list[dict], rgroups: list[dict], rturns: list[tuple], rid: str,
+                       log=None) -> dict | None:
+    """anchors.measure for the report (mics.enrol.same_lesson): how much of this lesson's child speech its own roll
+    calls and readings could name. In shadow: it names nothing, and a problem leaves the numbers out."""
+    try:
+        import anchors
+        import voice
+        shown = voice.SETTINGS["shown_model"]
+        out = anchors.measure(results, rest, rgroups, rturns, shown, voice.threshold_for(shown))
+    except Exception as e:  # noqa: BLE001 - a measurement never stops a lesson
+        if log:
+            log(f"{rid} lark: same-lesson shadow left out: error_{type(e).__name__.lower()}"[:120])
+        return None
+    if out and log:
+        h = out["held_out"]
+        log(f"{rid} lark: same-lesson anchors (shadow) of {out['children']} child(ren): would name {out['anchor_s']} s "
+            f"of {out['speech_s']} s ({out['new_s']} s new); held out: {h['right_s']} s right, {h['wrong_s']} s wrong, "
+            f"{h['unsure_s']} s unsure")
+    return out
 
 
 def roll_call_decisions(groups: list[dict], rid: str, allowed: set[str], seats, log=None) -> int:
