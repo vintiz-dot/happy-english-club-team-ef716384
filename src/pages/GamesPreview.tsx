@@ -28,6 +28,7 @@ import { SpeakWords, T } from "@/components/speakGames/text";
 import { CATALOG } from "@/lib/lessonDecks/catalog.generated";
 import { bookLabel, type BookChoice } from "@/lib/lessonDecks/views";
 import { memoryStore } from "@/lib/speakGames/api";
+import { previewPip } from "@/lib/speakGames/pip";
 import { sw } from "@/lib/speakGames/copy";
 
 const BOOKS: Record<string, { book: BookChoice; ages: string; name: string }> = {
@@ -49,6 +50,7 @@ export default function GamesPreview() {
   const typed = params.get("typed") === "1";
   const vi = params.get("vi") === "1";
   const store = useMemo(() => memoryStore({ coins: 40 }), []);
+  const pip = useMemo(() => previewPip(), []);
   // the unit in play: a deck of that unit stands for "what the teacher last presented"
   const deck = useMemo(() => {
     const entry = CATALOG.find((e) => e.curriculum === chosen.book.curriculum && e.level === chosen.book.level && e.unit === unit);
@@ -77,7 +79,7 @@ export default function GamesPreview() {
         <SpeakWords vi={vi}>
           <PageHeader eyebrow={`Preview · ${chosen.name}`} title={<T k="title" viClassName="font-sans" />} description={lead.en} />
           <SpeakGames
-            key={`${key}:${unit}`} store={store} storeKey={`preview:${key}`} preview typed={typed} nowDeckId={deck}
+            key={`${key}:${unit}`} store={store} pip={pip} storeKey={`preview:${key}`} preview typed={typed} nowDeckId={deck}
             cls={cls}
           />
           <p>

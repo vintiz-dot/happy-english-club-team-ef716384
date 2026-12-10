@@ -131,6 +131,37 @@ export const speakCopy = {
   "showdown.saved": { en: "Saved. Class points went to {n} children for what they said.", vi: "Đã lưu. {n} bạn được cộng điểm lớp cho những câu đã nói.", draft: true },
   "showdown.nomic": { en: "Play without the microphone (you judge every answer)", vi: "Chơi không cần micro (thầy cô chấm từng câu)", draft: true },
   "showdown.end": { en: "End the game", vi: "Kết thúc", draft: true },
+
+  // Teach Pip: the child teaches the mascot an idea from the unit; Pip only asks. Nothing here says how it went:
+  // only the teacher's note does, once the teacher has read the talk.
+  "pip.name": { en: "Teach Pip", vi: "Dạy Pip", draft: true },
+  "pip.body": { en: "Pip does not understand this unit's big idea. Explain it out loud, and Pip will ask you questions.", vi: "Pip chưa hiểu ý chính của bài này. Con giải thích thành tiếng, Pip sẽ hỏi lại con.", draft: true },
+  "pip.about": { en: "Today: {title}", vi: "Hôm nay: {title}", draft: true },
+  "pip.start": { en: "Teach Pip", vi: "Dạy Pip", draft: true },
+  "pip.resume": { en: "Go on teaching Pip", vi: "Dạy Pip tiếp", draft: true },
+  "pip.done.today": { en: "Pip has had today's talk. Come back tomorrow!", vi: "Hôm nay Pip đã học xong. Mai con quay lại nhé!", draft: true },
+  "pip.none": { en: "Pip has nothing to ask about this unit yet. Choose another unit below.", vi: "Pip chưa có gì để hỏi về bài này. Con chọn bài khác ở dưới nhé.", draft: true },
+  "pip.left": { en: "{n} questions left", vi: "Còn {n} câu hỏi", draft: true },
+  "pip.speaking": { en: "Pip is asking", vi: "Pip đang hỏi", draft: true },
+  "pip.ready": { en: "Answer now", vi: "Trả lời ngay", draft: true },
+  "pip.listening": { en: "Pip is listening. Take your time.", vi: "Pip đang nghe. Con cứ từ từ nói.", draft: true },
+  "pip.thinking": { en: "Pip is thinking", vi: "Pip đang nghĩ", draft: true },
+  "pip.done": { en: "I have finished", vi: "Con nói xong rồi", draft: true },
+  "pip.quiet": { en: "Pip did not hear you.", vi: "Pip chưa nghe thấy con.", draft: true },
+  "pip.again": { en: "Say it again", vi: "Nói lại", draft: true },
+  "pip.hear": { en: "Hear Pip again", vi: "Nghe Pip hỏi lại", draft: true },
+  "pip.you": { en: "You said:", vi: "Con đã nói:", draft: true },
+  "pip.fail": { en: "Pip could not answer. Try again.", vi: "Pip chưa trả lời được. Con thử lại nhé.", draft: true },
+  "pip.retry": { en: "Try again", vi: "Thử lại", draft: true },
+  "pip.end.title": { en: "You taught Pip today!", vi: "Hôm nay con đã dạy Pip!", draft: true },
+  "pip.end.body": { en: "Your teacher will read your talk and write back to you.", vi: "Thầy cô sẽ đọc và viết lại cho con.", draft: true },
+  "pip.end.points": { en: "+{n} class points", vi: "+{n} điểm lớp", draft: true },
+  "pip.back": { en: "Back to the games", vi: "Về trang trò chơi", draft: true },
+  "pip.talks": { en: "Your talks with Pip", vi: "Các lần con dạy Pip", draft: true },
+  "pip.waiting": { en: "Your teacher is reading it", vi: "Thầy cô đang đọc", draft: true },
+  "pip.learned": { en: "Pip learned {n} of {all} ideas from you", vi: "Pip đã học được {n} trên {all} ý từ con", draft: true },
+  "pip.teacher": { en: "Your teacher says:", vi: "Thầy cô nhắn:", draft: true },
+  "pip.preview": { en: "Preview: this Pip asks four set questions and saves nothing. The real Pip answers what the child says.", vi: "Bản xem thử: Pip này hỏi bốn câu có sẵn và không lưu gì. Pip thật sẽ hỏi theo điều con nói.", draft: true },
 } satisfies Record<string, CopyEntry>;
 
 export type SpeakCopyKey = keyof typeof speakCopy;

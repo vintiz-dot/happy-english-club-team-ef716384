@@ -8,6 +8,7 @@
  */
 import { useMemo } from "react";
 import { CATALOG, type UnitEntry } from "@/lib/lessonDecks/catalog.generated";
+import type { Unit } from "@/lib/lessonDecks/types";
 import { PICTURES } from "@/lib/lessonDecks/pictures";
 import { shelfUnits } from "@/lib/lessonDecks/studentShelf";
 import { entryForDeck, useUnits } from "@/lib/lessonDecks/useUnits";
@@ -30,6 +31,8 @@ export interface ClassBank {
   /** the review quiz's 0-8 size of the class */
   level: number;
   bank: SpeakItem[];
+  /** the unit in play, loaded (its big question and the teacher's understandings are what Pip asks about) */
+  focus: Unit | null;
 }
 
 export function useClassBank(cls: GameClass | null, nowDeckId: string | null, chosenUnit: number | null): ClassBank {
@@ -53,5 +56,6 @@ export function useClassBank(cls: GameClass | null, nowDeckId: string | null, ch
   return {
     status: units.length === 0 ? "none" : loaded === null ? "loading" : "ready",
     units, nowUnit, focusUnit, level, bank,
+    focus: loaded?.find((u) => u.unit === focusUnit) ?? null,
   };
 }

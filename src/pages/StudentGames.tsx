@@ -16,6 +16,7 @@ import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
 import { classBook } from "@/lib/lessonDecks/views";
 import { databaseStore } from "@/lib/speakGames/api";
+import { databasePip } from "@/lib/speakGames/pip";
 import { sw } from "@/lib/speakGames/copy";
 import type { GameClass } from "@/lib/speakGames/useClassBank";
 import { cn } from "@/lib/utils";
@@ -88,6 +89,7 @@ export default function StudentGames() {
   const list = classes.data ?? [];
   const cls = list.find((c) => c.id === picked) ?? list[0] ?? null;
   const store = useMemo(() => (child && cls ? databaseStore(child, cls.id) : null), [child, cls]);
+  const pip = useMemo(() => (child && cls ? databasePip(child, cls.id) : undefined), [child, cls]);
 
   if (view === "family") {
     return (
@@ -134,7 +136,7 @@ export default function StudentGames() {
           ) : !cls || !store ? (
             <EmptyState kind="none" title={<T k="noBook" />} body={<T k="noBook.body" />} />
           ) : (
-            <SpeakGames key={`${child}:${cls.id}`} store={store} storeKey={`${child}:${cls.id}`} cls={cls} nowDeckId={now.data?.[cls.id] ?? null} />
+            <SpeakGames key={`${child}:${cls.id}`} store={store} pip={pip} storeKey={`${child}:${cls.id}`} cls={cls} nowDeckId={now.data?.[cls.id] ?? null} />
           )}
         </SpeakWords>
       </Page>

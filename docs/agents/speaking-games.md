@@ -37,6 +37,19 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 
 `/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`.
 
+## Teach Pip (owner, 10 Dec 2026)
+
+The owner asked for homework where the child teaches a model an idea from the lessons ("for example kindness") and it "keeps asking them questions". Agreed the same day: the learner is Pip, the mascot, who talks back live but **only asks**; the teacher approves a draft result; one talk a child a day.
+
+- **Pip only asks.** Pip never teaches, corrects the child's English, praises or marks. The rules the model is given, the fixed first line, the fixed closing lines and every check on what the model returns are in `supabase/functions/_lib/teach-pip.ts`. `cleanSay` cuts a reply back to one question and replaces anything else with a plain question; do not loosen it to let the model "encourage".
+- **What Pip asks about** is the unit in play: its big question and `Unit.generalizations` (the teacher's planned understandings, at most six). They go to the model and the teacher, never to the child. The topic comes from the deck in the browser, so `cleanTopic` treats it as outside text.
+- **The result is the teacher's.** After a talk the model drafts, for each idea, explained / partly / not yet with the child's own words quoted (`cleanDraft` drops a quote the child did not say and takes back an "explained" without one). The draft is in `pip_talks.draft`, which only staff can select. The child and the family read `pip_home`, which gives a talk's count of ideas and the note only after `pip_review` (the teacher's ticks). Never show a child anything a model wrote about their talk.
+- **Off until an admin switches it on** (`pip_settings`, the switch is on `/teacher/speak-games`). Each talk spends the school's Claude credit; the function records the tokens of every talk and the teacher's page shows the month's figure. `teach-pip` starts with `requireSpender`.
+- **Money and points.** `pip_close` (service role only) pays 10 class points once the child has spoken three times, inside the games' 100 a day, and counts the day for the streak. A talk does not use the games' fifteen minutes. A talk Pip stopped for a concern pays nothing and is listed first for the teacher.
+- **A concern.** If the child's words suggest they are being hurt, in danger or very upset about real life, the model sets `concern`; the talk ends with a fixed line telling the child to speak to the teacher or a grown-up they trust, and the teacher's list flags it. That flag is a prompt for a person to read the talk, nothing more.
+- **Screens.** `TeachPip.tsx` (the talk: Pip's question is read aloud before the microphone opens; a turn ends after 3.5 quiet seconds once something was said, or on the child's button), the card and past talks in `SpeakGames.tsx`, `PipReview.tsx` on the teacher's page. The preview uses `previewPip()`: four set questions, no model, nothing saved.
+- **Not proven (11 Dec 2026):** no real child has talked to Pip; the model's questions have not been read on real talks (read the first ten talks before trusting the prompt); the teacher's screen has been type-checked and its database calls tested, but not seen against the live database; the cost per talk (10 to 20 US cents at list price for ten questions and a draft) is an estimate until `pip_queue`'s month figure has real talks in it.
+
 ## Not proven yet (10 Dec 2026)
 
 - Real microphones and real children: Azure's scripted assessment of a child's voice, the pass marks, the pauses, Zalo's in-app browser (the page asks to be opened in Chrome or Safari), iPhone Safari's speech recognition as the fallback.
@@ -45,4 +58,4 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 
 ## Tests
 
-`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring).
+`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points).

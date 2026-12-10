@@ -372,6 +372,14 @@ console.log('\n2. every RPC called is pinned');
     speak_spend: 'no (the same people: game coins for a power-up, never below zero; coins are not points and not money)',
     speak_class_finish: "points (the class's teacher or admin: a class game's results for enrolled children, the same caps and ledger)",
     speak_class_week: "read (a class's teacher or admin, or one enrolled child: who said how many things right this week)",
+    // Teach Pip (20261211110000_teach_pip.sql, 11 Dec 2026): read before pinning. No money anywhere; pip_close writes a
+    // fixed few class points through the ledger, inside the games' daily cap, and only the edge function may call it.
+    pip_home: "read (the child, their family, their teacher or admin, enrolled in that class: the child's talks; a result only once a teacher approved it)",
+    pip_queue: "read (a class's teacher or admin: the class's talks with what was said and the model's draft)",
+    pip_review: "no (a class's teacher or admin: which ideas the child explained and the note the child reads)",
+    pip_set_enabled: 'no (admin only: the one switch row, Teach Pip on or off)',
+    pip_close: "points (service role, from teach-pip: ends a talk; 10 'engagement' points once the child spoke three times, inside the games' 100 a day, paid once)",
+    speak__enrolled: 'read (service role, from teach-pip: is this child in this class today)',
     // Lark mics, tick the drives and upload (20261211010000, 10 Dec 2026): read before pinning; no money anywhere.
     lark_raw_waits_for_recording: 'read (any signed-in account: answers true, so the page knows the server holds a mic sent before its recording is saved)',
   };
