@@ -1,20 +1,25 @@
 name: Database restart
-run-name: Database restart ${{ github.event_name == 'schedule' && 'nightly' || 'by hand' }}
+run-name: Database restart, ${{ inputs.what || 'restart' }}
 
 # Restart the database server every night (owner, 8 Dec 2026: "Stay free, restart nightly").
 # Why: the free "Nano" server has 0.5 GB of memory and the app needs more, so it borrows slow disk (swap) and fills
 # it up during the day. On 8 Dec at 19:20 Hanoi it stopped answering and the app could not sign in until a restart.
 # A restart empties the swap. It takes about 4 minutes, so it runs at night:
-#   - at 04:17 Hanoi (21:17 UTC), after the 03:00 backup; it waits while a backup is still running. (It first
-#     ran "after the backup finished", but on 9 Dec GitHub never started the 03:00 backup, so nothing restarted.
-#     Its own schedule, off the busy top of the hour, does not depend on the backup running.)
+#   - NIGHTLY: by the database's own timer, not here. GitHub never fires schedules in this repository (no scheduled
+#     run has ever started), so pg_cron 'db-nightly-restart' (04:17 Hanoi, migration 20261210100000) calls the edge
+#     function db-nightly-restart, which needs the key HEC_MGMT_TOKEN: Run workflow with "give-key" puts it there.
+#   - BY HAND: Run workflow with "restart" restarts now, with the checks below.
 #   - not while a lesson is recording or a Lark upload is moving (it tries again the next night).
 # Run workflow (Actions > Database restart) restarts it now, with the same checks.
 # Secrets (already there for the automatic deploys): SUPABASE_ACCESS_TOKEN and SUPABASE_DB_URL.
 on:
-  schedule:
-    - cron: "17 21 * * *"
   workflow_dispatch:
+    inputs:
+      what:
+        description: "restart = restart the database now; give-key = copy SUPABASE_ACCESS_TOKEN to the nightly restart function"
+        type: choice
+        options: [restart, give-key]
+        default: restart
 
 permissions:
   contents: read
@@ -28,8 +33,26 @@ env:
   REF: aswgmbefikhsnhogtryv
 
 jobs:
+  give-key:
+    name: Give the nightly restart its key
+    if: inputs.what == 'give-key'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Set the function secret HEC_MGMT_TOKEN
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error title=No Supabase token::Add the repository secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          supabase secrets set "HEC_MGMT_TOKEN=$SUPABASE_ACCESS_TOKEN" --project-ref "$REF"
+          supabase secrets list --project-ref "$REF" | grep -q HEC_MGMT_TOKEN && echo "Key in place."
+
   restart:
     name: Restart the database server
+    if: inputs.what != 'give-key'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
