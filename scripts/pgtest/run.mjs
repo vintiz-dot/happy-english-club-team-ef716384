@@ -372,6 +372,9 @@ const SUITES = [
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
   // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
   { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
+  // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
+  { name: "reception highlight backup", file: "reception-highlight-backup.test.mjs", migrations: [] },
+  { name: "reception highlight backup database", file: "reception-highlight-backup-db.test.mjs", migrations: [] },
   // Reception TV on/off hours from the timetable (ESP32 + PC helper ask reception-feed op "hours").
   { name: "reception hours", file: "reception-hours.test.mjs", migrations: [] },
   // Class highlights: teachers/TAs upload pending clips, only admins approve (reception TV).

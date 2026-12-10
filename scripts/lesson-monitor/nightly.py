@@ -516,6 +516,31 @@ def _phone_uploads(api, model, transcribe):
     return model
 
 
+def _highlight_backups(api, model, transcribe):
+    """Between lessons: a still, cleaned sound and subtitles for each approved class highlight, for the reception
+    TV to show when the clip itself will not play (highlight_backup.py, owner 10 Dec 2026). Never ends the watch;
+    a database without the columns yet is quiet."""
+    import highlight_backup
+    try:
+        rows = highlight_backup.waiting(api)
+    except Exception:  # noqa: BLE001 - migration not applied yet, a dropped line
+        return model
+    if not rows:
+        return model
+    _say("working", doing="highlights")
+    holder = {"model": model}
+
+    def words(x):
+        if holder["model"] is None:
+            holder["model"] = transcribe.load_model()
+        return transcribe_phone_upload(x, holder["model"])
+    try:
+        highlight_backup.run(api, words, pc.log, pc.stopped, rows)
+    except Exception as e:  # noqa: BLE001
+        pc.log(f"highlight backup: error_{type(e).__name__.lower()}")
+    return holder["model"]
+
+
 def _lark_raw(api) -> None:
     """Between lessons: Lark transmitters' files the laptop sent whole, made into mic tracks (lark_raw.py, 5 Dec
     2026). Never ends the watch; a database without the table yet is quiet."""
@@ -1425,6 +1450,7 @@ def main(argv=None) -> int:
             model = _run_batch(api, a, step0, model, progress, transcribe)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():
                 model = _phone_uploads(api, model, transcribe)
+                model = _highlight_backups(api, model, transcribe)
             if not a.watch or a.list or pc.stopped():
                 if pc.stopped():
                     _say("stopping")
