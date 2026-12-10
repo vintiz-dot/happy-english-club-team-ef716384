@@ -8,8 +8,9 @@
  * added to a complete recording), the pieces become ONE WAV, silence filling any gap so frame n is the recording's
  * frame n, and it goes into the Lark mic queue (src/lib/larkImports) as the mic number the mic check saved. From
  * there it is exactly a Lark transmitter: sent whole, lined up and voice-named by the lesson monitor, shown on the
- * report. Nothing here talks to the server except to read the recording's status and, when no Lark mics are used in
- * the room, to say "transcribe now" once the mic is up.
+ * report. Nothing here talks to the server except to read the recording's status. (It used to say "transcribe now"
+ * when the set-up said no Lark mics are used in the room; since 20261210090000 the server ends the hold by itself
+ * once the mics are in, and that call let a lesson go before its Lark mics when the set-up was wrong.)
  *
  * Nothing is deleted from the laptop until the queue says the mic is done (or 7 days pass).
  */
@@ -202,10 +203,6 @@ async function followUp(row: LessonRow) {
   const job = larkImports.snapshot().find((j) => j.recordingId === row.recordingId);
   const st = job?.states[studentMicOf(row)];
   if (st?.kind !== "done" && st?.kind !== "refused") return;
-  if (st.kind === "done" && !row.setup.larkToo && !row.startNowAsked) {
-    // No Lark transmitters in this room: the lesson need not wait for "Done, transcribe now".
-    try { await (supabase as any).rpc("lesson_monitor_start_now", { p_recording: row.recordingId, p_replace_report: false }); } catch { /* the hold lapses by itself */ }
-  }
   await put(LESSONS, { ...row, state: "done", startNowAsked: true, note: st.kind === "refused" ? st.error : undefined, updatedAt: Date.now() });
   await forgetPieces(row.recordingId);
 }

@@ -41,6 +41,28 @@ export function readSetup(v: unknown): TwoChannelSetup | null {
   return { teacherChannel: tc, studentMic: mic, larkToo: o.larkToo === true, checkedAt: typeof o.checkedAt === "string" ? o.checkedAt : "" };
 }
 
+/** What recorder_device_profiles holds of one browser's mic check (the caller's own rows). */
+export interface SavedKitRow { install_id: string; teacher_label: string | null; checks: unknown; updated_at: string | null }
+
+/**
+ * 10 Dec 2026 (audit of the recording chain): the kit's set-up is saved per browser, and the students' mic reached
+ * the server in 1 of 4 lessons because the browser that records had none while another window on the same laptop
+ * did. The set-up this teacher saved for the SAME receiver (same label) in another browser is taken up: the newest
+ * one. Null when this browser has its own, the teacher's mic is the phone, or no other browser has one.
+ */
+export function setupFromOtherBrowsers(
+  mine: { installId: string; teacherLabel: string; hasSetup: boolean; teacherOnPhone?: boolean },
+  rows: SavedKitRow[],
+): TwoChannelSetup | null {
+  if (mine.hasSetup || mine.teacherOnPhone || !mine.teacherLabel) return null;
+  const found = rows
+    .filter((r) => r && r.install_id !== mine.installId && r.teacher_label === mine.teacherLabel)
+    .map((r) => ({ at: String(r.updated_at ?? ""), setup: readSetup((r.checks as Record<string, unknown> | null)?.two_channel) }))
+    .filter((r): r is { at: string; setup: TwoChannelSetup } => !!r.setup)
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  return found[0]?.setup ?? null;
+}
+
 /** Names that look like a two-transmitter wireless receiver (a hint only: the meters decide). */
 export function looksLikeTwoChannelKit(label: string | null | undefined): boolean {
   return /\bboya|boyalink|boyamic|by-?v\d|by-?wm|wireless\s*mic|rx\b|receiver/i.test(String(label ?? ""));

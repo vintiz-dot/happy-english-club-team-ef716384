@@ -202,7 +202,10 @@ export function DailyRecorder({ userId, onSetup, onActiveChange }: { userId: str
     try {
       let r = rec.current;
       if (!r) {
-        r = await engine.createRecorder({ client, userId, profile });
+        // 10 Dec 2026: the two-channel kit's set-up saved in this teacher's other browser is taken up here too.
+        const withKit = (profile && !profile.twoChannel ? await engine.profileWithKit?.(client, userId) : null) ?? profile;
+        if (withKit && withKit !== profile) setProfile(withKit);
+        r = await engine.createRecorder({ client, userId, profile: withKit });
         rec.current = r;
         adopt(userId, r);
         attachScreen();

@@ -20,6 +20,30 @@ ok("twoChannel.ts imports nothing (pure)", !/^\s*import\s(?!type)/m.test(twoSrc)
 
 console.log("=== the saved setup ===");
 eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" }), { teacherChannel: 1, studentMic: 6, larkToo: true, checkedAt: "x" });
+// 10 Dec 2026: the kit was set up in one browser window and lessons were recorded in another, so the students' mic
+// reached the server in 1 of 4 lessons. The set-up saved for the same receiver in another browser is taken up.
+{
+  const BOYA = "Microphone (BOYALINK) (2f05:1394)";
+  const kit = { larkToo: false, checkedAt: "2026-12-08T13:36:49.417Z", studentMic: 4, teacherChannel: 0 };
+  const rows = [
+    { install_id: "mine", teacher_label: BOYA, checks: { browser: "Google Chrome" }, updated_at: "2026-12-08T10:35:00Z" },
+    { install_id: "other", teacher_label: BOYA, checks: { two_channel: kit }, updated_at: "2026-12-08T13:36:00Z" },
+    { install_id: "old", teacher_label: BOYA, checks: { two_channel: { ...kit, teacherChannel: 1 } }, updated_at: "2026-12-07T09:00:00Z" },
+    { install_id: "lapel", teacher_label: "Microphone (GCK)", checks: { two_channel: { ...kit, teacherChannel: 1 } }, updated_at: "2026-12-09T09:00:00Z" },
+  ];
+  const mine = { installId: "mine", teacherLabel: BOYA, hasSetup: false };
+  eq("this browser has none: the newest set-up for the same receiver is taken (mic 4 reads as 5)", R.setupFromOtherBrowsers(mine, rows),
+    { teacherChannel: 0, studentMic: 5, larkToo: false, checkedAt: "2026-12-08T13:36:49.417Z" });
+  eq("this browser has its own: left alone", R.setupFromOtherBrowsers({ ...mine, hasSetup: true }, rows), null);
+  eq("the teacher's mic is the phone: nothing", R.setupFromOtherBrowsers({ ...mine, teacherOnPhone: true }, rows), null);
+  eq("another receiver's set-up is never taken", R.setupFromOtherBrowsers({ ...mine, teacherLabel: "Microphone (Other)" }, rows), null);
+  eq("its own row does not count", R.setupFromOtherBrowsers({ ...mine, installId: "other" }, rows.slice(0, 2)), null);
+  eq("no rows, or rows without a usable set-up: nothing", [R.setupFromOtherBrowsers(mine, []), R.setupFromOtherBrowsers(mine, [{ install_id: "x", teacher_label: BOYA, checks: { two_channel: { teacherChannel: 7 } }, updated_at: "z" }, { install_id: "y", teacher_label: BOYA, checks: null, updated_at: null }])], [null, null]);
+}
+{
+  const src = readFileSync(resolve(repo, "src/lib/studentChannel.ts"), "utf8").replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "");
+  ok("the students' mic never says 'transcribe now' by itself (the server ends the hold once the mics are in)", !/lesson_monitor_start_now/.test(src));
+}
 // 8 Dec 2026, Jupiter: the students' mic was saved as mic 4 and took Lark transmitter 4's place. It is 5 now.
 eq("the default is mic 5", R.DEFAULT_STUDENT_MIC, 5);
 eq("a setup saved as mic 4 reads as mic 5", R.readSetup({ teacherChannel: 0, studentMic: 4 }).studentMic, 5);

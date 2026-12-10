@@ -166,6 +166,8 @@ interface Day {
 interface Session {
   userId: string; rec: RecorderLike; label: string; attached: number; state: RecorderState; offs: (() => void)[];
   pending: number; contextRunning: boolean | null; devicesOk: boolean | null; day: Day | null;
+  /** 10 Dec 2026: microphones that stopped during this lesson and are not back ("teacher", "room"). */
+  micsGone: string[];
   /** boot: kept until the day is started (prepare() moves the state before the lessons are known). */
   holding: boolean;
   /**
@@ -194,6 +196,8 @@ export interface BarExtra {
   problem?: string | null;
   /** The browser wants one click before sound (after a reload). */
   needsClick?: boolean;
+  /** 10 Dec 2026: microphones that stopped while recording and are not back ("teacher", "room"). */
+  micsGone?: string[];
   /** A full-screen page hides the recorder screen's own bar: draw this one even then. */
   fullscreen?: boolean;
   /** The page was reloaded while capturing. */
@@ -263,6 +267,10 @@ function barText(state: RecorderState, label: string, attached: boolean, extra: 
   switch (state) {
     case "recording":
       if (r?.status === "resumed") return bar(`Recording${what} - RESUMED after the page reloaded (${r.gapSec ?? 0} s without audio)`, { redDot: true, stop: true });
+      if (extra.micsGone?.length) {
+        const which = extra.micsGone.includes("teacher") && extra.micsGone.includes("room") ? "BOTH MICROPHONES" : extra.micsGone.includes("teacher") ? "THE TEACHER'S MICROPHONE" : "THE ROOM MICROPHONE";
+        return bar(`Recording${what} - ${which} STOPPED: check ${which === "BOTH MICROPHONES" ? "their USB plugs" : "its USB plug or receiver"}`, { redDot: true, stop: true, alert: true });
+      }
       return bar(`Recording${what}`, { redDot: true, stop: true });
     case "stalled":
       if (r?.status === "resuming") return bar(`RESUMING THE RECORDING${what} - the page was reloaded. Click anywhere on this page if it does not say Recording in a few seconds`, { alert: true, stop: true });
@@ -300,11 +308,19 @@ export function sessionFor(userId: string): RecorderLike | null {
 /** A new engine for this user: owned here from now on. */
 export function adopt(userId: string, rec: RecorderLike) {
   if (current && current.rec !== rec) void endSession();
-  const s: Session = { userId, rec, label: "", attached: 0, state: rec.state, offs: [], pending: 0, contextRunning: null, devicesOk: null, day: null, holding: false,
+  const s: Session = { userId, rec, label: "", attached: 0, state: rec.state, offs: [], pending: 0, contextRunning: null, devicesOk: null, day: null, holding: false, micsGone: [],
     held: [], heldChecked: false, everHeld: new Set(), progress: new Map(), resume: null, refreshing: false, refreshAgain: false, lastRefresh: 0, refreshTimer: null };
   s.offs.push(rec.on("state", ({ state }) => { s.state = state; onState(s); redraw(); maybeEnd(); }));
   s.offs.push(rec.on("upload", (p) => { s.pending = p?.pending ?? 0; if (p?.recordingId) s.progress.set(p.recordingId, p); requestRefresh(s); redraw(); maybeEnd(); }));
   s.offs.push(rec.on("recovered", () => { void refreshHeld(s); }));
+  // 10 Dec 2026 (audit of the recording chain; SKY 1, 8 Dec: the teacher's microphone was gone for 52 minutes and
+  // only the recorder screen said so): a microphone that stops is said on the bar of every page until it is back.
+  s.offs.push(rec.on("health", (h: any) => {
+    const track = typeof h?.track === "string" ? h.track : null;
+    if (!track) return;
+    if (h.kind === "device_unplugged" || h.kind === "device_lost") { if (!s.micsGone.includes(track)) { s.micsGone = [...s.micsGone, track]; redraw(); } }
+    else if (h.kind === "device_restored" && s.micsGone.includes(track)) { s.micsGone = s.micsGone.filter((t) => t !== track); redraw(); }
+  }));
   // 23 Nov 2026: a reload during a lesson resumes it; said on the bar of every page.
   s.offs.push(rec.on("resume", (e) => {
     s.resume = { status: e.status, gapSec: e.gapMs !== undefined ? Math.round(e.gapMs / 1000) : undefined, reason: e.reason, at: Date.now() };
@@ -515,6 +531,7 @@ function onState(s: Session) {
   else if (SAVING_STATES.includes(s.state) || s.state === "complete" || s.state === "abandoned" || s.state === "error")
     updateReady(s.userId, date, (x) => { if (x.capturing) x.capturing = null; });
   trackStopped(s, d);
+  if (!CAPTURING_STATES.includes(s.state) && s.micsGone.length) s.micsGone = [];   // the next lesson opens its microphones anew
   if (!CAPTURING_STATES.includes(s.state) && s.state !== "armed") void armTick();   // back-to-back: the next lesson at once
 }
 
@@ -861,6 +878,7 @@ export function barExtra(): BarExtra {
     next: ready && d?.next ? { className: d.next.className, at: d.next.at } : null,
     problem: d?.problem ?? null,
     needsClick: soundHeld(s),
+    micsGone: CAPTURING_STATES.includes(s.state) ? s.micsGone : [],
     fullscreen: !!fullscreenEl(),
     interrupted: d?.interrupted ?? false,
     armedAt: d?.armedAt?.at ?? null,

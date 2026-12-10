@@ -13,7 +13,7 @@
 
 import {
   BrowserCaptureSource, createRecorder, encodeWav, floatToInt16, getInstallId, listInputs, loadProfile, measure,
-  profileRow, saveProfile, supabaseBackend, swapVerdict, watchDevices,
+  profileRow, saveProfile, setupFromOtherBrowsers, supabaseBackend, swapVerdict, watchDevices,
   identicalBlocks,
   type DeviceProfile, type InputDevice, type Level, type Recorder, type SideWindow, type SupabaseLike, type SwapMeasurement, type TrackRole,
 } from "@/lib/recorder";
@@ -67,6 +67,12 @@ export interface EngineApi {
   openProbe(ids: { teacher: string; room: string; twoChannel?: boolean }): Promise<Probe>;
   /** Saves the profile row (labels and hashes, never ids) to recorder_device_profiles as the signed-in teacher. */
   saveProfileToServer(client: SupabaseLike, p: DeviceProfile): Promise<string | null>;
+  /**
+   * 10 Dec 2026: this browser's saved microphones, with the two-channel kit's set-up taken from this teacher's
+   * other browser when this one has none for the same receiver (twoChannel.setupFromOtherBrowsers). Never throws,
+   * never waits longer than 4 s: without an answer the profile is as it was.
+   */
+  profileWithKit?(client: SupabaseLike, userId: string): Promise<DeviceProfile | null>;
   battery(): Promise<{ charging: boolean; level: number } | null>;
   userAgent(): string;
 }
@@ -187,6 +193,20 @@ export const browserEngine: EngineApi = {
     const row = await profileRow(p, navigator.userAgent);
     const { id } = await supabaseBackend(client).upsertDeviceProfile(row);
     return id ?? null;
+  },
+  async profileWithKit(client, userId) {
+    const p = loadProfile(userId);
+    if (!p || p.twoChannel || p.teacherOnPhone) return p;
+    try {
+      const ask = (client as any).from("recorder_device_profiles").select("install_id, teacher_label, checks, updated_at").eq("user_id", userId);
+      const res: any = await Promise.race([ask, new Promise((r) => setTimeout(() => r(null), 4000))]);
+      const setup = setupFromOtherBrowsers({ installId: p.installId, teacherLabel: p.teacher.label, hasSetup: false }, (res?.data ?? []) as any[]);
+      if (!setup) return p;
+      const next: DeviceProfile = { ...p, twoChannel: setup };
+      saveProfile(next);
+      void this.saveProfileToServer(client, next).catch(() => null);   // this browser's row says so too
+      return next;
+    } catch { return p; }
   },
   async battery() {
     try {
