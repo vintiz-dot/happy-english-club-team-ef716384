@@ -18,6 +18,8 @@ It prints one JSON object:
            and which test stops strong lapel speech from being teacher speech (no mic agrees / no mic has sound);
   mics:    per mic, its levels where it has sound, how the gap lapel-minus-mic spreads over the wearer's frames
            (percentiles, 5 dB bins, 10-minute blocks), and the bleed by each estimator;
+  lapel_lag: whether the lapel rises and falls with the room and the mics at no lag, or seconds apart (a teacher
+           track at the wrong place on the timeline makes every level rule read the wrong frames);
   rules:   teacher seconds, child seconds, child seconds over lapel speech (and over the wearer: the lapel louder
            than every mic), and child seconds inside the tapped one-child turns, by each estimator.
 
@@ -56,6 +58,7 @@ MICS = segments.MICS
 ESTIMATORS = ("now", "heard", "low")      # one figure per mic
 RULES = ESTIMATORS + ("blocks",)          # "blocks": a figure per mic per 10 minutes
 ENV_FRAMES = 31                           # the envelope is compared over about one second
+LAG_MAX_S = 20.0                          # how far apart the lapel and another track are looked for
 NULL_SHIFT_S = 3.1                        # "unrelated": the same frames against the mic this much later (off the syllable beat)
 PCTS = (5, 25, 50, 75, 95)
 BLOCK_S = 600.0
@@ -163,6 +166,30 @@ def env_corr(x: np.ndarray, y: np.ndarray, ok: np.ndarray, w: int = ENV_FRAMES) 
     return np.clip(r, -1.0, 1.0)
 
 
+def lag_scan(x: np.ndarray, y: np.ndarray, ok: np.ndarray, max_s: float = LAG_MAX_S) -> dict | None:
+    """Do two tracks rise and fall TOGETHER, or one a while after the other? x, y: each track's margin over its own
+    floor (clipped to 0..30 dB, so only speech counts). The correlation over the `ok` frames at no lag and at the
+    best lag within max_s; lag_s > 0 = y carries it that much AFTER x. A lapel that is on the lesson's clock peaks
+    at 0 against the room; a peak seconds away means the teacher track sits at the wrong place on the timeline,
+    and then every level rule reads the wrong frames. None when there is too little to compare."""
+    from scipy.signal import correlate
+    if int(ok.sum()) < 300:
+        return None
+    xe, ye = np.clip(x, 0.0, 30.0), np.clip(y, 0.0, 30.0)
+    xz = np.where(ok, xe - xe[ok].mean(), 0.0)
+    yz = np.where(ok, ye - ye[ok].mean(), 0.0)
+    den = float(np.sqrt(np.sum(xz * xz) * np.sum(yz * yz)))
+    if den <= 0:
+        return None
+    k = int(round(max_s / FRAME_S))
+    c = correlate(yz, xz, mode="full", method="fft")           # c[n - 1 + L] = sum x[i] * y[i + L]
+    mid = len(xz) - 1
+    win = c[mid - k: mid + k + 1] / den
+    best = int(np.argmax(win))
+    return {"r_at_0": round(float(win[k]), 3), "r_best": round(float(win[best]), 3),
+            "best_lag_s": round((best - k) * FRAME_S, 2)}
+
+
 def _decide(act: dict, bleed: dict, s: dict = segments.SETTINGS) -> tuple[np.ndarray, dict, dict]:
     db, margin, vad, n = act["db"], act["margin"], act["vad"], act["n"]
     mics = [m for m in MICS if m in db]
@@ -249,6 +276,18 @@ def figures(act: dict, turns: list | None = None, s: dict = segments.SETTINGS) -
             # own strong speech, and the room has much more speech than the lapel
             out["room"] = {"speech_s": _s(vad["room"]), "speech_while_lapel_quiet_s": _s(vad["room"] & ~vad["teacher"]),
                            "lapel_minus_room_in_strong_speech": _pct((lap - db["room"])[strong])}
+        # is the lapel where the timeline says it is? Against the room (same recorder, same clock) and each mic,
+        # over the whole lesson and over its three thirds (a slip that grows shows as a lag that moves)
+        lag = {}
+        for other in (["room"] if "room" in db else []) + mics:
+            ok = lap_live & (db[other] > s["dead_db"])
+            row = {"lesson": lag_scan(margin["teacher"], margin[other], ok)}
+            third = max(1, n // 3)
+            row["thirds"] = [(lambda r: r and r["best_lag_s"])(
+                lag_scan(margin["teacher"][a:a + third], margin[other][a:a + third], ok[a:a + third]))
+                for a in (0, third, 2 * third)]
+            lag[other] = row
+        out["lapel_lag"] = lag
     else:
         out["teacher"] = None
 

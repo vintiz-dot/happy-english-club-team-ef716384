@@ -145,3 +145,25 @@ def test_act_with_gives_the_engine_its_own_answer_back_and_the_candidates_theirs
         P.act_with(act, "nope")
     no_teacher = {**act, "db": {k: v for k, v in act["db"].items() if k != "teacher"}}
     assert P.act_with(no_teacher, "heard") is None
+
+
+def test_a_teacher_track_at_the_wrong_place_on_the_timeline_shows_as_a_lag(room):
+    tracks, act = room
+    lag = P.figures(act)["lapel_lag"]
+    assert set(lag) == {"room", "mic1", "mic2", "mic3", "mic4"}
+    assert lag["room"]["lesson"]["best_lag_s"] == 0.0 and lag["room"]["lesson"]["r_at_0"] > 0.5
+    assert abs(lag["mic2"]["lesson"]["best_lag_s"]) < 0.1
+    late = dict(tracks)
+    k = int(4.0 * S.SR)                                                   # the lapel written 4 s too late
+    late["teacher"] = np.concatenate([np.zeros(k, np.float32), tracks["teacher"][:-k]])
+    out = P.measure(late, S.activity(late, use_silero=False))
+    row = out["lapel_lag"]["room"]["lesson"]
+    assert -4.2 < row["best_lag_s"] < -3.8 and row["r_best"] > row["r_at_0"] + 0.2, row
+    assert all(v is None or -4.3 < v < -3.7 for v in out["lapel_lag"]["room"]["thirds"])
+    json.dumps(out)
+
+
+def test_lag_scan_needs_something_to_compare():
+    x = np.zeros(1000)
+    assert P.lag_scan(x, x, np.ones(1000, dtype=bool)) is None
+    assert P.lag_scan(x, x, np.zeros(1000, dtype=bool)) is None
