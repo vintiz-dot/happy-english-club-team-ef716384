@@ -48,8 +48,9 @@ Read this before changing `src/lib/lessonPack/`, `src/components/lessonPack/`, t
 ## Paper stays short (10 Dec 2026)
 
 - The `lesson-material` template is roomy and has no compact variant, so the SIZE of the paper is decided by what `src/lib/lessonPack/paper.ts` puts in: the run sheet has three parts only ("Before you start", "Plan", "Prepare, and homework to set") and no objectives list, so it fits one sheet (both sides); the longer words stay on the page in the app.
-- A quiz has three parts: "Choose or fill the gap", "Write the sentence" (find the mistake, rewrite, join, put in order: each question says what to do, the paper adds it only when the stored words do not), and "Write" with as many lines as the words asked for need. Measured on SKY 1's quiz of 8 Dec (10 questions): 3 pages before, 2 after, so one sheet per child and nothing to staple. A heading costs about a seventh of a page: do not go back to one part per kind of question.
+- A quiz has three parts: "Remember and write" (was "Choose or fill the gap"), "Write the sentence" (find the mistake, rewrite, join, put in order: each question says what to do, the paper adds it only when the stored words do not), and "Write" with as many lines as the words asked for need. Measured on SKY 1's quiz of 8 Dec (10 questions): 3 pages before, 2 after, so one sheet per child and nothing to staple. A heading costs about a seventh of a page: do not go back to one part per kind of question.
 - Previews are made with a real quiz and made-up names; render them again and look at the page count after any change here.
+- The questions print in ladder order (`ladder()`: warm up, think, stretch, then the paragraph) whatever order they were stored in, the same on every sheet and the key, and each heading carries chips for its rungs (owner, 10 Dec 2026: quizzes too easy; `docs/LESSON_REPORTS.md`, "Sized to each class"). Measured 10 Dec on the three sample quizzes (Venus 10, Jupiter 11, Mars 8 questions): 2 pages each, child's sheet and key.
 
 ## The laptop's Print notice never blocks the screen (owner, 10 Dec 2026)
 

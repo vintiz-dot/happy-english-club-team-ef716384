@@ -991,7 +991,7 @@
         var box = vid.parentNode;
         keepAwake(false); // one decoder for the real video
         var finished = false, lastT = -1, still = 0, began = false;
-        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0;
+        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0, midSaid = false;
         var end = function (why) {
           if (finished) return; finished = true; clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
           if (why) report(why); done();
@@ -1053,6 +1053,8 @@
             frames = f;
           } else if (t !== lastT) goodT = t;
           clipInfo = "t=" + t.toFixed(1) + " f=" + (typeof f === "number" ? f : "-");
+          // one report 5 s in, so the admin can see whether this TV counts decoded frames at all (10 Dec 2026)
+          if (!midSaid && t >= 5) { midSaid = true; report("playing"); }
           lastT = t;
         }, 1000);
         try { var pr = vid.play(); if (pr && pr["catch"]) pr["catch"](function () {}); } catch (e) {}
@@ -1239,15 +1241,36 @@
   // "backup:playing" when a highlight's backup took over (backup.js). clip: the clip's clock and decoded
   // frames at the last check ("t=4.0 f=96"), or why it went to its backup.
   var clipInfo = "";
+
+  // Restarts the TV made (restarts.js; 10 Dec 2026: three in 30 s at the 21:00 pick-up, cause unseen). The packaged
+  // app notes what it is doing every NOTE_MS; after a restart, its last note rides on every report, with how long
+  // the page had run and its script memory.
+  var RESTARTS = window.HEC_RESTARTS || null, NOTE_MS = 5000, pageStart = Date.now(), restarts = [];
+  function traced() { return !!RESTARTS && CFG.screen === "tv" && !DEMO; }
+  function upSeconds() { return Math.max(0, Math.round((Date.now() - pageStart) / 1000)); }
+  function heapMb() {
+    try { var m = window.performance && window.performance.memory; return m && m.usedJSHeapSize ? Math.round(m.usedJSHeapSize / 1048576) : null; }
+    catch (e) { return null; }
+  }
+  function noteState(planned) {
+    if (!traced()) return;
+    try {
+      RESTARTS.note(window.localStorage, Date.now(), { up: upSeconds(), t: shown && shown.t ? shown.t[0] : "", kind: shown ? shown.kind || "scene" : "",
+        music: window.HEC_MUSIC_STATE || "", video: lastVideo || "", clip: clipInfo || "", heap: heapMb(), build: CFG.build || "", planned: planned });
+    } catch (e) {}
+  }
+
   function report(video) {
     if (CFG.screen !== "tv" || DEMO || !shown) return;
     lastVideo = video;
     var list = [], i, f = [];
     for (i = 0; i < scenes.length && i < 100; i++) list.push([scenes[i].k, scenes[i].t[0]]);
     for (i = 0; i < focusNow.length; i++) f.push({ c: focusNow[i].class_name, m: focusNow[i].mode });
+    noteState(false);
     post({ op: "now", now: { k: shown.k, i: idx, n: scenes.length, t: shown.t, kind: shown.kind || "scene", video: lastVideo || null,
       started: new Date(shownAt).toISOString(), build: CFG.build || null, focus: f, list: list,
       music: window.HEC_MUSIC_STATE || null, awake: awakeState(), clip: clipInfo || null,
+      up: upSeconds(), heap: heapMb(), restarts: restarts,
       fx: FX ? FX.state() : "none" } });
   }
 
@@ -1413,9 +1436,21 @@
   keepAwake(true);
   setInterval(awakeWatch, 15 * 1000);
   setInterval(focusWatch, 30 * 1000);
+  if (traced()) {
+    try {
+      var began = RESTARTS.start(window.localStorage, Date.now(), CFG.build || "");
+      restarts = began.list;
+      // the TV has just restarted this page: music.js lets the first scenes settle before it decodes a song
+      window.HEC_RESTARTED = began.fresh;
+    } catch (e) { restarts = []; }
+    // noted at once, so a page that dies before its first scene still counts (as "starting up")
+    noteState(false);
+    setInterval(function () { noteState(false); }, NOTE_MS);
+  }
   refresh();
   setInterval(refresh, REFRESH_MS);
-  setTimeout(function () { location.reload(); }, RELOAD_MS);
+  // noted as planned first, so the fresh page never counts it as a restart
+  setTimeout(function () { noteState(true); location.reload(); }, RELOAD_MS);
   // webOS: the Back key must not close the display.
   document.addEventListener("keydown", function (e) { if (e.keyCode === 461 || e.keyCode === 8) { e.preventDefault(); } }, false);
 })();

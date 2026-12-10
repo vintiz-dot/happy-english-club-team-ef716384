@@ -108,6 +108,11 @@ eq("on its way", v.get("a").kind, "uploading");
 v = D.decideDrives([seen("a", 1, [f("x")], ["Only 2 min of a 90 min lesson"])], new Set(), new Set(), new Set());
 eq("a refused layout is refused, with why", v.get("a"), { kind: "refused", transmitter: 1, problems: ["Only 2 min of a 90 min lesson"] });
 
+// 10 Dec 2026, transmitter 3: one file too small to hold a WAV header refused the whole transmitter, for two lessons.
+ok("a file too small to be a WAV holds no sound", D.holdsNoSound(0, "not_wav") && D.holdsNoSound(11, "not_wav") && D.holdsNoSound(44, "truncated"));
+ok("a bigger file that cannot be read is still a problem", !D.holdsNoSound(D.NO_SOUND_BYTES, "not_wav") && !D.holdsNoSound(345630032, "not_wav") && !D.holdsNoSound(345630032, "truncated"));
+ok("a small file refused for another reason is still a problem", !D.holdsNoSound(100, "unsupported") && !D.holdsNoSound(100, undefined) && !D.holdsNoSound(NaN, "not_wav"));
+
 const s1 = D.readySignature(D.decideDrives([seen("a", 1, [f("x")]), seen("b", 2, [f("y")])], new Set(), new Set(), new Set()));
 const s2 = D.readySignature(D.decideDrives([seen("b", 2, [f("y")]), seen("a", 1, [f("x")])], new Set(), new Set(), new Set()));
 ok("the signature ignores drive order", s1 === s2 && s1 === "1:x;2:y");

@@ -356,6 +356,9 @@ console.log('\n2. every RPC called is pinned');
     lesson_pack_zalo_message: "no (service role, from zalo-bot: a teacher's 8-digit code connects their chat; STOP disconnects)",
     lesson_pack_claim_sends: "no (service role: the run-sheet and printed-or-not messages to send to teachers now)",
     lesson_pack_send_done: "no (service role: Zalo's answer for one message to a teacher)",
+    // The teacher's word on a review quiz (20261210230000_quiz_level.sql, 10 Dec 2026): read before pinning; no money.
+    lesson_quiz_feel: "read (the class's teacher or admin: the quiz a lesson started with, and the word given on it)",
+    lesson_quiz_feel_set: 'no (the class\'s teacher or admin: too easy, about right or too hard in lesson_quiz_feels, or taken back)',
     // Admin > Control center (20261210010000, 9 Dec 2026): read before pinning; no money anywhere.
     ops_db_vitals: 'read (admin only: the database\'s own figures: size, connections, last restart, recording now)',
     ops_server_command_request: 'no (admin only: one button press for the lesson server in ops_server_commands, refused while it works)',
