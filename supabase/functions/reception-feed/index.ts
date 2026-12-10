@@ -62,7 +62,19 @@ function cleanNow(raw: unknown): Record<string, unknown> | null {
       ? r.focus.slice(0, 6).map((f) => ({ c: s((f as Record<string, unknown>)?.c, 80), m: s((f as Record<string, unknown>)?.m, 10) }))
       : [],
     list: Array.isArray(r.list) ? r.list.slice(0, 100).map((x) => (Array.isArray(x) ? [s(x[0], 200), s(x[1])] : [null, null])) : [],
+    // How long the page has run (s), its script memory (MB), and the restarts the TV made with what the display was
+    // doing at the time, newest first (public/reception-tv/restarts.js; 10 Dec 2026).
+    up: num(r.up),
+    heap: num(r.heap),
+    restarts: Array.isArray(r.restarts) ? r.restarts.slice(0, 5).map(cleanRestart).filter((x) => x.at) : [],
   };
+}
+function cleanRestart(v: unknown) {
+  const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const s = (w: unknown, n: number) => (typeof w === "string" ? w.slice(0, n) : null);
+  const num = (w: unknown) => (typeof w === "number" && Number.isFinite(w) ? Math.round(w) : null);
+  return { at: s(x.at, 40), up: num(x.up), t: s(x.t, 120), kind: s(x.kind, 20), music: s(x.music, 40), video: s(x.video, 20),
+    clip: s(x.clip, 40), heap: num(x.heap), nb: x.nb === true };
 }
 
 /** Today and this month in Hanoi (UTC+7, no daylight saving). */
