@@ -27,6 +27,7 @@ search is OFF by default (SETTINGS["use_claps"]); it is kept, switched on, for r
 """
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
@@ -492,6 +493,60 @@ FILE_OVERLAP_S = 2.0  # two files may share this much room time (a crystal's dri
 OUTSIDE_ROOM_S = 60.0  # a left-out file sharing less than this with the room recording has nothing to line up against
 
 
+# ------------------------------------------------------------------ the same take, by the transmitter's own names
+# A Lark transmitter cuts one recording into parts of one fixed length (30 min 0.15 s on the school's four) and names
+# them date_time_serial_format_transmitter. The parts are sample-contiguous: on the files of 5-9 Dec 2026 that carry
+# a timecode, part k+1 starts exactly one part length after part k (the timecode steps 1800.133 / 1800.167 s, its
+# 30 fps grain, 1800.150 on average).
+_LARK_NAME = re.compile(r"^(\d{8})_(\d{2})(\d{2})_(\d{3,6})_(.+)$")
+PART_LEN_TOL_MS = 20.0   # two files this close in length were both cut by the transmitter, not stopped by hand
+PART_MIN_S = 60.0
+
+
+def lark_name(name) -> tuple | None:
+    """(date, minute of the day, serial, the rest: format and transmitter) from a Lark file's own name, else None."""
+    m = _LARK_NAME.match(str(name or "").strip())
+    if not m:
+        return None
+    return m.group(1), int(m.group(2)) * 60 + int(m.group(3)), int(m.group(4)), m.group(5).lower()
+
+
+def part_lengths(files) -> list:
+    """The lengths (ms) the transmitters cut their recordings at in this lesson: every length of at least PART_MIN_S
+    that two or more files share within PART_LEN_TOL_MS. `files`: file dicts of ANY of the lesson's transmitters
+    (they all cut at the same length); a recording stopped by hand never has another file's length to 20 ms."""
+    durs = []
+    for f in files or []:
+        try:
+            d = float(f["duration_ms"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if d >= PART_MIN_S * 1000.0:
+            durs.append(d)
+    durs.sort()
+    return sorted({d for i, d in enumerate(durs)
+                   if (i > 0 and d - durs[i - 1] <= PART_LEN_TOL_MS)
+                   or (i + 1 < len(durs) and durs[i + 1] - d <= PART_LEN_TOL_MS)})
+
+
+def continues(earlier: dict, later: dict, lengths) -> bool:
+    """True when `later` is the next part of the recording `earlier` is a part of, by the transmitter's own names:
+    the same day, format and transmitter, the next serial, `earlier` cut at a part length (so the transmitter ended
+    it, not a person), `later` named one such length after it, and the two joined end to end in the track."""
+    a, b = lark_name(earlier.get("name")), lark_name(later.get("name"))
+    if a is None or b is None or a[0] != b[0] or a[3] != b[3] or b[2] != a[2] + 1:
+        return False
+    try:
+        dur, off_a, off_b = float(earlier["duration_ms"]), float(earlier["offset_ms"]), float(later["offset_ms"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if not any(abs(dur - x) <= PART_LEN_TOL_MS for x in lengths or ()):
+        return False
+    if abs(off_b - (off_a + dur)) > 1.0:
+        return False
+    return abs((b[1] - a[1]) - dur / 60000.0) <= 1.01  # the names carry minutes: 30 min later reads 30 or 31
+
+
 def _shifted(fit: Fit, by_s: float) -> Fit:
     """`fit` (the whole track's) read as one file's own time: mic_time moved earlier by the file's place in the track."""
     if fit.knots:
@@ -518,7 +573,7 @@ def _one_file(name, ref, sig, sr, usable, meta_offset_s, s, should_stop, forced)
 
 def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: list[dict] | None,
                 meta_offset_s: float | None = None, s: dict = SETTINGS, should_stop=None,
-                forced: set | None = None) -> Fit:
+                forced: set | None = None, lengths=None) -> Fit:
     """One transmitter whose track is SEVERAL files joined end to end (owner, 30 Nov 2026): each file is lined up
     with the room on its own, so a wrong file picked with the right ones (another lesson, a stray recording) is
     left out and named, and the files after it keep their own times instead of being pushed later by its length.
@@ -533,7 +588,15 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
     file that does not line up is placed where it would sit if it simply followed the nearest file that did (no
     shift), as a real piece of the fit; its line says ok, forced_by_teacher and forced_reason (why it did not line
     up). It never pushes out a file that lined up on its own (then: overlaps_another_file); with no file lined up
-    to follow it is left out as no_lined_up_file_to_follow."""
+    to follow it is left out as no_lined_up_file_to_follow.
+
+    THE SAME TAKE (10 Dec 2026): a file that does not line up but is, by the transmitter's own names, the part just
+    before or after a part that did (continues()), is placed where that part puts it, with no question to the
+    teacher: its line says ok, same_take and left_out_reason (why it did not line up alone). Why: SKY 1, 8 Dec 2026.
+    The laptop's ROOM track stalled again and again in the first 32 minutes (silence filled in, the teacher's mic
+    lost), so the first 30-minute file of all four transmitters was windows_disagree and 17 to 33 minutes of every
+    child's mic waited for a "Use it anyway" nobody pressed. The transmitters' own clocks were never in doubt.
+    lengths: part_lengths() over the lesson's files (multimic passes every transmitter's); None = this track's."""
     forced = {str(x) for x in (forced or ())}
     usable = [f for f in (files or []) if isinstance(f, dict) and f.get("offset_ms") is not None and f.get("duration_ms")]
     if len(usable) < 2:
@@ -559,13 +622,16 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
         line = {"file": str(f.get("name") or f"file {i + 1}")[:80], "ok": False, "reason": None, "room_from_s": None,
                 "room_to_s": None}
         # a short file gets windows closer together, so a 2-minute last file still has enough to agree
-        specs.append({"i": i, "off": off, "dur": dur, "a": a, "b": b, "line": line, "fit": None,
+        specs.append({"i": i, "off": off, "dur": dur, "a": a, "b": b, "line": line, "fit": None, "file": f,
                       "forced": f.get("name") is not None and str(f.get("name")) in forced,
                       "s": dict(s, hop_s=min(s["hop_s"], max(10.0, dur / 8.0)))})
 
     def place(sp, fit) -> bool:
         if not fit.ok:
             sp["line"]["reason"] = fit.reason
+            # how close it came (counts only): strong windows found, and how many of them agreed on one lag
+            if fit.windows:
+                sp["line"]["windows"], sp["line"]["agreeing"] = int(fit.windows), int(fit.inliers)
             return False
         mt = fit.mic_time(grid)
         inside = (mt >= 0) & (mt <= sp["dur"])
@@ -607,9 +673,11 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
                 cands.append((f"{bname}{sh:+.0f}s", lambda t, base=base, sh=sh: base(t) + sh))
         if cands:
             before = sp["line"]["reason"]
+            first_try = {k: sp["line"].get(k) for k in ("windows", "agreeing")}
             if not place(sp, align_track(f"{name}:{sp['i'] + 1}", ref, sig[sp["a"]:sp["b"]], sr, None, sp["s"],
                                          should_stop, first_guesses=cands, own_guesses=False)):
                 sp["line"]["reason"] = before  # the file's own first failure says more than the last retry's
+                sp["line"].update({k: v for k, v in first_try.items() if v is not None})
     def follow(sp, base):
         """Where sp would sit in room time if it simply followed the nearest file of `base`: the lag (track time -
         room time) that file has at its edge, no shift. (room start, room end, lag)."""
@@ -657,13 +725,50 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
             sp["line"].update(forced_reason=sp["line"]["reason"], reason="no_lined_up_file_to_follow")
         return Fit(name, False, reason="no_file_matches", method="per-file", files=lines,
                    windows=sum(o["fit"].windows for o in found))
+    # The same take (see the notes above): a part of the recording a lined-up part belongs to sits exactly one part
+    # before or after it. A part further along the chain follows the part placed before it.
+    lens = part_lengths([o["file"] for o in specs]) if lengths is None else list(lengths)
+    taken, refused = [], set()
+    while True:
+        placed = kept + taken
+        nxt = None
+        for sp in specs:
+            if sp.get("excluded") or sp["fit"] is not None or sp["b"] - sp["a"] <= 0 or sp["i"] in refused \
+                    or sp["line"]["reason"] == "outside_the_room_recording":
+                continue
+            nb = next((o for o in placed if (o["i"] == sp["i"] + 1 and continues(sp["file"], o["file"], lens))
+                       or (o["i"] == sp["i"] - 1 and continues(o["file"], sp["file"], lens))), None)
+            if nb is not None:
+                nxt = (sp, nb)
+                break
+        if nxt is None:
+            break
+        sp, nb = nxt
+        # the lag its neighbour holds over the minute next to the join (the middle value: a room clock that wanders
+        # from window to window, Sun Class 29 Nov, must not hand the whole part one window's wobble)
+        ts = (np.linspace(max(nb["ra"], nb["rb"] - 60.0), nb["rb"], 13) if sp["off"] > nb["off"]
+              else np.linspace(nb["ra"], min(nb["rb"], nb["ra"] + 60.0), 13))
+        lag = float(np.median(np.asarray(nb["fit"].mic_time(ts)) + nb["off"] - ts))
+        ra = sp["off"] - lag
+        rb = ra + sp["dur"]
+        if sp["i"] < nb["i"] and 0.0 <= nb["ra"] - rb <= 1.5:
+            rb = nb["ra"]  # nb's span starts on a whole second; the track runs on unbroken, so no gap is left
+        if rb <= 0.0 or ra >= room_s or any(min(rb, k["rb"]) - max(ra, k["ra"]) > FILE_OVERLAP_S for k in placed):
+            refused.add(sp["i"])  # nothing of it inside the room, or its place is taken: its line keeps its reason
+            continue
+        sp.update(fit=Fit(f"{name}:{sp['i'] + 1}", True, offset_s=lag - sp["off"], drift_ppm=0.0, method="same-take"),
+                  ra=ra, rb=rb)
+        sp["line"].update(ok=True, same_take=True, left_out_reason=sp["line"]["reason"], reason=None,
+                          room_from_s=round(ra, 1), room_to_s=round(rb, 1), offset_s=round(lag - sp["off"], 4))
+        taken.append(sp)
+    use_anyway = [sp for sp in use_anyway if sp["fit"] is None]
     # "Use it anyway" (the teacher, 30 Nov 2026): a file that did not line up follows the nearest file that did, as
     # a real piece, unless it would take room time from a file that lined up on its own (that one is kept).
     pinned = []
     for sp in sorted(use_anyway, key=lambda o: o["off"]):
         sp["line"]["forced_reason"] = sp["line"]["reason"]
-        ra, rb, lag = follow(sp, kept)
-        if any(min(rb, k["rb"]) - max(ra, k["ra"]) > FILE_OVERLAP_S for k in kept + pinned):
+        ra, rb, lag = follow(sp, kept + taken)
+        if any(min(rb, k["rb"]) - max(ra, k["ra"]) > FILE_OVERLAP_S for k in kept + taken + pinned):
             sp["line"]["reason"] = "overlaps_another_file"
             continue
         sp.update(fit=Fit(f"{name}:{sp['i'] + 1}", True, offset_s=lag - sp["off"], drift_ppm=0.0, method="forced"),
@@ -671,7 +776,7 @@ def align_files(name: str, ref: np.ndarray, sig: np.ndarray, sr: int, files: lis
         sp["line"].update(ok=True, reason=None, forced_by_teacher=True, room_from_s=round(ra, 1),
                           room_to_s=round(rb, 1), offset_s=round(lag - sp["off"], 4))
         pinned.append(sp)
-    pieces = [(o["ra"], o["rb"], o["off"], o["fit"]) for o in sorted(kept + pinned, key=lambda o: o["ra"])]
+    pieces = [(o["ra"], o["rb"], o["off"], o["fit"]) for o in sorted(kept + taken + pinned, key=lambda o: o["ra"])]
     first = min(kept, key=lambda o: o["ra"])  # the figures are the files that lined up; a forced piece has none
     return Fit(name, True, offset_s=float(first["off"] + first["fit"].offset_s),
                drift_ppm=float(np.median([k["fit"].drift_ppm for k in kept])),

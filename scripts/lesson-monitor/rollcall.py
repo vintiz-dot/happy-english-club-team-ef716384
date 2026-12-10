@@ -318,6 +318,32 @@ def script_split(x: np.ndarray, stretches: list[list[tuple[float, float]]], emb,
     return worst
 
 
+def part_evidence(act: dict, a: float, b: float) -> dict:
+    """What the tracks held during a part, numbers only, so a refused part says where it was lost (10 Dec 2026: 25
+    of 67 parts were "no_mic_heard" with nothing to tell a child reading at a mic that never reached the lesson from
+    a transmitter with no file yet). mics_live: the share of the part in which at least one Lark mic has sound at
+    all (segments dead_db); mic_speech_s: seconds any Lark mic's speech detector fired (before the teacher's bleed
+    is taken off); room_speech_s: the same on the room mic. A part the room heard and no live mic did was read away
+    from every mic in the report."""
+    F = segments.FRAME_S
+    i, j = int(a / F), int(b / F)
+    db, vad = act.get("db") or {}, act.get("vad") or {}
+    mics = [m for m in sorted(act.get("child") or {}) if m in db and m in vad]
+    if j <= i or not mics:
+        return {}
+    dead = segments.SETTINGS["dead_db"]
+    live = np.zeros(j - i, dtype=bool)
+    speech = np.zeros(j - i, dtype=bool)
+    for m in mics:
+        x, v = db[m][i:j], vad[m][i:j]
+        live[: len(x)] |= x > dead
+        speech[: len(v)] |= v
+    out = {"mics_live": _r(float(live.mean()), 2), "mic_speech_s": _r(float(speech.sum()) * F)}
+    if "room" in vad:
+        out["room_speech_s"] = _r(float(np.asarray(vad["room"][i:j]).sum()) * F)
+    return out
+
+
 def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str, float, float, str]], embedders: dict,
                 prints: dict | None = None, s: dict = SETTINGS, shown: str | None = None,
                 reading_prints: dict | None = None) -> tuple[list[dict], list[dict]]:
@@ -338,6 +364,7 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
                "lead_db": _r(d["lead_db"]), "mic": d["mic"]}
         if part == SCRIPT:
             row["script_id"] = t[4] if len(t) > 4 else None
+        row.update(part_evidence(act, a, b))
         rows.append(row)
         mic = d["mic"]
         if mic is None:

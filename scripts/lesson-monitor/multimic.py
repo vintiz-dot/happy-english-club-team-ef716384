@@ -508,6 +508,8 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
 
     aligned, parts = {}, {}
     nbytes = 0
+    # the lengths the transmitters cut their recordings at, over every mic of the lesson (align: the same take)
+    lengths = align.part_lengths([f for fl in files.values() for f in fl or [] if isinstance(f, dict)])
     for m, cs in lists.items():
         raw = folder / f"{m}_raw16k.wav"
         nbytes += _download_track(api, cs, raw, guard, deleted_now(m))
@@ -521,7 +523,8 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
             raise Stopped()
         fl, forced = apply_decisions(files.get(m), decisions.get(m), copies.get(m))
         try:
-            f = align.align_files(m, room, x, SR, fl or None, meta.get(m), should_stop=stop, forced=forced)
+            f = align.align_files(m, room, x, SR, fl or None, meta.get(m), should_stop=stop, forced=forced,
+                                  lengths=lengths)
         except InterruptedError:
             raise Stopped()
         fits[m] = f
@@ -533,6 +536,10 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
         if f.files and left_out:  # file names only (the transmitter's own names): no child, no content
             log(f"{rid} lark: {m} left out {len(left_out)} of {len(f.files)} file(s): "
                 + ", ".join(f"{ln['file']} ({ln['reason']})" for ln in left_out)[:300])
+        same = [ln for ln in (f.files or []) if ln.get("same_take")]
+        if same:
+            log(f"{rid} lark: {m} used as the next part of the same recording: "
+                + ", ".join(f"{ln['file']} (did not line up alone: {ln.get('left_out_reason')})" for ln in same)[:300])
         used = [ln for ln in (f.files or []) if ln.get("forced_by_teacher")]
         if used:
             log(f"{rid} lark: {m} used anyway, as the teacher said: "
