@@ -10,6 +10,11 @@
  *
  * If the receiver sends one channel, or the same sound on both sides (mono/mix mode), it says so and how to fix
  * it; nothing is guessed.
+ *
+ * 10 Dec 2026 (owner, mid-lesson: "it's the boya that's preventing me from setting up the mic"): this check never
+ * holds the set-up up. Every state says, calmly, that the teacher can go on: the receiver is then recorded as one
+ * mic, both sides together. And the side is also found with nothing pressed: while the teacher talks and one side
+ * alone moves, that side is taken (twoChannel.sideFromLive); "Speak now" and Swap stay for the unclear cases.
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, Loader2, Mic, RefreshCw } from "lucide-react";
@@ -17,11 +22,19 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { decideSide, sideName, otherChannel, STUDENT_MICS, type SideVerdict, type TwoChannelSetup } from "@/lib/recorder";
+import { decideSide, sideFromLive, sideName, otherChannel, STUDENT_MICS, type SideVerdict, type SideWindow, type TwoChannelSetup } from "@/lib/recorder";
 import type { Probe, SideLevels } from "./engine";
 import { LevelMeter, Notice, Status } from "./pieces";
 
 export const LISTEN_SECONDS = 4;
+/** The live meters report about 11 times a second: this many of them (about 4 s) are looked at for the side. */
+const LIVE_WINDOWS = 45;
+
+/** How the check ended, kept with the saved set-up so a failed check can be read afterwards (never audio). */
+export interface TwoChannelOutcome { verdict: SideVerdict["kind"]; gapDb: number | null; how: "speak" | "live" | "swap" }
+
+/** What happens when the check is not finished: said in every state, so nobody is left stuck. */
+export const GO_ON_AS_ONE = "You can press Next without this. The receiver is then recorded as one mic, both sides together, so your voice is kept whichever transmitter you wear.";
 
 export interface TwoChannelDraft {
   teacherChannel: 0 | 1;
@@ -33,45 +46,65 @@ export interface TwoChannelDraft {
 
 function verdictLine(v: SideVerdict): { tone: "ok" | "warn"; text: string } {
   switch (v.kind) {
-    case "side": return { tone: "ok", text: `Found you: the ${sideName(v.teacherChannel)} side (${v.gapDb} dB louder).` };
-    case "same": return { tone: "warn", text: "Both sides carried the same sound. The receiver is mixing the two mics: set it to stereo, then try again." };
-    case "too_quiet": return { tone: "warn", text: "Not enough speech heard. Hold your mic close, talk for the whole 4 seconds, and try again." };
+    case "side": return { tone: "ok", text: Number.isFinite(v.gapDb) ? `Found you: the ${sideName(v.teacherChannel)} side (${v.gapDb} dB louder).` : `Found you: the ${sideName(v.teacherChannel)} side (the other side is silent).` };
+    case "same": return { tone: "warn", text: "Both sides carried the same sound, so the receiver is mixing the two mics. To keep them apart, set it to stereo and try again." };
+    case "too_quiet": return { tone: "warn", text: "Not enough speech heard. Hold your mic close, talk for the whole 4 seconds, and try again. If neither side moves, check the transmitter is switched on and not muted." };
     case "unclear": return { tone: "warn", text: `Both sides moved about the same (${v.gapDb} dB apart). Put the students' mic down away from you and try again.` };
   }
 }
 
-export function TwoChannelCheck({ probe, draft, onChange, onRetry }: {
+export function TwoChannelCheck({ probe, draft, onChange, onRetry, onOutcome }: {
   probe: Probe | null;
   draft: TwoChannelDraft;
   onChange: (d: TwoChannelDraft) => void;
   /** Reopen the microphones (after the receiver was switched to stereo). */
   onRetry: () => void;
+  /** How the last try ended (kept with the saved set-up). */
+  onOutcome?: (o: TwoChannelOutcome) => void;
 }) {
   const [sides, setSides] = useState<SideLevels | null>(null);
   const [sameRun, setSameRun] = useState(0);
   const [listening, setListening] = useState<number | null>(null);
   const [verdict, setVerdict] = useState<SideVerdict | null>(null);
   const live = useRef<HTMLParagraphElement>(null);
+  // The newest props, for the meters' callback (it is wired once per opened receiver).
+  const now = useRef({ draft, onChange, onOutcome, listening });
+  now.current = { draft, onChange, onOutcome, listening };
+  const recent = useRef<SideWindow[]>([]);
 
   useEffect(() => {
     if (!probe?.onSides) return;
+    recent.current = [];
     return probe.onSides((l) => {
       setSides(l);
       setSameRun((n) => (l.same ? n + 1 : 0));
+      // Nothing pressed: the teacher talks, one side alone moves, and that side is theirs.
+      const c = now.current;
+      if (c.draft.confirmed || c.listening !== null) { recent.current = []; return; }
+      recent.current.push({ leftDb: l.left.rmsDb, rightDb: l.right.rmsDb });
+      if (recent.current.length > LIVE_WINDOWS) recent.current.shift();
+      const found = sideFromLive(recent.current);
+      if (found === null) return;
+      const v = decideSide(recent.current);
+      recent.current = [];
+      setVerdict(v);
+      c.onOutcome?.({ verdict: "side", gapDb: v.kind === "side" && Number.isFinite(v.gapDb) ? v.gapDb : null, how: "live" });
+      c.onChange({ ...c.draft, teacherChannel: found, confirmed: true });
     });
   }, [probe]);
 
-  // The probe's own meters, swap check and test clip follow the chosen side.
-  useEffect(() => { probe?.setTeacherSide?.(draft.teacherChannel); }, [probe, draft.teacherChannel]);
+  // The probe's own meters, swap check and test clip follow the chosen side; before it is known they hear both
+  // sides together, which is what a set-up saved without this check records.
+  useEffect(() => { probe?.setTeacherSide?.(draft.confirmed ? draft.teacherChannel : null); }, [probe, draft.teacherChannel, draft.confirmed]);
 
   if (!probe) return <Status line={{ tone: "info", text: "Opening the receiver..." }} live />;
 
   if (!probe.twoSides) {
     return (
-      <Notice tone="warn" title="The receiver is sending one channel" role="alert"
-        action={<Button className="min-h-11" onClick={onRetry}><RefreshCw className="h-4 w-4 mr-2" aria-hidden /> Try again</Button>}>
-        Set the receiver to stereo (split) mode so each mic has its own side; on most BOYA receivers this is the mode
-        button or the BOYA app. Then unplug it, plug it back in, and press Try again. Until then only one mic is recorded.
+      <Notice tone="info" title="This receiver sends one channel, so it is recorded as one mic"
+        action={<Button variant="outline" className="min-h-11" onClick={onRetry}><RefreshCw className="h-4 w-4 mr-2" aria-hidden /> Try again</Button>}>
+        You can press Next: recording works. To keep the students' mic apart later, set the receiver to stereo (split)
+        mode (on most BOYA receivers the mode button or the BOYA app), unplug it, plug it back in, and press Try again.
       </Notice>
     );
   }
@@ -83,10 +116,15 @@ export function TwoChannelCheck({ probe, draft, onChange, onRetry }: {
       const got = await probe.listenSides!(LISTEN_SECONDS, (s) => setListening(s));
       const v = got.blocks && got.sameBlocks / got.blocks > 0.9 ? ({ kind: "same" } as SideVerdict) : decideSide(got.windows);
       setVerdict(v);
+      onOutcome?.({ verdict: v.kind, gapDb: (v.kind === "side" || v.kind === "unclear") && Number.isFinite(v.gapDb) ? v.gapDb : null, how: "speak" });
       if (v.kind === "side") onChange({ ...draft, teacherChannel: v.teacherChannel, confirmed: true });
     } finally { setListening(null); }
   };
-  const swap = () => { setVerdict(null); onChange({ ...draft, teacherChannel: otherChannel(draft.teacherChannel), confirmed: true }); };
+  const swap = () => {
+    setVerdict(null);
+    onOutcome?.({ verdict: "side", gapDb: null, how: "swap" });
+    onChange({ ...draft, teacherChannel: otherChannel(draft.teacherChannel), confirmed: true });
+  };
 
   const meter = (c: 0 | 1) => {
     const mine = draft.teacherChannel === c;
@@ -115,10 +153,10 @@ export function TwoChannelCheck({ probe, draft, onChange, onRetry }: {
     <section aria-labelledby="two-h" className="space-y-4 rounded-hec-lg border border-hec-line p-4">
       <div className="space-y-1">
         <h3 id="two-h" className="text-lg font-semibold">Which side is you?</h3>
-        <p className="text-base">Clip your mic on. Leave the students' mic on the table, away from you. Press Speak now and talk for {LISTEN_SECONDS} seconds.</p>
+        <p className="text-base">Clip your mic on, leave the students' mic on the table away from you, and talk. The side that moves is you; it is usually found by itself. If not, press Speak now and talk for {LISTEN_SECONDS} seconds.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">{meter(0)}{meter(1)}</div>
-      {mono ? <Status line={{ tone: "warn", text: "Both sides show the same sound: the receiver is mixing the two mics. Set it to stereo (split) mode." }} live /> : null}
+      {mono && verdict?.kind !== "same" ? <Status line={{ tone: "warn", text: "Both sides show the same sound: the receiver is mixing the two mics. To keep them apart, set it to stereo (split) mode." }} live /> : null}
       <div className="flex flex-wrap gap-3">
         <Button size="lg" className="min-h-12 text-base" onClick={() => void speakNow()} disabled={listening !== null}>
           {listening !== null
@@ -132,6 +170,7 @@ export function TwoChannelCheck({ probe, draft, onChange, onRetry }: {
       {listening !== null ? <Progress value={(listening / LISTEN_SECONDS) * 100} aria-label="Listening" className="h-2" /> : null}
       <p ref={live} aria-live="polite" className="sr-only">{verdict ? verdictLine(verdict).text : ""}</p>
       {verdict ? <Status line={verdictLine(verdict)} /> : draft.confirmed ? <Status line={{ tone: "ok", text: `You are on the ${sideName(draft.teacherChannel)} side.` }} /> : null}
+      {!draft.confirmed ? <p data-go-on className="text-sm text-hec-ink-soft">{GO_ON_AS_ONE}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-2 pt-2 border-t border-hec-line">
         <div className="space-y-1">
