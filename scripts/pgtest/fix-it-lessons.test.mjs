@@ -53,14 +53,18 @@ ok("a failed run names the server's reason", /groq_http_500/.test(one(rec("f"), 
 }
 {
   const held = one(rec("h"), { m: mon({ holdUntil: "2026-12-08T04:30:00Z" }) });
-  eq("held for Lark mics, nothing uploading: Start now", keys(held), [["held", "act", "start_now"]]);
+  eq("held for Lark mics (90 minutes so far), nothing uploading: Start now", keys(held), [["held", "wait", "start_now"]]);
   ok("the hold's end is in Hanoi time", /11:30/.test(held.issues[0].title), held.issues[0].title);
+  const until = (minHeld) => new Date(NOW - minHeld * 60_000 + 6 * 3600_000).toISOString();
+  eq("held for 40 minutes (the transmitters are on their way): waiting, Start now still there", keys(one(rec("hy"), { m: mon({ holdUntil: until(40) }) })), [["held", "wait", "start_now"]]);
+  eq("held for 2 hours and 5 minutes with nothing coming: needs a look", keys(one(rec("ho"), { m: mon({ holdUntil: until(125) }) })), [["held", "act", "start_now"]]);
+  ok("it says the report starts by itself once the mics are in", /starts by itself about 10 minutes after the last mic is in/.test(held.issues[0].fix), held.issues[0].fix);
   const importing = one(rec("h2"), { m: mon({ holdUntil: "2026-12-08T04:30:00Z", importing: true }) });
   eq("held while mics upload: working", [importing.issues.length, importing.working.length], [0, 1]);
   const rawUp = one(rec("h3"), { m: mon({ holdUntil: "2026-12-08T04:30:00Z" }), raws: [{ id: "a", transmitter: 2, state: "uploading", error: null, updatedAt: ago(20) }] });
   eq("held while a whole-file upload runs (importing counts only old-way tracks): working, no Start now", [rawUp.issues.length, rawUp.working.length], [0, 1]);
   const rawFailed = one(rec("h4"), { m: mon({ holdUntil: "2026-12-08T04:30:00Z" }), raws: [{ id: "a", transmitter: 2, state: "failed", error: "boom", updatedAt: ago(20) }] });
-  eq("held with only a failed mic: the mic's failure (Try again) and Start now", keys(rawFailed), [["raw2", "act", "lark_retry"], ["held", "act", "start_now"]]);
+  eq("held with only a failed mic: the mic's failure (Try again) and Start now", keys(rawFailed), [["raw2", "act", "lark_retry"], ["held", "wait", "start_now"]]);
 }
 {
   const h = one(rec("m"), { m: mon({ hasReport: true, reportMicTracks: 3, micTracks: 4 }), run: { outcome: "report_made", reason: null, at: ago(300) } });
@@ -117,7 +121,7 @@ console.log("=== Lark upload buttons ===");
   eq("Venus mic 2, put back again and again with a missing file: act, Ask the laptop to send it again", venus.issues.map((i) => [i.key.split(":")[1], i.level, i.action?.kind, i.action?.uploadId]), [["raw2", "act", "lark_resend", "v2"]]);
   ok("it says to plug the transmitter in after pressing", /plug the transmitter into the classroom laptop/.test(venus.issues[0].fix), venus.issues[0].fix);
   const held = one(r, { m: mon({ holdUntil: "2026-12-08T04:30:00Z" }), raws: [{ id: "v2", transmitter: 2, state: "uploaded", error: "HTTP 404: No such file", updatedAt: ago(30) }] });
-  eq("a held lesson with that mic: not 'being added' (it never arrives by itself)", keys(held), [["raw2", "act", "lark_resend"], ["held", "act", "start_now"]]);
+  eq("a held lesson with that mic: not 'being added' (it never arrives by itself)", keys(held), [["raw2", "act", "lark_resend"], ["held", "wait", "start_now"]]);
   eq("the same error while uploading again: the laptop is on it, nothing said", keys(one(r, { m, raws: [{ id: "v2", transmitter: 2, state: "uploading", error: "HTTP 404: No such file", updatedAt: ago(30) }] })), []);
   eq("files not all on the server, failed: send again", keys(one(r, { m, raws: [{ id: "p", transmitter: 1, state: "failed", error: "2 file(s) of transmitter 1 are not all on the server yet", updatedAt: ago(30) }] })), [["raw1", "act", "lark_resend"]]);
   eq("recording switched off: Try again (after switching it on)", [keys(one(r, { m, raws: [{ id: "s", transmitter: 1, state: "failed", error: "Recording is switched off for this class (or its consent is not current): nothing is added", updatedAt: ago(30) }] })), H.rawErrorWords("Recording is switched off for this class").kind], [[["raw1", "act", "lark_retry"]], "recording_off"]);

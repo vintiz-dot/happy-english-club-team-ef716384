@@ -183,7 +183,7 @@ export function RecordedInClass({ userId, onAddTranscript }: { userId: string; o
           Lesson audio is secured end to end: it is sent only over encrypted connections, kept in the school's private storage, and used only to make the transcript. {waiting > 0
             ? `${waiting} lesson${waiting === 1 ? " is" : "s are"} waiting to be transcribed.`
             : "Nothing is waiting to be transcribed."} A lesson is transcribed within a few minutes of its recording finishing, and its audio is deleted from the server a few hours after the transcript is saved.
-          Using Lark mics? Press "Add Lark mics" first: the lesson then waits until you press "Done, transcribe now" (or 6 hours).
+          Using Lark mics? A class that used them last time waits for them by itself and starts about 10 minutes after the last transmitter is in (or after 6 hours). No mics for a lesson? Press "Done, transcribe now".
           If a lesson failed or is not transcribed, paste a transcript yourself.
         </p>
       </CardHeader>
