@@ -8,9 +8,11 @@ import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "@/components/student/nova/ivory";
+import { SoundButton } from "./Juice";
 import { en } from "./text";
 
-export function Stage({ title, onQuit, bar, children }: { title: string; onQuit: () => void; bar?: ReactNode; children: ReactNode }) {
+/** `overlay`: the game's pops and cheers, drawn over the stage and never in the way of a press. */
+export function Stage({ title, onQuit, bar, overlay, children }: { title: string; onQuit: () => void; bar?: ReactNode; overlay?: ReactNode; children: ReactNode }) {
   useEffect(() => {
     const before = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -30,9 +32,10 @@ export function Stage({ title, onQuit, bar, children }: { title: string; onQuit:
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
           <p className="min-w-0 shrink truncate font-display text-hec-h3 font-medium text-hec-ink">{title}</p>
-          <div className="ml-auto flex items-center gap-3">{bar}</div>
+          <div className="ml-auto flex items-center gap-3">{bar}<SoundButton /></div>
         </header>
         <main className="flex flex-1 flex-col items-center justify-center px-4 py-6 sm:px-8">{children}</main>
+        {overlay}
       </div>
     </div>
   );

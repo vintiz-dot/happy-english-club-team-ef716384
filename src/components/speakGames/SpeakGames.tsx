@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Coins, Flame, Gem, Hourglass, Mic, Shapes, Star, Timer } from "lucide-react";
+import { Award, Coins, Flame, Gem, Hourglass, Mic, Shapes, Star, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/aurelia";
 import { PipImage } from "@/components/fx/PipImage";
@@ -17,7 +17,7 @@ import { PHOTO_CREDITS } from "@/lib/lessonDecks/pictures";
 import type { FinishResult, HomeGame, SpeakState, SpeakStore } from "@/lib/speakGames/api";
 import { coachLessons, nextRule, ruleProgress, type CoachLesson } from "@/lib/speakGames/coach";
 import type { SpeakCopyKey } from "@/lib/speakGames/copy";
-import { SPRINT_KINDS, minutesLeft, type GameLog } from "@/lib/speakGames/games";
+import { SPRINT_KINDS, minutesLeft, speakerRank, type GameLog } from "@/lib/speakGames/games";
 import { unitProgress } from "@/lib/speakGames/ladder";
 import { readsAloud } from "@/lib/speakGames/level";
 import { openEar, type Ear, type EarProblem } from "@/lib/speakGames/listen";
@@ -156,7 +156,7 @@ export function SpeakGames({
   }
   if (mode.at === "game") {
     const Game = mode.game === "sprint" ? SpeakSprint : TreasureTalk;
-    return <Game key={mode.round} {...common} ear={mode.ear} onEnd={onEnd(mode.game)} />;
+    return <Game key={mode.round} {...common} best={s.best[mode.game] ?? 0} ear={mode.ear} onEnd={onEnd(mode.game)} />;
   }
   if (mode.at === "pip" && pip) {
     return <TeachPip line={pip} topic={mode.topic} ear={mode.ear} onEnd={() => { closeEar(); home(); }} />;
@@ -165,6 +165,7 @@ export function SpeakGames({
     return (
       <Results
         game={mode.game} log={mode.log} seconds={mode.seconds} store={store} bank={mode.rule ? [...book.bank, ...mode.rule.tasks] : book.bank}
+        bestBefore={s.best[mode.game] ?? 0} saidBefore={s.saidRight}
         canPlayAgain={canPlayAgain}
         onAgain={() => { void qc.invalidateQueries({ queryKey: ["speak-state", storeKey] }); void play(mode.game, mode.rule); }}
         onHome={home}
@@ -179,6 +180,8 @@ export function SpeakGames({
   const games = everyGame.filter((g) => !allowed || allowed.includes(g.game));
   const may = (game: string) => !allowed || allowed.includes(game);
   const [problemTitle, problemBody] = problem ? PROBLEM[problem] : [null, null];
+  const rank = speakerRank(s.saidRight);
+  const streakAtRisk = s.streak > 0 && !s.playedToday && store.saves;
 
   return (
     <div className="space-y-8" data-speak-home>
@@ -191,6 +194,30 @@ export function SpeakGames({
           {store.saves && <Chip icon={<Star className="h-4 w-4" />}><T k="points.today" vars={{ n: s.pointsToday, max: s.limits.pointsADay }} noVi /></Chip>}
         </ul>
       </div>
+
+      {/* the speaker rank: from everything ever said right, so it only grows (never a score, never a classmate) */}
+      <section className={cn(CARD, "flex items-center gap-4")} data-speak-rank>
+        <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hec-brass-fill text-hec-on-brass"><Award className="h-6 w-6" /></span>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="flex flex-wrap items-baseline gap-x-2 text-hec-small text-hec-ink-soft">
+            <T k="rank.title" noVi />
+            <span className="font-display text-hec-h3 font-medium text-hec-ink">{en(rank.key as SpeakCopyKey)}</span>
+          </p>
+          <div className="h-2 overflow-hidden rounded-full bg-hec-line" aria-hidden="true">
+            <div className="h-full rounded-full bg-hec-brass-fill transition-[width] duration-hec-3 ease-hec" style={{ width: `${Math.round(rank.share * 100)}%` }} />
+          </div>
+          <p className="text-hec-caption tabular-nums text-hec-ink-soft">
+            {rank.nextKey ? <T k="rank.next" vars={{ n: rank.toNext, name: en(rank.nextKey as SpeakCopyKey) }} noVi /> : <T k="rank.top" noVi />}
+          </p>
+        </div>
+      </section>
+
+      {streakAtRisk && !dayDone && (
+        <p className="flex items-center gap-2 rounded-hec-md border border-hec-brass/50 bg-hec-brass/10 px-4 py-3 text-hec-body font-medium text-hec-ink" data-speak-streak-keep>
+          <Flame className="h-5 w-5 shrink-0 text-hec-brass" aria-hidden="true" />
+          <T k="streak.keep" vars={{ n: s.streak }} />
+        </p>
+      )}
 
       {dayDone ? (
         <EmptyState kind="none" icon={null} title={<T k="today.done" />} body={<T k="today.done.body" />} />
