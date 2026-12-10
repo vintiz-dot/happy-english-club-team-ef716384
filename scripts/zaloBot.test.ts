@@ -112,8 +112,13 @@ describe("the parent's card", () => {
       .toEqual({ on: true, code: "48291357", botName: "Bot HEC", botLink: "https://zalo.me/s/abc", connected: 2 });
     expect(toZaloCard({ on: true, code: "48291357" })).toEqual({ on: true, code: "48291357", botName: "Bot Happy English Club", botLink: null, connected: 0 });
   });
-  test("only a zalo.me address becomes a button", () => {
+  test("only one of Zalo's own addresses becomes a button", () => {
     expect(zaloLink("https://zalo.me/123")).toBe("https://zalo.me/123");
+    expect(zaloLink(" https://bot.zaloplatforms.com/bots/1590000000000000001 ")).toBe("https://bot.zaloplatforms.com/bots/1590000000000000001");
+    expect(zaloLink("https://bot.zaloplatforms.com.evil.example/bots/1")).toBeNull();
+    expect(zaloLink("https://evil.example/https://bot.zaloplatforms.com/bots/1")).toBeNull();
+    expect(zaloLink("https://bot.zaloplatforms.com/")).toBeNull();
+    expect(zaloLink("https://bot-api.zaloplatforms.com/bots/1")).toBeNull();
     expect(zaloLink("https://zalo.me.evil.example/123")).toBeNull();
     expect(zaloLink("javascript:alert(1)")).toBeNull();
     expect(zaloLink("http://zalo.me/123")).toBeNull();

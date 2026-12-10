@@ -14,10 +14,14 @@ export interface ZaloCard { on: boolean; code: string; botName: string; botLink:
 
 const OFF: ZaloCard = { on: false, code: "", botName: "", botLink: null, connected: 0 };
 
-/** Only an https://zalo.me/ address is ever made into a button. */
+/**
+ * Only one of Zalo's own addresses is ever made into a button. A bot's real link (Zalo Bot Manager > Thông tin >
+ * Chia sẻ > Deeplink) starts with https://bot.zaloplatforms.com/bots/; zalo.me stays allowed. The same rule is in
+ * the database (zalo_bot__link_ok, 20261210190000).
+ */
 export function zaloLink(v: unknown): string | null {
   const s = typeof v === "string" ? v.trim() : "";
-  return /^https:\/\/zalo\.me\/[A-Za-z0-9/_.?=&%-]{1,200}$/.test(s) ? s : null;
+  return /^https:\/\/(zalo\.me|bot\.zaloplatforms\.com)\/[A-Za-z0-9/_.?=&%-]{1,200}$/.test(s) ? s : null;
 }
 
 export function toZaloCard(v: unknown): ZaloCard {
