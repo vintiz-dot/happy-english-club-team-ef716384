@@ -5,8 +5,13 @@
  * The microphone only suggests (its words and a highlighted button); the teacher's tap, or Y / N on the
  * keyboard, is the answer. So the game also runs with no microphone at all. The right words are shown to the
  * class only when a square closes, never while the other team may still steal it.
+ *
+ * Game feel (11 Dec 2026): the room hears every moment (a square picked, a right answer, a steal chance, a twist
+ * turned over, the winner) and sees it: a won square's points pop over the board, a twist is announced in a
+ * banner, and the board says who leads and how many squares are left. Sounds play only after the teacher's
+ * decision or between turns, never while the microphone listens.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Check, Shuffle, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,6 +26,8 @@ import {
   classResults, confirmAnswer, isOver, makeBoard, makeTeams, pickSquare, speaker, speakingTeam, startShowdown, winner,
   type Player, type Showdown, type TeamIndex,
 } from "@/lib/speakGames/showdown";
+import { sfx } from "@/lib/speakGames/sfx";
+import { Cheer, ScorePop, type CheerLine, type Pop } from "./Juice";
 import { BarFigure, Stage } from "./Stage";
 import { TaskTurn, type TurnResult } from "./TaskTurn";
 import { T, en } from "./text";
@@ -57,12 +64,38 @@ export function TeamShowdown({
   const [ended, setEnded] = useState(false);
   const [save, setSave] = useState<{ state: "saving" | "saved" | "failed"; n?: number }>({ state: "saving" });
   const started = useRef(0);
+  const [pop, setPop] = useState<Pop | null>(null);
+  const [cheer, setCheer] = useState<CheerLine | null>(null);
+  const cheers = useRef(0);
+  const say = useCallback((content: ReactNode, tone?: CheerLine["tone"]) => setCheer({ id: ++cheers.current, content, tone }), []);
+
+  // what the teacher's decision did, heard and seen once
+  const lastSeen = useRef<Showdown["last"]>(null);
+  useEffect(() => {
+    const last = game?.last ?? null;
+    if (!last || last === lastSeen.current) return;
+    lastSeen.current = last;
+    if (last.ok) {
+      setPop({ id: ++cheers.current, text: `+${last.gained}` });
+      if (last.twist) {
+        sfx.twist();
+        say(<T k={last.twist === "double" ? "showdown.twist.double" : last.twist === "lucky" ? "showdown.twist.lucky" : "showdown.twist.steal"} noVi />, last.team === 1 ? "leaf" : "brass");
+      } else {
+        sfx.right(3);
+      }
+    } else if (game?.playing?.stealing) {
+      sfx.steal();
+    } else {
+      sfx.miss();
+    }
+  }, [game, say]);
 
   const start = () => {
     started.current = performance.now();
     setEnded(false);
     setHeard(null);
     setGame(startShowdown(teams, makeBoard(bank, { skill, focusUnit, seed })));
+    sfx.go();
   };
 
   const confirm = useCallback((ok: boolean) => {
@@ -91,6 +124,7 @@ export function TeamShowdown({
   }, [playing, confirm]);
 
   const over = !!game && (ended || isOver(game)) && !game.playing;
+  useEffect(() => { if (over) setTimeout(() => sfx.win(), 400); }, [over]);
   const doSave = useCallback(async (g: Showdown) => {
     setSave({ state: "saving" });
     try {
@@ -110,6 +144,7 @@ export function TeamShowdown({
 
   const teamName = (t: TeamIndex) => en(TEAM[t].name);
   const scores = game?.scores ?? [0, 0];
+  const overlay = <><ScorePop pop={pop} /><Cheer cheer={cheer} onDone={() => setCheer(null)} /></>;
   const bar = game ? (
     <>
       {([0, 1] as TeamIndex[]).map((t) => (
@@ -190,7 +225,7 @@ export function TeamShowdown({
     const q = game.squares[playing.square];
     const suggestion = heard ? heard.verdict.ok : null;
     return (
-      <Stage title={en("showdown.name")} onQuit={endNow} bar={bar}>
+      <Stage title={en("showdown.name")} onQuit={endNow} bar={bar} overlay={overlay}>
         <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4">
           <p className={cn("rounded-full border-2 px-5 py-2 text-center text-hec-h3 font-medium", TEAM[team].ring, TEAM[team].text)}>
             {playing.stealing
@@ -235,10 +270,16 @@ export function TeamShowdown({
     ? <><T k="showdown.closed" noVi /> <span className="font-display text-hec-ink">{modelAnswer(lastSquare.item) ?? ""}</span></>
     : null;
 
+  const lead = scores[0] - scores[1];
+  const leftSquares = game.squares.filter((q) => q.state === "open").length;
   return (
-    <Stage title={en("showdown.name")} onQuit={endNow} bar={bar}>
+    <Stage title={en("showdown.name")} onQuit={endNow} bar={bar} overlay={overlay}>
       <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3">
         <p className="min-h-[2rem] text-center text-hec-h3 text-hec-ink-soft" role="status" aria-live="polite">{lastLine}</p>
+        <p className="text-center text-hec-small tabular-nums text-hec-ink-soft" data-showdown-lead>
+          {lead === 0 ? <T k="showdown.level" noVi /> : <T k="showdown.lead" vars={{ team: teamName(lead > 0 ? 0 : 1), n: Math.abs(lead) }} noVi />}
+          {" · "}<T k="showdown.left" vars={{ n: leftSquares }} noVi />
+        </p>
         <p className={cn("rounded-full border-2 px-5 py-2 text-center text-hec-h2 font-medium", TEAM[game.turn].ring, TEAM[game.turn].text)}>
           <T k="showdown.pick" vars={{ name: who?.label ?? "" }} noVi />
         </p>
@@ -247,7 +288,7 @@ export function TeamShowdown({
             const open = q.state === "open";
             return (
               <motion.button
-                key={i} type="button" disabled={!open} onClick={() => setGame((g) => (g ? pickSquare(g, i) : g))}
+                key={i} type="button" disabled={!open} onClick={() => { sfx.pick(); setGame((g) => (g ? pickSquare(g, i) : g)); }}
                 aria-label={open ? `Square ${i + 1}, ${q.points} points` : `Square ${i + 1}, done`}
                 initial={still ? false : { opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...soft, delay: still ? 0 : (i % 4) * 0.03 + Math.floor(i / 4) * 0.03 }}
                 whileTap={still || !open ? undefined : { scale: 0.95 }}

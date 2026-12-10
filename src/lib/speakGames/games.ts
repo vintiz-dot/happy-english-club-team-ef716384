@@ -149,3 +149,75 @@ export function unitsInPlay(all: number[], focus: number): number[] {
   if (at < 0) return [];
   return LOOK_BACK.map((back) => sorted[at - back]).filter((u): u is number => u !== undefined);
 }
+
+// ------------------------------------------------------------------ game feel (11 Dec 2026)
+// The moments that make a child want one more go: a run that is celebrated as it grows, seconds won back on the
+// Sprint clock, a golden chest for a run in Treasure Talk, and a speaker rank that only ever grows. All of it is
+// screen-side; every sum that matters (class points, coins, caps) is still the database's.
+
+/** Runs worth a cheer: 3, 5, 8 and 12 in a row, then every 5 after that. */
+export function isRunMilestone(run: number): boolean {
+  return run === 3 || run === 5 || run === 8 || run === 12 || (run > 12 && (run - 12) % 5 === 0);
+}
+
+/** Speak Sprint: seconds won back on the clock at every 5 right in a row. */
+export const SPRINT_BONUS_EVERY = 5;
+export const SPRINT_BONUS_SECONDS = 5;
+/** the clock never shows more than this, whatever the bonus */
+export const SPRINT_MAX_SECONDS = 120;
+
+export function sprintBonus(run: number): number {
+  return run > 0 && run % SPRINT_BONUS_EVERY === 0 ? SPRINT_BONUS_SECONDS : 0;
+}
+
+/** Treasure Talk: from 3 right in a row, each right answer's hand holds a golden chest. */
+export const GOLDEN_RUN = 3;
+/** a golden chest holds the most one right answer may bring (the database's coins_per_right, 60) */
+export const GOLDEN_COINS = 60;
+
+/** The hand with its richest chest made golden, and where it is; the other two chests are left as they were. */
+export function goldenHand(hand: [number, number, number]): { hand: [number, number, number]; golden: number } {
+  const golden = hand.indexOf(Math.max(...hand));
+  const next = [...hand] as [number, number, number];
+  next[golden] = GOLDEN_COINS;
+  return { hand: next, golden };
+}
+
+/**
+ * A child's speaker rank, from everything they have ever said right (never from a score, and never compared with
+ * a classmate). It only grows: a hard day can never take a rank away.
+ */
+export const RANKS: { from: number; key: string }[] = [
+  { from: 0, key: "rank.0" },
+  { from: 10, key: "rank.1" },
+  { from: 30, key: "rank.2" },
+  { from: 60, key: "rank.3" },
+  { from: 100, key: "rank.4" },
+  { from: 160, key: "rank.5" },
+  { from: 250, key: "rank.6" },
+  { from: 400, key: "rank.7" },
+  { from: 600, key: "rank.8" },
+  { from: 1000, key: "rank.9" },
+];
+
+export interface Rank { index: number; key: string; nextKey: string | null; toNext: number; share: number }
+
+export function speakerRank(saidRight: number): Rank {
+  const n = Math.max(0, Math.floor(saidRight));
+  let index = 0;
+  for (let i = 0; i < RANKS.length; i++) if (n >= RANKS[i].from) index = i;
+  const here = RANKS[index], next = RANKS[index + 1] ?? null;
+  return {
+    index,
+    key: here.key,
+    nextKey: next?.key ?? null,
+    toNext: next ? next.from - n : 0,
+    share: next ? (n - here.from) / (next.from - here.from) : 1,
+  };
+}
+
+/** A near miss worth naming on the end screen: within this share of the child's own best, and not past it. */
+export function nearBest(score: number, best: number): number | null {
+  if (best <= 0 || score >= best) return null;
+  return score >= best * 0.7 ? best - score : null;
+}
