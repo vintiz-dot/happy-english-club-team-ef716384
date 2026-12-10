@@ -7,7 +7,8 @@
 //   - it installs, and a second time; anon and a signed-in family read none of its tables and call none of the
 //     service or admin functions; an admin reads the lists but never a bot's token or secret;
 //   - the page's card: nothing while off or in test, or with no bot connected; on: the child's 8-digit code (the
-//     same each time), the bot's name and link, how many Zalo are connected; a wrong link is refused;
+//     same each time), the bot's name and link, how many Zalo are connected; a link that is not on one of Zalo's
+//     two addresses (zalo.me, bot.zaloplatforms.com) is refused, by the function and by the table;
 //   - a parent's message: the code (typed plain, with a space, inside a sentence) connects the chat to the child AND
 //     the child's brothers and sisters; a child without a family alone; a wrong code counts, the fifth locks for 24
 //     hours, a right one clears the count; a seventh Zalo for one child is "full"; STOP disconnects; chatter gets the
@@ -26,8 +27,9 @@ const ZALO = MIGS.find((f) => f.includes("zalo_lesson_reports"));
 const PUSH = MIGS.find((f) => f.includes("parent_push_alerts"));
 const SIGNUP = MIGS.find((f) => f.includes("parent_link_signup"));
 const MINE_FILE = MIGS.find((f) => f.includes("zalo_bot_reports"));
-if (!ZALO || !PUSH || !SIGNUP || !MINE_FILE) {
-  console.log("usage: zalo-bot-reports.test.mjs <zalo_lesson_reports.sql> <parent_push_alerts.sql> <parent_link_signup.sql> <zalo_bot_reports.sql>");
+const LINK_FILE = MIGS.find((f) => f.includes("zalo_bot_link"));
+if (!ZALO || !PUSH || !SIGNUP || !MINE_FILE || !LINK_FILE) {
+  console.log("usage: zalo-bot-reports.test.mjs <zalo_lesson_reports.sql> <parent_push_alerts.sql> <parent_link_signup.sql> <zalo_bot_reports.sql> <zalo_bot_link.sql>");
   console.log("0 passed, 1 failed");
   process.exit(1);
 }
@@ -103,6 +105,15 @@ const MINE = readFileSync(MINE_FILE, "utf8");
   try { await db.exec(MINE); } catch (e) { b = e.message; }
   ok("installs", a === null, a ?? "");
   ok("installs a second time", b === null, b ?? "");
+}
+// The bot's real link (20261210190000): Zalo's bot address is allowed beside zalo.me.
+{
+  const LINK = readFileSync(LINK_FILE, "utf8");
+  let a = null, b = null;
+  try { await db.exec(LINK); } catch (e) { a = e.message; }
+  try { await db.exec(LINK); } catch (e) { b = e.message; }
+  ok("the link change installs", a === null, a ?? "");
+  ok("the link change installs a second time", b === null, b ?? "");
 }
 
 const q = async (s, p) => (await db.query(s, p)).rows;
@@ -202,7 +213,13 @@ eq("card: the default name, no link, nobody connected", [c1.bot_name, c1.bot_lin
 eq("card: the same code the next time", (await card(T_BAO)).code, c1.code);
 const CODE_BAO = c1.code, CODE_AN = (await card(T_AN)).code, CODE_DUNG = (await card(T_DUNG)).code;
 ok("card: each child has their own code", new Set([CODE_BAO, CODE_AN, CODE_DUNG]).size === 3);
-refused("save: a link that is not Zalo's", await tryAs(ADMIN, `SELECT public.zalo_bot_save(1::smallint, $1, $2)`, ["Bot HEC", "https://evil.example/x"]), /zalo\.me/);
+refused("save: a link that is not Zalo's", await tryAs(ADMIN, `SELECT public.zalo_bot_save(1::smallint, $1, $2)`, ["Bot HEC", "https://evil.example/x"]), /Deeplink/);
+refused("save: a look-alike of Zalo's bot address", await tryAs(ADMIN, `SELECT public.zalo_bot_save(1::smallint, $1, $2)`, ["Bot HEC", "https://bot.zaloplatforms.com.evil.example/bots/1"]), /Deeplink/);
+refused("save: Zalo's address inside another address", await tryAs(ADMIN, `SELECT public.zalo_bot_save(1::smallint, $1, $2)`, ["Bot HEC", "https://evil.example/https://bot.zaloplatforms.com/bots/1"]), /Deeplink/);
+// The link Zalo really gives a bot (Zalo Bot Manager > Thông tin > Chia sẻ > Deeplink), seen on the school's first bot.
+eq("save: the bot's Deeplink", await tryAs(ADMIN, `SELECT public.zalo_bot_save(1::smallint, $1, $2)`, ["Bot HEC", "https://bot.zaloplatforms.com/bots/1590000000000000001"]), null);
+eq("card: the Deeplink", (await card(T_BAO)).bot_link, "https://bot.zaloplatforms.com/bots/1590000000000000001");
+refused("the table itself refuses another address", await (async () => { try { await db.query(`UPDATE public.zalo_bots SET share_link = 'https://evil.example/x' WHERE id = 1`); return null; } catch (e) { return e.message; } })(), /zalo_bots_share_link_check/);
 eq("save: the name and link", await tryAs(ADMIN, `SELECT public.zalo_bot_save(1::smallint, $1, $2)`, ["Bot HEC", "https://zalo.me/s/bot-hec"]), null);
 eq("card: the saved name and link", [(await card(T_BAO)).bot_name, (await card(T_BAO)).bot_link], ["Bot HEC", "https://zalo.me/s/bot-hec"]);
 

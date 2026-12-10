@@ -611,7 +611,7 @@ const SUITES = [
   { name: "parent link signup", file: "parent-link-signup.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql"] },
   // Approved lesson reports reach parents on Zalo through the school's free Zalo Bot: connect codes, the queue,
   // test and on (owner, 10 Dec 2026).
-  { name: "zalo bot reports", file: "zalo-bot-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql"] },
+  { name: "zalo bot reports", file: "zalo-bot-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql"] },
   // The database server's memory, kept every half hour for the Fix it line (owner, 10 Dec 2026).
   { name: "ops db memory samples", file: "ops-db-memory-samples.test.mjs", migrations: ["20261210140000_ops_db_memory_samples.sql"] },
   // Admin > Fix it, the database check: which migration files are not in the database (8 Dec 2026).
