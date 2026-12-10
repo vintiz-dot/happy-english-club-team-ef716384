@@ -3,19 +3,32 @@
 Since 8 Dec 2026 a copy of the whole database is made every night (owner: "build the nightly backup"). The Supabase
 free plan keeps no backups of its own.
 
-- **When:** 03:23 Hanoi (moved off the hour 9 Dec 2026: GitHub skipped the 03:00 run), by `.github/workflows/db-backup.yml`. Actions > Database backup > Run workflow makes one now.
+- **When:** every night at 03:23 Hanoi, by the Oracle lesson server (since 10 Dec 2026). GitHub never started the
+  workflow's own schedule in this repository (0 scheduled runs, for any workflow), so the server's clock does it:
+  `hec-db-backup.timer` runs `scripts/lesson-monitor/standby/db_backup.py`. By hand: Actions > Database backup > Run
+  workflow (`.github/workflows/db-backup.yml`, same files, same bucket).
+- **How (the server):** it signs in through the IPv4 pooler as `hec_standby` (the backup copy's read-only login,
+  20261209120000; no new key), runs the Supabase CLI 3.5.0's own dump scripts (`standby/dump/*.sh`, the same files
+  the CLI makes, byte for byte) inside the backup copy's Docker container, checks them, waits while a lesson is
+  recording, tries 3 times 15 minutes apart. The lesson monitor's job account then sends the file to R2 through the
+  hec-files Worker (`PUT /v1/backup`, allowed only for that account: `ops_backup_can_store`, 20261210130000) and
+  writes the Fix it row (`backup_hook.py`). The first install of the timer makes one copy at once.
+- **Also on the server:** the last 14 nights (and 12 monthly copies) in `/var/lib/hec-standby/backups`, root only:
+  a copy outside Supabase even if Cloudflare cannot be reached. `sudo bash setup_standby.sh status` lists them;
+  `journalctl -u hec-db-backup` is the log.
 - **Where:** Cloudflare R2, private bucket `hec-backups`. `daily/YYYY-MM-DD.tar.gz` (Hanoi date) kept 14 days by a
   lifecycle rule; `monthly/YYYY-MM.tar.gz` (the copy made on the 1st) kept until deleted by hand.
 - **What:** `roles.sql`, `schema.sql`, `data.sql` from `supabase db dump`: every table, the sign-in accounts
   (password hashes, so people keep their passwords) and Storage's file list. NOT the files inside Supabase Storage
   (photos, avatars, about 400 MB); recordings and Lark files live in R2 already.
 - **Seen in the app:** Admin > Fix it, "Database backup" line, from `public.ops_backups` (one row per run).
-- **Keys:** `SUPABASE_DB_URL` and `CLOUDFLARE_API_TOKEN` (R2), the same repository secrets the deploys use.
+- **Keys:** the server needs none beyond what it has. The by-hand workflow uses `SUPABASE_DB_URL` and
+  `CLOUDFLARE_API_TOKEN` (R2), the same repository secrets the deploys use.
 
 ## Restoring (a developer's job; never over the live database without the owner's go-ahead)
 
-1. Download the copy: `npx wrangler r2 object get hec-backups/daily/2026-12-09.tar.gz --file db.tar.gz --remote`,
-   then `tar -xzf db.tar.gz`.
+1. Download the copy: `npx wrangler r2 object get hec-backups/daily/2026-12-09.tar.gz --file db.tar.gz --remote`
+   (or take it from `/var/lib/hec-standby/backups/daily/` on the lesson server), then `tar -xzf db.tar.gz`.
 2. Into a NEW Supabase project (or a local `supabase start`), as Supabase's guide
    (https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) does:
 

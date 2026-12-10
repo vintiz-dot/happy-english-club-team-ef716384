@@ -10,6 +10,12 @@ workers_dev = true
 binding = "FILES"
 bucket_name = "hec-files"
 
+# The nightly database backup (private; daily/ kept 14 days by a rule on the bucket, monthly/ kept). The lesson
+# server sends each night's copy here through PUT /v1/backup (10 Dec 2026). Nothing in this Worker reads it.
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "hec-backups"
+
 [vars]
 SUPABASE_URL = "https://aswgmbefikhsnhogtryv.supabase.co"
 # Public (publishable) key, already shipped in the web app.

@@ -402,6 +402,20 @@ class Api:
             return "already"
         raise ApiError(st, text)
 
+    def store_backup(self, key: str, data: bytes, sha256: str) -> dict:
+        """The nightly database backup into the private bucket hec-backups, through the hec-files Worker
+        (PUT /v1/backup), as the signed-in person: the Worker asks the database whether this account may
+        (ops_backup_can_store, migration 20261210130000). With sha256, R2 refuses bytes that differ."""
+        q = urllib.parse.urlencode({"key": key, "sha256": sha256}, safe="/")
+        st, raw = self._retry(lambda: self.s._http(
+            "PUT", f"{files_worker()}/v1/backup?{q}",
+            self._h({"Content-Type": "application/gzip", "Content-Length": str(len(data))}), data, timeout=600))
+        if st // 100 != 2:
+            raise ApiError(st, _message(raw))
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return {}
 
 # ------------------------------------------------------------------ the remembered session
 CODEC = None  # tests put a stand-in here; on the laptop it is DPAPI, on the Linux server seal.KeySeal
