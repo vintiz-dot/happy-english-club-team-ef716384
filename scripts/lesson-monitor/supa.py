@@ -50,6 +50,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -141,6 +142,9 @@ class Session:
         self._token = ""
         self._refresh = ""
         self._exp = 0.0
+        # 10 Dec 2026 (lark_lane.py): a second thread shares this sign-in. A refresh token is used once, so one
+        # thread refreshes and the others wait for it.
+        self._lock = threading.Lock()
         self.on_refresh = on_refresh  # called with every new refresh token (the remembered sign-in keeps it)
 
     def _take(self, st: int, raw: bytes) -> None:
@@ -207,21 +211,24 @@ class Session:
 
     def token(self) -> str:
         if self._refresh and time.time() > self._exp - 120:
-            st, raw = self._http("POST", f"{self.url}/auth/v1/token?grant_type=refresh_token",
-                                 {"apikey": self.key, "Content-Type": "application/json"},
-                                 json.dumps({"refresh_token": self._refresh}).encode())
-            # A refresh that fails (offline, refresh token dead) is an ApiError like any other
-            # unreachable call, never sys.exit: the job must be able to stop and delete its audio copy.
-            try:
-                d = json.loads(raw)
-            except ValueError:
-                d = {}
-            if st != 200 or not d.get("access_token"):
-                # 9 Dec 2026: the database restarted (503 for 5 min) and a 503 here said 401, which is not a hiccup,
-                # so the watch ended. The server not answering (0, 408, 429, 5xx) keeps its own status: tried again.
-                busy = st == 0 or st in (408, 429) or st >= 500
-                raise ApiError(st if busy or st == 401 else 401, f"session refresh failed (HTTP {st})")
-            self._take(st, raw)
+            with self._lock:
+                if not (self._refresh and time.time() > self._exp - 120):
+                    return self._token  # another thread refreshed it while this one waited
+                st, raw = self._http("POST", f"{self.url}/auth/v1/token?grant_type=refresh_token",
+                                     {"apikey": self.key, "Content-Type": "application/json"},
+                                     json.dumps({"refresh_token": self._refresh}).encode())
+                # A refresh that fails (offline, refresh token dead) is an ApiError like any other
+                # unreachable call, never sys.exit: the job must be able to stop and delete its audio copy.
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    d = {}
+                if st != 200 or not d.get("access_token"):
+                    # 9 Dec 2026: the database restarted (503 for 5 min) and a 503 here said 401, which is not a hiccup,
+                    # so the watch ended. The server not answering (0, 408, 429, 5xx) keeps its own status: tried again.
+                    busy = st == 0 or st in (408, 429) or st >= 500
+                    raise ApiError(st if busy or st == 401 else 401, f"session refresh failed (HTTP {st})")
+                self._take(st, raw)
         return self._token
 
 
