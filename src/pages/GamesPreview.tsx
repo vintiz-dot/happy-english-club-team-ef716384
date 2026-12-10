@@ -3,6 +3,7 @@
  * a child's account (the way /board-preview shows the class boards with made-up children).
  *
  *   ?book=od1 | od2 | od3 | rh3 | ielts   whose lessons the tasks come from (default od1)
+ *   ?book=first                           the youngest classes' first words (photos; no lesson decks)
  *   ?unit=5                               the unit in play (default: the first)
  *   ?typed=1                              no microphone: a text box plays the voice
  *   ?vi=1                                 the Vietnamese beneath the English
@@ -31,7 +32,9 @@ import { memoryStore } from "@/lib/speakGames/api";
 import { previewPip } from "@/lib/speakGames/pip";
 import { sw } from "@/lib/speakGames/copy";
 
-const BOOKS: Record<string, { book: BookChoice; ages: string; name: string }> = {
+const BOOKS: Record<string, { book: BookChoice | null; label?: string; ages: string; name: string }> = {
+  // a class label with no decks, ages 5 to 6: the games fall back to the first words (wordSets.ts)
+  first: { book: null, label: "Look 1", ages: "5-6", name: "First words (Stars, Stars 2, Mars)" },
   od1: { book: { curriculum: "oxford-discover-2e", level: 1 }, ages: "6-8", name: "Oxford Discover 1" },
   od2: { book: { curriculum: "oxford-discover-2e", level: 2 }, ages: "8-10", name: "Oxford Discover 2" },
   od3: { book: { curriculum: "oxford-discover-2e", level: 3 }, ages: "9-12", name: "Oxford Discover 3" },
@@ -53,11 +56,11 @@ export default function GamesPreview() {
   const pip = useMemo(() => previewPip(), []);
   // the unit in play: a deck of that unit stands for "what the teacher last presented"
   const deck = useMemo(() => {
-    const entry = CATALOG.find((e) => e.curriculum === chosen.book.curriculum && e.level === chosen.book.level && e.unit === unit);
+    const entry = chosen.book && CATALOG.find((e) => e.curriculum === chosen.book!.curriculum && e.level === chosen.book!.level && e.unit === unit);
     return entry?.deckIds[0] ?? null;
   }, [chosen, unit]);
   const lead = sw("lead.child");
-  const cls = useMemo(() => ({ id: `preview-${key}`, name: chosen.name, curriculum: bookLabel(chosen.book), ageRange: chosen.ages }), [key, chosen]);
+  const cls = useMemo(() => ({ id: `preview-${key}`, name: chosen.name, curriculum: chosen.book ? bookLabel(chosen.book) : chosen.label ?? null, ageRange: chosen.ages }), [key, chosen]);
   const book = useClassBank(cls, deck, null);
   const [showdown, setShowdown] = useState(false);
   const ear = useMemo(() => noEar(), []);

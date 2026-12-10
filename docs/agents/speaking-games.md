@@ -28,14 +28,28 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 - **The database does every sum that matters** (migration `20261211100000_speak_games.sql`): class points (5 per task said right, at most 40 a game and 100 a day, as `point_transactions` type `engagement`), coins (never more than the right answers could bring), the day streak, each task's box. The numbers live in `speak_limits()`. `ladder.ts` mirrors the arithmetic for the screen; `speak-games-db.test.mjs` holds the two together. Tables are read-only to the browser; writes go through `speak_finish` (home: `can_view_student`, and the child must be in the class today) and `speak_class_finish` (class: a teacher of that class).
 - **No child is compared with a classmate on the games' screens.** A family sees its own child's line and the class total only (`speak_class_week`).
 - **The numbers are starting choices, not research.** Start skill 35, step 6, three in four right, boxes 1/2/4/8/16 days, a scripted word counted as said at accuracy 40, 1.3 s of quiet to end an answer: tune them from `speak_plays` and real plays, never by feel.
-- **Pictures:** a name task shows a photo only from `pictures.ts` (real photos with credits). No emoji, no drawings that teach a word. The chest in Treasure Talk is game furniture, not teaching content.
+- **Pictures:** a name task shows a photo only from `pictures.ts` or the first words' `photos.ts` (real photos with credits). No emoji, no drawings that teach a word. The chest in Treasure Talk is game furniture, not teaching content.
 - **Vietnamese is a draft** (`copy.ts`, every line `draft: true`), shown beneath the English for the bands that read it and for a family login.
 - **Motion** follows `apple-design` and the motion level: springs from `fx/motion.ts`, a bounce only on a reward (a right answer, the chosen chest), nothing moves under calm or off. The win scene is a Remotion composition (`remotion/WinScene.tsx`) played once by the Player, muted so it starts by itself; with motion calm or off it opens on its last frame. Remotion's free licence holds while HEC is three people or fewer (see `leaderboard/remotion/BoardPlayer.tsx`).
 - **The game stage is the design system's dark palette** (`.dark` around an inner `data-hec-theme="ivory"`), never colours of its own.
 
 ## The preview
 
-`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`.
+`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`. `?book=first` plays the youngest classes' first words.
+
+## The youngest classes: first words (owner, 11 Dec 2026)
+
+Stars, Stars 2 (Oxford Phonics) and Mars (Look 1) have no lesson decks in the app, and their books' word lists are not published anywhere we may copy from. The owner chose "Use common first words" on a card (the other choices were sending the books' word pages, or leaving these classes for now).
+
+- **Which classes.** A class plays from the first words only when it has no decks AND is still learning to read (`wordSets.ts usesFirstWords`: level 0 or 1). An older class with no decks still waits for its own slides. The day a young class gets decks, it plays from them by itself.
+- **The words** are in `src/content/speakWords/firstWords.ts`: everyday words in themes, a theme standing where a unit stands (the picker, the 1, 2, 4, 8 spacing, the progress lines). They are NOT from the classes' books; say so wherever a teacher or the owner reads about them (`firstWords.teacher` on the teacher's page). The school's own word pages can replace the themes later in the same shape.
+- **Each word is two tasks**: name the photo ("What is it?", said aloud), then say the sentence back ("It's a cat."). Both are ordinary `name` and `echo` tasks, so every game and the database treat them as any other.
+- **A word needs a real photo a small child would name with that word and no other**, chosen by eye. A word with none is left out, never drawn, and never given a near photo (turned down on 11 Dec 2026: coat, finger, foot, hair, head, mouth, sun). The sentence matches the photo: two dogs are "They are dogs."
+- **These photos are kept apart from the lesson decks' list** (`src/content/speakWords/photos.ts`, not `lessonDecks/pictures.ts`), so a deck word with the same spelling ("train" the verb) cannot pick one up by itself. The files and credits share `public/deck-photos` and its credits page. To add one: `scripts/deck-pictures` as for the decks (candidates, look at every sheet, final), then the line in `photos.ts`. Commons searches return unsuitable photos for some words (bodies, medical pictures): look at every sheet yourself and never commit the review folder.
+- **On a miss** in a class that cannot read yet, the photo stays on screen and the right word is said aloud once (`TaskTurn.tsx`): a child who cannot read "doll" learns nothing from seeing it written. Not in Team Showdown, where the teacher says it.
+- **Sound-alikes.** `accept` may hold a true sound-alike the listening writes for one word said alone ("flour" for flower), never a common word a child says anyway ("I" for eye).
+- **No Teach Pip** for a first-words class: there is no big idea to ask about, so the card is not shown.
+- **Not proven (11 Dec 2026):** no child of four to six has played. One short word said by a small child is the hardest thing for the listening to hear right, so in class use Team Showdown (the teacher decides) until `speak_plays` shows how often a right word is refused.
 
 ## Teach Pip (owner, 10 Dec 2026)
 
@@ -61,4 +75,4 @@ The owner asked for homework where the child teaches a model an idea from the le
 
 ## Tests
 
-`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points), `reception-speakers.test.mjs` (the TV's top speaker of the week).
+`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring), `teach-pip.test.mjs` (what Pip may be told and may say, what a draft may claim, the wiring), `teach-pip-db.test.mjs` (the migration: who reads what, one talk a day, the approval, the points), `reception-speakers.test.mjs` (the TV's top speaker of the week), `speak-first-words.test.mjs` (the youngest classes: every word has its photo and credit, the tasks, a whole game from any theme, the wiring).

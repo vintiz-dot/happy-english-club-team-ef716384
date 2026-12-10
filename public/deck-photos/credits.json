@@ -47,6 +47,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/1.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/182078"
  },
+ "ant": {
+  "photo": "ant.jpg",
+  "file": "Fourmi (Formica rufa) (5 dioptries).jpg",
+  "author": "Gzen92",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/117013712"
+ },
  "apartment": {
   "photo": "apartment.jpg",
   "file": "Suburbs of Bangalore (2025) 02.jpg",
@@ -54,6 +62,22 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/174007148"
+ },
+ "apple": {
+  "photo": "apple.jpg",
+  "file": "Honeycrisp.jpg",
+  "author": "Jonathunder",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11808709"
+ },
+ "arm": {
+  "photo": "arm.jpg",
+  "file": "Arm2.jpg",
+  "author": "אנדר-ויק",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/7347385"
  },
  "artist / carve / wood": {
   "photo": "artist-carve-wood.jpg",
@@ -87,6 +111,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2246105"
  },
+ "backpack": {
+  "photo": "backpack.jpg",
+  "file": "Plecak Hiker 50 L HiMountain.jpg",
+  "author": "WrS.tm.pl",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/80619479"
+ },
  "baker": {
   "photo": "baker.jpg",
   "file": "Baker New Ulm 1974.jpg",
@@ -94,6 +126,14 @@
   "license": "Public domain",
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/4874816"
+ },
+ "ball": {
+  "photo": "ball.jpg",
+  "file": "Football Pallo valmiina-cropped.jpg",
+  "author": "Pallo_valmiina.jpg: Christopher Bruno",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/8481748"
  },
  "ballet": {
   "photo": "ballet.jpg",
@@ -110,6 +150,14 @@
   "license": "Public domain",
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/9029415"
+ },
+ "banana": {
+  "photo": "banana.jpg",
+  "file": "Bananas on black background 02.jpg",
+  "author": "Krzysztof Golik",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/113972132"
  },
  "baseball": {
   "photo": "baseball.jpg",
@@ -143,6 +191,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/17573377"
  },
+ "beach": {
+  "photo": "beach.jpg",
+  "file": "Beach, Gili Meno Island, Indonesia.jpg",
+  "author": "Vyacheslav Argenberg",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/152522108"
+ },
  "beans": {
   "photo": "beans.jpg",
   "file": "Phaseolus vulgaris seed.jpg",
@@ -150,6 +206,22 @@
   "license": "Public domain",
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/79602"
+ },
+ "bear": {
+  "photo": "bear.jpg",
+  "file": "European Brown Bear.jpg",
+  "author": "Francis C. Franklin",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/35495250"
+ },
+ "bed": {
+  "photo": "bed.jpg",
+  "file": "Imagerrrrrr.jpg",
+  "author": "Juanejacome",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/25001441"
  },
  "bee": {
   "photo": "bee.jpg",
@@ -215,6 +287,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/80632155"
  },
+ "blocks": {
+  "photo": "blocks.jpg",
+  "file": "Toyblocks.JPG",
+  "author": "Unknown",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2445119"
+ },
  "blossom": {
   "photo": "blossom.jpg",
   "file": "2013 Spring blossoms of Shahr-e Kord 07.jpg",
@@ -254,6 +334,38 @@
   "license": "CC BY 2.5",
   "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11017"
+ },
+ "book": {
+  "photo": "book.jpg",
+  "file": "Americanstudbookvolume2open.jpg",
+  "author": "Ealdgyth",
+  "license": "CC BY 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2987257"
+ },
+ "bottle": {
+  "photo": "bottle.jpg",
+  "file": "Bottle of Water.jpg",
+  "author": "Jiafei Slay Queen",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/183494508"
+ },
+ "box": {
+  "photo": "box.jpg",
+  "file": "Cardboard box.jpg",
+  "author": "MrBeastRapper",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/138536950"
+ },
+ "bread": {
+  "photo": "bread.jpg",
+  "file": "Assorted bread.jpg",
+  "author": "The original uploader was Klaus Höpfner at German Wikipedia. (Original text: Helge Höpfner)",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3249932"
  },
  "broom": {
   "photo": "broom.jpg",
@@ -327,6 +439,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/116039392"
  },
+ "cake": {
+  "photo": "cake.jpg",
+  "file": "Italy - birthday cake with candles 1.jpg",
+  "author": "Francesca Cesa Bianchi, Milano",
+  "license": "CC BY-SA 3.0 it",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/it/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/23334221"
+ },
  "camera": {
   "photo": "camera.jpg",
   "file": "Chinon CP 9 AF BW 1.JPG",
@@ -351,6 +471,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/24728169"
  },
+ "candy": {
+  "photo": "candy.jpg",
+  "file": "Candy in Damascus.jpg",
+  "author": "Elisa Azzali",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/12018081"
+ },
  "canyon": {
   "photo": "canyon.jpg",
   "file": "Grand Canyon view from Pima Point 2010.jpg",
@@ -358,6 +486,22 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/9756217"
+ },
+ "car": {
+  "photo": "car.jpg",
+  "file": "Red Smart Car Side View Driveway.jpg",
+  "author": "TudorTulok",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/142928002"
+ },
+ "carrot": {
+  "photo": "carrot.jpg",
+  "file": "Nilgiris organic farm fresh carrots.jpg",
+  "author": "Karthikasiva03",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/201217989"
  },
  "carrots": {
   "photo": "carrots.jpg",
@@ -374,6 +518,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/61738003"
+ },
+ "cat": {
+  "photo": "cat.jpg",
+  "file": "Cat grooming.jpg",
+  "author": "TeamK (Karin Laurila) https://pixabay.com/en/users/TeamK-222368/",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/72039400"
  },
  "cell phone": {
   "photo": "cell-phone.jpg",
@@ -407,6 +559,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/48009160"
  },
+ "cheese": {
+  "photo": "cheese.jpg",
+  "file": "Hartkaese HardCheeses.jpg",
+  "author": "Eva K. / Eva K.",
+  "license": "GFDL 1.2",
+  "licenseUrl": "http://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/6140389"
+ },
  "chick": {
   "photo": "chick.jpg",
   "file": "Hühnerküken 02.jpg",
@@ -414,6 +574,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/92296015"
+ },
+ "chicken": {
+  "photo": "chicken.jpg",
+  "file": "Kruppert Cubalaya cropped.JPG",
+  "author": "Kruppert_Cubalaya.JPG: Kruppert",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/26348513"
  },
  "city": {
   "photo": "city.jpg",
@@ -470,6 +638,14 @@
   "license": "CC0",
   "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/23131866"
+ },
+ "cloud": {
+  "photo": "cloud.jpg",
+  "file": "Cumulus cloud.jpg",
+  "author": "This file is published under the following Creative Commons license:Attribution NonCommercial Unported 3.0",
+  "license": "GFDL 1.2",
+  "licenseUrl": "http://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/490813"
  },
  "clouds": {
   "photo": "clouds.jpg",
@@ -639,6 +815,14 @@
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/149525"
  },
+ "crayon": {
+  "photo": "crayon.jpg",
+  "file": "Crayons with colors.JPG",
+  "author": "Ks.mini",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/18577315"
+ },
  "cricket": {
   "photo": "cricket.jpg",
   "file": "Crickets feeding on carrot.jpg",
@@ -695,6 +879,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2227266"
  },
+ "cup": {
+  "photo": "cup.jpg",
+  "file": "Kaffeetasse halbhoch Golddekor 05, KPM.jpg",
+  "author": "Christoph Kaiser",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/57182297"
+ },
  "curry": {
   "photo": "curry.jpg",
   "file": "Indiandishes.jpg",
@@ -735,6 +927,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/54019180"
  },
+ "desk": {
+  "photo": "desk.jpg",
+  "file": "Willem Kromhout schrijfbureau (2).jpg",
+  "author": "Centraal Museum Utrecht (CMU) / Adriaan van Dam",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/156217353"
+ },
  "diary": {
   "photo": "diary.jpg",
   "file": "Página do diário íntimo de José Vieira Couto de Magalhães, preenchido em 1881, 1884 e 1886, Arquivo Público do Estado de São Paulo.jpg",
@@ -766,6 +966,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1788781"
+ },
+ "dog": {
+  "photo": "dog.jpg",
+  "file": "Greenland 467 (35130903436) (cropped).jpg",
+  "author": "Markus Trienke",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/121860793"
  },
  "doll": {
   "photo": "doll.jpg",
@@ -847,6 +1055,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/836223"
  },
+ "duck": {
+  "photo": "duck.jpg",
+  "file": "Anas platyrhynchos (mixed pair) (32428014687).jpg",
+  "author": "Rolf Dietrich Brecher from Germany",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/81716229"
+ },
  "eagle": {
   "photo": "eagle.jpg",
   "file": "Kaiseradler Aquila heliaca 2 amk.jpg",
@@ -854,6 +1070,14 @@
   "license": "CC BY-SA 2.5",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3997183"
+ },
+ "ear": {
+  "photo": "ear.jpg",
+  "file": "Closeup of a human ear.jpg",
+  "author": "צולם על ידי he:משתמש:אנדר-ויק",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11929424"
  },
  "earthquake / plate": {
   "photo": "earthquake-plate.jpg",
@@ -878,6 +1102,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/59609761"
+ },
+ "egg": {
+  "photo": "egg.jpg",
+  "file": "Egg on white background.jpg",
+  "author": "Paolo Neo",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/24905269"
  },
  "eggs": {
   "photo": "eggs.jpg",
@@ -911,6 +1143,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/150831129"
  },
+ "eraser": {
+  "photo": "eraser.jpg",
+  "file": "Pelikan Radiergummi.jpg",
+  "author": "Stefan-Xp",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/764938"
+ },
  "erupt": {
   "photo": "erupt.jpg",
   "file": "Stromboli Eruption.jpg",
@@ -942,6 +1182,14 @@
   "license": "CC BY-SA 2.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/164989350"
+ },
+ "eye": {
+  "photo": "eye.jpg",
+  "file": "Eye iris.jpg",
+  "author": "che (Please credit as \"Petr Novák, Wikipedia\" in case you use this outside Wikimedia projects.)",
+  "license": "CC BY-SA 2.5",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/441286"
  },
  "eyeglasses": {
   "photo": "eyeglasses.jpg",
@@ -1199,6 +1447,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/64965489"
  },
+ "giraffe": {
+  "photo": "giraffe.jpg",
+  "file": "Giraffe Mikumi National Park.jpg",
+  "author": "Muhammad Mahdi Karim Facebook The making of this document was supported by Wikimedia CH. (Submit your project!) For all the files concerned, please see the category Supported by Wikimedia CH. العربية ∙ বাংলা ∙ čeština ∙ Deutsch ∙ English ∙ Esperanto ∙ español ∙ français ∙ galego ∙ हिन्दी ∙ magyar ∙ italiano ∙ 日本語 ∙ македонски ∙ Nederlands ∙ português do Brasil ∙ rumantsch ∙ русский ∙ sicilianu ∙ slovenščina ∙ தமிழ் ∙ українська ∙ 中文 ∙ +/−",
+  "license": "GFDL 1.2",
+  "licenseUrl": "http://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/16118404"
+ },
  "glass": {
   "photo": "glass.jpg",
   "file": "Drinkware.jpg",
@@ -1423,6 +1679,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/82774249"
  },
+ "house": {
+  "photo": "house.jpg",
+  "file": "Ranch style home in Salinas, California.JPG",
+  "author": "BrendelSignature at en.wikipedia",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3093231"
+ },
  "hummingbird": {
   "photo": "hummingbird.jpg",
   "file": "Archilochus-alexandri-002-edit.jpg",
@@ -1446,6 +1710,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/23811"
+ },
+ "ice cream": {
+  "photo": "ice-cream.jpg",
+  "file": "Frozen Fruit Ice Cream (44474096241).jpg",
+  "author": "Ella Olsson from Stockholm, Sweden",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/83080885"
  },
  "ice pop": {
   "photo": "ice-pop.jpg",
@@ -1575,6 +1847,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/65639173"
  },
+ "key": {
+  "photo": "key.jpg",
+  "file": "Llave bronce.jpg",
+  "author": "Jorge Barrios",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2734448"
+ },
  "kilometer": {
   "photo": "kilometer.jpg",
   "file": "Bowling Green Distance Sign cropped.jpg",
@@ -1670,6 +1950,22 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/36669365"
+ },
+ "leg": {
+  "photo": "leg.jpg",
+  "file": "Legs.jpg",
+  "author": "Matthew Bowden www.digitallyrefreshing.com",
+  "license": "Attribution",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/90190"
+ },
+ "lemon": {
+  "photo": "lemon.jpg",
+  "file": "Lemon - whole and split.jpg",
+  "author": "Ivar Leidus",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/97148960"
  },
  "letter": {
   "photo": "letter.jpg",
@@ -1831,6 +2127,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/30112364"
  },
+ "monkey": {
+  "photo": "monkey.jpg",
+  "file": "Cebus albifrons edit.jpg",
+  "author": "Photo by Whaldener Endo (Edit: Noise reduction and sharpening by User:Diliff.",
+  "license": "CC BY 2.5",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3351620"
+ },
  "monsoon": {
   "photo": "monsoon.jpg",
   "file": "Bombay flooded street.jpg",
@@ -1838,6 +2142,14 @@
   "license": "CC BY 2.0",
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/547079"
+ },
+ "moon": {
+  "photo": "moon.jpg",
+  "file": "FullMoon2010.jpg",
+  "author": "Gregory H. Revera",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11901243"
  },
  "mosaic": {
   "photo": "mosaic.jpg",
@@ -1959,6 +2271,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/67793672"
  },
+ "noodles": {
+  "photo": "noodles.jpg",
+  "file": "Udon noodle Bowl (Nongshim) 20210701 002.jpg",
+  "author": "Mobius6",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/107423548"
+ },
  "nose": {
   "photo": "nose.jpg",
   "file": "Fort Ross Elena wearing Traditional Russian Costume (cropped).jpg",
@@ -2014,6 +2334,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/98469414"
+ },
+ "orange juice": {
+  "photo": "orange-juice.jpg",
+  "file": "Orange juice 1 edit1.jpg",
+  "author": "Agency of the United States Department of Agriculture Edited Version by: Arad",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2196348"
  },
  "orangutan": {
   "photo": "orangutan.jpg",
@@ -2119,6 +2447,22 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/143175160"
  },
+ "pen": {
+  "photo": "pen.jpg",
+  "file": "Ballpoint Pen DS.jpg",
+  "author": "Augustus Binu : flickr",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/41008452"
+ },
+ "pencil": {
+  "photo": "pencil.jpg",
+  "file": "2014-01-16-Hittegods (12009261426).jpg",
+  "author": "Ole Palnatoke Andersen",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/32309938"
+ },
  "penguin": {
   "photo": "penguin.jpg",
   "file": "00 2304 Eselspinguine in der Antarktis.jpg",
@@ -2143,6 +2487,22 @@
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/109679"
  },
+ "phone": {
+  "photo": "phone.jpg",
+  "file": "Smartphone Use.jpg",
+  "author": "Océanos y dados",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/119015398"
+ },
+ "pig": {
+  "photo": "pig.jpg",
+  "file": "Sow with piglet.jpg",
+  "author": "Scott Bauer, USDA",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/84375"
+ },
  "pins": {
   "photo": "pins.jpg",
   "file": "Pin EXP 060.JPG",
@@ -2158,6 +2518,14 @@
   "license": "Public domain",
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11349515"
+ },
+ "pizza": {
+  "photo": "pizza.jpg",
+  "file": "Eq it-na pizza-margherita sep2005 sml.jpg",
+  "author": "Valerio Capello at English Wikipedia",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/372337"
  },
  "planet": {
   "photo": "planet.jpg",
@@ -2271,6 +2639,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1172406"
  },
+ "puzzle": {
+  "photo": "puzzle.jpg",
+  "file": "Puzzle-piece.jpg",
+  "author": "CrazyPhunk",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3172164"
+ },
  "rabbit": {
   "photo": "rabbit.jpg",
   "file": "Ikesbunny.jpg",
@@ -2295,6 +2671,14 @@
   "licenseUrl": "http://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1365361"
  },
+ "rag doll": {
+  "photo": "rag-doll.jpg",
+  "file": "Knitted rag doll.jpg",
+  "author": "Petey21",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/47819623"
+ },
  "rain": {
   "photo": "rain.jpg",
   "file": "Vihmavarjuga jalakäija Sossi mäel Tallinnas. 2016. aasta aprill..jpg",
@@ -2302,6 +2686,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/98966344"
+ },
+ "rainbow": {
+  "photo": "rainbow.jpg",
+  "file": "WhereRainbowRises.jpg",
+  "author": "Wing-Chi Poon",
+  "license": "CC BY-SA 2.5",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/405080"
  },
  "raincoat": {
   "photo": "raincoat.jpg",
@@ -2351,6 +2743,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/51072479"
  },
+ "rice": {
+  "photo": "rice.jpg",
+  "file": "Meshi 001.jpg",
+  "author": "Ocdp",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/56684894"
+ },
  "ride a bicycle": {
   "photo": "ride-a-bicycle.jpg",
   "file": "Cycling Amsterdam 02.jpg",
@@ -2383,6 +2783,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/147440408"
  },
+ "robot": {
+  "photo": "robot.jpg",
+  "file": "Toyota Robot at Toyota Kaikan.jpg",
+  "author": "Unknown",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/73899"
+ },
  "rock": {
   "photo": "rock.jpg",
   "file": "Balanced Rock.jpg",
@@ -2414,6 +2822,14 @@
   "license": "GFDL 1.2",
   "licenseUrl": "http://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/496632"
+ },
+ "ruler": {
+  "photo": "ruler.jpg",
+  "file": "Measurement unit.jpg",
+  "author": "Gowolves109",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/6855091"
  },
  "rural area": {
   "photo": "rural-area.jpg",
@@ -2567,6 +2983,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/73259437"
  },
+ "sheep": {
+  "photo": "sheep.jpg",
+  "file": "Flock of sheep.jpg",
+  "author": "Keith Weller",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/16818"
+ },
  "shelf": {
   "photo": "shelf.jpg",
   "file": "Shelve.jpg",
@@ -2574,6 +2998,22 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11563458"
+ },
+ "shirt": {
+  "photo": "shirt.jpg",
+  "file": "Blue Business Shirt.jpg",
+  "author": "Unknown",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/221007"
+ },
+ "shoes": {
+  "photo": "shoes.jpg",
+  "file": "A pair of kids sneakers.jpg",
+  "author": "Xzpq",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/163181183"
  },
  "shopping": {
   "photo": "shopping.jpg",
@@ -2631,6 +3071,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1315802"
  },
+ "skirt": {
+  "photo": "skirt.jpg",
+  "file": "Peasant skirt 1435043608.jpg",
+  "author": "iluvrhinestones from seattle, oceania, upload by Herrick",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3206780"
+ },
  "sledding": {
   "photo": "sledding.jpg",
   "file": "Rodeln 01.jpg",
@@ -2662,6 +3110,14 @@
   "license": "CC BY 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/64058861"
+ },
+ "snake": {
+  "photo": "snake.jpg",
+  "file": "Natrix natrix (Marek Szczepanek).jpg",
+  "author": "Unknown",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/108701"
  },
  "snare drum": {
   "photo": "snare-drum.jpg",
@@ -2727,6 +3183,14 @@
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/70797"
  },
+ "socks": {
+  "photo": "socks.jpg",
+  "file": "Villased sokid, STM 1998.jpg",
+  "author": "Venemaa; Petseri rajoon, Põrste küla; valmistaja: Helü, Linda; fotograaf: Tuul, Toomas",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/87704386"
+ },
  "soda": {
   "photo": "soda.jpg",
   "file": "Soft drink shelf 2.jpg",
@@ -2758,6 +3222,22 @@
   "license": "Public domain",
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/667898"
+ },
+ "spider": {
+  "photo": "spider.jpg",
+  "file": "Cross Spider (Araneus diadematus) - European Garden Spider in Web - geograph.org.uk - 665926.jpg",
+  "author": "Christine Matthews",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/13202325"
+ },
+ "spoon": {
+  "photo": "spoon.jpg",
+  "file": "Ngaji.jpg",
+  "author": "Akwugo",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/119579498"
  },
  "spring": {
   "photo": "spring.jpg",
@@ -2951,6 +3431,22 @@
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/163041"
  },
+ "t-shirt": {
+  "photo": "t-shirt.jpg",
+  "file": "GlobeTeeNavy.jpg",
+  "author": "Daniel Furon under contract for the Wikimedia Foundation",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/30733530"
+ },
+ "table": {
+  "photo": "table.jpg",
+  "file": "Wooden-dining-table-set-design-in-walnut-finish.jpg",
+  "author": "Neelamsharma101",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/157983902"
+ },
  "tablet": {
   "photo": "tablet.jpg",
   "file": "Apple.iPad.JPG",
@@ -2991,6 +3487,22 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/4281353"
  },
+ "teddy bear": {
+  "photo": "teddy-bear.jpg",
+  "file": "Teddy bear early 1900s - Smithsonian Museum of Natural History.jpg",
+  "author": "Smithsonian Museum of Natural History",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/41208714"
+ },
+ "teeth": {
+  "photo": "teeth.jpg",
+  "file": "Teeth by David Shankbone.jpg",
+  "author": "David Shankbone",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2319908"
+ },
  "temperature": {
   "photo": "temperature.jpg",
   "file": "- Thermometer -.jpg",
@@ -3023,6 +3535,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/95426244"
  },
+ "tiger": {
+  "photo": "tiger.jpg",
+  "file": "Adult male Royal Bengal tiger.jpg",
+  "author": "Seemaleena",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/49329017"
+ },
  "timpani": {
   "photo": "timpani.jpg",
   "file": "Munich - A standard set of timpani Percussion - 5647.jpg",
@@ -3038,6 +3558,14 @@
   "license": "CC BY 2.0",
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/82983746"
+ },
+ "tomato": {
+  "photo": "tomato.jpg",
+  "file": "Pomodorini sulla pianta.jpg",
+  "author": "User:Luigi Chiesa",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/516861"
  },
  "tortoise": {
   "photo": "tortoise.jpg",
@@ -3071,6 +3599,14 @@
   "licenseUrl": "",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1456318"
  },
+ "train": {
+  "photo": "train.jpg",
+  "file": "GE Dash 8-32BWH.jpg",
+  "author": "Leo W. Persick Jr.",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/11033833"
+ },
  "trash": {
   "photo": "trash.jpg",
   "file": "Bin.JPG",
@@ -3078,6 +3614,14 @@
   "license": "CC BY-SA 2.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/113882"
+ },
+ "tree": {
+  "photo": "tree.jpg",
+  "file": "Alnus glutinosa 011.jpg",
+  "author": "Willow",
+  "license": "CC BY 2.5",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2294072"
  },
  "tree hollow": {
   "photo": "tree-hollow.jpg",
@@ -3134,6 +3678,22 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/101689990"
+ },
+ "turtle": {
+  "photo": "turtle.jpg",
+  "file": "Hawaii turtle 2.JPG",
+  "author": "Brocken Inaglory",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/2483099"
+ },
+ "umbrella": {
+  "photo": "umbrella.jpg",
+  "file": "M0354 000727-005 1.jpg",
+  "author": "MONNIN Jacques",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/38067841"
  },
  "university": {
   "photo": "university.jpg",
@@ -3302,6 +3862,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/94482894"
+ },
+ "window": {
+  "photo": "window.jpg",
+  "file": "Gordijnen aan venster.JPG",
+  "author": "Nieuw~commonswiki",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/528255"
  },
  "wings": {
   "photo": "wings.jpg",

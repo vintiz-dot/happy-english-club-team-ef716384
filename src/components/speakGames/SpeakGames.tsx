@@ -202,7 +202,8 @@ export function SpeakGames({
         </div>
       )}
 
-      {pip && pipHome.data?.enabled && (
+      {/* Teach Pip asks about a unit's big idea; a first-words class (photos only) has none, so no card. */}
+      {pip && pipHome.data?.enabled && !book.firstWords && (
         <section className={cn(CARD, "flex flex-col gap-4 sm:flex-row sm:items-center")} data-pip-card>
           <PipImage pose="encouraging" size={96} still />
           <div className="min-w-0 flex-1 space-y-2">
@@ -226,7 +227,7 @@ export function SpeakGames({
           )}
         </section>
       )}
-      {pip && !pip.saves && <p className="text-hec-caption text-hec-ink-soft"><T k="pip.preview" /></p>}
+      {pip && !pip.saves && !book.firstWords && <p className="text-hec-caption text-hec-ink-soft"><T k="pip.preview" /></p>}
 
       {problemTitle && problemBody ? (
         <div role="alert" className="rounded-hec-lg border border-hec-warn/40 bg-hec-warn-tint p-4 sm:p-5">
