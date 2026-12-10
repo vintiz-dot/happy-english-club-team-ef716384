@@ -14,6 +14,19 @@
 export const MUSIC_FOLDER = "music";
 const AUDIO_EXT = /\.(m4a|mp4|mp3|aac)$/i;
 
+/**
+ * The TV's copy of each song (10 Dec 2026, "closing this app to free up memory"): the same song at the rate the TV
+ * plays it anyway (24 kHz, one channel, AAC), made by `scripts/reception-tv-songs.mjs` into `music-tv/`. Unpacking a
+ * 4-minute song at 44.1 kHz stereo needs about 190 MB on the TV for a moment; its copy about 46 MB. The copy's name
+ * carries the size of the file it was made from, so a song replaced under the same name never plays an old copy.
+ * The same rule is in scripts/reception-tv-songs.mjs (Node cannot import this file); a test keeps them equal.
+ */
+export const TV_FOLDER = "music-tv";
+export function tvCopyName(name: string, bytes: unknown): string | null {
+  if (!name || !AUDIO_EXT.test(name) || typeof bytes !== "number" || !Number.isInteger(bytes) || bytes <= 0) return null;
+  return `${name.replace(AUDIO_EXT, "")}.${bytes}.m4a`;
+}
+
 export type MusicTrack = { name: string; title: string; artist: string | null; licence: string | null };
 
 /** What a file in music/ is, or null when it is not a song (a folder placeholder, a picture...). */

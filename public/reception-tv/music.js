@@ -92,14 +92,19 @@
    * (local: storage name -> "music/<file>", from music/local.js, written by
    * scripts/reception-tv-music.mjs at install) or, for a song added since the
    * last install, its Supabase URL. Bundled songs cost no download at all.
+   * A song with a TV copy (tv_url: 24 kHz, one channel, made by
+   * scripts/reception-tv-songs.mjs) streams that copy: unpacking it needs about
+   * a quarter of the memory (10 Dec 2026). `bytes` stays the song's own size,
+   * so MAX_BYTES still skips a song by its length.
    */
   function withLocal(tracks, local) {
     var out = [], i, t, k, c;
     for (i = 0; i < (tracks || []).length; i++) {
       t = tracks[i]; c = {};
       for (k in t) if (t.hasOwnProperty(k)) c[k] = t[k];
+      if (t.tv_url) c.url = t.tv_url;
       c.local = !!(local && t.name && local.hasOwnProperty(t.name));
-      c.src = c.local ? local[t.name] : t.url;
+      c.src = c.local ? local[t.name] : c.url;
       out.push(c);
     }
     return out;
