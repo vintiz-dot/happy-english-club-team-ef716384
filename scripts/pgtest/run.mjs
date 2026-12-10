@@ -385,6 +385,8 @@ const SUITES = [
   // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
   { name: "reception highlight backup", file: "reception-highlight-backup.test.mjs", migrations: [] },
   { name: "reception highlight backup database", file: "reception-highlight-backup-db.test.mjs", migrations: [] },
+  // Class highlights shrunk in the browser (10 Dec 2026): a copy whose picture stops before its sound is never sent.
+  { name: "highlight shrink picture check", file: "shrink-picture-check.test.mjs", migrations: [] },
   // Reception TV on/off hours from the timetable (ESP32 + PC helper ask reception-feed op "hours").
   { name: "reception hours", file: "reception-hours.test.mjs", migrations: [] },
   // Class highlights: teachers/TAs upload pending clips, only admins approve (reception TV).

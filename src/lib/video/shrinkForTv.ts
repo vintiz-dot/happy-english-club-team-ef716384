@@ -64,47 +64,103 @@ export async function isFragmentedMp4(blob: Blob): Promise<boolean> {
   return false;
 }
 
-export type ShrinkResult =
-  | { kind: "kept"; file: File; reason: "already_fits" }
-  | { kind: "shrunk"; file: File; from: { width: number; height: number; bytes: number }; to: { width: number; height: number; bytes: number } }
-  | { kind: "unsupported"; file: File; detail: string };
+/**
+ * Where a clip's picture stops, in seconds, when it stops well before its sound ends or leaves a long hole; null when
+ * the picture runs to the end. `videoTimes` are the video frames' start times (any order). 10 Dec 2026: two clips
+ * shrunk in the browser (7 and 8 Dec) had their picture stop at 20 s and 49 s while the sound ran on to 32 s and
+ * 90 s, so every player, the TV and Admin alike, showed a frozen picture. The browser's encoder had stopped making
+ * frames part-way (a phone that left the app mid-shrink is the likely cause) and nothing checked the result.
+ */
+export function pictureStops(videoTimes: number[], soundEnd: number, slack = 1.5): number | null {
+  if (!videoTimes.length) return 0;
+  const t = [...videoTimes].sort((a, b) => a - b);
+  for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] > slack) return Math.round(t[i - 1] * 10) / 10;
+  const last = t[t.length - 1];
+  return soundEnd - last > slack ? Math.round(last * 10) / 10 : null;
+}
 
-export async function shrinkForTv(file: File, onProgress?: (fraction: number) => void): Promise<ShrinkResult> {
-  const mb = await import("mediabunny");
-  const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+/** Where a finished MP4's picture stops (frame times only, no picture data), or null when it runs to the end. */
+export async function pictureStopsInFile(data: ArrayBuffer): Promise<number | null> {
+  return checkPicture(await import("mediabunny"), data);
+}
+
+async function checkPicture(mb: typeof import("mediabunny"), data: ArrayBuffer): Promise<number | null> {
+  const input = new mb.Input({ source: new mb.BufferSource(data), formats: mb.ALL_FORMATS });
   try {
     const video = await input.getPrimaryVideoTrack();
-    if (!video) return { kind: "unsupported", file, detail: "no video track found" };
-    const w = video.displayWidth, h = video.displayHeight;
-    const size = tvSize(w, h);
-    const isMp4 = (await input.getFormat()) === mb.MP4;
-    const isAvc = video.codec === "avc";
-    const seconds = await input.computeDuration().catch(() => 0);
-    const tooDense = seconds > 0 && (file.size * 8) / seconds > TV_MAX_BITS_PER_SECOND;
-    const fragmented = isMp4 && (await isFragmentedMp4(file).catch(() => false));
-    if (!size && isMp4 && isAvc && !tooDense && !fragmented) return { kind: "kept", file, reason: "already_fits" };
-
-    const target = size ?? { width: w - (w % 2), height: h - (h % 2) };
-    if (typeof VideoEncoder === "undefined" || !(await mb.canEncodeVideo("avc", target))) {
-      return { kind: "unsupported", file, detail: "this browser cannot encode H.264" };
-    }
-    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
-    const conversion = await mb.Conversion.init({
-      input, output,
-      video: { width: target.width, height: target.height, fit: "contain", codec: "avc", bitrate: 4_000_000, forceTranscode: true },
-      audio: { codec: "aac", bitrate: 128_000 },
-    });
-    if (!conversion.isValid) {
-      return { kind: "unsupported", file, detail: conversion.discardedTracks.map((t) => t.reason).join(", ") || "cannot convert" };
-    }
-    if (onProgress) conversion.onProgress = (p) => onProgress(p);
-    await conversion.execute();
-    const buf = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
-    if (!buf) return { kind: "unsupported", file, detail: "conversion produced nothing" };
-    const name = file.name.replace(/\.[^.]+$/, "") + "-1080p.mp4";
-    const out = new File([buf], name, { type: "video/mp4" });
-    return { kind: "shrunk", file: out, from: { width: w, height: h, bytes: file.size }, to: { ...target, bytes: out.size } };
+    if (!video) return 0;
+    const audio = await input.getPrimaryAudioTrack();
+    const soundEnd = audio ? await audio.computeDuration() : await video.computeDuration();
+    const times: number[] = [];
+    for await (const p of new mb.EncodedPacketSink(video).packets(undefined, undefined, { metadataOnly: true })) times.push(p.timestamp);
+    return pictureStops(times, soundEnd);
   } finally {
     input.dispose();
   }
+}
+
+export type ShrinkResult =
+  | { kind: "kept"; file: File; reason: "already_fits" }
+  | { kind: "shrunk"; file: File; from: { width: number; height: number; bytes: number }; to: { width: number; height: number; bytes: number } }
+  | { kind: "unsupported"; file: File; detail: string }
+  /** The shrink was made twice and both times its picture stopped early: the ORIGINAL is returned, never the broken copy. */
+  | { kind: "broken"; file: File; stopsAt: number };
+
+/** How many times a shrink whose picture stopped early is made again before the original is sent instead. */
+export const SHRINK_TRIES = 2;
+
+export async function shrinkForTv(file: File, onProgress?: (fraction: number) => void): Promise<ShrinkResult> {
+  const mb = await import("mediabunny");
+  const probe = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+  let w = 0, h = 0, target: { width: number; height: number };
+  try {
+    const video = await probe.getPrimaryVideoTrack();
+    if (!video) return { kind: "unsupported", file, detail: "no video track found" };
+    w = video.displayWidth; h = video.displayHeight;
+    const size = tvSize(w, h);
+    const isMp4 = (await probe.getFormat()) === mb.MP4;
+    const isAvc = video.codec === "avc";
+    const seconds = await probe.computeDuration().catch(() => 0);
+    const tooDense = seconds > 0 && (file.size * 8) / seconds > TV_MAX_BITS_PER_SECOND;
+    const fragmented = isMp4 && (await isFragmentedMp4(file).catch(() => false));
+    if (!size && isMp4 && isAvc && !tooDense && !fragmented) return { kind: "kept", file, reason: "already_fits" };
+    target = size ?? { width: w - (w % 2), height: h - (h % 2) };
+    if (typeof VideoEncoder === "undefined" || !(await mb.canEncodeVideo("avc", target))) {
+      return { kind: "unsupported", file, detail: "this browser cannot encode H.264" };
+    }
+  } finally {
+    probe.dispose();
+  }
+
+  let stopsAt = 0;
+  for (let attempt = 0; attempt < SHRINK_TRIES; attempt++) {
+    const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+    let buf: ArrayBuffer | null = null;
+    try {
+      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
+      const conversion = await mb.Conversion.init({
+        input, output,
+        video: { width: target.width, height: target.height, fit: "contain", codec: "avc", bitrate: 4_000_000, forceTranscode: true },
+        audio: { codec: "aac", bitrate: 128_000 },
+      });
+      if (!conversion.isValid) {
+        return { kind: "unsupported", file, detail: conversion.discardedTracks.map((t) => t.reason).join(", ") || "cannot convert" };
+      }
+      if (onProgress) conversion.onProgress = (p) => onProgress(p);
+      await conversion.execute();
+      buf = (output.target as InstanceType<typeof mb.BufferTarget>).buffer;
+    } finally {
+      input.dispose();
+    }
+    if (!buf) return { kind: "unsupported", file, detail: "conversion produced nothing" };
+    // Never send a copy whose picture stops before its sound (10 Dec 2026).
+    const stop = await checkPicture(mb, buf).catch(() => null);
+    if (stop === null) {
+      const name = file.name.replace(/\.[^.]+$/, "") + "-1080p.mp4";
+      const out = new File([buf], name, { type: "video/mp4" });
+      return { kind: "shrunk", file: out, from: { width: w, height: h, bytes: file.size }, to: { ...target, bytes: out.size } };
+    }
+    stopsAt = stop;
+  }
+  return { kind: "broken", file, stopsAt };
 }

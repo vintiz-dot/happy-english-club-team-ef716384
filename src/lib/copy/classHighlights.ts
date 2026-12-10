@@ -202,6 +202,11 @@ export const classHighlightsCopy = {
     vi: "Trình duyệt này không thu nhỏ được clip nên sẽ tải lên nguyên bản.",
     draft: true,
   },
+  "note.shrinkBroken": {
+    en: "The shrunk copy froze at {at} s, so the original uploads instead.",
+    vi: "Bản thu nhỏ bị đứng hình ở giây {at} nên sẽ tải lên bản gốc.",
+    draft: true,
+  },
   "note.shrinkFailed": {
     en: "The clip could not be shrunk, so it uploads as it is.",
     vi: "Không thu nhỏ được clip nên sẽ tải lên nguyên bản.",
