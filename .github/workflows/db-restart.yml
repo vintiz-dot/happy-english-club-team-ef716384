@@ -47,7 +47,7 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error title=No Supabase token::Add the repository secret SUPABASE_ACCESS_TOKEN"; exit 1; }
-          supabase secrets set "HEC_MGMT_TOKEN=$SUPABASE_ACCESS_TOKEN" --project-ref "$REF"
+          supabase secrets set "HEC_MGMT_TOKEN=$SUPABASE_ACCESS_TOKEN" --project-ref "$REF" --yes
           supabase secrets list --project-ref "$REF" | grep -q HEC_MGMT_TOKEN && echo "Key in place."
 
   restart:
