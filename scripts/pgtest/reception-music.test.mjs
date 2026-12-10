@@ -106,7 +106,7 @@ const local = { "B.m4a": "music/abc.m4a" };
 const played = M.withLocal([{ name: "A.m4a", url: "https://x/A" }, { name: "B.m4a", url: "https://x/B" }], local);
 eq("a bundled song plays from the package, the others stream", played.map((t) => [t.src, t.local]), [["https://x/A", false], ["music/abc.m4a", true]]);
 eq("without a manifest everything streams", M.withLocal([{ name: "B.m4a", url: "https://x/B" }], null)[0].src, "https://x/B");
-eq("music.js streams a song whose bundled file fails", /if \(song\.local && song\.url\) \{ song\.local = false; song\.src = song\.url; load\(song, mine\)/.test(musicJs), true);
+eq("music.js streams a song whose bundled file fails", /if \(song\.local && song\.url\) \{ song\.local = false; song\.src = song\.url; load\(song, mine(, keep)?\)/.test(musicJs), true);
 
 const bundle = await import(pathToFileURL(resolve(repo, "scripts", "reception-tv-music.mjs")).href);
 eq("a song's bundled file name is stable and keeps its extension", [bundle.localName("A b.m4a") === bundle.localName("A b.m4a"), /^[0-9a-f]{16}\.mp3$/.test(bundle.localName("x.mp3"))], [true, true]);

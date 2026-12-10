@@ -133,20 +133,33 @@
   // videos. One song is held at a time (a 4-minute song is about 90 MB
   // decoded), and a file over MAX_BYTES is skipped.
   var FETCH_MS = 5 * 60 * 1000, CHECK_MS = 2000, FADE_MS = 2500, QUICK_FADE_MS = 400, STEP_MS = 100;
-  var LOAD_MS = 90000, MAX_BYTES = 15 * 1024 * 1024;
+  // 6 MB is about 6 minutes of these songs (128 kbps AAC; the longest is 4 MB).
+  // Decoding needs the whole song at its own rate for a moment (about 90 MB
+  // for 4 minutes), so a longer file is skipped (10 Dec 2026, memory).
+  var LOAD_MS = 90000, MAX_BYTES = 6 * 1024 * 1024;
   var state = { loaded: false, enabled: false, volume: 35, tracks: [], lessons: [], day: "", hidden: false, videoSound: false };
   var AC = root.AudioContext || root.webkitAudioContext;
+  var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
   var ctx = null, gain = null, pill = null, order = [], pos = -1, current = null, fading = null;
   var failures = 0, lastKey = "", target = 0.35;
   // The Web Audio context lives in a hidden iframe: removing the iframe is the
   // only way Chromium 38 (no AudioContext.close) lets go of the sound output,
-  // which every video needs to itself. The song's file is kept (raw) so it can
-  // be decoded again and carry on where it stopped.
-  var frame = null, raw = null;
+  // which every video needs to itself.
+  var frame = null;
+  // Memory (10 Dec 2026: "closing this app to free up memory"; webOS closed the
+  // display 5 times on 9 Dec, each time at a video while the song was decoded
+  // again). A song is decoded ONCE, by an offline context of this window (it
+  // holds no sound output, so it never goes away for a video), at half the
+  // output's rate and in mono: about 23 MB for a 4-minute song instead of
+  // about 90 MB. That buffer stays through every video; after a video the
+  // new iframe context plays the same buffer on from where it stopped.
+  var decoder = null, decodeRate = 0;
   // The song in memory: buffer, the playing source, where it is (offset s),
   // when it (re)started on ctx's clock, and a counter that tells a stale
   // callback (a song that was dropped while it downloaded) from a live one.
-  var buffer = null, source = null, offset = 0, startedAt = 0, loading = false, gen = 0;
+  // `local`: a copy of buffer made in ctx, only if ctx will not play a buffer
+  // made by another context (it goes with ctx at the next video).
+  var buffer = null, local = null, source = null, offset = 0, startedAt = 0, loading = false, gen = 0;
   // What the player is doing, for Admin > Reception ("Now on the TV").
   root.HEC_MUSIC_STATE = AC ? "starting" : "no-web-audio";
   function say(s) { root.HEC_MUSIC_STATE = s; }
@@ -214,14 +227,32 @@
     return ctx;
   }
 
-  // Let go of the sound output for a video: stop, forget the decoded song
-  // (it belonged to this context), keep the file and the place in it.
+  // The offline context that decodes every song, made once by this window
+  // (never in the iframe, so its buffers outlive every video). Half the
+  // output's rate (24000 for a 48 kHz TV), never under 22050, the lowest
+  // rate Chromium 38 accepts. null without OfflineAudioContext: then songs
+  // decode in ctx as before, and are loaded again after a video.
+  function ensureDecoder() {
+    if (decoder) return decoder;
+    if (!OAC || !ctx) return null;
+    try {
+      decodeRate = Math.max(22050, Math.round((ctx.sampleRate || 44100) / 2));
+      decoder = new OAC(1, 1, decodeRate);
+      if (!decoder.decodeAudioData) decoder = null;
+    } catch (e) { decoder = null; }
+    return decoder;
+  }
+
+  // Let go of the sound output for a video: stop, keep the place in the
+  // song. The decoded song stays (it belongs to the offline decoder), so
+  // nothing is decoded again afterwards; only a song decoded in ctx itself
+  // (no offline decoder) goes, and is loaded again after the video.
   function releaseCtx() {
     if (fading) { clearInterval(fading); fading = null; }
     quieting = false;
     halt();
-    gen++; // a decode still running for the old context is ignored
-    buffer = null; loading = false;
+    if (!decoder) { gen++; buffer = null; loading = false; } // a decode still running for the old context is ignored
+    local = null;
     try { if (gain) gain.disconnect(); } catch (e) {}
     ctx = null; gain = null;
     if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
@@ -250,12 +281,26 @@
     try { s.disconnect(); } catch (e) {}
   }
 
+  // The buffer ctx plays: the decoded song itself, or (only if ctx refuses a
+  // buffer another context made) a copy made in ctx, which goes with ctx.
+  function playable(s) {
+    try { s.buffer = local || buffer; } catch (e) {}
+    if (s.buffer) return true;
+    try {
+      var n = buffer.numberOfChannels, c;
+      local = ctx.createBuffer(n, buffer.length, buffer.sampleRate);
+      for (c = 0; c < n; c++) local.getChannelData(c).set(buffer.getChannelData(c));
+      s.buffer = local;
+    } catch (e) { local = null; }
+    return !!s.buffer;
+  }
+
   // Play the song in memory from `offset`.
   function resume() {
     if (!buffer || source || !ensureCtx()) return;
     if (offset >= buffer.duration - 0.5) offset = 0;
     var s = ctx.createBufferSource(), mine = gen;
-    s.buffer = buffer;
+    if (!playable(s)) { dropSong(); failures++; return; }
     s.connect(gain);
     s.onended = function () {
       if (mine !== gen || source !== s) return; // stopped on purpose, or an older song
@@ -273,7 +318,7 @@
   function dropSong() {
     gen++;
     halt();
-    buffer = null; raw = null; current = null; offset = 0; loading = false;
+    buffer = null; local = null; current = null; offset = 0; loading = false;
     hideCredit();
   }
 
@@ -281,6 +326,7 @@
   function startNext() {
     var n = state.tracks.length;
     if (!n || loading || !ensureCtx()) return;
+    ensureDecoder();
     pos++;
     if (pos >= order.length || order.length !== n) { order = shuffle(n, Math.random, order[pos - 1]); pos = 0; }
     dropSong();
@@ -290,11 +336,13 @@
     load(current, gen);
   }
 
-  function load(song, mine) {
+  // keep: carry on from `offset` (the same song again after a video, only
+  // without an offline decoder); otherwise from the start.
+  function load(song, mine, keep) {
     var failed = function (why) {
       if (mine !== gen) return;
       // A bundled file that will not load: stream that song from now on.
-      if (song.local && song.url) { song.local = false; song.src = song.url; load(song, mine); return; }
+      if (song.local && song.url) { song.local = false; song.src = song.url; load(song, mine, keep); return; }
       loading = false; current = null; failures++;
       say("failed: " + why);
     };
@@ -311,25 +359,48 @@
       var data = xhr.response;
       if ((xhr.status !== 200 && xhr.status !== 0) || !data || !data.byteLength) { failed("download " + xhr.status); return; }
       if (data.byteLength > MAX_BYTES) { failed("too big"); return; }
-      raw = data.slice ? data.slice(0) : data;
-      offset = 0;
+      if (!keep) offset = 0;
       decode(data, mine, function () { failed("decode"); });
     };
     xhr.ontimeout = function () { failed("timeout"); };
     try { xhr.send(); } catch (e) { failed("send"); }
   }
 
-  // Decode the song's file in the current context (again, after a video).
+  // Decode the song's file, once: in the offline decoder, or in ctx when
+  // there is none. The file itself is not kept.
   function decode(data, mine, bad) {
+    var dec = decoder || ctx;
+    if (!dec) { loading = false; return; } // the video took ctx first: tick() loads it again afterwards
     var ok = function (b) {
       if (mine !== gen) return;
-      loading = false; buffer = b;
-      tick();
+      mono(b, mine, function (m) {
+        if (mine !== gen) return;
+        loading = false; buffer = m;
+        tick();
+      });
     };
     try {
-      var p = ctx.decodeAudioData(data, ok, function () { if (mine === gen) bad(); });
+      var p = dec.decodeAudioData(data, ok, function () { if (mine === gen) bad(); });
       if (p && p["catch"]) p["catch"](function () {});
     } catch (e) { bad(); }
+  }
+
+  // A stereo song mixed down to one channel (half the memory), 200000
+  // samples a step so the screen never waits; the stereo copy then goes.
+  function mono(b, mine, done) {
+    if (!b || !decoder || !decoder.createBuffer || !(b.numberOfChannels >= 2)) { done(b); return; }
+    var m, out, l, r, i = 0, n = b.length;
+    try { m = decoder.createBuffer(1, n, b.sampleRate); out = m.getChannelData(0); l = b.getChannelData(0); r = b.getChannelData(1); }
+    catch (e) { done(b); return; }
+    b = null;
+    (function step() {
+      if (mine !== gen) { l = r = out = m = null; return; }
+      var end = Math.min(n, i + 200000);
+      for (; i < end; i++) out[i] = (l[i] + r[i]) * 0.5;
+      if (i < n) { setTimeout(step, 0); return; }
+      l = r = null;
+      done(m);
+    })();
   }
 
   // Fade out and stop, keeping the place in the song for later.
@@ -376,11 +447,14 @@
     if (!AC) return;
     if (failures >= state.tracks.length) { say("every song failed"); return; } // wait for the next list
     if (loading) return;
-    if (!buffer && raw && current) {
-      // Back from a video: decode the same song again and carry on from offset.
+    if (!buffer && current) {
+      // Back from a video on a TV without an offline decoder: the song went
+      // with its context, so load it again (a bundled song costs no
+      // download) and carry on from offset. With the decoder the song is
+      // still here, and resume() below plays it on in the new context.
       if (!ensureCtx()) return;
       loading = true; say("loading");
-      decode(raw.slice ? raw.slice(0) : raw, gen, function () { loading = false; dropSong(); failures++; });
+      load(current, gen, true);
       return;
     }
     if (!buffer) { startNext(); return; }

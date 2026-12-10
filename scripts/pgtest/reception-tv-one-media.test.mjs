@@ -83,6 +83,9 @@ function fakeTv({ lessons = [], nowUtc, tracks, decodeFails = false, songStatus 
     HEC_RECEPTION: { screen: "tv", feedUrl: "https://x/functions/v1/reception-feed", apiKey: "k", token: "t" },
     HEC_MUSIC_LOCAL: local,
     AudioContext: function () { ctxCount++; return ctx; },
+    // The TV's offline context, which decodes every song once (10 Dec 2026, memory;
+    // reception-music-memory.test.mjs covers it in full).
+    OfflineAudioContext: function () { return { decodeAudioData: ctx.decodeAudioData }; },
   };
   const box = {
     window: win, document, XMLHttpRequest: XHR, location: { search: "" }, localStorage: { getItem: () => "" },
@@ -123,8 +126,10 @@ const songs = [{ name: "A.m4a", title: "A", url: "https://x/A.m4a", bytes: 1000 
   t.document.videos = [{ id: "keepawake", src: "assets/keepawake.mp4" }];
   t.run(5000);
   const again = t.playing()[0];
-  eq("after the video the same song is decoded again in a new context and carries on (not from the start)",
-    [!!again, t.ctxCount(), t.decodes() - decodesBefore, t.xhrs.filter((x) => x.method === "GET").length, !!again && again.started > 5], [true, 2, 1, 1, true]);
+  // 10 Dec 2026: decoding the song again after every video ran the TV out of memory
+  // ("closing this app to free up memory"); the decoded song now stays through the video.
+  eq("after the video the same song plays on in a new context, not decoded again, not from the start",
+    [!!again, t.ctxCount(), t.decodes() - decodesBefore, t.xhrs.filter((x) => x.method === "GET").length, !!again && again.started > 5], [true, 2, 0, 1, true]);
   eq("and plays at its volume again", [Math.round(t.ctx.gainNode.gain.value * 100), t.win.HEC_MUSIC_STATE], [40, "playing"]);
   // The lesson starts at 17:30.
   t.run(30 * 60 * 1000);
@@ -153,7 +158,7 @@ const songs = [{ name: "A.m4a", title: "A", url: "https://x/A.m4a", bytes: 1000 
 {
   const t = fakeTv({ nowUtc: H("10:00"), tracks: [{ ...songs[0], bytes: 40 * 1024 * 1024 }] });
   t.run(10000);
-  eq("a song over 15 MB is skipped (decoded it would not fit the TV's memory)", [t.playing().length, t.xhrs.filter((x) => x.method === "GET").length], [0, 0]);
+  eq("a song over 6 MB is skipped (decoded it would not fit the TV's memory)", [t.playing().length, t.xhrs.filter((x) => x.method === "GET").length], [0, 0]);
 }
 
 // ---------------------------------------------------------------- what the TV reports
