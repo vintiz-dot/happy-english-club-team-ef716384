@@ -312,7 +312,7 @@ function BotCard({ b, first, busy, act }: { b: BotRow; first: boolean; busy: str
         </div>
         <div className="min-w-[16rem] flex-1">
           <Label htmlFor={`zalo-bot-link-${b.id}`}>The bot's Zalo link (optional; gives parents an “Open on Zalo” button)</Label>
-          <Input id={`zalo-bot-link-${b.id}`} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://zalo.me/…" inputMode="url" />
+          <Input id={`zalo-bot-link-${b.id}`} value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://bot.zaloplatforms.com/bots/…" inputMode="url" />
         </div>
         <Button size="sm" variant="outline" disabled={!!busy || (name.trim() === (b.name ?? "") && link.trim() === (b.share_link ?? ""))}
           onClick={() => act(`save-${b.id}`, async () => {
@@ -322,7 +322,7 @@ function BotCard({ b, first, busy, act }: { b: BotRow; first: boolean; busy: str
           })}>Save</Button>
       </div>
       <p className="text-sm text-hec-ink-soft">
-        If Zalo shows a link for the bot (it starts with https://zalo.me/), paste it here. Without one, share the bot's contact card or QR code from Zalo into the same chat as the parent's report link, so the parent can open it with one tap.
+        In Zalo, open Zalo Bot Manager, choose this bot, and under Thông tin &gt; Chia sẻ copy the Deeplink (it starts with https://bot.zaloplatforms.com/bots/). Paste it here and press Save: the parent's page then shows an “Open on Zalo” button. Without it, parents have to find the bot by its name.
       </p>
       <div className="flex flex-wrap gap-2 pt-1">
         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(`check-${b.id}`, async () => {
