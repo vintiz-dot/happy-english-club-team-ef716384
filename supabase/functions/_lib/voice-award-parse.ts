@@ -24,6 +24,8 @@ export interface RosterEntry {
   fullName: string;
   /** Optional short name / nickname if the database ever holds one. */
   nickname?: string | null;
+  /** Class nicknames a teacher added (public.student_nicknames). For recognising the child only. */
+  nicknames?: string[] | null;
 }
 
 export interface VoiceParse {
@@ -98,6 +100,7 @@ export function nameForms(e: RosterEntry): string[] {
   };
   add(e.fullName);
   if (e.nickname) add(e.nickname);
+  for (const n of e.nicknames ?? []) add(n);
   const words = normalizeName(e.fullName).split(" ").filter(Boolean);
   for (const w of words) add(w);
   for (let i = 0; i + 1 < words.length; i++) add(`${words[i]} ${words[i + 1]}`);
@@ -146,7 +149,8 @@ export function rosterLines(roster: RosterEntry[]): string {
       const last = words.length > 1 ? words[words.length - 1] : "";
       const parts = [`${i + 1}. ${e.fullName.trim()}`];
       if (words.length > 1) parts.push(`first word: ${first}`, `last word (usual Vietnamese given name): ${last}`);
-      if (e.nickname) parts.push(`nickname: ${e.nickname}`);
+      const nicks = [...new Set([e.nickname, ...(e.nicknames ?? [])].map((n) => String(n ?? "").trim()).filter(Boolean))];
+      if (nicks.length) parts.push(`called in class: ${nicks.join(", ")}`);
       return parts.join(" | ");
     })
     .join("\n");

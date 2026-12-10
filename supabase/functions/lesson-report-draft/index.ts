@@ -30,6 +30,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { askClaudeJson, ClaudeUnavailable } from "../_lib/claude-json.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { DEFAULT_FILES_WORKER } from "../_lib/file-store.ts";
+import { cleanNicknames } from "../_lib/student-name.ts";
 import {
   cleanDraft,
   DRAFT_JSON_SCHEMA,
@@ -135,6 +136,18 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   const children = new Map<string, string>();
   for (const e of enr.data ?? []) children.set(e.student_id, (e as any).students?.full_name ?? "");
   const enrolled = new Set(children.keys());
+  // Class nicknames (20261210030000): how the transcript may call a child. Matching only; the report names
+  // every child by the official name. Optional: before that migration, or if the read fails, none.
+  const nicknames = new Map<string, string[]>();
+  if (enrolled.size) {
+    const nk = await asCaller.from("student_nicknames").select("student_id, nickname").in("student_id", [...enrolled]);
+    if (!nk.error) {
+      for (const id of enrolled) {
+        const list = cleanNicknames((nk.data ?? []).filter((r: any) => r.student_id === id), children.get(id));
+        if (list.length) nicknames.set(id, list);
+      }
+    }
+  }
 
   const attendance = new Map<string, string>();
   for (const a of att.data ?? []) if (enrolled.has(a.student_id)) attendance.set(a.student_id, a.status);
@@ -273,7 +286,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
 
   const evidence = {
     lesson: { class: session.classes?.name ?? "", date, start: session.start_time, end: session.end_time, status: session.status },
-    children: [...children].map(([id, name]) => ({ student_id: id, name, attendance: attendance.get(id) ?? "unknown", points: points.get(id) ?? 0 })),
+    children: [...children].map(([id, name]) => ({ student_id: id, name, ...(nicknames.has(id) ? { called_in_class: nicknames.get(id) } : {}), attendance: attendance.get(id) ?? "unknown", points: points.get(id) ?? 0 })),
     points_given: pointNotes,
     work: ownWork.map((w: any) => ({ work_id: w.id, student_id: w.student_id, at: w.created_at, kind: w.workflow, text: workText.get(w.id) })),
     homework_set_today: setToday.map((h: any) => ({ title: h.title, due_date: h.due_date, body: String(h.body ?? "").replace(/<[^>]+>/g, " ").slice(0, 600) })),
