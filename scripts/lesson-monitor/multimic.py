@@ -1001,7 +1001,9 @@ def reading_decisions(groups: list[dict], rid: str, models: list[str], allowed: 
         for m in order:
             try:
                 vp = voiceprints.load(sid, m)
-            except ValueError:
+            except (ValueError, OSError):
+                # 10 Dec 2026 (engine review): a print sealed with another machine's key (or cut off) raises OSError,
+                # which stopped the voices of the whole lesson; unread, the reading has no anchors and waits (no_print)
                 vp = None
             smp = vp.samples if vp else []
             anc = autoteach.anchors(smp, exclude_rid=rid)
@@ -1086,8 +1088,12 @@ def roll_call_decisions(groups: list[dict], rid: str, allowed: set[str], seats, 
         sid = g["suggested"]
         try:
             vp = voiceprints.load(sid, shown)
-        except ValueError:
-            vp = None
+        except (ValueError, OSError):
+            # 10 Dec 2026 (engine review): the child's own print cannot be read (another machine's key, a cut-off
+            # file). An OSError stopped the voices of the whole lesson; read as "no print" it could teach, and the
+            # samples could not be added to that file anyway. It waits for the teacher, with no decision.
+            g.update(auto_decision=None, wait=None, eligible=False, teach=False)
+            continue
         mine = [x for x in (vp.samples if vp else []) if voiceprints.channel(x) == "lark" and x.get("rid") != rid]
         spans = g.get("spans") or []
         at = (float(spans[0][0]) + float(spans[0][1])) / 2 if spans else 0.0
