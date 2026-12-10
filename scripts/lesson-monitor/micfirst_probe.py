@@ -20,6 +20,11 @@ of 10 Dec):
               length); how many voices a mic's clear speech holds; and with the truth known, how often a choice
               between just TWO children (anchors = that lesson's own tapped clips) is right, and among all of them
   today       what today's engine names with the stored voiceprints (this lesson's own samples left out)
+  mic_first   (second run, 11 Dec) micfirst.measure exactly as the overnight job would call it: the shadow numbers the
+              report will carry, on real lessons, before the rule is merged
+  bleed_probe, heard_rule   (second run) the naming-rate thread's bleed_probe.py, when a copy stands beside this file:
+              why the teacher's bleed still reads 41-59 dB on four of these lessons, and the cheap figures again
+              (child seconds, clear lead, turns heard, how far the turns reach) as its candidate rule sees the lesson
 
 How it runs: exactly the overnight job's download and multimic.prepare (the teacher's file decisions, deleted files,
 the same-take rule), into the audio folder (the server's tmpfs), deleted at the end whatever happens. No transcription,
@@ -550,7 +555,75 @@ def old_answers(api, rid: str) -> list[dict]:
         return []
 
 
-def measure(api, rid: str, embs: dict, log=print) -> dict:
+def live_turns(marks: list[dict], duration_s: float, act: dict, allowed: set[str]) -> tuple[list, list]:
+    """(taps, roll-call / reading parts) exactly as multimic.finish makes them."""
+    plain, rc = rollcall.split_marks(marks)
+    taps = enrol.tap_turns_from_marks(plain, duration_s, act)
+    rturns = [t for t in rollcall.turns_ended_by_done(plain, rc, duration_s) if t[0] in allowed]
+    return taps, rturns
+
+
+def outside(results: list[dict], taps: list, rturns: list) -> list[dict]:
+    spans = [(float(t[1]), float(t[2])) for t in list(taps) + list(rturns)]
+    return [r for r in results if not any(a <= mid(r) < b for a, b in spans)]
+
+
+def shadow_part(results: list[dict], lk, marks: list[dict], seats, tracks: dict, embs: dict, allowed: set[str]) -> dict:
+    """micfirst.measure as the overnight job would call it. The job embeds clips from attribute's embed_min_s up, so
+    the vectors this probe made for shorter clips are left out: micfirst makes the ones it needs itself."""
+    import micfirst
+    floor = attribute.SETTINGS["embed_min_s"]
+    live = [r if dur(r) >= floor else dict(r, vecs={}) for r in results]
+    taps, rturns = live_turns(marks, lk.duration_s, lk.act, allowed)
+    t = time.time()
+    out = micfirst.measure(live, outside(live, taps, rturns), lk.act, taps, rturns, seats, tracks, embs,
+                           lk.teacher_spans, allowed) or {}
+    return dict(out, seconds_taken=round(time.time() - t))
+
+
+def teacher_part(lk, folder: Path, tracks: dict, marks: list[dict], seats, klass, allowed: set[str],
+                 use_teacher: bool, log) -> dict:
+    """{"bleed_probe": the naming-rate thread's figures, "heard_rule": this probe's cheap figures as its candidate
+    rule ("heard") sees the lesson}; {} when no copy of bleed_probe.py stands beside this file."""
+    try:
+        import bleed_probe
+    except ImportError:
+        return {}
+    import micfirst
+    import multimic
+    out: dict = {}
+    room = multimic._read(folder / "room16k.wav")
+    every = dict(tracks, room=room)
+    if use_teacher:
+        tch = multimic._read(folder / "teacher16k.wav")
+        n = len(room)
+        every["teacher"] = tch[:n] if len(tch) >= n else np.concatenate([tch, np.zeros(n - len(tch), np.float32)])
+    taps, rturns = live_turns(marks, lk.duration_s, lk.act, allowed)
+    out["bleed_probe"] = bleed_probe.measure(every, lk.act, [(float(t[1]), float(t[2])) for t in taps + rturns])
+    del every, room
+    act2 = bleed_probe.act_with(lk.act, "heard")
+    if act2 is None:
+        out["heard_rule"] = None
+        return out
+    segs = segments.child_segments(act2)
+    tsp = segments.teacher_segments(act2)
+    res = attribute.attribute(segs, tracks, {}, {}, seats, klass)          # no model: levels and seats only
+    sp = attribute.speaking_seconds(res, tsp)
+    taps2, rturns2 = live_turns(marks, lk.duration_s, act2, allowed)
+    turns = truth_turns(marks, lk.duration_s, act2)
+    rows = turn_rows(act2, seats, turns, Alias())
+    child_s = sum(dur(r) for r in res)
+    mf = micfirst.measure(res, outside(res, taps2, rturns2), act2, taps2, rturns2, seats) or {}
+    out["heard_rule"] = _round({
+        "bleed_db": act2.get("bleed"), "child_s": child_s, "clips": len(res), "teacher_s": sp["teacher_s"],
+        "over_teacher_s": sp["overlap_s"], "lead": lead_table(res), "turns": turn_summary(rows),
+        "in_turns_s": sum(dur(r) for r in res if any(t["a"] <= mid(r) < t["b"] for t in turns)),
+        "mic_first": {k: mf.get(k) for k in ("turns", "children", "board", "passed_mics", "reach")}})
+    log(f"heard rule: {len(segs)} child segments, {len(tsp)} teacher stretches")
+    return out
+
+
+def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN_S) -> dict:
     import multimic
     t0 = time.time()
     folder = pc.out(pc.audio_dir() / f"probe-{rid}")
@@ -570,14 +643,24 @@ def measure(api, rid: str, embs: dict, log=print) -> dict:
         t1 = time.time()
         try:
             results = attribute.attribute(lk.child_segs, tracks, embs, prints, seats, klass,
-                                          s=dict(attribute.SETTINGS, embed_min_s=EMBED_MIN_S))
+                                          s=dict(attribute.SETTINGS, embed_min_s=embed_min_s))
         except Exception as e:  # noqa: BLE001 - a model that cannot take a 0.6 s clip: the engine's own floor
             log(f"{rid} short clips not embedded ({type(e).__name__}); using the engine's floor")
             results = attribute.attribute(lk.child_segs, tracks, embs, prints, seats, klass)
-        del tracks
         answers = old_answers(api, rid)
         turns = truth_turns(marks, lk.duration_s, lk.act, answers)
         out = analyse(results, lk.act, lk.teacher_spans, seats, turns, lk.duration_s, list(embs), answers)
+        t2 = time.time()
+        for name, part in (("mic_first", lambda: {"mic_first": shadow_part(results, lk, marks, seats, tracks, embs, allowed)}),
+                           ("teacher", lambda: teacher_part(lk, folder, tracks, marks, seats, klass, allowed,
+                                                            use_teacher, log))):
+            try:
+                out.update(part())
+            except Exception as e:  # noqa: BLE001 - one part failing never loses the lesson's other numbers
+                import traceback
+                f = traceback.extract_tb(e.__traceback__)[-1]
+                out[name + "_error"] = f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"
+        del tracks
         files = [ln for t in (lk.alignment.get("tracks") or {}).values() if isinstance(t, dict) for ln in t.get("files") or []]
         out.update(rid=rid[:8], date=str(row.get("session_date")), mics=sorted(lk.aligned),
                    mics_rejected=lk.alignment.get("rejected") or {},
@@ -585,7 +668,8 @@ def measure(api, rid: str, embs: dict, log=print) -> dict:
                           "same_take": sum(1 for f in files if f.get("same_take"))},
                    prints={"children": len((prints.get(voice.SETTINGS["shown_model"]) or {}))},
                    roster=len(klass or []), marks=len(marks),
-                   timing_s={"prepare": round(t1 - t0), "voices": round(time.time() - t1)})
+                   embed_min_s=embed_min_s,
+                   timing_s={"prepare": round(t1 - t0), "voices": round(t2 - t1), "second_run_parts": round(time.time() - t2)})
         return out
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -610,6 +694,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("recordings", nargs="+")
     ap.add_argument("--models", default="3dspeaker_eres2netv2")
+    ap.add_argument("--embed-min-s", type=float, default=EMBED_MIN_S,
+                    help="the shortest clip given a voice vector (the overnight job's own floor is 1.0)")
     a = ap.parse_args(argv)
     pc.check_root()
     import supa
@@ -618,7 +704,7 @@ def main(argv=None) -> int:
     print(f"models: {', '.join(embs)}", flush=True)
     for rid in a.recordings:
         try:
-            out = measure(api, rid, embs)
+            out = measure(api, rid, embs, embed_min_s=a.embed_min_s)
         except Exception as e:  # noqa: BLE001 - one lesson failing never stops the others; a code location, no message
             import traceback
             f = traceback.extract_tb(e.__traceback__)[-1]

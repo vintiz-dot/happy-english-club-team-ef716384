@@ -890,6 +890,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
     groups = merge_groups(attribute.make_groups(rest, rid, budget, prints=prints, roster=klass), rest, egroups)
     same_lesson = same_lesson_shadow(results, rest, rgroups, rturns, rid, log)
+    mic_first = mic_first_shadow(results, rest, lk, turns, rturns, seats, tracks, embedders, allowed, rid, log)
     n_read = reading_decisions(groups, rid, list(embedders), allowed, seats, calib=calib, log=log)
     n_roll = roll_call_decisions(groups, rid, allowed, seats, log=log)
     short_n, short_s = attribute.not_offered(rest)
@@ -914,7 +915,8 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                     "speaking": speaking, "map_suggestions": sugg,
                     "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused,
                               "roll_call": rollcall.name_rows(rc_rows),
-                              **({"same_lesson": same_lesson} if same_lesson else {})},
+                              **({"same_lesson": same_lesson} if same_lesson else {}),
+                              **({"mic_first": mic_first} if mic_first else {})},
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
                                  "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "timing_s": lk.timing,
@@ -1038,6 +1040,28 @@ def same_lesson_shadow(results: list[dict], rest: list[dict], rgroups: list[dict
         log(f"{rid} lark: same-lesson anchors (shadow) of {out['children']} child(ren): would name {out['anchor_s']} s "
             f"of {out['speech_s']} s ({out['new_s']} s new); held out: {h['right_s']} s right, {h['wrong_s']} s wrong, "
             f"{h['unsure_s']} s unsure")
+    return out
+
+
+def mic_first_shadow(results: list[dict], rest: list[dict], lk: "Lark", turns: list[tuple], rturns: list[tuple], seats,
+                     tracks: dict, embedders: dict, allowed: set[str], rid: str, log=None) -> dict | None:
+    """micfirst.measure for the report (mics.enrol.mic_first): what naming by the child's own mic first, and by this
+    lesson's voices second, would do. In shadow: it names nothing, and a problem leaves the numbers out."""
+    try:
+        import micfirst
+        out = micfirst.measure(results, rest, lk.act, turns, rturns, seats, tracks, embedders, lk.teacher_spans, allowed)
+    except Exception as e:  # noqa: BLE001 - a measurement never stops a lesson
+        if log:
+            log(f"{rid} lark: mic-first shadow left out: error_{type(e).__name__.lower()}"[:120])
+        return None
+    if out and log:
+        r, b, h = out["reach"], out["board"], (out.get("shown") or {}).get("held_out") or {}
+        m = h.get("mic") or {}
+        log(f"{rid} lark: mic first (shadow): {out['turns']['bound']} of {out['turns']['all']} turn(s) bound "
+            f"{out['children']['bound']} child(ren), board the same mic in {b['same']} of {b['checked']}; of "
+            f"{r['speech_s']} s outside the turns {r['one_s']} s at a mic with one child, {r['choose_s']} s for a voice "
+            f"to choose, {r['nobody_s']} s nobody known, {r['low_lead_s']} s no clear mic; held out by mic: "
+            f"{m.get('right_s', 0.0)} s right, {m.get('wrong_s', 0.0)} s wrong")
     return out
 
 

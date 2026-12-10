@@ -118,3 +118,66 @@ def test_answered_groups_are_truth_and_check_the_bleed_fix():
     chk = mp.answer_check(res, answers)
     assert chk["teacher"] == {"groups": 1, "span_s": 4.0, "child_speech_now_s": 0.0}
     assert chk["child"]["groups"] == 4 and chk["child"]["child_speech_now_s"] == 11.0
+
+
+def _second_run_classroom(monkeypatch):
+    """KA at mic1 and KB at mic3 with two tapped turns each, KA talking again at 165-185 s; the board has the two
+    children the other way round."""
+    import types
+
+    import segments
+    monkeypatch.setattr(segments, "silero_path", lambda: None)
+    monkeypatch.setitem(align.SETTINGS, "hop_s", 20.0)
+    kids = {KA: ("mic1", [(20, 40), (100, 120), (165, 185)], 31), KB: ("mic3", [(50, 70), (130, 150)], 32)}
+    tracks, _ = classroom(200, [(0, 15), (75, 95), (152, 162)], kids, bands=BANDS)
+    mics = {m: on_mic_clock(tracks[m], SR, 4.0 + i, 30.0 * i, 210) for i, m in enumerate(("mic1", "mic2", "mic3", "mic4"))}
+    emb = {"ecapa": BandEmbedder()}
+    seats = attribute.Seats([{"student_id": KA, "mic": "mic3", "t": 0.0}, {"student_id": KB, "mic": "mic1", "t": 0.0}])
+    n = len(tracks["room"])
+    aligned = {}
+    for m, x in mics.items():
+        f = align.align_files(m, tracks["room"], x, SR, None, None)
+        assert f.ok, (m, f.reason)
+        aligned[m] = align.apply(x, SR, f, n)[0]
+    act = segments.activity({"room": tracks["room"], "teacher": tracks["teacher"], **aligned})
+    results = attribute.attribute(segments.child_segments(act), aligned, emb, {}, seats, None)
+    marks = [{"kind": "student", "student_ids": [KA], "t_s": 19.0, "part": None},
+             {"kind": "student", "student_ids": [KB], "t_s": 49.0, "part": None},
+             {"kind": "stop", "student_ids": [], "t_s": 71.0, "part": None},
+             {"kind": "student", "student_ids": [KA], "t_s": 99.0, "part": None},
+             {"kind": "student", "student_ids": [KB], "t_s": 129.0, "part": None},
+             {"kind": "stop", "student_ids": [], "t_s": 151.0, "part": None}]
+    lk = types.SimpleNamespace(act=act, duration_s=200.0, teacher_spans=segments.teacher_segments(act), tracks=sorted(aligned))
+    return tracks, aligned, results, marks, seats, emb, lk
+
+
+def test_the_shadow_numbers_as_the_job_would_make_them(monkeypatch):
+    _tracks, aligned, results, marks, seats, emb, lk = _second_run_classroom(monkeypatch)
+    got = mp.shadow_part(results, lk, marks, seats, aligned, emb, {KA, KB})
+    assert got["turns"]["all"] == 4 and got["turns"]["bound"] == 4 and got["children"]["bound"] == 2, got
+    assert got["board"] == {"checked": 4, "same": 0, "other": 4}          # the board has the two children swapped
+    # KA speaks again at 165-185 s, outside every turn: the mic names it from KA's own turns, whatever the board says
+    assert got["reach"]["one_s"] > 10 and got["shown"]["would_name_s"] > 10, got
+    h = got["shown"]["held_out"]["mic"]
+    assert h["right_s"] > 30 and h["wrong_s"] == 0, h
+    assert KA not in str(got) and KB not in str(got)
+
+
+def test_the_teacher_part_with_the_naming_rate_threads_probe_beside(monkeypatch, tmp_path):
+    """bleed_probe.py is the naming-rate thread's file and is not in this branch: without a copy on the path the
+    probe simply leaves the part out, and this test is skipped."""
+    import multimic
+    _tracks, aligned, results, marks, seats, emb, lk = _second_run_classroom(monkeypatch)
+    folder = tmp_path / "pilot" / "audio" / "probe-test"            # the audio folder, as on the server
+    try:
+        import bleed_probe  # noqa: F401
+    except ImportError:
+        assert mp.teacher_part(lk, folder, aligned, marks, seats, None, {KA, KB}, True, lambda *_: None) == {}
+        pytest.skip("no bleed_probe.py beside the probe")
+    multimic._write(folder / "room16k.wav", _tracks["room"])
+    multimic._write(folder / "teacher16k.wav", _tracks["teacher"])
+    out = mp.teacher_part(lk, folder, aligned, marks, seats, None, {KA, KB}, True, lambda *_: None)
+    assert set(out) == {"bleed_probe", "heard_rule"} and out["bleed_probe"]["samples"]
+    hr = out["heard_rule"]
+    assert hr["child_s"] > 40 and hr["turns"]["with_mic"] == 4 and hr["mic_first"]["turns"]["bound"] == 4, hr
+    assert KA not in str(out) and KB not in str(out)
