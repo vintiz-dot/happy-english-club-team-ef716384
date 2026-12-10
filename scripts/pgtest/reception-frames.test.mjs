@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const tv = resolve(repo, "public", "reception-tv");
 const read = (f) => readFileSync(resolve(tv, f), "utf8");
-const framesJs = read("frames.js"), appJs = read("app.js"), indexHtml = read("index.html"), css = read("styles.css"), demoJs = read("demo-feed.js");
+const framesJs = read("frames.js"), appJs = read("app.js"), indexHtml = read("index.html"), css = read("styles.css"), demoJs = read("demo-feed.js"), loaderJs = read("demo-loader.js");
 
 let pass = 0, fail = 0;
 const eq = (n, got, want) => {
@@ -44,6 +44,9 @@ eq("the CSS rise plays only as the fallback (.fx-css)", (cssCode.match(/^[^{}]*\
 eq("no CSS variables, grid or gap added", [/var\(--/.test(cssCode), /display:\s*grid/.test(cssCode)], [false, false]);
 
 // ---------------------------------------------------------------- Remotion's maths
+// The checks below name moments of the choreography (written at 30 frames a second);
+// the engine plays it at TEMPO times that speed, so step(F, n) is the played frame.
+const step = (F, n) => Math.ceil(n / F.TEMPO);
 function page(query, opts = {}) {
   const body = indexHtml.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<link[^>]*>/g, "");
   const vc = new VirtualConsole(), errors = [];
@@ -51,6 +54,8 @@ function page(query, opts = {}) {
   const dom = new JSDOM(body, { url: `http://localhost/index.html${query}`, runScripts: "outside-only", virtualConsole: vc });
   const w = dom.window;
   if (opts.raf) w.requestAnimationFrame = opts.raf;
+  // the preview clock (the first script of the page; its document.write line is for a browser)
+  if (opts.clock) w.eval(loaderJs.slice(loaderJs.indexOf("(function (w)")));
   w.eval(demoJs);
   const files = ["config.js", "focus.js", "motion-content.js", "motion.js", "frames.js", "speakers.js", "app.js"];
   for (const f of files) w.eval(read(f));
@@ -100,7 +105,7 @@ for (const pick of picks) {
   const { w } = page("?demo=1&capture=1&frames=seek&pick=Leaderboard");
   const F = w.HECFrames, d = w.document;
   const pts = () => [...d.querySelectorAll("#scenes .pod .pts")].map((e) => e.textContent);
-  F.seek(30);
+  F.seek(step(F, 30));
   const mid = pts();
   F.seek(400);
   eq("the podium's points count up from below and stop on the real numbers", [mid.every((t) => /^\d+ pts$/.test(t)), mid.some((t, i) => parseInt(t, 10) < [940, 980, 905][i]), pts()], [true, true, ["940 pts", "980 pts", "905 pts"]]);
@@ -111,11 +116,11 @@ for (const pick of picks) {
   const F = w.HECFrames, d = w.document;
   const all = [...d.querySelectorAll('#scenes [data-fx~="count"]')];
   const rating = all.filter((e) => /\d\.\d/.test(e.textContent));
-  F.seek(20);
+  F.seek(step(F, 20));
   eq("a rating (5.0★) is never counted: a number on the way would read as a real score", [rating.length > 0, rating.every((e) => !e.querySelector(".fx-num") && /5\.0/.test(e.textContent))], [true, true]);
   // the headline: every word in its own window, the gold phrase with a line to draw under it
   const words = d.querySelectorAll("#scenes .fx-m > .fx-w").length, ul = d.querySelectorAll("#scenes .fx-m > .fx-ul");
-  F.seek(9);
+  F.seek(step(F, 9));
   const before = [...ul].map((u) => u.style.opacity);
   F.seek(120);
   eq("the headline's words sit in masks and the gold phrase gets its line", [words > 4, ul.length, before, [...ul].map((u) => u.style.opacity)], [true, 1, ["0"], [""]]);
@@ -128,7 +133,7 @@ for (const pick of picks) {
   const hot = d.querySelector("#scenes .hotline"), qr = d.querySelector("#scenes .bigqr");
   const tf = (e) => e.style.transform || e.style.webkitTransform || "";
   const seen = new Set();
-  for (let f = 60; f < 400; f++) { F.seek(f); seen.add(tf(hot)); }
+  for (let f = step(F, 60); f < step(F, 400); f++) { F.seek(f); seen.add(tf(hot)); }
   const scales = [...seen].map((t) => +(/^scale\(([\d.]+)\)$/.exec(t) || [0, t === "" ? 1 : NaN])[1]);
   eq("the hotline beats now and then: a small scale only, at rest in between", [seen.has(""), scales.every((v) => v >= 1 && v <= 1.061), Math.max(...scales) > 1.02], [true, true, true]);
   eq("a code to scan has its rings and never shrinks below its own size (this TV blurs what is drawn small and grown)",
@@ -169,23 +174,95 @@ for (const pick of picks) {
   const d = w.document, F = w.HECFrames;
   eq("the stage's light and the gold sweep are made once", [d.querySelectorAll("#fx-ambient").length, d.querySelectorAll("#fx-wipe").length, d.querySelectorAll(".fx-spark").length], [1, 1, 22]);
   const sweep = d.querySelector("#fx-wipe .fx-wipe-move");
-  const xs = [4, 8, 12, 16, 20].map((f) => { F.seek(f); return +(/translate3d\((-?[\d.]+)px/.exec(sweep.style.transform || sweep.style.webkitTransform) || [0, NaN])[1]; });
-  F.seek(60);
+  const xs = [];
+  for (let f = step(F, 4); f <= step(F, 20); f++) { F.seek(f); xs.push(+(/translate3d\((-?[\d.]+)px/.exec(sweep.style.transform || sweep.style.webkitTransform) || [0, NaN])[1]); }
+  F.seek(step(F, 60));
   const after = sweep.style.transform || sweep.style.webkitTransform;
   // eased, it crossed the screen in four frames and nobody saw it
   eq("the sweep crosses the screen at a steady speed (under 160 px a frame), then goes away",
-    [xs.every((x, i) => i === 0 || (x - xs[i - 1] > 0 && x - xs[i - 1] <= 640)), xs[0] < -900, xs[4] > 900, /-3000px/.test(after)], [true, true, true, true]);
+    [xs.every((x, i) => i === 0 || (x - xs[i - 1] > 0 && x - xs[i - 1] <= 160)), xs[0] < -900, xs[xs.length - 1] > 900, /-3000px/.test(after)], [true, true, true, true]);
   eq("the winner's glow is behind the picture and the paper in front (two parts)", [d.querySelectorAll("#scenes .fx-glow .fx-halo").length, d.querySelectorAll("#scenes .fx-burst .fx-halo").length, d.querySelectorAll("#scenes .fx-glint .fx-star").length], [1, 0, 4]);
   const rk = [...d.querySelectorAll("#scenes .pod .rk")];
-  F.seek(9 + 14 + 3);
+  F.seek(step(F, 9 + 14 + 3));
   const big = rk.map((e) => +(/scale\(([\d.]+)\)/.exec(e.style.transform || e.style.webkitTransform || "") || [0, 1])[1]);
   eq("the ranks land like a stamp: from big to their size", [rk.length, Math.max(...big) > 1.5], [3, true]);
   const bits = [...d.querySelectorAll(".fx-bit")];
-  F.seek(60);
+  F.seek(step(F, 60));
   eq("the winner gets a burst of paper, then it is gone", [bits.length, bits.some((b) => b.style.opacity === "")], [48, true]);
   F.seek(400);
   eq("... and none is left on screen", bits.every((b) => b.style.opacity === "0"), true);
   w.close();
+}
+{
+  // "The video you showed me was running too fast" (owner, 11 Dec 2026): the choreography is
+  // played at TEMPO times its written speed; paper keeps falling at its real speed.
+  const tfOf = (e) => e.style.transform || e.style.webkitTransform || "";
+  const open = (q) => page("?demo=1&capture=1&frames=seek&pick=Leaderboard" + q).w;
+  const std = open(""), full = open("&tempo=1"), half = open("&tempo=0.5"), bad = open("&tempo=9");
+  eq("the screens play at two thirds of the written speed; ?tempo= tries another, a silly one is ignored",
+    [std.HECFrames.TEMPO, full.HECFrames.TEMPO, half.HECFrames.TEMPO, bad.HECFrames.TEMPO], [0.65, 1, 0.5, 0.65]);
+  const pose = (w, f) => { w.HECFrames.seek(f); return [...w.document.querySelectorAll("#scenes .pod")].map(tfOf).join("|"); };
+  const a = pose(full, 16), b = pose(half, 32);
+  eq("at half the tempo every part is where it was at half the time", [a.length > 10, a === b, pose(half, 16) !== a], [true, true, true]);
+  const sw = (w) => w.document.querySelector("#fx-wipe .fx-wipe-move");
+  const gone = (w) => { let f = 0; while (f < 200) { w.HECFrames.seek(f); if (/-3000px/.test(tfOf(sw(w)))) break; f++; } return f; };
+  eq("the gold sweep takes 24 frames as written, 37 (1.2 s) on the TV", [gone(full), gone(std)], [24, 37]);
+  const life = (w) => { const bit = w.document.querySelector(".fx-bit"); let n = 0; for (let f = 0; f < 700; f++) { w.HECFrames.seek(f); if (bit.style.opacity !== "0") n++; } return n; };
+  const l1 = life(full), l2 = life(half);
+  eq("paper falls for the same four seconds at any tempo", [l1 > 100, Math.abs(l1 - l2) <= 2], [true, true]);
+  // the scene before must be gone before app.js empties it (1.2 s after the change)
+  eq("the leaving scene is out within a second", 13 / std.HECFrames.TEMPO / 30 < 1, true);
+  std.close(); full.close(); half.close(); bad.close();
+}
+{
+  // The preview told the speed wrong (owner, 11 Dec 2026: "The video you showed me was running
+  // too fast"): a render is slower than real time, so the page's own timers ran about three
+  // times too fast in the video. ?clock=seek (demo-loader.js) hands the page's time to the preview.
+  let es5ok = true;
+  try { acorn.parse(loaderJs, { ecmaVersion: 5 }); } catch (e) { es5ok = e.message; }
+  eq("demo-loader.js parses as ES5", es5ok, true);
+  eq("the TV package and its fingerprint leave demo-loader.js out", (readFileSync(resolve(repo, "scripts", "reception-tv.mjs"), "utf8").match(/demo-\(feed\\\.js\|video\\\.mp4\|loader\\\.js\)\$/g) || []).length, 2);
+  eq("without ?clock=seek the page keeps its own time", page("?demo=1&capture=1&frames=seek&pick=Welcome", { clock: true }).w.__hecClock, undefined);
+  const { w, errors } = page("?demo=1&capture=1&frames=seek&clock=seek&pick=Life%20at%20HEC", { clock: true });
+  const d = w.document, C = w.__hecClock, track = d.getElementById("ticker-track");
+  const x = () => +(/translateX\((-?[\d.]+)px\)/.exec(track.style.transform || "") || [0, 0])[1];
+  const slide = () => [...d.querySelectorAll("#scenes .slide")].findIndex((e) => /\bshow\b/.test(e.className));
+  const day0 = w.Date.now(), x0 = x();
+  C.set(1000); const x1 = x();
+  C.set(6900); const s1 = slide();
+  C.set(7100); const s2 = slide();
+  C.set(10000);
+  eq("time stands still until the preview moves it; then the ticker runs at the TV's 45 px a second", [x0, x1, x()], [0, -45, -454.5]);
+  eq("an album's picture stays its 7 seconds", [s1, s2], [0, 1]);
+  eq("the page's clock moves with it and never goes back", [w.Date.now() - day0, new w.Date().getTime() - day0, C.set(4000), x(), errors], [10000, 10000, 10000, -454.5, []]);
+  w.close();
+  // every screen in Remotion Studio is held as long as the TV holds it
+  const scenesTs = readFileSync(resolve(repo, "remotion", "src", "scenes.ts"), "utf8");
+  const studio = [...scenesTs.matchAll(/id: "(\w+)", pick: "([^"]+)", secs: ([\d.]+)(?:, at: "([^"]+)")?/g)].map((m) => ({ id: m[1], pick: m[2], secs: +m[3], at: m[4] || "" }));
+  const tvSeconds = +(/SCENE_SECONDS = (\d+)/.exec(scenesTs) || [0, 0])[1];
+  const held = {};
+  for (const at of ["", "18:42"]) {
+    const { w: lw } = page("?demo=1&frames=seek&clock=seek" + (at ? "&at=" + at : ""), { clock: true });
+    const base = lw.HEC_DEMO_FEED.settings.scene_seconds;
+    // every scene writes the title afresh, so a new title node is a new scene (two pages can share a title)
+    const rows = []; let last = null, name = "", t0 = 0;
+    for (let ms = 0; ms <= 800000; ms += 100) { // the whole loop takes about ten minutes
+      lw.__hecClock.set(ms);
+      const node = lw.document.querySelector("#section-title .vi-t"), e = lw.document.querySelector("#section-title .en-t") || node;
+      if (node !== last) { if (last !== null) rows.push([name, (ms - t0) / 1000]); last = node; name = e ? e.textContent : ""; t0 = ms; }
+    }
+    held[at] = { rows, base };
+    lw.close();
+  }
+  const wrong = studio.filter((sc) => {
+    const h = held[sc.at], row = h.rows.find((r) => r[0].indexOf(sc.pick) === 0);
+    if (!row) return true;
+    // an album runs by its pictures, 7 seconds each: the Studio shows three of them
+    return sc.id === "LifeAtHEC" ? Math.abs(tvSeconds * sc.secs - 21) > 0.2 || Math.abs(row[1] - 21) > 0.2 : Math.abs(row[1] - h.base * sc.secs) > 0.2;
+  }).map((sc) => sc.id);
+  eq("Remotion Studio holds each screen for the TV's own time (scenes.ts secs = app.js secs, 14 s a screen)", [studio.length >= 24, tvSeconds, wrong], [true, 14, []]);
+  const tvScreen = readFileSync(resolve(repo, "remotion", "src", "TvScreen.tsx"), "utf8");
+  eq("each frame sets the page's time, then the frame engine", [/clock=seek/.test(tvScreen), tvScreen.indexOf("__hecClock.set((frame * 1000) / fps)") > 0 && tvScreen.indexOf("__hecClock.set((frame * 1000) / fps)") < tvScreen.indexOf("HECFrames?.seek(frame)")], [true, true]);
 }
 eq("the TV's report says how the frames run (fx)", /fx: FX \? FX\.state\(\) : "none"/.test(appJs), true);
 
