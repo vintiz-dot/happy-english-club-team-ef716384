@@ -4,7 +4,9 @@
 # here is typed by hand. It never makes the install fail: a problem is printed and the rest goes on.
 #
 #   install   Docker, the copy's Postgres (supabase/postgres, the build Supabase runs, at 127.0.0.1:54322 only),
-#             the two passwords (made here, never shown), the service hec-standby-sync (standby_sync.py)
+#             the two passwords (made here, never shown), the service hec-standby-sync (standby_sync.py), and the
+#             nightly database backup (hec-db-backup.timer, 03:23 Hanoi -> db_backup.py; 10 Dec 2026). The first
+#             install of the timer makes one copy at once when this server has none from the last 20 hours.
 #   status    what runs, and the service's last lines
 #
 # The password for the main database is made here; only its SCRAM verifier goes out, through the lesson monitor
@@ -16,6 +18,9 @@ HAND=/var/lib/hec-monitor/standby       # the monitor's side: verifier (from her
 VENV=/opt/hec-standby/venv
 CODE=/opt/hec-monitor/code/scripts/lesson-monitor/standby
 UNIT=/etc/systemd/system/hec-standby-sync.service
+BUNIT=/etc/systemd/system/hec-db-backup.service
+BTIMER=/etc/systemd/system/hec-db-backup.timer
+BHAND=/var/lib/hec-monitor/backup       # the night's file and its result, for the lesson monitor (backup_hook.py)
 IMAGE=${HEC_STANDBY_IMAGE:-supabase/postgres:17.6.1.054}
 NAME=hec-standby-db
 USR=hecmon
@@ -31,6 +36,8 @@ cmd_install() {
   # it is missing, never chown it again (9 Dec 2026: a second install set it back to root and the copy stopped).
   [ -d "$DATA/pgdata" ] || install -d -m 0700 "$DATA/pgdata"
   id $USR >/dev/null 2>&1 && install -d -m 0750 -o $USR -g $USR "$HAND"
+  install -d -m 0700 -o root -g root "$DATA/backups"
+  id $USR >/dev/null 2>&1 && install -d -m 0750 -o $USR -g $USR "$BHAND"
 
   echo "standby: passwords"
   [ -s "$DATA/local-password" ] || (umask 077; head -c 32 /dev/urandom | base64 | tr -d '/+=\n' > "$DATA/local-password")
@@ -80,12 +87,32 @@ PY
   systemctl enable hec-standby-sync >/dev/null 2>&1
   systemctl restart hec-standby-sync
   echo "standby: installed (the copy starts once the lesson monitor has handed over the password)"
+  install_backup_timer || echo "standby: the nightly backup timer is NOT installed"
+}
+
+# The nightly database backup (10 Dec 2026): GitHub never ran its schedule, so this server's clock runs it.
+install_backup_timer() {
+  install -m 0644 "$CODE/hec-db-backup.service" $BUNIT || return 1
+  install -m 0644 "$CODE/hec-db-backup.timer" $BTIMER || return 1
+  systemctl daemon-reload
+  systemctl enable --now hec-db-backup.timer >/dev/null 2>&1 || return 1
+  # No copy here from the last 20 hours (the first install, or nights missed): make one now, in the background. It
+  # waits by itself while a lesson is recording.
+  if [ -z "$(find "$DATA/backups/daily" -maxdepth 1 -name '*.tar.gz' -mmin -1200 2>/dev/null | head -n 1)" ] \
+     && ! systemctl is-active --quiet hec-db-backup.service; then
+    systemctl start --no-block hec-db-backup.service && echo "standby: nightly backup installed; making the first copy now"
+  else
+    echo "standby: nightly backup installed (03:23 Hanoi)"
+  fi
 }
 
 cmd_status() {
   docker ps --filter name=$NAME --format '{{.Names}} {{.Status}}' 2>/dev/null
   systemctl --no-pager status hec-standby-sync | head -5
   journalctl -u hec-standby-sync --no-pager -n 20
+  systemctl --no-pager list-timers hec-db-backup.timer
+  ls -l "$DATA/backups/daily" 2>/dev/null | tail -n 5
+  journalctl -u hec-db-backup --no-pager -n 10
 }
 
 case "${1:-}" in

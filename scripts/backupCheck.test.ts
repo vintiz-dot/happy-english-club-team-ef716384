@@ -34,3 +34,18 @@ describe("Fix it backup line, a missed night (9 Dec 2026)", () => {
     expect(backupWords([row(20, true)], NOW).level).toBe("ok");
   });
 });
+
+describe("Fix it backup line, made on the lesson server (10 Dec 2026)", () => {
+  test("a missed night points at the lesson server, not GitHub", () => {
+    const w = backupWords([row(30, true, { runUrl: null, madeBy: "server" })], NOW);
+    expect(w.level).toBe("act");
+    expect(w.fix).toContain("lesson server");
+    expect(w.fix).not.toContain("GitHub");
+  });
+  test("a failed night on the server gives its reason and no run link", () => {
+    const w = backupWords([row(5, false, { runUrl: null, madeBy: "server", error: "Could not read the data: timeout (tried 3 times)" }), row(29, true)], NOW);
+    expect(w.level).toBe("act");
+    expect(w.why).toContain("tried 3 times");
+    expect(w.runUrl).toBeNull();
+  });
+});

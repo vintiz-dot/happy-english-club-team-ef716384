@@ -71,7 +71,9 @@ import {
   type PendingAward,
   type SavedAward,
 } from "@/lib/voiceAward/flow";
-import type { CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
+import type { ClipTrigger, CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, RejectReason, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
+import { newTryId, TryLog, type TryRow, type TryStep } from "@/lib/voiceAward/tryLog";
+import { isTalkPress, readTalkKey, talkKeyOk, writeTalkKey } from "@/lib/voiceAward/talkKey";
 import {
   VOICE_AWARD_CANCEL_MS,
   type VoiceAwardRequest,
@@ -79,6 +81,7 @@ import {
 } from "@/lib/voiceAward/types";
 import {
   initialAlwaysOn,
+  mayListen,
   pillText,
   reduceAlwaysOn,
   wantsHandle,
@@ -146,10 +149,17 @@ export interface VoiceCard {
    * teaches the voiceprint from this clip (listener/adapt.ts).
    */
   learn?: { embedding: number[]; score: number; seconds: number };
+  /**
+   * It was not sure the teacher said it (10 Dec 2026): just under the voiceprint (`learn` is set
+   * too), or no voiceprint and the loudness on the clip-on could not settle it. The card waits.
+   */
+  unsure?: boolean;
 }
 
 /** The line on a card from a command that did not quite sound like the teacher. */
 export const UNSURE_VOICE_REASON = "That did not quite sound like you, so I am waiting. Tap Confirm (or say HEC yes) and I will learn your voice.";
+/** ... and from one where nothing could tell who spoke (no voiceprint; not loud on a clip-on mic). */
+export const UNSURE_OPEN_REASON = "I could not tell it was you, so I am waiting. Tap Confirm. With your clip-on mic, or after the voice set-up, this saves by itself.";
 
 export interface VoiceCommandEntry {
   id: number;
@@ -223,6 +233,15 @@ interface VoiceAwardValue {
   forgetVoice(): Promise<boolean>;
   /** A header pill is on screen, so the floating one stays away. Returns the unregister. */
   registerPill(): () => void;
+  /* ------------------------------------------- no set-up, talk key (10 Dec 2026) */
+  /** The Talk button: a command starts now, with no wake word (the same as the talk key). */
+  talk(): void;
+  /** KeyboardEvent.code of the talk key on this device, or "" when there is none. */
+  talkKey: string;
+  /** null: back to F9. "": no talk key. */
+  setTalkKey(code: string | null): void;
+  /** How the wake word is heard now: phrase (any voice), samples (the old way), key (only the talk key), or null (not listening). */
+  listenMode: "phrase" | "samples" | "key" | null;
 }
 
 const noop = () => {};
@@ -255,6 +274,10 @@ const Ctx = createContext<VoiceAwardValue>({
   openSetup: noop,
   forgetVoice: async () => false,
   registerPill: () => noop,
+  talk: noop,
+  talkKey: "",
+  setTalkKey: noop,
+  listenMode: null,
 });
 
 export function useVoiceAward(): VoiceAwardValue {
@@ -332,6 +355,16 @@ function isClipOnFor(userId: string | null) {
   };
 }
 
+/**
+ * The microphone voice points should open: the one the voiceprint was made with, else (no voiceprint,
+ * 10 Dec 2026) the class recorder's teacher microphone on this laptop, else whatever the browser gives.
+ */
+function preferredMicLabel(userId: string | null, profile: VoiceprintProfile | null): string | null {
+  if (profile?.micLabel) return profile.micLabel;
+  const rec = userId ? loadRecorderMics(userId) : null;
+  return rec && !rec.teacherOnPhone && rec.teacher?.label ? rec.teacher.label : null;
+}
+
 /** The reason a start failed, in the state machine's words. */
 function failWhy(e: unknown): FailWhy {
   const why = (e as { why?: string } | null)?.why;
@@ -401,6 +434,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const [headerPills, setHeaderPills] = useState(0);
   const [tick, setTick] = useState(() => Date.now());
   const [teachVersion, setTeachVersion] = useState(0);
+  const [talkKey, setTalkKeyState] = useState<string>(() => readTalkKey(userId));
+  const [listenMode, setListenMode] = useState<"phrase" | "samples" | "key" | null>(null);
 
   // Refs the listener callbacks read, so they never see a stale card or lesson.
   const cardRef = useRef<VoiceCard | null>(null);
@@ -424,6 +459,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const takeBackRef = useRef<() => Promise<void>>(async () => {});
   /** Takes the one-listener lock from another window of this person (set by the lock effect). */
   const stealRef = useRef<(() => void) | null>(null);
+  /** The record of every try (tryLog.ts), and the try the steps now belong to. */
+  const tryLogRef = useRef<TryLog | null>(null);
+  const tryRef = useRef<{ id: string; trigger: ClipTrigger | null; classId: string | null; sessionId: string | null }>({ id: newTryId(), trigger: null, classId: null, sessionId: null });
   cardRef.current = card;
   profileRef.current = profile;
   chosenRef.current = chosenSession;
@@ -439,9 +477,44 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setBusy(on ? "saving" : busyRef.current);
   }, []);
 
+  /** One step of the try in hand, for the record (numbers and the sentence on screen, never sound). */
+  const track = useCallback((step: TryStep, detail: Record<string, unknown> = {}) => {
+    const t = tryRef.current;
+    tryLogRef.current?.add({ tryId: t.id, step, trigger: t.trigger, classId: t.classId, sessionId: t.sessionId, detail });
+  }, []);
+
   const log = useCallback((kind: VoiceCommandEntry["kind"], text: string) => {
     setCommands((prev) => [{ id: ++cmdId.current, at: Date.now(), kind, text }, ...prev].slice(0, 6));
-  }, []);
+    track(kind, { text });
+  }, [track]);
+
+  // The record is written as this person, in small batches; what waits is sent when the page is hidden.
+  useEffect(() => {
+    if (!allowed || !userId) return;
+    const tl = new TryLog({
+      send: async (rows: TryRow[]) => {
+        // voice_point_tries is newer than the generated types.
+        const { error } = await (supabase as any).from("voice_point_tries").insert(rows.map((r) => ({ ...r, user_id: userId })));
+        return !error;
+      },
+    });
+    tryLogRef.current = tl;
+    const hidden = () => {
+      if (document.visibilityState === "hidden") void tl.flush();
+    };
+    const leaving = () => void tl.flush();
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", leaving);
+      tl.stop();
+      if (tryLogRef.current === tl) tryLogRef.current = null;
+    };
+  }, [allowed, userId]);
+  useEffect(() => {
+    setTalkKeyState(readTalkKey(userId));
+  }, [userId]);
 
   /** Says something: on the pill for about 5 s, to a screen reader, and as a toast on a phone when it went wrong. */
   const say = useCallback((text: string | null, kind: "info" | "error" = "info") => {
@@ -482,7 +555,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "USER_CHANGED", allowed });
     if (!allowed || !userId) return;
     dispatch({ type: "SUPPORT", problem: voiceSupportProblem() });
-    dispatch({ type: "PREF", on: readVoicePref(userId) !== "off" });
+    const stored = readVoicePref(userId);
+    dispatch({ type: "PREF", on: stored !== "off", chosen: stored === "on" });
     // Chrome lets sound start after any earlier tap in this page (the sign-in click, say).
     if (pageWasActivated()) dispatch({ type: "GESTURE" });
   }, [allowed, userId, dispatch]);
@@ -531,14 +605,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     if (!allowed) return;
     const onGesture = () => {
       const cur = aoRef.current;
-      const mayListen =
-        cur.allowed && cur.pref && cur.route === "listen" && !cur.support && (cur.profile === "ready" || cur.profile === "unknown");
-      if (mayListen) unlockAudio();
+      const may =
+        cur.allowed && cur.pref && cur.route === "listen" && !cur.support && (mayListen(cur) || cur.profile === "unknown");
+      if (may) unlockAudio();
       dispatch({ type: "GESTURE" });
       // An iPhone shows one tab at a time, so the tab being tapped is the one that can listen: it takes
       // voice points over from a tab in the background. (A random tap still never brings up the
       // microphone question: with the permission reading "prompt" it then waits for a tap on the pill.)
-      if (mayListen && cur.lock === "busy" && !cur.claim && isIOS()) stealRef.current?.();
+      if (may && cur.lock === "busy" && !cur.claim && isIOS()) stealRef.current?.();
     };
     const opts: AddEventListenerOptions = { capture: true, passive: true };
     window.addEventListener("pointerup", onGesture, opts);
@@ -636,7 +710,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     return watchVoiceSettings(userId, {
       pref: (v) => {
         const on = v !== "off";
-        dispatch({ type: "PREF", on });
+        dispatch({ type: "PREF", on, chosen: v === "on" });
         if (!on && cardRef.current && cardRef.current.mode !== "saved" && !savingRef.current) {
           log("cancelled", cardTitle(cardRef.current.award));
           closeCard();
@@ -1010,7 +1084,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* ------------------------------------------------------ what was said */
   const openCard = useCallback(
-    (award: PendingAward, cid: string, sid: string, learn?: VoiceCard["learn"]) => {
+    (award: PendingAward, cid: string, sid: string, learn?: VoiceCard["learn"], unsure?: boolean) => {
       clearTimer();
       const next: VoiceCard = {
         award,
@@ -1020,6 +1094,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         classId: cid,
         sessionId: sid,
         ...(learn ? { learn } : {}),
+        ...(unsure ? { unsure: true } : {}),
       };
       cardRef.current = next;
       setCard(next);
@@ -1035,16 +1110,29 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   const handleResponse = useCallback(
-    (res: VoiceAwardResponse, asked: { classId: string; sessionId: string; learn?: VoiceCard["learn"] }) => {
+    (res: VoiceAwardResponse, asked: { classId: string; sessionId: string; learn?: VoiceCard["learn"]; unsure?: boolean }) => {
       if (!res.ok) {
         // The app is not strict, so `!res.ok` does not narrow the union by itself.
-        const msg = failureSentence(res as Extract<VoiceAwardResponse, { ok: false }>);
+        const bad = res as Extract<VoiceAwardResponse, { ok: false }>;
+        track("answer", { ok: false, code: bad.code });
+        const msg = failureSentence(bad);
         say(msg, "error");
         log("error", msg);
         return;
       }
       // The lesson is over, or the person picked another one, while Gemini was thinking: that answer
       // is about something else. The pick moving by itself (two lessons back to back) keeps it.
+      // The words heard are kept only when a command was understood: a clip that was not one may be anybody's talk.
+      track("answer", {
+        ok: true,
+        intent: res.parse.intent,
+        confidence: res.parse.confidence,
+        ms: res.ms,
+        named: !!res.parse.studentId,
+        points: res.parse.points ?? undefined,
+        reason: res.parse.reason ?? undefined,
+        ...(res.parse.intent !== "none" ? { heard: res.parse.heard } : { heardChars: (res.parse.heard ?? "").length }),
+      });
       const rows = lessonsRef.current.rows;
       const stillOpen = !rows || lessonsOpenForPoints(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
       const picked = chosenRef.current;
@@ -1054,11 +1142,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       }
       const c = cardRef.current && cardRef.current.mode !== "saved" ? cardRef.current : null;
       const action = decide(res.parse, c && c.mode !== "saved" ? { kind: c.mode, award: c.award } : null);
-      // Not quite the teacher's voice: nothing saves or undoes by itself (a child may have said it).
-      if (asked.learn && (action.type === "save" || action.type === "undo")) {
-        const msg = action.type === "save"
-          ? "That did not quite sound like you, so I did not confirm. Tap Confirm."
-          : "That did not quite sound like you, so I did not undo. Tap Undo last.";
+      // Not surely the teacher's voice: nothing saves or undoes by itself (a child may have said it).
+      const unsure = !!asked.unsure || !!asked.learn;
+      if (unsure && (action.type === "save" || action.type === "undo")) {
+        const who = asked.learn ? "That did not quite sound like you" : "I could not tell it was you";
+        const msg = action.type === "save" ? `${who}, so I did not confirm. Tap Confirm.` : `${who}, so I did not undo. Tap Undo last.`;
         say(msg);
         log("ignored", msg);
         return;
@@ -1066,8 +1154,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       switch (action.type) {
         case "show":
           say(null);
-          if (asked.learn) {
-            openCard({ ...action.award, sure: false, reason: UNSURE_VOICE_REASON }, asked.classId, asked.sessionId, asked.learn);
+          if (unsure) {
+            openCard({ ...action.award, sure: false, reason: asked.learn ? UNSURE_VOICE_REASON : UNSURE_OPEN_REASON }, asked.classId, asked.sessionId, asked.learn, true);
           } else openCard(action.award, asked.classId, asked.sessionId);
           break;
         case "save":
@@ -1091,7 +1179,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           break;
       }
     },
-    [closeCard, doUndo, log, openCard, saveCard, say],
+    [closeCard, doUndo, log, openCard, saveCard, say, track],
   );
 
   const handleCommand = useCallback(
@@ -1099,7 +1187,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const wavBase64 = clip.wavBase64;
       const learn: VoiceCard["learn"] =
         clip.unsure && clip.embedding ? { embedding: clip.embedding, score: clip.speakerScore, seconds: clip.durationMs / 1000 } : undefined;
+      const unsure = !!clip.unsure;
       if (busyRef.current === "asking") {
+        track("not_sent", { reason: "busy", durationMs: clip.durationMs });
         log("ignored", "Heard you while still working on the last command");
         return;
       }
@@ -1109,6 +1199,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       try {
         // Which lesson, by the server's rule, at the moment it was heard. None: nothing is sent anywhere.
         const pick = await resolveLesson();
+        if (pick.kind !== "one") track("not_sent", { reason: pick.kind === "none" ? "no_lesson" : pick.kind === "choose" ? "choose_class" : "lesson_unknown", durationMs: clip.durationMs });
         if (pick.kind === "none") {
           say(NO_LESSON_SENTENCE, "error");
           log("ignored", NO_LESSON_SENTENCE);
@@ -1129,16 +1220,37 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         }
         const cid = pick.lesson.class_id;
         const sid = pick.lesson.id;
-        const body: VoiceAwardRequest = { classId: cid, sessionId: sid, audioBase64: wavBase64, mime: "audio/wav" };
+        tryRef.current = { ...tryRef.current, classId: cid, sessionId: sid };
+        const gap = clip.closeMic && clip.closeMic.clipDb !== null && clip.closeMic.refDb !== null ? clip.closeMic.refDb - clip.closeMic.clipDb : undefined;
+        track("sent", {
+          durationMs: clip.durationMs,
+          unsure,
+          phrase: clip.phrase,
+          phraseProb: clip.phraseProb,
+          voiceScore: Number.isFinite(clip.speakerScore) ? clip.speakerScore : undefined,
+          voiceNeeds: clip.speakerThreshold,
+          clipOn: !!clip.closeMic,
+          quieterByDb: gap,
+          levelFrom: clip.closeMic?.ref,
+        });
+        const body: VoiceAwardRequest = {
+          classId: cid,
+          sessionId: sid,
+          audioBase64: wavBase64,
+          mime: "audio/wav",
+          ...(clip.trigger === "key" || clip.trigger === "button" ? { trigger: clip.trigger } : {}),
+        };
         const { data, error } = await supabase.functions.invoke("voice-award", { body });
         if (error || !data) {
+          track("answer", { ok: false, code: "unreachable" });
           const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
           say(msg, "error");
           log("error", msg);
           return;
         }
-        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid, learn });
+        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid, learn, unsure });
       } catch {
+        track("answer", { ok: false, code: "unreachable" });
         const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
         say(msg, "error");
         log("error", msg);
@@ -1146,14 +1258,25 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         setAsking(false);
       }
     },
-    [handleResponse, log, setAsking, resolveLesson, say],
+    [handleResponse, log, setAsking, resolveLesson, say, track],
   );
 
   // The listener holds this one function and always calls the newest.
   const commandRef = useRef(handleCommand);
   commandRef.current = handleCommand;
-  const rejectedRef = useRef<(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number, closeMic?: CloseMicInfo) => void>(() => {});
-  rejectedRef.current = (reason, score, threshold, closeMic) => {
+  const rejectedRef = useRef<(reason: RejectReason, score?: number, threshold?: number, closeMic?: CloseMicInfo, info?: { trigger?: ClipTrigger; durationMs?: number }) => void>(() => {});
+  rejectedRef.current = (reason, score, threshold, closeMic, info) => {
+    track("not_sent", {
+      reason,
+      durationMs: info?.durationMs,
+      voiceScore: score,
+      voiceNeeds: threshold,
+      clipOn: !!closeMic,
+      quieterByDb: closeMic && closeMic.clipDb !== null && closeMic.refDb !== null ? closeMic.refDb - closeMic.clipDb : undefined,
+    });
+    if (reason === "nothing_said") say("I did not hear a command after the talk key.");
+    // The old wake word fired on many a sound that was not HEC, so its short clips stay unsaid.
+    else if (reason === "too_short" && info?.trigger !== "samples") log("ignored", "Heard HEC, then nothing I could use");
     if (reason === "not_teacher") {
       const voice = typeof score === "number" && typeof threshold === "number" ? `voice match ${Math.round(score * 100)}%, needs ${Math.round(threshold * 100)}%` : "";
       // On the clip-on, say how much quieter it was than the wearer (7 Dec 2026).
@@ -1259,6 +1382,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const h = handleRef.current;
     handleRef.current = null;
     h?.stop();
+    setListenMode(null);
     setLevel(0);
     setListenerState("loading");
     setListenerDetail(null);
@@ -1272,7 +1396,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "ENGINE_ERROR", message: detail ?? null });
           return;
         }
-        // "recording" is only ever entered from "listening" when the wake word matched (listener/engine.ts).
+        // "recording" is only ever entered from "listening" when the wake phrase was heard or the talk
+        // key was pressed (listener/engine.ts): both show the same "I am listening to you".
         if (st === "recording") announceWakeHeard();
         setListenerState(st);
         setListenerDetail(detail ?? null);
@@ -1280,8 +1405,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       onCommand: (clip) => {
         if (token === startToken.current) void commandRef.current(clip);
       },
-      onRejected: (reason, score, threshold, closeMic) => {
-        if (token === startToken.current) rejectedRef.current(reason, score, threshold, closeMic);
+      onRejected: (reason, score, threshold, closeMic, info) => {
+        if (token === startToken.current) rejectedRef.current(reason, score, threshold, closeMic, info);
+      },
+      onHeard: (info) => {
+        if (token !== startToken.current) return;
+        // A new try: every step until the next one is heard belongs to it.
+        tryRef.current = { id: newTryId(), trigger: info.trigger, classId: null, sessionId: null };
+        track("heard", { phrase: info.phrase, phraseProb: info.prob });
       },
       onLevel: (rms) => {
         if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));
@@ -1290,7 +1421,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         if (token === startToken.current) dispatch({ type: "TRACK", state: st });
       },
     }),
-    [dispatch],
+    [dispatch, track],
   );
 
   /**
@@ -1305,8 +1436,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const beginStart = useCallback(async () => {
-    const p = profileRef.current.profile;
-    if (!p || startBusy.current) return;
+    // No voiceprint is needed (10 Dec 2026): the state machine starts this only where the person has
+    // one or switched voice points on themselves (alwaysOn.mayListen).
+    const p = profileRef.current.state === "ready" ? profileRef.current.profile : null;
+    if (startBusy.current || !mayListen(aoRef.current)) return;
+    const wantLabel = preferredMicLabel(userId, p);
     startBusy.current = true;
     const token = ++startToken.current;
     const ac = new AbortController();
@@ -1323,7 +1457,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const ctx = unlockAudio();
       const mod = await importListener();
       if (token !== startToken.current) return;
-      const deviceId = await deviceIdForLabel(p.micLabel);
+      const deviceId = await deviceIdForLabel(wantLabel);
       const h = await mod.startListener(p, makeEvents(token), {
         ctx,
         deviceId,
@@ -1339,11 +1473,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         return;
       }
       handleRef.current = h;
+      setListenMode(h.mode ?? "phrase");
       dispatch({ type: "MIC_OPEN_OK" });
-      // Before permission the microphones have no names, so the voiceprint's one may not have been found.
+      if (h.mode === "key") say("The listening model could not be loaded, so I cannot hear HEC. The talk key still works. Check the internet connection.", "error");
+      // Before permission the microphones have no names, so the wanted one may not have been found.
       const used = h.stats().label;
-      if (p.micLabel && used && used !== p.micLabel) {
-        const id = await deviceIdForLabel(p.micLabel);
+      tryRef.current = { id: newTryId(), trigger: null, classId: null, sessionId: null };
+      track("listening", { mode: h.mode ?? "phrase", mic: used ?? undefined, clipOn: isClipOnFor(userId)(used), voiceprint: !!p, wanted: wantLabel ?? undefined });
+      if (wantLabel && used && used !== wantLabel) {
+        const id = await deviceIdForLabel(wantLabel);
         if (id && token === startToken.current) {
           // A recovery of its own: the watchdog and recoverCapture keep away while it opens.
           recovering.current = true;
@@ -1357,7 +1495,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             if (token === startToken.current) recovering.current = false;
           }
         } else if (token === startToken.current) {
-          say(`The microphone you set up with is not plugged in, so I am listening with "${used}". I may miss your commands.`);
+          say(
+            p?.micLabel
+              ? `The microphone you set up with is not plugged in, so I am listening with "${used}". I may miss your commands.`
+              : `Your teacher microphone is not plugged in, so I am listening with "${used}".`,
+          );
         }
       }
     } catch (e) {
@@ -1366,7 +1508,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) startBusy.current = false;
     }
-  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed, userId]);
+  }, [dispatch, makeEvents, unlockAudio, say, standAsideIfClaimed, userId, track]);
 
   /** Get the capture back after the phone took it (or after a pause on an iPhone). */
   const recoveredAt = useRef<number[]>([]);
@@ -1384,7 +1526,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "NEEDS_TAP" });
         return;
       }
-      const micLabel = profileRef.current.profile?.micLabel ?? null;
+      const micLabel = preferredMicLabel(userId, profileRef.current.profile);
       const deviceId = await deviceIdForLabel(micLabel);
       await h.restartMic({ deviceId });
       if (token !== startToken.current) return;
@@ -1399,7 +1541,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       dispatch({ type: "MIC_OPEN_OK" });
       const used = h.stats().label;
       if (micLabel && used && used !== micLabel) {
-        say(`The microphone you set up with is not plugged in, so I am listening with "${used}". I may miss your commands.`);
+        say(`Your usual microphone is not plugged in, so I am listening with "${used}". I may miss your commands.`);
       }
     } catch (e) {
       if (token !== startToken.current) return;
@@ -1409,7 +1551,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) recovering.current = false;
     }
-  }, [dispatch, unlockAudio, say]);
+  }, [dispatch, unlockAudio, say, userId]);
 
   /**
    * A microphone was plugged in while listening with another one (the lapel dropped for a moment and
@@ -1417,7 +1559,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
    */
   const takeBackMic = useCallback(async () => {
     const h = handleRef.current;
-    const label = profileRef.current.profile?.micLabel ?? null;
+    const label = preferredMicLabel(userId, profileRef.current.profile);
     if (!h || !label || recovering.current || aoRef.current.claim || aoRef.current.run.kind !== "running") return;
     const before = h.stats();
     if (before.restarting || !before.label || before.label === label) return;
@@ -1437,16 +1579,24 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     } finally {
       if (token === startToken.current) recovering.current = false;
     }
-  }, [dispatch, say, standAsideIfClaimed]);
+  }, [dispatch, say, standAsideIfClaimed, userId]);
   takeBackRef.current = takeBackMic;
 
   // The voiceprint was made again (or replaced): open the listener again with the new one.
-  const profileStamp = profile.profile ? `${profile.profile.userId}:${profile.profile.createdAt}` : null;
+  // "none": looked up, and there is none (a listener may run without one since 10 Dec 2026, so a
+  // voiceprint made or deleted meanwhile restarts it too). null: still being looked up.
+  const profileStamp =
+    profile.state === "ready" && profile.profile
+      ? `${profile.profile.userId}:${profile.profile.createdAt}`
+      : profile.state === "missing" || profile.state === "outdated"
+        ? `none:${userId ?? ""}`
+        : null;
   const lastStamp = useRef<string | null>(null);
   useEffect(() => {
+    if (!profileStamp) return;
     const before = lastStamp.current;
     lastStamp.current = profileStamp;
-    if (!before || !profileStamp || before === profileStamp) return;
+    if (!before || before === profileStamp) return;
     if (!handleRef.current && !startBusy.current) return;
     stopListener();
     const n = dispatch({ type: "RESTART" });
@@ -1577,14 +1727,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const setPref = useCallback(
     (on: boolean) => {
       if (!userId) return;
-      if (on && profileRef.current.state !== "ready") {
-        openSetup();
-        return;
-      }
+      // No voice set-up is needed (10 Dec 2026): switching it on is the person's yes for this device.
       writeVoicePref(userId, on ? "on" : "off");
       if (on) {
         unlockAudio(); // a menu item or a switch is a tap: sound may start now
-        dispatch({ type: "PREF", on: true });
+        dispatch({ type: "PREF", on: true, chosen: true });
         dispatch({ type: "GESTURE", onPill: true });
       } else {
         dispatch({ type: "PREF", on: false });
@@ -1592,8 +1739,51 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         say(null);
       }
     },
-    [userId, openSetup, unlockAudio, dispatch, closeCard, say],
+    [userId, unlockAudio, dispatch, closeCard, say],
   );
+
+  /* --------------------------------------------- the talk key and button */
+  const talkBy = useCallback(
+    (by: "key" | "button") => {
+      const h = handleRef.current;
+      const cur = aoRef.current;
+      if (!h?.talk || cur.state !== "listening") {
+        // Only where voice points is on; a key press never opens the microphone by itself.
+        if (wantsLock(cur)) say("Voice points is not listening yet, so the talk key did nothing.", "error");
+        return;
+      }
+      if (busyRef.current === "asking") {
+        say("Still working on the last command.");
+        return;
+      }
+      const r = h.talk(by);
+      if (r === "busy") say("I am already listening to a command.");
+    },
+    [say],
+  );
+  const talk = useCallback(() => talkBy("button"), [talkBy]);
+  const setTalkKey = useCallback(
+    (code: string | null) => {
+      if (code !== null && code !== "" && !talkKeyOk(code)) return;
+      writeTalkKey(userId, code);
+      setTalkKeyState(readTalkKey(userId));
+    },
+    [userId],
+  );
+  useEffect(() => {
+    if (!voiceOn || !talkKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+      // A dialog that is picking a new talk key marks itself: the press is its own.
+      if (document.querySelector("[data-hec-picking-talk-key]")) return;
+      if (!isTalkPress({ code: e.code, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, typing }, talkKey)) return;
+      e.preventDefault();
+      talkBy("key");
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [voiceOn, talkKey, talkBy]);
   const setEnabled = useCallback(async (on: boolean) => setPref(on), [setPref]);
 
   const start = useCallback(() => {
@@ -1612,13 +1802,14 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     try {
       await deleteProfile(userId);
     } catch {
-      dispatch({ type: "PREF", on: readVoicePref(userId) !== "off" }); // as it was
+      const was = readVoicePref(userId);
+      dispatch({ type: "PREF", on: was !== "off", chosen: was === "on" }); // as it was
       say("The voiceprint could not be deleted. Try again.", "error");
       return false;
     }
     writeVoicePref(userId, null);
     await refreshProfile();
-    dispatch({ type: "PREF", on: true }); // the default again; nothing listens without a voiceprint
+    dispatch({ type: "PREF", on: true }); // the default again; without a voiceprint nothing listens until it is switched on
     say("Your voiceprint was deleted from this device.");
     return true;
   }, [userId, dispatch, closeCard, refreshProfile, say]);
@@ -1680,7 +1871,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /* --------------------------------------------------------- what to show */
-  const pref = ao.pref && profile.state === "ready";
+  const pref = ao.pref && mayListen(ao);
   const phase: VoicePhase =
     ao.state === "hidden"
       ? "off"
@@ -1740,16 +1931,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     return { state: ao.state, label, detail, tone };
   }, [allowed, ao, listenerDetail, phase, displayPick, noticeFresh, notice]);
 
-  const statusLine =
-    profile.state === "missing"
-      ? "Set up your voice first"
-      : profile.state === "outdated"
-        ? "Set up your voice again: the microphone settings changed"
-        : !ao.pref
-          ? "Off on this device"
-          : pill.state === "hidden"
-            ? "Off"
-            : pill.detail;
+  const statusLine = !ao.pref || !mayListen(ao)
+    ? "Off on this device"
+    : pill.state === "hidden"
+      ? "Off"
+      : pill.detail;
 
   const value: VoiceAwardValue = {
     allowed,
@@ -1779,6 +1965,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     openSetup,
     forgetVoice,
     registerPill,
+    talk,
+    talkKey,
+    setTalkKey,
+    listenMode,
   };
 
   return (

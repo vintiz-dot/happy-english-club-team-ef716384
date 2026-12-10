@@ -80,6 +80,9 @@ MIGRATIONS-TO-PASTE.sql
 hec-audio-eval/
 # exception: the scorer's synthetic DER fixtures (letters A/B/C, no voice data)
 !scripts/lesson-eval/tests/fixtures/ref.rttm
+# exception: the listening model of voice points (a public pretrained speech model, Apache-2.0;
+# it holds no voice data of anyone here). See public/voice-kws/README.md.
+!public/voice-kws/*.onnx
 !scripts/lesson-eval/tests/fixtures/hyp.rttm
 
 preview/visual-ux/.vite-cache

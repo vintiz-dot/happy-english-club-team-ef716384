@@ -17,6 +17,9 @@
 //   POST <url>&complete=1  { parts: [{ partNumber, etag }] }    -> { stored: true, size }
 //   GET  /f/<bucket>/<path>?...signed   the file (Range supported, for video)
 //   PUT  /f/<bucket>/<path>?...signed   the upload; exact size and type, never overwrites
+//   PUT  /v1/backup?key=daily/YYYY-MM-DD.tar.gz&sha256=<hex>   Authorization: Bearer <lesson server's token>
+//     the nightly database backup into the private bucket hec-backups (BACKUPS); only the lesson server's
+//     account may (the database says so: ops_backup_can_store). See handleBackup.
 //   GET  /healthz
 //
 // A link is an HMAC over (op, bucket, path, expiry, size, type) with the
@@ -38,6 +41,12 @@
 
 export interface Env {
   FILES: R2Bucket;
+  /**
+   * The private bucket hec-backups: the nightly database backup (owner, 8 Dec 2026). 10 Dec 2026: GitHub never
+   * started a scheduled run in this repository, so the lesson server makes the copy (standby/db_backup.py) and
+   * sends it here (PUT /v1/backup). Nothing here reads or lists it; restoring is done by hand (docs/BACKUPS.md).
+   */
+  BACKUPS?: R2Bucket;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   ALLOWED_ORIGINS: string;
@@ -693,6 +702,45 @@ async function signS3(env: Env, keys: S3KeySet, method: string, key: string, now
   return [`https://${host}${path}`, { method, headers: { ...send, Authorization: auth } }];
 }
 
+// ---------- the nightly database backup ----------
+
+/** daily/YYYY-MM-DD.tar.gz (a rule on the bucket deletes them after 14 days) or monthly/YYYY-MM.tar.gz (kept). */
+export const BACKUP_KEY = /^(daily\/\d{4}-\d{2}-\d{2}|monthly\/\d{4}-\d{2})\.tar\.gz$/;
+
+/**
+ * PUT /v1/backup?key=...&sha256=...: one backup file from the lesson server (scripts/lesson-monitor/backup_hook.py).
+ * The database decides who may, as the caller (ops_backup_can_store: only the account the lesson server signs in
+ * with). A file of the same name is replaced: the same night's copy made again is the newer one. With sha256, R2
+ * refuses bytes that differ from what the server made.
+ */
+async function handleBackup(req: Request, env: Env, url: URL, h: Record<string, string>): Promise<Response> {
+  if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Sign in first" }, 401, h);
+  const key = url.searchParams.get("key") ?? "";
+  if (!BACKUP_KEY.test(key)) return json({ error: "Not a backup file name" }, 400, h);
+  const size = Number(req.headers.get("Content-Length") ?? "");
+  if (!Number.isInteger(size) || size < 1) return json({ error: "Send the file with a Content-Length" }, 400, h);
+  if (size > MAX_UPLOAD_BYTES) return json({ error: "The backup is bigger than one upload may be (100 MB)" }, 413, h);
+  if (!req.body) return json({ error: "No file" }, 400, h);
+
+  const r = await rest(env, token, "rpc/ops_backup_can_store", { method: "POST", body: "{}" });
+  if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
+  if (!r.ok) return json({ error: "Could not ask the database" }, r.status >= 500 ? 503 : 403, h);
+  if ((await r.json().catch(() => false)) !== true) return json({ error: "Only the lesson server stores backups" }, 403, h);
+
+  const want = (url.searchParams.get("sha256") ?? "").toLowerCase();
+  const sha256 = /^[0-9a-f]{64}$/.test(want) ? want : null;
+  let put: R2Object | null;
+  try {
+    put = await env.BACKUPS.put(key, req.body, { httpMetadata: { contentType: "application/gzip" }, ...(sha256 ? { sha256 } : {}) });
+  } catch {
+    return json({ error: sha256 ? "The file did not arrive intact (checksum differs); try again" : "Could not store it; try again" }, 400, h);
+  }
+  if (!put || put.size !== size) return json({ error: "The upload was cut short; try again" }, 400, h);
+  return json({ stored: true, key, size: put.size, sha256: put.checksums?.sha256 ? hexOf(put.checksums.sha256) : null }, 200, h);
+}
+
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   const h = cors(req, env);
@@ -703,6 +751,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     return json({ ok: true, version: versionOf(env) }, 200, h);
   }
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
+  if (url.pathname === "/v1/backup" && req.method === "PUT") return handleBackup(req, env, url, h);
   if (url.pathname.startsWith("/f/")) {
     if (req.method === "GET" || req.method === "HEAD") return handleGet(req, env, url, now, h);
     const multi = url.searchParams.get("o") === "m";

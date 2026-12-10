@@ -1,0 +1,20 @@
+# The nightly database backup (owner, 8 Dec 2026; made on this server since 10 Dec 2026: GitHub never started its
+# scheduled run). Started by hec-db-backup.timer at 03:23 Hanoi; installed by setup_standby.sh. Root, because the
+# dump runs inside the backup copy's Docker container. db_backup.py tries 3 times, 15 minutes apart, by itself.
+# Its log: journalctl -u hec-db-backup
+[Unit]
+Description=HEC nightly database backup (made here, sent to Cloudflare R2 by the lesson monitor)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/hec-standby/venv/bin/python -I /opt/hec-monitor/code/scripts/lesson-monitor/standby/db_backup.py
+TimeoutStartSec=5h
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal

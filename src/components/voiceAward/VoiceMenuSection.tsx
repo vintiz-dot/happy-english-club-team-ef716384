@@ -3,9 +3,9 @@
  *
  * The teacher's own switch for this device and the voice set-up:
  *   VOICE POINTS
- *   (o) Listening for HEC   ( ) Off          when a voiceprint is on this device
+ *   (o) Listening for HEC   ( ) Off          always (10 Dec 2026: no voiceprint is needed to switch it on)
  *   Not listening yet. / Start listening now  while it waits for a tap (menuText: the menu's own words)
- *   Set up my voice... / Redo my voice set-up...
+ *   Set up my voice (optional)... / Redo my voice set-up...
  *   Forget my voice on this device           (chosen twice: the first asks)
  *
  * The menu stays open when the switch is changed (like Appearance and Sound).
@@ -39,7 +39,7 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
       <DropdownMenuLabel id="hec-voice" className="px-3 pb-1 pt-2 text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">
         Voice points
       </DropdownMenuLabel>
-      {ready ? (
+      {(
         <DropdownMenuRadioGroup aria-labelledby="hec-voice" value={pref ? "on" : "off"} onValueChange={(v) => setPref(v === "on")}>
           <DropdownMenuRadioItem value="on" onSelect={(e) => e.preventDefault()}>
             <Mic className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
@@ -50,14 +50,8 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
             Off
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
-      ) : (
-        <p className="px-3 pb-2 text-hec-caption text-hec-ink-soft">
-          {profileState === "outdated"
-            ? "Set up your voice again: voice points now listens differently."
-            : "Set up your voice to give points by voice."}
-        </p>
       )}
-      {ready && pref && menu && (
+      {pref && menu && (
         <>
           <p className="whitespace-normal px-3 pb-2 text-hec-caption text-hec-ink-soft">{menu.line}</p>
           {menu.start ? (
@@ -71,7 +65,7 @@ export function VoiceMenuSection({ onSetUp }: { onSetUp: () => void }) {
       )}
       <DropdownMenuItem onSelect={onSetUp}>
         <AudioLines className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden="true" />
-        {ready ? "Redo my voice set-up…" : "Set up my voice…"}
+        {ready ? "Redo my voice set-up…" : "Set up my voice (optional)…"}
       </DropdownMenuItem>
       {stored && (
         <DropdownMenuItem

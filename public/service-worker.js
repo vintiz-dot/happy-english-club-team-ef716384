@@ -73,6 +73,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Skip the voice points listening model (10 Dec 2026): 6 MB that the app keeps in its own cache
+  // ("hec-voice-kws-v1"); kept here too it would be stored twice and fetched again on every visit.
+  if (url.pathname.startsWith("/voice-kws/")) {
+    return;
+  }
+
   // Handle SPA client-side routing (Navigation Mode)
   if (event.request.mode === "navigate") {
     event.respondWith(

@@ -7,11 +7,15 @@ import { isMissingFunction } from "./data";
 const db = supabase as any;
 
 export async function readBackups(): Promise<BackupRow[] | null> {
-  const { data, error } = await db.from("ops_backups").select("at, ok, bytes, error, run_url").order("at", { ascending: false }).limit(14);
+  // "*": made_by (20261210130000) may not be in yet when the site is; an older database simply has no such column.
+  const { data, error } = await db.from("ops_backups").select("*").order("at", { ascending: false }).limit(14);
   if (error) {
     if (isMissingFunction(error)) return null;
     throw new Error(String(error.message ?? error));
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((r: any) => ({ at: String(r.at), ok: !!r.ok, bytes: r.bytes == null ? null : Number(r.bytes), error: r.error ?? null, runUrl: r.run_url ?? null }));
+  return (data ?? []).map((r: any) => ({
+    at: String(r.at), ok: !!r.ok, bytes: r.bytes == null ? null : Number(r.bytes), error: r.error ?? null, runUrl: r.run_url ?? null,
+    madeBy: r.made_by === "server" || r.made_by === "github" ? r.made_by : null,
+  }));
 }

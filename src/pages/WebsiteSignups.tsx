@@ -20,6 +20,7 @@ import {
   STATUSES,
   childLine,
   childrenOf,
+  sourceLabel,
   statusOf,
   telLink,
   toCsv,
@@ -69,6 +70,7 @@ function SignupCard({ s, onSaved }: { s: WebsiteSignup; onSaved: () => void }) {
           <p className="text-hec-small text-hec-ink-soft">
             {whatLine(s)} · {dateTimeText(s.created_at)} · wrote in {s.lang === "vi" ? "Vietnamese" : "English"}
             {s.returning_family ? " · came to camp in 2026" : ""}
+            {sourceLabel(s.source) ? ` · came from: ${sourceLabel(s.source)}` : ""}
           </p>
         </div>
         <StatusBadge tone={st.tone}>{st.label}</StatusBadge>

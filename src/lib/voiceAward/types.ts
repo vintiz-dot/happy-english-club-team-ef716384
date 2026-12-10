@@ -1,8 +1,9 @@
 /**
  * Voice points assistant: the contract between its three parts (owner, 27 Nov 2026).
  *
- *   1. The listener in the browser (wake word "HEC" + the teacher's voiceprint,
- *      both on the device) records ~4 s after the wake word and posts it to
+ *   1. The listener in the browser (the wake phrase "HEC add / give / yes ..." heard
+ *      on the device in any voice, or the talk key; see listenerApi.ts) records the
+ *      command and posts it to
  *   2. the `voice-award` edge function, which asks Gemini what was said, checks
  *      the answer against today's register and returns a VoiceAwardParse. It
  *      WRITES NOTHING: the browser saves through `awardPoints` as the teacher
@@ -50,6 +51,11 @@ export interface VoiceAwardRequest {
   /** 16 kHz mono 16-bit PCM WAV, base64, at most ~8 s. */
   audioBase64: string;
   mime: "audio/wav";
+  /**
+   * The talk key or button started it (10 Dec 2026): the clip may hold no wake word, and the
+   * listening service is told so. Absent: the clip begins with "HEC".
+   */
+  trigger?: "key" | "button";
 }
 
 export interface VoiceAwardParse {

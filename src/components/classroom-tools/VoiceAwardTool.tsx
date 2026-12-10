@@ -2,8 +2,11 @@
  * Voice points: the classroom-tools card of the voice assistant (owner, 27 Nov 2026).
  *
  * Always on since 1 Dec 2026: the switch here is the person's choice for this
- * device (the same one as in the account menu); with a voiceprint, voice points
- * listens from the first tap until the app is closed, between lessons too. A
+ * device (the same one as in the account menu); once it is on, voice points
+ * listens from the first tap until the app is closed, between lessons too.
+ * No voice set-up is needed since 10 Dec 2026 (the wake phrase is heard in any
+ * voice; the set-up is an extra for microphones that are not the clip-on), and
+ * the Talk button and the talk key start a command with no wake word. A
  * command is for the lesson running when it is said; with no lesson, nothing
  * happens. When two lessons run at once (an admin), the class is picked here
  * and kept for that lesson. The work itself lives in VoiceAwardContext (mounted
@@ -11,11 +14,12 @@
  * set-up dialog is the provider's too (openSetup()). A voice command saves
  * points to the children marked Present or Late in that lesson.
  */
-import { useEffect } from "react";
-import { Mic, Undo2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Keyboard, Mic, Undo2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
 import { pillClickStarts } from "@/lib/voiceAward/alwaysOn";
+import { talkKeyLabel, talkKeyOk } from "@/lib/voiceAward/talkKey";
 import { Hint, QuietButton, ToolCard } from "./studio/StudioKit";
 
 function timeOf(at: number): string {
@@ -44,8 +48,35 @@ export function VoiceAwardTool() {
     openSetup,
     undo,
     refreshProfile,
+    talk,
+    talkKey,
+    setTalkKey,
+    listenMode,
   } = useVoiceAward();
   const level = useVoiceLevel();
+  // Picking a new talk key: the next key (or clicker button) pressed becomes it; Escape leaves it as it was.
+  const [picking, setPicking] = useState(false);
+  const [pickNote, setPickNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === "Escape") {
+        setPicking(false);
+        return;
+      }
+      if (!talkKeyOk(e.code)) {
+        setPickNote("That key cannot be the talk key. Press another.");
+        return;
+      }
+      setTalkKey(e.code);
+      setPickNote(null);
+      setPicking(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [picking, setTalkKey]);
 
   useEffect(() => {
     if (allowed && profileState === "unknown") void refreshProfile();
@@ -70,7 +101,7 @@ export function VoiceAwardTool() {
       icon={Mic}
       tone="lilac"
       title="Voice points"
-      description="Say HEC, then who and how many points. Only children marked Present or Late in the lesson running now."
+      description="Say HEC add, then how many points and who. Or press the talk key and just say it. Only children marked Present or Late in the lesson running now."
       action={
         <label className="flex min-h-hec-target items-center gap-2 text-hec-small font-medium text-hec-ink">
           <span>{pref ? "On" : "Off"}</span>
@@ -90,9 +121,19 @@ export function VoiceAwardTool() {
           <p className="font-semibold">{statusLine}</p>
           {notice && <p className="mt-0.5">{notice}</p>}
           {lessonLine && <p className="mt-0.5 text-hec-caption text-hec-ink-soft">{lessonLine}</p>}
-          {!ready && (
+          {!pref && (
             <p className="mt-0.5 text-hec-caption text-hec-ink-soft">
-              Set up your voice once on each device you use. Then voice points listens whenever the app is open.
+              Switch it on once on each device you use. No voice set-up is needed. Then it listens whenever the app is open.
+            </p>
+          )}
+          {listening && listenMode === "samples" && (
+            <p className="mt-0.5 text-hec-caption text-hec-ink-soft">
+              The listening model could not be loaded, so HEC is matched against your own voice samples for now. The talk key works as usual.
+            </p>
+          )}
+          {listening && !ready && listenMode !== "key" && (
+            <p className="mt-0.5 text-hec-caption text-hec-ink-soft">
+              On your clip-on mic a command saves by itself. On any other microphone the card waits for your tap, unless you set up your voice.
             </p>
           )}
         </div>
@@ -130,13 +171,49 @@ export function VoiceAwardTool() {
               <Mic className="h-4 w-4" aria-hidden /> {pill.state === "other_window" ? "Listen in this window" : "Start listening"}
             </QuietButton>
           )}
+          {listening && (
+            <QuietButton size="md" onClick={talk} aria-label="Talk: say a command now, without HEC">
+              <Mic className="h-4 w-4" aria-hidden /> {phase === "recording" ? "Done" : "Talk"}
+            </QuietButton>
+          )}
           <QuietButton size="md" onClick={openSetup}>
-            <Mic className="h-4 w-4" aria-hidden /> {ready ? "Redo my voice set-up" : "Set up voice"}
+            <Mic className="h-4 w-4" aria-hidden /> {ready ? "Redo my voice set-up" : "Set up my voice (optional)"}
           </QuietButton>
           <QuietButton size="md" onClick={undo} disabled={!listening}>
             <Undo2 className="h-4 w-4" aria-hidden /> Undo last
           </QuietButton>
         </div>
+
+        {pref && (
+          <div className="flex flex-wrap items-center gap-2 text-hec-small text-hec-ink" {...(picking ? { "data-hec-picking-talk-key": "" } : {})}>
+            <Keyboard className="h-4 w-4 shrink-0 text-hec-ink-soft" aria-hidden />
+            {picking ? (
+              <span role="status" aria-live="polite">
+                {pickNote ?? "Press the key, or the clicker button, you want to use. Esc keeps the old one."}
+              </span>
+            ) : (
+              <span>
+                Talk key: <span className="font-semibold">{talkKey ? talkKeyLabel(talkKey) : "none"}</span>
+                {talkKey ? ". Press it, say the command, stop talking." : "."}
+              </span>
+            )}
+            {!picking && (
+              <QuietButton size="sm" onClick={() => { setPickNote(null); setPicking(true); }}>
+                Change
+              </QuietButton>
+            )}
+            {!picking && talkKey && (
+              <QuietButton size="sm" onClick={() => setTalkKey("")}>
+                No talk key
+              </QuietButton>
+            )}
+            {picking && (
+              <QuietButton size="sm" onClick={() => setPicking(false)}>
+                Keep the old one
+              </QuietButton>
+            )}
+          </div>
+        )}
 
         {commands.length > 0 && (
           <ul className="space-y-1 text-hec-small text-hec-ink" aria-label="Last commands">
@@ -154,9 +231,10 @@ export function VoiceAwardTool() {
       </div>
 
       <Hint>
-        Try: &ldquo;HEC add 20 points to Minh for speaking&rdquo;, &ldquo;HEC take away 5 from Lan&rdquo;, &ldquo;HEC yes&rdquo;,
-        &ldquo;HEC cancel&rdquo;, &ldquo;HEC undo&rdquo;. Up to 100 points a command. Switch it off for this device in your account menu
-        or here.
+        Try: &ldquo;HEC add 20 points to Minh for speaking&rdquo;, &ldquo;HEC take 5 from Lan&rdquo;, &ldquo;HEC yes&rdquo;,
+        &ldquo;HEC cancel&rdquo;, &ldquo;HEC undo&rdquo;. Start with HEC and one of: add, give, take, plus, minus, award, remove, yes, no,
+        undo, cancel. With the talk key or the Talk button, skip HEC. Up to 100 points a command. Switch it off for this device
+        in your account menu or here.
       </Hint>
     </ToolCard>
   );

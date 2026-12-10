@@ -4,16 +4,19 @@
  * The engine (src/lib/voiceAward/listener/) implements it; the UI
  * (VoiceAwardProvider, the enrolment dialog, the classroom tool card) uses it.
  *
- *   - Wake word: the teacher says "HEC" 5 times when enrolling; the engine keeps
- *     those sounds as templates (MFCC frames) and matches the start of every
- *     speech segment against them (subsequence DTW). Nothing leaves the device
- *     until it matches.
- *   - Teacher check: a WeSpeaker ResNet34 embedding (onnxruntime-web, model
+ *   - Wake phrase (10 Dec 2026): a small speech model on the device (kws/, the
+ *     app's own files under /voice-kws/) hears "HEC add", "HEC give", "HEC yes"...
+ *     in any voice. No set-up. Nothing leaves the device until it hears one.
+ *     The talk key or button (ListenerHandle.talk) starts a command with no wake
+ *     word at all.
+ *   - Who said it: on the teacher's clip-on microphone, loudness (listener/closeMic.ts).
+ *     A voiceprint is OPTIONAL: a WeSpeaker ResNet34 embedding (onnxruntime-web, model
  *     fetched once from Hugging Face and kept in Cache Storage) of a ~30 s
- *     reading; every command clip must score above the profile's threshold,
- *     which depends on the clip's length (commands are 1-3 s).
- *   - The profile (templates + embedding + thresholds) stays on this device
- *     (IndexedDB), keyed by the teacher's user id. It is never uploaded.
+ *     reading; with one, a command clip is also compared with it. Without one, a
+ *     command that loudness cannot settle waits for a tap on its card.
+ *   - The voiceprint (embedding + thresholds, and the five "HEC" samples the old
+ *     wake word used, now only a fallback when the speech model cannot load) stays
+ *     on this device (IndexedDB), keyed by the teacher's user id. It is never uploaded.
  *
  * Always on (1 Dec 2026): the microphone is opened with every kind of sound
  * processing OFF (echo cancellation, noise suppression, gain control, voice
@@ -77,17 +80,29 @@ export type ListenerState =
   | "paused"
   | "error";
 
+/**
+ * What started a command (10 Dec 2026): the phrase spotter ("HEC add"), the teacher's own "HEC"
+ * samples (the old wake word, a fallback), or the talk key / the Talk button on the screen.
+ */
+export type ClipTrigger = "phrase" | "samples" | "key" | "button";
+
 export interface CommandClip {
-  /** 16 kHz mono 16-bit PCM WAV, base64 (includes the wake word). */
+  /** 16 kHz mono 16-bit PCM WAV, base64 (includes the wake word, when one was said). */
   wavBase64: string;
   durationMs: number;
-  /** Cosine score against the teacher's embedding. */
+  /** Cosine score against the teacher's embedding. NaN when no voiceprint was compared. */
   speakerScore: number;
+  /** What started it. Absent on clips from before 10 Dec 2026 code paths ("samples"). */
+  trigger?: ClipTrigger;
+  /** The phrase the spotter heard ("HEC ADD") and how clearly (0..1). */
+  phrase?: string;
+  phraseProb?: number;
   /** The score this clip had to reach (it depends on the clip's length). */
   speakerThreshold?: number;
   /**
-   * Just under the threshold (5 Dec 2026): it did not quite sound like the teacher, so nothing
-   * saves by itself; the card waits for Confirm, and a confirmed one teaches the voiceprint.
+   * Not surely the teacher: nothing saves by itself, the card waits for Confirm. Either just under
+   * the voiceprint's threshold (5 Dec 2026; a confirmed one teaches the voiceprint, see `embedding`),
+   * or there is no voiceprint and loudness on the clip-on could not settle it (10 Dec 2026).
    */
   unsure?: boolean;
   /** The clip's speaker embedding (L2-normalised), kept on this device to learn from a Confirm. */
@@ -106,12 +121,22 @@ export interface CloseMicInfo {
   close: boolean | null;
 }
 
+export type RejectReason = "not_teacher" | "too_short" | "too_long" | "nothing_said";
+
 export interface ListenerEvents {
   onState(state: ListenerState, detail?: string): void;
-  /** A clip that passed the wake word AND the teacher check. */
+  /** A clip that began with the wake phrase (or the talk key) and was not ruled out as somebody else. */
   onCommand(clip: CommandClip): void;
-  /** A wake word was heard but the clip was not sent. */
-  onRejected(reason: "not_teacher" | "too_short" | "too_long", score?: number, threshold?: number, closeMic?: CloseMicInfo): void;
+  /** A command began but the clip was not sent. nothing_said: the talk key, then no speech. */
+  onRejected(
+    reason: RejectReason,
+    score?: number,
+    threshold?: number,
+    closeMic?: CloseMicInfo,
+    info?: { trigger: ClipTrigger; phrase?: string; durationMs?: number },
+  ): void;
+  /** A command began: the wake phrase was heard, or the talk key was pressed. */
+  onHeard?(info: { trigger: ClipTrigger; phrase?: string; prob?: number }): void;
   /** Mic level 0..1, about 15 times a second, for a meter. */
   onLevel?(rms: number): void;
   /** The microphone track changed: iPhone mutes it on a call or a lock; "ended" = unplugged or taken away. */
@@ -151,6 +176,16 @@ export interface ListenerHandle {
   stats(): CaptureStats;
   /** Use an updated voiceprint (learnt from a Confirm) without opening the microphone again. */
   updateProfile?(profile: VoiceprintProfile): void;
+  /**
+   * The talk key or button: a command starts now, with no wake word; pressed again while it
+   * records, that was all. busy: paused, no microphone, or a spoken command is being recorded.
+   */
+  talk?(by?: "key" | "button"): "started" | "ended" | "busy";
+  /**
+   * How it listens for the wake word: phrase (the speech model, any voice), samples (the teacher's
+   * own "HEC" samples: the speech model could not load), or key (neither: only the talk key works).
+   */
+  mode?: "phrase" | "samples" | "key";
 }
 
 export interface MicOpenOptions {
@@ -209,7 +244,8 @@ export interface ListenerModule {
     onProgress?: (fraction: number) => void,
   ): Promise<{ profile: VoiceprintProfile | null; quality: EnrolmentQuality }>;
   startListener(
-    profile: VoiceprintProfile,
+    /** null: no voiceprint on this device (10 Dec 2026: none is needed). */
+    profile: VoiceprintProfile | null,
     events: ListenerEvents,
     /** `signal` aborts a start still loading the model (mic released at once). */
     opts?: MicOpenOptions,

@@ -7,8 +7,14 @@
  * (src/contexts/VoiceAwardContext.tsx) does the browser work and reports back
  * with events. A command said outside a lesson is answered there, not here.
  *
+ * Who is listened for (10 Dec 2026): a voiceprint is no longer needed. Voice points listens on a
+ * device where the person has a voiceprint (as before, unless switched off there), OR where they
+ * switched it on themselves (`optedIn`: the stored choice is "on"). The microphone never opens on a
+ * device where neither is true: signing in is not a yes.
+ *
  * States (what the pill shows):
- *   hidden           not staff, switched off, no voiceprint on this device, or a page that never listens
+ *   hidden           not staff, switched off, never switched on (and no voiceprint) on this device,
+ *                    or a page that never listens
  *   waiting_tap      waiting for the first tap (a browser starts sound only after one)
  *   starting         the microphone is opening or the voice model is loading
  *   waiting_focus    the browser holds the microphone until this window is clicked
@@ -71,6 +77,8 @@ export interface AlwaysOnState {
   allowed: boolean;
   /** The person's choice on this device (absent = on once a voiceprint exists). */
   pref: boolean;
+  /** The person switched it on themselves on this device (the stored choice is "on"): no voiceprint is needed. */
+  optedIn: boolean;
   profile: ProfileStatus;
   /** Why voice points cannot run on this device at all (old iPhone, Lockdown Mode), or null. */
   support: string | null;
@@ -99,7 +107,8 @@ export interface AlwaysOnState {
 
 export type AlwaysOnEvent =
   | { type: "USER_CHANGED"; allowed: boolean }
-  | { type: "PREF"; on: boolean }
+  /** `chosen`: the stored choice is "on" (the person switched it on), not merely "not switched off". */
+  | { type: "PREF"; on: boolean; chosen?: boolean }
   | { type: "PROFILE"; status: ProfileStatus }
   | { type: "SUPPORT"; problem: string | null }
   | { type: "ROUTE"; mode: RouteMode }
@@ -156,6 +165,7 @@ export function initialAlwaysOn(over: Partial<AlwaysOnState> = {}): AlwaysOnStat
   const s: AlwaysOnState = {
     allowed: false,
     pref: false,
+    optedIn: false,
     profile: "unknown",
     support: null,
     route: "listen",
@@ -174,9 +184,18 @@ export function initialAlwaysOn(over: Partial<AlwaysOnState> = {}): AlwaysOnStat
   return settle(s);
 }
 
+/**
+ * May voice points listen on this device at all? With a voiceprint, or because the person switched
+ * it on here. While the voiceprint is still being looked up ("unknown") it waits, so the listener
+ * starts once, with the voiceprint when there is one.
+ */
+export function mayListen(s: Pick<AlwaysOnState, "profile" | "optedIn">): boolean {
+  return s.profile === "ready" || (s.optedIn && s.profile !== "unknown");
+}
+
 /** Should this window hold (or queue for) the one-listener-per-device lock? */
 export function wantsLock(s: AlwaysOnState): boolean {
-  return s.allowed && s.pref && s.profile === "ready" && !s.support && s.route === "listen";
+  return s.allowed && s.pref && mayListen(s) && !s.support && s.route === "listen";
 }
 
 /** Should the provider keep a listener (open, opening, or waiting to get its sound back)? */
@@ -212,7 +231,7 @@ function settle(s: AlwaysOnState): AlwaysOnState {
 }
 
 export function derive(s: AlwaysOnState): PillState {
-  if (!s.allowed || !s.pref || s.profile !== "ready" || s.route === "never") return "hidden";
+  if (!s.allowed || !s.pref || !mayListen(s) || s.route === "never") return "hidden";
   if (s.support) return "error";
   if (s.lock === "busy") return "other_window";
   if (s.claim) return "paused_mic_busy";
@@ -252,6 +271,7 @@ export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnS
         ...s,
         allowed: !!e.allowed,
         pref: false,
+        optedIn: false,
         profile: "unknown",
         lock: "none",
         claim: s.claim,
@@ -261,7 +281,7 @@ export function reduceAlwaysOn(prev: AlwaysOnState, e: AlwaysOnEvent): AlwaysOnS
       };
       break;
     case "PREF":
-      s = { ...s, pref: !!e.on };
+      s = { ...s, pref: !!e.on, optedIn: !!e.on && !!e.chosen };
       break;
     case "PROFILE":
       s = { ...s, profile: e.status };

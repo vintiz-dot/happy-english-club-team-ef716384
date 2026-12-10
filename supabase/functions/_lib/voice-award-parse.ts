@@ -156,9 +156,15 @@ export function rosterLines(roster: RosterEntry[]): string {
     .join("\n");
 }
 
-export function buildPrompt(roster: RosterEntry[]): string {
+/**
+ * `talkKey` (10 Dec 2026): the teacher pressed the talk key or the Talk button instead of saying
+ * "HEC", so the clip is the command alone (they may still say "HEC" out of habit).
+ */
+export function buildPrompt(roster: RosterEntry[], opts: { talkKey?: boolean } = {}): string {
   return [
-    "You listen to a short audio clip from an English classroom in Hanoi. A teacher has just said the wake word \"HEC\" and then a command about class points.",
+    opts.talkKey
+      ? "You listen to a short audio clip from an English classroom in Hanoi. A teacher has just pressed a talk button and said a command about class points. The wake word \"HEC\" may or may not come first."
+      : "You listen to a short audio clip from an English classroom in Hanoi. A teacher has just said the wake word \"HEC\" and then a command about class points.",
     "The teacher speaks English, often with a Vietnamese accent. Children's names are Vietnamese (e.g. Minh Anh, Bao, Khoa) or English nicknames (e.g. Potato, Bella, Tom). A Vietnamese name may be said by its last word or by its full name.",
     "",
     "Children in the room now (answer with the NUMBER, never invent a child):",
