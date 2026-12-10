@@ -4,23 +4,38 @@
  * Pure: imports nothing, so the edge function and node tests run the same code
  * (scripts/pgtest/defend-cat-engine.test.mjs simulates thousands of children).
  *
- * THE MODEL. Rasch (one-parameter IRT): the chance a child of ability theta
- * answers a question of difficulty b correctly is 1 / (1 + e^-(theta - b)).
- * Ability and difficulty share one scale, in logits.
+ * THE MODEL. Rasch (one-parameter IRT) with a fixed allowance for guessing.
+ * The chance a child of ability theta KNOWS a question of difficulty b is
+ * 1 / (1 + e^-(theta - b)) (pKnow). Every question has four answers, so a
+ * child who does not know it still gets it right some of the time: the chance
+ * of a right answer is GUESS + (1 - GUESS) * pKnow (pCorrect). Ability and
+ * difficulty share one scale, in logits.
+ *
+ * WHY THE GUESSING ALLOWANCE (10 Dec 2026). The first version scored a right
+ * answer as knowledge every time. On simulated children who guess when they
+ * do not know, it put the ability 0.6 logits too high and about half the
+ * children one level too high. With the allowance a lucky guess on a hard
+ * question counts for little, and the bias is gone
+ * (defend-cat-engine.test.mjs holds both, and that a wrong GUESS of 0.1 or
+ * 0.25 in the children still gives the right level).
  *
  * THE SCALE AND CEFR. A child ENTERS level L at theta = LEVEL_CUTS[L]
  * (A1 -2, A2 -1, B1 0, B2 1, C1 2; below -2 is Pre-A1). A question written
- * for level L starts at the difficulty where a child just entering L gets it
- * right 6 times in 10 (ENTRY_P), i.e. b = cut - ln(0.6 / 0.4). That prior is
- * all a new question has; calibrateItem re-measures it from real answers.
+ * for level L starts at the difficulty a child just entering L knows 6 times
+ * in 10 (ENTRY_P; with guesses that is about 2 right in 3), i.e.
+ * b = cut - ln(0.6 / 0.4). That prior is all a new question has;
+ * calibrateItem re-measures it from real answers.
  *
  * THE TEST. After each answer the ability is re-estimated (EAP: the mean of
- * the posterior over a grid, prior centred on the level being defended). The
+ * the posterior over a grid; the reported one with a prior that is the same
+ * for every child, CAT_RULES.scorePrior, never the level being defended). The
  * next question is the one that tells most at that ability (Fisher
- * information p(1-p)), from the skill furthest behind its share of the test,
+ * information, itemInfo), from the skill furthest behind its share of the test,
  * picked at random among the best few so the same questions are not always
- * shown (randomesque exposure control). The test stops when the margin of
- * error is small enough or the level is clear, between MIN and MAX questions.
+ * shown (randomesque exposure control). The test stops when one level is
+ * clear or the margin of error is small enough, between MIN and MAX questions.
+ * Four-answer questions tell less than the plain Rasch arithmetic says, so
+ * most tests run to MAX; a child plainly at the top or bottom stops early.
  */
 
 export const CAT_LEVELS = ["Pre-A1", "A1", "A2", "B1", "B2", "C1"] as const;
@@ -30,20 +45,41 @@ export const CAT_SKILLS: CatSkill[] = ["grammar", "vocabulary", "reading", "list
 
 /** The ability at which a child enters each level. */
 export const LEVEL_CUTS: Record<Exclude<CatLevel, "Pre-A1">, number> = { A1: -2, A2: -1, B1: 0, B2: 1, C1: 2 };
-/** A child entering a level answers that level's questions right this often. */
+/** A child entering a level knows that level's questions this often (before lucky guesses). */
 export const ENTRY_P = 0.6;
+/**
+ * How often a child who does not know a four-answer question gets it right.
+ * Blind guessing is 0.25; real children are drawn to the wrong answers a
+ * weaker learner would choose, so measured values sit a little lower.
+ */
+export const GUESS = 0.2;
 
 export const CAT_RULES = {
   /** Fewer than this many scored questions never gives a result. */
   minItems: 12,
   /** The test stops at this many scored questions whatever happens. */
   maxItems: 30,
-  /** Stop when the standard error of the ability is at most this (reliability about 0.9). */
+  /**
+   * Stop when the standard error of the ability is at most this. Thirty four-answer questions reach about
+   * 0.43 at best (itemInfo tops out near 0.17 a question), so today a test ends on a clear level or at
+   * maxItems; this rule starts to bite if questions ever tell more (a longer test, or sharper questions).
+   */
   semTarget: 0.32,
   /** ... or when one level holds at least this much of the posterior. */
   classifyProb: 0.9,
-  /** The prior around the level being defended: wide, so the claim does not decide the answer. */
+  /**
+   * The level being defended only chooses WHERE THE TEST STARTS: questions are picked at an ability
+   * estimated with a prior this wide around that level, so a child begins near what they are thought
+   * to know and is not thrown about by the first answers.
+   */
   priorSd: 1.5,
+  /**
+   * The ability that is REPORTED (and that stops the test) never sees the level being defended: its
+   * prior is the same for every child, the middle of the scale and wide. Before 10 Dec 2026 one prior
+   * did both jobs, and the same simulated child came out a third of a logit higher defending B2 than
+   * defending A1 - the claim was helping to prove itself.
+   */
+  scorePrior: { mean: -0.5, sd: 2 },
   /** Randomesque: choose among this many most informative questions. */
   topK: 5,
   /** Unscored questions (status pretest) slipped into each test to measure them. */
@@ -63,8 +99,21 @@ const GRID: number[] = (() => {
 
 export const levelIndex = (l: string | null | undefined): number => (l ? (CAT_LEVELS as readonly string[]).indexOf(l) : -1);
 
-export function pCorrect(theta: number, b: number): number {
+/** The chance the child knows the answer (the Rasch curve). */
+export function pKnow(theta: number, b: number): number {
   return 1 / (1 + Math.exp(-(theta - b)));
+}
+
+/** The chance of a right answer: knowing it, or a lucky guess. */
+export function pCorrect(theta: number, b: number, guess: number = GUESS): number {
+  return guess + (1 - guess) * pKnow(theta, b);
+}
+
+/** How much one answer tells about the ability (Fisher information). Less than Rasch's p(1-p): guesses are noise. */
+export function itemInfo(theta: number, b: number, guess: number = GUESS): number {
+  const p = pCorrect(theta, b, guess);
+  const k = (p - guess) / (1 - guess);
+  return k * k * ((1 - p) / p);
 }
 
 /** The difficulty a new question at this level starts with. */
@@ -185,7 +234,7 @@ export function selectNext(input: SelectInput): Selection | null {
     .sort((a, b) => b.deficit - a.deficit || CAT_SKILLS.indexOf(a.k) - CAT_SKILLS.indexOf(b.k))[0]?.k;
   const candidates = pool.filter((it) => it.skill === skill);
 
-  const info = (it: BankItem) => { const p = pCorrect(input.theta, it.b); return p * (1 - p); };
+  const info = (it: BankItem) => itemInfo(input.theta, it.b);
   const ranked = candidates.slice().sort((a, b) => info(b) - info(a)).slice(0, CAT_RULES.topK);
   return { item: ranked[Math.floor(input.rng() * ranked.length)], scored: true };
 }
@@ -244,25 +293,24 @@ export interface Calibration {
 /**
  * A question's difficulty from answers by children of known ability (their
  * final ability in that test): the most likely b given the answers and the
- * prior from its level tag (MAP, Newton's method). The prior matters less as
- * answers come in.
+ * prior from its level tag (MAP). The prior matters less as answers come in.
+ * Found on a grid of 0.01 logits within 4 of the prior: with the guessing
+ * allowance the likelihood is not one smooth hill, and a grid cannot miss it.
  */
 export function calibrateItem(priorB: number, obs: Observation[], priorSd: number = CALIBRATION.priorSd): Calibration {
-  let b = priorB;
-  for (let i = 0; i < 50; i++) {
-    let grad = -(b - priorB) / (priorSd * priorSd);
-    let hess = -1 / (priorSd * priorSd);
+  let best = priorB, bestLp = -Infinity;
+  for (let k = -400; k <= 400; k++) {
+    const cand = priorB + k / 100;
+    let lp = -((cand - priorB) ** 2) / (2 * priorSd * priorSd);
     for (const o of obs) {
-      const p = pCorrect(o.theta, b);
-      grad += p - (o.correct ? 1 : 0);
-      hess -= p * (1 - p);
+      const p = pCorrect(o.theta, cand);
+      lp += Math.log(o.correct ? p : 1 - p);
     }
-    const step = grad / hess;
-    b -= Math.max(-1, Math.min(1, step));
-    if (Math.abs(step) < 1e-6) break;
+    if (lp > bestLp) { bestLp = lp; best = cand; }
   }
+  const b = best;
   let infoSum = 1 / (priorSd * priorSd);
-  for (const o of obs) { const p = pCorrect(o.theta, b); infoSum += p * (1 - p); }
+  for (const o of obs) infoSum += itemInfo(o.theta, b);
   const pb = pointBiserial(obs);
   return {
     b: round(b, 4),

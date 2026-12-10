@@ -4,9 +4,14 @@
 // supabase/functions/_lib/cat-engine.ts and _lib/cat-test.ts are bundled
 // and driven through whole tests: a bank like the one teachers will build,
 // children of known ability answering by the Rasch model. What it holds:
-//   - the test settles on the right CEFR level (exact for most, within one
-//     level for nearly all), in 12 to 30 questions;
-//   - the level being defended does not decide the answer;
+//   - the test settles on the right CEFR level (exact for about 7 in 10,
+//     within one level for nearly all), in 12 to 30 questions;
+//   - lucky guesses do not lift a level: children who guess when they do not
+//     know (at 0.2, at a blind 0.25, at a careful 0.1) are measured without a
+//     lean upward (10 Dec 2026; the plain Rasch arithmetic put half of them
+//     one level too high);
+//   - the level being defended chooses where the test starts and does not
+//     move the reported ability;
 //   - unscored pretest questions do not move the estimate;
 //   - skills stay mixed and no question is shown to most children;
 //   - re-measuring difficulty from answers gets closer to the truth than the
@@ -39,9 +44,15 @@ const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); passed++; };
 eq(cat.CAT_LEVELS.map((l) => cat.levelOfTheta(cat.levelCentre(l))), [...cat.CAT_LEVELS], 'each level centre sits in its own band');
 eq([cat.levelOfTheta(-2.01), cat.levelOfTheta(-2), cat.levelOfTheta(0), cat.levelOfTheta(5)], ['Pre-A1', 'A1', 'B1', 'C1'], 'cut-offs');
 {
-  // A child entering B1 gets a B1 question right 6 times in 10.
+  // A child entering B1 knows a B1 question 6 times in 10; with lucky guesses that is 68% right.
+  const know = cat.pKnow(cat.LEVEL_CUTS.B1, cat.priorDifficulty('B1'));
+  ok(Math.abs(know - 0.6) < 1e-3, 'prior difficulty: known 60% of the time on entering the level');
   const p = cat.pCorrect(cat.LEVEL_CUTS.B1, cat.priorDifficulty('B1'));
-  ok(Math.abs(p - 0.6) < 1e-3, 'prior difficulty: 60% right on entering the level');
+  ok(Math.abs(p - (cat.GUESS + (1 - cat.GUESS) * 0.6)) < 1e-3 && Math.abs(p - 0.68) < 1e-3, 'with guesses, 68% right');
+  // A child far below a question still gets it right at the guessing rate, never less.
+  ok(Math.abs(cat.pCorrect(-9, 0) - cat.GUESS) < 1e-3 && cat.pCorrect(9, 0) > 0.999, 'right answers run from the guessing rate to 1');
+  // A right answer to a question far too hard tells almost nothing; the most telling question is a little below the ability.
+  ok(cat.itemInfo(0, 3) < 0.01 && cat.itemInfo(0, 3) < 0.25 * cat.pKnow(0, 3) * (1 - cat.pKnow(0, 3)) && cat.itemInfo(0, 0) < 0.25 && cat.itemInfo(0, -0.3) > cat.itemInfo(0, 0.3), 'guesses make hard questions tell less');
   ok(cat.priorDifficulty('A1') < cat.priorDifficulty('A2') && cat.priorDifficulty('B2') < cat.priorDifficulty('C1'), 'priors rise with level');
 }
 
@@ -70,7 +81,7 @@ function makeBank(rng, { perCell = 30, pretestPerLevel = 0, tagError = 0.5 } = {
 const byId = (bank) => new Map(bank.map((it) => [it.id, it]));
 
 /** Run one whole test for a child of ability `theta`; `known` is the b the engine uses. */
-function runTest(bank, theta, target, rng, known = (it) => it.trueB, seen = new Set()) {
+function runTest(bank, theta, target, rng, known = (it) => it.trueB, seen = new Set(), guess = cat.GUESS) {
   const engineBank = bank.map((it) => ({ id: it.id, level: it.level, skill: it.skill, status: it.status, b: known(it) }));
   const map = byId(bank);
   let s = cat.startState(target, rng);
@@ -78,7 +89,7 @@ function runTest(bank, theta, target, rng, known = (it) => it.trueB, seen = new 
     s = cat.advance(s, engineBank, seen, rng);
     if (s.phase !== 'mcq') break;
     const it = map.get(s.next.item_id);
-    const right = rng() < cat.pCorrect(theta, it.trueB);
+    const right = rng() < cat.pCorrect(theta, it.trueB, guess);
     s = cat.recordAnswer(s, it.id, right ? 0 : 1, 0);
   }
   return s;
@@ -91,35 +102,43 @@ const thetas = Array.from({ length: 600 }, () => -3.5 + 6.5 * rng());
 const targetFor = (t) => levels[Math.max(0, Math.min(5, cat.levelIndex(cat.levelOfTheta(t)) + (rng() < 0.5 ? 1 : -1)))];
 
 function measure(runs) {
-  let exact = 0, within1 = 0, absErr = 0, len = 0, minLen = Infinity, maxLen = 0;
+  let exact = 0, within1 = 0, absErr = 0, len = 0, minLen = Infinity, maxLen = 0, lean = 0, over = 0, under = 0;
   for (const { theta, s } of runs) {
     const r = cat.receptiveResult(s);
-    const d = Math.abs(cat.levelIndex(r.receptive_level) - cat.levelIndex(cat.levelOfTheta(theta)));
+    const signed = cat.levelIndex(r.receptive_level) - cat.levelIndex(cat.levelOfTheta(theta));
+    const d = Math.abs(signed);
     if (d === 0) exact++;
     if (d <= 1) within1++;
+    if (signed > 0) over++;
+    if (signed < 0) under++;
+    lean += r.theta - theta;
     absErr += Math.abs(r.theta - theta);
     len += r.items_scored; minLen = Math.min(minLen, r.items_scored); maxLen = Math.max(maxLen, r.items_scored);
   }
   const n = runs.length;
-  return { exact: exact / n, within1: within1 / n, mae: absErr / n, meanLen: len / n, minLen, maxLen };
+  return { exact: exact / n, within1: within1 / n, mae: absErr / n, meanLen: len / n, minLen, maxLen, lean: lean / n, over: over / n, under: under / n };
 }
 
 // ---- calibrated bank: the engine at its best ---------------------------------------------
 const runs = thetas.map((theta) => ({ theta, s: runTest(bank, theta, targetFor(theta), rng) }));
 const m = measure(runs);
 console.log('  calibrated bank:', JSON.stringify({ ...m, exact: +m.exact.toFixed(3), within1: +m.within1.toFixed(3), mae: +m.mae.toFixed(3), meanLen: +m.meanLen.toFixed(1) }));
-// With a margin of error of about 0.3 and levels one logit wide, a child close to a cut-off can fall
-// either side: about 3 in 4 exact overall is what the precision allows. Away from the cut-offs it must be right.
-ok(m.exact >= 0.75, `exact level for at least 75% (got ${m.exact.toFixed(3)})`);
+// These children guess when they do not know, as real ones do, so each answer tells less than the
+// plain Rasch arithmetic assumed (its 75% / 93% were for children who never guess). With a margin of
+// error near 0.5 and levels one logit wide, a child close to a cut-off can fall either side: about
+// 7 in 10 exact overall is what 30 four-answer questions allow. Away from the cut-offs it is mostly
+// right, a miss is one level, and it leans neither up nor down.
+ok(m.exact >= 0.66, `exact level for at least 66% (got ${m.exact.toFixed(3)})`);
 {
   const clear = runs.filter(({ theta }) => Object.values(cat.LEVEL_CUTS).every((c) => Math.abs(theta - c) >= 0.4));
   const right = clear.filter(({ theta, s }) => cat.receptiveResult(s).receptive_level === cat.levelOfTheta(theta)).length;
-  ok(right / clear.length >= 0.93, `exact for 93% of children not near a cut-off (got ${(right / clear.length).toFixed(3)})`);
+  ok(right / clear.length >= 0.8, `exact for 80% of children not near a cut-off (got ${(right / clear.length).toFixed(3)})`);
 }
-ok(m.within1 >= 0.995, `within one level for 99.5% (got ${m.within1.toFixed(3)})`);
-ok(m.mae <= 0.35, `ability error under 0.35 logits (got ${m.mae.toFixed(3)})`);
+ok(m.within1 >= 0.985, `within one level for 98.5% (got ${m.within1.toFixed(3)})`);
+ok(m.mae <= 0.45, `ability error under 0.45 logits (got ${m.mae.toFixed(3)})`);
+ok(Math.abs(m.lean) <= 0.08 && Math.abs(m.over - m.under) <= 0.09, `no lean up or down (lean ${m.lean.toFixed(3)}, ${m.over.toFixed(3)} too high, ${m.under.toFixed(3)} too low)`);
 ok(m.minLen >= cat.CAT_RULES.minItems && m.maxLen <= cat.CAT_RULES.maxItems, `test length ${m.minLen}-${m.maxLen} within the rules`);
-ok(m.meanLen <= 26, `about 15-30 questions on average (got ${m.meanLen.toFixed(1)})`);
+ok(m.meanLen <= 28, `about 15-30 questions on average (got ${m.meanLen.toFixed(1)})`);
 
 // Each test mixes skills; unscored questions were asked; the stop reasons are the rule's.
 ok(runs.every(({ s }) => cat.CAT_SKILLS.every((k) => s.asked.filter((a) => a.scored && a.skill === k).length >= 2)), 'every skill asked at least twice');
@@ -134,16 +153,41 @@ ok(runs.every(({ s }) => ['precise', 'level_clear', 'max_items'].includes(s.stop
   ok(maxRate <= 0.5, `the most-shown question reaches at most half the children (got ${maxRate.toFixed(3)})`);
 }
 
+// ---- lucky guesses do not lift a level (10 Dec 2026) ------------------------------------
+// The engine allows for guessing at GUESS (0.2). Real children may guess blind (0.25) or
+// rarely (0.1): either way the ability must not lean far, and few may land a level too high.
+// The arithmetic before this, which took every right answer as knowledge, leaned +0.6 logits
+// on the blind guessers and put 47% of them one level too high.
+for (const [guess, maxOver] of [[0.25, 0.24], [0.2, 0.19], [0.1, 0.13]]) {
+  const g = cat.seededRng(Math.round(guess * 1000) + 99);
+  const sample = Array.from({ length: 500 }, () => -3.5 + 6.5 * g());
+  const mg = measure(sample.map((theta) => ({ theta, s: runTest(bank, theta, targetFor(theta), g, (it) => it.prior, new Set(), guess) })));
+  console.log(`  children guessing at ${guess}: lean ${mg.lean.toFixed(3)}, too high ${mg.over.toFixed(3)}, too low ${mg.under.toFixed(3)}, exact ${mg.exact.toFixed(3)}`);
+  ok(Math.abs(mg.lean) <= 0.25, `guessing at ${guess}: the ability leans under 0.25 logits (got ${mg.lean.toFixed(3)})`);
+  ok(mg.over <= maxOver, `guessing at ${guess}: at most ${maxOver * 100}% a level too high (got ${mg.over.toFixed(3)})`);
+  ok(mg.within1 >= 0.98, `guessing at ${guess}: within one level for 98% (got ${mg.within1.toFixed(3)})`);
+}
+
 // ---- the claim does not decide the answer ------------------------------------------
+// The level being defended chooses where the test starts and nothing else: the reported
+// ability has the same prior for every child. Before 10 Dec 2026 the prior sat on the claim,
+// and the same children came out 0.35 logits higher defending B2 than defending A1.
 {
-  let same = 0;
-  const sample = thetas.slice(0, 200);
+  const g = cat.seededRng(4242);
+  const sample = Array.from({ length: 400 }, () => -2 + 3.5 * g());
+  let pull = 0;
   for (const theta of sample) {
-    const low = cat.receptiveResult(runTest(bank, theta, 'A1', cat.seededRng(Math.floor(theta * 1e6) + 7)));
-    const high = cat.receptiveResult(runTest(bank, theta, 'B2', cat.seededRng(Math.floor(theta * 1e6) + 7)));
-    if (Math.abs(cat.levelIndex(low.receptive_level) - cat.levelIndex(high.receptive_level)) === 0) same++;
+    const low = cat.receptiveResult(runTest(bank, theta, 'A1', g, (it) => it.prior));
+    const high = cat.receptiveResult(runTest(bank, theta, 'B2', g, (it) => it.prior));
+    pull += high.theta - low.theta;
   }
-  ok(same / sample.length >= 0.75, `defending A1 or B2, the same child mostly lands on the same level (${(same / sample.length).toFixed(3)})`);
+  pull /= sample.length;
+  console.log(`  defending B2 instead of A1 moves the ability by ${pull.toFixed(3)} logits`);
+  ok(Math.abs(pull) <= 0.12, `defending B2 or A1, the same child gets the same ability (moved ${pull.toFixed(3)})`);
+  const s0 = cat.startState('B2', cat.seededRng(1));
+  const s1 = cat.startState('A1', cat.seededRng(1));
+  eq([s0.prior_mean, s0.prior_sd, s0.theta], [s1.prior_mean, s1.prior_sd, s1.theta], 'the reported ability starts the same whatever is defended');
+  ok(s0.select_theta === cat.levelCentre('B2') && s1.select_theta === cat.levelCentre('A1'), 'the first question is chosen near the level being defended');
 }
 
 // ---- pretest questions do not move the estimate ------------------------------------

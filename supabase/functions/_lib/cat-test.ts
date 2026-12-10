@@ -43,8 +43,14 @@ export interface CatAsked {
 export interface CatState {
   version: 1;
   target_level: CatLevel;
+  /** The prior of the REPORTED ability: the same for every child (CAT_RULES.scorePrior), not the level defended. */
   prior_mean: number;
   prior_sd: number;
+  /**
+   * The ability the next question is chosen at: estimated with a prior around the level being
+   * defended, so the test starts near it. It chooses questions and nothing else.
+   */
+  select_theta?: number;
   theta: number;
   sem: number;
   level_probs: Record<CatLevel, number>;
@@ -73,8 +79,8 @@ export function bankReady(liveByLevel: Partial<Record<string, number>>, target: 
 }
 
 export function startState(target: CatLevel, rng: Rng, now = new Date()): CatState {
-  const priorMean = levelCentre(target);
-  const est = estimate([], priorMean, CAT_RULES.priorSd);
+  const priorMean = CAT_RULES.scorePrior.mean;
+  const est = estimate([], priorMean, CAT_RULES.scorePrior.sd);
   // Unscored questions go at random places after the first two, so a child cannot tell them apart.
   const slots = new Set<number>();
   const lastSlot = CAT_RULES.minItems + CAT_RULES.pretestPerTest;
@@ -83,7 +89,8 @@ export function startState(target: CatLevel, rng: Rng, now = new Date()): CatSta
     version: 1,
     target_level: target,
     prior_mean: priorMean,
-    prior_sd: CAT_RULES.priorSd,
+    prior_sd: CAT_RULES.scorePrior.sd,
+    select_theta: levelCentre(target),
     theta: est.theta,
     sem: est.sem,
     level_probs: est.levelProbs,
@@ -113,7 +120,7 @@ export function advance(state: CatState, bank: CatBankItem[], seenBefore: Set<st
     asked: new Set(state.asked.map((a) => a.item_id)),
     seenBefore,
     skillCounts,
-    theta: state.theta,
+    theta: state.select_theta ?? state.theta,
     pretestDue: state.pretest_at.includes(state.asked.length + 1),
     rng,
   });
@@ -142,8 +149,11 @@ export function recordAnswer(state: CatState, itemId: string, answer: number | n
     at: now.toISOString(),
   };
   const all = [...state.asked, asked];
-  const est = estimate(all.filter((a) => a.scored).map((a) => ({ b: a.b, correct: a.correct })), state.prior_mean, state.prior_sd);
-  return { ...state, asked: all, next: null, theta: est.theta, sem: est.sem, level_probs: est.levelProbs };
+  const scored = all.filter((a) => a.scored).map((a) => ({ b: a.b, correct: a.correct }));
+  const est = estimate(scored, state.prior_mean, state.prior_sd);
+  // Where to ask next: the same answers, with the prior around the level being defended.
+  const select = estimate(scored, levelCentre(state.target_level), CAT_RULES.priorSd);
+  return { ...state, asked: all, next: null, select_theta: select.theta, theta: est.theta, sem: est.sem, level_probs: est.levelProbs };
 }
 
 export interface CatSkillResult {
