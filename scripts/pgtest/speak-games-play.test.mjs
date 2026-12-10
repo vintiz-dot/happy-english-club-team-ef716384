@@ -93,6 +93,76 @@ console.log("games: chests and what comes back");
   eq("the units in play: this one, then 1, 2, 4 and 8 back", [G.unitsInPlay([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 12), G.unitsInPlay([1, 2, 3], 2), G.unitsInPlay([1, 2, 3], 9)], [[12, 11, 10, 8, 4], [2, 1], []]);
 }
 
+console.log("showdown: teams, the board, turns, steals and twists");
+{
+  const S = await bundle("src/lib/speakGames/showdown.ts", "sgp-showdown");
+  const kids = Array.from({ length: 7 }, (_, i) => ({ id: `k${i}`, name: `Child ${i}`, label: `C${i}` }));
+  const teams = S.makeTeams(kids, 5);
+  eq("seven children: teams of four and three, every child once", [teams[0].length, teams[1].length, new Set([...teams[0], ...teams[1]].map((p) => p.id)).size], [4, 3, 7]);
+  eq("the same seed gives the same teams", S.makeTeams(kids, 5).map((t) => t.map((p) => p.id)), teams.map((t) => t.map((p) => p.id)));
+  const board = S.makeBoard(bank, { skill: 40, seed: 3, now: new Date("2026-12-11T03:00:00Z") });
+  ok("sixteen squares, none a long talk, worth 10 to 40 by difficulty", board.length === 16 && board.every((q) => q.item.kind !== "talk" && q.points === S.SQUARE_POINTS[q.item.rung] && q.state === "open"));
+  eq("five hidden twists: two doubles, two steals, one lucky", board.map((q) => q.twist).filter(Boolean).sort(), ["double", "double", "lucky", "steal", "steal"]);
+
+  const plain = (i) => board.findIndex((q, j) => j >= i && q.twist === null);
+  let g = S.startShowdown(teams, board.map((q) => ({ ...q })));
+  const first = S.speaker(g);
+  ok("the first team's first child speaks first", first.id === teams[0][0].id && S.speakingTeam(g) === 0);
+  const a = plain(0);
+  g = S.pickSquare(g, a);
+  g = S.confirmAnswer(g, true, 3);
+  eq("said right: the team takes the square's points and the turn passes", [g.scores, g.turn, g.squares[a].state, g.squares[a].by, g.playing], [[board[a].points, 0], 1, "won", 0, null]);
+  eq("the child's answer is filed with the task and its stars", g.answers[first.id], [{ id: board[a].item.id, level: board[a].item.level, ok: true, stars: 3 }]);
+  const b = plain(a + 1);
+  g = S.pickSquare(g, b);
+  const second = S.speaker(g);
+  g = S.confirmAnswer(g, false);
+  ok("missed: the other team's NEXT child may steal it (not the child who has just spoken)", g.playing?.stealing === true && S.speakingTeam(g) === 0 && S.speaker(g).id === teams[0][1].id && g.squares[b].state === "open");
+  g = S.confirmAnswer(g, true, 2);
+  eq("a steal is worth half, and the pick still passes to the other team", [g.scores[0], g.turn, g.squares[b].by], [board[a].points + Math.round(board[b].points / 2), 0, 0]);
+  eq("the child who missed has it filed as missed", g.answers[second.id].at(-1).ok, false);
+  const c = plain(b + 1);
+  g = S.confirmAnswer(S.confirmAnswer(S.pickSquare(g, c), false), false);
+  eq("missed by both teams: the square closes with no points", [g.squares[c].state, g.squares[c].by, g.playing], ["closed", null, null]);
+  ok("a square in play or done cannot be picked again", S.pickSquare(g, a) === g && S.pickSquare(S.pickSquare(g, plain(c + 1)), plain(c + 2)).playing.square === plain(c + 1));
+
+  const twist = (kind, before) => {
+    const i = board.findIndex((q) => q.twist === kind);
+    let s = S.startShowdown(teams, board.map((q) => ({ ...q })));
+    s = { ...s, scores: before };
+    s = S.confirmAnswer(S.pickSquare(s, i), true);
+    return [s.scores, s.last.gained, s.last.stolen, board[i].points];
+  };
+  const [dScores, dGained, , dPts] = twist("double", [0, 0]);
+  eq("a double square pays twice", [dScores, dGained], [[dPts * 2, 0], dPts * 2]);
+  const [lScores, , , lPts] = twist("lucky", [0, 0]);
+  eq("a lucky square pays 30 more", lScores, [lPts + S.LUCKY_POINTS, 0]);
+  const [sScores, , sStolen, sPts] = twist("steal", [0, 50]);
+  eq("a steal square moves 20 points across", [sScores, sStolen], [[sPts + 20, 30], 20]);
+  const [zScores, , zStolen, zPts] = twist("steal", [0, 5]);
+  eq("and never takes a team below zero", [zScores, zStolen], [[zPts + 5, 0], 5]);
+
+  // a whole game: every child gets a turn before any child gets a second one
+  let w = S.startShowdown(teams, board.map((q) => ({ ...q })));
+  const order = [];
+  for (let i = 0; !S.isOver(w) && i < 100; i++) {
+    w = S.pickSquare(w, w.squares.findIndex((q) => q.state === "open"));
+    order.push(S.speaker(w).id);
+    w = S.confirmAnswer(w, i % 4 !== 3);
+    if (w.playing) { order.push(S.speaker(w).id); w = S.confirmAnswer(w, i % 8 === 3); }
+  }
+  const goes = kids.map((k) => order.filter((id) => id === k.id).length);
+  ok("a whole board: the game ends, and every child has spoken, within two turns of each other", S.isOver(w) && Math.min(...goes) >= 1 && Math.max(...goes) - Math.min(...goes) <= 2, goes.join(","));
+  const results = S.classResults(w);
+  ok("each child's answers go to the database under their own id, the board points as their score", results.length === 7 && results.every((r) => r.answers.length === goes[kids.findIndex((k) => k.id === r.student_id)] && r.score === (w.won[r.student_id] ?? 0)));
+  eq("the winner is the higher score; equal scores are a draw", [S.winner({ ...w, scores: [30, 10] }), S.winner({ ...w, scores: [10, 30] }), S.winner({ ...w, scores: [20, 20] })], [0, 1, null]);
+  const show = read("src/components/speakGames/TeamShowdown.tsx"), turn = read("src/components/speakGames/TaskTurn.tsx");
+  ok("the teacher decides: Y and N, and the microphone's verdict is not drawn on the class's screen", /e\.key === "y"/.test(show) && /e\.key === "n"/.test(show) && /<TaskTurn[^>]*\bplain\b/.test(show) && /verdict && result && !plain/.test(turn));
+  const teacher = read("src/pages/TeacherSpeakGames.tsx");
+  ok("the class game is saved through speak_class_finish as 'showdown', and runs with no microphone too", /rpc\("speak_class_finish", \{ p_class: classId, p_game: "showdown"/.test(teacher) && /noEar\(\)/.test(teacher));
+  ok("the teacher's page is routed for staff only, on the menu and in the breadcrumbs", /path="\/teacher\/speak-games" element=\{<ProtectedRoute allowedRole=\{\["teacher", "admin"\]\}>/.test(read("src/App.tsx")) && read("src/lib/navSections.ts").includes('"/teacher/speak-games"') && read("src/lib/breadcrumbs.ts").includes('"/teacher/speak-games"'));
+}
+
 console.log("api: the record");
 {
   const s = A.parseState({ skill: "41.5", coins: 30, streak: 2, best_streak: 4, played_today: true, best: { sprint: 900 }, limits: { seconds_a_day: 600 }, seconds_today: 120, points_today: 15, plays: 3, said_right: 20, mastery: { x: { box: 2, tries: 3, right: 2, due: "2026-12-12T00:00:00Z" } } });

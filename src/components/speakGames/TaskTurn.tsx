@@ -41,7 +41,7 @@ const wait = (ms: number, signal: AbortSignal) =>
 const OPEN = new Set(["use", "answer", "talk"]);
 
 export function TaskTurn({
-  item, ear, readAloud, timeUp = false, onPhase, onVerdict, children,
+  item, ear, readAloud, timeUp = false, plain = false, onPhase, onVerdict, children,
 }: {
   item: SpeakItem;
   ear: Ear;
@@ -49,6 +49,11 @@ export function TaskTurn({
   readAloud: boolean;
   /** the game's clock has run out: take what has been said so far */
   timeUp?: boolean;
+  /**
+   * Team Showdown: the teacher decides, so the microphone's verdict is not drawn (no tick, no right words on the
+   * class's screen) and nothing heard is not asked again; the game's own controls (`children`) are always shown.
+   */
+  plain?: boolean;
   onPhase?: (phase: TurnPhase) => void;
   /** called once, when the task has been judged */
   onVerdict: (r: TurnResult) => void;
@@ -104,7 +109,7 @@ export function TaskTurn({
         const full: Heard = { ...heard, text };
         const secondsLeft = Math.max(0, item.seconds - (performance.now() - started) / 1000);
         const verdict: Verdict = skipped.current ? { ok: false, stars: 0, why: "not-it" } : judgeItem(item, full);
-        if (verdict.why === "silent" && go === 0 && !skipped.current && !timeUpRef.current) {
+        if (verdict.why === "silent" && go === 0 && !skipped.current && !timeUpRef.current && !plain) {
           setPhase("quiet");
           await wait(1500, life.signal);
           continue;
@@ -158,7 +163,7 @@ export function TaskTurn({
             className={cn(
               "text-balance font-display font-medium text-hec-ink",
               item.kind === "name" ? "text-hec-h2" : (item.show.length > 60 ? "text-hec-h2" : "text-hec-h1"),
-              item.kind === "fix" && !verdict && "underline decoration-hec-danger decoration-wavy decoration-2 underline-offset-8",
+              item.kind === "fix" && (!verdict || plain) && "underline decoration-hec-danger decoration-wavy decoration-2 underline-offset-8",
             )}
           >
             {item.show}
@@ -172,7 +177,7 @@ export function TaskTurn({
         ) : null}
       </div>
 
-      {!verdict && (
+      {(!verdict || plain) && (
         <div className="flex w-full flex-col items-center gap-3">
           {/* the task's own seconds, drawn down while the microphone is open */}
           <div className="h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-hec-line" aria-hidden="true">
@@ -205,7 +210,7 @@ export function TaskTurn({
               </label>
             </form>
           )}
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className={cn("flex flex-wrap items-center justify-center gap-2", plain && "hidden")}>
             {listening && OPEN.has(item.kind) && (
               <button type="button" className={BUTTON_SECONDARY} onClick={() => stopRef.current?.abort()}><T k="done" /></button>
             )}
@@ -216,7 +221,8 @@ export function TaskTurn({
         </div>
       )}
 
-      {verdict && result && (
+      {plain && children}
+      {verdict && result && !plain && (
         <div className="flex w-full flex-col items-center gap-3" role="status" aria-live="polite">
           <motion.span
             initial={still ? false : { scale: 0.4, opacity: 0 }}

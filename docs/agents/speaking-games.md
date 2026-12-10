@@ -14,7 +14,7 @@ The owner's aim: "my students will be fluent speakers of English", through games
 6. The youngest classes (no decks in the app yet, cannot read) come second, with a picture-and-say version using real photos only.
 7. About 15 minutes of games and one Teach Pip talk per child per day.
 
-Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games home, the preview. Not built yet: Team Showdown, Teach Pip, the TV's top speaker, the youngest classes' version.
+Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games home (`/student/games`), Team Showdown (`/teacher/speak-games`), the preview. Not built yet: Teach Pip, the TV's top speaker, the youngest classes' version.
 
 ## Rules
 
@@ -22,6 +22,7 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 - **Only the voice scores.** No button may count as an answer. "I don't know" is a miss; "I have finished" only stops the listening. The typed ear (`listen.ts typedEar`) exists for the preview page and the suites only; the signed-in page never passes `typed`.
 - **`hear.ts judge` is the one place a spoken answer is judged.** A grammar fix is strict: the whole right sentence, and never when what was heard matches the mistake on screen at least as well. The speech engine is never given the right answer as a phrase to expect for a fix or a join (`listen.ts`, `games.ts phrasesFor`).
 - **A task must be fair to say.** `bank.ts` leaves out a fix whose correction cannot be heard (a comma, an apostrophe, your/you're), a question that needs its page ("Does Kiki have a ball?"), a clue that contains its own answer, and any line with a child's name slot. `speak-games.test.mjs` builds the bank from every unit in the repo.
+- **In class the teacher decides.** Team Showdown (`showdown.ts`, `TeamShowdown.tsx`) names the child whose go it is: the next in the team's line, never whoever shouts first, so every child speaks. The microphone only suggests (its words, a highlighted button); the teacher's tap or Y / N is the answer, and the game runs with no microphone at all (`listen.ts noEar`). The right words are shown to the class only when a square closes, never while the other team may steal it. Each child's own answers are filed (`speak_class_finish`): class points go to the child who spoke, not to a team.
 - **Silence is not a wrong answer.** Nothing heard gets one more go, said once; only then is it a miss. A task the Sprint clock cut off before the child could speak is not an answer at all.
 - **The microphone is open only while a task is listening**, is asked for by the child's tap on Play, and is closed when the game ends. Nothing is recorded or kept: sound goes to the speech engine and only words come back. Azure bills the seconds it is sent, so never stream a whole game.
 - **The database does every sum that matters** (migration `20261211100000_speak_games.sql`): class points (5 per task said right, at most 40 a game and 100 a day, as `point_transactions` type `engagement`), coins (never more than the right answers could bring), the day streak, each task's box. The numbers live in `speak_limits()`. `ladder.ts` mirrors the arithmetic for the screen; `speak-games-db.test.mjs` holds the two together. Tables are read-only to the browser; writes go through `speak_finish` (home: `can_view_student`, and the child must be in the class today) and `speak_class_finish` (class: a teacher of that class).
@@ -34,7 +35,7 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 
 ## The preview
 
-`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`.
+`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`.
 
 ## Not proven yet (10 Dec 2026)
 
@@ -44,4 +45,4 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 
 ## Tests
 
-`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the two games' rules, the record, the wording, the wiring).
+`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the home games' rules, a whole Team Showdown, the record, the wording, the wiring).

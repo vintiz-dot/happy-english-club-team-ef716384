@@ -23,7 +23,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Heard, SpeakKind } from "./hear";
 
-export type EarName = "azure" | "browser" | "typed";
+export type EarName = "azure" | "browser" | "typed" | "none";
 export type EarProblem = "no-mic" | "denied" | "no-engine" | "in-app-browser";
 
 export interface HearOptions {
@@ -304,6 +304,22 @@ export function typedEar(): Ear {
     level: () => 0,
     type: (text) => waiting?.(text),
     close: () => { waiting?.(""); },
+  };
+}
+
+// ------------------------------------------------------------------ no ear (Team Showdown, the teacher judges)
+
+/** Hears nothing: a class game with no usable microphone still runs, and the teacher decides every answer. */
+export function noEar(): Ear {
+  return {
+    name: "none",
+    hear: (o) =>
+      new Promise<Heard>((resolve) => {
+        const t = setTimeout(() => resolve({ text: "" }), o.seconds * 1000 + 1500);
+        o.signal?.addEventListener("abort", () => { clearTimeout(t); resolve({ text: "" }); });
+      }),
+    level: () => 0,
+    close: () => undefined,
   };
 }
 

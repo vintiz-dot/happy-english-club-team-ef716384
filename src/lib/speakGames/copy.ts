@@ -104,6 +104,33 @@ export const speakCopy = {
   "end.home": { en: "Back to games", vi: "Về trang trò chơi", draft: true },
   "end.save.fail": { en: "The result could not be saved. Check the internet, then try again.", vi: "Chưa lưu được kết quả. Kiểm tra mạng rồi thử lại.", draft: true },
   "end.save.retry": { en: "Save again", vi: "Lưu lại", draft: true },
+
+  // ---- Team Showdown (the class's big screen; English first, the teacher reads it out)
+  "showdown.name": { en: "Team Showdown", vi: "Đấu đội", draft: true },
+  "showdown.body": { en: "Two teams, one board. Every child takes a turn to speak. Say it right to win the square.", vi: "Hai đội, một bảng. Bạn nào cũng đến lượt nói. Nói đúng để thắng ô.", draft: true },
+  "team.0": { en: "Gold team", vi: "Đội Vàng", draft: true },
+  "team.1": { en: "Green team", vi: "Đội Xanh", draft: true },
+  "showdown.shuffle": { en: "Mix the teams again", vi: "Chia đội lại", draft: true },
+  "showdown.start": { en: "Start the game", vi: "Bắt đầu", draft: true },
+  "showdown.few": { en: "A game needs at least two children in the room.", vi: "Cần ít nhất hai bạn trong lớp để chơi.", draft: true },
+  "showdown.pick": { en: "{name}, choose a square", vi: "{name}, chọn một ô", draft: true },
+  "showdown.speaks": { en: "{name} speaks", vi: "{name} nói", draft: true },
+  "showdown.steal.go": { en: "{team} can steal it. {name} speaks.", vi: "{team} có thể giành ô này. {name} nói.", draft: true },
+  "showdown.right": { en: "Right", vi: "Đúng", draft: true },
+  "showdown.notyet": { en: "Not yet", vi: "Chưa đúng", draft: true },
+  "showdown.mic.says": { en: "The microphone heard it as:", vi: "Micro nghe được:", draft: true },
+  "showdown.judge": { en: "You decide. Keys: Y for right, N for not yet.", vi: "Thầy cô quyết định. Phím: Y là đúng, N là chưa đúng.", draft: true },
+  "showdown.won": { en: "+{n} for {team}", vi: "+{n} cho {team}", draft: true },
+  "showdown.double": { en: "Double square! +{n} for {team}", vi: "Ô nhân đôi! +{n} cho {team}", draft: true },
+  "showdown.lucky": { en: "Lucky square! +{n} for {team}", vi: "Ô may mắn! +{n} cho {team}", draft: true },
+  "showdown.stolen": { en: "Steal square! +{n} for {team}, {stolen} of them taken from the other team", vi: "Ô giành điểm! +{n} cho {team}, trong đó {stolen} điểm lấy từ đội kia", draft: true },
+  "showdown.closed": { en: "No points this time. It was:", vi: "Lần này chưa có điểm. Câu đúng là:", draft: true },
+  "showdown.wins": { en: "{team} wins!", vi: "{team} thắng!", draft: true },
+  "showdown.draw": { en: "A draw. Well played, both teams!", vi: "Hòa. Cả hai đội chơi rất hay!", draft: true },
+  "showdown.said": { en: "{n} things said right by the class", vi: "Cả lớp nói đúng {n} câu", draft: true },
+  "showdown.saved": { en: "Saved. Class points went to {n} children for what they said.", vi: "Đã lưu. {n} bạn được cộng điểm lớp cho những câu đã nói.", draft: true },
+  "showdown.nomic": { en: "Play without the microphone (you judge every answer)", vi: "Chơi không cần micro (thầy cô chấm từng câu)", draft: true },
+  "showdown.end": { en: "End the game", vi: "Kết thúc", draft: true },
 } satisfies Record<string, CopyEntry>;
 
 export type SpeakCopyKey = keyof typeof speakCopy;
