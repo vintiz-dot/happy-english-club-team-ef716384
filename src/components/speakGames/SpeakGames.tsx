@@ -20,9 +20,11 @@ import { SPRINT_KINDS, minutesLeft, type GameLog } from "@/lib/speakGames/games"
 import { unitProgress } from "@/lib/speakGames/ladder";
 import { readsAloud } from "@/lib/speakGames/level";
 import { openEar, type Ear, type EarProblem } from "@/lib/speakGames/listen";
+import { pipTopic, type PipLine, type PipTopic } from "@/lib/speakGames/pip";
 import { useClassBank, type GameClass } from "@/lib/speakGames/useClassBank";
 import { Results } from "./Results";
 import { SpeakSprint } from "./SpeakSprint";
+import { TeachPip } from "./TeachPip";
 import { TreasureTalk } from "./TreasureTalk";
 import { T, en } from "./text";
 
@@ -36,6 +38,7 @@ const PROBLEM: Record<EarProblem, [SpeakCopyKey, SpeakCopyKey]> = {
 type Mode =
   | { at: "home" }
   | { at: "game"; game: HomeGame; ear: Ear; round: number }
+  | { at: "pip"; ear: Ear; topic: PipTopic }
   | { at: "result"; game: HomeGame; log: GameLog; seconds: number };
 
 const unitKey = (classId: string) => `hec-speak-unit:${classId}`;
@@ -50,9 +53,11 @@ function Chip({ icon, children }: { icon: React.ReactNode; children: React.React
 }
 
 export function SpeakGames({
-  store, storeKey, cls, nowDeckId, preview = false, typed = false,
+  store, storeKey, cls, nowDeckId, pip, preview = false, typed = false,
 }: {
   store: SpeakStore;
+  /** Teach Pip for this child; left out, the page has no Pip */
+  pip?: PipLine;
   /** names the record in the page's cache: the child and the class */
   storeKey: string;
   cls: GameClass;
@@ -70,9 +75,10 @@ export function SpeakGames({
   const book = useClassBank(cls, nowDeckId, chosenUnit);
   const state = useQuery({ queryKey: ["speak-state", storeKey], queryFn: () => store.load(), staleTime: 30_000 });
   const week = useQuery({ queryKey: ["speak-week", storeKey], queryFn: () => store.classWeek(), staleTime: 5 * 60_000, enabled: store.saves });
+  const pipHome = useQuery({ queryKey: ["speak-pip", storeKey], queryFn: () => pip!.home(), staleTime: 30_000, enabled: !!pip });
   const [mode, setMode] = useState<Mode>({ at: "home" });
   const [problem, setProblem] = useState<EarProblem | null>(null);
-  const [opening, setOpening] = useState<HomeGame | null>(null);
+  const [opening, setOpening] = useState<HomeGame | "pip" | null>(null);
   const earRef = useRef<Ear | null>(null);
 
   const closeEar = useCallback(() => { earRef.current?.close(); earRef.current = null; }, []);
@@ -90,6 +96,18 @@ export function SpeakGames({
     setMode((m) => ({ at: "game", game, ear, round: m.at === "game" ? m.round + 1 : Date.now() }));
   }, [opening, closeEar, preview, typed]);
 
+  const teach = useCallback(async (topic: PipTopic) => {
+    if (opening) return;
+    setOpening("pip");
+    setProblem(null);
+    closeEar();
+    const ear = await openEar({ preview, typed });
+    setOpening(null);
+    if (typeof ear === "string") { setProblem(ear); return; }
+    earRef.current = ear;
+    setMode({ at: "pip", ear, topic });
+  }, [opening, closeEar, preview, typed]);
+
   const onEnd = useCallback((game: HomeGame) => (log: GameLog, seconds: number) => {
     closeEar();
     // Stopped before anything was said: there is nothing to save or show.
@@ -100,11 +118,13 @@ export function SpeakGames({
     setMode({ at: "home" });
     void qc.invalidateQueries({ queryKey: ["speak-state", storeKey] });
     void qc.invalidateQueries({ queryKey: ["speak-week", storeKey] });
+    void qc.invalidateQueries({ queryKey: ["speak-pip", storeKey] });
   }, [qc, storeKey]);
 
   const s: SpeakState | undefined = state.data;
   const progress = useMemo(() => (s ? unitProgress(book.bank, s.mastery) : []), [book.bank, s]);
   const sprintReady = useMemo(() => book.bank.some((b) => SPRINT_KINDS.includes(b.kind)), [book.bank]);
+  const topic = useMemo(() => pipTopic(book.focus, book.level, book.bank), [book.focus, book.level, book.bank]);
 
   if (book.status === "none") {
     return <EmptyState kind="processing" title={<T k="noBook" />} body={<T k="noBook.body" />} />;
@@ -126,6 +146,9 @@ export function SpeakGames({
   if (mode.at === "game") {
     const Game = mode.game === "sprint" ? SpeakSprint : TreasureTalk;
     return <Game key={mode.round} {...common} ear={mode.ear} onEnd={onEnd(mode.game)} />;
+  }
+  if (mode.at === "pip" && pip) {
+    return <TeachPip line={pip} topic={mode.topic} ear={mode.ear} onEnd={() => { closeEar(); home(); }} />;
   }
   if (mode.at === "result") {
     return (
@@ -179,6 +202,32 @@ export function SpeakGames({
         </div>
       )}
 
+      {pip && pipHome.data?.enabled && (
+        <section className={cn(CARD, "flex flex-col gap-4 sm:flex-row sm:items-center")} data-pip-card>
+          <PipImage pose="encouraging" size={96} still />
+          <div className="min-w-0 flex-1 space-y-2">
+            <h2 className="font-display text-hec-h2 font-medium text-hec-ink"><T k="pip.name" /></h2>
+            {pipHome.data.today && pipHome.data.today.status !== "open" ? (
+              <p className="text-hec-body text-hec-ink-soft"><T k="pip.done.today" /></p>
+            ) : !topic ? (
+              <p className="text-hec-body text-hec-ink-soft"><T k="pip.none" /></p>
+            ) : (
+              <>
+                <p className="text-hec-body text-hec-ink-soft"><T k="pip.body" /></p>
+                <p className="text-hec-small font-medium text-hec-ink"><T k="pip.about" vars={{ title: topic.title }} noVi /></p>
+              </>
+            )}
+          </div>
+          {topic && !(pipHome.data.today && pipHome.data.today.status !== "open") && (
+            <button type="button" className={cn(BUTTON_BRASS, "shrink-0")} disabled={opening !== null} onClick={() => void teach(topic)} data-pip-start>
+              <Mic className="h-5 w-5" aria-hidden="true" />
+              <T k={pipHome.data.today ? "pip.resume" : "pip.start"} viClassName="text-hec-on-brass/80" />
+            </button>
+          )}
+        </section>
+      )}
+      {pip && !pip.saves && <p className="text-hec-caption text-hec-ink-soft"><T k="pip.preview" /></p>}
+
       {problemTitle && problemBody ? (
         <div role="alert" className="rounded-hec-lg border border-hec-warn/40 bg-hec-warn-tint p-4 sm:p-5">
           <p className="text-hec-body font-medium text-hec-ink"><T k={problemTitle} /></p>
@@ -227,6 +276,30 @@ export function SpeakGames({
           })}
         </ul>
       </section>
+
+      {pip && pipHome.data && pipHome.data.talks.length > 0 && (
+        <section className="max-w-xl space-y-3" data-pip-talks>
+          <h2 className="text-hec-small font-medium text-hec-ink"><T k="pip.talks" /></h2>
+          <ul className="space-y-3">
+            {pipHome.data.talks.map((t) => (
+              <li key={t.id} className="rounded-hec-md border border-hec-line bg-hec-raised p-4">
+                <p className="flex items-baseline justify-between gap-3 text-hec-small">
+                  <span className="font-medium text-hec-ink">{t.unitTitle}</span>
+                  <span className="shrink-0 tabular-nums text-hec-ink-soft">{t.day}</span>
+                </p>
+                {t.status === "reviewed" ? (
+                  <div className="mt-2 space-y-1 text-hec-body text-hec-ink">
+                    <p className="text-hec-small text-hec-leaf"><T k="pip.learned" vars={{ n: t.learned ?? 0, all: t.ideas }} /></p>
+                    {t.note && <p><span className="text-hec-small text-hec-ink-soft"><T k="pip.teacher" noVi /></span> {t.note}</p>}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-hec-small text-hec-ink-soft"><T k="pip.waiting" /></p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <footer className="space-y-1 text-hec-small text-hec-ink-soft">
         {s.saidRight > 0 && <p><T k="said.total" vars={{ n: s.saidRight }} /></p>}

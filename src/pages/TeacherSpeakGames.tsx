@@ -6,9 +6,11 @@ import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/compon
 import { FOCUS } from "@/components/aurelia/shared";
 import { useSpinnerClasses, useSpinnerLesson, useSpinnerPool } from "@/components/classroom-tools/useSpinnerClass";
 import { useClassDeckState } from "@/components/lessonDecks/useClassDeckState";
+import { PipReview } from "@/components/speakGames/PipReview";
 import { TeamShowdown, type ShowdownSave } from "@/components/speakGames/TeamShowdown";
 import { SpeakWords, T } from "@/components/speakGames/text";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import type { SpeakAnswer } from "@/lib/speakGames/api";
 import { sw } from "@/lib/speakGames/copy";
@@ -24,7 +26,8 @@ const db = supabase as any;
 interface WeekRow { student_id: string; said_right: number; plays: number; days: number; seconds: number }
 
 /**
- * /teacher/speak-games: Team Showdown on the class's big screen, and who has been speaking this week.
+ * /teacher/speak-games: Team Showdown on the class's big screen, the class's Teach Pip talks to read and approve
+ * (and, for an admin, the switch that turns Teach Pip on), and who has been speaking this week.
  *
  * The page opens on the lesson in progress (the Spinner's rule) and plays with the children marked present in
  * it, or everyone enrolled until the register is marked. The tasks come from the unit the class's deck is on
@@ -33,6 +36,7 @@ interface WeekRow { student_id: string; said_right: number; plays: number; days:
  */
 export default function TeacherSpeakGames() {
   const qc = useQueryClient();
+  const { role } = useAuth();
   const { lesson, ready } = useSpinnerLesson();
   const classes = useSpinnerClasses();
   const [picked, setPicked] = useState<string | null>(null);
@@ -174,6 +178,8 @@ export default function TeacherSpeakGames() {
                   )}
                 </section>
               )}
+
+              {book.status !== "none" && <PipReview classId={classId} isAdmin={role === "admin"} names={names} />}
 
               <section className="space-y-3">
                 <h2 className="font-display text-hec-h3 font-medium text-hec-ink">Who has been speaking this week</h2>
