@@ -29,7 +29,7 @@ async function bundle(name, contents, resolveDir) {
   writeFileSync(file, out.outputFiles[0].text);
   return import(pathToFileURL(file).href);
 }
-const Q = await bundle("queue", `export * from "./larkImports/queue"; export * from "./larkImports/store"; export * from "./larkImports/words";
+const Q = await bundle("queue", `export * from "./larkImports/queue"; export * from "./larkImports/store"; export * from "./larkImports/words"; export * from "./larkImports/tabLock";
   export { runLarkPipeline, PAUSED_BY_TEACHER } from "./recorder/larkPipeline"; export { chunkPlan, LARK_CHUNK_FRAMES } from "./recorder/larkImport";`, resolve(repo, "src/lib"));
 const R = await bundle("reload", `export * from "./chunkReload";`, resolve(repo, "src/lib"));
 
@@ -107,7 +107,7 @@ function keeper(kind) {
 }
 
 /** One tab's queue. `lockFree`: what the Web Lock answers this tab. */
-function tab({ store, keep, srv, lockFree = true, busy, alreadyThere, raw, now }) {
+function tab({ store, keep, srv, lockFree = true, busy, alreadyThere, raw, now, tryLock }) {
   return Q.makeLarkQueue({
     ...(now ? { now } : {}),
     ...(alreadyThere ? { alreadyThere } : {}),
@@ -128,7 +128,7 @@ function tab({ store, keep, srv, lockFree = true, busy, alreadyThere, raw, now }
     }),
     pausedByTeacher: Q.PAUSED_BY_TEACHER,
     setBusy: busy ?? R.setLarkImportBusy,
-    tryLock: async () => lockFree,
+    tryLock: tryLock ?? (async () => lockFree),
   });
 }
 
@@ -297,6 +297,66 @@ console.log("=== a job that holds the line with nothing left to send is let go, 
   q.stop();
 }
 
+// ---- 1e. the page that holds the queue keeps it when the queue starts itself again (Jupiter, 10 Dec 2026) ---------
+console.log("=== the window that runs the uploads still runs them after the queue starts again ===");
+{
+  // The browser's lock, as it behaves: held until the page closes, and refused to anyone who asks while it is held,
+  // the holder included.
+  const browser = () => {
+    const taken = new Set();
+    return { asked: 0, request(name, opts, cb) {
+      this.asked++;
+      if (taken.has(name)) return Promise.resolve(cb(null));
+      taken.add(name);
+      return Promise.resolve(cb({ name }));
+    } };
+  };
+  const b = browser();
+  const pageA = Q.makeTabLock(() => b, (u) => `hec-lark-imports:${u}`);
+  const pageB = Q.makeTabLock(() => b, (u) => `hec-lark-imports:${u}`);
+  ok("the first page gets the queue", await pageA(ME) === true);
+  ok("asked again, the same page still has it", await pageA(ME) === true);
+  ok("it did not ask the browser a second time", b.asked === 1, String(b.asked));
+  ok("a second page of the same person does not", await pageB(ME) === false);
+  ok("and still does not when it asks again", await pageB(ME) === false);
+  ok("another person in the first page is asked for by name", await pageA("someone-else") === true && await pageB("someone-else") === false);
+  ok("a browser with no Web Locks: the page runs the queue", await Q.makeTabLock(() => undefined, (u) => u)(ME) === true);
+
+  // The whole path of that night: one lesson holds the line, the queue starts again, and the lesson behind it must
+  // run in THIS window (before: it turned "elsewhere", and nothing could be added).
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  let clock = 1_000_000;
+  const REC2 = "rrrrrrrr-0000-0000-0000-000000000002";
+  const REC3 = "rrrrrrrr-0000-0000-0000-000000000003";
+  const hung = new Set([REC]);
+  const raw = {
+    async run(job, layouts, blobs, o) {
+      for (const l of layouts) o.onState(l.transmitter, { kind: "done", chunks: 1, minutes: 1, raw: true });
+      if (hung.has(job.recordingId)) { hung.delete(job.recordingId); await new Promise(() => {}); }
+      return {};
+    },
+  };
+  const one = browser();
+  const q1 = tab({ store, keep, srv, raw, now: () => clock, tryLock: Q.makeTabLock(() => one, (u) => u) });
+  await q1.start(ME);
+  await q1.add({ ...addInput([2]), label: "Venus, 10 Dec" });
+  await until(() => jobOf(q1)?.states?.[2]?.kind === "done");
+  await q1.add({ recordingId: REC2, label: "Jupiter, 10 Dec", layouts: [layout(3)], files: [picked(3)] });
+  clock += 60_000 + Q.STUCK_ENDED_MS;
+  ok("the queue starts again", q1.tick() === true);
+  const second = () => q1.snapshot().find((j) => j.recordingId === REC2);
+  ok("the lesson behind runs to done in this window", await until(() => second()?.phase === "done"), second()?.phase);
+  ok("nothing is shown as \"in another tab\"", !q1.snapshot().some((j) => j.phase === "elsewhere"), q1.snapshot().map((j) => j.phase).join(","));
+  let threw = null;
+  try { await q1.add({ recordingId: REC3, label: "Mars", layouts: [layout(1)], files: [picked(1)] }); } catch (e) { threw = String(e?.message ?? e); }
+  ok("a new upload can still be added here", threw === null, threw ?? "");
+  q1.stop();
+  // Signed out and in again in the same page: the same.
+  await q1.start(ME);
+  ok("after stop and start, this window still holds the queue", !q1.snapshot().some((j) => j.phase === "elsewhere"), q1.snapshot().map((j) => j.phase).join(","));
+  q1.stop();
+}
+
 // ---- 2. a reload carries on --------------------------------------------------------------------------------------
 console.log("=== a reload (or the deploy's reload) carries on by itself ===");
 for (const kind of ["blob", "handle"]) {
@@ -423,7 +483,8 @@ console.log("=== one tab per person runs the imports (Web Lock hec-lark-imports:
   ok("the first finishes it", await until(() => jobOf(a)?.phase === "done"));
   ok("the second never ran a part", !flag.on && srv.finished.length === 1);
   const src = readFileSync(resolve(repo, "src/lib/larkImports/index.ts"), "utf8");
-  ok("the lock is named per person", /`hec-lark-imports:\$\{userId\}`/.test(src) && /ifAvailable: true/.test(src));
+  const lockSrc = readFileSync(resolve(repo, "src/lib/larkImports/tabLock.ts"), "utf8");
+  ok("the lock is named per person", /`hec-lark-imports:\$\{userId\}`/.test(src) && /ifAvailable: true/.test(lockSrc));
   a.stop(); b.stop();
 }
 
@@ -510,6 +571,8 @@ console.log("=== the wiring ===");
   const boot = readFileSync(resolve(repo, "src/components/recorder/LarkImportsBoot.tsx"), "utf8");
   ok("the Boot retries on online and visibilitychange and warns before closing a running import", /"online"/.test(boot) && /visibilitychange/.test(boot) && /beforeunload/.test(boot));
   ok("the Boot lets a stuck job go every minute", /setInterval\(\(\) => larkImports\.tick\(\), 60_000\)/.test(boot));
+  const wiring = readFileSync(resolve(repo, "src/lib/larkImports/index.ts"), "utf8");
+  ok("the app's queue asks for its lock through tabLock (the holder keeps it across a restart)", /tryLock = makeTabLock\(/.test(wiring) && !/locks\.request\(/.test(wiring));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
