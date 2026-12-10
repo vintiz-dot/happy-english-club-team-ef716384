@@ -1,5 +1,5 @@
 {
- "mode": "candidates",
+ "mode": "final",
  "chosen": {
   "advertisement": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
   "agriculture / farmer": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
@@ -424,74 +424,77 @@
   "worm": "Earthworm.jpg",
   "yawn": "Yawning woman.jpg",
   "zebra": "Plains Zebra Equus quagga.jpg",
-  "zoo": "Przewalskis horses exposition, Zoo Prague.jpg"
- },
- "search": {
-  "egg": [
-   "chicken egg white background"
-  ],
-  "noodles": [
-   "bowl of noodles"
-  ],
-  "cake": [
-   "birthday cake candles"
-  ],
-  "car": [
-   "red car parked side view"
-  ],
-  "carrot": [
-   "carrots bunch fresh"
-  ],
-  "lemon": [
-   "lemon fruit whole"
-  ],
-  "bottle": [
-   "plastic water bottle"
-  ],
-  "box": [
-   "cardboard box"
-  ],
-  "t-shirt": [
-   "plain t-shirt"
-  ],
-  "shoes": [
-   "pair of sneakers"
-  ],
-  "mouth": [
-   "child open mouth"
-  ],
-  "pen": [
-   "ballpoint pen"
-  ],
-  "spider": [
-   "garden spider web"
-  ],
-  "table": [
-   "wooden dining table"
-  ],
-  "sun": [
-   "sun in blue sky"
-  ],
-  "phone": [
-   "smartphone in hand"
-  ],
-  "train": [
-   "passenger train locomotive"
-  ],
-  "hair": [
-   "girl long hair back view"
-  ],
-  "doll": [
-   "rag doll toy"
-  ],
-  "foot": [
-   "bare foot child"
-  ],
-  "juice": [
-   "glass of orange juice"
-  ],
-  "coat": [
-   "winter coat on hanger"
-  ]
+  "zoo": "Przewalskis horses exposition, Zoo Prague.jpg",
+  "ant": "Fourmi (Formica rufa) (5 dioptries).jpg",
+  "apple": "Honeycrisp.jpg",
+  "arm": "Arm2.jpg",
+  "backpack": "Plecak Hiker 50 L HiMountain.jpg",
+  "ball": "Football Pallo valmiina-cropped.jpg",
+  "banana": "Bananas on black background 02.jpg",
+  "beach": "Beach, Gili Meno Island, Indonesia.jpg",
+  "bear": "European Brown Bear.jpg",
+  "bed": "Imagerrrrrr.jpg",
+  "blocks": "Toyblocks.JPG",
+  "book": "Americanstudbookvolume2open.jpg",
+  "bread": "Assorted bread.jpg",
+  "candy": "Candy in Damascus.jpg",
+  "cat": "Cat grooming.jpg",
+  "cheese": "Hartkaese HardCheeses.jpg",
+  "chicken": "Kruppert Cubalaya cropped.JPG",
+  "cloud": "Cumulus cloud.jpg",
+  "crayon": "Crayons with colors.JPG",
+  "cup": "Kaffeetasse halbhoch Golddekor 05, KPM.jpg",
+  "desk": "Willem Kromhout schrijfbureau (2).jpg",
+  "dog": "Greenland 467 (35130903436) (cropped).jpg",
+  "duck": "Anas platyrhynchos (mixed pair) (32428014687).jpg",
+  "ear": "Closeup of a human ear.jpg",
+  "eraser": "Pelikan Radiergummi.jpg",
+  "eye": "Eye iris.jpg",
+  "giraffe": "Giraffe Mikumi National Park.jpg",
+  "house": "Ranch style home in Salinas, California.JPG",
+  "ice cream": "Frozen Fruit Ice Cream (44474096241).jpg",
+  "key": "Llave bronce.jpg",
+  "leg": "Legs.jpg",
+  "monkey": "Cebus albifrons edit.jpg",
+  "moon": "FullMoon2010.jpg",
+  "pencil": "2014-01-16-Hittegods (12009261426).jpg",
+  "pig": "Sow with piglet.jpg",
+  "pizza": "Eq it-na pizza-margherita sep2005 sml.jpg",
+  "puzzle": "Puzzle-piece.jpg",
+  "rainbow": "WhereRainbowRises.jpg",
+  "rice": "Meshi 001.jpg",
+  "robot": "Toyota Robot at Toyota Kaikan.jpg",
+  "ruler": "Measurement unit.jpg",
+  "sheep": "Flock of sheep.jpg",
+  "shirt": "Blue Business Shirt.jpg",
+  "skirt": "Peasant skirt 1435043608.jpg",
+  "snake": "Natrix natrix (Marek Szczepanek).jpg",
+  "socks": "Villased sokid, STM 1998.jpg",
+  "spoon": "Ngaji.jpg",
+  "teddy bear": "Teddy bear early 1900s - Smithsonian Museum of Natural History.jpg",
+  "teeth": "Teeth by David Shankbone.jpg",
+  "tiger": "Adult male Royal Bengal tiger.jpg",
+  "tomato": "Pomodorini sulla pianta.jpg",
+  "tree": "Alnus glutinosa 011.jpg",
+  "turtle": "Hawaii turtle 2.JPG",
+  "umbrella": "M0354 000727-005 1.jpg",
+  "window": "Gordijnen aan venster.JPG",
+  "bottle": "Bottle of Water.jpg",
+  "box": "Cardboard box.jpg",
+  "cake": "Italy - birthday cake with candles 1.jpg",
+  "car": "Red Smart Car Side View Driveway.jpg",
+  "carrot": "Nilgiris organic farm fresh carrots.jpg",
+  "egg": "Egg on white background.jpg",
+  "lemon": "Lemon - whole and split.jpg",
+  "noodles": "Udon noodle Bowl (Nongshim) 20210701 002.jpg",
+  "pen": "Ballpoint Pen DS.jpg",
+  "phone": "Smartphone Use.jpg",
+  "shoes": "A pair of kids sneakers.jpg",
+  "spider": "Cross Spider (Araneus diadematus) - European Garden Spider in Web - geograph.org.uk - 665926.jpg",
+  "t-shirt": "GlobeTeeNavy.jpg",
+  "table": "Wooden-dining-table-set-design-in-walnut-finish.jpg",
+  "train": "GE Dash 8-32BWH.jpg",
+  "rag doll": "Knitted rag doll.jpg",
+  "orange juice": "Orange juice 1 edit1.jpg"
  }
 }
