@@ -32,7 +32,7 @@ from fractions import Fraction
 import numpy as np
 
 BUCKET = "class-highlights"
-VERSION = 1
+VERSION = 2  # 2 (10 Dec 2026): the engine's words carry their text under "w"; v1 rows are made again
 MAX_ROWS = 3
 STALE_MIN = 60
 SR_AUDIO = 44100
@@ -55,9 +55,10 @@ def waiting(api, limit: int = MAX_ROWS) -> list[dict]:
     stale = (datetime.now(timezone.utc) - timedelta(minutes=STALE_MIN)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return api.select("class_highlights", {
         "status": "eq.approved",
-        "or": f"(backup_state.is.null,and(backup_state.eq.working,backup_at.lt.{stale}))",
+        "or": f"(backup_state.is.null,and(backup_state.eq.working,backup_at.lt.{stale}),"
+              f"and(backup_state.eq.ready,backup->>v.lt.{VERSION}))",
         "and": f"(or(show_until.is.null,show_until.gte.{today}))",
-        "select": "id,class_id,storage_path,backup_state,backup_at",
+        "select": "id,class_id,storage_path,backup_state,backup_at,backup->>v",
         "order": "approved_at.desc.nullslast", "limit": str(limit)})
 
 
@@ -65,6 +66,8 @@ def claim(api, row: dict) -> bool:
     f = {"id": f"eq.{row['id']}"}
     if row.get("backup_state") is None:
         f["backup_state"] = "is.null"
+    elif row.get("backup_state") == "ready":  # made by an older version: made again
+        f["backup_state"] = "eq.ready"
     else:
         f["backup_state"] = "eq.working"
         f["backup_at"] = f"eq.{row['backup_at']}"
@@ -238,15 +241,15 @@ def caption_lines(segs: list[dict], chars: int = LINE_CHARS, secs: float = LINE_
     for sg in segs or []:
         if (sg.get("no_speech_prob") or 0) > 0.6 or (sg.get("avg_logprob") or 0) < -1.0 or (sg.get("compression_ratio") or 0) > 2.4:
             continue
-        words = [w for w in (sg.get("words") or []) if str(w.get("word") or w.get("text") or "").strip()]
+        words = [w for w in (sg.get("words") or []) if _wtext(w)]
         if not words:
             txt = str(sg.get("text") or "").strip()
             if txt and sg.get("start") is not None and sg.get("end") is not None:
-                out.append({"s": round(float(sg["start"]), 2), "e": round(float(sg["end"]), 2), "t": txt[:120], "w": []})
+                out.extend(_split_untimed(txt, float(sg["start"]), float(sg["end"]), chars))
             continue
         cur: list = []
         for w in words:
-            word = str(w.get("word") or w.get("text")).strip()
+            word = _wtext(w)
             ws, we = float(w.get("start") or 0), float(w.get("end") or w.get("start") or 0)
             text = " ".join(x[2] for x in cur)
             if cur and (len(text) + 1 + len(word) > chars or we - cur[0][0] > secs or text.endswith((".", "?", "!"))):
@@ -255,6 +258,35 @@ def caption_lines(segs: list[dict], chars: int = LINE_CHARS, secs: float = LINE_
             cur.append([round(ws, 2), round(max(we, ws), 2), word])
         if cur:
             out.append(_line(cur))
+    return out
+
+
+def _wtext(w: dict) -> str:
+    """A word's text: the engines' segments keep it under "w" (providers/__init__.py), Whisper's raw answer "word"."""
+    return str(w.get("w") or w.get("word") or w.get("text") or "").strip()
+
+
+def _split_untimed(txt: str, a: float, b: float, chars: int) -> list[dict]:
+    """A segment without word times: lines of at most `chars`, the segment's time shared by length, each word given
+    an even share of its line so the TV can still light them in turn."""
+    parts, cur = [], ""
+    for word in txt.split():
+        if cur and len(cur) + 1 + len(word) > chars:
+            parts.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}" if cur else word
+    if cur:
+        parts.append(cur)
+    total = sum(len(p) for p in parts) or 1
+    out, t = [], a
+    for p in parts:
+        d = (b - a) * len(p) / total
+        ws = p.split()
+        step = d / len(ws)
+        out.append({"s": round(t, 2), "e": round(t + d, 2), "t": p,
+                    "w": [[round(t + i * step, 2), round(t + (i + 1) * step, 2), w] for i, w in enumerate(ws)]})
+        t += d
     return out
 
 
