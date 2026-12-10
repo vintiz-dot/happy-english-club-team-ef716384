@@ -13,14 +13,14 @@ import highlight_backup as hb
 av = pytest.importorskip("av")
 
 
-def make_clip(w=320, h=180, secs=4.0, fps=15, sr=44100, sharp_at=2.0) -> bytes:
+def make_clip(w=320, h=180, secs=4.0, fps=15, sr=44100, sharp_at=2.0, picture_secs=None) -> bytes:
     """mpeg4 + AAC in MP4: a soft blur everywhere except a sharp checkerboard around `sharp_at` seconds."""
     buf = io.BytesIO()
     with av.open(buf, "w", format="mp4") as c:
         vs = c.add_stream("mpeg4", rate=fps)
         vs.width, vs.height, vs.pix_fmt = w, h, "yuv420p"
         a = c.add_stream("aac", rate=sr)
-        n = int(secs * fps)
+        n = int((picture_secs or secs) * fps)
         yy, xx = np.mgrid[0:h, 0:w]
         for i in range(n):
             t = i / fps
@@ -137,8 +137,8 @@ def test_run_stores_the_files_and_the_row():
     n = hb.run(api, lambda x: heard.append(len(x)) or SEGS, lambda line: None)
     r = api.rows["h1"]
     assert n == 1 and r["backup_state"] == "ready" and r["backup_error"] is None
-    assert set(api.files) == {"c1/backup/h1/v2-poster.jpg", "c1/backup/h1/v2-audio.m4a"}
-    assert api.files["c1/backup/h1/v2-audio.m4a"][0] == "audio/mp4" and api.files["c1/backup/h1/v2-poster.jpg"][0] == "image/jpeg"
+    assert set(api.files) == {"c1/backup/h1/v3-poster.jpg", "c1/backup/h1/v3-audio.m4a"}
+    assert api.files["c1/backup/h1/v3-audio.m4a"][0] == "audio/mp4" and api.files["c1/backup/h1/v3-poster.jpg"][0] == "image/jpeg"
     assert r["backup"]["poster"].endswith("poster.jpg") and r["backup"]["lines"] and heard  # 16 kHz went to the engine
     assert api.rpcs == [("class_highlight_backup_may_transcribe", {"p_highlight": "h1"})]
 
@@ -185,4 +185,10 @@ def test_a_backup_made_by_an_older_version_is_made_again():
     api = FakeApi([dict(ROW, backup_state="ready", backup_at="2026-12-10T01:23:23Z")]); api.clip = make_clip()
     api.rows["h1"]["backup"] = {"v": 1}
     n = hb.run(api, lambda x: SEGS, lambda line: None, rows=[dict(ROW, backup_state="ready")])
-    assert n == 1 and api.rows["h1"]["backup"]["v"] == 2 and api.rows["h1"]["backup_state"] == "ready"
+    assert n == 1 and api.rows["h1"]["backup"]["v"] == 3 and api.rows["h1"]["backup_state"] == "ready"
+
+
+def test_a_clip_whose_picture_stops_early_says_where():
+    b = hb.make(make_clip(secs=6.0, picture_secs=2.5, sharp_at=1.5), None)
+    assert 2.2 <= b["picture_end"] <= 2.5 and 5.5 < b["secs"] < 6.5
+    assert "picture_end" not in hb.make(make_clip(), None)   # a whole clip plays as it is

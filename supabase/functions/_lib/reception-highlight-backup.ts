@@ -32,6 +32,8 @@ export function tvBackup(h: Row, urlOf: Map<string, string>) {
     level: str(b.level, 12000) && /^[0-9]*$/.test(String(b.level)) ? b.level : "",
     portrait: b.portrait === true,
     secs: typeof b.secs === "number" ? b.secs : null,
+    // where the clip's own picture stops (a browser shrink that stopped making frames): the TV plays it to here
+    picture_end: typeof b.picture_end === "number" && b.picture_end > 0 ? b.picture_end : null,
     lines,
   };
 }

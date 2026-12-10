@@ -998,7 +998,8 @@
           if (finished || back) return;
           clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
           if (!v.backup) { end(why); return; }
-          root_BACKUP().markBad(v.clip);
+          // a clip whose picture stops part-way still plays its good part first next time
+          if (why !== "picture-end") root_BACKUP().markBad(v.clip);
           clipInfo = why;
           if (vid) {
             vid.onended = vid.onerror = vid.onplaying = vid.onloadedmetadata = null;
@@ -1008,7 +1009,7 @@
           }
           report("backup:" + why);
           // a moment for the TV to let go of the decoder before the sound takes it
-          var from = why === "known" ? 0 : Math.max(0, goodT - 0.5);
+          var from = why === "known" ? 0 : why === "picture-end" ? goodT : Math.max(0, goodT - 0.5);
           setTimeout(function () {
             if (finished) return;
             back = root_BACKUP().start(box, v.backup, v, from, function (st) {
@@ -1038,6 +1039,8 @@
         frozen = setInterval(function () {
           if (!vid || vid.paused || vid.readyState === 0) return;
           var t = vid.currentTime, f = vid.webkitDecodedFrameCount;
+          // the file's own picture ends here (found on the server, 10 Dec 2026): carry on with the backup
+          if (v.backup && v.backup.picture_end && t >= v.backup.picture_end - 0.3) { goodT = v.backup.picture_end; fail("picture-end"); return; }
           if (t === lastT) { if (++still >= (v.backup ? 6 : 12)) fail("stalled"); } else still = 0;
           if (typeof f === "number") {
             if (f > 0) framesSeen = true;

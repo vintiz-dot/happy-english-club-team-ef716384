@@ -32,7 +32,7 @@ from fractions import Fraction
 import numpy as np
 
 BUCKET = "class-highlights"
-VERSION = 2  # 2 (10 Dec 2026): the engine's words carry their text under "w"; v1 rows are made again
+VERSION = 3  # 2: the engine's words carry their text under "w". 3: picture_end (where a clip's picture stops). Older rows are made again.
 MAX_ROWS = 3
 STALE_MIN = 60
 SR_AUDIO = 44100
@@ -42,6 +42,7 @@ BG_W = 48
 LINE_CHARS = 42
 LINE_SECS = 4.0
 LEVEL_HZ = 10
+GAP_S = 1.5  # a picture with no new frame for this long has stopped
 
 
 def now_iso() -> str:
@@ -103,8 +104,10 @@ def frame_score(gray: np.ndarray) -> float:
     return sharp * expo * contrast * (1.0 - clipped)
 
 
-def pick_poster(data: bytes, step_s: float = 0.4) -> tuple[np.ndarray, float] | None:
-    """(RGB array of the best still, its time in seconds), or None for a clip with no picture."""
+def pick_poster(data: bytes, step_s: float = 0.4) -> tuple[np.ndarray, float, float] | None:
+    """(RGB array of the best still, its time in seconds, the time the picture stops), or None for a clip with no
+    picture. The picture stops at the first frame followed by a hole over GAP_S, else at the last frame (10 Dec 2026:
+    nine clips shrunk in a browser stopped making frames part-way while their sound ran on)."""
     import av
     with av.open(io.BytesIO(data)) as c:
         if not c.streams.video:
@@ -115,8 +118,12 @@ def pick_poster(data: bytes, step_s: float = 0.4) -> tuple[np.ndarray, float] | 
             float(c.duration) / 1e6 if c.duration else 0.0)
         lo, hi = (dur * 0.1, dur * 0.9) if dur > 2 else (0.0, float("inf"))
         best, best_t, best_s, next_t, rot, last = None, 0.0, -1.0, lo, 0, None
+        prev_t, stops = None, None
         for fr in c.decode(vs):
             t = float(fr.time) if fr.time is not None else 0.0
+            if prev_t is not None and stops is None and t - prev_t > GAP_S:
+                stops = prev_t
+            prev_t = t if prev_t is None else max(prev_t, t)
             last = (fr, t)
             if t < next_t or t > hi:
                 continue
@@ -128,7 +135,8 @@ def pick_poster(data: bytes, step_s: float = 0.4) -> tuple[np.ndarray, float] | 
                 best = fr.to_ndarray(format="rgb24")
         if best is None and last is not None:  # a clip shorter than a step
             best, best_t, rot = last[0].to_ndarray(format="rgb24"), last[1], _rotation(vs, last[0])
-    return (_rotate(best, rot), best_t) if best is not None else None
+    end = stops if stops is not None else (prev_t or 0.0)
+    return (_rotate(best, rot), best_t, end) if best is not None else None
 
 
 def jpeg(rgb: np.ndarray, width: int, q: int = 3) -> bytes:
@@ -302,11 +310,14 @@ def make(data: bytes, transcribe=None) -> dict:
     y = clean(snd) if len(snd) else snd
     out: dict = {"secs": round(len(snd) / SR_AUDIO, 2)}
     if pic is not None:
-        rgb, at = pic
+        rgb, at, pic_end = pic
         out["poster"] = jpeg(rgb, POSTER_W)
         out["bg"] = "data:image/jpeg;base64," + base64.b64encode(jpeg(rgb, BG_W, q=6)).decode()
         out["poster_at"] = round(at, 2)
         out["portrait"] = bool(rgb.shape[0] > rgb.shape[1])
+        # the picture stops well before the sound: the TV plays the clip to here, then its backup
+        if len(snd) and out["secs"] - pic_end > GAP_S:
+            out["picture_end"] = round(pic_end, 2)
     if len(y):
         out["audio"] = aac(y)
         out["level"] = levels(y)
@@ -334,6 +345,8 @@ def run_one(api, row: dict, transcribe, log) -> str:
     if "poster" in b:
         api.upload(f"{base}-poster.jpg", b["poster"], "image/jpeg", bucket=BUCKET)
         rec.update(poster=f"{base}-poster.jpg", bg=b["bg"], poster_at=b["poster_at"], portrait=b["portrait"])
+        if "picture_end" in b:
+            rec["picture_end"] = b["picture_end"]
     if "audio" in b:
         api.upload(f"{base}-audio.m4a", b["audio"], "audio/mp4", bucket=BUCKET)
         rec.update(audio=f"{base}-audio.m4a", level=b["level"])

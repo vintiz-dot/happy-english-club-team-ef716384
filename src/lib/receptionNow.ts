@@ -53,6 +53,7 @@ const VIDEO: Record<string, { tone: "ok" | "wait" | "bad"; words: string }> = {
   "backup:no-start": { tone: "wait", words: "Video did not start, starting its backup" },
   "backup:stalled": { tone: "wait", words: "Video stopped moving, starting its backup" },
   "backup:frozen": { tone: "wait", words: "Video picture froze, starting its backup" },
+  "backup:picture-end": { tone: "wait", words: "This clip's picture stops part-way, carrying on with its backup" },
   "backup:known": { tone: "wait", words: "This video failed here before, starting its backup" },
   "backup:failed": { tone: "bad", words: "Neither the video nor its backup played, so it moved on" },
 };
