@@ -14,6 +14,7 @@ export const speakCopy = {
   "viDraft": { en: "The Vietnamese on this page is a draft.", vi: "Phần tiếng Việt trên trang này là bản nháp.", draft: true },
 
   "streak": { en: "{n} day streak", vi: "Chuỗi {n} ngày", draft: true },
+  "streak.one": { en: "1 day streak", vi: "Chuỗi 1 ngày", draft: true },
   "streak.none": { en: "Start your streak today", vi: "Bắt đầu chuỗi ngày hôm nay", draft: true },
   "coins": { en: "{n} coins", vi: "{n} xu", draft: true },
   "today.left": { en: "{n} min left today", vi: "Hôm nay còn {n} phút", draft: true },
@@ -82,6 +83,9 @@ export const speakCopy = {
   "chest.won": { en: "{n} coins!", vi: "{n} xu!", draft: true },
   "power.hear": { en: "Hear it ({n} coins)", vi: "Nghe câu đúng ({n} xu)", draft: true },
   "power.again": { en: "Try again ({n} coins)", vi: "Thử lại ({n} xu)", draft: true },
+  "next": { en: "Next", vi: "Tiếp", draft: true },
+  "power.none": { en: "Not enough coins for another go.", vi: "Chưa đủ xu để thử lại.", draft: true },
+  "coins.saved": { en: "{n} saved", vi: "Đã có {n} xu", draft: true },
   "tasks.left": { en: "{n} to go", vi: "Còn {n} câu", draft: true },
 
   "end.title": { en: "Well spoken!", vi: "Nói hay lắm!", draft: true },
@@ -93,6 +97,8 @@ export const speakCopy = {
   "end.points.cap": { en: "Today's class points from games are full. Playing still teaches you.", vi: "Điểm lớp từ trò chơi hôm nay đã đủ. Chơi tiếp vẫn giúp con giỏi hơn.", draft: true },
   "end.coins": { en: "+{n} coins", vi: "+{n} xu", draft: true },
   "end.streak": { en: "{n} days in a row", vi: "{n} ngày liên tiếp", draft: true },
+  "end.streak.one": { en: "Your streak starts today", vi: "Chuỗi ngày của con bắt đầu từ hôm nay", draft: true },
+  "end.missed": { en: "These come back next time:", vi: "Những câu này sẽ quay lại lần sau:", draft: true },
   "end.level.up": { en: "Your tasks are getting harder. That means you are getting better.", vi: "Câu hỏi của con đang khó dần. Nghĩa là con đang tiến bộ.", draft: true },
   "end.again": { en: "Play again", vi: "Chơi lại", draft: true },
   "end.home": { en: "Back to games", vi: "Về trang trò chơi", draft: true },

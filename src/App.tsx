@@ -73,6 +73,8 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const TeacherClassDetail = lazy(() => import("./pages/TeacherClassDetail"));
 const ClassBoardWindow = lazy(() => import("./pages/ClassBoardWindow"));
 const BoardPreview = lazy(() => import("./pages/BoardPreview"));
+const GamesPreview = lazy(() => import("./pages/GamesPreview"));
+const StudentGames = lazy(() => import("./pages/StudentGames"));
 const TeacherPayroll = lazy(() => import("./pages/TeacherPayroll"));
 const TeacherAttendance = lazy(() => import("./pages/TeacherAttendance"));
 const TeacherAssignments = lazy(() => import("./pages/TeacherAssignments"));
@@ -237,6 +239,8 @@ function AppContent() {
                   <Route path="/teacher/dashboard" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherDashboard /></ProtectedRoute>} />
                   {/* Made-up children only: no sign-in, nothing read from the database. */}
                   <Route path="/board-preview/:style" element={<BoardPreview />} />
+                  {/* The speaking games with no sign-in: nothing read from the database, nothing saved. */}
+                  <Route path="/games-preview" element={<GamesPreview />} />
                   <Route path="/board-window/:classId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassBoardWindow /></ProtectedRoute>} />
                   <Route path="/teacher/classes/:id" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassDetail /></ProtectedRoute>} />
                   <Route path="/teacher/payroll" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPayroll /></ProtectedRoute>} />
@@ -287,6 +291,7 @@ function AppContent() {
                   <Route path="/student/lesson-reports" element={<StudentLessonReports />} />
                   <Route path="/student/journey" element={<MyJourney />} />
                   <Route path="/student/defend-level" element={<StudentDefendLevel />} />
+                  <Route path="/student/games" element={<StudentGames />} />
                   <Route path="/family/dashboard" element={<FamilyDashboard />} />
 
                   {/* Shared routes */}

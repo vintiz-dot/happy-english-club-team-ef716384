@@ -327,6 +327,8 @@ export const FAMILY_NAV: FamilyNavItem[] = [
   { id: "tuition", copy: "family.tuition", path: "/tuition", icon: "Wallet", place: "row" },
   // The learning journey (owner, 7 Dec 2026): speaking, milestones and everything a teacher checked, over time.
   { id: "journey", copy: "family.journey", path: "/student/journey", icon: "Sprout", place: "row" },
+  // Speaking games (owner, 10 Dec 2026): the parent opens them from the report link and hands the phone over.
+  { id: "games", copy: "family.games", path: "/student/games", icon: "Mic", place: "more" },
   { id: "exam-reports", copy: "family.examReports", path: "/student/dashboard?tab=reports", icon: "FileBarChart2", place: "more" },
   { id: "journal", copy: "family.journal", path: "/student/journal", icon: "NotebookPen", place: "more" },
   { id: "videos", copy: "family.videos", path: "/student/videos", icon: "Video", place: "more" },
@@ -387,6 +389,8 @@ export const STUDENT_NAV: StudentNavEntry[] = [
   { id: "picture-reader", copy: "nav.pictureReader", path: "/student/language-support" },
   { id: "defend", copy: "nav.defend", path: "/student/defend-level" },
   { id: "journey", copy: "nav.journey", path: "/student/journey" },
+  // Speaking games (owner, 10 Dec 2026): games won only by speaking aloud, from the class's own lessons.
+  { id: "games", copy: "nav.games", path: "/student/games" },
 ];
 
 // Two entries that exist only for the younger bands.
@@ -417,7 +421,7 @@ export const STUDENT_RAIL: StudentRailSlot[] = [
   { kind: "link", id: "homework" },
   // Round 2 (R1-STUDENT-HOME minor 17): My Classes (schedule) sits under Me on the desktop as it does on the phone
   // (STUDENT_UNDER_ME); Class Reports joins the class's gallery under Class; the "My work" group is "Make".
-  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "vocabulary", "resources", "picture-reader", "defend"] },
+  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["games", "lessons", "vocabulary", "resources", "picture-reader", "defend"] },
   { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
   { kind: "group", id: "class", copy: "student.group.class", ids: ["class-reports", "class-gallery"] },
   { kind: "group", id: "me", copy: "student.group.me", ids: ["journey", "achievements", "reports", "schedule"] },
