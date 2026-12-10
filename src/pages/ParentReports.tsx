@@ -10,6 +10,8 @@
  *   - ParentSignup: "Open <child>'s HEC app" (one tap, a 4-digit PIN the first time and on a new phone). The report's
  *     Review quiz button starts the same tap and lands on the quiz;
  *   - the reports, with the lesson's class clips;
+ *   - ParentZalo: "Get each report on Zalo" through the school's free Zalo Bot, when the school has it on (owner,
+ *     10 Dec 2026);
  *   - ParentAlerts: "Get an alert for each new report" (owner, 9 Dec 2026: free phone alerts);
  *   - ParentFooter: thanks, how to reach the school, an invitation to pass on.
  * A phone already signed in to this child's family (parent_link_me) does not stop here: it goes straight to the
@@ -27,6 +29,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ErrorState, Page, SkeletonCard, Surface } from "@/components/aurelia";
 import { LessonReports } from "@/components/student/LessonReports";
 import { ParentAlerts } from "@/components/parent/ParentAlerts";
+import { ParentZalo } from "@/components/parent/ParentZalo";
 import { ParentBi } from "@/components/parent/ParentBi";
 import { ParentFooter } from "@/components/parent/ParentFooter";
 import { ParentSignup, type SignupRequest } from "@/components/parent/ParentSignup";
@@ -148,6 +151,7 @@ export default function ParentReports() {
               audience="family"
               onLinkSignIn={child.data?.signup !== "off" ? (next) => setRequest((r) => ({ next, n: (r?.n ?? 0) + 1 })) : undefined}
             />
+            <ParentZalo token={token} />
             <ParentAlerts token={token} />
             <ParentFooter name={name} />
           </>

@@ -37,6 +37,7 @@ import { BankTransfers } from "@/components/admin/fixit/BankTransfers";
 import { PaymentGaps } from "@/components/admin/fixit/PaymentGaps";
 import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
 import { ParentLinks } from "@/components/admin/fixit/ParentLinks";
+import { ZaloBot } from "@/components/admin/fixit/ZaloBot";
 import { VoicePointsTries } from "@/components/admin/fixit/VoicePointsTries";
 import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
@@ -222,6 +223,10 @@ export default function FixItTab() {
       {/* Lesson reports to parents: each child's page once by Zalo, then free phone alerts (owner, 9 Dec 2026). */}
       <div className="mb-10">
         <ParentLinks />
+      </div>
+      {/* Lesson reports to parents on Zalo by the school's free Zalo Bot (owner, 10 Dec 2026). */}
+      <div className="mb-10">
+        <ZaloBot />
       </div>
       {/* Lesson reports to parents by Zalo template messages (owner, 9 Dec 2026; parked: needs the paid OA plan). */}
       <div className="mb-10">

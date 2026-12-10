@@ -314,6 +314,19 @@ console.log('\n2. every RPC called is pinned');
     report_parent_link_renew: "no (admin only: a child's new secret page; the old one's phones are dropped)",
     parent_push_claim: 'no (service role: the alerts to send now, with the phones)',
     parent_push_done: "no (service role: the push services' answer for one alert; drops phones that are gone)",
+    // Approved lesson reports reach parents on Zalo by the school's free Zalo Bot (20261210180000, 10 Dec 2026): read
+    // before pinning; no money anywhere.
+    parent_link_zalo: "write (anon, by a child's secret link: makes the child's 8-digit Zalo code the first time; says the bot's name and how many Zalo are connected)",
+    zalo_bot_status: 'read (admin only: the mode, each bot without its token, who wrote to a bot and which children they get)',
+    zalo_bot_set_mode: 'no (admin only: off, test or on in the one settings row; expires what waited under the old mode)',
+    zalo_bot_save: "no (admin only: a bot's shown name and zalo.me link)",
+    zalo_bot_set_test_chat: "no (admin only: which chat gets the owner's test messages)",
+    zalo_bot_forget_chat: "no (admin only: one Zalo chat stops getting any child; its wrong-code lock is cleared)",
+    zalo_bot_send_again: 'no (admin only: puts one failed or expired Zalo message back in the queue)',
+    zalo_bot_message: 'no (service role, from zalo-bot: a person wrote to a bot; a right code connects the chat to the child and siblings)',
+    zalo_bot_claim: 'no (service role: the Zalo messages to send now, with the chats)',
+    zalo_bot_done: "no (service role: Zalo's answer for one message; marks chats Zalo will not deliver to)",
+    zalo_bot_count: "no (service role: adds to a bot's count of messages this month)",
     // Parents sign up from the report link; class clips in a report (20261210170000, 10 Dec 2026): read before
     // pinning; no money anywhere.
     parent_signup_status: 'read (admin only: the sign-up setting: pin, link or off, and the phones per child)',
