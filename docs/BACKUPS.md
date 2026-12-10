@@ -28,6 +28,6 @@ free plan keeps no backups of its own.
 3. Check students, bills and sign-in there before pointing anything at it.
 
 ## Nightly database restart (8 Dec 2026)
-- `.github/workflows/db-restart.yml` restarts the database server every night at 04:17 Hanoi, after the 03:00 backup (it waits while a backup is still running), because the free Nano server (0.5 GB) slowly fills its swap and froze on 8 Dec at 19:20. The owner chose this over a bigger paid server.
+- `.github/workflows/db-restart.yml` restarts the database server when run by hand; the NIGHTLY restart (04:17 Hanoi) is pg_cron job db-nightly-restart calling edge function db-nightly-restart (migration 20261210090000), because GitHub never fires schedules in this repository. Each night writes a row in ops_db_restarts, shown in Fix it. The function needs the secret HEC_MGMT_TOKEN: Actions > Database restart > Run workflow, give-key, because the free Nano server (0.5 GB) slowly fills its swap and froze on 8 Dec at 19:20. The owner chose this over a bigger paid server.
 - It skips a night when a lesson is recording or a Lark upload moved in the last 30 minutes, and waits until the project is ACTIVE_HEALTHY and answers SQL again (about 4 minutes).
 - Restart now: Actions > Database restart > Run workflow, or Supabase > Settings > General > Restart project. Admin > Fix it shows the server's memory (ops-db-memory).
