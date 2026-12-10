@@ -205,8 +205,9 @@ def add(student_id: str, items: list[tuple], src: str, rid: str, group: str | No
     items: (vector, seconds) or (vector, seconds, part) - part "read" / "talk" / "script" for a voice roll call or a
     daily reading (rollcall.py), kept as "c" so each condition stays its own sample. day: the lesson's date
     (YYYY-MM-DD), kept as "d" (30 Nov 2026: a print whose newest sample is old is renewed; samples saved before then
-    carry no date). src: "tap" (old engine), "answer" (a teacher's answer) or "auto" (a daily reading the engine taught
-    by itself, autoteach.py). ch: "lark" / "room" (1 Dec 2026), kept as "ch"; "t" is when it was learned (UTC)."""
+    carry no date). src: "tap" (old engine), "answer" (a teacher's answer), "auto" (a daily reading the engine taught
+    by itself, autoteach.py) or "roll" (a clean voice roll call that taught by itself, 10 Dec 2026: the child is known
+    by the teacher's tap and their own mic, so it is not held to the auto share in capped). ch: "lark" / "room" (1 Dec 2026), kept as "ch"; "t" is when it was learned (UTC)."""
     if not items:
         return 0
     vp = load(student_id, model) or Voiceprint(student_id, model=model)
@@ -253,6 +254,19 @@ def remove_tag(rid: str, group: str, before=None) -> int:
     n = 0
     for vp in load_every():
         keep = [x for x in vp.samples if not (x.get("rid") == rid and x.get("g") == group and not _learned_after(x, before))]
+        if len(keep) != len(vp.samples):
+            n += len(vp.samples) - len(keep)
+            vp.samples = keep
+            save(vp)
+    return n
+
+
+def remove_source(rid: str, srcs: tuple) -> int:
+    """Take every sample one lesson gave by the given routes (src "auto" and "roll": what it taught by itself) back
+    out of every voiceprint of every model. For a lesson made again: its new groups replace the old ones."""
+    n = 0
+    for vp in load_every():
+        keep = [x for x in vp.samples if not (x.get("rid") == rid and x.get("src") in srcs)]
         if len(keep) != len(vp.samples):
             n += len(vp.samples) - len(keep)
             vp.samples = keep

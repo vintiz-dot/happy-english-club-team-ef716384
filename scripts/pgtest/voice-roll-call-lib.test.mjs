@@ -96,6 +96,19 @@ for (const reason of ["too_little_speech", "not_one_voice", "no_audio"]) {
   const x = V.resultWords({ childId: A, part: "read", outcome: "refused", reason, seconds: 30, cleanS: 12, heardS: 15, teacherS: 0, share: null, leadDb: null, mic: null, group: null, soundsLike: null });
   ok(`${reason} has a title, a reason and a next step`, x.title && x.why && x.next);
 }
+// A clean roll call teaches by itself (owner, 10 Dec 2026); one that does not says why.
+const rollAuto = V.withGroupRows([{ ...rs[0], group: "G2", mic: "mic3", soundsLike: null }], [{ group_key: "G2", answer: "child", student_id: A, kind: "roll_call", answer_source: "auto", learned_at: "2026-12-10T10:00:00Z" }])[0];
+const rollAutoWords = V.resultWords(rollAuto, name, { onReport: true });
+ok("a roll call learned by itself says so: the tap and the mic, never a voiceprint match", rollAuto.autoLearned === true && rollAuto.confirmed === false
+  && rollAutoWords.title === "Learned by itself" && /mic 3 in the turn you tapped for Anna/.test(rollAutoWords.why) && !/voiceprint/.test(rollAutoWords.why), rollAutoWords.why);
+eq("... with its undo next to it", rollAutoWords.next, 'Press "Not Anna" and it is taken back out.');
+eq("... and the child counts as learned by itself in the summary", V.childOutcome([rollAuto]), "auto");
+const rollWait = V.resultWords({ ...rs[0], soundsLike: null, wait: "same_voice" }, name);
+ok("a roll call that waits says why, as a warning", rollWait.title === "Waiting for you" && rollWait.tone === "warn"
+  && /same voice as another child's roll call/.test(rollWait.why) && /Nothing is learned until you do/.test(rollWait.next), rollWait.why);
+eq("a paused child's roll call waits without a warning", [V.resultWords({ ...rs[0], soundsLike: null, wait: "paused" }, name).title, V.resultWords({ ...rs[0], soundsLike: null, wait: "paused" }, name).tone], ["Waiting for you", "neutral"]);
+eq("a roll call part never gets the one-tap yes", V.quickYes({ ...rs[0], soundsLike: null, wait: "paused" }), false);
+eq("a roll call with no reason (an older lesson) still reads Ready to confirm", V.resultWords({ ...rs[0], soundsLike: null, wait: null }, name).title, "Ready to confirm");
 const confirmed = V.resultWords({ ...rs[0], confirmed: true, learned: false });
 eq("confirmed reads as confirmed", confirmed.title, "Confirmed");
 eq("answered as not this child", V.resultWords({ ...rs[0], answer: "unknown" }).title, "Answered: not this child");

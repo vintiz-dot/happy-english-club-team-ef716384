@@ -890,6 +890,7 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     budget = dict(attribute.SETTINGS, max_groups=max(0, attribute.SETTINGS["max_groups"] - len(egroups)))
     groups = merge_groups(attribute.make_groups(rest, rid, budget, prints=prints, roster=klass), rest, egroups)
     n_read = reading_decisions(groups, rid, list(embedders), allowed, seats, calib=calib, log=log)
+    n_roll = roll_call_decisions(groups, rid, allowed, seats, log=log)
     short_n, short_s = attribute.not_offered(rest)
     line_sources(body["lines"], lk.source, lk.act)
     spans = [{"a": r["a"], "e": r["e"], "group": r.get("group")} for r in rest]
@@ -929,6 +930,13 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                 k = g.get("wait") or ("teach" if g.get("teach") else "wait")
                 waits[k] = waits.get(k, 0) + 1
         log(f"{rid} daily readings: {n_read}; " + ", ".join(f"{k} {v}" for k, v in sorted(waits.items())))
+    if n_roll:
+        waits = {}
+        for g in groups:
+            if g.get("kind") == "roll_call":
+                k = g.get("wait") or ("teach" if g.get("teach") else "wait")
+                waits[k] = waits.get(k, 0) + 1
+        log(f"{rid} voice roll calls: {n_roll}; " + ", ".join(f"{k} {v}" for k, v in sorted(waits.items())))
     return {"groups": groups, "samples": {}, "samples_by_model": {}, "shown_model": voice.SETTINGS["shown_model"],
             "results": results, "ch": "lark", "cal": cal.tag() if cal is not None else "raw"}
 
@@ -1008,6 +1016,41 @@ def reading_decisions(groups: list[dict], rid: str, models: list[str], allowed: 
                              check=autoteach.is_check(rid, g["key"]))
         g.update(auto_decision=d, wait=d["why"], eligible=d["eligible"], teach=d["teach"])
     return len(readings)
+
+
+def roll_call_decisions(groups: list[dict], rid: str, allowed: set[str], seats, log=None) -> int:
+    """Each voice roll call's decision (autoteach.decide_roll_call; owner, 10 Dec 2026: a clean roll call teaches the
+    child's voice at once), on the group as reading_decisions leaves a reading's: "teach", "eligible", "wait" and
+    "auto_decision". The child is known by the tap and the mic; the child's own Lark samples from other lessons, every
+    consenting child's print and the other roll calls of this lesson can only make it wait. Returns how many."""
+    import autoteach
+    import voice
+    import voiceprints
+    calls = [g for g in groups if g.get("kind") == "roll_call" and g.get("suggested")]
+    if not calls:
+        return 0
+    shown = voice.SETTINGS["shown_model"]
+    every = print_samples([shown], allowed, voice.SETTINGS["enrol_min_s"], floor_s=0.0).get(shown) or {}
+    others = {c: [np.asarray(x["e"], dtype=np.float64) for x in smp] for c, smp in every.items()}
+    peers = {g["suggested"]: (g.get("vecs") or {}).get(shown) for g in calls}
+    off = autoteach.breaker()["off"]
+    thr = voice.threshold_for(shown)
+    for g in calls:
+        sid = g["suggested"]
+        try:
+            vp = voiceprints.load(sid, shown)
+        except ValueError:
+            vp = None
+        mine = [x for x in (vp.samples if vp else []) if voiceprints.channel(x) == "lark" and x.get("rid") != rid]
+        spans = g.get("spans") or []
+        at = (float(spans[0][0]) + float(spans[0][1])) / 2 if spans else 0.0
+        seat_mic = seats.mic_of(sid, at) if seats is not None else None
+        d = autoteach.decide_roll_call(
+            g, sid, [np.asarray(x["e"], dtype=np.float64) for x in mine], {c: v for c, v in others.items() if c != sid},
+            {c: v for c, v in peers.items() if c != sid}, shown=shown, threshold=thr,
+            own_s=float(sum(float(x.get("s", 0)) for x in mine)), seat_mic=seat_mic, breaker_off=off)
+        g.update(auto_decision=d, wait=d["why"], eligible=d["eligible"], teach=d["teach"])
+    return len(calls)
 
 
 def engine_file() -> Path:

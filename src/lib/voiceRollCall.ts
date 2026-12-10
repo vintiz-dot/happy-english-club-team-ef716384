@@ -466,10 +466,14 @@ export function rollCallResults(body: unknown): RollCallResult[] {
 const s1 = (n: number | null) => (n === null ? "?" : `${Math.round(n)} s`);
 const micWord = (m: string | null) => (m ? `mic ${m.slice(3)}` : "a mic");
 
-/** Why a daily reading waits for the teacher (wait_reason codes from the lesson monitor and the auto-name step). */
+/**
+ * Why a daily reading or a voice roll call waits for the teacher (wait_reason codes from the lesson monitor and the
+ * auto-name step). A clean roll call teaches by itself since 10 Dec 2026; "same_voice" is a roll call's own reason.
+ */
 export const WAIT_REASONS = [
   "first_readings", "check", "sounds_like", "weak_match", "close_to_other", "short", "mic_unclear", "not_one_voice",
   "not_seat_mic", "paused", "auto_share", "auto_off", "no_print", "no_others", "models_disagree", "no_consent",
+  "same_voice",
 ] as const;
 
 /**
@@ -492,9 +496,10 @@ export function waitWords(wait: string | null | undefined, child: string, o: { c
     case "mic_unclear": return "No single Lark mic carried it clearly.";
     case "not_one_voice": return "It may be more than one voice.";
     case "not_seat_mic": return `It came from another mic than the one ${child} sits at.`;
-    case "paused": return `Learning by itself is paused for ${child}: a reading was said not to be them.`;
+    case "paused": return `Learning by itself is paused for ${child}: one was said not to be them.`;
     case "auto_share": return `Half of ${child}'s voiceprint already comes from readings learned by themselves.`;
-    case "auto_off": return "Learning by itself is off for now for every child: too many readings were wrong.";
+    case "auto_off": return "Learning by itself is off for now for every child: too many were wrong.";
+    case "same_voice": return "It sounds like the same voice as another child's roll call in this lesson.";
     case "no_print": return `${child} has no voiceprint to compare it with yet.`;
     case "no_others": return "No other child has a voiceprint yet, so it could not be told apart from them.";
     case "models_disagree": return "The two voice checks did not agree.";
@@ -503,7 +508,7 @@ export function waitWords(wait: string | null | undefined, child: string, o: { c
   }
 }
 
-const WARN_WAITS = new Set(["sounds_like", "close_to_other", "not_one_voice", "mic_unclear", "not_seat_mic", "models_disagree"]);
+const WARN_WAITS = new Set(["sounds_like", "close_to_other", "not_one_voice", "mic_unclear", "not_seat_mic", "models_disagree", "same_voice"]);
 
 /**
  * Waiting readings a teacher may confirm with one tap on the report ("Yes, <child>"): the engine found nothing that
@@ -551,7 +556,9 @@ export function resultWords(
     if (r.autoLearned) {
       return {
         title: "Learned by itself",
-        why: `One clear voice at ${micWord(r.mic)}; closest to ${child}'s voiceprint and to no one else's.`,
+        // A reading is named by its match with the child's voiceprint; a roll call by your tap and the child's mic.
+        why: r.part === "script" ? `One clear voice at ${micWord(r.mic)}; closest to ${child}'s voiceprint and to no one else's.`
+          : `One clear voice at ${micWord(r.mic)} in the turn you tapped for ${child}, and no other child's voice came close.`,
         next: o.onReport ? `Press "Not ${child}" and it is taken back out.`
           : `Not ${child}? Answer "Not ${child}" on the lesson report and it is taken back out.`,
         tone: "success",
@@ -568,6 +575,16 @@ export function resultWords(
         next: quickYes(r) ? "Listen to it, then answer. Nothing is learned until you do."
           : "Listen to it under Name the voices and answer there. Nothing is learned until you do.",
         tone: r.soundsLike || (r.wait && WARN_WAITS.has(r.wait)) ? "warn" : "neutral",
+      };
+    }
+    if (r.wait) {
+      // A roll call that did not teach by itself says why (since 10 Dec 2026 a clean one does).
+      const because = waitWords(r.wait, child, { soundsLike: r.soundsLike ? nameOf(r.soundsLike) : null });
+      return {
+        title: "Waiting for you",
+        why: `${because} ${s1(r.cleanS)} of clear speech at ${micWord(r.mic)}.${warn}`,
+        next: "Listen to it under Name the voices and answer there. Nothing is learned until you do.",
+        tone: r.soundsLike || WARN_WAITS.has(r.wait) ? "warn" : "neutral",
       };
     }
     return { title: "Ready to confirm", why: `${s1(r.cleanS)} of clear speech at ${micWord(r.mic)}.${warn}`, next: "Listen to it under Name the voices and answer \"this is the child\". Nothing is learned until you do.", tone: r.soundsLike ? "warn" : "success" };
