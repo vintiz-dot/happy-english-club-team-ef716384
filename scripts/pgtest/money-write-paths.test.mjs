@@ -166,6 +166,10 @@ const PINNED = {
   'supabase/functions/manage-admin-users/index.ts families update': 1,
   'supabase/functions/manage-demo-student/index.ts students insert': 1,
   'supabase/functions/manage-student-access/index.ts students update': 3,
+  // Parents sign up from the report link (10 Dec 2026): read before pinning. The same three writes as
+  // manage-student-access above (the child's and unlinked siblings' linked_user_id, has_synthetic_login): no fee,
+  // family, discount or enrolment field.
+  'supabase/functions/_lib/student-account.ts students update': 3,
   'supabase/functions/student-create-migration-account/index.ts students update': 1,
   'supabase/functions/update-student-avatar/index.ts students update': 1,
 };
@@ -310,6 +314,20 @@ console.log('\n2. every RPC called is pinned');
     report_parent_link_renew: "no (admin only: a child's new secret page; the old one's phones are dropped)",
     parent_push_claim: 'no (service role: the alerts to send now, with the phones)',
     parent_push_done: "no (service role: the push services' answer for one alert; drops phones that are gone)",
+    // Parents sign up from the report link; class clips in a report (20261210170000, 10 Dec 2026): read before
+    // pinning; no money anywhere.
+    parent_signup_status: 'read (admin only: the sign-up setting: pin, link or off, and the phones per child)',
+    parent_signup_set: 'no (admin only: changes that one setting row)',
+    parent_links_for_students: "no (admin only: the secret report pages of the listed children, made where missing)",
+    parent_pin_reset: "no (admin only: removes a family account's PIN row, so the family chooses a new one)",
+    parent_link_allow_more: "no (admin only: room for two more browsers on a child's link, link mode)",
+    parent_link_signup_look: "read (service role, from parent-link-signup: the link's child, the mode, whether this browser is known)",
+    parent_link_signup_note: 'no (service role: notes the browser that signed up in report_link_devices)',
+    parent_pin_try: 'no (service role: counts one PIN try on the family account, locks at five)',
+    parent_pin_ok: 'no (service role: a right PIN starts the count again)',
+    parent_pin_set: "no (service role: the family account's first PIN, a salted hash)",
+    lesson_report_clip: "read (the child's family: where a class clip of the child's lesson is, consent checked)",
+    lesson_report_clip_by_link: "read (service role: the same for a parent's secret link)",
     // Admin > Control center (20261210010000, 9 Dec 2026): read before pinning; no money anywhere.
     ops_db_vitals: 'read (admin only: the database\'s own figures: size, connections, last restart, recording now)',
     ops_server_command_request: 'no (admin only: one button press for the lesson server in ops_server_commands, refused while it works)',

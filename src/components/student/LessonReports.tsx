@@ -9,6 +9,10 @@
  * only through the lesson-report-file function, which asks the database as
  * this person before it reads anything; no storage policy opens them.
  *
+ * "Moments from class" (owner, 10 Dec 2026): the lesson's class clips, where the database allows them for this child
+ * (ReportClips; approved, that lesson's, recording consent for the children in the clip). A count of them shows on
+ * the closed report.
+ *
  * Rendering only: lessonReportView.ts reads the row and tolerates anything
  * missing, so an older or partial report loses a section, never the page.
  *
@@ -18,12 +22,12 @@
  * with its word). The rows carry no per-child speaking figures (staff only) and none is drawn here. The rows carry
  * no teacher name, so none is shown: the page line says only that a teacher checked the report.
  */
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   BookOpen, Camera, ChevronDown, HelpCircle, Home, Lightbulb, Loader2, NotebookPen,
-  Sparkles, Star, Target, ArrowRight, CircleCheck, Clock, CircleAlert, CircleDot,
+  Sparkles, Star, Target, ArrowRight, CircleCheck, Clock, CircleAlert, CircleDot, Video,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -35,6 +39,11 @@ import { PageError } from "@/components/student/looking/PageError";
 import { FadeImage, TILE_RATIO } from "@/components/student/looking/Media";
 import { MediaLightbox } from "@/components/student/looking/Lightbox";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
+import { useAuth } from "@/hooks/useAuth";
+import { reviewQuizTarget } from "@/lib/reviewQuizTarget";
+import { ReportClips } from "@/components/student/ReportClips";
+import { useReportClips } from "@/components/student/useReportClips";
+import type { ReportClip } from "@/lib/reportClips";
 import { useCopy } from "@/lib/copy/useCopy";
 import { dayjs } from "@/lib/date";
 import {
@@ -46,6 +55,7 @@ import { shortDate } from "@/components/student/homework/homeworkLook";
 import { fillPages, studentPagesCopy as P } from "@/lib/copy/studentPages";
 
 const PAGE = 10;
+const NO_CLIPS: ReportClip[] = [];
 
 /** Who reads the page: the child's own login ("child") or a family / anyone else ("family", the default). */
 export type ReportAudience = "child" | "family";
@@ -69,6 +79,13 @@ function dayAfter(date: string | undefined): string | null {
  * signed-in reads, unchanged.
  */
 const ParentLinkToken = createContext<string | null>(null);
+
+/**
+ * On a parent's link page: the one-tap sign-up (owner, 10 Dec 2026). Given a page inside the app, it signs the phone
+ * in to the child's account and opens that page. Null where there is no such sign-up (signed-in pages, or the school
+ * switched it off): the Review quiz button then goes to the sign-in page, as before.
+ */
+const LinkSignIn = createContext<((next: string) => void) | null>(null);
 
 async function fetchReportFile(kind: "photo" | "work", id: string, studentId: string, linkToken: string | null): Promise<Blob> {
   const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -183,10 +200,78 @@ function AttendanceChip({ attendance }: { attendance: NonNullable<NonNullable<Le
   );
 }
 
-function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }: {
+/**
+ * The report's "Review quiz" button (owner, 10 Dec 2026). The quiz is homework, done in the child's own account
+ * (the homework page, opened on that quiz). Signed in as the child or the family: that page, as before. On a parent's
+ * secret link (/r/<token>) the reader may be nobody, or whoever is signed in on that device: a teacher who opened a
+ * family's Zalo link landed on a child's homework page saying "Choose a child". So on the link page:
+ *  - signed in as staff: no link, a line saying the quiz opens only in the child's account;
+ *  - signed in as nobody: the button goes to sign-in, worded "Sign in as your child to do the quiz";
+ *  - signed in as a child or family: the homework, as before (the homework page itself refuses another family's).
+ */
+function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
+  const linkToken = useContext(ParentLinkToken);
+  const linkSignIn = useContext(LinkSignIn);
+  const { user, role, loading } = useAuth();
+  const target = loading && linkToken ? "wait" : reviewQuizTarget(linkToken, !!user, role);
+  if (target === "wait") return null;
+  if (target === "staff") {
+    return (
+      <p className="text-hec-small text-hec-ink-soft">
+        <span className="block">Review quiz: the child does it in their own account. You are signed in as staff on this device, so it does not open here.</span>
+        <span lang="vi" className="block text-hec-caption">Bài ôn tập: học sinh làm trong tài khoản của con. Thiết bị này đang đăng nhập bằng tài khoản giáo viên nên không mở được ở đây.</span>
+      </p>
+    );
+  }
+  if (target === "signin" && linkSignIn) {
+    // The few-tap sign-up: the phone is signed in to the child's account and lands on this quiz.
+    return (
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={() => linkSignIn(`/student/assignments?homework=${encodeURIComponent(homeworkId)}`)}
+          className={cn(BUTTON_SECONDARY, "gap-2")}
+        >
+          <Lightbulb className="h-4 w-4" aria-hidden="true" />
+          <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <p className="text-hec-caption text-hec-ink-soft">
+          <span className="block">The quiz opens in your child's HEC app. One tap signs this phone in.</span>
+          <span lang="vi" className="block">Bài ôn tập mở trong ứng dụng HEC của con. Một chạm để đăng nhập trên điện thoại này.</span>
+        </p>
+      </div>
+    );
+  }
+  if (target === "signin") {
+    return (
+      <div className="space-y-2">
+        <Link to="/auth" className={cn(BUTTON_SECONDARY, "gap-2")}>
+          <Lightbulb className="h-4 w-4" aria-hidden="true" />
+          <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+        <p className="text-hec-caption text-hec-ink-soft">
+          <span className="block">Sign in with your child's account to do the quiz.</span>
+          <span lang="vi" className="block">Đăng nhập bằng tài khoản của con để làm bài.</span>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <Link to={`/student/assignments?homework=${encodeURIComponent(homeworkId)}`} className={cn(BUTTON_SECONDARY, "gap-2")}>
+      <Lightbulb className="h-4 w-4" aria-hidden="true" />
+      <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+    </Link>
+  );
+}
+
+function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience, clips }: {
   v: LessonReportView; studentId: string; open: boolean; onToggle: () => void; onOpenBig: (url: string, alt: string) => void;
-  audience: ReportAudience;
+  audience: ReportAudience; clips: ReportClip[];
 }) {
+  const linkToken = useContext(ParentLinkToken);
   const c = v.child;
   // STU-PAGES-R2 (ruling 5): the child's own page speaks to the child; the family's page keeps its words exactly.
   const kid = audience === "child";
@@ -214,7 +299,16 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
               <time dateTime={v.date}>{when}</time>{v.startTime ? ` · ${v.startTime}` : ""} · {v.className}
             </span>
             <Bi text={v.title} className="font-display text-hec-h2 font-medium text-hec-ink" />
-            {c?.attendance ? <span className="block"><AttendanceChip attendance={c.attendance} /></span> : null}
+            {c?.attendance || clips.length > 0 ? (
+              <span className="flex flex-wrap items-center gap-2">
+                {c?.attendance ? <AttendanceChip attendance={c.attendance} /> : null}
+                {clips.length > 0 ? (
+                  <StatusBadge tone="neutral" icon={Video}>
+                    {clips.length === 1 ? "1 video" : `${clips.length} videos`}
+                  </StatusBadge>
+                ) : null}
+              </span>
+            ) : null}
             {v.summary && (
               <Bi
                 text={v.summary}
@@ -307,6 +401,13 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
             </section>
           )}
 
+          {clips.length > 0 && (
+            <section className="space-y-3">
+              <SectionTitle icon={Video} en="Moments from class" vi="Khoảnh khắc trong lớp" />
+              <ReportClips clips={clips} studentId={studentId} linkToken={linkToken} />
+            </section>
+          )}
+
           {c && (
             <Surface tone="sunken" padding="md" className="space-y-4">
               <SectionTitle icon={Star} en={childToday.en} vi={childToday.vi} />
@@ -386,13 +487,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
                   ))}
                 </ul>
               )}
-              {v.reviewHomeworkId && (
-                <Link to={`/student/assignments?homework=${v.reviewHomeworkId}`} className={cn(BUTTON_SECONDARY, "gap-2")}>
-                  <Lightbulb className="h-4 w-4" aria-hidden="true" />
-                  <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              )}
+              {v.reviewHomeworkId && <ReviewQuizLink homeworkId={v.reviewHomeworkId} />}
             </section>
           )}
 
@@ -434,10 +529,12 @@ export function ReportsSkeleton({ label }: { label?: string }) {
   );
 }
 
-export function LessonReports({ studentId, audience = "family", parentLinkToken }: {
+export function LessonReports({ studentId, audience = "family", parentLinkToken, onLinkSignIn }: {
   studentId?: string; audience?: ReportAudience;
   /** A parent's secret link: read by the link instead of the sign-in (`studentId` is then only a cache key). */
   parentLinkToken?: string;
+  /** On the link page: sign this phone in to the child's account and open the given page of the app. */
+  onLinkSignIn?: (next: string) => void;
 }) {
   const { en } = useCopy();
   const { isHydrated } = useStudentProfile();
@@ -468,6 +565,14 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken 
     },
   });
 
+  // The reports read so far, each once; and their class clips (asked once for the reports on screen).
+  const reports = useMemo(() => {
+    const seen = new Set<string>();
+    return (q.data?.pages ?? []).flat().filter((v) => (seen.has(v.reportId) ? false : (seen.add(v.reportId), true)));
+  }, [q.data]);
+  const reportIds = useMemo(() => reports.map((v) => v.reportId), [reports]);
+  const clips = useReportClips(parentLinkToken ? undefined : studentId, reportIds, parentLinkToken ?? null);
+
   if (!studentId) {
     // Before the saved choice of child has been read, wait; after it, ask for a child.
     return isHydrated
@@ -487,8 +592,6 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken 
       />
     );
   }
-  const seen = new Set<string>();
-  const reports = (q.data?.pages ?? []).flat().filter((v) => (seen.has(v.reportId) ? false : (seen.add(v.reportId), true)));
   if (!reports.length) {
     return (
       <EmptyState
@@ -501,6 +604,7 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken 
   const first = openId ?? reports[0].reportId;
   return (
     <ParentLinkToken.Provider value={parentLinkToken ?? null}>
+    <LinkSignIn.Provider value={parentLinkToken && onLinkSignIn ? onLinkSignIn : null}>
     <div className="min-w-0">
       {reports.map((v) => (
         <LessonReportCard
@@ -511,6 +615,7 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken 
           onToggle={() => setOpenId(first === v.reportId ? "" : v.reportId)}
           onOpenBig={(url, alt) => setBig({ url, alt })}
           audience={audience}
+          clips={clips.get(v.reportId) ?? NO_CLIPS}
         />
       ))}
       {q.hasNextPage && (
@@ -532,6 +637,7 @@ export function LessonReports({ studentId, audience = "family", parentLinkToken 
         countLabel={() => ""}
       />
     </div>
+    </LinkSignIn.Provider>
     </ParentLinkToken.Provider>
   );
 }

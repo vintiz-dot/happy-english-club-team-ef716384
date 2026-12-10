@@ -320,6 +320,8 @@ const SUITES = [
   { name: "breadcrumbs", file: "breadcrumbs.test.mjs", migrations: [] },
   { name: "navigation reachability", file: "navigation-reachability.test.mjs", migrations: [] },
   { name: "family learning navigation", file: "family-learning-navigation.test.mjs", migrations: [] },
+  // Owner, 10 Dec 2026: a parent link's "Review quiz" never sends a signed-in teacher to a child's homework page.
+  { name: "review quiz target", file: "review-quiz-target.test.mjs", migrations: [] },
   // Aurelia C1 FAM (30 Nov 2026): ?student= resolved against the family's own children; a late answer never paints.
   { name: "family child switch", file: "family-child-switch.test.mjs", migrations: [] },
   { name: "family week sentence", file: "family-week-sentence.test.mjs", migrations: [] },
@@ -604,6 +606,9 @@ const SUITES = [
   // Class nicknames + feedback names the child by the official full name (owner, 9 Dec 2026).
   { name: "student nicknames", file: "student-nicknames.test.mjs", migrations: ["20261210030000_student_nicknames.sql"] },
   { name: "parent push alerts", file: "parent-push-alerts.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql"] },
+  // Parents sign up from the lesson report link with one tap and a family PIN; the report shows the lesson's class
+  // clips, consent checked; Fix it's list grouped by family and class (owner, 10 Dec 2026).
+  { name: "parent link signup", file: "parent-link-signup.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql"] },
   // The database server's memory, kept every half hour for the Fix it line (owner, 10 Dec 2026).
   { name: "ops db memory samples", file: "ops-db-memory-samples.test.mjs", migrations: ["20261210140000_ops_db_memory_samples.sql"] },
   // Admin > Fix it, the database check: which migration files are not in the database (8 Dec 2026).

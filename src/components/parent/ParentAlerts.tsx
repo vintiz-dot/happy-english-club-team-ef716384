@@ -4,18 +4,29 @@
  * which step a phone is on are in src/lib/parentAlerts.ts.
  *
  * What a parent sees depends on where the link was opened:
- *   - inside Zalo: open it in Safari / Chrome first (Zalo's own browser cannot show alerts), with Copy link;
- *   - iPhone Safari: add the page to the home screen, open the icon, then Turn on alerts (Apple's rule);
+ *   - inside Zalo: open it in Safari / Chrome first (Zalo's own browser cannot show alerts): one button hands the
+ *     page to the phone's browser (parentAlerts.browserHandover; owner, 10 Dec 2026), with the written steps and Copy
+ *     link beneath for a phone where Zalo does not let the button through;
+ *   - iPhone Safari: add the page to the home screen, open the icon, then Turn on alerts (Apple's rule). The steps
+ *     are short animated clips for that phone's own iOS version, with its own button words (HomeScreenSteps; owner,
+ *     10 Dec 2026). An iPhone that says it is a Mac is still an iPhone here (parentAlerts.alertsSetup);
+ *   - another browser on an iPhone (Chrome, Cốc Cốc): open the page in Safari, where those steps are;
  *   - Android Chrome or the home-screen icon: one button;
  *   - alerts refused before: where to allow them again.
  * Turning off here stops this child's alerts on this phone only (a sibling's page on the same phone keeps its own).
+ *
+ * The card is also shown inside the app, on the child's reports, on a phone that signed up from the link
+ * (RememberedAlerts): the link it hands over or copies is always the child's page /r/<token>, which needs no sign-in
+ * in the other browser.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Bell, BellOff, Check, Copy, Loader2, Share } from "lucide-react";
+import { Bell, BellOff, Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import { Surface } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { alertsSetup, keyBytes, type AlertsStep } from "@/lib/parentAlerts";
+import { alertsSetup, browserHandover, keyBytes, type AlertsSetup } from "@/lib/parentAlerts";
+import { homeScreenVariant, phoneLang } from "@/lib/iosHomeScreen";
+import { HomeScreenSteps } from "./HomeScreenSteps";
 import { cn } from "@/lib/utils";
 
 // Not in the generated types yet (20261209230000).
@@ -36,7 +47,9 @@ function ability() {
   const standalone = typeof window !== "undefined" &&
     ((window.matchMedia?.("(display-mode: standalone)").matches ?? false) || (navigator as Navigator & { standalone?: boolean }).standalone === true);
   const permission: NotificationPermission = push ? Notification.permission : "default";
-  return { push, standalone, permission };
+  const touchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints ?? 0 : 0;
+  const screenShort = typeof window !== "undefined" && window.screen ? Math.min(window.screen.width, window.screen.height) : null;
+  return { push, standalone, permission, touchPoints, screenShort };
 }
 
 async function currentSubscription(): Promise<PushSubscription | null> {
@@ -52,17 +65,17 @@ function device(ua: string): string {
 }
 
 export function ParentAlerts({ token }: { token: string }) {
-  const [step, setStep] = useState<AlertsStep | null>(null);
-  const [ios, setIos] = useState(false);
+  const [setup, setSetup] = useState<AlertsSetup | null>(null);
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The child's page itself, wherever this card is drawn: it opens with no sign-in in another browser.
+  const pageUrl = `${window.location.origin}/r/${token}`;
 
   const look = useCallback(async () => {
     const s = alertsSetup(navigator.userAgent, ability());
-    setStep(s.step);
-    setIos(s.ios);
+    setSetup(s);
     let endpoint: string | null = null;
     try { endpoint = (await currentSubscription())?.endpoint ?? null; } catch { endpoint = null; }
     const { data } = await db.rpc("parent_link_seen", { p_token: token, p_endpoint: endpoint });
@@ -81,7 +94,7 @@ export function ParentAlerts({ token }: { token: string }) {
       const reg = await navigator.serviceWorker.register("/service-worker.js");
       await navigator.serviceWorker.ready;
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") { setStep(permission === "denied" ? "blocked" : "turn-on"); return; }
+      if (permission !== "granted") { setSetup((s) => (s ? { ...s, step: permission === "denied" ? "blocked" : "turn-on" } : s)); return; }
       const want = keyBytes(key);
       let sub = await reg.pushManager.getSubscription();
       const have = sub?.options?.applicationServerKey;
@@ -116,7 +129,7 @@ export function ParentAlerts({ token }: { token: string }) {
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(pageUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -124,7 +137,9 @@ export function ParentAlerts({ token }: { token: string }) {
     }
   }
 
-  if (!step) return null;
+  if (!setup) return null;
+  const { step, ios } = setup;
+  const handover = step === "open-in-browser" ? browserHandover(navigator.userAgent, pageUrl) : null;
 
   return (
     <Surface as="section" tone="plain" padding="lg" aria-labelledby="parent-alerts-title">
@@ -153,35 +168,53 @@ export function ParentAlerts({ token }: { token: string }) {
           </div>
         ) : step === "open-in-browser" ? (
           <div className="space-y-3 text-hec-body text-hec-ink">
-            <Bi vi="Trình duyệt trong Zalo không hiện được thông báo. Phụ huynh mở trang này bằng Safari (iPhone) hoặc Chrome (Android):"
-              en="Zalo's own browser cannot show alerts. Open this page in Safari (iPhone) or Chrome (Android):" />
+            {setup.inApp ? (
+              <Bi vi={`Trình duyệt trong Zalo không hiện được thông báo. Phụ huynh mở trang này bằng ${ios ? "Safari" : "Chrome"}:`}
+                en={`Zalo's own browser cannot show alerts. Open this page in ${ios ? "Safari" : "Chrome"}:`} />
+            ) : (
+              <Bi vi="Trên iPhone, thông báo được bật từ Safari. Phụ huynh mở trang này bằng Safari:"
+                en="On an iPhone, alerts are turned on from Safari. Open this page in Safari:" />
+            )}
+            {handover ? (
+              <>
+                <Button asChild>
+                  <a href={handover}>
+                    <ExternalLink aria-hidden="true" className="h-4 w-4" />
+                    {ios ? "Mở bằng Safari · Open in Safari" : "Mở bằng Chrome · Open in Chrome"}
+                  </a>
+                </Button>
+                <Bi className="text-hec-small" vi="Nếu bấm nút mà không có gì mở ra, phụ huynh làm theo các bước sau:" en="If nothing opens when you tap the button, follow these steps:" />
+              </>
+            ) : null}
+            {setup.inApp ? (
             <ol className="list-decimal space-y-1 pl-5">
               <li><Bi vi="Bấm dấu ⋯ ở góc trên bên phải." en="Tap ⋯ at the top right." /></li>
               <li><Bi vi={ios ? "Chọn “Mở bằng trình duyệt” (Safari)." : "Chọn “Mở bằng trình duyệt” (Chrome)."} en="Choose “Open in browser”." /></li>
               <li><Bi vi="Ở trang mới, làm theo hướng dẫn bật thông báo." en="On the new page, follow the steps to turn alerts on." /></li>
             </ol>
+            ) : (
+              <Bi className="text-hec-small" vi="Hoặc bấm “Chép link” rồi dán vào Safari." en="Or tap “Copy link” and paste it into Safari." />
+            )}
             <Button variant="outline" size="sm" onClick={copyLink}>
               {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
               {copied ? "Đã chép · Copied" : "Chép link · Copy link"}
             </Button>
           </div>
-        ) : step === "add-to-home-screen" ? (
+        ) : step === "add-to-home-screen" && setup.apple ? (
           <div className="space-y-3 text-hec-body text-hec-ink">
-            <Bi vi="Trên iPhone, thông báo chỉ hoạt động khi trang được thêm vào màn hình chính (làm một lần):"
-              en="On an iPhone, alerts work only once this page is on the home screen (one time):" />
-            <ol className="list-decimal space-y-1 pl-5">
-              <li>
-                <Bi vi="Bấm nút Chia sẻ ở thanh dưới của Safari (ô vuông có mũi tên lên)." en="Tap Safari's Share button at the bottom (the square with an arrow)." />
-                <Share aria-hidden="true" className="mt-1 h-4 w-4 text-hec-ink-soft" />
-              </li>
-              <li><Bi vi="Kéo xuống, chọn “Thêm vào MH chính”, rồi bấm “Thêm”." en="Scroll down, choose “Add to Home Screen”, then “Add”." /></li>
-              <li><Bi vi="Mở biểu tượng “HEC báo cáo” mới trên màn hình chính và bấm “Bật thông báo”." en="Open the new “HEC báo cáo” icon on the home screen and tap “Turn on alerts”." /></li>
-            </ol>
+            <Bi vi="Trên iPhone, thông báo chỉ hoạt động khi trang được thêm vào màn hình chính. Chỉ cần làm một lần, khoảng một phút:"
+              en="On an iPhone, alerts work only once this page is on the Home Screen. You do it once; it takes about a minute:" />
+            <HomeScreenSteps variant={homeScreenVariant(setup.apple)} lang={phoneLang(navigator.language)} />
           </div>
         ) : step === "blocked" ? (
           <div className="space-y-2 text-hec-body text-hec-ink">
             <Bi vi="Điện thoại đang chặn thông báo của trang này. Vào Cài đặt của trình duyệt, mục Thông báo, cho phép trang này, rồi mở lại trang."
               en="This phone is blocking alerts from this page. In the browser's settings, under Notifications, allow this site, then open the page again." />
+          </div>
+        ) : step === "unsupported" && setup.tooOld ? (
+          <div className="space-y-2 text-hec-body text-hec-ink">
+            <Bi vi="Phần mềm của iPhone này cũ hơn iOS 16.4 nên chưa nhận được thông báo từ trang web. Phụ huynh cập nhật iPhone (Cài đặt, Cài đặt chung, Cập nhật phần mềm), hoặc lưu trang này để xem sau mỗi buổi học."
+              en="This iPhone's software is older than iOS 16.4, which cannot get alerts from a web page. Update the iPhone (Settings, General, Software Update), or bookmark this page and check after each lesson." />
           </div>
         ) : step === "unsupported" ? (
           <div className="space-y-2 text-hec-body text-hec-ink">
