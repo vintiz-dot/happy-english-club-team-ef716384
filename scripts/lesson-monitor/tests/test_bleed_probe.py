@@ -125,3 +125,23 @@ def test_block_bleeds_follow_a_lapel_whose_gain_moves():
     assert set(arr) == set(est["heard"]) and all(len(v) == act["n"] for v in arr.values())
     assert all(14 < float(np.median(v)) < 22 for v in arr.values())
     assert P.block_bleeds(act, {}) == {}
+
+
+def test_act_with_gives_the_engine_its_own_answer_back_and_the_candidates_theirs(room):
+    _, act = room
+    same = P.act_with(act, "now")
+    assert np.array_equal(same["teacher"], act["teacher"]) and same["bleed"] == act["bleed"]
+    for m in act["child"]:
+        assert np.array_equal(same["child"][m], act["child"][m]) and np.allclose(same["excess"][m], act["excess"][m])
+    assert same["db"] is act["db"]                                        # nothing big is copied
+    faint = S.activity(faint_room(), use_silero=False)
+    fixed = P.act_with(faint, "heard")
+    assert all(14 < v < 22 for v in fixed["bleed"].values())
+    segs = S.child_segments(fixed)                                        # the engine's own next step runs on it
+    assert not [x for x in segs if x["a"] < 229 and x["e"] > 201]         # the teacher alone: nobody's child speech
+    assert [x for x in segs if x["a"] < 175 and x["e"] > 160 and x["top"] == "mic3"]
+    assert [x for x in S.child_segments(faint) if x["a"] < 229 and x["e"] > 201]   # as the engine has it today
+    with pytest.raises(ValueError):
+        P.act_with(act, "nope")
+    no_teacher = {**act, "db": {k: v for k, v in act["db"].items() if k != "teacher"}}
+    assert P.act_with(no_teacher, "heard") is None

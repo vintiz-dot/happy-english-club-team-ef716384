@@ -11,6 +11,7 @@ and uploads nothing: every figure is seconds, decibels or a share.
 
 or, from a harness that already has the tracks and segments.activity's output (one call per lesson):
   bleed_probe.measure(tracks, act, turns=[(from_s, to_s)])        # turns: optional, the tapped one-child turns
+  bleed_probe.act_with(act, "heard")                              # the same lesson as a candidate rule would see it
 
 It prints one JSON object:
   teacher: how much of the lapel has sound, says speech, is strong speech, is "the wearer" (louder than every mic),
@@ -162,10 +163,7 @@ def env_corr(x: np.ndarray, y: np.ndarray, ok: np.ndarray, w: int = ENV_FRAMES) 
     return np.clip(r, -1.0, 1.0)
 
 
-def decide(act: dict, bleed: dict, s: dict = segments.SETTINGS) -> tuple[np.ndarray, dict]:
-    """(teacher frames, {mic: child frames}) by segments.activity's rule with this bleed ({mic: dB}, or dB per
-    frame). With the engine's own bleed it gives the engine's own answer (tests/test_bleed_probe.py holds the two
-    together)."""
+def _decide(act: dict, bleed: dict, s: dict = segments.SETTINGS) -> tuple[np.ndarray, dict, dict]:
     db, margin, vad, n = act["db"], act["margin"], act["vad"], act["n"]
     mics = [m for m in MICS if m in db]
     live = {m: db[m] > s["dead_db"] for m in mics}
@@ -176,15 +174,42 @@ def decide(act: dict, bleed: dict, s: dict = segments.SETTINGS) -> tuple[np.ndar
         none_live = ~np.any(np.vstack([live[m] for m in mics]), axis=0)
         teacher = segments.smooth(vad["teacher"] & (margin["teacher"] >= s["teacher_margin_db"])
                                   & ((near >= -s["bleed_slack_db"]) | none_live), s["smooth_frames"])
-    child = {}
+    child, excess = {}, {}
     for m in mics:
         if bleed:
             expected = np.where(teacher, db["teacher"] - bleed[m], -200.0)
             ex = db[m] - np.maximum(db[m] - margin[m], expected)
         else:
             ex = margin[m]
+        excess[m] = ex
         child[m] = segments.smooth(vad[m] & (ex >= s["excess_db"]), s["smooth_frames"])
+    return teacher, child, excess
+
+
+def decide(act: dict, bleed: dict, s: dict = segments.SETTINGS) -> tuple[np.ndarray, dict]:
+    """(teacher frames, {mic: child frames}) by segments.activity's rule with this bleed ({mic: dB}, or dB per
+    frame). With the engine's own bleed it gives the engine's own answer (tests/test_bleed_probe.py holds the two
+    together)."""
+    teacher, child, _ = _decide(act, bleed, s)
     return teacher, child
+
+
+def act_with(act: dict, rule: str = "heard", s: dict = segments.SETTINGS) -> dict | None:
+    """segments.activity's output as it would be with the bleed measured by `rule` (one of RULES): a shallow copy
+    whose "teacher", "child", "excess" and "bleed" are replaced, for segments.child_segments / teacher_segments and
+    whatever is measured on them. None when the lesson has no teacher track or the rule could not be measured (the
+    engine's own output stands there). The per-frame arrays it shares with `act` are not copied."""
+    if rule not in RULES:
+        raise ValueError(rule)
+    if "teacher" not in act["db"]:
+        return None
+    est = bleeds(act, s)
+    bleed = block_bleeds(act, est["heard"], s) if rule == "blocks" else est[rule]
+    if not bleed:
+        return None
+    teacher, child, excess = _decide(act, bleed, s)
+    return {**act, "teacher": teacher, "child": child, "excess": excess,
+            "bleed": {m: round(float(np.median(v)), 1) for m, v in bleed.items()}}
 
 
 # ------------------------------------------------------------------ the figures
