@@ -1443,6 +1443,9 @@ def main(argv=None) -> int:
                 # The backup database's password verifier goes to the main database once (standby_hook.py).
                 import standby_hook
                 standby_hook.look(api, pc.log)
+                # The nightly database backup this server made (standby/db_backup.py) goes to Cloudflare R2 and Fix it.
+                import backup_hook
+                backup_hook.look(api, pc.log)
                 # A button pressed in Admin > Control center (restart, fresh backup copy, reboot): control.py.
                 _control_look(api)
             if a.watch and not a.list and not a.no_upload and not (a.cls or a.date) and not pc.stopped():

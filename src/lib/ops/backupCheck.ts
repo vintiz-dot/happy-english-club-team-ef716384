@@ -1,8 +1,14 @@
 /**
  * Admin > Fix it, the backup line (owner, 8 Dec 2026: "build the nightly backup"). Pure: the newest rows of
- * public.ops_backups (written by .github/workflows/db-backup.yml) in, plain words out.
+ * public.ops_backups in, plain words out. Since 10 Dec 2026 the Oracle lesson server makes the nightly copy
+ * (scripts/lesson-monitor/standby/db_backup.py, made_by 'server'): GitHub never started the workflow's schedule.
+ * .github/workflows/db-backup.yml is still the by-hand way (made_by 'github' or empty, with a link to its run).
  */
-export interface BackupRow { at: string; ok: boolean; bytes: number | null; error: string | null; runUrl: string | null }
+export interface BackupRow {
+  at: string; ok: boolean; bytes: number | null; error: string | null; runUrl: string | null;
+  /** "server": the lesson server's nightly copy; "github": the workflow, run by hand; null: an older row (GitHub). */
+  madeBy?: "server" | "github" | null;
+}
 export type BackupLevel = "ok" | "act" | "unknown";
 export interface BackupWords { level: BackupLevel; title: string; why: string; fix: string | null; runUrl: string | null }
 
@@ -42,7 +48,7 @@ export function backupWords(rows: BackupRow[], now: number): BackupWords {
       level: "act",
       title: "No database backup for more than a day",
       why: goodWords,
-      fix: "GitHub may have paused the nightly run. Ask Claude to look at the backup run.",
+      fix: "The lesson server makes the copy at 03:23 every night. Further down this page, check that the lesson server is running and up to date, and press Update the server if it offers it. If the next night is missed too, ask Claude to look.",
       runUrl: last.runUrl,
     };
   }
