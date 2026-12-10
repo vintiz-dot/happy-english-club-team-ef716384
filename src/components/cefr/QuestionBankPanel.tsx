@@ -346,6 +346,13 @@ export function QuestionBankPanel({ isAdmin }: { isAdmin: boolean }) {
           <SelectTrigger aria-label="Filter by skill" className="min-h-hec-target w-36"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All skills</SelectItem>{SKILLS.map((k) => <SelectItem key={k} value={k}>{SKILL_LABEL[k]}</SelectItem>)}</SelectContent>
         </Select>
+        {/* A page of drafts read through is approved in one go: tick the page, untick any that need work. */}
+        {items.length > 1 && (
+          <Button size="sm" variant="outline" className="min-h-hec-target"
+            onClick={() => setSelected(items.every((it) => selected.has(it.id)) ? new Set() : new Set(items.map((it) => it.id)))}>
+            {items.every((it) => selected.has(it.id)) ? "Clear the ticks" : `Tick all ${items.length} on this page`}
+          </Button>
+        )}
       </div>
 
       {selected.size > 0 && (
