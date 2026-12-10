@@ -32,13 +32,25 @@ eq("enquiry with a programme", L.whatLine({ kind: "enquiry", camp_year: null, pr
 eq("an unknown status reads as New", L.statusOf("odd").label, "New");
 eq("children that are not a list read as none", L.childrenOf({ children: null }), []);
 
+console.log("=== came from ===");
+eq("no source", L.sourceLabel(null), null);
+eq("an ad version", L.sourceLabel("fb-a"), "Facebook or Instagram ad (a)");
+eq("an ad click with no tag", L.sourceLabel("facebook"), "Facebook or Instagram ad");
+eq("a Google ad", L.sourceLabel("google-ads"), "Google ad");
+eq("a friend's named link", L.sourceLabel("ref-lan"), "A friend's link (lan)");
+eq("Google search by referrer", L.sourceLabel("web:www.google.com.vn"), "Google search");
+eq("Facebook post by referrer", L.sourceLabel("web:l.facebook.com"), "Facebook or Instagram (not an ad)");
+eq("another site", L.sourceLabel("web:example.org"), "The website example.org");
+eq("an unknown tag stays as typed", L.sourceLabel("Poster-Lang"), "poster-lang");
+
 console.log("=== CSV ===");
 const csv = L.toCsv([{ id: "1", kind: "camp", camp_year: 2027, parent_name: "=HYPERLINK(\"x\")", phone: "0975679889", email: null, zalo: null,
   contact_by: "zalo", children: [{ name: "Minh", grade: "3" }, { name: "An", grade: "1" }], program: null, returning_family: true,
-  message: "line one\nline two, with comma", lang: "vi", page: null, status: "new", admin_note: null, handled_at: null, created_at: "2026-12-07T06:00:00Z" }]);
+  message: "line one\nline two, with comma", lang: "vi", page: null, status: "new", admin_note: null, handled_at: null, created_at: "2026-12-07T06:00:00Z", source: "fb-b" }]);
 const [head, row] = csv.split("\r\n");
 eq("a header row", head.split(",")[0], "Received");
 eq("a formula is defused", row.includes(`"'=HYPERLINK(""x"")"`), true);
+eq("came from is the last column", row.endsWith("Facebook or Instagram ad (b)"), true);
 eq("children joined in one cell", row.includes("Minh, Grade 3; An, Grade 1"), true);
 eq("a message with a new line and a comma stays one quoted cell", row.includes(`"line one\nline two, with comma"`), true);
 

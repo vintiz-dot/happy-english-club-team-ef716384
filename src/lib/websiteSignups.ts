@@ -24,6 +24,8 @@ export interface WebsiteSignup {
   message: string | null;
   lang: "en" | "vi";
   page: string | null;
+  /** What brought the parent to the site (hanoienglish.com sends it): "fb-a", "ref", "web:google.com"... */
+  source?: string | null;
   status: SignupStatus;
   admin_note: string | null;
   handled_at: string | null;
@@ -91,6 +93,36 @@ export const CONTACT_LABEL: Record<string, string> = {
   whatsapp: "WhatsApp",
 };
 
+/**
+ * "Came from" in plain words. The site tags ad links with ?src=<channel>-<version> (fb-a, gg-search, ref-lan...),
+ * so the channel is the part before the first "-" and the version, if any, follows in brackets.
+ */
+const CHANNEL: Record<string, string> = {
+  fb: "Facebook or Instagram ad", facebook: "Facebook or Instagram ad", ig: "Facebook or Instagram ad", instagram: "Facebook or Instagram ad",
+  gg: "Google ad", "google-ads": "Google ad", gads: "Google ad",
+  gbp: "Google Maps profile", maps: "Google Maps profile",
+  ref: "A friend's link", referral: "A friend's link",
+  zalo: "Zalo", rc: "Reading Club", flyer: "A flyer",
+};
+const SITES: [RegExp, string][] = [
+  [/(^|\.)google\./, "Google search"], [/(^|\.)bing\.com$/, "Bing search"], [/(^|\.)coccoc\.com$/, "Cốc Cốc search"],
+  [/(^|\.)(facebook|fb|instagram)\.com$|^l\.facebook\.com$|^m\.facebook\.com$/, "Facebook or Instagram (not an ad)"],
+  [/(^|\.)zalo\.me$|(^|\.)zaloapp\.com$/, "Zalo"], [/(^|\.)youtube\.com$/, "YouTube"], [/(^|\.)kiddihub\./, "KiddiHub"],
+];
+export function sourceLabel(src: string | null | undefined): string | null {
+  const t = (src ?? "").trim().toLowerCase();
+  if (!t) return null;
+  if (t.startsWith("web:")) {
+    const host = t.slice(4).replace(/^www\./, "");
+    const hit = SITES.find(([re]) => re.test(host));
+    return hit ? hit[1] : `The website ${host}`;
+  }
+  if (CHANNEL[t]) return CHANNEL[t];
+  const i = t.indexOf("-");
+  if (i > 0 && CHANNEL[t.slice(0, i)]) return `${CHANNEL[t.slice(0, i)]} (${t.slice(i + 1)})`;
+  return t;
+}
+
 /** "Camp 2027" or "Enquiry: IELTS – Sun Class" */
 export function whatLine(s: Pick<WebsiteSignup, "kind" | "camp_year" | "program">): string {
   if (s.kind === "camp") return `Summer camp ${s.camp_year ?? ""}`.trim();
@@ -106,11 +138,12 @@ const cell = (v: unknown) => {
 
 /** The list as CSV for a spreadsheet, newest first as shown. */
 export function toCsv(rows: WebsiteSignup[]): string {
-  const head = ["Received", "What", "Status", "Parent", "Phone", "Email", "Contact by", "Children", "Returning 2026 family", "Message", "Language", "Staff note"];
+  const head = ["Received", "What", "Status", "Parent", "Phone", "Email", "Contact by", "Children", "Returning 2026 family", "Message", "Language", "Staff note", "Came from"];
   const lines = rows.map((r) => [
     r.created_at, whatLine(r), statusOf(r.status).label, r.parent_name, r.phone, r.email,
     r.contact_by ? CONTACT_LABEL[r.contact_by] : "", childrenOf(r).map(childLine).join("; "),
     r.returning_family ? "yes" : "", r.message, r.lang === "vi" ? "Vietnamese" : "English", r.admin_note,
+    sourceLabel(r.source) ?? "",
   ].map(cell).join(","));
   return [head.join(","), ...lines].join("\r\n");
 }
