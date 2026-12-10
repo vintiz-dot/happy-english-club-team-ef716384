@@ -84,6 +84,8 @@ console.log("=== constraints requested and read back ===");
   eq("a flag left on is reported", R.constraintsNotHonoured(c, { deviceId: "dev1", echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false }), ["echoCancellation: true"]);
   eq("a flag not reported is reported, never assumed", R.constraintsNotHonoured(c, { deviceId: "dev1", echoCancellation: false, noiseSuppression: false, autoGainControl: false }), ["voiceIsolation: not reported"]);
   eq("stereo and another device are reported", R.constraintsNotHonoured(c, { deviceId: "zzz", echoCancellation: false, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 2 }), ["deviceId: got another device", "channelCount: 2 (channel 0 is recorded)"]);
+  // 10 Dec 2026: the teacher's microphone used as one mic is both sides together (worklet.ts); the room is channel 0.
+  eq("a two-channel teacher microphone used as one mic says both sides are recorded", [R.constraintsNotHonoured(c, { deviceId: "dev1", echoCancellation: false, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 2 }, "teacher"), R.constraintsNotHonoured(c, { deviceId: "dev1", echoCancellation: false, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 2 }, "room")], [["channelCount: 2 (both sides are recorded as one)"], ["channelCount: 2 (channel 0 is recorded)"]]);
 }
 
 console.log("=== chunk maths ===");

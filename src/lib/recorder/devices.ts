@@ -16,7 +16,7 @@
 // "Microphone (3- USB Audio Device)" when the receiver moves to another port,
 // and the S500 shows as "Echo Cancelling Speakerphone (Anker PowerConf S500)".
 
-import { readSetup, type TwoChannelSetup } from "./twoChannel";
+import { olderThanMicCheck, readSetup, type TwoChannelSetup } from "./twoChannel";
 import type { TrackRole } from "./types";
 import { sha256Hex, randomUuid } from "./hash";
 
@@ -197,6 +197,13 @@ export function loadProfile(userId: string): DeviceProfile | null {
     if (!(p && p.version === 1 && p.teacher && p.room)) return null;
     // The students' mic number saved before 8 Dec 2026 (4, a Lark transmitter's number) reads as 5 (readSetup).
     if (p.twoChannel) p.twoChannel = readSetup(p.twoChannel) ?? undefined;
+    // 10 Dec 2026: a kit set-up copied in from another browser over a LATER mic check here is dropped: that mic
+    // check was saved as one mic, and it wins (the owner unticked "two mics" and the old set-up came straight back).
+    if (p.twoChannel && olderThanMicCheck(p.twoChannel, p.verifiedAt)) {
+      delete p.twoChannel;
+      p.checks = { ...(p.checks ?? {}), two_channel_dropped: "older than this mic check" };
+      saveProfile(p);
+    }
     return p;
   } catch { return null; }
 }
