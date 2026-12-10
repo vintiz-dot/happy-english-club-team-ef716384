@@ -35,6 +35,8 @@ import { PageError } from "@/components/student/looking/PageError";
 import { FadeImage, TILE_RATIO } from "@/components/student/looking/Media";
 import { MediaLightbox } from "@/components/student/looking/Lightbox";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
+import { useAuth } from "@/hooks/useAuth";
+import { reviewQuizTarget } from "@/lib/reviewQuizTarget";
 import { useCopy } from "@/lib/copy/useCopy";
 import { dayjs } from "@/lib/date";
 import {
@@ -180,6 +182,52 @@ function AttendanceChip({ attendance }: { attendance: NonNullable<NonNullable<Le
     <StatusBadge tone={tone} icon={icon}>
       {label.en}{label.vi ? <> · <span lang="vi">{label.vi}</span></> : null}
     </StatusBadge>
+  );
+}
+
+/**
+ * The report's "Review quiz" button (owner, 10 Dec 2026). The quiz is homework, done in the child's own account
+ * (the homework page, opened on that quiz). Signed in as the child or the family: that page, as before. On a parent's
+ * secret link (/r/<token>) the reader may be nobody, or whoever is signed in on that device: a teacher who opened a
+ * family's Zalo link landed on a child's homework page saying "Choose a child". So on the link page:
+ *  - signed in as staff: no link, a line saying the quiz opens only in the child's account;
+ *  - signed in as nobody: the button goes to sign-in, worded "Sign in as your child to do the quiz";
+ *  - signed in as a child or family: the homework, as before (the homework page itself refuses another family's).
+ */
+function ReviewQuizLink({ homeworkId }: { homeworkId: string }) {
+  const linkToken = useContext(ParentLinkToken);
+  const { user, role, loading } = useAuth();
+  const target = loading && linkToken ? "wait" : reviewQuizTarget(linkToken, !!user, role);
+  if (target === "wait") return null;
+  if (target === "staff") {
+    return (
+      <p className="text-hec-small text-hec-ink-soft">
+        <span className="block">Review quiz: the child does it in their own account. You are signed in as staff on this device, so it does not open here.</span>
+        <span lang="vi" className="block text-hec-caption">Bài ôn tập: học sinh làm trong tài khoản của con. Thiết bị này đang đăng nhập bằng tài khoản giáo viên nên không mở được ở đây.</span>
+      </p>
+    );
+  }
+  if (target === "signin") {
+    return (
+      <div className="space-y-2">
+        <Link to="/auth" className={cn(BUTTON_SECONDARY, "gap-2")}>
+          <Lightbulb className="h-4 w-4" aria-hidden="true" />
+          <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+        <p className="text-hec-caption text-hec-ink-soft">
+          <span className="block">Sign in with your child's account to do the quiz.</span>
+          <span lang="vi" className="block">Đăng nhập bằng tài khoản của con để làm bài.</span>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <Link to={`/student/assignments?homework=${encodeURIComponent(homeworkId)}`} className={cn(BUTTON_SECONDARY, "gap-2")}>
+      <Lightbulb className="h-4 w-4" aria-hidden="true" />
+      <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
+      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -386,13 +434,7 @@ function LessonReportCard({ v, studentId, open, onToggle, onOpenBig, audience }:
                   ))}
                 </ul>
               )}
-              {v.reviewHomeworkId && (
-                <Link to={`/student/assignments?homework=${v.reviewHomeworkId}`} className={cn(BUTTON_SECONDARY, "gap-2")}>
-                  <Lightbulb className="h-4 w-4" aria-hidden="true" />
-                  <span>Review quiz · <span lang="vi">Bài ôn tập</span></span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              )}
+              {v.reviewHomeworkId && <ReviewQuizLink homeworkId={v.reviewHomeworkId} />}
             </section>
           )}
 
