@@ -22,6 +22,7 @@ import { backupPaths, tvBackup } from "../_lib/reception-highlight-backup.ts";
 import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_lib/reception-lesson-cards.ts";
 import { homeworkThisMonth } from "../_lib/reception-homework.ts";
 import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
+import { topSpeakers, weekStart, type SpeakPlay } from "../_lib/reception-speakers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -493,6 +494,15 @@ Deno.serve(async (req) => {
 
     const [feedbackQr, zaloQr, googleQr] = await Promise.all([qr(settings.feedback_url), qr(settings.zalo_url), qr(settings.google_review_url)]);
 
+    // Speaking games (20261211100000): each class's top speaker this week, the child who said the most right
+    // answers out loud. Names and photos of children on today's register only; an error (the table not there
+    // yet) leaves the screen without that scene.
+    const speakFrom = weekStart(t.today);
+    const speakRes: any = await db.from("speak_plays").select("student_id, class_id, rights, day").gte("day", speakFrom).limit(5000)
+      .then((r: any) => r, () => ({ data: null, error: true }));
+    const speakers = speakRes?.error ? [] : topSpeakers((speakRes?.data ?? []) as SpeakPlay[], classes,
+      (id) => kids.get(id), (classId, id) => !!roster.get(classId)?.has(id), speakFrom);
+
     // The TV checks in on every refresh; the dashboard shows when it last did.
     // Only the packaged app says screen: "tv", so the admin preview does not count.
     if (body?.screen === "tv") {
@@ -511,6 +521,7 @@ Deno.serve(async (req) => {
       leaderboard: top.filter((r) => r.rank != null).slice(0, 10),
       everyone: top,
       class_boards: classBoards,
+      top_speakers: speakers,
       champions,
       courses,
       items,

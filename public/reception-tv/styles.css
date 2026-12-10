@@ -494,3 +494,19 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
 .hlback.portrait .hb-sub { margin-top: 40px; min-height: 230px; }
 .hlback.portrait .hb-line { font-size: 62px; max-width: 1170px; }
 .hlback.portrait .hb-prog { margin-top: 30px; max-width: 1170px; }
+
+/* ------------------------------------------------------------ top speakers this week (speakers.js, owner 10 Dec 2026)
+   One card a class: the child who said the most right answers out loud in the speaking games since Monday. */
+.sp-card { width: 400px; margin: 0 14px 24px 14px; padding: 22px 20px 24px; -webkit-align-items: center; align-items: center; text-align: center; }
+.sp-class { font-size: 20px; letter-spacing: 4px; text-transform: uppercase; color: #e2c078; font-weight: 600; margin-bottom: 16px;
+  max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-name { font-size: 30px; font-weight: 700; margin-top: 14px; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-n { font-family: "Playfair Display", Georgia, serif; font-size: 76px; font-weight: 700; color: #e2c078; line-height: 1.12; margin-top: 10px; }
+.sp-l { font-size: 22px; color: #dfe6f5; margin-top: 6px; }
+.sp-days { font-size: 18px; color: #aebbd6; margin-top: 10px; }
+.sp-card.small { padding: 12px 18px 14px; margin-bottom: 16px; }
+.sp-card.small .sp-class { margin-bottom: 8px; }
+.sp-card.small .sp-name { font-size: 26px; margin-top: 10px; }
+.sp-card.small .sp-n { font-size: 54px; margin-top: 2px; }
+.sp-card.small .sp-l { font-size: 19px; margin-top: 2px; }
+.sp-card.small .sp-days { font-size: 16px; margin-top: 6px; }
