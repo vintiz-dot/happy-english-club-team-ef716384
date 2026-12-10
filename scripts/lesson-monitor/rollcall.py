@@ -41,7 +41,15 @@ too, and windows of words taken from across the reading all hold the same mix, w
 so a reading is also split three ways into two sides, each embedded whole (first and second half, alternate pieces,
 two groups by voice; script_split), and refused as "not_one_voice" when the two sides of any split are not one voice
 by the same bar. A picture-band reading needs `picture_min_speech_s` (its 5-6 lines read fluently hold 5.5-9 s);
-under autoteach's own 8 s it always waits for the teacher. The read / talk parts keep enrol.clean_windows exactly.
+under autoteach's own 8 s it always waits for the teacher. The read / talk parts keep enrol.clean_windows exactly
+while that finds the child's `min_speech_s`.
+
+A ROLL CALL READ WITH PAUSES (10 Dec 2026): when enrol.clean_windows finds under `min_speech_s` over a child's read and
+talk parts, the parts are counted again as a reading is (script_stretches, script_windows), with the same floor and
+the reading's split check on each part. Why: of 67 parts in the lessons of 3-9 Dec, 24 were refused too_little_speech
+with the child heard for 15-45 s at their own mic (share 0.9 and over): a young child reads and answers word by word
+and never holds the unbroken 1.5 s that rule asks. Such a part's row says "rule": "bridged". Still only the teacher's
+answer teaches.
 """
 from __future__ import annotations
 
@@ -347,17 +355,21 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
             ws = enrol.clean_windows(act, mic, a, b)   # read / talk: one stretch per window, exactly as before
             wins, spans = [[w] for w in ws], ws
         row["clean_s"] = _r(sum(e - t for w in wins for t, e in w))
-        if not wins:
+        if not wins and part == SCRIPT:
             row["reason"] = "too_little_speech"
             continue
+        # a read / talk part with no window of the 1.5 s rule stays with its child: the parts may be counted again
+        # as a reading is (bridge_parts) when the child's roll call is short of its floor
         p = {"part": part, "mic": mic, "wins": wins, "spans": spans, "row": row, "share": d["share"],
-             "lead_db": d["lead_db"], "stretches": st}
+             "lead_db": d["lead_db"], "stretches": st, "at": (a, b)}
         if part == SCRIPT:
             readings.append({"sid": sid, "parts": [p], "first": a, "script_id": row["script_id"]})
         else:
             c = per.setdefault(sid, {"sid": sid, "parts": [], "first": a})
             c["parts"].append(p)
 
+    for c in per.values():
+        bridge_parts(c, act, s)
     groups = []
     todo = [(c, s["min_speech_s"], "roll_call") for c in per.values()] + \
            [(c, script_floor(c["script_id"], s), "reading") for c in readings]
@@ -367,6 +379,25 @@ def enrol_parts(act: dict, audio: dict[str, np.ndarray], rturns: list[tuple[str,
         if g is not None:
             groups.append(g)
     return groups, rows
+
+
+def bridge_parts(c: dict, act: dict, s: dict = SETTINGS) -> bool:
+    """A child's roll call (read + talk) whose clean speech by enrol.clean_windows is under min_speech_s: each part is
+    counted again as a daily reading is (script_stretches: pieces from script_min_window_s, pauses of up to
+    script_bridge_s on the child's mic bridged while the teacher is silent and no other mic leads; script_windows: 3 s
+    of speech joined in order). The parts then carry "stretches", so _part_group puts each through the reading's split
+    check, and their rows say "rule": "bridged". True when the parts were recounted. A roll call the old rule already
+    fills is left exactly as it was."""
+    if sum(e - t for p in c["parts"] for w in p["wins"] for t, e in w) >= s["min_speech_s"]:
+        return False
+    for p in c["parts"]:
+        a, b = p["at"]
+        st = script_stretches(act, p["mic"], a, b, s)
+        p["stretches"] = st
+        p["wins"], p["spans"] = script_windows(st, s), [(x[0][0], x[-1][1]) for x in st]
+        p["row"]["clean_s"] = _r(sum(e - t for w in p["wins"] for t, e in w))
+        p["row"]["rule"] = "bridged"
+    return True
 
 
 def script_floor(script: str | None, s: dict = SETTINGS) -> float:
@@ -390,6 +421,12 @@ def _part_group(c: dict, floor: float, kind: str, audio: dict, embedders: dict, 
     if secs < floor:
         refuse("too_little_speech")
         return None
+    if kind != "reading":
+        # a part with nothing clean in it gives no sample and keeps its own reason; the child's other part carries on
+        for p in c["parts"]:
+            if not p["wins"]:
+                p["row"]["reason"] = "too_little_speech"
+        c = dict(c, parts=[p for p in c["parts"] if p["wins"]])
     wins = [(p["mic"], win, k) for k, p in enumerate(c["parts"]) for win in p["wins"]]
     w = np.array([sum(e - t for t, e in win) for _, win, _ in wins])
     vecs_by: dict[str, np.ndarray] = {}
@@ -418,6 +455,25 @@ def _part_group(c: dict, floor: float, kind: str, audio: dict, embedders: dict, 
             refuse("not_one_voice")
             return None
         one = min(one, cos)
+    else:
+        # a roll call counted as a reading is (bridge_parts): a bridge joins whatever that one mic hears, so each
+        # part is split as a reading is. A part too short for two sides is not judged, but one part must be.
+        judged = 0
+        for p in c["parts"]:
+            if p.get("stretches") is None:
+                continue
+            name, cos = script_split(audio[p["mic"]], p["stretches"], embedders[shown], s)
+            if name is None:
+                continue
+            judged += 1
+            p["row"].update(split=name, split_cos=_r(cos, 3))
+            if cos is None or not np.isfinite(cos) or cos < es["one_voice_min"]:
+                refuse("not_one_voice")
+                return None
+            one = min(one, cos)
+        if not judged and any(p.get("stretches") is not None for p in c["parts"]):
+            refuse("not_one_voice")
+            return None
     which = np.array([k for _, _, k in wins])
     parts = []
     for k, p in enumerate(c["parts"]):

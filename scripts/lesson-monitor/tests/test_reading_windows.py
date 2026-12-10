@@ -1,7 +1,8 @@
 """A daily reading's clean speech (review, 1 Dec 2026): short picture-band lines and a beginner's word-by-word reading
 count, through short stretches (0.8 s) and pauses of up to 0.6 s bridged on the child's mic; a bridge never crosses a
 classmate leading at another mic or the teacher; a bridged pause is never counted; the voice vector comes from 3 s
-windows of the reading's speech joined in order; the read / talk parts are exactly as before. Second review: two
+windows of the reading's speech joined in order; the read / talk parts are exactly as before while the 1.5 s rule
+fills the child's 20 s, and are counted as a reading is when it does not (10 Dec 2026). Second review: two
 children sharing the reader's mic are refused by the reading's split check at the production thresholds (halves,
 alternate pieces, by voice), and a picture-band reading has its own 5 s floor. Synthetic audio only (lark_synth's
 hiss, lark_room's room and gains), never a real voice."""
@@ -122,8 +123,10 @@ def test_a_picture_band_reading_passes_the_8_s_floor_and_a_read_part_of_it_still
     groups, rows = reading(tracks, act, 19.5, 45.0)
     assert len(groups) == 1 and groups[0]["kind"] == "reading", rows
     assert 16.5 <= rows[0]["clean_s"] < 19.0 and groups[0]["enrol"]["windows"] >= 5
-    groups, rows = reading(tracks, act, 19.5, 45.0, part="read")       # read / talk keep the 1.5 s rule
-    assert not groups and rows[0]["reason"] == "too_little_speech" and rows[0]["clean_s"] == 0.0
+    assert enrol.clean_windows(act, "mic3", 19.5, 45.0) == []          # the 1.5 s rule: not one window
+    groups, rows = reading(tracks, act, 19.5, 45.0, part="read")       # a read part: counted the same way since
+    assert not groups and rows[0]["reason"] == "too_little_speech"     # 10 Dec 2026, and still under a roll
+    assert 16.5 <= rows[0]["clean_s"] < 19.0 and rows[0]["rule"] == "bridged"   # call's own 20 s floor
 
 
 # ------------------------------------------------------------------ (b) a beginner, word by word
@@ -245,10 +248,13 @@ def test_read_and_talk_parts_are_exactly_the_old_computation():
                           (tracks2, act2, [(KA, 99.5, 108.0, "read")])):
         groups, rows = rollcall.enrol_parts(ac, tr, turns, EMB)
         old = [enrol.clean_windows(ac, "mic2", a, b) for _, a, b, _ in turns]
-        assert [r["clean_s"] for r in rows] == [round(sum(e - t for t, e in w), 1) for w in old]
         if not any(old):
-            assert not groups and all(r["reason"] == "too_little_speech" for r in rows)
+            # under the roll call's floor by the old rule: counted as a reading is (below), and 5 lines are still
+            # far under 20 s
+            assert not groups and all(r["reason"] == "too_little_speech" and r["rule"] == "bridged" for r in rows)
             continue
+        assert [r["clean_s"] for r in rows] == [round(sum(e - t for t, e in w), 1) for w in old]
+        assert all("rule" not in r and "split" not in r for r in rows)
         wins = [(t, e, k) for k, w in enumerate(old) for t, e in w]
         V = np.array([voice.unit(np.asarray(BandEmbedder().embed(tr["mic2"][int(t * SR): int(e * SR)]), dtype=np.float64))
                       for t, e, _ in wins])
@@ -365,6 +371,81 @@ def test_read_and_talk_parts_are_never_split(monkeypatch):
     tracks, act = room(120, {KA: ("mic2", [(20, 50), (52, 95)], 21)})
     groups, rows = rollcall.enrol_parts(act, tracks, [(KA, 20.0, 51.0, "read"), (KA, 51.5, 96.0, "talk")], EMB)
     assert groups and all("split" not in r for r in rows)
+
+
+# ------------------------------------------------------------------ (g) a roll call read with pauses (10 Dec 2026)
+# Production, lessons of 3-9 Dec 2026: 24 of 67 roll-call parts were refused too_little_speech with the child heard
+# for 15-45 s at their own mic (share 0.9 and over). A young child reads and answers word by word; enrol.clean_windows
+# wants an unbroken 1.5 s. When that rule leaves a child's roll call under its 20 s, the parts are counted as a
+# reading is, split check included.
+WORDS_READ = lines(20.0, 40, 0.4, 0.3)         # 20.0-47.7 s: 16 s of speech, a word at a time
+WORDS_TALK = lines(55.0, 30, 0.6, 0.4)         # 55.0-84.6 s: 18 s of speech, short answers
+ROLL = [(KA, 19.5, 49.0, "read"), (KA, 54.5, 86.0, "talk")]
+
+
+def test_a_roll_call_read_word_by_word_lands_with_one_sample_per_part():
+    tracks, act = room(100, {KA: ("mic1", WORDS_READ + WORDS_TALK, 23)})
+    assert enrol.clean_windows(act, "mic1", 19.5, 49.0) == []          # until 10 Dec 2026: too_little_speech
+    groups, rows = rollcall.enrol_parts(act, tracks, ROLL, EMB)
+    assert len(groups) == 1, rows
+    g = groups[0]
+    assert g["suggested"] == KA and g["kind"] == "roll_call" and g["roll_call"] is True
+    assert [p["part"] for p in g["parts"]] == ["read", "talk"]
+    assert 15.0 <= g["parts"][0]["seconds"] < 19.0 and 17.0 <= g["parts"][1]["seconds"] < 22.0   # pauses not counted
+    assert g["seconds"] >= rollcall.SETTINGS["min_speech_s"] and g["score"] > 0.9
+    for r in rows:
+        assert r["outcome"] == "group" and r["rule"] == "bridged" and r["mic"] == "mic1"
+        assert r["split"] in ("halves", "alternate", "by_voice") and r["split_cos"] > 0.9
+    for t, e in g["spans"]:                                             # only where the child speaks
+        assert any(x - 0.7 <= t and e <= y + 0.7 for x, y in ((20.0, 47.7), (55.0, 84.6)))
+
+
+def test_a_roll_call_the_old_rule_fills_is_left_exactly_as_it_was():
+    tracks, act = room(120, {KA: ("mic2", [(20, 50), (52, 95)], 21)})
+    groups, rows = rollcall.enrol_parts(act, tracks, [(KA, 20.0, 51.0, "read"), (KA, 51.5, 96.0, "talk")], EMB)
+    assert groups and all("rule" not in r and "split" not in r for r in rows)
+    assert groups[0]["spans"] == [w for _, a, b, _ in [(KA, 20.0, 51.0, "read"), (KA, 51.5, 96.0, "talk")]
+                                  for w in enrol.clean_windows(act, "mic2", a, b)]
+
+
+def test_a_bridged_roll_call_keeps_the_20_s_floor():
+    read, talk = lines(20.0, 30, 0.4, 0.3), lines(55.0, 8, 0.6, 0.4)    # 12 s + 4.8 s of speech: under 20 s
+    tracks, act = room(100, {KA: ("mic1", read + talk, 23)})
+    groups, rows = rollcall.enrol_parts(act, tracks, ROLL, EMB)
+    assert not groups and [r["reason"] for r in rows] == ["too_little_speech", "too_little_speech"], rows
+    assert 11.0 <= rows[0]["clean_s"] < 15.0 and 4.0 <= rows[1]["clean_s"] < 7.0
+    assert all(r["rule"] == "bridged" for r in rows)
+
+
+def test_a_part_with_nothing_in_it_keeps_its_reason_and_the_other_part_lands():
+    long_talk = lines(55.0, 40, 0.6, 0.4)                               # 24 s of speech; the read part is silent
+    tracks, act = room(110, {KA: ("mic1", long_talk, 23)})
+    groups, rows = rollcall.enrol_parts(act, tracks, [(KA, 19.5, 49.0, "read"), (KA, 54.5, 96.0, "talk")], EMB)
+    # the silent read part hears nobody: it is no_mic_heard before any counting, as before
+    assert rows[0]["reason"] == "no_mic_heard" and rows[0]["outcome"] == "refused"
+    assert len(groups) == 1 and [p["part"] for p in groups[0]["parts"]] == ["talk"]
+    assert rows[1]["outcome"] == "group" and rows[1]["rule"] == "bridged"
+
+
+@pytest.mark.parametrize("case", ["alternate_words", "every_4th_word", "a_quarter_at_random"])
+def test_two_children_at_one_mic_in_a_bridged_roll_call_are_not_one_voice(case):
+    """A bridge joins whatever the child's mic hears, so a bridged roll call is split as a reading is."""
+    mic, (ka, kc) = MIC_MATES[case]
+    talk_a, talk_c = [(x + 35.0, y + 35.0) for x, y in ka], [(x + 35.0, y + 35.0) for x, y in kc]
+    tracks, act = room(100, {KA: (mic, ka + talk_a, 21), KC: (mic, kc + talk_c, 25)})
+    groups, rows = rollcall.enrol_parts(act, tracks, [(KA, 19.5, 46.5, "read"), (KA, 54.5, 81.5, "talk")], EMB)
+    assert not groups and all(r["reason"] == "not_one_voice" and r["rule"] == "bridged" for r in rows), rows
+    assert any(r.get("split_cos") is not None and r["split_cos"] < enrol.SETTINGS["one_voice_min"] for r in rows)
+
+
+def test_the_teachers_question_inside_a_bridged_talk_part_is_left_out():
+    talk = lines(55.0, 16, 0.6, 0.4) + lines(76.0, 20, 0.6, 0.4)        # the teacher asks at 71.2-75.5 s
+    tracks, act = room(110, {KA: ("mic1", WORDS_READ + talk, 23)}, teacher_words=[(71.2, 75.5)])
+    groups, rows = rollcall.enrol_parts(act, tracks, [(KA, 19.5, 49.0, "read"), (KA, 54.5, 97.0, "talk")], EMB)
+    assert len(groups) == 1 and all(r["rule"] == "bridged" for r in rows), rows
+    for t, e in groups[0]["spans"]:
+        assert e <= 71.6 or t >= 75.1                                   # no stretch runs across the question
+        assert act["teacher"][int(t / F): int(e / F)].mean() < 0.05
 
 
 def test_a_word_by_word_reading_by_another_child_still_sounds_like_them():
