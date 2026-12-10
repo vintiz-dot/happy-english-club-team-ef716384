@@ -50,7 +50,7 @@ def make_clip(w=320, h=180, secs=4.0, fps=15, sr=44100, sharp_at=2.0) -> bytes:
 
 SEGS = [{"start": 0.2, "end": 3.0, "text": "Hello my name is Lan and I like elephants because they are big",
          "no_speech_prob": 0.05, "avg_logprob": -0.2, "compression_ratio": 1.2,
-         "words": [{"word": w, "start": 0.2 + i * 0.22, "end": 0.4 + i * 0.22} for i, w in
+         "words": [{"w": w, "start": 0.2 + i * 0.22, "end": 0.4 + i * 0.22, "p": None} for i, w in
                    enumerate("Hello my name is Lan and I like elephants because they are big".split())]},
         {"start": 3.0, "end": 3.9, "text": "Thank you.", "no_speech_prob": 0.9, "avg_logprob": -0.4, "words": []}]
 
@@ -137,8 +137,8 @@ def test_run_stores_the_files_and_the_row():
     n = hb.run(api, lambda x: heard.append(len(x)) or SEGS, lambda line: None)
     r = api.rows["h1"]
     assert n == 1 and r["backup_state"] == "ready" and r["backup_error"] is None
-    assert set(api.files) == {"c1/backup/h1/v1-poster.jpg", "c1/backup/h1/v1-audio.m4a"}
-    assert api.files["c1/backup/h1/v1-audio.m4a"][0] == "audio/mp4" and api.files["c1/backup/h1/v1-poster.jpg"][0] == "image/jpeg"
+    assert set(api.files) == {"c1/backup/h1/v2-poster.jpg", "c1/backup/h1/v2-audio.m4a"}
+    assert api.files["c1/backup/h1/v2-audio.m4a"][0] == "audio/mp4" and api.files["c1/backup/h1/v2-poster.jpg"][0] == "image/jpeg"
     assert r["backup"]["poster"].endswith("poster.jpg") and r["backup"]["lines"] and heard  # 16 kHz went to the engine
     assert api.rpcs == [("class_highlight_backup_may_transcribe", {"p_highlight": "h1"})]
 
@@ -164,3 +164,25 @@ def test_a_clip_claimed_by_another_run_is_left_alone():
     api = FakeApi([dict(ROW, backup_state=None)]); api.clip = make_clip()
     api.rows["h1"]["backup_state"] = "working"  # someone else took it after we listed it
     assert hb.run(api, lambda x: SEGS, lambda line: None, rows=[dict(ROW)]) == 0
+
+
+def test_words_as_the_engine_gives_them_and_as_whisper_does():
+    eng = [{"start": 0, "end": 1, "text": "Hi Lan", "words": [{"w": "Hi", "start": 0, "end": 0.4}, {"w": "Lan", "start": 0.5, "end": 1}]}]
+    raw = [{"start": 0, "end": 1, "text": "Hi Lan", "words": [{"word": " Hi", "start": 0, "end": 0.4}, {"word": " Lan", "start": 0.5, "end": 1}]}]
+    assert hb.caption_lines(eng) == hb.caption_lines(raw) == [{"s": 0, "e": 1, "t": "Hi Lan", "w": [[0, 0.4, "Hi"], [0.5, 1, "Lan"]]}]
+
+
+def test_a_long_segment_without_word_times_is_split_into_short_timed_lines():
+    txt = "Hello everyone, my name is Jessica. Today I talk about the school with my mom and my dad."
+    lines = hb.caption_lines([{"start": 10.0, "end": 18.0, "text": txt, "words": []}])
+    assert len(lines) > 1 and all(len(ln["t"]) <= 42 for ln in lines)
+    assert " ".join(ln["t"] for ln in lines) == txt
+    assert lines[0]["s"] == 10.0 and abs(lines[-1]["e"] - 18.0) < 0.02
+    assert all(len(ln["w"]) == len(ln["t"].split()) for ln in lines)
+
+
+def test_a_backup_made_by_an_older_version_is_made_again():
+    api = FakeApi([dict(ROW, backup_state="ready", backup_at="2026-12-10T01:23:23Z")]); api.clip = make_clip()
+    api.rows["h1"]["backup"] = {"v": 1}
+    n = hb.run(api, lambda x: SEGS, lambda line: None, rows=[dict(ROW, backup_state="ready")])
+    assert n == 1 and api.rows["h1"]["backup"]["v"] == 2 and api.rows["h1"]["backup_state"] == "ready"
