@@ -682,6 +682,7 @@ const SUITES = [
   // ladder; and the database record (skill, boxes, coins, streak, capped class points), compared with ladder.ts.
   { name: "speaking games", file: "speak-games.test.mjs", migrations: [] },
   { name: "speaking games db", file: "speak-games-db.test.mjs", migrations: ["20261211100000_speak_games.sql"] },
+  { name: "speaking games play", file: "speak-games-play.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>

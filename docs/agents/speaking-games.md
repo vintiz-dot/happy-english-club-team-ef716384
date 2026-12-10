@@ -1,0 +1,47 @@
+# Speaking games ("Speak & Play") (owner, 10 Dec 2026)
+
+Read this before changing `src/lib/speakGames`, `src/components/speakGames`, `/student/games`, `/games-preview`, or the `speak_*` tables and functions.
+
+## What the owner asked for and agreed
+
+The owner's aim: "my students will be fluent speakers of English", through games the children want to come back to, built for each class from that class's own content. Seven decisions (grill round 1, owner: "yes to all", 10 Dec 2026):
+
+1. Class first, home second. A 5 to 10 minute game on the big screen in class; the same games at home on the parent's phone, reached from the lesson report link with no password.
+2. The voice is the only controller. A child scores only by saying the answer aloud. No tapping an answer.
+3. Three games first: Speak Sprint (race the clock), Treasure Talk (chests, missed tasks return), Team Showdown (two teams, one screen, in class).
+4. Teach Pip: the child teaches the mascot the unit's big idea aloud; Pip only asks, never marks; the teacher approves a draft result.
+5. Game points go on the same class leaderboard with a daily cap; a daily speaking streak; each class's top speaker of the week on the reception TV.
+6. The youngest classes (no decks in the app yet, cannot read) come second, with a picture-and-say version using real photos only.
+7. About 15 minutes of games and one Teach Pip talk per child per day.
+
+Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games home, the preview. Not built yet: Team Showdown, Teach Pip, the TV's top speaker, the youngest classes' version.
+
+## Rules
+
+- **Nothing is written by a model and nothing about a task is stored.** Every task is lifted in the browser from a slide of the class's own lesson decks (`bank.ts`). A deck that changes changes its games. Do not add a task table or generated tasks.
+- **Only the voice scores.** No button may count as an answer. "I don't know" is a miss; "I have finished" only stops the listening. The typed ear (`listen.ts typedEar`) exists for the preview page and the suites only; the signed-in page never passes `typed`.
+- **`hear.ts judge` is the one place a spoken answer is judged.** A grammar fix is strict: the whole right sentence, and never when what was heard matches the mistake on screen at least as well. The speech engine is never given the right answer as a phrase to expect for a fix or a join (`listen.ts`, `games.ts phrasesFor`).
+- **A task must be fair to say.** `bank.ts` leaves out a fix whose correction cannot be heard (a comma, an apostrophe, your/you're), a question that needs its page ("Does Kiki have a ball?"), a clue that contains its own answer, and any line with a child's name slot. `speak-games.test.mjs` builds the bank from every unit in the repo.
+- **Silence is not a wrong answer.** Nothing heard gets one more go, said once; only then is it a miss. A task the Sprint clock cut off before the child could speak is not an answer at all.
+- **The microphone is open only while a task is listening**, is asked for by the child's tap on Play, and is closed when the game ends. Nothing is recorded or kept: sound goes to the speech engine and only words come back. Azure bills the seconds it is sent, so never stream a whole game.
+- **The database does every sum that matters** (migration `20261211100000_speak_games.sql`): class points (5 per task said right, at most 40 a game and 100 a day, as `point_transactions` type `engagement`), coins (never more than the right answers could bring), the day streak, each task's box. The numbers live in `speak_limits()`. `ladder.ts` mirrors the arithmetic for the screen; `speak-games-db.test.mjs` holds the two together. Tables are read-only to the browser; writes go through `speak_finish` (home: `can_view_student`, and the child must be in the class today) and `speak_class_finish` (class: a teacher of that class).
+- **No child is compared with a classmate on the games' screens.** A family sees its own child's line and the class total only (`speak_class_week`).
+- **The numbers are starting choices, not research.** Start skill 35, step 6, three in four right, boxes 1/2/4/8/16 days, a scripted word counted as said at accuracy 40, 1.3 s of quiet to end an answer: tune them from `speak_plays` and real plays, never by feel.
+- **Pictures:** a name task shows a photo only from `pictures.ts` (real photos with credits). No emoji, no drawings that teach a word. The chest in Treasure Talk is game furniture, not teaching content.
+- **Vietnamese is a draft** (`copy.ts`, every line `draft: true`), shown beneath the English for the bands that read it and for a family login.
+- **Motion** follows `apple-design` and the motion level: springs from `fx/motion.ts`, a bounce only on a reward (a right answer, the chosen chest), nothing moves under calm or off. The win scene is a Remotion composition (`remotion/WinScene.tsx`) played once by the Player, muted so it starts by itself; with motion calm or off it opens on its last frame. Remotion's free licence holds while HEC is three people or fewer (see `leaderboard/remotion/BoardPlayer.tsx`).
+- **The game stage is the design system's dark palette** (`.dark` around an inner `data-hec-theme="ivory"`), never colours of its own.
+
+## The preview
+
+`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`.
+
+## Not proven yet (10 Dec 2026)
+
+- Real microphones and real children: Azure's scripted assessment of a child's voice, the pass marks, the pauses, Zalo's in-app browser (the page asks to be opened in Chrome or Safari), iPhone Safari's speech recognition as the fallback.
+- A family login made from the report link may hold no role; `get-speech-token` refuses a login with no role, and the game then falls back to the browser's own listening.
+- Azure's price was not readable on Microsoft's page on 10 Dec 2026 (shown as "$-"). A community answer of Nov 2025 gives about 1.32 US dollars per audio hour, with pronunciation assessment inside that price; the price page lists it as an add-on. Confirm in the Azure portal before quoting a cost.
+
+## Tests
+
+`speak-games.test.mjs` (hearing, bank, ladder, level), `speak-games-db.test.mjs` (the migration: who may save, caps, streak, boxes), `speak-games-play.test.mjs` (the two games' rules, the record, the wording, the wiring).
