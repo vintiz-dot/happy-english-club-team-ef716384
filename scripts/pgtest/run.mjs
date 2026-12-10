@@ -687,6 +687,8 @@ const SUITES = [
   { name: "speaking games", file: "speak-games.test.mjs", migrations: [] },
   { name: "speaking games db", file: "speak-games-db.test.mjs", migrations: ["20261211100000_speak_games.sql"] },
   { name: "speaking games play", file: "speak-games-play.test.mjs", migrations: [] },
+  // The youngest classes (owner, 11 Dec 2026): common first words with real photos, for classes with no decks.
+  { name: "speaking games first words", file: "speak-first-words.test.mjs", migrations: [] },
   { name: "teach pip", file: "teach-pip.test.mjs", migrations: [] },
   { name: "teach pip db", file: "teach-pip-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211110000_teach_pip.sql"] },
 ];

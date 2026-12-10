@@ -155,6 +155,7 @@ export default function TeacherSpeakGames() {
                     <h2 className="font-display text-hec-h2 font-medium text-hec-ink">{title.en}</h2>
                   </div>
                   <p className="text-hec-body text-hec-ink-soft"><T k="showdown.body" /></p>
+                  {book.firstWords && <p className="text-hec-small text-hec-ink-soft" data-first-words-note><T k="firstWords.teacher" /></p>}
                   <p className="text-hec-small text-hec-ink-soft">
                     {players.length} children{pool.data?.from === "present" ? " marked present" : " enrolled (the register is not marked yet)"}: {players.map((p) => p.label).join(", ")}
                   </p>

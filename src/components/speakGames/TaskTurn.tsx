@@ -118,6 +118,10 @@ export function TaskTurn({
         setResult({ verdict, heard: full });
         setPhase("verdict");
         cb.current.onVerdict({ verdict, heard: full, secondsLeft });
+        // A child who cannot read yet cannot read the right word either: on a miss the screen says it (the photo
+        // stays beside it, below). Not in Team Showdown, where the teacher decides and says it.
+        const right = modelAnswer(item);
+        if (!verdict.ok && readAloud && right && !plain) void sayAloud(right, { slow: true, signal: life.signal });
         return;
       }
     })();
@@ -149,7 +153,7 @@ export function TaskTurn({
       <p className="text-hec-small font-medium uppercase tracking-wider text-hec-brass"><T k={doKey} viClassName="normal-case tracking-normal" /></p>
 
       <div className="w-full rounded-hec-lg border border-hec-line bg-hec-surface p-5 shadow-hec-2 sm:p-8">
-        {item.picture && phase !== "verdict" && (
+        {item.picture && (phase !== "verdict" || (readAloud && verdict !== null && !verdict.ok)) && (
           <img src={`/deck-photos/${item.picture}`} alt="" width={320} height={240} className="mx-auto mb-4 h-40 w-auto max-w-full rounded-hec-md object-contain sm:h-52" />
         )}
         {hidden ? (
