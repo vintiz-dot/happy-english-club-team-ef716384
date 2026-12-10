@@ -10,7 +10,7 @@ import { txEnded } from "@/lib/larkImports/queue";
 import { cutAfterLesson, cutNote } from "@/lib/larkImports/lessonCut";
 import { toast } from "sonner";
 import {
-  allowDrives, allowWriting, canWrite, clearFiles, clearSig, decideDrives, fileSig, filesToClear, sourceSigs, listPlaces, probeDrive, readDrive, readySignature, recordedInLesson, rememberPlace, verdictLine, writeTag,
+  allowDrives, allowWriting, canWrite, clearFiles, clearSig, decideDrives, fileSig, filesToClear, holdsNoSound, sourceSigs, listPlaces, probeDrive, readDrive, readySignature, recordedInLesson, rememberPlace, verdictLine, writeTag,
   type DirEntry, type DriveRead, type DriveVerdict, type Place, type SeenDrive,
 } from "@/lib/larkImports/drives";
 
@@ -170,7 +170,11 @@ export function LarkAutoImport({ recordingId, lessonMs, label, doneOnServer, onS
           const key = `${w.relativePath}|${w.file.size}|${w.file.lastModified}`;
           let info = headers.current.get(key);
           if (!info) { info = await headerOf(w.file).catch((e) => (e instanceof Error ? e : new Error(errText(e)))); headers.current.set(key, info); }
-          if (info instanceof Error) { problems.push(`${w.file.name}: ${info.message}`); continue; }
+          if (info instanceof Error) {
+            // A file the transmitter began and never wrote holds no recording: left out, the real ones still go.
+            if (holdsNoSound(w.file.size, (info as { code?: string }).code)) continue;
+            problems.push(`${w.file.name}: ${info.message}`); continue;
+          }
           // Recorded during another lesson (one transmitter recording two lessons in a row): not this lesson's.
           if (!recordedInLesson({ lastModified: w.file.lastModified, info }, lessonTime)) continue;
           files.push({ key, name: w.file.name, relativePath: w.relativePath, bytes: w.file.size, lastModified: w.file.lastModified, info, file: w.file, handle: w.handle });
