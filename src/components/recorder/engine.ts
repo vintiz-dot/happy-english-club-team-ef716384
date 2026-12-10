@@ -48,8 +48,11 @@ export interface Probe {
   readonly twoSides?: boolean;
   /** Two-channel kit: each side's level, about 10 times a second. */
   onSides?(fn: (l: SideLevels) => void): () => void;
-  /** Two-channel kit: which side the meters, the swap check and the test clip treat as the teacher. */
-  setTeacherSide?(c: 0 | 1): void;
+  /**
+   * Two-channel kit: which side the meters, the swap check and the test clip treat as the teacher. null (10 Dec
+   * 2026): the side is not known yet, so they hear both sides together, as a set-up saved without the check records.
+   */
+  setTeacherSide?(c: 0 | 1 | null): void;
   /** Two-channel kit: collect each side's level for `seconds` ("Speak now"). */
   listenSides?(seconds: number, onProgress?: (s: number) => void): Promise<{ windows: SideWindow[]; sameBlocks: number; blocks: number }>;
 }
@@ -90,7 +93,14 @@ async function openBrowserProbe(ids: { teacher: string; room: string; twoChannel
   try { opened = await src.openTracks({ teacher: ids.teacher, room: ids.room }); }
   catch (e) { await src.close(); throw e; }
   const twoSides = src.splitActive;
-  let side: 0 | 1 = 0;
+  // Not known until the which-side check says: until then the teacher meter and clip are both sides together.
+  let side: 0 | 1 | null = null;
+  const together = (l: Float32Array, r: Float32Array) => {
+    if (identicalBlocks(l, r)) return l;
+    const out = new Float32Array(l.length);
+    for (let i = 0; i < l.length; i++) { const v = l[i] + r[i]; out[i] = v > 1 ? 1 : v < -1 ? -1 : v; }
+    return out;
+  };
   const listeners = new Set<(l: { teacher: Level; room: Level }) => void>();
   const sideListeners = new Set<(l: SideLevels) => void>();
   let diffs: number[] = [];
@@ -99,8 +109,8 @@ async function openBrowserProbe(ids: { teacher: string; room: string; twoChannel
   let lastEmit = 0;
   src.onBatch = (b) => {
     const left = b.teacher, right = b.student ?? null;
-    const tb = side === 1 && right ? right : left;
-    const sb = right ? (side === 1 ? left : right) : null;
+    const tb = !right ? left : side === null ? together(left, right) : side === 1 ? right : left;
+    const sb = right && side !== null ? (side === 1 ? left : right) : null;
     const t = measure(tb), r = measure(b.room);
     if (Math.max(t.rmsDb, r.rmsDb) > SPEECH_DB) diffs.push(t.rmsDb - r.rmsDb);
     if (sink) { sink.teacher.push(tb.slice()); sink.room.push(b.room.slice()); if (sb) sink.student.push(sb.slice()); }
@@ -197,10 +207,16 @@ export const browserEngine: EngineApi = {
   async profileWithKit(client, userId) {
     const p = loadProfile(userId);
     if (!p || p.twoChannel || p.teacherOnPhone) return p;
+    // A copied set-up that loadProfile just dropped (older than this browser's mic check): this browser's row says so too.
+    if (p.checks?.two_channel_dropped && !p.checks.two_channel_dropped_sent) {
+      const told: DeviceProfile = { ...p, checks: { ...p.checks, two_channel_dropped_sent: true } };
+      saveProfile(told);
+      void this.saveProfileToServer(client, told).catch(() => null);
+    }
     try {
       const ask = (client as any).from("recorder_device_profiles").select("install_id, teacher_label, checks, updated_at").eq("user_id", userId);
       const res: any = await Promise.race([ask, new Promise((r) => setTimeout(() => r(null), 4000))]);
-      const setup = setupFromOtherBrowsers({ installId: p.installId, teacherLabel: p.teacher.label, hasSetup: false }, (res?.data ?? []) as any[]);
+      const setup = setupFromOtherBrowsers({ installId: p.installId, teacherLabel: p.teacher.label, hasSetup: false, verifiedAt: p.verifiedAt }, (res?.data ?? []) as any[]);
       if (!setup) return p;
       const next: DeviceProfile = { ...p, twoChannel: setup };
       saveProfile(next);

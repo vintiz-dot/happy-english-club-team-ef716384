@@ -6,6 +6,12 @@
  *
  * Labels only suggest; the meters and the playback decide. The engine's swap
  * measurement turns into "It looks like these are the other way round".
+ *
+ * 10 Dec 2026 (owner, a lesson already running: "it's the boya that's preventing
+ * me from setting up the mic"): once two microphones are chosen and open, nothing
+ * here holds the teacher up. The two-transmitter check and the test recording are
+ * offered, never required: skipped, the receiver is saved as one mic (both sides
+ * recorded together, worklet.ts) and the save says what was skipped.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Loader2, Mic, RefreshCw, ArrowLeftRight } from "lucide-react";
@@ -23,7 +29,7 @@ import { useRecorderDeps } from "./RecorderDeps";
 import type { Probe, ProbeResult } from "./engine";
 import { HelpPanels } from "./HelpPanels";
 import { LevelMeter, Notice, Status } from "./pieces";
-import { TwoChannelCheck, type TwoChannelDraft } from "./TwoChannelCheck";
+import { TwoChannelCheck, type TwoChannelDraft, type TwoChannelOutcome } from "./TwoChannelCheck";
 import { DEFAULT_STUDENT_MIC, looksLikeTwoChannelKit, sideName } from "@/lib/recorder";
 
 const STEPS = ["Before you start", "Choose the microphones", "Check the levels", "Test recording", "Internet", "Save"] as const;
@@ -65,6 +71,9 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
   const [probeObj, setProbeObj] = useState<Probe | null>(null);
   /** The last opened probe got two separate sides (kept after the microphones close for the later steps). */
   const [twoSidesOk, setTwoSidesOk] = useState(false);
+  /** How the which-side check last ended, and whether a receiver was opened for it: saved with the set-up. */
+  const [twoOutcome, setTwoOutcome] = useState<TwoChannelOutcome | null>(null);
+  const [twoOpened, setTwoOpened] = useState<"two" | "one" | null>(null);
 
   const browser = useMemo(() => browserCheck(engine.userAgent()), [engine]);
   useEffect(() => { engine.battery().then((b) => setBattery(batteryLine(b))).catch(() => {}); }, [engine]);
@@ -105,6 +114,7 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
     engine.openProbe({ teacher: teacherId, room: roomId, twoChannel: twoCh && !phoneTeacher }).then((p) => {
       if (cancelled) { void p.close(); return; }
       mine = p; probe.current = p; setProbeObj(p); setTwoSidesOk(!!p.twoSides);
+      if (twoCh && !phoneTeacher) setTwoOpened(p.twoSides ? "two" : "one");
       setNotHonoured(p.notHonoured);
       p.onLevel(setLevels);
     }).catch((e) => { if (!cancelled) setProbeErr(errOf(e)); });
@@ -157,6 +167,9 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
         swap_verdict: swap?.verdict ?? null, swap_median_db: swap?.medianTeacherMinusRoomDb ?? null,
         test_recorded: !!result, not_honoured: notHonoured ?? {}, browser: browser.name,
         upload_mbps: null, upload_measured: "at the first lesson",
+        // 10 Dec 2026: how the two-mic check went (numbers and words only), so a check that did not pass on the
+        // real receiver can be read from the server instead of guessed at.
+        ...(twoCh || twoTouched ? { two_channel_check: { ticked: twoCh, by_name: looksLikeTwoChannelKit(t.label), receiver: twoOpened, verdict: twoOutcome?.verdict ?? null, gap_db: twoOutcome?.gapDb ?? null, how: twoOutcome?.how ?? null, saved_as: twoReady ? "two" : "one" } } : {}),
       },
       verifiedAt: new Date().toISOString(),
       ...(twoReady ? { twoChannel: { teacherChannel: draft.teacherChannel, studentMic: draft.studentMic, larkToo: draft.larkToo, checkedAt: new Date().toISOString() } } : {}),
@@ -198,8 +211,10 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
 
   // The two-channel kit is ready once the receiver sends two sides and the teacher's side is known.
   const twoReady = twoCh && !phoneTeacher && twoSidesOk && draft.confirmed;
-  const twoBlocking = twoCh && !phoneTeacher && !twoReady;
-  const canNext = step === 0 ? false : step === 1 ? problems.length === 0 && !phoneTeacher : step === 2 ? !!levels && !probeErr && !twoBlocking : step === 3 ? !!result : true;
+  /** "Two mics" is ticked but the side is not known: the set-up goes on and is saved as one mic. Never a stop. */
+  const twoSkipped = twoCh && !phoneTeacher && !twoReady;
+  // Only what recording cannot do without holds Next: two different microphones (step 1) that open (step 2).
+  const canNext = step === 0 ? false : step === 1 ? problems.length === 0 && !phoneTeacher : step === 2 ? !!levels && !probeErr : true;
 
   return (
     <section aria-labelledby="wiz-h" className="space-y-5">
@@ -306,12 +321,7 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
           </div>
           {!levels ? <Status line={{ tone: "info", text: "Opening the microphones..." }} live /> : null}
           {twoCh && !phoneTeacher ? (
-            <>
-              <TwoChannelCheck probe={probeObj} draft={draft} onChange={setDraft} onRetry={() => void openProbe()} />
-              {probeObj && !probeObj.twoSides ? (
-                <Button variant="ghost" className="min-h-11" onClick={() => { setTwoTouched(true); setTwoCh(false); }}>Use it as one mic for now</Button>
-              ) : null}
-            </>
+            <TwoChannelCheck probe={probeObj} draft={draft} onChange={setDraft} onRetry={() => void openProbe()} onOutcome={setTwoOutcome} />
           ) : null}
           {warning ? (
             <Notice tone="warn" title={warning} role="alert" action={<Button variant="outline" className="min-h-11" onClick={() => void swapRoles()}><ArrowLeftRight className="h-4 w-4 mr-2" aria-hidden /> Swap them</Button>}>
@@ -327,6 +337,7 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
       {step === 3 && !probeErr && (
         <div className="space-y-5">
           <p className="text-base">Press the button and talk for {TEST_SECONDS} seconds. Then listen to both. Your voice should be clear on My microphone; the room should sound like the room.</p>
+          {!result && recording === null ? <p data-skip-test className="text-sm text-hec-ink-soft">No time now? Press Next: the recorder works without this test, and its screen shows both microphones moving during the lesson.</p> : null}
           <Button size="lg" className="min-h-12 text-base" onClick={() => void runTest()} disabled={recording !== null || !levels}>
             {recording !== null ? <><Loader2 className="h-5 w-5 mr-2 motion-safe:animate-spin" aria-hidden /> Recording... {Math.ceil(TEST_SECONDS - recording)} s</> : <><Mic className="h-5 w-5 mr-2" aria-hidden /> {result ? "Record again" : `Record ${TEST_SECONDS} seconds`}</>}
           </Button>
@@ -374,6 +385,8 @@ export function SetupWizard({ userId, onDone, onCancel }: { userId: string; onDo
             <p><span className="text-hec-ink-soft">Room microphone:</span> <span className="font-medium break-words">{rows.find((r) => r.device.deviceId === roomId)?.device.label}</span></p>
             {twoReady ? (
               <p><span className="text-hec-ink-soft">Two mics on one receiver:</span> <span className="font-medium">you on the {sideName(draft.teacherChannel)} side, the students' mic on the other, added as mic {draft.studentMic}{draft.larkToo ? " (Lark mics too)" : ""}</span></p>
+            ) : twoSkipped ? (
+              <p data-one-mic><span className="text-hec-ink-soft">Two mics on one receiver:</span> <span className="font-medium">saved as one mic for now, both sides recorded together. To keep the students' mic apart, run this microphone check again when you have a minute.</span></p>
             ) : null}
           </div>
           {battery?.tone === "warn" ? <Status line={battery} /> : null}
