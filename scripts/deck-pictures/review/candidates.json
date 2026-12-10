@@ -1,0 +1,822 @@
+{
+ "ant": [
+  {
+   "author": "Gzen92",
+   "file": "Fourmi (Formica rufa) (5 dioptries).jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  },
+  {
+   "author": "Retro Lenses",
+   "file": "Portrait of an ant, profile view.jpg",
+   "license": "CC BY 4.0",
+   "n": 2
+  }
+ ],
+ "apple": [
+  {
+   "author": "Jonathunder",
+   "file": "Honeycrisp.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "National Fruit Collection, Brogdale.",
+   "file": "Cross section of Fuji, National Fruit Collection (acc. 1963-019).jpg",
+   "license": "OGL 2",
+   "n": 2
+  }
+ ],
+ "arm": [
+  {
+   "author": "\u05d0\u05e0\u05d3\u05e8-\u05d5\u05d9\u05e7",
+   "file": "Arm2.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "backpack": [
+  {
+   "author": "WrS.tm.pl",
+   "file": "Plecak Hiker 50 L HiMountain.jpg",
+   "license": "CC0",
+   "n": 1
+  },
+  {
+   "author": "David Ring",
+   "file": "Knapsack.jpg",
+   "license": "CC0",
+   "n": 2
+  }
+ ],
+ "ball": [
+  {
+   "author": "\u0d15\u0d3e\u0d15\u0d4d\u0d15\u0d30",
+   "file": "Ball, \u0d2a\u0d28\u0d4d\u0d24\u0d4d.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Pallo_valmiina.jpg: Christopher Bruno",
+   "file": "Football Pallo valmiina-cropped.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "banana": [
+  {
+   "author": "Wilfredo Rodr\u00edguez (Wilfredor)",
+   "file": "Cavendish banana from Maracaibo.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Krzysztof Golik",
+   "file": "Bananas on black background 02.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "beach": [
+  {
+   "author": "Vyacheslav Argenberg",
+   "file": "Beach, Gili Meno Island, Indonesia.jpg",
+   "license": "CC BY 4.0",
+   "n": 1
+  }
+ ],
+ "bear": [
+  {
+   "author": "Francis C. Franklin",
+   "file": "European Brown Bear.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Jeff Kubina",
+   "file": "Giant Panda 2004-03-2.jpg",
+   "license": "Public domain",
+   "n": 2
+  }
+ ],
+ "bed": [
+  {
+   "author": "Juanejacome",
+   "file": "Imagerrrrrr.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "blocks": [
+  {
+   "author": "Unknown",
+   "file": "Toyblocks.JPG",
+   "license": "Public domain",
+   "n": 1
+  }
+ ],
+ "book": [
+  {
+   "author": "Unknown authorUnknown author",
+   "file": "Reimski evan\u0111elistar.10.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "Ealdgyth",
+   "file": "Americanstudbookvolume2open.jpg",
+   "license": "CC BY 3.0",
+   "n": 2
+  }
+ ],
+ "bottle": [
+  {
+   "author": "Unknown",
+   "file": "Bouteille nb.jpg",
+   "license": "Public domain",
+   "n": 1
+  }
+ ],
+ "box": [
+  {
+   "author": "Oxyman",
+   "file": "Large Wooden box.jpg",
+   "license": "CC BY 2.5",
+   "n": 1
+  },
+  {
+   "author": "Original uploader was Dark Tichondrias at en.wikipedia",
+   "file": "Elaborate wood box Tom Tanaka.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "bread": [
+  {
+   "author": "The original uploader was Klaus H\u00f6pfner at German Wikipedia. (Original text: Helge H\u00f6pfner)",
+   "file": "Assorted bread.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Tomascastelazo",
+   "file": "Home made sour dough bread.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "cake": [
+  {
+   "author": "Picture: Ville KoistinenModified by -Majestic-",
+   "file": "Runebergintorttu.jpg",
+   "license": "CC BY 2.5",
+   "n": 1
+  },
+  {
+   "author": "Gajda-13 at Danish Wikipedia",
+   "file": "Chokolade-kage.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "candy": [
+  {
+   "author": "Elisa Azzali",
+   "file": "Candy in Damascus.jpg",
+   "license": "CC BY 2.0",
+   "n": 1
+  }
+ ],
+ "car": [
+  {
+   "author": "J\u00fcrgen Sindermann",
+   "file": "Bundesarchiv Bild 183-J0711-0001-003, Warnem\u00fcnde, Stau.jpg",
+   "license": "CC BY-SA 3.0 de",
+   "n": 1
+  },
+  {
+   "author": "Jacques CATTELIN",
+   "file": "Capture d\u2019\u00e9cran 2016-10-14 \u00e0 21.26.28.png",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "carrot": [
+  {
+   "author": "Stephen Ausmus",
+   "file": "Carrots of many colors.jpg",
+   "license": "Public domain",
+   "n": 1
+  }
+ ],
+ "cat": [
+  {
+   "author": "TeamK (Karin Laurila) https://pixabay.com/en/users/TeamK-222368/",
+   "file": "Cat grooming.jpg",
+   "license": "CC0",
+   "n": 1
+  }
+ ],
+ "cheese": [
+  {
+   "author": "Eva K. / Eva K.",
+   "file": "Hartkaese HardCheeses.jpg",
+   "license": "GFDL 1.2",
+   "n": 1
+  }
+ ],
+ "chicken": [
+  {
+   "author": "Kruppert_Cubalaya.JPG: Kruppert",
+   "file": "Kruppert Cubalaya cropped.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "cloud": [
+  {
+   "author": "This file is published under the following Creative Commons license:Attribution NonCommercial Unported 3.0",
+   "file": "Cumulus cloud.jpg",
+   "license": "GFDL 1.2",
+   "n": 1
+  },
+  {
+   "author": "Akwugo",
+   "file": "Clouded sky.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "coat": [
+  {
+   "author": "Unknown authorUnknown author",
+   "file": "ROCK (regn-) med kapuschong Av m\u00f6rkgr\u00e5tt ylletyg, med svarta hornknappar - Hallwylska museet - 89134.tif",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "David Ring",
+   "file": "Coat (line art).jpg",
+   "license": "CC0",
+   "n": 2
+  }
+ ],
+ "crayon": [
+  {
+   "author": "Ks.mini",
+   "file": "Crayons with colors.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "cup": [
+  {
+   "author": "Christoph Kaiser",
+   "file": "Kaffeetasse halbhoch Golddekor 05, KPM.jpg",
+   "license": "CC BY-SA 2.0",
+   "n": 1
+  },
+  {
+   "author": "Unknown",
+   "file": "Cup with handles MET 69425.jpg",
+   "license": "CC0",
+   "n": 2
+  }
+ ],
+ "desk": [
+  {
+   "author": "Centraal Museum Utrecht (CMU) / Adriaan van Dam",
+   "file": "Willem Kromhout schrijfbureau (2).jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "dog": [
+  {
+   "author": "Markus Trienke",
+   "file": "Greenland 467 (35130903436) (cropped).jpg",
+   "license": "CC BY-SA 2.0",
+   "n": 1
+  }
+ ],
+ "duck": [
+  {
+   "author": "Rolf Dietrich Brecher from Germany",
+   "file": "Anas platyrhynchos (mixed pair) (32428014687).jpg",
+   "license": "CC BY 2.0",
+   "n": 1
+  }
+ ],
+ "ear": [
+  {
+   "author": "\u05e6\u05d5\u05dc\u05dd \u05e2\u05dc \u05d9\u05d3\u05d9 he:\u05de\u05e9\u05ea\u05de\u05e9:\u05d0\u05e0\u05d3\u05e8-\u05d5\u05d9\u05e7",
+   "file": "Closeup of a human ear.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "Salix",
+   "file": "Chinchilla-ear.JPG",
+   "license": "CC BY 2.5",
+   "n": 2
+  }
+ ],
+ "egg": [],
+ "eraser": [
+  {
+   "author": "Stefan-Xp",
+   "file": "Pelikan Radiergummi.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Alex Morfin",
+   "file": "Pencil eraser.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "eye": [
+  {
+   "author": "che (Please credit as \"Petr Nov\u00e1k, Wikipedia\" in case you use this outside Wikimedia projects.)",
+   "file": "Eye iris.jpg",
+   "license": "CC BY-SA 2.5",
+   "n": 1
+  }
+ ],
+ "finger": [
+  {
+   "author": "Sciencia58",
+   "file": "Human fingers both sides 2.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  }
+ ],
+ "giraffe": [
+  {
+   "author": "John Walker",
+   "file": "Giraffen.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "Muhammad Mahdi Karim Facebook The making of this document was supported by Wikimedia CH. (Submit your project!) For all the files concerned, please see the category Supported by Wikimedia CH. \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u2219 \u09ac\u09be\u0982\u09b2\u09be \u2219 \u010de\u0161tina \u2219 Deutsch \u2219 English \u2219 Esperanto \u2219 espa\u00f1ol \u2219 fran\u00e7ais \u2219 galego \u2219 \u0939\u093f\u0928\u094d\u0926\u0940 \u2219 magyar \u2219 italiano \u2219 \u65e5\u672c\u8a9e \u2219 \u043c\u0430\u043a\u0435\u0434\u043e\u043d\u0441\u043a\u0438 \u2219 Nederlands \u2219 portugu\u00eas do Brasil \u2219 rumantsch \u2219 \u0440\u0443\u0441\u0441\u043a\u0438\u0439 \u2219 sicilianu \u2219 sloven\u0161\u010dina \u2219 \u0ba4\u0bae\u0bbf\u0bb4\u0bcd \u2219 \u0443\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0430 \u2219 \u4e2d\u6587 \u2219 +/\u2212",
+   "file": "Giraffe Mikumi National Park.jpg",
+   "license": "GFDL 1.2",
+   "n": 2
+  }
+ ],
+ "hair": [
+  {
+   "author": "4028mdk09",
+   "file": "Borsten ausgewachsenes Mangalitza-Schwein.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "head": [
+  {
+   "author": "Patrick J. Lynch, medical illustrator",
+   "file": "Head lateral sagittal brain.jpg",
+   "license": "CC BY 2.5",
+   "n": 1
+  }
+ ],
+ "house": [
+  {
+   "author": "BrendelSignature at en.wikipedia",
+   "file": "Ranch style home in Salinas, California.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Alexander Leisser",
+   "file": "Luo village 05.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "ice cream": [
+  {
+   "author": "Peachyeung316",
+   "file": "A cup of three ice cream in Victoria Peak Hong Kong.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  },
+  {
+   "author": "Ella Olsson from Stockholm, Sweden",
+   "file": "Frozen Fruit Ice Cream (44474096241).jpg",
+   "license": "CC BY 2.0",
+   "n": 2
+  }
+ ],
+ "key": [
+  {
+   "author": "Jorge Barrios",
+   "file": "Llave bronce.jpg",
+   "license": "Public domain",
+   "n": 1
+  }
+ ],
+ "leg": [
+  {
+   "author": "Matthew Bowden www.digitallyrefreshing.com",
+   "file": "Legs.jpg",
+   "license": "Attribution",
+   "n": 1
+  }
+ ],
+ "lemon": [
+  {
+   "author": "Franz Eugen K\u00f6hler, K\u00f6hler's Medizinal-Pflanzen",
+   "file": "Citrus x limon - K\u00f6hler\u2013s Medizinal-Pflanzen-041.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "Benjam\u00edn N\u00fa\u00f1ez Gonz\u00e1lez",
+   "file": "Limonero con injerto de naranjo, Sevilla, Espa\u00f1a, noviembre de 2011.JPG",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "monkey": [
+  {
+   "author": "Photo by Whaldener Endo (Edit: Noise reduction and sharpening by User:Diliff.",
+   "file": "Cebus albifrons edit.jpg",
+   "license": "CC BY 2.5",
+   "n": 1
+  },
+  {
+   "author": "Adrian Pingstone",
+   "file": "Tamarin.monkey.500pix.jpg",
+   "license": "Public domain",
+   "n": 2
+  }
+ ],
+ "moon": [
+  {
+   "author": "Gregory H. Revera",
+   "file": "FullMoon2010.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "NASA",
+   "file": "Solar eclipse taken from Artemis II - April 2026.jpg",
+   "license": "Public domain",
+   "n": 2
+  }
+ ],
+ "mouth": [
+  {
+   "author": "https://www.scientificanimations.com",
+   "file": "3D Medical Animation Oral Cavity.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  }
+ ],
+ "noodles": [],
+ "pen": [
+  {
+   "author": "Unknown",
+   "file": "Many colored pens.jpg",
+   "license": "CC BY 2.0",
+   "n": 1
+  },
+  {
+   "author": "Enrique \u00cd\u00f1iguez Rodr\u00edguez (Qoan)",
+   "file": "Inoxcrom Wall Street. Nib. M.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "pencil": [
+  {
+   "author": "Ole Palnatoke Andersen",
+   "file": "2014-01-16-Hittegods (12009261426).jpg",
+   "license": "CC BY-SA 2.0",
+   "n": 1
+  }
+ ],
+ "phone": [
+  {
+   "author": "Marus",
+   "file": "Mobile phone PHS Japan 1997-2003.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "Samsung Galaxy Note 10 &amp; Google",
+   "file": "Android smartphones.jpg",
+   "license": "CC BY 3.0",
+   "n": 2
+  }
+ ],
+ "pig": [
+  {
+   "author": "Scott Bauer, USDA",
+   "file": "Sow with piglet.jpg",
+   "license": "Public domain",
+   "n": 1
+  }
+ ],
+ "pizza": [
+  {
+   "author": "Valerio Capello at English Wikipedia",
+   "file": "Eq it-na pizza-margherita sep2005 sml.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "igorovsyannykov",
+   "file": "Pizza-3007395.jpg",
+   "license": "CC0",
+   "n": 2
+  }
+ ],
+ "puzzle": [
+  {
+   "author": "Scouten",
+   "file": "Jigsaw puzzle 01 by Scouten.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "CrazyPhunk",
+   "file": "Puzzle-piece.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "rainbow": [
+  {
+   "author": "YG01",
+   "file": "A rainbow at sunset after rain in Gaziantep, Turkey.IMG 2448.jpg",
+   "license": "CC BY 4.0",
+   "n": 1
+  },
+  {
+   "author": "Wing-Chi Poon",
+   "file": "WhereRainbowRises.jpg",
+   "license": "CC BY-SA 2.5",
+   "n": 2
+  }
+ ],
+ "rice": [
+  {
+   "author": "Ocdp",
+   "file": "Meshi 001.jpg",
+   "license": "CC0",
+   "n": 1
+  }
+ ],
+ "robot": [
+  {
+   "author": "Unknown",
+   "file": "Toyota Robot at Toyota Kaikan.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Eba1968",
+   "file": "Artaic Mosaic Fabrication Robot.png",
+   "license": "CC BY 3.0",
+   "n": 2
+  }
+ ],
+ "ruler": [
+  {
+   "author": "Gowolves109",
+   "file": "Measurement unit.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "User:Goele",
+   "file": "Ruler image.jpg",
+   "license": "CC0",
+   "n": 2
+  }
+ ],
+ "sheep": [
+  {
+   "author": "Keith Weller",
+   "file": "Flock of sheep.jpg",
+   "license": "Public domain",
+   "n": 1
+  },
+  {
+   "author": "Museum of Veterinary Anatomy FMVZ USP / Wagner Souza e Silva, edited by Rodrigo Tetsuo Argenton",
+   "file": "Sheep skeleton at MAV-USP.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "shirt": [
+  {
+   "author": "Manhattan",
+   "file": "Shirt, men's (AM 2015.44.1-1).jpg",
+   "license": "CC BY 4.0",
+   "n": 1
+  },
+  {
+   "author": "Unknown",
+   "file": "Blue Business Shirt.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "shoes": [
+  {
+   "author": "Unknown",
+   "file": "Skor fr\u00e5n 1700- till 1960-talet - Nordiska Museet - NMA.0056302.jpg",
+   "license": "CC BY 3.0 no",
+   "n": 1
+  }
+ ],
+ "skirt": [
+  {
+   "author": "iluvrhinestones from seattle, oceania, upload by Herrick",
+   "file": "Peasant skirt 1435043608.jpg",
+   "license": "CC BY-SA 2.0",
+   "n": 1
+  }
+ ],
+ "snake": [
+  {
+   "author": "Unknown",
+   "file": "Natrix natrix (Marek Szczepanek).jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "socks": [
+  {
+   "author": "Venemaa; Petseri rajoon, P\u00f5rste k\u00fcla; valmistaja: Hel\u00fc, Linda; fotograaf: Tuul, Toomas",
+   "file": "Villased sokid, STM 1998.jpg",
+   "license": "CC0",
+   "n": 1
+  }
+ ],
+ "spider": [
+  {
+   "author": "Termininja Marshal Hedin (File:Aptostichus female.jpg) Dr. David Midgley (File:Supunna sp.jpg) James Gathany (File:Black widow spider 9854 lores.jpg) Thomas Shahan (File:Phidippus putnami male.jpg) Viridiflavus (File:EresusSandaliatusHogeVeluwe.JPG) Mkullen (File:Gasteracantha cancriformis 2.jpg) George Chernilevsky (File:Brachypelma smithi 2009 G09.jpg) JJ Harrison (File:Thomisidae sp.jpg) Luis Miguel Bugallo S\u00e1nchez (File:Segestria florentina.jpg) Marshal Hedin (File:Female Calisoga sp. (Marshal Hedin).jpg) Fir0002 (File:Victorian funnelweb side.jpg) Akio Tanikawa (File:Pandava.laminata.female.-.tanikawa.jpg) Andr\u00e9 Karwath (File:Metellina mengei (aka).jpg) Fritz Geller-Grimm (File:Linothele fg01.jpg) Marshal Hedin (File:Titiotus.sp.(Marshal.Hedin).jpg) OpenCage (File:Atypus karschi.jpg) Siga (File:Uroctea durandi bl.jpg) Kaldari (File:Oxyopes salticus Kaldari 02.jpg)",
+   "file": "Spiders Diversity.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "spoon": [
+  {
+   "author": "THOR",
+   "file": "SpoonCollection.jpg",
+   "license": "CC BY 2.0",
+   "n": 1
+  },
+  {
+   "author": "Akwugo",
+   "file": "Ngaji.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "sun": [
+  {
+   "author": "Burkhard M\u00fccke",
+   "file": "Our Sun at a distance of 150 Mio. km.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  },
+  {
+   "author": "Mat\u00fa\u0161 Motlo",
+   "file": "The Sun in white light.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "t-shirt": [
+  {
+   "author": "David Ring",
+   "file": "T-shirt (drawing).jpg",
+   "license": "CC0",
+   "n": 1
+  }
+ ],
+ "table": [
+  {
+   "author": "Jean-Michel Frank",
+   "file": "Parsons Table.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  }
+ ],
+ "teddy bear": [
+  {
+   "author": "Smithsonian Museum of Natural History",
+   "file": "Teddy bear early 1900s - Smithsonian Museum of Natural History.jpg",
+   "license": "CC BY-SA 2.0",
+   "n": 1
+  },
+  {
+   "author": "thepeachpeddler from USA",
+   "file": "\"Stinkerbell\" 9.5-inch Steampunk Fairy Bear (29556553801).jpg",
+   "license": "CC BY 2.0",
+   "n": 2
+  }
+ ],
+ "teeth": [
+  {
+   "author": "David Shankbone",
+   "file": "Teeth by David Shankbone.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "No machine-readable author provided. Gleam~commonswiki assumed (based on copyright claims).",
+   "file": "Lower wisdom tooth.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "tiger": [
+  {
+   "author": "Seemaleena",
+   "file": "Adult male Royal Bengal tiger.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  },
+  {
+   "author": "Charles J. Sharp",
+   "file": "Bengal tiger (Panthera tigris tigris) female 3.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 2
+  }
+ ],
+ "tomato": [
+  {
+   "author": "User:Luigi Chiesa",
+   "file": "Pomodorini sulla pianta.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "Karelj",
+   "file": "Raj\u010de1.jpg",
+   "license": "Public domain",
+   "n": 2
+  }
+ ],
+ "train": [
+  {
+   "author": "Kabelleger / David Gubler",
+   "file": "UBTZ 2TE116UM-022 Cagaan Had - Sumangijn Zoo.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  }
+ ],
+ "tree": [
+  {
+   "author": "Willow",
+   "file": "Alnus glutinosa 011.jpg",
+   "license": "CC BY 2.5",
+   "n": 1
+  }
+ ],
+ "turtle": [
+  {
+   "author": "Brocken Inaglory",
+   "file": "Hawaii turtle 2.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  }
+ ],
+ "umbrella": [
+  {
+   "author": "MONNIN Jacques",
+   "file": "M0354 000727-005 1.jpg",
+   "license": "CC BY-SA 3.0",
+   "n": 1
+  },
+  {
+   "author": "\u0d15\u0d3e\u0d15\u0d4d\u0d15\u0d30",
+   "file": "An inside view of an Umbrella, \u0d15\u0d41\u0d1f\u0d2f\u0d41\u0d1f\u0d46 \u0d09\u0d7e\u0d35\u0d36\u0d02.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ],
+ "window": [
+  {
+   "author": "Dietmar Rabich",
+   "file": "Santorin (GR), Fira -- 2017 -- 2624.jpg",
+   "license": "CC BY-SA 4.0",
+   "n": 1
+  },
+  {
+   "author": "Nieuw~commonswiki",
+   "file": "Gordijnen aan venster.JPG",
+   "license": "CC BY-SA 3.0",
+   "n": 2
+  }
+ ]
+}
