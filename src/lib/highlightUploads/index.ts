@@ -30,6 +30,10 @@ async function prepare(blob: Blob, name: string, onProgress: (f: number) => void
     if (r.kind === "unsupported") {
       return { blob: file, ext, note: { key: "note.unsupported" } };
     }
+    if (r.kind === "broken") {
+      // the shrunk copy's picture stopped early twice: the original goes, never a copy that freezes
+      return { blob: file, ext, note: { key: "note.shrinkBroken", vars: { at: Math.round(r.stopsAt) } } };
+    }
     return { blob: file, ext, note: null };
   } catch (e) {
     console.warn("highlight shrink failed", e);
