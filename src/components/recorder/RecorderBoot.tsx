@@ -39,7 +39,8 @@ export class HideOnError extends Component<{ children: ReactNode }, { failed: bo
 function bootEngine(uid: string) {
   void import("./engine").then(({ browserEngine }) => boot({
     userId: uid,
-    createRecorder: () => browserEngine.createRecorder({ client: supabase as any, userId: uid, profile: browserEngine.loadProfile(uid) }),
+    createRecorder: async () => browserEngine.createRecorder({ client: supabase as any, userId: uid,
+      profile: (await browserEngine.profileWithKit?.(supabase as any, uid)) ?? browserEngine.loadProfile(uid) }),
     day: dayDeps(supabase, uid, () => Date.now()),
   })).catch(() => null);
 }
