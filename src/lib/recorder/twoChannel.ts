@@ -57,6 +57,9 @@ export function setupFromOtherBrowsers(
   if (mine.hasSetup || mine.teacherOnPhone || !mine.teacherLabel) return null;
   const found = rows
     .filter((r) => r && r.install_id !== mine.installId && r.teacher_label === mine.teacherLabel)
+    // Only a set-up whose mic check kept its result (10 Dec 2026 on): the side saved on 8 Dec, before that, was the
+    // silent one two days later, and copying it made the teacher track silence.
+    .filter((r) => ((r.checks as Record<string, any> | null)?.two_channel_check)?.saved_as === "two")
     .map((r) => ({ at: String(r.updated_at ?? ""), setup: readSetup((r.checks as Record<string, unknown> | null)?.two_channel) }))
     .filter((r): r is { at: string; setup: TwoChannelSetup } => !!r.setup)
     // 10 Dec 2026: only a set-up made AFTER this browser's own mic check. The owner unticked "two mics" in a mic

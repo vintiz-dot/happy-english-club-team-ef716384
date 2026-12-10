@@ -25,11 +25,13 @@ eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 6, la
 {
   const BOYA = "Microphone (BOYALINK) (2f05:1394)";
   const kit = { larkToo: false, checkedAt: "2026-12-08T13:36:49.417Z", studentMic: 4, teacherChannel: 0 };
+  // What the mic check keeps since 10 Dec 2026: how the side was found. Only such a set-up is copied.
+  const proof = { ticked: true, receiver: "two", verdict: "side", gap_db: 40, how: "speak", saved_as: "two" };
   const rows = [
     { install_id: "mine", teacher_label: BOYA, checks: { browser: "Google Chrome" }, updated_at: "2026-12-08T10:35:00Z" },
-    { install_id: "other", teacher_label: BOYA, checks: { two_channel: kit }, updated_at: "2026-12-08T13:36:00Z" },
-    { install_id: "old", teacher_label: BOYA, checks: { two_channel: { ...kit, teacherChannel: 1 } }, updated_at: "2026-12-07T09:00:00Z" },
-    { install_id: "lapel", teacher_label: "Microphone (GCK)", checks: { two_channel: { ...kit, teacherChannel: 1 } }, updated_at: "2026-12-09T09:00:00Z" },
+    { install_id: "other", teacher_label: BOYA, checks: { two_channel: kit, two_channel_check: proof }, updated_at: "2026-12-08T13:36:00Z" },
+    { install_id: "old", teacher_label: BOYA, checks: { two_channel: { ...kit, teacherChannel: 1 }, two_channel_check: proof }, updated_at: "2026-12-07T09:00:00Z" },
+    { install_id: "lapel", teacher_label: "Microphone (GCK)", checks: { two_channel: { ...kit, teacherChannel: 1 }, two_channel_check: proof }, updated_at: "2026-12-09T09:00:00Z" },
   ];
   const mine = { installId: "mine", teacherLabel: BOYA, hasSetup: false };
   eq("this browser has none: the newest set-up for the same receiver is taken (mic 4 reads as 5)", R.setupFromOtherBrowsers(mine, rows),
@@ -39,6 +41,8 @@ eq("a good setup reads back", R.readSetup({ teacherChannel: 1, studentMic: 6, la
   eq("another receiver's set-up is never taken", R.setupFromOtherBrowsers({ ...mine, teacherLabel: "Microphone (Other)" }, rows), null);
   eq("its own row does not count", R.setupFromOtherBrowsers({ ...mine, installId: "other" }, rows.slice(0, 2)), null);
   eq("no rows, or rows without a usable set-up: nothing", [R.setupFromOtherBrowsers(mine, []), R.setupFromOtherBrowsers(mine, [{ install_id: "x", teacher_label: BOYA, checks: { two_channel: { teacherChannel: 7 } }, updated_at: "z" }, { install_id: "y", teacher_label: BOYA, checks: null, updated_at: null }])], [null, null]);
+  eq("a set-up saved before the mic check kept its result (the school's, 8 Dec: its side was the silent one on 10 Dec) is never copied", R.setupFromOtherBrowsers(mine, rows.map((r) => ({ ...r, checks: { two_channel: r.checks.two_channel } }))), null);
+  eq("nor one whose check ended as one mic", R.setupFromOtherBrowsers(mine, rows.map((r) => ({ ...r, checks: { ...r.checks, two_channel_check: { ...proof, saved_as: "one" } } }))), null);
   // 10 Dec 2026 (Venus, live): the owner unticked "two mics" in a mic check at 11:06Z and the set-up of 8 Dec was
   // copied straight back, so the lesson was split with the silent side as the teacher. The newest decision wins.
   eq("a mic check here AFTER that set-up was saved as one mic: the old set-up is not copied back", R.setupFromOtherBrowsers({ ...mine, verifiedAt: "2026-12-10T11:06:32.725Z" }, rows), null);
