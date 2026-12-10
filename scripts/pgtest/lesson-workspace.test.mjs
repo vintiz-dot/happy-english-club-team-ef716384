@@ -1902,6 +1902,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({ busy: false, run: async () => {}, progress: null, stageRef: null, failure: null }); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => 'Downloading…';",
     "@/components/lessonReports/LessonPhotoCapture": "export default () => null;",
     "@/components/lessonReports/LessonPlanPicker": "export default () => null;",
+    "@/components/lessonReports/QuizLevelPanel": "export default () => null;",
     // C9: the chip shows what the page tells it (approvalUnchecked), as a marker the cases read.
     "@/components/lessonWorkspace/LessonWorkspace": "export const LessonLifecycleChip = ({ approvalUnchecked }) => approvalUnchecked ? <span data-chip-unchecked=\"\" /> : null; export const LessonWorkspace = ({ report }) => report;",
   };

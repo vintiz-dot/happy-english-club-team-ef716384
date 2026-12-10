@@ -615,6 +615,11 @@ const SUITES = [
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
   { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql"] },
+  // Review quiz sized to each class (owner, 10 Dec 2026, "too easy"): the level from the class's book and ages, the
+  // step from the last quizzes, the checks that drop guessable items, the warm up to stretch order.
+  { name: "lesson quiz level", file: "lesson-quiz-level.test.mjs", migrations: [] },
+  // The teacher's "too easy / about right / too hard" on the quiz a lesson started with (owner, 10 Dec 2026).
+  { name: "quiz level feel", file: "quiz-level-feel.test.mjs", migrations: ["20261210230000_quiz_level.sql"] },
   // The database server's memory, kept every half hour for the Fix it line (owner, 10 Dec 2026).
   { name: "ops db memory samples", file: "ops-db-memory-samples.test.mjs", migrations: ["20261210140000_ops_db_memory_samples.sql"] },
   // Admin > Fix it, the database check: which migration files are not in the database (8 Dec 2026).

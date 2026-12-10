@@ -66,9 +66,9 @@ const reply = {
   ],
   photos: [{ photo_id: "p1", caption: "The board", caption_vi: "Bảng" }, { photo_id: "pX", caption: "Other lesson", caption_vi: "" }],
   quiz: { title: "Review", questions: [
-    { id: "a", kind: "choice", prompt: "A cat is ...", prompt_vi: "", options: ["an animal", "a fruit"], answer: "an animal", accept: [], explain: "", explain_vi: "", objective: 0 },
+    { id: "a", kind: "choice", prompt: "A cat is ...", prompt_vi: "", options: ["an animal", "a fruit", "a toy"], answer: "an animal", accept: [], explain: "", explain_vi: "", objective: 0 },
     { id: "b", kind: "choice", prompt: "Bad", prompt_vi: "", options: ["x", "y"], answer: "z", accept: [], explain: "", explain_vi: "", objective: 0 },
-    { id: "c", kind: "order", prompt: "Order it", prompt_vi: "", options: ["are", "two cats", "sleeping"], answer: "two cats are sleeping", accept: [], explain: "", explain_vi: "", objective: 9 },
+    { id: "c", kind: "order", prompt: "Order it", prompt_vi: "", options: ["are", "two", "cats", "sleeping", "on", "beds"], answer: "two cats are sleeping on beds", accept: [], explain: "", explain_vi: "", objective: 9 },
   ] },
 };
 const body = D.cleanDraft(reply, ctx, workText);
@@ -278,13 +278,18 @@ console.log("=== sending the approval: guarded only, no fallback, the refusals =
     ...["c1", "c2", "c3"].map((id) => ({ id, kind: "choice", prompt: "A cat is", prompt_vi: "", options: ["an animal", "a fruit"], answer: "an animal", accept: [], explain: "", explain_vi: "", objective: 0 })),
   ];
   const b = D.cleanDraft({ ...reply, quiz: { title: "Grill", questions: qs } }, ctx, workText);
-  eq("grill: a fix with nothing to fix and a transform whose answer misses its start are dropped; easy kinds capped (2 choice, 1 write)",
-    b.quiz.questions.map((q) => q.kind), ["fix", "transform", "combine", "write", "choice", "choice"]);
+  eq("grill: a fix with nothing to fix, a transform whose answer misses its start, a second write and choices with 2 options are dropped",
+    b.quiz.questions.map((q) => q.kind), ["fix", "transform", "combine", "write"]);
+  eq("grill: what was left out goes to the teacher with the reason",
+    b.quiz.level.left_out.map((x) => x.why), ["it had nothing to fix", "its answer does not begin with its start words",
+      "a choice needs 3 or more different options", "a choice needs 3 or more different options", "a choice needs 3 or more different options",
+      "more of this kind than the level asks for"]);
   const [fix, tr, , wr] = b.quiz.questions;
   eq("grill: a fix keeps its accepted rewrites and where it was brought back from", [fix.accept, fix.recycled_from, fix.options], [["Two cats sleep."], "2026-11-20", []]);
   eq("grill: a transform keeps its start words", tr.start, "Does");
   eq("grill: a write keeps starters, length and only checks with a label and words",
-    [wr.frames, wr.min_words, wr.min_sentences, wr.checks.map((c) => c.label), wr.options], [["I have ...", "It is ..."], 12, 3, ["Use because"], []]);
+    // 12 words asked, raised to the level's 24 (level 3 when no plan is given): never shorter than the level.
+    [wr.frames, wr.min_words, wr.min_sentences, wr.checks.map((c) => c.label), wr.options], [["I have ...", "It is ..."], 24, 3, ["Use because"], []]);
   ok("grill: the reply schema names the new kinds and fields", ["fix", "transform", "combine", "write", "min_words", "checks", "recycled_from"].every((k) => JSON.stringify(D.DRAFT_JSON_SCHEMA).includes(k)));
   ok("grill: the instructions ask for the class's own mistakes, rewrites, joins, a paragraph and spaced recall",
     /kind "fix"/.test(D.DRAFT_SYSTEM) && /kind "transform"/.test(D.DRAFT_SYSTEM) && /kind "combine"/.test(D.DRAFT_SYSTEM) && /kind "write"/.test(D.DRAFT_SYSTEM) && /earlier_lessons/.test(D.DRAFT_SYSTEM));
@@ -299,7 +304,7 @@ console.log("=== sending the approval: guarded only, no fallback, the refusals =
   // The review screen: reading the draft back, checking it and mapping it for approval.
   const d = A.readDraft(b);
   eq("grill: the review screen reads every new field back", [d.quiz.questions[1].start, d.quiz.questions[3].min_words, d.quiz.questions[3].checks[0].any, d.quiz.questions[0].recycled_from],
-    ["Does", 12, ["because"], "2026-11-20"]);
+    ["Does", 24, ["because"], "2026-11-20"]);
   const probs = (q) => A.questionProblem({ ...d.quiz.questions[0], ...q });
   eq("grill: the review screen refuses a fix with nothing to fix, a transform off its start, a write without length or with a broken check",
     [probs({ answer: "Two cat are sleeping" }), probs({ kind: "transform", start: "Do", answer: "Does she?" }),
@@ -313,7 +318,7 @@ console.log("=== sending the approval: guarded only, no fallback, the refusals =
   eq("grill: approval sends the sentence kinds' accepts and start, and the write's parts",
     [sent[0].accept, sent[1].start, sent[3].frames, sent[3].min_sentences, sent[3].checks.length], [["Two cats sleep."], "Does", ["I have ...", "It is ..."], 3, 1]);
   ok("grill: the assignment text gives the starters and the length, never a model answer",
-    /Starters: I have \.\.\. \/ It is \.\.\./.test(args.p_quiz.body) && /At least 3 sentences and 12 words/.test(args.p_quiz.body)
+    /Starters: I have \.\.\. \/ It is \.\.\./.test(args.p_quiz.body) && /At least 3 sentences and 24 words/.test(args.p_quiz.body)
       && !args.p_quiz.body.includes("I love it because") && !args.p_quiz.body.includes("Does she like cats"));
 }
 

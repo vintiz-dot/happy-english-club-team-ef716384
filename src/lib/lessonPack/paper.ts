@@ -24,15 +24,24 @@ export type PaperDoc = {
 
 // Two families, not one per kind of question: every heading costs a seventh of a page, and a child's quiz should fit
 // one sheet of paper (both sides) so nothing needs stapling. What to do with each question is said in the question.
+// The ladder (owner, 10 Dec 2026: quizzes too easy): warm up (written from memory), think (find the mistake), stretch
+// (rewrite, join, build), then the paragraph; the chips beside each heading say which rung it is.
 type Family = { kinds: string[]; heading: string; instructions: string; space: "line" | "box" | "none" };
 const FAMILIES: Family[] = [
-  { kinds: ["choice", "gap"], heading: "Choose or fill the gap", instructions: "Tick one answer, or write the missing word in the gap. / Chọn một đáp án, hoặc điền từ còn thiếu vào chỗ trống.", space: "none" },
+  { kinds: ["choice", "gap"], heading: "Remember and write", instructions: "Write the missing word from memory, or tick one. / Tự nhớ và viết từ còn thiếu, hoặc chọn một đáp án.", space: "none" },
   { kinds: ["fix", "transform", "combine", "order"], heading: "Write the sentence", instructions: "Write the whole sentence on the line. / Viết cả câu vào dòng kẻ.", space: "line" },
 ];
+/** The rung of the ladder each kind is on (the draft's QUIZ_TIER in supabase/functions/_lib/lesson-report-draft.ts). */
+const TIER: Record<string, number> = { choice: 0, gap: 0, fix: 1, transform: 2, combine: 2, order: 2, write: 3 };
+const RUNG = ["Warm up", "Think", "Stretch", "Stretch"];
+/** The questions in ladder order (older quizzes were not stored that way); the same order on every sheet and the key. */
+export function ladder<T extends { kind: string }>(questions: T[]): T[] {
+  return questions.map((q, i) => ({ q, i })).sort((a, b) => (TIER[a.q.kind] ?? 1) - (TIER[b.q.kind] ?? 1) || a.i - b.i).map((x) => x.q);
+}
 /** What to do, said before a question whose own words do not already say it. */
 const TASKS: Record<string, { label: string; said: RegExp }> = {
   fix: { label: "Find the mistake and write it correctly", said: /mistake|correct|wrong|fix/i },
-  transform: { label: "Rewrite", said: /^(make|rewrite|change|write|turn|start|use|say)\b/i },
+  transform: { label: "Rewrite", said: /^(make|rewrite|change|write|turn|start|use|say|give|answer|ask|put)\b/i },
   combine: { label: "Join into one sentence", said: /^(join|combine|make one|link)\b/i },
   order: { label: "Put the words in order", said: /order|unscramble|arrange/i },
 };
@@ -71,7 +80,8 @@ function answerText(q: PackQuizQuestion): string | undefined {
 }
 
 /** The quiz as blocks: sentences to write together, quick questions together, in the order they first appear. A `write` gets its own block. */
-export function quizBlocks(questions: PackQuizQuestion[], teacher: boolean): DocBlock[] {
+export function quizBlocks(all: PackQuizQuestion[], teacher: boolean): DocBlock[] {
+  const questions = ladder(all);
   const blocks: DocBlock[] = [];
   const order: Family[] = [];
   for (const q of questions) {
@@ -79,7 +89,12 @@ export function quizBlocks(questions: PackQuizQuestion[], teacher: boolean): Doc
     if (f && !order.includes(f)) order.push(f);
   }
   for (const f of order) {
-    const items = questions.filter((q) => f.kinds.includes(q.kind)).map((q) => {
+    const mine = questions.filter((q) => f.kinds.includes(q.kind));
+    const rungs = [...new Set(mine.map((q) => RUNG[TIER[q.kind] ?? 1]))];
+    const instructions = f.kinds.includes("gap") && !mine.some((q) => q.kind === "choice")
+      ? "Write the missing word from memory. Spell it carefully. / Tự nhớ và viết từ còn thiếu, chú ý chính tả."
+      : f.instructions;
+    const items = mine.map((q) => {
       const a = teacher ? answerText(q) : undefined;
       return {
         q: questionText(q),
@@ -87,7 +102,7 @@ export function quizBlocks(questions: PackQuizQuestion[], teacher: boolean): Doc
         ...(a ? { answer: a } : {}),
       };
     });
-    blocks.push({ heading: f.heading, questions: { instructions: f.instructions, space: f.space, items } });
+    blocks.push({ heading: f.heading, chips: rungs, questions: { instructions, space: f.space, items } });
   }
   for (const q of questions.filter((x) => x.kind === "write")) {
     const length = [q.min_sentences ? `${q.min_sentences} sentences or more` : "", q.min_words ? `${q.min_words} words or more` : ""].filter(Boolean).join(", ");
@@ -99,7 +114,7 @@ export function quizBlocks(questions: PackQuizQuestion[], teacher: boolean): Doc
     const paragraphs = [q.prompt];
     if (checks.length) paragraphs.push(`Before you finish, check: ${checks.map((c) => c.charAt(0).toLowerCase() + c.slice(1)).join(" · ")}.`);
     blocks.push({
-      heading: "Write", ...(length ? { chips: [length] } : {}),
+      heading: "Write", chips: ["Stretch", ...(length ? [length] : [])],
       paragraphs,
       ...(lists.length ? { lists } : {}),
       writingLines: Math.min(9, Math.max(5, Math.ceil((q.min_words ?? 40) / 9) + 1)),

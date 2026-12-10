@@ -104,10 +104,37 @@ The owner found the quizzes "too basic": almost all choice / gap / order on voca
   . ! ? with letters) and passes every check (one of `any` appears as whole words). The result returns
   `words`, `sentences` and each check with `ok`, so the child sees exactly what to add; the teacher sees the text.
   Nothing a model writes about the child's work reaches the child: the marks are the database's.
-- The draft asks for 8-10 questions: 2-3 fix, 1-2 transform, 1-2 combine, exactly 1 write, at most 2 choice and
-  at most 1 gap and 1 order; `cleanDraft` caps the easy kinds (`KIND_CAP`) and drops a fix with nothing to fix or a
+- How many of each kind is now set per class (next section); `cleanDraft` drops a fix with nothing to fix or a
   transform whose answer does not begin with its start words.
 - Spaced recall: the draft's evidence carries `earlier_lessons` (`earlierLessons`), the class's grammar and
   vocabulary gaps from its approved reports 2, 4 and 8 lessons back; 2 items come from there, with `recycled_from`.
 - Tests: section H of `lesson-reports.test.mjs` (marking, what the child sees, the whole submit), "grill" cases in
   `lesson-report-approval.test.mjs` (the draft's checks, recall, the review screen and the approval mapping).
+
+### Sized to each class, warm up to stretch (owner, 10 Dec 2026: "TOOOO EASY"; `20261210230000_quiz_level.sql`)
+The owner printed Venus's spare quiz and found it far too easy. It was drafted under the old one-line prompt, and
+nothing had ever matched a quiz to a class's level: a 5-year-old's class got the same shape as a 12-year-old's.
+- **Level** (`supabase/functions/_lib/quiz-level.ts`, imports nothing): 0 to 8 from the class's book
+  (`classes.curriculum`: phonics 0, Look N = N, Oxford Discover / Reach Higher N = N+1, IELTS 6) or else its ages
+  (`age_range`), capped for very young classes and raised for teenagers; no book and no ages = level 3, said so.
+  `LEVELS` gives each level its number of questions, warm-up items, choice items allowed, fix and stretch items, the
+  shortest put-in-order sentence, and the paragraph's sentences and words. These numbers are the school's own starting
+  choices, not a study's: change them there, and the tests say what moved.
+- **Step**: up or down by 1 from each of the last 3 approved quizzes (at most 2 either way). The teacher's word wins
+  (`lesson_quiz_feels`: Too easy +1, About right 0, Too hard -1, on the report page of the lesson that STARTED with that
+  quiz); else the children's online marks when 3 or more did it (85% or more +1, 50% or less -1).
+- **Ladder**: warm up (gap written FROM MEMORY, few choice items, options of the same kind), think (find the mistake,
+  from the class's own mistakes), stretch (rewrite, join, put in order of single words), then the paragraph. Half or
+  more come from the class's real mistakes, this lesson's or the spaced-recall ones. The draft's evidence carries
+  `quiz_level` (the numbers and the reasons) and the prompt asks for exactly that.
+- **Checks** (`cleanQuiz`, no model): a question is LEFT OUT, with its reason, when its answer is in its own words or
+  printed in another question (gap, choice), a choice has fewer than 3 different options, an order has chunks instead
+  of words or is shorter than the level asks, a fix sentence is a different sentence rather than one small mistake,
+  there are more of a kind than the level asks, or the quiz is longer than the level asks. The kept questions are
+  stored in ladder order. `quiz.level` in the draft keeps the level, the reasons and the left-out questions; the
+  report page shows them to staff only ("How hard the quiz is", `QuizLevelPanel`), with the three feel buttons.
+- Paper: `src/lib/lessonPack/paper.ts` prints the same ladder with its rung beside each heading (rules in
+  `docs/agents/lesson-pack.md`).
+- Tests: `lesson-quiz-level.test.mjs` (levels for the live classes, steps, the old Venus quiz losing its guessable
+  items, every check, the three sample quizzes in `fixtures/quiz-level-samples.json` kept whole) and
+  `quiz-level-feel.test.mjs` (the feel table and its functions: which quiz, who may, RLS).
