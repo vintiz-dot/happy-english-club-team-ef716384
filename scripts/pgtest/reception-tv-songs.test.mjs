@@ -119,6 +119,12 @@ function fakeStorage(files) {
   let refused = null;
   try { await S.makeCopies({ api: wrongKey, convert }); } catch (e) { refused = e.message; }
   eq("without the service key it stops at the listing and says so", refused, "list music: HTTP 401 no");
+  const seen = [];
+  const spy = async (url, opts = {}) => { seen.push(opts.headers || {}); return new Response("[]", { status: 200 }); };
+  await S.storage("https://x.supabase.co", "eyJ.service.jwt", spy).list("music");
+  await S.storage("https://x.supabase.co", "sb_secret_abc", spy).list("music");
+  eq("the service_role key goes on both headers; a new secret key on apikey only (it is not a JWT)",
+    seen.map((h) => [h.Authorization ?? null, h.apikey]), [["Bearer eyJ.service.jwt", "eyJ.service.jwt"], [null, "sb_secret_abc"]]);
 }
 
 // real ffmpeg: a 3-second 44.1 kHz stereo AAC song in, a 24 kHz one-channel AAC copy out
@@ -249,6 +255,13 @@ console.log("music.js");
     [/push:\s*\n\s*branches: \[main\]/.test(wf), /workflow_dispatch:/.test(wf), /::add-mask::\$KEY/.test(wf), /reception-tv-songs\.mjs --plan/.test(wf),
       /if: steps\.plan\.outputs\.work != '' && steps\.plan\.outputs\.work != '0'\s*\n\s*run: sudo apt-get/.test(wf)], [true, true, true, true, true]);
   eq("the key is masked before it is written anywhere", wf.indexOf("::add-mask::") < wf.indexOf('SUPABASE_SERVICE_ROLE_KEY=$KEY'), true);
+  // the key picker, run on the Management API's answer in either order
+  const picker = wf.match(/node -e '([^']+)'/)[1];
+  const pick = (keys) => spawnSync(process.execPath, ["-e", picker], { input: JSON.stringify(keys), encoding: "utf8" }).stdout;
+  const legacy = [{ name: "anon", type: "legacy", api_key: "eyJ.anon" }, { name: "service_role", type: "legacy", api_key: "eyJ.service" }];
+  const fresh = [{ name: "default", type: "publishable", api_key: "sb_publishable_x" }, { name: "default", type: "secret", api_key: "sb_secret_y" }];
+  eq("the workflow picks the service_role key whatever the order, else a secret key, never the anon or publishable one",
+    [pick([...legacy, ...fresh]), pick([...fresh, ...legacy]), pick(fresh), pick(legacy.slice(0, 1))], ["eyJ.service", "eyJ.service", "sb_secret_y", ""]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

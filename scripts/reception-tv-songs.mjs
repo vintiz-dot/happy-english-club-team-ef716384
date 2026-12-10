@@ -76,9 +76,12 @@ export function transcode(input, output, { ffmpeg = "ffmpeg", ffprobe = "ffprobe
 
 const enc = (path) => path.split("/").map(encodeURIComponent).join("/");
 
-/** The Storage API with the service key. fetchImpl: for tests. */
+/**
+ * The Storage API with the service key. fetchImpl: for tests. The project's service_role key is a JWT and goes on
+ * both headers; a new secret key (sb_secret_...) is not a JWT, and Supabase says to send it on apikey only.
+ */
 export function storage(base, key, fetchImpl = fetch) {
-  const h = { Authorization: `Bearer ${key}`, apikey: key };
+  const h = String(key).startsWith("sb_") ? { apikey: key } : { Authorization: `Bearer ${key}`, apikey: key };
   const ok = async (r, what) => {
     if (!r.ok) throw new Error(`${what}: HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 200)}`);
     return r;
