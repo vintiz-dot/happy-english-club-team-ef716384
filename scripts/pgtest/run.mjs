@@ -382,6 +382,8 @@ const SUITES = [
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
   // Reception TV memory (10 Dec 2026, "closing this app to free up memory"): each song decoded once, half rate, mono; kept through videos.
   { name: "reception TV music memory", file: "reception-music-memory.test.mjs", migrations: [] },
+  // Reception TV restarts (10 Dec 2026: three in 30 s at the 21:00 pick-up): what the display was doing, on Admin > Reception > Screen.
+  { name: "reception TV restarts", file: "reception-restarts.test.mjs", migrations: [] },
   // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
   { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
   // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
