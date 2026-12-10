@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import LessonPlanPicker from "@/components/lessonReports/LessonPlanPicker";
+import QuizLevelPanel from "@/components/lessonReports/QuizLevelPanel";
 import { ErrorState, FOCUS, NAME, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
@@ -1121,6 +1122,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
             )}
           </EditorSection>
 
+          <QuizLevelPanel sessionId={sessionId} level={draft.quiz.level ?? null} canEdit={canEdit} />
           <QuizEditor draft={draft} review={review} setReview={changeReview} edit={edit} objectives={draft.objectives.length} />
 
           {canEdit && (
