@@ -188,6 +188,67 @@ def test_one_lark_lesson_end_to_end(pilot_root, lark_on):
     assert "student_id" not in json.dumps(body)                    # the database's "names nobody" rule
 
 
+def test_a_silent_teacher_mic_is_said_and_no_talk_time_is_made_up(pilot_root, lark_on, monkeypatch):
+    """Venus 10 Dec 2026: the teacher's transmitter sent digital silence all lesson, and the report said the teacher
+    wore the lapel and talked for 0-5 % of the lesson. The report now says there was no teacher reference."""
+    import test_multimic as me
+    real = me.lesson_audio
+
+    def silent_teacher():
+        files = real()
+        files["teacher"] = np.zeros_like(files["teacher"])
+        return files
+    monkeypatch.setattr(me, "lesson_audio", silent_teacher)
+    api = LarkApi()
+    assert nightly.process_one(api, ROW, LineModel(), STEP0, keep_local=False) == "saved"
+    body = api.saved[0]["p_body"]
+    mics = body["mics"]
+    assert mics["teacher_worn"] is False
+    assert mics["settings"]["teacher_ref"] == {"ok": False, "reason": "silent", "sound_share": 0.0, "teacher_s": 0.0,
+                                               "wearer_share": None}
+    assert mics["settings"]["lapel_lag"]["frames"] == 0
+    assert mics["settings"]["bleed_db"] == {} and "talk_time" not in body
+    assert all(ln.get("who") != "T" for ln in body["lines"])
+    assert mics["tracks"] == ["mic1", "mic2", "mic3", "mic4"] and mics["speaking"]["children_s"]   # the rest stands
+
+
+def test_a_working_teacher_mic_is_the_reference(pilot_root, lark_on):
+    api = LarkApi()
+    assert nightly.process_one(api, ROW, LineModel(), STEP0, keep_local=False) == "saved"
+    ref = api.saved[0]["p_body"]["mics"]["settings"]["teacher_ref"]
+    assert ref["ok"] is True and ref["reason"] is None and ref["sound_share"] > 0.99 and ref["teacher_s"] > 40
+
+
+def test_a_teacher_mic_that_runs_early_is_lined_up_and_the_report_says_by_how_much(pilot_root, lark_on, monkeypatch):
+    """11 Dec 2026: in the six kept lessons with a teacher track the lapel carried the teacher's voice 0.16-0.26 s
+    before the room and the Lark mics did. The report carries the lag it moved the lapel by, and what the rule said
+    without the move (numbers only)."""
+    import test_multimic as me
+    real = me.lesson_audio
+
+    def early_teacher():
+        files = real()
+        k = 7 * 512                       # seven 32 ms frames
+        files["teacher"] = np.concatenate([files["teacher"][k:], files["teacher"][:k]])
+        return files
+    api = LarkApi()
+    assert nightly.process_one(api, ROW, LineModel(), STEP0, keep_local=False) == "saved"
+    on_time = api.saved[0]["p_body"]["mics"]
+    assert on_time["settings"]["lapel_lag"]["frames"] == 0 and on_time["settings"]["lapel_lag"]["unmoved"] is None
+    monkeypatch.setattr(me, "lesson_audio", early_teacher)
+    api = LarkApi()
+    assert nightly.process_one(api, ROW, LineModel(), STEP0, keep_local=False) == "saved"
+    mics = api.saved[0]["p_body"]["mics"]
+    lag = mics["settings"]["lapel_lag"]
+    assert lag["frames"] == 7 and lag["tracks"] >= 3 and lag["r_best"] > lag["r_at_0"], lag
+    assert set(lag["unmoved"]) == {"bleed_db", "teacher_s", "child_s"}
+    assert mics["teacher_worn"] is True
+    for m, v in on_time["settings"]["bleed_db"].items():
+        assert abs(mics["settings"]["bleed_db"][m] - v) < 1.5, (mics["settings"]["bleed_db"], on_time["settings"]["bleed_db"])
+        assert lag["unmoved"]["bleed_db"][m] > v + 1.0                      # left early, the bleed read too far
+    assert abs(mics["speaking"]["teacher_s"] - on_time["speaking"]["teacher_s"]) < 3
+
+
 def sp_dbg(api):
     return api.saved[0]["p_body"]["mics"]["speaking"]
 
