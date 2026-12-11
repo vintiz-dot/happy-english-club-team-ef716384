@@ -213,7 +213,7 @@ Deno.serve(async (req) => {
     // laptop's helper hands in the TV's session code whenever it reads it, and says when it has just renewed the
     // permission itself; reception-tv-permission renews with that code twice a day, so the laptop no longer has
     // to be on the TV's Wi-Fi every other day. The code goes into a table only the server reads, and is never
-    // sent back. Until migration 20261211150000 is in, the writes fail quietly and the helper carries on as before.
+    // sent back. Until migration 20261211161500 is in, the writes fail quietly and the helper carries on as before.
     if (body?.op === "permission") {
       const code = cleanCode(body.code);
       if (!code) return json({ ok: false });

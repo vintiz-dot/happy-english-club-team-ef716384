@@ -1,6 +1,6 @@
 /**
  * The read and the button behind the Fix it line for the reception TV's permission (TvPermissionCheck.tsx):
- * the one row of public.reception_tv_permission (20261211150000), or null before the table is in, and "Renew now"
+ * the one row of public.reception_tv_permission (20261211161500), or null before the table is in, and "Renew now"
  * (edge function reception-tv-permission). The TV's code itself is never read here: no browser can.
  */
 import { supabase } from "@/integrations/supabase/client";
