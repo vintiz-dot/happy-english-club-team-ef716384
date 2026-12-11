@@ -5,6 +5,7 @@
 //   voice-daily   /teacher/voice-roll-call/<lesson>?mode=daily, the lesson in progress now
 //                 &band=picture|junior|teen   the class's course label: Look 1 / Oxford Discover 3 (default) / IELTS Y1
 //                 &rec=off                    the recorder is not running for the lesson (Start is disabled, the warning)
+//                 &mics=silent|quiet|behind   "Before you start": the teacher's microphone silent / quiet just now / the laptop behind
 //                 &run=reading                presses the first "Start reading" (the reading runner, turned to the child)
 //                 &mode=full                  the full roll call instead of the daily reading (the page's own parameter)
 //                 Children: 7 with voiceprint consent and one without; Present, Late, Absent and one not marked (the
@@ -160,6 +161,20 @@ function dailyCase(): DbPart {
       })),
       lesson_monitor_voice_print_status: () => (EMPTY ? { ...printStatus(), children: [] } : printStatus()),
       lesson_speaker_recording: () => (recordingOff ? [] : [{ recording_id: VREC, status: "recording", started_at: iso(0, 0), pre_start_ms: 0 }]),
+      // "Before you start" (11 Dec 2026): &mics=silent (the teacher's microphone sends nothing), &mics=quiet (it went
+      // quiet just now), &mics=behind (the laptop is behind); default: both microphones sending sound.
+      lesson_recording_live_check: () => {
+        const track = (quiet: number, newest_quiet: boolean, last_s_ago = 9) => ({ pieces: 4, quiet, newest_quiet, last_s_ago });
+        const mics = param("mics");
+        if (recordingOff) return { status: null, running_s: null, window: 4, tracks: {} };
+        return {
+          status: "recording", running_s: 780, window: 4,
+          tracks: {
+            teacher: mics === "silent" ? track(4, true) : mics === "quiet" ? track(1, true) : mics === "behind" ? track(0, false, 400) : track(0, false),
+            room: mics === "behind" ? track(0, false, 400) : track(0, false),
+          },
+        };
+      },
     },
   };
 }
@@ -278,6 +293,33 @@ function shellCase(): DbPart {
   return nowCase();
 }
 
+// ---------------------------------------------------------------- the voice test set (made-up turns and answers)
+function goldCase(): DbPart {
+  const base = dailyCase();
+  const kids = KIDS.filter((c) => c.consent === "granted").slice(0, 5).map((c) => ({ id: c.id, name: c.name }));
+  const noMic = param("mic") === "none";
+  const turn = (n: number, a: number, len: number, mic: string) => ({
+    id: uuid(n, 7702), recording_id: VREC, session_id: VS, class_name: "Comet Readers", session_date: hanoiToday(), mic,
+    a_s: a, e_s: a + len, mic_a_s: noMic ? null : a + 120.4, mic_e_s: noMic ? null : a + 120.4 + len, offset_s: 0, duration_s: 5400, children: kids,
+  });
+  return {
+    ...base,
+    rpcs: {
+      ...(base.rpcs ?? {}),
+      voice_gold_progress: () => (EMPTY
+        ? { target: 300, turns: 0, final: 0, agreed: 0, third: 0, disputed: 0, one: 0, none: 0, mine: 0, for_me: 0, audio_gone_open: 0, final_one_voice: 0 }
+        : { target: 300, turns: 450, final: 122, agreed: 113, third: 9, disputed: 4, one: 86, none: 238, mine: 160, for_me: 290, audio_gone_open: 0, final_one_voice: 97 }),
+      voice_gold_next: () => ({ turn: EMPTY ? null : turn(1, 754.2, 3.7, "mic3") }),
+      voice_gold_third_next: () => (EMPTY ? { turn: null } : {
+        turn: turn(2, 1312.0, 1.1, "mic1"),
+        answers: [{ kind: "child", student_id: kids[0]?.id ?? null, among: [] }, { kind: "several", student_id: null, among: kids.slice(0, 2).map((k) => k.id) }],
+      }),
+      voice_gold_label: () => ({ ok: true }),
+      voice_gold_decide: () => ({ ok: true }),
+    },
+  };
+}
+
 /** The shell's own reads (the profile name, the family switcher, the bell), answered so they log nothing. */
 const withShell = (build: () => DbPart) => (): DbPart => {
   const p = build();
@@ -302,6 +344,8 @@ export const VOICE_SCREENS: Record<string, ScreenDef> = {
     build: withShell(reportCase),
   },
   "voice-shell": { role: "teacher", path: "/teacher/dashboard", name: TEACHER, build: withShell(shellCase) },
+  // The hand-checked test set (11 Dec 2026): &state=empty (no turn waits), &mic=none (only the room can be played).
+  "voice-test-set": { role: "admin", path: "/admin/voice-test-set", name: "Admin", build: withShell(goldCase) },
 };
 
 // ---------------------------------------------------------------- the voiceprint on this device (voice-shell)

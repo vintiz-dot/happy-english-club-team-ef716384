@@ -45,10 +45,18 @@ MAIN_SSL = os.environ.get("HEC_STANDBY_MAIN_SSL", "require")
 LOCAL_PORT = int(os.environ.get("HEC_STANDBY_LOCAL_PORT", "54322"))
 SLOT = "hec_standby"
 SCHEMAS = ("public", "auth", "storage")
-POLL_S = 10  # the main server is small (Nano): a few seconds more behind is fine
+POLL_S = 20  # the main server is small (Nano): a few seconds more behind is fine (10 until 11 Dec 2026: every read
+#             wrote a log line on the main server, 13,000 a day; the role is now quiet too, see 20261211193000)
 BATCH = 5000          # changes read at once (the slot stops at the end of a transaction past this)
 REPORT_S = 30
 REDO_MIN_S = int(os.environ.get("HEC_STANDBY_REDO_MIN_S", 15 * 60))  # a new whole copy at most this often
+# 11 Dec 2026 (outside review + the usage page): a whole copy reads the whole database out through the pooler, and one
+# was made after every migration, so on 9 Dec the copy sent 463 MB out of the free plan's 5 GB a month. Now a new table
+# or column re-reads THAT table only (refresh_table), and a whole copy is made once a week, at night, to catch what a
+# table refresh cannot see (functions, rules, triggers).
+WEEKLY_S = 7 * 24 * 3600
+NIGHT_UTC_HOURS = range(19, 22)  # 02:00-04:59 Hanoi: no lessons, after the backup's 03:23 start is fine
+REFRESH_MAX = 8  # more tables than this in one go: a whole copy is simpler and safer
 SKIPPED: set[str] = set()  # tables with no key whose changes were left out
 PLUGIN_OPTS = ["format-version", "2", "include-transaction", "true", "include-pk", "true", "include-timestamp", "true",
                "include-types", "false"]
@@ -96,10 +104,14 @@ def connect_main() -> tuple[psycopg.Connection, str]:
 
 # ---------------------------------------------------------------------------------------------- the whole copy
 
-def docker(*args: str, stdin=None, stdout=None, check=True, env: dict | None = None) -> subprocess.CompletedProcess:
+def docker(*args: str, stdin=None, stdout=None, check=True, env: dict | None = None,
+           input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
     cmd = ["docker", "exec", "-i"]
     for k, v in (env or {}).items():
         cmd += ["-e", f"{k}={v}"]
+    if input_bytes is not None:
+        return subprocess.run(cmd + [CONTAINER, *args], input=input_bytes, stdout=stdout, stderr=subprocess.PIPE,
+                              check=check)
     return subprocess.run(cmd + [CONTAINER, *args], stdin=stdin, stdout=stdout, stderr=subprocess.PIPE, check=check)
 
 
@@ -151,6 +163,66 @@ def make_whole_copy(host: str) -> dict:
     return {"took_s": took, "problems": problems, "skipped_tables": len(unreadable)}
 
 
+# ---------------------------------------------------------------------------------------------- one table again
+
+def refresh_table(host: str, main: psycopg.Connection, local: psycopg.Connection, schema: str, table: str) -> int:
+    """Bring ONE table of the copy up to main after a migration: its definition, then its rows. Returns rows copied.
+
+    Safe with the slot: the slot is not moved here, so every change since its position is written again on top of
+    these rows afterwards ("make the row look like this"), which ends with the table as main has it now.
+    """
+    exists = local.execute(
+        "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = %s AND c.relname = %s",
+        (schema, table)).fetchone()
+    if not exists:
+        conn = f"postgresql://{MAIN_USER}@{host}:{MAIN_PORT}/postgres?sslmode={MAIN_SSL}"
+        out = docker("pg_dump", "--schema-only", "--no-publications", "--no-subscriptions", "-t",
+                     f'"{schema}"."{table}"', "-d", conn, stdout=subprocess.PIPE,
+                     env={"PGPASSWORD": secret("main-password")}).stdout
+        r = docker("psql", "-h", "127.0.0.1", "-U", "supabase_admin", "-q", "-d", "postgres", "-v", "ON_ERROR_STOP=0",
+                   input_bytes=out, stdout=subprocess.DEVNULL, check=False,
+                   env={"PGPASSWORD": secret("local-password")})
+        for l in [l for l in r.stderr.decode("utf-8", "replace").splitlines() if "ERROR" in l][:5]:
+            log(f"refresh {schema}.{table}: {l[:300]}")
+    # Columns main has that the copy lacks: added with main's type (the rows below fill them).
+    main_cols = main.execute(
+        "SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attgenerated <> '' FROM pg_attribute a "
+        "JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = %s AND c.relname = %s AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+        (schema, table)).fetchall()
+    if not main_cols:
+        raise SchemaGap(schema, table, f"{schema}.{table} is not on main either")
+    have = {r[0] for r in local.execute(
+        "SELECT a.attname FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n "
+        "ON n.oid = c.relnamespace WHERE n.nspname = %s AND c.relname = %s AND a.attnum > 0 AND NOT a.attisdropped",
+        (schema, table)).fetchall()}
+    t = sql.Identifier(schema, table)
+    for name, typ, generated in main_cols:
+        if name not in have and not generated:
+            local.execute(sql.SQL("ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} " + typ).format(t, sql.Identifier(name)))
+    cols = [name for name, _, generated in main_cols if not generated]
+    clist = sql.SQL(", ").join(map(sql.Identifier, cols))
+    n = 0
+    with local.transaction():
+        local.execute("SET LOCAL session_replication_role = replica")  # no triggers, no foreign-key checks
+        local.execute(sql.SQL("DELETE FROM {}").format(t))  # not TRUNCATE: that would empty tables that point here
+        with main.cursor().copy(sql.SQL("COPY {} ({}) TO STDOUT").format(t, clist)) as src, \
+                local.cursor().copy(sql.SQL("COPY {} ({}) FROM STDIN").format(t, clist)) as dst:
+            for block in src:
+                dst.write(block)
+        n = local.execute(sql.SQL("SELECT count(*) FROM {}").format(t)).fetchone()[0]
+    log(f"refreshed {schema}.{table}: {n} rows")
+    return n
+
+
+def weekly_copy_due(copied_at: str | None, now: datetime | None = None) -> bool:
+    """A whole copy once a week, only at night (Hanoi), so the copy's functions and rules never drift for long."""
+    now = now or datetime.now(timezone.utc)
+    if not copied_at:
+        return True
+    return (now - datetime.fromisoformat(copied_at)).total_seconds() >= WEEKLY_S and now.hour in NIGHT_UTC_HOURS
+
+
 # ---------------------------------------------------------------------------------------------- the changes
 
 def _text(v) -> str | None:
@@ -161,6 +233,14 @@ def _text(v) -> str | None:
     if v is False:
         return "false"
     return v if isinstance(v, str) else str(v)
+
+
+class SchemaGap(LookupError):
+    """The copy lacks a table or a column that main has: refresh that table (or make a whole copy)."""
+
+    def __init__(self, schema: str, table: str, what: str):
+        super().__init__(what)
+        self.schema, self.table = schema, table
 
 
 class Applier:
@@ -184,7 +264,7 @@ class Applier:
                 "WHERE n.nspname = %s AND c.relname = %s AND a.attnum > 0 AND NOT a.attisdropped",
                 (schema, table)).fetchall()
             if not rows:
-                raise LookupError(f"no table {schema}.{table} in the copy")
+                raise SchemaGap(schema, table, f"no table {schema}.{table} in the copy")
             self.cols[key] = {n: ("" if gen else t) for n, t, gen, _ in rows}
             self.always[key] = {n for n, _, _, always in rows if always}
         return self.cols[key]
@@ -199,7 +279,7 @@ class Applier:
         for it in items:
             name = it["name"]
             if name not in types:
-                raise LookupError(f"no column {schema}.{table}.{name} in the copy")
+                raise SchemaGap(schema, table, f"no column {schema}.{table}.{name} in the copy")
             if types[name] == "":  # generated: the copy makes it itself
                 continue
             out.append((name, types[name], _text(it.get("value"))))
@@ -324,6 +404,7 @@ def run() -> int:
     caught_at: datetime | None = None
     last_report = 0.0
     note: str | None = None
+    fails = 0
     while True:
         if not handed_over():
             log("waiting for the lesson monitor to hand over the password")
@@ -333,11 +414,13 @@ def run() -> int:
             main, host = connect_main()
         except Exception as e:  # noqa: BLE001
             log(str(e))
-            time.sleep(30)
+            fails += 1
+            time.sleep(min(300, 30 * 2 ** min(fails - 1, 4)))
             continue
         try:
             local = psycopg.connect(local_dsn(), autocommit=True)
             applied = 0
+            refreshed = 0
             while True:
                 if not main.execute("SELECT 1 FROM pg_replication_slots WHERE slot_name = %s", (SLOT,)).fetchone():
                     need_copy, note = True, "slot_missing"
@@ -350,17 +433,37 @@ def run() -> int:
                     report(main, "copying", None, caught_at, _dt(st.get("copied_at")), note, {})
                     local.close()
                     info = make_whole_copy(host)
-                    st = {"copied_at": datetime.now(timezone.utc).isoformat(), **info}
+                    st = {"copied_at": datetime.now(timezone.utc).isoformat(), "why": note or "first", **info}
                     state_save(st)
                     local = psycopg.connect(local_dsn(), autocommit=True)
                     need_copy, note = False, None
+                if not need_copy and weekly_copy_due(st.get("copied_at")) and not lesson_recording(main):
+                    need_copy, note = True, "weekly"
+                    continue
                 try:
                     n, done = read_and_apply(main, local)
-                except LookupError as e:  # a new table or column: the copy is out of date
+                    refreshed = 0
+                except SchemaGap as e:  # a new table or column (a migration): that table again, not everything
+                    refreshed += 1
+                    if refreshed > REFRESH_MAX:
+                        log(f"cannot write a change ({e}) after {REFRESH_MAX} table refreshes; a new whole copy follows")
+                        need_copy, note, refreshed = True, "schema_changed", 0
+                        continue
+                    log(f"cannot write a change ({e}); refreshing {e.schema}.{e.table}")
+                    try:
+                        refresh_table(host, main, local, e.schema, e.table)
+                        st["refreshed"] = st.get("refreshed", 0) + 1
+                        state_save(st)
+                    except Exception as e2:  # noqa: BLE001: the old way still works
+                        log(f"refresh failed ({str(e2)[:200]}); a new whole copy follows")
+                        need_copy, note, refreshed = True, "schema_changed", 0
+                    continue
+                except LookupError as e:
                     log(f"cannot write a change ({e}); a new whole copy follows")
                     need_copy, note = True, "schema_changed"
                     continue
                 applied += n
+                fails = 0
                 if done:
                     caught_at = datetime.now(timezone.utc)
                 if time.time() - last_report > REPORT_S:
@@ -369,6 +472,7 @@ def run() -> int:
                         "FROM pg_replication_slots WHERE slot_name = %s", (SLOT,)).fetchone()
                     report(main, "live", behind[0] if behind else None, caught_at, _dt(st.get("copied_at")), None,
                            {"pooler": host, "applied": applied, "problems": st.get("problems", 0),
+                            "tables_refreshed": st.get("refreshed", 0),
                             "no_key": sorted(SKIPPED)[:10]})
                     last_report, applied = time.time(), 0
                 time.sleep(0 if not done else POLL_S)
@@ -377,7 +481,11 @@ def run() -> int:
             if time.time() - last_report > REPORT_S:  # say so, or Fix it only sees the copy fall silent
                 report(main, "trouble", None, caught_at, _dt(st.get("copied_at")), "error", {"error": str(e)[:200]})
                 last_report = time.time()
-            time.sleep(15)
+            # Back off while main does not answer (outside review, 11 Dec 2026): 15 s, 30 s, 1 min ... at most 5 min,
+            # so a struggling server is not asked again and again; back to 15 s after a good round.
+            fails += 1
+            time.sleep(min(300, 15 * 2 ** min(fails - 1, 5)))
+            continue
         finally:
             try:
                 main.close()

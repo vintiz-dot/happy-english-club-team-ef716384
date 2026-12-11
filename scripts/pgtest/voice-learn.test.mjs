@@ -54,7 +54,7 @@ const ctx = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "u
 ok("a near-miss card waits (sure: false)", /sure: false, reason: asked\.learn \? UNSURE_VOICE_REASON : UNSURE_OPEN_REASON/.test(ctx));
 ok("unsure is a near-miss or a command nobody could place", ctx.includes("const unsure = !!asked.unsure || !!asked.learn;"));
 ok("an unsure command never confirms or undoes by voice", /unsure && \(action\.type === "save" \|\| action\.type === "undo"\)/.test(ctx));
-ok("a saved near-miss card teaches the voiceprint", ctx.includes("if (c.learn) void learnVoice(c.learn);"));
+ok("a saved near-miss card teaches the voiceprint", ctx.includes("if (c.learn) void learnVoice(c.learn, c.tryInfo);"));
 ok("the rejection line gives the score", ctx.includes("voice match"));
 
 console.log(`\n${pass} passed, ${fail} failed`);

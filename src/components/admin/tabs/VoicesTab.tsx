@@ -7,6 +7,7 @@
  * keeps the one read, unchanged, and mounts it.
  */
 import { useQuery } from "@tanstack/react-query";
+import { TextLink } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
 import { VoiceObservatory } from "@/components/admin/voice/VoiceObservatory";
 import type { Overview } from "@/lib/voiceAdmin";
@@ -30,13 +31,19 @@ function useOverview() {
 export default function VoicesTab() {
   const q = useOverview();
   return (
-    <VoiceObservatory
-      overview={q.data}
-      isLoading={q.isLoading}
-      isError={q.isError}
-      error={q.error}
-      isFetching={q.isFetching}
-      onRefresh={() => q.refetch()}
-    />
+    <>
+      {/* 11 Dec 2026 (the outside review): naming by voice is judged against hand-checked turns before it may name. */}
+      <p className="mb-4 text-hec-small text-hec-ink-soft">
+        <TextLink to="/admin/voice-test-set">Voice test set</TextLink>: answer who speaks in short moments of kept lessons.
+      </p>
+      <VoiceObservatory
+        overview={q.data}
+        isLoading={q.isLoading}
+        isError={q.isError}
+        error={q.error}
+        isFetching={q.isFetching}
+        onRefresh={() => q.refetch()}
+      />
+    </>
   );
 }

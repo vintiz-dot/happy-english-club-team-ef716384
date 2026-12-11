@@ -53,16 +53,19 @@ export async function syncMusic({ musicUrl, apiKey, token, dir, maxBytes = MAX_B
   let downloaded = 0, removed = 0, bytes = 0, overCap = 0;
   const failed = [];
   for (const t of data.tracks ?? []) {
-    if (t.bytes != null && bytes + t.bytes > maxBytes) { overCap++; continue; }
+    // The TV's copy when there is one (scripts/reception-tv-songs.mjs: 24 kHz, one channel, a quarter of the memory
+    // to unpack on the TV, 10 Dec 2026), bundled under the song's own name; else the song's own file.
+    const src = t.tv_url ? { url: t.tv_url, bytes: t.tv_bytes ?? null } : { url: t.url, bytes: t.bytes ?? null };
+    if (src.bytes != null && bytes + src.bytes > maxBytes) { overCap++; continue; }
     const file = localName(t.name);
     const path = join(dir, file);
-    const have = existsSync(path) && (t.bytes == null || statSync(path).size === t.bytes);
+    const have = existsSync(path) && (src.bytes == null || statSync(path).size === src.bytes);
     if (!have) {
       try {
-        const r = await fetch(t.url);
+        const r = await fetch(src.url);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const buf = Buffer.from(await r.arrayBuffer());
-        if (t.bytes != null && buf.length !== t.bytes) throw new Error(`got ${buf.length} bytes, expected ${t.bytes}`);
+        if (src.bytes != null && buf.length !== src.bytes) throw new Error(`got ${buf.length} bytes, expected ${src.bytes}`);
         writeFileSync(path, buf);
         downloaded++;
       } catch (e) {

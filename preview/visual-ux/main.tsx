@@ -108,6 +108,7 @@ const AdminDialogs = lazy(() => import("./AdminDialogs"));
 const AureliaKitPage = lazy(() => import("./AureliaKitPage"));
 const AureliaMotionPage = lazy(() => import("./AureliaMotionPage"));
 const AureliaLessonWorkspacePage = lazy(() => import("./AureliaLessonWorkspacePage"));
+const RecordingCheckPage = lazy(() => import("./RecordingCheckPage"));
 // Project Aurelia QA: the rebuilt pages (screens/*.ts)
 const Auth = lazy(() => import("@/pages/Auth"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
@@ -139,6 +140,7 @@ const TeacherLeaderboards = lazy(() => import("@/pages/TeacherLeaderboards"));
 // header pill and the account menu's section read it). Only the voice-* screens get the provider, so every other
 // screen renders exactly as before.
 const VoiceRollCall = lazy(() => import("@/pages/VoiceRollCall"));
+const AdminVoiceTestSet = lazy(() => import("@/pages/AdminVoiceTestSet"));
 const TeacherHighlights = lazy(() => import("@/pages/TeacherHighlights"));
 const VOICE_SCREEN = screen.startsWith("voice-");
 const VoiceAwardProvider = lazy(() => import("@/contexts/VoiceAwardContext").then((m) => ({ default: m.VoiceAwardProvider })));
@@ -196,6 +198,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/teacher/vocabulary-audit" element={<TeacherVocabularyAudit />} />
                   <Route path="/teacher/leaderboards" element={<TeacherLeaderboards />} />
                   <Route path="/teacher/voice-roll-call/:sessionId" element={<VoiceRollCall />} />
+                  <Route path="/admin/voice-test-set" element={<AdminVoiceTestSet />} />
                   <Route path="/teacher/highlights" element={<TeacherHighlights />} />
                   <Route path="/student/dashboard" element={<StudentDashboard />} />
                   <Route path="/student/assignments" element={<StudentAssignments />} />
@@ -227,6 +230,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/aurelia/kit" element={<AureliaKitPage />} />
                   <Route path="/aurelia/motion" element={<AureliaMotionPage />} />
                   <Route path="/aurelia/lesson-workspace" element={<AureliaLessonWorkspacePage />} />
+                  <Route path="/aurelia/recording-check" element={<RecordingCheckPage />} />
                   {/* not-found renders the app's own page for an unknown path; every other screen returns to its own */}
                   <Route path="*" element={screen === "not-found" ? <NotFound /> : <Navigate to={path + window.location.search} replace />} />
                 </Routes>

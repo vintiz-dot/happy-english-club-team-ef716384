@@ -237,6 +237,18 @@ console.log("=== monitor view: seconds, mics and 'probably one of' ===");
   eq("rejected map", m.rejected, { mic3: "too_few_windows" });
   eq("swaps and unnamed segments", [m.swapsByVoice, m.swapsByDevice, m.unnamedSegments], [[{ mics: ["mic1", "mic2"], seconds: { mic1: 10, mic2: 8 } }], [], 2]);
   eq("map suggestions keep the child id as a value", m.mapSuggestions, [{ childId: BEE, mic: "mic1", seconds: 20, share: 0.6, boardMic: "mic3", fromS: 100 }]);
+  // 11 Dec 2026: the engine says when the teacher's microphone cannot be gone by, and why; the page says it in words.
+  eq("a worn teacher's mic has no reason, and the line says lines are shown", [m.teacherMicReason, /are shown\.$/.test(W.teacherMicLine(m))], [null, true]);
+  const micsOf = (mics) => W.monitorView({ body: { ...BODY, mics: { ...BODY.mics, ...mics } }, groups: [], nameOf }).mics;
+  const silent = micsOf({ teacher_worn: false, settings: { teacher_ref: { ok: false, reason: "silent", sound_share: 0, teacher_s: 0 } } });
+  eq("a silent teacher's mic: the reason is read", [silent.teacherWorn, silent.teacherMicReason], [false, "silent"]);
+  ok("... and the line says it sent no sound and what to check", /sent no sound for most of this lesson, so teacher lines and talk time are left out\. Before the next lesson, check/.test(W.teacherMicLine(silent)));
+  ok("no recording from the teacher's mic is said", /has no recording from the teacher's microphone/.test(W.teacherMicLine(micsOf({ teacher_worn: false, settings: { teacher_ref: { ok: false, reason: "no_track" } } }))));
+  for (const reason of ["not_measured", "little_speech"])
+    ok(`${reason}: the mic hardly picked up the teacher`, /hardly picked up the teacher in this lesson/.test(W.teacherMicLine(micsOf({ teacher_worn: false, settings: { teacher_ref: { ok: false, reason } } }))));
+  const older = micsOf({ teacher_worn: false });
+  eq("an older report (no reason stored) keeps the old sentence", [older.teacherMicReason, W.teacherMicLine(older)], [null, "The report does not say the teacher wore the lapel microphone, so teacher lines and talk time are left out."]);
+  eq("a reason the page does not know, or one beside teacher_worn true, is not shown", [micsOf({ teacher_worn: false, settings: { teacher_ref: { reason: "<b>x</b>" } } }).teacherMicReason, micsOf({ teacher_worn: true, settings: { teacher_ref: { reason: "silent" } } }).teacherMicReason], [null, null]);
   eq("no mics part: null, never an empty 'healthy' part", W.monitorView({ body: { schema: "hec-lesson-monitor/1", lines: [] }, groups: [], nameOf }).mics, null);
   eq("coverage as stored, null kept null", mv.coverage, [{ key: "room_until_s", value: 600 }, { key: "teacher_until_s", value: null }]);
 }
@@ -943,8 +955,9 @@ console.log("=== C3 Major 1: the Report region's rules ===");
     ["speakers", "recording", "report", "report", "report", "report"]);
 
   const page = read2("src/pages/TeacherLessonReportReview.tsx");
-  ok("Build again and Approve ask through named dialogs, never window.confirm", !/window\.confirm/.test(page) && (page.match(/<ConfirmDestructiveDialog/g) ?? []).length === 2
-    && /onConfirm=\{runBuild\}/.test(page) && /onConfirm=\{confirmApprove\}/.test(page));
+  // 11 Dec 2026, an intended change: "Write the children's parts again" replaces the page's edits too, so it asks the same way (a third dialog).
+  ok("Build again, Write the children's parts again and Approve ask through named dialogs, never window.confirm", !/window\.confirm/.test(page) && (page.match(/<ConfirmDestructiveDialog/g) ?? []).length === 3
+    && /onConfirm=\{runBuild\}/.test(page) && /onConfirm=\{runChildren\}/.test(page) && /onConfirm=\{confirmApprove\}/.test(page));
   ok("a refusal is said in the house's words; the server's own only behind Details", /throw new Error\(WORDS\.buildRefused\)/.test(page) && /throw new Error\(WORDS\.approveRefused\)/.test(page)
     && !/\$\{row\.error\}/.test(page) && !/e\?\.message/.test(page) && /<ServerDetails detail=\{row\.error\} \/>/.test(page));
   ok("the build call and its argument are unchanged", /const redo = !!approved\.data;/.test(page) && (page.match(/buildDraft\.mutateAsync\(/g) ?? []).length === 1 && /await buildDraft\.mutateAsync\(redo\);/.test(page));
@@ -1891,6 +1904,9 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         },
       });
       export const useBuildDraft = () => ({ isPending: false, mutateAsync: async () => ({}) });
+      // Each child's own part (11 Dec 2026): "Write the children's parts again" and what the recording learnt since. Not this case's subject.
+      export const useWriteChildParts = () => ({ isPending: false, mutateAsync: async () => ({}) });
+      export const useChildPartsFreshness = () => ({ data: null });
       export const useLessonDraft = (id) => ({ data: { status: "ready", session_id: id, run: 1, body: READY, model: null, error: null, finished_at: "2026-12-01T10:00:00Z" } });
       export const useLessonReportTeacherCan = () => ({ data: true });
       export const useLessonPhotos = () => ({ data: [] });
@@ -1902,6 +1918,7 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
     "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({ busy: false, run: async () => {}, progress: null, stageRef: null, failure: null }); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => 'Downloading…';",
     "@/components/lessonReports/LessonPhotoCapture": "export default () => null;",
     "@/components/lessonReports/LessonPlanPicker": "export default () => null;",
+    "@/components/lessonReports/QuizLevelPanel": "export default () => null;",
     // C9: the chip shows what the page tells it (approvalUnchecked), as a marker the cases read.
     "@/components/lessonWorkspace/LessonWorkspace": "export const LessonLifecycleChip = ({ approvalUnchecked }) => approvalUnchecked ? <span data-chip-unchecked=\"\" /> : null; export const LessonWorkspace = ({ report }) => report;",
   };

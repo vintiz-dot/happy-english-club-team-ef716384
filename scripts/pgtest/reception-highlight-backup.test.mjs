@@ -77,6 +77,7 @@ eq("without a backup a failing clip still moves on as before", /if \(!v\.backup\
 eq("a clip whose picture stops part-way plays to there, then its backup from that second, and is not marked bad",
   /t >= v\.backup\.picture_end - 0\.3\) \{ goodT = v\.backup\.picture_end; fail\("picture-end"\)/.test(vs) && /if \(why !== "picture-end"\) root_BACKUP\(\)\.markBad/.test(failFn)
   && /why === "picture-end" \? goodT/.test(failFn), true);
+eq("one report 5 s into a clip shows its frame count once", /if \(!midSaid && t >= 5\) \{ midSaid = true; report\("playing"\); \}/.test(vs), true);
 eq("the feed passes picture_end", tvBackup({ backup_state: "ready", backup: { ...ready.backup, picture_end: 17.2 } }, urls).picture_end, 17.2);
 eq("leaving the scene stops the backup", /if \(back\) \{ back\.stop\(\); back = null; \}/.test(vs), true);
 

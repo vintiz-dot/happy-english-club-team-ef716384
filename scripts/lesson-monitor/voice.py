@@ -53,9 +53,9 @@ SETTINGS = {
     "cluster_distance": 0.45, # average-linkage cosine distance that closes a voice group
     # what the teacher is asked about (owner, 30 Nov 2026: 200 groups for 7 children): lines of 1-2 s do not group by
     # voice, so a group with less than this is not offered (attribute.SETTINGS says why), and at most max_groups
-    # are, the most seconds first
+    # are, the most seconds first (12 since 11 Dec 2026: attribute.SETTINGS says what was measured)
     "offer_min_s": 3.0,
-    "max_groups": 40,
+    "max_groups": 12,
     "mark_trim_s": 0.5,       # the teacher taps a moment after the child starts
     "mark_max_s": 60.0,
     "teacher_end_s": 2,       # this many seconds of teacher speech end a child's turn

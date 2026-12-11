@@ -60,6 +60,9 @@ class Lark:
     aligned: dict = field(default_factory=dict)       # mic -> path of its aligned 16 kHz copy
     duration_s: float = 0.0
     timing: dict = field(default_factory=dict)
+    # mic -> align.Fit of each track that lined up: the maps themselves (the report keeps only their summary).
+    # For a tool on the server that needs a lesson moment on a mic's own stored track: fits[mic].mic_time(t).
+    fits: dict = field(default_factory=dict)
 
     def settings(self) -> dict:
         # files: every transmitter's per-file lines, here too, so a lesson whose every mic was rejected (no mics part
@@ -581,7 +584,8 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
         f"segments {int(t_seg)} s, composite {int(t_comp)} s")
     return Lark(True, tracks=sorted(aligned), alignment=alignment, composite=comp, act=act, child_segs=segs,
                 teacher_spans=tsp, source=src, aligned=aligned, duration_s=n / SR,
-                timing={"align": round(t_align), "segments": round(t_seg), "composite": round(t_comp)})
+                timing={"align": round(t_align), "segments": round(t_seg), "composite": round(t_comp)},
+                fits={m: f for m, f in fits.items() if f.ok and m in aligned})
 
 
 # ------------------------------------------------------------------ composite
@@ -903,15 +907,20 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     speaking["not_offered"] = {"clips": short_n, "seconds": short_s}   # too short to ask the teacher about
     dup = duplication(body["lines"])
     sugg = attribute.map_suggestions(results, seats)
+    # is the "teacher" track a reference in this lesson (segments.teacher_reference)? Without one, nothing was taken
+    # for the teacher, so a talk-time split would say "teacher 0-5 %" of a lesson the teacher talked through
+    tref = lk.act.get("teacher_ref") or {"ok": True, "reason": None}
     tt = attribute.talk_time(results, lk.teacher_spans, body["lesson"]["duration_s"])
-    if tt is not None:
+    if not tref["ok"]:
+        body.pop("talk_time", None)          # the split report.py made from the two recorder tracks is as wrong
+    elif tt is not None:
         body["talk_time"] = tt
     cal = shadow_calibration()
     body["voice"] = voice_part(groups, rest, {"norm": norm_status.get(voice.SETTINGS["shown_model"], "off"),
                                               "calibration": cal.tag() if cal is not None else "raw"})
     body["lesson"]["transcribed_track"] = "composite"
     lk.timing["attribute"] = round(time.time() - t)
-    body["mics"] = {"teacher_worn": True, "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
+    body["mics"] = {"teacher_worn": bool(tref["ok"]), "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
                     "speaking": speaking, "map_suggestions": sugg,
                     "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused,
                               "roll_call": rollcall.name_rows(rc_rows),
@@ -919,12 +928,16 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                               **({"mic_first": mic_first} if mic_first else {})},
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
-                                 "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "timing_s": lk.timing,
+                                 "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "teacher_ref": tref,
+                                 "lapel_lag": lk.act.get("lapel_lag"),
+                                 "timing_s": lk.timing,
                                  "duplication": dup, "short_s": attribute.SETTINGS["short_s"]}}
     keep_segments(rid, row.get("session_date"), results,
                   {"cal": cal.tag() if cal is not None else "raw", "norm": norm_status.get(voice.SETTINGS["shown_model"])})
     note_engine(rid, [g["key"] for g in egroups], row.get("session_date"), lk)
     named = sum(1 for r in results if r["named"])
+    if not tref["ok"]:
+        log(f"{rid} lark: no teacher reference ({tref['reason']}): teacher lines and talk time are left out")
     log(f"{rid} lark: {len(results)} segments, {named} named, {len(groups)} voice groups "
         f"({short_n} short clip(s), {short_s} s, not offered), {len(sugg)} board correction(s); {lk.timing['attribute']} s")
     if n_read:
@@ -1001,7 +1014,9 @@ def reading_decisions(groups: list[dict], rid: str, models: list[str], allowed: 
         for m in order:
             try:
                 vp = voiceprints.load(sid, m)
-            except ValueError:
+            except (ValueError, OSError):
+                # 10 Dec 2026 (engine review): a print sealed with another machine's key (or cut off) raises OSError,
+                # which stopped the voices of the whole lesson; unread, the reading has no anchors and waits (no_print)
                 vp = None
             smp = vp.samples if vp else []
             anc = autoteach.anchors(smp, exclude_rid=rid)
@@ -1086,8 +1101,12 @@ def roll_call_decisions(groups: list[dict], rid: str, allowed: set[str], seats, 
         sid = g["suggested"]
         try:
             vp = voiceprints.load(sid, shown)
-        except ValueError:
-            vp = None
+        except (ValueError, OSError):
+            # 10 Dec 2026 (engine review): the child's own print cannot be read (another machine's key, a cut-off
+            # file). An OSError stopped the voices of the whole lesson; read as "no print" it could teach, and the
+            # samples could not be added to that file anyway. It waits for the teacher, with no decision.
+            g.update(auto_decision=None, wait=None, eligible=False, teach=False)
+            continue
         mine = [x for x in (vp.samples if vp else []) if voiceprints.channel(x) == "lark" and x.get("rid") != rid]
         spans = g.get("spans") or []
         at = (float(spans[0][0]) + float(spans[0][1])) / 2 if spans else 0.0

@@ -10,6 +10,17 @@
 //     send is kept and tried again, never more than 200 kept; numbers are rounded and text is cut;
 //   - the steps of a try fold into one plain line, and Admin > Fix it gets a verdict with what to do;
 //   - no sound: the provider's "sent" step carries numbers, and the words heard only when a command was understood.
+//
+// 11 Dec 2026 (the owner pasted Fix it: "6 of 13 voice commands were saved ... the listening service failed (2).
+// What to do: Check the internet connection in the classroom"). The record was right about the 13 tries and wrong
+// in what it made of them. Holds now:
+//   - a try when no lesson was open, a talk key press with nothing said and a "yes" to a card are not misses;
+//   - "the listening service was too slow" is told apart from "failed" and "could not be reached", and only the
+//     last one sends anybody to check the classroom's internet;
+//   - the verdict is on the tries made since the last change to voice points (TRY_RULES on the "heard" row);
+//   - each step names its own try, so a command said during the countdown of the one before does not take its "saved";
+//   - the "listening" rows say how long it listened, how much speech it heard and how often a spoken command;
+//   - the 13 tries of 10 Dec 2026 themselves, as a fixture.
 import { PGlite } from "@electric-sql/pglite";
 import { build } from "esbuild";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -199,7 +210,7 @@ console.log("reading the record");
   const by = (id, u = T1) => sum.find((s) => s.tryId === id && s.userId === u);
   ok("one line a try, newest first, 'listening' is not a try", sum.length === 9 && sum[0].at > sum[sum.length - 1].at, String(sum.length));
   ok("saved, with the lesson it went to", by("a").outcome === "saved" && by("a").why === "Bella +5 Participation" && by("a").sessionId === "s1");
-  ok("refused by the service: the register was not taken", by("b").outcome === "refused" && /register was not taken/.test(by("b").why) && by("f").outcome === "refused");
+  ok("refused by the service: no child is on the register", by("b").outcome === "refused" && /No child is on this lesson's register/.test(by("b").why) && by("f").outcome === "refused");
   ok("dropped on the device: did not sound like the teacher", by("c").outcome === "dropped" && /did not sound like the teacher/i.test(by("c").why));
   ok("not understood, with the service's reason", by("d").outcome === "not_understood" && by("d").why === "I did not catch a command.");
   ok("cancelled by the teacher (talk key)", by("e").outcome === "cancelled" && by("e").trigger === "key");
@@ -207,16 +218,124 @@ console.log("reading the record");
   ok("heard and nothing more", by("h").outcome === "open");
   ok("the same try id of another teacher is its own try", by("a", T2).outcome === "dropped" && /No lesson/.test(by("a", T2).why));
   const counts = T.countTries(sum);
-  ok("counts: 9 tries, 1 saved; cancelled and undone are not misses", counts.tries === 9 && counts.saved === 1 && counts.reasons.reduce((a, r) => a + r.count, 0) === 6, JSON.stringify(counts));
+  ok("counts: 8 tries, 1 saved; cancelled and undone are not misses; the try outside a lesson is counted apart", counts.tries === 8 && counts.saved === 1 && counts.outside === 1 && counts.reasons.reduce((a, r) => a + r.count, 0) === 5, JSON.stringify(counts));
   ok("the most frequent reason comes first", counts.reasons[0].count === 2 && /register/.test(counts.reasons[0].why));
   const w = T.triesWords(counts, 7);
-  ok("Fix it: most commands missed, the top reason, and what to do", w.level === "act" && /1 of 9/.test(w.why) && /register was not taken yet \(2\)/.test(w.why) && /Take the register/.test(w.fix), JSON.stringify(w));
+  ok("Fix it: most commands missed, the top reason, and what to do", w.level === "act" && /misses most/.test(w.title) && /1 of 8/.test(w.why) && /no child is on this lesson's register \(2\)/.test(w.why) && /1 more was tried when no lesson was open/.test(w.why) && /children enrolled/.test(w.fix), JSON.stringify(w));
   const none = T.triesWords(T.countTries([]), 7);
   ok("Fix it: nothing tried says how to switch it on", none.level === "info" && /switch it On/.test(none.fix));
-  const zero = T.triesWords({ tries: 3, saved: 0, reasons: [{ why: "No lesson open for points", count: 3 }] }, 1);
+  const zero = T.triesWords({ tries: 3, saved: 0, outside: 0, reasons: [{ why: "The lesson is not open for points", count: 3 }] }, 1);
   ok("Fix it: tries but nothing saved needs a look, whatever the number", zero.level === "act" && /saved nothing/.test(zero.title) && /today/.test(zero.why) && /timetable/.test(zero.fix));
-  const good = T.triesWords({ tries: 20, saved: 17, reasons: [{ why: "No command was understood", count: 3 }] }, 7);
+  const good = T.triesWords({ tries: 20, saved: 17, outside: 0, reasons: [{ why: "No command was understood", count: 3 }] }, 7);
   ok("Fix it: most saved is 'works', and still names the most frequent miss", good.level === "ok" && good.fix === null && /17 of 20/.test(good.why) && /\(3\)/.test(good.why));
+  const some = T.triesWords({ tries: 10, saved: 6, outside: 2, reasons: [{ why: "The listening service was too slow", count: 2 }] }, 7);
+  ok("Fix it: 6 of 10 is 'misses some', not 'most', and not 'works'", some.level === "act" && /misses some/.test(some.title) && /6 of 10/.test(some.why) && /2 more were tried when no lesson was open/.test(some.why), JSON.stringify(some));
+  ok("a slow listening service does not send anybody to check the classroom's internet", !/internet/i.test(some.fix) && /Nothing to do in the classroom/.test(some.fix));
+  const cut = T.triesWords({ tries: 6, saved: 1, outside: 0, reasons: [{ why: "The listening service could not be reached", count: 5 }] }, 7);
+  ok("only 'could not be reached' does", /internet connection/.test(cut.fix));
+  const few = T.triesWords({ tries: 3, saved: 2, outside: 0, reasons: [{ why: "No command was understood", count: 1 }] }, 7);
+  ok("under five tries one miss is not a verdict", few.level === "ok");
+  const out = T.triesWords({ tries: 0, saved: 0, outside: 2, reasons: [] }, 7);
+  ok("tries only outside lessons: said plainly, nothing 'needs a look'", out.level === "info" && /only tried outside lessons/.test(out.title) && /10 minutes before/.test(out.fix));
+}
+
+// ---------------------------------------------------------------- what is not a miss, and why the service failed
+console.log("what is not a miss; slow is not broken");
+{
+  let t = Date.parse("2026-12-11T12:00:00Z");
+  const row = (try_id, step, detail = {}, trigger = "button") => ({ user_id: T1, try_id, step, trigger, class_id: null, session_id: null, happened_at: new Date((t += 1000)).toISOString(), detail });
+  const rows = [
+    row("n1", "heard", { v: 2 }), row("n1", "not_sent", { reason: "no_lesson", atPress: true }),
+    row("n2", "heard", { v: 2 }), row("n2", "not_sent", { reason: "nothing_said" }),
+    row("n3", "heard", { v: 2 }, "phrase"), row("n3", "sent", {}, "phrase"), row("n3", "answer", { ok: true, intent: "confirm", confidence: "high" }, "phrase"),
+    row("n4", "heard", { v: 2 }), row("n4", "not_sent", { reason: "busy", atPress: true }),
+    row("s1", "heard", { v: 2 }), row("s1", "sent"), row("s1", "answer", { ok: false, code: "model_failed", why: "timeout", asks: 3, ms: 11400 }), row("s1", "error", { text: "The listening service was too slow just now, so nothing was done. Please say it again." }),
+    row("s2", "heard", { v: 2 }), row("s2", "sent"), row("s2", "answer", { ok: false, code: "model_failed", why: "http_503", asks: 3 }), row("s2", "error", { text: "x" }),
+    row("s3", "heard", { v: 2 }), row("s3", "sent"), row("s3", "answer", { ok: false, code: "model_failed", why: "cut_off", asks: 3 }),
+    row("s4", "heard", { v: 2 }), row("s4", "sent"), row("s4", "answer", { ok: false, code: "unreachable" }),
+    row("s5", "heard"), row("s5", "sent"), row("s5", "answer", { ok: false, code: "model_failed" }),
+  ];
+  const sum = T.summariseTries(rows);
+  const by = (id) => sum.find((x) => x.tryId === id);
+  ok("no lesson open: listed, not counted", by("n1").outcome === "dropped" && by("n1").counts === false);
+  ok("the talk key and nothing said: not counted", by("n2").counts === false && /nothing said/i.test(by("n2").why));
+  ok("'HEC yes' to a card: not a try of its own", by("n3").counts === false && /yes/i.test(by("n3").why));
+  ok("a press while the last command was still being worked on IS a miss", by("n4").counts === true && /Still working/.test(by("n4").why));
+  {
+    const u = T.summariseTries([
+      row("u1", "heard", { v: 2 }, "phrase"), row("u1", "sent", {}, "phrase"), row("u1", "answer", { ok: true, intent: "undo", confidence: "high" }, "phrase"), row("u1", "undone", { text: "Bella +5 Speaking" }, "phrase"),
+      row("u2", "undone", { text: "Tom +5 Speaking" }, null),
+      row("u3", "heard", { v: 2 }, "phrase"), row("u3", "sent", {}, "phrase"), row("u3", "answer", { ok: true, intent: "undo", confidence: "high" }, "phrase"), row("u3", "ignored", { text: "Undo: nothing to undo" }, "phrase"),
+    ]);
+    ok("'HEC undo' and a tap on Undo are listed, and are not awards that failed to save", u.length === 3 && u.every((x) => x.counts === false) && u.find((x) => x.tryId === "u1").outcome === "undone" && T.countTries(u).tries === 0);
+  }
+  ok("no answer in time reads 'too slow'", by("s1").outcome === "refused" && by("s1").why === "The listening service was too slow");
+  ok("an error from the service reads 'failed'", by("s2").why === "The listening service failed");
+  ok("a cut-off answer reads 'no usable answer'", /no usable answer/.test(by("s3").why));
+  ok("no connection reads 'could not be reached'", /could not be reached/.test(by("s4").why));
+  ok("a row from before the reason was recorded still reads 'failed'", by("s5").why === "The listening service failed" && by("s5").v === 1 && by("s1").v === 2);
+  const c = T.countTries(sum);
+  ok("counted: six commands, none saved, one outside a lesson", c.tries === 6 && c.saved === 0 && c.outside === 1, JSON.stringify(c));
+}
+
+// ---------------------------------------------------------------- the 13 tries of 10 Dec 2026
+console.log("the tries of 10 Dec 2026, and the verdict since the update");
+{
+  let t = Date.parse("2026-12-10T09:11:00Z");
+  const R = [];
+  const add = (id, step, detail = {}) => R.push({ user_id: T1, try_id: id, step, trigger: step === "listening" ? null : "button", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail });
+  const savedTry = (id, text) => { add(id, "heard"); add(id, "sent", { durationMs: 2400 }); add(id, "answer", { ok: true, intent: "award", ms: 5200, confidence: "high" }); add(id, "saved", { text }); };
+  add("l1", "listening", { mode: "phrase", mic: "Microphone Array (Realtek(R) Audio)", clipOn: false });
+  for (const id of ["o1", "o2"]) { add(id, "heard"); add(id, "not_sent", { reason: "no_lesson", durationMs: 5124 }); add(id, "ignored", { text: "You have no lesson today yet, so I did nothing." }); }
+  savedTry("a", "famous +20 Speaking"); savedTry("b", "Cherry +20 Speaking"); savedTry("c", "Robot +10 Speaking");
+  add("d", "heard"); add("d", "sent", { durationMs: 4195 }); add("d", "answer", { ok: true, intent: "none", reason: "I could not understand that. Please say it again.", heardChars: 0 }); add("d", "ignored", { text: "I could not understand that. Please say it again." });
+  add("e", "heard"); add("e", "not_sent", { reason: "nothing_said" });
+  savedTry("f", "Brian +20 Speaking");
+  add("g", "heard"); add("g", "sent", { durationMs: 2835 }); add("g", "answer", { ok: false, code: "model_failed" }); add("g", "error", { text: "I could not understand that just now. Please say it again." });
+  add("h", "heard"); add("h", "not_sent", { reason: "too_short", durationMs: 485 }); add("h", "ignored", { text: "Heard HEC, then nothing I could use" });
+  savedTry("i", "Baby Chicken +20 Speaking");
+  add("j", "heard"); add("j", "sent", { durationMs: 955 }); add("j", "answer", { ok: false, code: "model_failed" }); add("j", "error", { text: "I could not understand that just now. Please say it again." });
+  savedTry("k", "Cute Baby +100 Speaking");
+  const sum = T.summariseTries(R);
+  const c = T.countTries(sum);
+  ok("13 tries: 10 were commands in a lesson, 6 saved; 2 were before the day's first lesson, 1 was a press with nothing said",
+    sum.length === 13 && c.tries === 10 && c.saved === 6 && c.outside === 2 && sum.filter((x) => !x.counts).length === 3, JSON.stringify(c));
+  ok("why the four were missed: the service (2), too short (1), not understood (1)", c.reasons[0].count === 2 && /listening service failed/.test(c.reasons[0].why) && c.reasons.length === 3);
+  ok("all of them are from before the update", sum.every((x) => x.v === 1) && T.TRY_RULES === 2);
+
+  const since = T.triesWordsSince(sum, 7);
+  ok("Fix it, after the update and before any new try: nothing to judge yet, and what was before",
+    since.level === "info" && /No voice command was tried since the update of 11 Dec 2026/.test(since.title) && /Before the update of 11 Dec 2026: 6 of 10 were saved, most often: the listening service failed \(2\)/.test(since.why) && /next lesson/.test(since.fix), JSON.stringify(since));
+
+  // new tries under the new rules
+  const fresh = (id, ok_) => { R.push({ user_id: T1, try_id: id, step: "heard", trigger: "phrase", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail: { v: 2 } }); R.push({ user_id: T1, try_id: id, step: ok_ ? "saved" : "error", trigger: "phrase", class_id: null, session_id: null, happened_at: new Date((t += 900)).toISOString(), detail: { text: ok_ ? "Bella +5 Speaking" : "x" } }); };
+  for (let i = 0; i < 9; i++) fresh(`n${i}`, true);
+  fresh("n9", false);
+  const now = T.triesWordsSince(T.summariseTries(R), 7);
+  ok("with new tries the verdict is theirs alone: 9 of 10, works", now.level === "ok" && /9 of 10 voice commands were saved/.test(now.why) && /Counted since the update of 11 Dec 2026/.test(now.why) && /Before the update of 11 Dec 2026: 6 of 10/.test(now.why), JSON.stringify(now));
+  const onlyNew = T.triesWordsSince(T.summariseTries(R).filter((x) => x.v >= 2), 7);
+  ok("with no older try in the window nothing is said about an update", onlyNew.level === "ok" && !/update/.test(onlyNew.why));
+}
+
+// ---------------------------------------------------------------- the listening record
+console.log("the listening record");
+{
+  const beat = (detail) => ({ user_id: T1, try_id: "L", step: "listening", trigger: null, class_id: null, session_id: null, happened_at: "2026-12-11T12:00:00Z", detail });
+  const none = T.sumListening([beat({ mode: "phrase", mic: "Microphone (BOYALINK)" })]);
+  ok("a start row alone is no beat: nothing to say", none.mins === 0 && T.listeningWords(none) === null);
+  const sum = T.sumListening([
+    beat({ mode: "phrase" }),
+    beat({ beat: true, mins: 15, speechS: 400, hits: 2, lessonNow: true }),
+    beat({ beat: true, mins: 15, speechS: 380, hits: 1, lessonNow: true }),
+    beat({ beat: true, mins: 15, speechS: 20, hits: 0, lessonNow: false }),
+    { ...beat({ beat: true, mins: 99 }), step: "heard" },
+  ]);
+  ok("beats add up: minutes, speech, spoken commands heard", sum.mins === 45 && sum.speechS === 800 && sum.hits === 3 && sum.deafMins === 0, JSON.stringify(sum));
+  ok("one sentence for Fix it", T.listeningWords(sum) === "It listened for 45 minutes, heard 13 minutes of speech and heard a spoken HEC command 3 times.", T.listeningWords(sum));
+  const deaf = T.sumListening([beat({ beat: true, mins: 15, speechS: 0, hits: 0, lessonNow: true }), beat({ beat: true, mins: 15, speechS: 2, hits: 0, lessonNow: true }), beat({ beat: true, mins: 90, speechS: 0, hits: 0, lessonNow: false })]);
+  ok("a lesson in which its microphone heard almost nobody is named, and never hearing HEC is said", deaf.deafMins === 30 && /never heard "HEC add \.\.\." said/.test(T.listeningWords(deaf)) && /check which microphone it uses/.test(T.listeningWords(deaf)) && /2 hours/.test(T.listeningWords(deaf)), T.listeningWords(deaf));
+  const part = T.sumListening([beat({ beat: true, mins: 15, speechS: 0, hits: 0, lessonNow: true, partial: true })]);
+  ok("a note cut short by a restart of the listener is not called deaf", part.deafMins === 0 && part.mins === 15);
 }
 
 // ---------------------------------------------------------------- wiring
@@ -224,16 +343,28 @@ console.log("wiring");
 {
   const ctx = readFileSync(resolve(repo, "src/contexts/VoiceAwardContext.tsx"), "utf8");
   ok("rows are written as the signed-in person, to the tries table", /from\("voice_point_tries"\)\.insert\(rows\.map\(\(r\) => \(\{ \.\.\.r, user_id: userId \}\)\)\)/.test(ctx));
-  ok("every line the teacher sees is a step of the record", /setCommands\([\s\S]{0,160}track\(kind, \{ text \}\);/.test(ctx));
+  ok("every line the teacher sees is a step of the record", /setCommands\([\s\S]{0,160}track\(kind, \{ text, \.\.\.\(more \?\? \{\}\) \}, of\);/.test(ctx));
   ok("heard, not sent, sent and the answer are steps too", ['track("heard"', 'track("not_sent"', 'track("sent"', 'track("answer"', 'track("listening"'].every((s) => ctx.includes(s)));
-  const sentBlock = (/track\("sent", \{[\s\S]*?\}\);/.exec(ctx) ?? [""])[0];
+  const sentBlock = (/track\("sent", \{[\s\S]*?\}, mine\);/.exec(ctx) ?? [""])[0];
   ok("the 'sent' step carries numbers, never the clip", !/wav|audio|base64/i.test(sentBlock) && /durationMs/.test(sentBlock) && /quieterByDb/.test(sentBlock), sentBlock.slice(0, 60));
   ok("the words heard are kept only when a command was understood", ctx.includes('res.parse.intent !== "none" ? { heard: res.parse.heard } : { heardChars: (res.parse.heard ?? "").length }'));
   ok("what waits is sent when the page is hidden", /visibilityState === "hidden"\) void tl\.flush\(\)/.test(ctx) && ctx.includes('window.addEventListener("pagehide", leaving)'));
+  // 11 Dec 2026
+  ok("a step names its own try: the answer, the card and its save or cancel", /track\("answer", \{[\s\S]*?\}, mine\);/.test(ctx) && ctx.includes('log("saved", cardTitle(a), c.tryInfo);') && ctx.includes("...(tryInfo ? { tryInfo } : {}),") && ctx.includes("tryInfo: mine, waitedMs: Date.now() - sentAt"));
+  ok("the try is taken before anything is awaited", /let mine: TryInfo = tryRef\.current;\s*if \(busyRef\.current === "asking"\)/.test(ctx));
+  ok("a 'listening' row never becomes the try in hand", !/tryRef\.current = \{ id: newTryId\(\), trigger: null/.test(ctx.slice(ctx.indexOf("const beginStart"))));
+  ok("'heard' carries the version of the rules", /track\("heard", \{ phrase: info\.phrase, phraseProb: info\.prob,.* v: TRY_RULES \}\);/.test(ctx));
+  ok("the answer row says how the ask went, and a failure why", ctx.includes("askMs: res.svc.askMs") && ctx.includes("why: bad.why, asks: bad.tries"));
+  ok("Talk with no lesson open says so at the press, and the press is in the record", /if \(rows && !lessonsOpenForPoints\(rows, hanoiNow\(\)\)\.length\) \{\s*pressOnly\("no_lesson", NO_LESSON_SENTENCE, "error"\);/.test(ctx) && ctx.includes('track("not_sent", { reason, atPress: true }, t);'));
+  ok("a press while the last command is being worked on is in the record too", ctx.includes('pressOnly("busy", "Still working on the last command.", "info");'));
+  ok("while it listens, a row every 15 minutes says what it heard, in counts", /LISTEN_BEAT_MS = 15 \* 60_000/.test(ctx) && /\{ beat: true, mins, speechS, hits, hitsUnused, dropped,/.test(ctx) && ctx.includes("window.setInterval(noteListening, LISTEN_BEAT_MS)"));
+  ok("nothing is written about a silent room outside lessons", ctx.includes("if (mins < 1 || (speechS < 1 && !hits && !lessonNow)) return;"));
+  ok("an undo and what the voice learnt name their own try", ctx.includes("void doUndo(asked.sessionId, mine);") && ctx.includes("void learnVoice(c.learn, c.tryInfo);") && ctx.includes('log("undone", cardTitle(found), of);'));
   const fix = readFileSync(resolve(repo, "src/components/admin/tabs/FixItTab.tsx"), "utf8");
   ok("Admin > Fix it shows the voice points line", fix.includes("<VoicePointsTries />"));
   const panel = readFileSync(resolve(repo, "src/components/admin/fixit/VoicePointsTries.tsx"), "utf8");
   ok("the panel says nothing until the table is there", /if \(error\) return null;/.test(panel) && /q\.data == null\) return null;/.test(panel));
+  ok("the panel judges by the tries since the last update and says what it heard", panel.includes("triesWordsSince(tries, DAYS)") && panel.includes("listeningWords(sumListening(q.data.rows))"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

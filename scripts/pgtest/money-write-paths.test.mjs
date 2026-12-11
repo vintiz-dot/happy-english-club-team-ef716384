@@ -356,12 +356,50 @@ console.log('\n2. every RPC called is pinned');
     lesson_pack_zalo_message: "no (service role, from zalo-bot: a teacher's 8-digit code connects their chat; STOP disconnects)",
     lesson_pack_claim_sends: "no (service role: the run-sheet and printed-or-not messages to send to teachers now)",
     lesson_pack_send_done: "no (service role: Zalo's answer for one message to a teacher)",
+    // The teacher's word on a review quiz (20261210230000_quiz_level.sql, 10 Dec 2026): read before pinning; no money.
+    lesson_quiz_feel: "read (the class's teacher or admin: the quiz a lesson started with, and the word given on it)",
+    lesson_quiz_feel_set: 'no (the class\'s teacher or admin: too easy, about right or too hard in lesson_quiz_feels, or taken back)',
     // Admin > Control center (20261210010000, 9 Dec 2026): read before pinning; no money anywhere.
     ops_db_vitals: 'read (admin only: the database\'s own figures: size, connections, last restart, recording now)',
     ops_server_command_request: 'no (admin only: one button press for the lesson server in ops_server_commands, refused while it works)',
     ops__control_busy: 'read (service role only, from ops-control: how many lessons record and Lark uploads move now)',
     // The database server's memory, kept every half hour (20261210140000, 10 Dec 2026): read before pinning; no money.
     ops_db_memory_note: 'no (service role only, from ops-db-memory: one memory reading into ops_db_memory_samples, 30 days kept)',
+    ops_storage_backup_status: 'read (admin only: how many stored files have a backup copy, for Fix it)',
+    ops_storage_backup_todo: 'read (service role only, from storage-backup: the stored files still to copy to the backup bucket)',
+    // Speaking games (20261211100000_speak_games.sql, 11 Dec 2026): read before pinning. No money anywhere; the two
+    // finish functions write class points only, through the ledger, capped inside the function.
+    speak_state: "read (the child, their family, their teacher or admin, enrolled in that class: skill, coins, streak, today's limits)",
+    speak_finish: "points (the same people: one home game's answers; point_transactions 'engagement', 5 a right answer, 40 a game, 100 a day, 900 seconds a day)",
+    speak_spend: 'no (the same people: game coins for a power-up, never below zero; coins are not points and not money)',
+    speak_class_finish: "points (the class's teacher or admin: a class game's results for enrolled children, the same caps and ledger)",
+    speak_class_week: "read (a class's teacher or admin, or one enrolled child: who said how many things right this week)",
+    // The games arcade (20261211130000_arcade_games.sql, 11 Dec 2026): read before pinning. No money and no points.
+    // The same migration adds one refusal to speak_finish (a home game the teacher has not set), nothing it writes.
+    arcade_assigned: "read (the child, their family, a teacher of one of the child's classes or admin: which games are set for the child's classes; no questions, no answers)",
+    // Home Missions (20261211140000_arcade_missions.sql, 11 Dec 2026): read before pinning. No money and no points.
+    arcade_mission: "read (the child or their family, the child in that class today, and only while the teacher's home assignment with a question set is open: that set's questions with their answers)",
+    arcade_mission_finish: "no (the same people and the same open assignment: one finished game kept in arcade_mission_plays, held to 60 questions, 400 gems a question and 30 games a day; gems are not points and not money)",
+    // Teach Pip (20261211110000_teach_pip.sql, 11 Dec 2026): read before pinning. No money anywhere; pip_close writes a
+    // fixed few class points through the ledger, inside the games' daily cap, and only the edge function may call it.
+    pip_home: "read (the child, their family, their teacher or admin, enrolled in that class: the child's talks; a result only once a teacher approved it)",
+    pip_queue: "read (a class's teacher or admin: the class's talks with what was said and the model's draft)",
+    pip_review: "no (a class's teacher or admin: which ideas the child explained and the note the child reads)",
+    pip_set_enabled: 'no (admin only: the one switch row, Teach Pip on or off)',
+    pip_close: "points (service role, from teach-pip: ends a talk; 10 'engagement' points once the child spoke three times, inside the games' 100 a day, paid once)",
+    speak__enrolled: 'read (service role, from teach-pip: is this child in this class today)',
+    // Lark mics, tick the drives and upload (20261211010000, 10 Dec 2026): read before pinning; no money anywhere.
+    lark_raw_waits_for_recording: 'read (any signed-in account: answers true, so the page knows the server holds a mic sent before its recording is saved)',
+    // "Before you start" on the roll call (20261211194000, 11 Dec 2026): read before pinning. STABLE, staff of the lesson
+    // only; counts quiet pieces in the newest pieces of the teacher's and the room's track. No money, writes nothing.
+    lesson_recording_live_check: "read (staff of the lesson: is the recorder running and are the teacher's mic and the room mic heard)",
+    // The voice test set (20261211213000_voice_gold_set.sql, 11 Dec 2026): read before pinning. Admin only, no money and
+    // no points; an answer is kept in voice_gold_labels and names nobody anywhere else (voice-gold-set.test.mjs).
+    voice_gold_progress: 'read (admin only: how many turns are answered, agreed, disputed; numbers only)',
+    voice_gold_next: 'read (admin only: the next turn this person may answer, with the class list; never another answer)',
+    voice_gold_third_next: "read (admin only, someone who gave neither answer: a disputed turn and its two answers, not who gave them)",
+    voice_gold_label: 'no (admin only: this person\'s answer for one turn, changeable only while it is the only one)',
+    voice_gold_decide: 'no (admin only, someone who gave neither answer: the third look that settles a disputed turn)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

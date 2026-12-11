@@ -9,8 +9,19 @@
  * stored or logged.
  *
  * Every read is made with the CALLER's own client (their JWT), never the
- * service role. Secrets: GEMINI_API_KEY, GEMINI_MODEL (optional).
+ * service role. Secrets: GEMINI_API_KEY; VOICE_AWARD_MODEL (optional: a model for
+ * this function alone), else GEMINI_MODEL (optional).
  * Contract: src/lib/voiceAward/types.ts.
+ *
+ * The register (owner, 11 Dec 2026, "Give at once, hold absent children"): a register nobody has saved
+ * holds every enrolled child as Present, so points are given at once, as before. A child marked Absent
+ * or Excused can be named too; the answer then carries `parse.waiting` and the browser keeps the points
+ * until the register says the child is in the room (src/lib/voiceAward/waiting.ts).
+ *
+ * Asking (11 Dec 2026, _lib/voice-award-ask.ts): the thinking setting the model
+ * takes (never one it refuses), a second ask beside a slow first one, a failed
+ * or cut-off answer asked again, all within 11 s; and the answer says how the
+ * ask went (`svc`, `why`) so the record of tries can tell slow from broken.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireSpender, type SpendGate } from "../_lib/ai-gate.ts";
@@ -21,13 +32,20 @@ import {
   GEMINI_RESPONSE_SCHEMA,
   type RosterEntry,
 } from "../_lib/voice-award-parse.ts";
+import { askWithHedge, readAnswerJson, rungName, thinkingLadder, type AttemptResult, type ThinkingRung } from "../_lib/voice-award-ask.ts";
 
 // A teacher or admin; a command is a few seconds long, a lesson has hundreds.
 const GATE: SpendGate = { name: "voice-award", roles: ["teacher", "admin"], limit: 120, windowMs: 10 * 60_000 };
 
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
-const GEMINI_TIMEOUT_MS = 6000;
+const GEMINI_MODEL = Deno.env.get("VOICE_AWARD_MODEL") || Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+// Thinking counts toward this cap. 300 left no room for the answer after a long think (10 Dec 2026:
+// a cut-off answer read as "I could not understand that"); the answer itself is under 100 tokens.
+const MAX_OUTPUT_TOKENS = 700;
 const MAX_AUDIO_BYTES = 350_000;
+// The thinking settings this model may take, lightest first; `rung` is the one that last worked
+// (kept while this instance lives, so a refused setting costs one extra request, once).
+const LADDER: ThinkingRung[] = thinkingLadder(GEMINI_MODEL);
+let rung = 0;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const corsHeaders = {
@@ -38,7 +56,7 @@ const corsHeaders = {
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const fail = (code: string, error: string, status = 200) => reply({ ok: false, code, error }, status);
+const fail = (code: string, error: string, more: Record<string, unknown> = {}) => reply({ ok: false, code, error, ...more });
 
 /** Today's date and the minute of the day in Hanoi. */
 function hanoiNow(): { date: string; minutes: number } {
@@ -60,32 +78,69 @@ function base64Bytes(b64: string): number {
   return Math.floor((b64.length * 3) / 4) - pad;
 }
 
-async function askGemini(key: string, audioBase64: string, prompt: string, withThinking: boolean): Promise<Response> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), GEMINI_TIMEOUT_MS);
-  try {
-    const generationConfig: Record<string, unknown> = {
-      temperature: 0,
-      responseMimeType: "application/json",
-      responseSchema: GEMINI_RESPONSE_SCHEMA,
-      maxOutputTokens: 300,
-    };
-    if (withThinking) generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
-    return await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: ctl.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ inline_data: { mime_type: "audio/wav", data: audioBase64 } }, { text: prompt }] }],
-          generationConfig,
-        }),
-      },
-    );
-  } finally {
-    clearTimeout(timer);
+function askGemini(key: string, audioBase64: string, prompt: string, thinking: ThinkingRung, signal: AbortSignal): Promise<Response> {
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0,
+    responseMimeType: "application/json",
+    responseSchema: GEMINI_RESPONSE_SCHEMA,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+  };
+  if (thinking) generationConfig.thinkingConfig = thinking;
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({
+        contents: [{ parts: [{ inline_data: { mime_type: "audio/wav", data: audioBase64 } }, { text: prompt }] }],
+        generationConfig,
+      }),
+    },
+  );
+}
+
+/** What one ask brought back, for the record of tries (numbers and names of settings, never the sound). */
+interface Heard {
+  json: Record<string, unknown>;
+  askMs: number;
+  level: string;
+  finish: string | null;
+  thoughts: number | null;
+}
+
+/** One ask. A 400 is the model refusing the thinking setting: the next lighter one is tried, and the one that works is remembered. */
+async function askOnce(key: string, audio: string, prompt: string, signal: AbortSignal): Promise<AttemptResult<Heard>> {
+  const t = Date.now();
+  let used = Math.min(rung, LADDER.length - 1);
+  let res = await askGemini(key, audio, prompt, LADDER[used], signal);
+  while (res.status === 400 && used < LADDER.length - 1) {
+    await res.body?.cancel().catch(() => undefined);
+    used++;
+    res = await askGemini(key, audio, prompt, LADDER[used], signal);
   }
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
+    console.error(`voice-award: Gemini answered ${res.status} (${GEMINI_MODEL}, thinking ${rungName(LADDER[used])})`);
+    // Asking again cannot help a refused request, a refused key or a model that does not exist.
+    return { ok: false, why: `http_${res.status}`, fatal: [400, 401, 403, 404].includes(res.status) };
+  }
+  if (used !== rung) {
+    console.error(`voice-award: ${GEMINI_MODEL} refused thinking ${rungName(LADDER[rung])}; using ${rungName(LADDER[used])}`);
+    rung = used;
+  }
+  const out = await res.json().catch(() => null);
+  const cand = out?.candidates?.[0];
+  const text = cand?.content?.parts?.map((p: any) => (p?.thought ? "" : p?.text ?? "")).join("") ?? "";
+  const finish = typeof cand?.finishReason === "string" ? cand.finishReason : null;
+  const thoughts = typeof out?.usageMetadata?.thoughtsTokenCount === "number" ? out.usageMetadata.thoughtsTokenCount : null;
+  const json = readAnswerJson(text);
+  if (!json) {
+    // No sound and no words are logged: only how the answer ended.
+    console.error(`voice-award: no usable answer (finish ${finish ?? "?"}, thinking tokens ${thoughts ?? "?"}, ${text.length} chars)`);
+    return { ok: false, why: finish === "MAX_TOKENS" ? "cut_off" : "empty" };
+  }
+  return { ok: true, value: { json, askMs: Date.now() - t, level: rungName(LADDER[used]), finish, thoughts } };
 }
 
 Deno.serve(async (req) => {
@@ -107,7 +162,7 @@ Deno.serve(async (req) => {
     if (base64Bytes(audio) > MAX_AUDIO_BYTES) return fail("bad_audio", "The recording is too long.");
 
     const key = Deno.env.get("GEMINI_API_KEY");
-    if (!key) return fail("model_failed", "The listening service is not set up.");
+    if (!key) return fail("model_failed", "The listening service is not set up.", { why: "no_key" });
 
     // The caller's own client: RLS is the boundary for everything read here.
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -118,7 +173,10 @@ Deno.serve(async (req) => {
     const [sessRes, teachRes, attRes] = await Promise.all([
       sb.from("sessions").select("id, class_id, date, start_time, end_time, status, teacher_id").eq("id", sessionId).maybeSingle(),
       sb.rpc("is_teacher_of_class", { user_id: spender.userId, class_id: classId }),
-      sb.from("attendance").select("student_id, status, students ( id, full_name )").eq("session_id", sessionId).in("status", ["Present", "Late"]),
+      // Every mark, not only Present and Late (11 Dec 2026): a child marked Absent or Excused can be named, and
+      // the answer then says "waiting", so the browser keeps the points until the register changes. Nothing
+      // is saved for a child who is not marked Present or Late.
+      sb.from("attendance").select("student_id, status, students ( id, full_name )").eq("session_id", sessionId).in("status", ["Present", "Late", "Absent", "Excused"]),
     ]);
 
     const s: any = sessRes.data;
@@ -134,13 +192,19 @@ Deno.serve(async (req) => {
 
     const seen = new Set<string>();
     const roster: RosterEntry[] = [];
+    const away: RosterEntry[] = [];
     for (const r of (attRes.data ?? []) as any[]) {
       const st = Array.isArray(r.students) ? r.students[0] : r.students;
       if (!st?.id || !st.full_name || seen.has(st.id)) continue;
       seen.add(st.id);
-      roster.push({ id: st.id, fullName: String(st.full_name) });
+      if (r.status === "Absent" || r.status === "Excused") away.push({ id: st.id, fullName: String(st.full_name), mark: r.status });
+      else roster.push({ id: st.id, fullName: String(st.full_name) });
     }
-    if (!roster.length) return fail("no_attendance", "No child is marked Present or Late yet.");
+    if (!roster.length && !away.length) return fail("no_attendance", "No child is on this lesson's register yet.");
+    // The children in the room first, then the ones marked away.
+    roster.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    away.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    roster.push(...away);
     // Class nicknames (20261210030000) so "HEC, five points to Sushi" finds Vũ Bảo Yến (Sushi). Optional:
     // before that migration, or if the read fails, the roster is the official names alone.
     const nickRes = await sb.from("student_nicknames").select("student_id, nickname").in("student_id", roster.map((r) => r.id));
@@ -149,29 +213,37 @@ Deno.serve(async (req) => {
         e.nicknames = cleanNicknames((nickRes.data ?? []).filter((n: any) => n.student_id === e.id), e.fullName);
       }
     }
-    roster.sort((a, b) => a.fullName.localeCompare(b.fullName));
 
     // The talk key or button (10 Dec 2026): the clip may hold no wake word.
     const prompt = buildPrompt(roster, { talkKey: body?.trigger === "key" || body?.trigger === "button" });
-    let res: Response;
-    try {
-      res = await askGemini(key, audio, prompt, true);
-      // A model that does not know the thinking setting: ask again without it.
-      if (res.status === 400) res = await askGemini(key, audio, prompt, false);
-    } catch {
-      return fail("model_failed", "The listening service took too long.");
+    const asked = await askWithHedge<Heard>((_n, signal) => askOnce(key, audio, prompt, signal));
+    if (asked.ok === false) {
+      console.error(`voice-award: no answer after ${asked.tries} ask(s) in ${asked.ms} ms: ${asked.why}`);
+      const slow = asked.why === "timeout";
+      return fail("model_failed", slow ? "The listening service took too long." : "The listening service could not answer.", {
+        why: asked.why, tries: asked.tries, ms: Date.now() - t0, model: GEMINI_MODEL,
+      });
     }
-    if (!res.ok) {
-      console.error(`voice-award: Gemini answered ${res.status}`);
-      return fail("model_failed", "The listening service could not answer.");
-    }
-    const out = await res.json().catch(() => null);
-    const text = out?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
 
-    const parse = checkAnswer(text, roster);
-    return reply({ ok: true, parse, ms: Date.now() - t0 });
+    const parse = checkAnswer(asked.value.json, roster);
+    return reply({
+      ok: true,
+      parse,
+      ms: Date.now() - t0,
+      // Was the register saved when this was said (the lesson is Held)? For the record of tries only:
+      // a point is given either way, unless the child is marked away (parse.waiting).
+      register: { saved: s.status === "Held" },
+      svc: {
+        model: GEMINI_MODEL,
+        level: asked.value.level,
+        tries: asked.tries,
+        askMs: asked.value.askMs,
+        ...(asked.value.finish ? { finish: asked.value.finish } : {}),
+        ...(asked.value.thoughts !== null ? { thoughts: asked.value.thoughts } : {}),
+      },
+    });
   } catch (e) {
     console.error("voice-award failed:", e instanceof Error ? e.message : "unknown");
-    return fail("model_failed", "Something went wrong. Please say it again.");
+    return fail("model_failed", "Something went wrong. Please say it again.", { why: "crashed", ms: Date.now() - t0 });
   }
 });

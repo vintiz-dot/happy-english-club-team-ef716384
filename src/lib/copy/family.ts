@@ -334,6 +334,8 @@ export const familyCopy = {
   "page.what.journey": { en: "the learning journey", vi: "hành trình học tập", draft: true },
   "journey.lead": { en: "Journey", vi: "Hành trình của con", draft: true },
   "links.journey": { en: "Journey", vi: "Hành trình của con", draft: true },
+  "links.games": { en: "Speak & Play", vi: "Nói và chơi", draft: true },
+  "links.gamesNote": { en: "Games {name} wins by speaking English out loud, from this week's lessons", vi: "Trò chơi {name} thắng bằng cách nói tiếng Anh thành tiếng, theo bài học tuần này", draft: true },
   "links.journeyNote": { en: "{name}'s English, lesson by lesson, and the milestones reached", vi: "Tiếng Anh của {name} qua từng buổi học và các cột mốc đã đạt", draft: true },
   "journey.showing": { en: "Showing {name}'s journey", vi: "Đang xem hành trình của {name}", draft: true },
   // the heading of /student/dashboard without a tab, for a family login with no child shown

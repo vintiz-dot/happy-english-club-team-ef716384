@@ -31,6 +31,7 @@ no embeddings).
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -60,8 +61,26 @@ def codec():
     return CODEC
 
 
+def write_atomic(path: Path, data: bytes | str) -> None:
+    """Write a file whole or not at all (10 Dec 2026, engine review): the data goes to <name>.tmp beside it, then
+    replaces the file in one step. Written in place, a crash or a full disk half way left a broken file: a voiceprint
+    that no longer opened (the child dropped out of every comparison), an auto-teach breaker that read as never
+    tripped (auto-teach on again), a withdrawn child forgotten before their vectors were scrubbed."""
+    p = pc.out(path)
+    tmp = p.with_name(p.name + ".tmp")
+    try:
+        if isinstance(data, str):
+            tmp.write_text(data, encoding="utf-8")
+        else:
+            tmp.write_bytes(data)
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def _write(path: Path, obj) -> None:
-    pc.out(path).write_bytes(MAGIC + codec().protect(json.dumps(obj, separators=(",", ":")).encode()))
+    write_atomic(path, MAGIC + codec().protect(json.dumps(obj, separators=(",", ":")).encode()))
 
 
 def _read(path: Path):
@@ -106,6 +125,11 @@ def _parse(p: Path) -> tuple[str, str]:
 
 def _files() -> list[Path]:
     return sorted(vp_dir().glob("*.vp")) if vp_dir().exists() else []
+
+
+def _left_over(sid: str) -> list[Path]:
+    """A child's <id>[.<model>].vp.tmp: a write killed before its rename (write_atomic). Still a child's vectors."""
+    return [p for p in vp_dir().glob("*.vp.tmp") if _parse(p.with_suffix(""))[0] == sid] if vp_dir().exists() else []
 
 
 # ------------------------------------------------------------------ one child
@@ -213,11 +237,16 @@ def add(student_id: str, items: list[tuple], src: str, rid: str, group: str | No
     vp = load(student_id, model) or Voiceprint(student_id, model=model)
     vp.samples = [x for x in vp.samples if not (x.get("rid") == rid and x.get("g") == group and x.get("src") == src)]
     t = _now_iso()
+    added = 0
     for it in items:
         vec, secs = it[0], it[1]
         v = np.asarray(vec, dtype=np.float64)
         n = np.linalg.norm(v)
-        if n:
+        # 10 Dec 2026 (engine review): a NaN vector has a NaN norm, which `if n` let through; stored, it made the
+        # child's score NaN in every later lesson (np.sort puts NaN first once reversed), so the child dropped out of
+        # the comparison and a classmate could be named in their place. Skipped like a zero vector.
+        if n and np.isfinite(n) and np.isfinite(float(secs)):
+            added += 1
             smp = {"e": [round(float(a), 5) for a in v / n], "s": round(float(secs), 2), "src": src, "rid": rid, "g": group}
             if len(it) > 2 and it[2]:
                 smp["c"] = str(it[2])
@@ -228,7 +257,7 @@ def add(student_id: str, items: list[tuple], src: str, rid: str, group: str | No
             smp["t"] = t
             vp.samples.append(smp)
     save(vp)
-    return len(items)
+    return added
 
 
 UNTRAIN_MARGIN_S = 60.0   # a sample learned this soon after a taken-back answer's tombstone may still be the old one
@@ -282,6 +311,8 @@ def delete(student_id: str) -> bool:
         if _parse(p)[0] == student_id.lower():
             p.unlink(missing_ok=True)
             gone = True
+    for p in _left_over(student_id.lower()):
+        p.unlink(missing_ok=True)
     return gone
 
 
@@ -306,6 +337,9 @@ def sync_allowed(allowed: set[str]) -> int:
             p.unlink(missing_ok=True)
             n += 1
             gone.add(sid)
+    for p in vp_dir().glob("*.vp.tmp") if vp_dir().exists() else []:
+        if _parse(p.with_suffix(""))[0] not in allowed:
+            p.unlink(missing_ok=True)
     if gone:
         _note_withdrawn(gone)
     scrub_withdrawn()
@@ -327,7 +361,7 @@ def _note_withdrawn(ids: set[str]) -> None:
             have = set(json.loads(p.read_text(encoding="utf-8")) or [])
         except ValueError:
             have = set()
-    pc.out(p).write_text(json.dumps(sorted(have | {i.lower() for i in ids})), encoding="utf-8")
+    write_atomic(p, json.dumps(sorted(have | {i.lower() for i in ids})))
 
 
 def _scrub_doc(d: dict, ids: set[str]) -> bool:
@@ -484,6 +518,13 @@ def load_pending(rid: str) -> dict:
 
 def expire_pending(today: date, keep_days: int = PENDING_DAYS) -> int:
     n = 0
+    import time
+    for p in pending_dir().glob("*.tmp") if pending_dir().exists() else []:
+        try:   # a write killed before its rename (write_atomic): a lesson's vectors, gone after an hour
+            if time.time() - p.stat().st_mtime > 3600:
+                p.unlink(missing_ok=True)
+        except OSError:
+            pass
     for p in sorted(pending_dir().glob("*.vp")) if pending_dir().exists() else []:
         try:
             d = date.fromisoformat(_read(p).get("session_date", "1970-01-01"))

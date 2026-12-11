@@ -519,5 +519,59 @@ console.log("=== supabaseBackend.saveUploadStats keeps client_info's other keys 
   eq("a complete recording keeps what it had", server.recordings.get(row.id).client_info.upload_stats, stats2);
 }
 
+console.log("=== a register or confirm that never answers does not hold the track for good (10 Dec 2026) ===");
+{
+  // The RPCs go through supabase-js, which has no time limit; on 8 Dec 2026 the database froze for 21 minutes and
+  // calls waited on it. A hung register held the registration lane, and the pass (shared by every later run()) with it.
+  const store = await world();
+  for (let s = 0; s < 3; s++) await addChunk(store, "r1", "teacher", s);
+  const b = scripted();
+  const never = new Promise(() => {});
+  b.hook.register = async (t, s, n) => { if (s === 1 && n === 1) await never; };
+  b.hook.confirm = async (t, s, n) => { if (s === 0 && n === 1) await never; };
+  const { up, errors } = uploader(store, b, { callTimeoutMs: 60 });
+  const first = await Promise.race([up.run("r1").then(() => "ended"), sleep(3000).then(() => "still waiting")]);
+  eq("the pass ends instead of waiting for ever", first, "ended");
+  ok("the cut call is said as the server not answering in time", errors.some((x) => x.e.code === "server_unavailable" && /in time/.test(x.e.message)));
+  const p = await drain(up, "r1", 20, 100);
+  eq("tried again: every chunk confirmed, registered in seq order", [p.confirmed, p.pending, b.regs], [3, 0, ["teacher0", "teacher1", "teacher2"]]);
+}
+{
+  // The default is long enough for a slow evening and shorter than the 120 s with nothing registered after which the
+  // server takes a recording over.
+  const store = await world();
+  await addChunk(store, "r1", "teacher", 0);
+  const b = scripted();
+  b.hook.register = async () => { await sleep(150); };
+  const { up } = uploader(store, b);
+  const p = await up.run("r1");
+  eq("a slow register (not hung) is not cut by the default limit", [p.confirmed, b.tries.get("register|teacher|0")], [1, 1]);
+}
+
+console.log("=== a file-store 5xx / 408 / 429 is the server not answering, not a refusal (10 Dec 2026) ===");
+{
+  for (const m of ["Upload failed (502)", "Upload failed (503)", "Could not open the file (504)", "Upload failed (429)", "Upload failed (408)"]) {
+    const e = R.fromFileStore(new Error(m), "upload");
+    eq(`${m}: server_unavailable, retryable`, [e.code, e.retryable], ["server_unavailable", true]);
+  }
+  // "Upload failed" holds "load failed" (Safari's network error): a 403 read as "no connection" before.
+  const refused = R.fromFileStore(new Error("Upload failed (403)"), "upload");
+  eq("a bare 403 is not \"no connection\"; it stays retryable (no refusal the school stated)", [refused.code, refused.retryable], ["server_refused", true]);
+  eq("Safari's own \"Load failed\" is still no connection", R.toRecorderError(new TypeError("Load failed")).code, "offline");
+  eq("a plain status 429 / 408 on an error is retried too", [R.toRecorderError({ message: "x", status: 429 }).code, R.toRecorderError({ message: "x", statusCode: "408" }).code], ["server_unavailable", "server_unavailable"]);
+  // Before: a 502 at read-back was taken for "not in storage" and the chunk was uploaded again.
+  const files = { async upload() {}, async download() { throw new Error("Could not open the file (502)"); } };
+  const client = { storage: { from: () => ({ async download() { return { data: null, error: { message: "Object not found" } }; } }) } };
+  const be = R.supabaseBackend(client, { files });
+  const err = await be.download("c1/r1/teacher/000000.flac").catch((e) => e);
+  eq("a 502 at read-back is retried as a read-back, not sent back to the upload", [err.code, err.refusal ?? null], ["server_unavailable", null]);
+  // The read from Supabase after the file service failed has a time limit too (supabase-js has none).
+  const hung = { storage: { from: () => ({ download: () => new Promise(() => {}) }) } };
+  const be2 = R.supabaseBackend(hung, { files, fallbackReadMs: 50 });
+  const t0 = Date.now();
+  const err2 = await Promise.race([be2.download("c1/r1/teacher/000000.flac").catch((e) => e), sleep(3000).then(() => "still waiting")]);
+  eq("a hung fallback read gives up and says the file service's failure", [err2?.code, Date.now() - t0 < 2000], ["server_unavailable", true]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

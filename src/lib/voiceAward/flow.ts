@@ -12,7 +12,9 @@
  *     changed their mind; nothing was saved, so nothing is lost);
  *   - "HEC undo" removes the last voice award THIS teacher saved in THIS lesson;
  *   - never more than VOICE_AWARD_MAX_POINTS up or down, never zero, never a
- *     child the register did not name.
+ *     child the register did not name;
+ *   - an award for a child marked Absent or Excused is never shown or saved: it
+ *     WAITS for the register (owner, 11 Dec 2026; waiting.ts).
  */
 import {
   VOICE_AWARD_MAX_POINTS,
@@ -126,13 +128,16 @@ export function failureSentence(res: Extract<VoiceAwardResponse, { ok: false }>)
     case "no_lesson":
       return "This class has no lesson today that has started.";
     case "no_attendance":
-      return "No child is marked Present or Late yet. Take the register first.";
+      return "No child is on this lesson's register yet, so there is nobody to give points to.";
     case "not_teacher":
       return "You do not teach this class.";
     case "bad_audio":
       return "I could not use that recording. Please say it again.";
     case "model_failed":
-      return "I could not understand that just now. Please say it again.";
+      // Slow is not the same as broken, and neither is the teacher's fault (11 Dec 2026).
+      if (res.why === "timeout") return "The listening service was too slow just now, so nothing was done. Please say it again.";
+      if (res.why === "no_key") return "The listening service is not set up, so voice commands cannot work yet.";
+      return "The listening service did not answer just now, so nothing was done. Please say it again.";
     case "rate_limited":
       return "Too many commands in a short time. Wait a moment, or use the buttons.";
     default:
@@ -144,6 +149,8 @@ export type PendingState = { kind: "counting" | "waiting"; award: PendingAward }
 
 export type FlowAction =
   | { type: "show"; award: PendingAward }
+  // The child is marked Absent or Excused: nothing is saved, the points wait for the register (waiting.ts).
+  | { type: "wait"; award: PendingAward; mark: "Absent" | "Excused" }
   | { type: "save" } // save the pending card now
   | { type: "drop" }
   | { type: "undo" }
@@ -174,18 +181,21 @@ export function decide(parse: VoiceAwardParse, pending: PendingState): FlowActio
       if (Math.abs(pts) > VOICE_AWARD_MAX_POINTS) {
         return { type: "say", message: `${signed(pts)} is more than ${VOICE_AWARD_MAX_POINTS} points in one command. Nothing was changed.` };
       }
-      return {
-        type: "show",
-        award: {
-          studentId: parse.studentId,
-          studentName: parse.studentName,
-          points: pts,
-          skill: parse.skill,
-          heard: parse.heard,
-          sure: parse.confidence === "high",
-          reason: parse.confidence === "high" ? null : parse.reason || "I am not sure I heard that right.",
-        },
+      const award: PendingAward = {
+        studentId: parse.studentId,
+        studentName: parse.studentName,
+        points: pts,
+        skill: parse.skill,
+        heard: parse.heard,
+        sure: parse.confidence === "high",
+        reason: parse.confidence === "high" ? null : parse.reason || "I am not sure I heard that right.",
       };
+      // A child the register has as Absent or Excused: never a card, never a save. The open card (for
+      // another child) stays as it is.
+      if (parse.waiting && (parse.waiting.mark === "Absent" || parse.waiting.mark === "Excused")) {
+        return { type: "wait", award, mark: parse.waiting.mark };
+      }
+      return { type: "show", award };
     }
     default:
       return { type: "say", message: "I did not understand that." };

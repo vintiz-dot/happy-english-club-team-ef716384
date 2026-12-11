@@ -7,14 +7,18 @@
  *   - `setBusy(reason, on)`: work that must not be cut short is going (a lesson recorded or saved, Lark mics
  *     uploading). The app keeps Windows awake, keeps running in the tray when the window is closed, and asks before
  *     it is quit, while any reason is held.
- *   - `reportLark(...)`: what the background Lark panel sees, for the tray's words and its notice about a
- *     transmitter at a drive letter this computer has not been shown yet.
+ *   - `reportLark(...)`: what the Lark mics card says, for the tray's words and the app's log.
  * What the app tells the page:
  *   - `onDrives(cb)`: the drives that hold a transmitter's number file (HEC-LARK-MIC.json), read by the app every
  *     few seconds with no window open.
+ * What the page asks the app for (owner, 10 Dec 2026: "remove automatic upload. i plug the drives, then select all
+ * the drives"), only after the teacher's own press:
+ *   - `lark.read(roots)`: the ticked drives' numbers and recordings;
+ *   - `lark.files(token, root, rels)`: those recordings as ordinary Files on the page, with no folder dialog;
+ *   - `lark.clear(root, files)`: delete from a transmitter the recordings the server has checked.
  *
- * `recordedHere`: which recordings this laptop captured (localStorage, newest first, at most 20), so the
- * background Lark import adds a plugged-in transmitter to the lesson recorded HERE, never to another room's.
+ * `recordedHere`: which recordings this laptop captured (localStorage, newest first, at most 20), so the Lark mics
+ * card offers the lessons recorded HERE, never another room's.
  */
 
 export interface DesktopDrive {
@@ -28,12 +32,24 @@ export interface DesktopDrive {
 }
 
 export interface LarkReport {
-  /** The lesson the background import adds transmitters to, or null when there is none to add to. */
+  /** The lessons the Lark mics card is sending transmitters to, or null when there is none. */
   lesson: string | null;
-  /** Tag ids the page can read through a drive it was shown. */
+  /** Kept for apps from before 10 Dec 2026; always empty now. */
   seenTags: string[];
   /** One line per transmitter, as the page shows them. */
   lines: string[];
+}
+
+/** One recording on a transmitter, as the app read it: where it lies under the drive, its size and its time. */
+export interface DesktopLarkFile { rel: string; name: string; bytes: number; lastModified: number }
+/** One ticked drive, read now. `gone`: it was unplugged between the list and the read. */
+export interface DesktopDriveRead { root: string; gone?: boolean; tag: { id: string; transmitter: number } | null; files: DesktopLarkFile[] }
+/** Select and upload in the app (classroom-laptop/main.cjs "hec:lark-*", lib/drives.cjs, lib/pageFiles.cjs). */
+export interface DesktopLarkBridge {
+  read(roots: string[]): Promise<DesktopDriveRead[]>;
+  /** Sets these recordings on the page's `<input type="file" data-hec-lark-files="token">`. */
+  files(token: string, root: string, rels: string[]): Promise<{ ok: boolean; error?: string }>;
+  clear(root: string, files: { rel: string; bytes: number; lastModified: number }[]): Promise<{ cleared: number; bytes: number; failed: string[] }>;
 }
 
 /** Printing a lesson's papers in the app (classroom-laptop/lib/printing.cjs, owner 10 Dec 2026). */
@@ -65,6 +81,16 @@ export interface PrintBridge {
   run(job: { label?: string; twoSided: boolean; docs: { title: string; html: string }[] }): Promise<PrintRunResult>;
 }
 
+/**
+ * Voice points: the talk key from any window (classroom-laptop/lib/talkKey.cjs, 11 Dec 2026). The page names the
+ * key while voice points listens ("" gives it back); the app answers whether Windows gave it for every window.
+ */
+export interface TalkKeyBridge {
+  set(code: string): Promise<{ ok: boolean; anyWindow: boolean; why?: "key" | "taken" | "window" }>;
+  /** A press outside the page: `anywhere` (Windows handed it over) or `window` (another window of the app). */
+  onPress(cb: (code: string, where: "anywhere" | "window") => void): () => void;
+}
+
 export interface HecDesktop {
   version: string;
   setBusy(reason: string, on: boolean): void;
@@ -74,10 +100,14 @@ export interface HecDesktop {
   show(): void;
   /** rclone in the app (classroom-laptop/lib/rclone.cjs, 7 Dec 2026); null or absent in an older app. */
   rclone?: import("./larkImports/rclone").RcloneBridge | null;
-  /** Write an unnumbered transmitter's number file (classroom-laptop lib/drives.cjs numberDrive); absent in an older app. */
-  numberDrive?(root: string, transmitter: number): Promise<{ ok: boolean; error?: string }>;
+  /** Write a transmitter's number file (classroom-laptop lib/drives.cjs numberDrive); absent in an older app. `replace`: correct a number it already has. */
+  numberDrive?(root: string, transmitter: number, replace?: boolean): Promise<{ ok: boolean; error?: string }>;
+  /** Absent in an app from before 10 Dec 2026: the Lark mics card then asks for the app's update. */
+  lark?: DesktopLarkBridge;
   /** Absent in an app from before 10 Dec 2026: the page then offers its PDF buttons only. */
   print?: PrintBridge;
+  /** Absent in an app from before 11 Dec 2026: the talk key then works only while the app's window is in front. */
+  talkKey?: TalkKeyBridge;
 }
 
 export function desktop(): HecDesktop | null {
@@ -92,6 +122,18 @@ export const isDesktop = () => desktop() != null;
 export function desktopPrint(): PrintBridge | null {
   const p = desktop()?.print;
   return p && typeof p.run === "function" && typeof p.list === "function" ? p : null;
+}
+
+/** The app's talk key calls, or null in a browser and in an older app. */
+export function desktopTalkKey(): TalkKeyBridge | null {
+  const t = desktop()?.talkKey;
+  return t && typeof t.set === "function" && typeof t.onPress === "function" ? t : null;
+}
+
+/** The app's select-and-upload calls, or null in a browser and in an older app. */
+export function desktopLark(): DesktopLarkBridge | null {
+  const l = desktop()?.lark;
+  return l && typeof l.read === "function" && typeof l.files === "function" && typeof l.clear === "function" ? l : null;
 }
 
 /** Forwarded to the app; never throws (an older app may lack a call). */

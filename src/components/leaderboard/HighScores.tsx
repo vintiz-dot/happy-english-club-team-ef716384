@@ -52,12 +52,16 @@
  *    seconds, with the "NEXT UP" label carrying the slice it is showing
  *    ("3–4 of 3"). Nothing is dropped without the board saying so.
  *
- * Reduced motion is honoured twice: `motion === false` drops every
- * animation string and freezes the tally on its final number, and a
- * `prefers-reduced-motion` block in the scoped <style> stops the idle
- * loops and collapses the entrance for anyone the prop missed.
+ * Motion (10 Dec 2026): the board is a Remotion composition. Every entrance
+ * move is drawn from the frame number (remotion/keyframes.ts reads the
+ * @keyframes below; rise, drop and pop land on a spring), the tally is
+ * frame-driven, and points that arrive mid-lesson count up with a "+N".
+ * Idle loops stay CSS. Reduced motion is honoured twice: `motion === false`
+ * draws every move at its end and the tally on its final number, and a
+ * `prefers-reduced-motion` block in the scoped <style> stops the idle loops.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useVideoConfig } from "remotion";
 import { Star } from "lucide-react";
 import {
   BOARD_CATEGORIES,
@@ -68,6 +72,8 @@ import {
 } from "./types";
 import { fitCount } from "./restPaging";
 import { useRestPaging } from "./useRestPaging";
+import { BOUNCY, parseKeyframes } from "./remotion/keyframes";
+import { DONE, LiveBadge, makeAnimator, useLiveNumber, useRunTime, useSinceChange } from "./remotion/clock";
 
 /* ------------------------------------------------- the strip's arithmetic
  * Every number here is the same number the layout below draws with, so the
@@ -284,6 +290,11 @@ const CSS = `
 }
 `;
 
+/** The entrance moves above, read once for the frame clock. */
+const KEYFRAMES = parseKeyframes(CSS);
+/** Moves that land, and so run on a spring instead of their drawn bounce. */
+const LANDINGS = { "hs-rise": BOUNCY, "hs-drop": BOUNCY, "hs-pop": BOUNCY };
+
 /* --------------------------------------------------------------- helpers */
 
 function clamp01(x: number): number {
@@ -296,54 +307,51 @@ function ring(pct: number, track: string): string {
 }
 
 /**
- * The score ticking up to its real value, inside its own component so
- * sixty frames a second repaint one number rather than the whole board.
- * `w0`/`w1` are the slice of the reveal this slot counts during.
+ * The score on a podium step. It counts up during the entrance (its slot's
+ * window of the reveal) and, once the board is up, counts from the old
+ * number to the new one when points arrive mid-lesson, with a "+N" rising
+ * beside it. All of it is drawn from the Remotion frame (clock.tsx).
  */
 function Tally({
+  id,
   value,
   w0,
   w1,
   dur,
-  play,
+  elapsed,
 }: {
+  id: string;
   value: number;
   w0: number;
   w1: number;
   dur: number;
-  play: boolean;
+  elapsed: number;
 }) {
-  const [shown, setShown] = useState(() => (play ? 0 : value));
-
-  useEffect(() => {
-    if (!play) {
-      setShown(value);
-      return;
-    }
-    let raf = 0;
-    let start = 0;
-    const frame = (now: number) => {
-      if (!start) start = now;
-      const t = Math.min(1, (now - start) / dur);
-      const x = clamp01((t - w0) / (w1 - w0));
-      setShown(Math.round(value * (1 - Math.pow(1 - x, 3))));
-      if (t < 1) raf = requestAnimationFrame(frame);
-    };
-    setShown(0);
-    raf = requestAnimationFrame(frame);
-    // requestAnimationFrame does not run while the document is hidden, so a
-    // board mounted on a background tab - a projector set up before the
-    // lesson, a second monitor, a teacher who opened the tab and switched
-    // away - would animate no frames and leave every child showing zero.
-    // This timer settles the true number whatever happened to the frames.
-    const settle = window.setTimeout(() => setShown(value), dur + 120);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(settle);
-    };
-  }, [value, w0, w1, dur, play]);
-
-  return <>{shown}</>;
+  const { shown, delta, badge } = useLiveNumber(id, value, { elapsed, w0, w1, dur });
+  return (
+    <span style={{ position: "relative" }}>
+      {shown}
+      <LiveBadge
+        delta={delta}
+        badge={badge}
+        style={{
+          left: "100%",
+          top: 0,
+          // Past the "PTS" beside the number, so it covers nothing.
+          marginLeft: 76,
+          padding: "4px 12px 2px",
+          border: `4px solid ${INK}`,
+          borderRadius: 12,
+          background: GREEN,
+          color: INK,
+          fontSize: 30,
+          textShadow: "none",
+          boxShadow: `4px 4px 0 ${INK}`,
+          zIndex: 4,
+        }}
+      />
+    </span>
+  );
 }
 
 /** The double-ringed initial disc. One shape, five sizes. */
@@ -412,11 +420,11 @@ function Disc({
 }
 
 /** "TIE!" on a little burst, pinned to the top-right of a step. */
-function TieBadge({ anim }: { anim?: string }) {
+function TieBadge({ anim }: { anim?: CSSProperties }) {
   return (
     <div
       className="hs-rv"
-      style={{ position: "absolute", top: -42, right: -20, width: 96, height: 96, animation: anim }}
+      style={{ position: "absolute", top: -42, right: -20, width: 96, height: 96, ...anim }}
     >
       <div style={{ position: "absolute", inset: 0, background: INK, clipPath: BURST }} />
       <div style={{ position: "absolute", inset: 6, background: MAGENTA, clipPath: BURST }} />
@@ -442,11 +450,11 @@ function TieBadge({ anim }: { anim?: string }) {
 }
 
 /** The paper crown over first place. */
-function Crown({ anim }: { anim?: string }) {
+function Crown({ anim }: { anim?: CSSProperties }) {
   return (
     <div
       className="hs-rv"
-      style={{ position: "absolute", left: 31, top: -62, width: 110, height: 86, animation: anim }}
+      style={{ position: "absolute", left: 31, top: -62, width: 110, height: 86, ...anim }}
     >
       <svg
         className="hs-idle"
@@ -498,11 +506,11 @@ function YouChip({ font = 16 }: { font?: number }) {
 /* ----------------------------------------------------------- podium slot */
 
 interface SlotAnims {
-  step?: string;
-  disc?: string;
-  text?: string;
-  crown?: string;
-  tie?: string;
+  step?: CSSProperties;
+  disc?: CSSProperties;
+  text?: CSSProperties;
+  crown?: CSSProperties;
+  tie?: CSSProperties;
 }
 
 function PodiumSlot({
@@ -512,7 +520,7 @@ function PodiumSlot({
   tilt,
   tallyW,
   tallyDur,
-  play,
+  elapsed,
   anims,
   champOf,
   crown,
@@ -525,12 +533,21 @@ function PodiumSlot({
   tilt: number;
   tallyW: [number, number];
   tallyDur: number;
-  play: boolean;
+  /** Milliseconds into the current entrance (DONE once it is over). */
+  elapsed: number;
   anims: SlotAnims;
   champOf: Map<BoardCategory["key"], string>;
   crown: boolean;
   gloss: boolean;
 }) {
+  // A child who climbs onto this step mid-lesson drops in, as on the
+  // entrance, rather than appearing in someone else's place.
+  const arrived = useSinceChange(row?.studentId, 1200);
+  const { fps } = useVideoConfig();
+  if (arrived !== DONE) {
+    const again = makeAnimator(KEYFRAMES, arrived, fps, LANDINGS);
+    anims = { ...anims, disc: again("hs-drop", 720, 0), text: again("hs-up", 520, 160), crown: again("hs-pop", 620, 420) };
+  }
   const step = row ? STEPS[Math.min(row.rank, 3) as 1 | 2 | 3] : null;
   const stepH = step ? step.h : EMPTY_STEP.h;
   const face = step ? step.face : EMPTY_STEP.face;
@@ -540,7 +557,7 @@ function PodiumSlot({
     <div data-student-id={row?.studentId} role={row ? "button" : undefined} tabIndex={row ? 0 : undefined} aria-label={row ? `${row.name}, ${row.points} points` : undefined} style={{ width: geo.colW, display: "flex", flexDirection: "column", alignItems: "center" }}>
       {row && (
         <>
-          <div className="hs-rv" style={{ position: "relative", animation: anims.disc }}>
+          <div className="hs-rv" style={{ position: "relative", ...anims.disc }}>
             <Disc
               size={geo.disc}
               border={geo.discBorder}
@@ -587,7 +604,7 @@ function PodiumSlot({
               flexDirection: "column",
               alignItems: "center",
               gap: 10,
-              animation: anims.text,
+              ...anims.text,
             }}
           >
             <div
@@ -652,7 +669,7 @@ function PodiumSlot({
                   fontVariantNumeric: "tabular-nums",
                 }}
               >
-                <Tally value={row.points} w0={tallyW[0]} w1={tallyW[1]} dur={tallyDur} play={play} />
+                <Tally id={row.studentId} value={row.points} w0={tallyW[0]} w1={tallyW[1]} dur={tallyDur} elapsed={elapsed} />
               </span>
               <span
                 style={{
@@ -718,7 +735,7 @@ function PodiumSlot({
           display: "flex",
           justifyContent: "center",
           transformOrigin: "50% 100%",
-          animation: anims.step,
+          ...anims.step,
         }}
       >
         {gloss && row && (
@@ -840,24 +857,24 @@ export function HighScores({
   motion,
 }: BoardViewProps) {
   /**
-   * One counter drives every entrance: bumping it remounts the board's
-   * contents, which is how React restarts a CSS animation. A Reveal press
-   * plays the long version; switching category plays the short one, as
-   * the template did.
+   * One counter drives every entrance. Switching category plays the short
+   * version, as the template did; StyledClassBoard starts a new Player for
+   * a Reveal press, which plays the long one with confetti.
    */
   const [run, setRun] = useState<{ n: number; fast: boolean }>({ n: 0, fast: false });
-  const seen = useRef({ revealKey, activeCategory });
+  const seen = useRef(activeCategory);
 
   useEffect(() => {
-    const was = seen.current;
-    if (was.revealKey === revealKey && was.activeCategory === activeCategory) return;
-    const fast = was.revealKey === revealKey;
-    seen.current = { revealKey, activeCategory };
-    setRun((r) => ({ n: r.n + 1, fast }));
-  }, [revealKey, activeCategory]);
+    if (seen.current === activeCategory) return;
+    seen.current = activeCategory;
+    setRun((r) => ({ n: r.n + 1, fast: true }));
+  }, [activeCategory]);
 
   const fast = run.fast;
-  const play = motion;
+  // Confetti is for a Reveal press, not for every page load.
+  const celebrate = revealKey > 0 && !fast;
+  const elapsed = useRunTime(run.n, fast ? 1300 : celebrate ? 7700 : 3700);
+  const { fps } = useVideoConfig();
   const tallyDur = fast ? 900 : 3300;
   const stepDur = fast ? 520 : 820;
   const delay = fast ? { L: 70, C: 140, R: 0 } : { L: 1050, C: 1950, R: 200 };
@@ -865,8 +882,9 @@ export function HighScores({
     ? { L: [0.3, 1], C: [0.35, 1], R: [0.25, 1] }
     : { L: [0.46, 0.72], C: [0.74, 1], R: [0.2, 0.46] };
 
-  const anim = (name: string, dur: number, wait: number): string | undefined =>
-    motion ? `hs-${name} ${dur}ms ease-out ${wait}ms both` : undefined;
+  const animate = makeAnimator(KEYFRAMES, elapsed, fps, LANDINGS);
+  const anim = (name: string, dur: number, wait: number, easing?: string) =>
+    animate(`hs-${name}`, dur, wait, easing);
 
   const animsFor = (slot: "L" | "C" | "R"): SlotAnims => ({
     step: anim("rise", stepDur, delay[slot]),
@@ -889,7 +907,7 @@ export function HighScores({
   /** Two cards fit the strip, so a bigger class is shown a page at a time. */
   const restPage = useRestPaging(rest.length, REST_PER_PAGE, motion);
   const shownRest = rest.slice(restPage.from, restPage.to);
-  const showConfetti = motion && run.n > 0 && !fast;
+  const showConfetti = motion && celebrate;
 
   const pick = (key: BoardCategory["key"] | null) => {
     if (key === activeCategory) return;
@@ -1255,7 +1273,7 @@ export function HighScores({
                   tilt={-2}
                   tallyW={tallyWin.L}
                   tallyDur={tallyDur}
-                  play={play}
+                  elapsed={elapsed}
                   anims={animsFor("L")}
                   champOf={champOf}
                   crown={false}
@@ -1268,7 +1286,7 @@ export function HighScores({
                   tilt={-2}
                   tallyW={tallyWin.C}
                   tallyDur={tallyDur}
-                  play={play}
+                  elapsed={elapsed}
                   anims={animsFor("C")}
                   champOf={champOf}
                   crown
@@ -1281,7 +1299,7 @@ export function HighScores({
                   tilt={2}
                   tallyW={tallyWin.R}
                   tallyDur={tallyDur}
-                  play={play}
+                  elapsed={elapsed}
                   anims={animsFor("R")}
                   champOf={champOf}
                   crown={false}
@@ -1913,7 +1931,7 @@ export function HighScores({
                 border: `3px solid ${INK}`,
                 borderRadius: bit.radius,
                 background: bit.color,
-                animation: `hs-conf ${bit.dur}ms cubic-bezier(.25,.6,.45,1) ${bit.delay}ms both`,
+                ...anim("conf", bit.dur, bit.delay, "cubic-bezier(.25,.6,.45,1)"),
               }}
             />
           ))}

@@ -12,7 +12,9 @@
  *      the current page, shows +/-N on the child's row, re-sorts, holds 5 s and
  *      leaves the page exactly as it was.
  *
- * Owner's rules: only children marked Present or Late in the lesson running now;
+ * Owner's rules: only children marked Present or Late in the lesson running now (a register nobody
+ * has saved yet holds every enrolled child as Present; a point for a child marked Absent or Excused
+ * waits for the register, 11 Dec 2026);
  * at most 100 points up or down per command; a sure command saves after a
  * 3-second cancel, an unsure one waits for "HEC yes" or a tap.
  *
@@ -73,20 +75,58 @@ export interface VoiceAwardParse {
   confidence: "high" | "low";
   /** Why the answer is low or refused, in a short plain sentence for the card. */
   reason: string | null;
+  /**
+   * The named child is marked Absent or Excused in that lesson (owner, 11 Dec 2026: "give at once,
+   * hold absent children"). Nothing is saved now: the browser keeps the points and gives them when the
+   * register marks the child Present or Late (waiting.ts).
+   */
+  waiting?: { mark: "Absent" | "Excused" };
+}
+
+/**
+ * How the ask to the listening service went (11 Dec 2026), for the record of tries: numbers and
+ * the names of settings, never sound or words.
+ */
+export interface VoiceAwardService {
+  model: string;
+  /** The thinking setting the model took: "low", "minimal", "budget 0" or "default". */
+  level: string;
+  /** How many times the service was asked for this one command (a slow or failed ask is asked again). */
+  tries: number;
+  /** How long the ask that answered took, in ms. */
+  askMs: number;
+  finish?: string;
+  /** Tokens the model spent thinking before it answered. */
+  thoughts?: number;
 }
 
 export type VoiceAwardResponse =
-  | { ok: true; parse: VoiceAwardParse; ms: number }
+  | {
+      ok: true;
+      parse: VoiceAwardParse;
+      ms: number;
+      svc?: VoiceAwardService;
+      /** Was the lesson's register saved when the command was said? For the record of tries. */
+      register?: { saved: boolean };
+    }
   | {
       ok: false;
       code:
         | "no_lesson" // the session is not running now / not this class
-        | "no_attendance" // no child is marked Present or Late yet
+        | "no_attendance" // no child is on the lesson's register at all
         | "not_teacher" // the caller does not teach this class (and is not admin)
         | "bad_audio"
         | "model_failed"
         | "rate_limited";
       error: string;
+      /**
+       * model_failed only (11 Dec 2026): "timeout" (no answer in time), "http_503" and the like,
+       * "cut_off" / "empty" (an answer with nothing usable in it), "no_key", "crashed".
+       */
+      why?: string;
+      tries?: number;
+      ms?: number;
+      model?: string;
     };
 
 /** A saved voice award, announced to the board overlay. */

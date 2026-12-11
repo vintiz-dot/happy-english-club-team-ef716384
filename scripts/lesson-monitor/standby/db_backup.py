@@ -48,6 +48,7 @@ HAND_USER = os.environ.get("HEC_BACKUP_HAND_USER", "hecmon")
 IMAGE = os.environ.get("HEC_STANDBY_IMAGE", "supabase/postgres:17.6.1.054")
 DUMP = HERE / "dump"
 PARTS = ("roles", "schema", "data")
+EXTRA_PARTS = ("cron",)  # packed when made (11 Dec 2026): the scheduled jobs, which pg_dump leaves out
 KEEP_DAILY = 14
 KEEP_MONTHLY = 12
 TRIES = 3
@@ -56,6 +57,7 @@ BUSY_WAIT_S = int(os.environ.get("HEC_BACKUP_BUSY_WAIT_S", 3 * 3600))
 BUSY_LOOK_S = 5 * 60
 PART_TIMEOUT_S = 30 * 60
 MIN_DATA_BYTES = 1_000_000
+RESTORE_TEST = os.environ.get("HEC_RESTORE_TEST", "1") != "0"
 HANOI = timedelta(hours=7)
 
 
@@ -70,9 +72,9 @@ def hanoi_day(now: datetime) -> str:
 
 # ---------------------------------------------------------------------------------------------- the dump
 
-def script_for(part: str, host: str, password: str) -> bytes:
+def script_for(part: str, host: str, password: str, snapshot: str | None = None) -> bytes:
     """The bash script for one file: the connection first (on stdin, so no password shows in `ps`), then the CLI's."""
-    env = {"PGHOST": host, "PGPORT": str(sb.MAIN_PORT), "PGUSER": sb.MAIN_USER, "PGPASSWORD": password,
+    env = {**({"HEC_SNAPSHOT": snapshot} if snapshot else {}), "PGHOST": host, "PGPORT": str(sb.MAIN_PORT), "PGUSER": sb.MAIN_USER, "PGPASSWORD": password,
            "PGDATABASE": "postgres", "PGSSLMODE": sb.MAIN_SSL, "PGCONNECT_TIMEOUT": "15", "PGAPPNAME": "hec-backup"}
     head = "set -euo pipefail\n" + "".join(f"export {k}={shlex.quote(v)}\n" for k, v in env.items())
     return (head + (DUMP / f"{part}.sh").read_text(encoding="utf-8")).encode()
@@ -102,11 +104,12 @@ def scrub(text: str, password: str) -> str:
     return text[-300:]
 
 
-def dump_part(part: str, host: str, password: str, out: Path, running: bool) -> str | None:
+def dump_part(part: str, host: str, password: str, out: Path, running: bool, snapshot: str | None = None) -> str | None:
     """Write one file; None when it worked, else the reason."""
     with open(out, "wb") as f:
         try:
-            r = subprocess.run(bash_cmd(running), input=script_for(part, host, password), stdout=f, stderr=subprocess.PIPE,
+            r = subprocess.run(bash_cmd(running), input=script_for(part, host, password, snapshot), stdout=f,
+                               stderr=subprocess.PIPE,
                     timeout=PART_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             return f"reading the {part} took longer than {PART_TIMEOUT_S // 60} minutes"
@@ -139,23 +142,108 @@ def check(work: Path) -> str | None:
     return None
 
 
+class Snapshot:
+    """The moment the dump reads (11 Dec 2026, restore test): main's state is fixed for the dump and for the fingerprint
+    the restore test compares with. A connection that cannot give one leaves the backup as it was (no snapshot, and the
+    restore test is skipped that night rather than compare two different moments)."""
+
+    def __init__(self, host: str):
+        self.conn = None
+        self.id: str | None = None
+        try:
+            import psycopg
+            self.conn = psycopg.connect(sb.main_dsn(host))
+            self.conn.execute("SET statement_timeout = '30min'")
+            self.conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            self.id = self.conn.execute("SELECT pg_export_snapshot()").fetchone()[0]
+        except Exception as e:  # noqa: BLE001
+            log(f"backup: no snapshot ({str(e)[:150]}); the restore test waits for another night")
+            self.close()
+
+    def cron_sql(self) -> str | None:
+        """The scheduled jobs (pg_cron), as statements that make them again. pg_dump leaves them out: cron.job belongs to
+        the pg_cron extension, whose schema the CLI's dumps skip. Found by the first restore test, 11 Dec 2026."""
+        if not self.conn:
+            return None
+        try:
+            if not self.conn.execute("SELECT to_regclass('cron.job') IS NOT NULL").fetchone()[0]:
+                return None
+            rows = self.conn.execute(
+                "SELECT format('SELECT cron.schedule(%L, %L, %L);', jobname, schedule, command) || "
+                "CASE WHEN active THEN '' ELSE format(' UPDATE cron.job SET active = false WHERE jobname = %L;', jobname) END "
+                "FROM cron.job WHERE jobname IS NOT NULL ORDER BY jobname").fetchall()
+            head = ("-- The scheduled jobs (pg_cron) of the live database, read in the same moment as data.sql.\n"
+                    "-- Restore: after data.sql, in a project where pg_cron is switched on (Database > Extensions).\n"
+                    "CREATE EXTENSION IF NOT EXISTS pg_cron;\n")
+            return head + "".join(r[0] + "\n" for r in rows)
+        except Exception as e:  # noqa: BLE001
+            log(f"backup: could not read the scheduled jobs ({str(e)[:150]})")
+            return None
+
+    def fingerprint(self) -> dict | None:
+        if not self.conn:
+            return None
+        try:
+            import restore_test
+            return json.loads(self.conn.execute(restore_test.FINGERPRINT_SQL).fetchone()[0])
+        except Exception as e:  # noqa: BLE001
+            log(f"backup: could not read main's fingerprint ({str(e)[:150]})")
+            return None
+
+    def close(self) -> None:
+        if self.conn:
+            try:
+                self.conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self.conn = None
+
+
 def make_files(work: Path, hosts: list[str], password: str) -> str | None:
-    """roles, schema, data into work/; None when all three are there and pass the checks."""
+    """roles, schema, data into work/; None when all three are there and pass the checks. Also, for the restore test,
+    authstorage.sql and main-fingerprint.json (both left out of the packed file)."""
     running = container_running()
     why = "No pooler address to try"
     for host in hosts:
         why = None
-        for part in PARTS:
-            why = dump_part(part, host, password, work / f"{part}.sql", running)
-            if why:
-                why = f"{WHAT[part]}: {why}"
-                break
+        snap = Snapshot(host)
+        try:
+            for part in PARTS:
+                why = dump_part(part, host, password, work / f"{part}.sql", running, snap.id)
+                if why:
+                    why = f"{WHAT[part]}: {why}"
+                    break
+            cron = snap.cron_sql() if why is None else None
+            if cron:
+                (work / "cron.sql").write_text(cron, encoding="utf-8")
+            if why is None and snap.id:
+                if dump_part("authstorage", host, password, work / "authstorage.sql", running, snap.id) is None:
+                    fp = snap.fingerprint()
+                    if fp:
+                        (work / "main-fingerprint.json").write_text(json.dumps(fp))
+        finally:
+            snap.close()
         if why is None:
             return check(work)
         if "could not translate host name" not in why and "Connection refused" not in why \
                 and "timeout expired" not in why and "Tenant or user not found" not in why:
             return why  # a refusal from the database itself: another pooler would say the same
     return why
+
+
+def restore_check(work: Path) -> dict | None:
+    """The nightly restore test (restore_test.py); None when there is nothing to compare with tonight."""
+    fp = work / "main-fingerprint.json"
+    if not fp.exists() or not (work / "authstorage.sql").exists():
+        return None
+    import restore_test
+    os.chmod(work, 0o755)  # the test container's postgres user reads the files (read-only mount)
+    for p in work.iterdir():
+        os.chmod(p, 0o644)
+    result = restore_test.run(work, json.loads(fp.read_text()), IMAGE)
+    log(f"backup: restore test {'passed' if result.get('ok') else 'FAILED'} in {result.get('took_s')} s: "
+        f"{result.get('tables')} tables, {result.get('rows')} rows; {result.get('problems')}")
+    return result
 
 
 # ---------------------------------------------------------------------------------------------- the file
@@ -167,7 +255,9 @@ def pack(work: Path, dest: Path) -> tuple[int, str]:
     os.close(fd)
     try:
         with tarfile.open(tmp, "w:gz") as t:
-            for part in PARTS:
+            for part in PARTS + EXTRA_PARTS:
+                if part in EXTRA_PARTS and not (work / f"{part}.sql").exists():
+                    continue
                 t.add(work / f"{part}.sql", arcname=f"{part}.sql")
         os.chmod(tmp, 0o600)
         os.replace(tmp, dest)
@@ -283,8 +373,13 @@ def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | No
             shutil.copy2(daily, m)
         prune(BACKUPS / "daily", KEEP_DAILY)
         prune(BACKUPS / "monthly", KEEP_MONTHLY)
-        return {"ok": True, "bytes": size, "sha256": sha, "monthly": monthly,
-                "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}, daily
+        out = {"ok": True, "bytes": size, "sha256": sha, "monthly": monthly,
+               "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        if RESTORE_TEST:
+            restored = restore_check(work)
+            if restored is not None:
+                out["restore"] = restored
+        return out, daily
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

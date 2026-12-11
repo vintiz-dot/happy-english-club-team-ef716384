@@ -209,8 +209,11 @@ def tap_turns_from_marks(marks: list[dict], duration_s: float, act: dict) -> lis
     """The speaking board's one-child taps as turns, ended by the next tap or by the teacher's own speech on the lapel
     (voice.tap_turns, fed the lapel's per-second teacher labels)."""
     F = segments.FRAME_S
-    per = int(round(1 / F))
     t = act["teacher"]
-    labels = np.array(["T" if t[i: i + per].mean() >= 0.5 else "-" for i in range(0, len(t), per)])
+    # label k is lesson second k: frames [k / F, (k + 1) / F). 10 Dec 2026 (engine review): it was every 31 frames
+    # (round(1 / 0.032)), 0.992 s, so label k sat at 0.992 k s and a tap an hour in was ended by the teacher's speech
+    # of half a minute earlier (43 s at the end of a 90-minute lesson).
+    labels = np.array(["T" if t[int(k / F): max(int(k / F) + 1, int((k + 1) / F))].mean() >= 0.5 else "-"
+                       for k in range(int(np.ceil(len(t) * F)))])
     s = dict(voice.SETTINGS, mark_max_s=SETTINGS["max_turn_s"])
     return voice.tap_turns(marks, duration_s, labels, s)

@@ -134,11 +134,12 @@ def _second_run_classroom(monkeypatch):
     emb = {"ecapa": BandEmbedder()}
     seats = attribute.Seats([{"student_id": KA, "mic": "mic3", "t": 0.0}, {"student_id": KB, "mic": "mic1", "t": 0.0}])
     n = len(tracks["room"])
-    aligned = {}
+    aligned, fits = {}, {}
     for m, x in mics.items():
         f = align.align_files(m, tracks["room"], x, SR, None, None)
         assert f.ok, (m, f.reason)
         aligned[m] = align.apply(x, SR, f, n)[0]
+        fits[m] = f
     act = segments.activity({"room": tracks["room"], "teacher": tracks["teacher"], **aligned})
     results = attribute.attribute(segments.child_segments(act), aligned, emb, {}, seats, None)
     marks = [{"kind": "student", "student_ids": [KA], "t_s": 19.0, "part": None},
@@ -147,7 +148,8 @@ def _second_run_classroom(monkeypatch):
              {"kind": "student", "student_ids": [KA], "t_s": 99.0, "part": None},
              {"kind": "student", "student_ids": [KB], "t_s": 129.0, "part": None},
              {"kind": "stop", "student_ids": [], "t_s": 151.0, "part": None}]
-    lk = types.SimpleNamespace(act=act, duration_s=200.0, teacher_spans=segments.teacher_segments(act), tracks=sorted(aligned))
+    lk = types.SimpleNamespace(act=act, duration_s=200.0, teacher_spans=segments.teacher_segments(act), tracks=sorted(aligned),
+                               fits=fits)
     return tracks, aligned, results, marks, seats, emb, lk
 
 
@@ -161,6 +163,35 @@ def test_the_shadow_numbers_as_the_job_would_make_them(monkeypatch):
     h = got["shown"]["held_out"]["mic"]
     assert h["right_s"] > 30 and h["wrong_s"] == 0, h
     assert KA not in str(got) and KB not in str(got)
+
+
+def test_each_clips_answer_is_kept_in_a_file_only_when_asked_and_never_in_the_numbers(monkeypatch, tmp_path):
+    import json
+    import stat
+    _tracks, aligned, results, marks, seats, emb, lk = _second_run_classroom(monkeypatch)
+    rows: list = []
+    got = mp.shadow_part(results, lk, marks, seats, aligned, emb, {KA, KB}, rows, "rec-1")
+    plain = mp.shadow_part(results, lk, marks, seats, aligned, emb, {KA, KB})
+    assert {k: v for k, v in got.items() if k != "seconds_taken"} == {k: v for k, v in plain.items() if k != "seconds_taken"}
+    assert KA not in str(got) and KB not in str(got)
+    # KA's talk at 165-185 s is outside every turn: named by KA's own mic and voice, in the list as in the numbers
+    named = [r for r in rows if r["named"]]
+    assert named and {r["who"] for r in named} == {KA} and {r["mic"] for r in named} == {"mic1"}, rows
+    assert abs(sum(r["len"] for r in named) - got["shown"]["would_name_s"]) < 0.2
+    assert all(r["rec"] == "rec-1" and r["a"] >= 152 for r in rows)      # nothing from inside the turns
+    # the file: one JSON object per line, for the job's account only; a second run of a lesson replaces its rows
+    path = tmp_path / "gold" / "decisions.jsonl"
+    assert mp.keep_decisions(path, "rec-1", rows) == len(rows)
+    assert mp.keep_decisions(path, "rec-2", [dict(rows[0], rec="rec-2")]) == 1
+    assert mp.keep_decisions(path, "rec-1", rows[:2]) == 2
+    kept = [json.loads(ln) for ln in path.read_text().splitlines()]
+    assert [r["rec"] for r in kept] == ["rec-2", "rec-1", "rec-1"] and kept[1:] == rows[:2]
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and not list(path.parent.glob("*.part"))
+    # each clip's seconds on its mic's own stored track (mic1's clock runs 4 s ahead of the lesson's here): what the
+    # labelling page plays, so the two people who check a turn hear that microphone and not the whole room
+    assert mp.mic_clock(lk, rows) == len([r for r in rows if r["mic"]])
+    at1 = [r for r in rows if r["mic"] == "mic1"]
+    assert at1 and all(abs(r["ma"] - r["a"] - 4.0) < 0.05 and abs((r["me"] - r["ma"]) - (r["e"] - r["a"])) < 0.02 for r in at1), at1
 
 
 def test_the_teacher_part_with_the_naming_rate_threads_probe_beside(monkeypatch, tmp_path):

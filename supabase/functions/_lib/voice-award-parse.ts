@@ -18,10 +18,20 @@ export const SKILLS = ["speaking", "listening", "reading", "writing", "focus", "
 export type Skill = (typeof SKILLS)[number];
 export type Intent = "award" | "confirm" | "cancel" | "undo" | "none";
 
-/** A child marked Present or Late in the lesson running now. */
+/** The register marks that keep a child off the list of children in the room. */
+export type AbsentMark = "Absent" | "Excused";
+
+/**
+ * A child on the register of the lesson running now. Marked Present or Late (a register nobody has
+ * saved yet holds every enrolled child as Present): `mark` is absent. Marked Absent or Excused
+ * (11 Dec 2026): `mark` says which, the child can still be NAMED, and the answer then carries
+ * `waiting`, so the browser keeps the points until the register says the child is in the room. It
+ * never saves them before that: only a child marked Present or Late gets a voice point.
+ */
 export interface RosterEntry {
   id: string;
   fullName: string;
+  mark?: AbsentMark | null;
   /** Optional short name / nickname if the database ever holds one. */
   nickname?: string | null;
   /** Class nicknames a teacher added (public.student_nicknames). For recognising the child only. */
@@ -37,6 +47,8 @@ export interface VoiceParse {
   heard: string;
   confidence: "high" | "low";
   reason: string | null;
+  /** The named child is marked Absent or Excused: nothing may be saved until the register changes. */
+  waiting?: { mark: AbsentMark };
 }
 
 /** What Gemini answers (see GEMINI_RESPONSE_SCHEMA). */
@@ -140,6 +152,9 @@ export function normalizeSkill(v: unknown): Skill | null {
 
 // --------------------------------------------------------------- prompt
 
+/** On the roster line of a child marked Absent or Excused. */
+export const AWAY_NOTE = "MARKED AWAY TODAY";
+
 /** The roster as Gemini sees it: numbered from 1, no ids. */
 export function rosterLines(roster: RosterEntry[]): string {
   return roster
@@ -151,6 +166,8 @@ export function rosterLines(roster: RosterEntry[]): string {
       if (words.length > 1) parts.push(`first word: ${first}`, `last word (usual Vietnamese given name): ${last}`);
       const nicks = [...new Set([e.nickname, ...(e.nicknames ?? [])].map((n) => String(n ?? "").trim()).filter(Boolean))];
       if (nicks.length) parts.push(`called in class: ${nicks.join(", ")}`);
+      // 11 Dec 2026: a child the register has as away can be named, but never before a child in the room.
+      if (e.mark) parts.push(AWAY_NOTE);
       return parts.join(" | ");
     })
     .join("\n");
@@ -169,6 +186,9 @@ export function buildPrompt(roster: RosterEntry[], opts: { talkKey?: boolean } =
     "",
     "Children in the room now (answer with the NUMBER, never invent a child):",
     rosterLines(roster),
+    ...(roster.some((e) => e.mark)
+      ? [`A child whose line ends with "${AWAY_NOTE}" is on the class list but marked absent. Choose such a child only when the name clearly fits that child and fits no child without that note.`]
+      : []),
     "",
     "Return JSON only, with these fields:",
     "- heard: exactly what you heard, as text, WITHOUT the wake word. Do not clean it up.",
@@ -275,6 +295,7 @@ export function checkAnswer(raw: unknown, roster: RosterEntry[]): VoiceParse {
     points,
     skill,
     heard,
+    ...(student?.mark ? { waiting: { mark: student.mark } } : {}),
   };
 
   if (!student) {
@@ -290,9 +311,11 @@ export function checkAnswer(raw: unknown, roster: RosterEntry[]): VoiceParse {
   if (mine < NAME_MATCH_MIN) {
     return low(base, `I heard "${nameHeard}", which does not sound like ${student.fullName}.`);
   }
-  // ...and nobody else present may fit it about as well.
+  // ...and nobody else may fit it about as well. For a child in the room, "nobody else" is the other
+  // children in the room, as it always was: a child marked away never makes a command for a present
+  // child unsure. For a child marked away it is everybody on the register.
   const rivals = roster
-    .filter((e) => e.id !== student!.id)
+    .filter((e) => e.id !== student!.id && (student!.mark ? true : !e.mark))
     .map((e) => ({ e, s: matchScore(nameHeard, e) }))
     .filter((r) => r.s >= NAME_MATCH_MIN && r.s >= mine - NAME_AMBIGUITY_GAP)
     .sort((x, y) => y.s - x.s);

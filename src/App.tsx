@@ -25,8 +25,8 @@ const RecorderBoot = lazyRetry(() => import("./components/recorder/RecorderBoot"
 const HighlightUploadsBoot = lazyRetry(() => import("./components/classHighlights/HighlightUploadsBoot").then((m) => ({ default: m.HighlightUploadsBoot })));
 // Lark mic imports outlive their page (2 Dec 2026): src/lib/larkImports, started at sign-in like the highlight clips.
 const LarkImportsBoot = lazyRetry(() => import("./components/recorder/LarkImportsBoot").then((m) => ({ default: m.LarkImportsBoot })));
-// The classroom laptop's desktop app only (src/lib/desktop.ts): Lark transmitters plugged in upload by themselves.
-const DesktopLarkAutopilot = lazyRetry(() => import("./components/recorder/DesktopLarkAutopilot").then((m) => ({ default: m.DesktopLarkAutopilot })));
+// The classroom laptop's desktop app only (src/lib/desktop.ts): the Lark mics card (tick the transmitters, Read, Upload).
+const DesktopLarkMics = lazyRetry(() => import("./components/recorder/DesktopLarkMics").then((m) => ({ default: m.DesktopLarkMics })));
 // The classroom laptop says which app version it runs, for Admin > Fix it (8 Dec 2026). Only inside the app.
 const DesktopCheckin = lazyRetry(() => import("./components/desktop/DesktopCheckin").then((m) => ({ default: m.DesktopCheckin })));
 // Inside an HEC Classroom that can print: each lesson's papers before it starts (owner, 10 Dec 2026).
@@ -72,6 +72,11 @@ const ClassDetail = lazy(() => import("./pages/ClassDetail"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const TeacherClassDetail = lazy(() => import("./pages/TeacherClassDetail"));
 const ClassBoardWindow = lazy(() => import("./pages/ClassBoardWindow"));
+const BoardPreview = lazy(() => import("./pages/BoardPreview"));
+const GamesPreview = lazy(() => import("./pages/GamesPreview"));
+const StudentGames = lazy(() => import("./pages/StudentGames"));
+const TeacherSpeakGames = lazy(() => import("./pages/TeacherSpeakGames"));
+const TeacherGames = lazy(() => import("./pages/TeacherGames"));
 const TeacherPayroll = lazy(() => import("./pages/TeacherPayroll"));
 const TeacherAttendance = lazy(() => import("./pages/TeacherAttendance"));
 const TeacherAssignments = lazy(() => import("./pages/TeacherAssignments"));
@@ -106,6 +111,7 @@ const LessonPack = lazy(() => import("./pages/LessonPack"));
 const TeacherPhoneMic = lazy(() => import("./pages/TeacherPhoneMic"));
 const LessonSpeakers = lazy(() => import("./pages/LessonSpeakers"));
 const VoiceRollCall = lazy(() => import("./pages/VoiceRollCall"));
+const AdminVoiceTestSet = lazy(() => import("./pages/AdminVoiceTestSet"));
 const TeacherSmartUpload = lazy(() => import("./pages/TeacherSmartUpload"));
 const StudentMyWork = lazy(() => import("./pages/StudentMyWork"));
 const StudentClassGallery = lazy(() => import("./pages/StudentClassGallery"));
@@ -189,7 +195,7 @@ function AppContent() {
               <Suspense fallback={null}><ClassroomOutbox /></Suspense>
               <Suspense fallback={null}><HighlightUploadsBoot /></Suspense>
               <Suspense fallback={null}><LarkImportsBoot /></Suspense>
-              {isDesktop() && <Suspense fallback={null}><DesktopLarkAutopilot /></Suspense>}
+              {isDesktop() && <Suspense fallback={null}><DesktopLarkMics /></Suspense>}
               {isDesktop() && <Suspense fallback={null}><DesktopCheckin /></Suspense>}
               {desktopPrint() && <Suspense fallback={null}><DesktopPrintAutopilot /></Suspense>}
             </AfterSignIn>
@@ -234,6 +240,11 @@ function AppContent() {
 
                   {/* Teacher routes */}
                   <Route path="/teacher/dashboard" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherDashboard /></ProtectedRoute>} />
+                  {/* Made-up children only: no sign-in, nothing read from the database. */}
+                  <Route path="/board-preview/:style" element={<BoardPreview />} />
+                  {/* The home games for a teacher to try: nothing read from the database, nothing saved. Staff only
+                      (owner, 11 Dec 2026: only the teacher assigns a game, so no child reaches one by an address). */}
+                  <Route path="/games-preview" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><GamesPreview /></ProtectedRoute>} />
                   <Route path="/board-window/:classId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassBoardWindow /></ProtectedRoute>} />
                   <Route path="/teacher/classes/:id" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassDetail /></ProtectedRoute>} />
                   <Route path="/teacher/payroll" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPayroll /></ProtectedRoute>} />
@@ -242,6 +253,8 @@ function AppContent() {
                   <Route path="/teacher/journal" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherJournal /></ProtectedRoute>} />
                   <Route path="/teacher/exam-reports" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherExamReports /></ProtectedRoute>} />
                   <Route path="/teacher/level-defense" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLevelDefense /></ProtectedRoute>} />
+                  <Route path="/teacher/arcade" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherGames /></ProtectedRoute>} />
+                  <Route path="/teacher/speak-games" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherSpeakGames /></ProtectedRoute>} />
                   <Route path="/teacher/leaderboards" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLeaderboards /></ProtectedRoute>} />
                   <Route path="/teacher/resources" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherResources /></ProtectedRoute>} />
                   <Route path="/teacher/vocabulary-audit" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherVocabularyAudit /></ProtectedRoute>} />
@@ -264,6 +277,8 @@ function AppContent() {
                   <Route path="/teacher/recorder/phone" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPhoneMic /></ProtectedRoute>} />
                   {/* Student works gallery: admin sees all; a teacher only their own window (database functions decide). */}
                   <Route path="/admin/student-work" element={<ProtectedRoute allowedRole="admin"><AdminStudentWork /></ProtectedRoute>} />
+                  {/* The hand-checked test set for naming by voice (11 Dec 2026): admins answer who speaks in short moments of kept lessons. */}
+                  <Route path="/admin/voice-test-set" element={<ProtectedRoute allowedRole="admin"><AdminVoiceTestSet /></ProtectedRoute>} />
                   <Route path="/teacher/highlights" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherHighlights /></ProtectedRoute>} />
                   <Route path="/teacher/my-student-works" element={<ProtectedRoute allowedRole="teacher"><TeacherStudentWorks /></ProtectedRoute>} />
                   <Route path="/teacher/smart-upload" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherSmartUpload /></ProtectedRoute>} />
@@ -284,6 +299,7 @@ function AppContent() {
                   <Route path="/student/lesson-reports" element={<StudentLessonReports />} />
                   <Route path="/student/journey" element={<MyJourney />} />
                   <Route path="/student/defend-level" element={<StudentDefendLevel />} />
+                  <Route path="/student/games" element={<StudentGames />} />
                   <Route path="/family/dashboard" element={<FamilyDashboard />} />
 
                   {/* Shared routes */}

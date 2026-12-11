@@ -52,6 +52,7 @@ const REC = "record recording microphone lapel s500 audio lesson transcript anal
 const LANG = "picture pictures sentence esl symbols arasaac widgit reader";
 const SPEAKERS = "who's speaking speaker tap talk time teaching assistant";
 const ROLL_CALL = "voice roll call voiceprint enrol enrolment lark mic voice card";
+const GAMES_WORDS = "game games play arcade hushbreakers crew run questions quiz upload spreadsheet template assign home blooket kahoot";
 const BOOKS = "flipbook flipbooks lesson decks plays present book";
 const VIDEOS = "video homework progress recordings talk";
 
@@ -118,6 +119,10 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Lesson decks & books", path: "/teacher/books", icon: "BookOpen", keywords: BOOKS, alsoOn: ["/teacher/books?*"] },
         { label: "Resources", path: "/teacher/resources", icon: "FolderOpen", alsoOn: ["/teacher/resources?*"] },
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
+        // Team Showdown on the big screen, and who has been speaking this week (owner, 10 Dec 2026).
+        { label: "Speaking games", path: "/teacher/speak-games", icon: "AudioLines", keywords: "game showdown speak play team fluency" },
+        // Every game in one place: play on the class screen, the question sets, what is set for home (owner, 11 Dec 2026).
+        { label: "Games", path: "/teacher/arcade", icon: "Gamepad2", keywords: GAMES_WORDS },
       ],
     },
     // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
@@ -169,6 +174,10 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Lesson decks & books", "/teacher/books", "BookOpen", BOOKS, ["/teacher/books?*"]),
     one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
     one("Language support", "/teacher/language-support", "Languages", LANG),
+    // Team Showdown on the big screen, and who has been speaking this week (owner, 10 Dec 2026).
+    one("Speaking games", "/teacher/speak-games", "AudioLines", "game showdown speak play team fluency"),
+    // Every game in one place: play on the class screen, the question sets, what is set for home (owner, 11 Dec 2026).
+    one("Games", "/teacher/arcade", "Gamepad2", GAMES_WORDS),
     // Run sheets and each lesson's paper, with the printing switches (owner, 10 Dec 2026).
     one("Lesson packs", "/lesson-packs", "Printer", "run sheet print printer paper quiz homework teacher copy zalo plan automatic", ["/lesson-pack/*"]),
   ] },
@@ -327,6 +336,8 @@ export const FAMILY_NAV: FamilyNavItem[] = [
   { id: "tuition", copy: "family.tuition", path: "/tuition", icon: "Wallet", place: "row" },
   // The learning journey (owner, 7 Dec 2026): speaking, milestones and everything a teacher checked, over time.
   { id: "journey", copy: "family.journey", path: "/student/journey", icon: "Sprout", place: "row" },
+  // Speaking games (owner, 10 Dec 2026): the parent opens them from the report link and hands the phone over.
+  { id: "games", copy: "family.games", path: "/student/games", icon: "Mic", place: "more" },
   { id: "exam-reports", copy: "family.examReports", path: "/student/dashboard?tab=reports", icon: "FileBarChart2", place: "more" },
   { id: "journal", copy: "family.journal", path: "/student/journal", icon: "NotebookPen", place: "more" },
   { id: "videos", copy: "family.videos", path: "/student/videos", icon: "Video", place: "more" },
@@ -387,6 +398,8 @@ export const STUDENT_NAV: StudentNavEntry[] = [
   { id: "picture-reader", copy: "nav.pictureReader", path: "/student/language-support" },
   { id: "defend", copy: "nav.defend", path: "/student/defend-level" },
   { id: "journey", copy: "nav.journey", path: "/student/journey" },
+  // Speaking games (owner, 10 Dec 2026): games won only by speaking aloud, from the class's own lessons.
+  { id: "games", copy: "nav.games", path: "/student/games" },
 ];
 
 // Two entries that exist only for the younger bands.
@@ -417,7 +430,7 @@ export const STUDENT_RAIL: StudentRailSlot[] = [
   { kind: "link", id: "homework" },
   // Round 2 (R1-STUDENT-HOME minor 17): My Classes (schedule) sits under Me on the desktop as it does on the phone
   // (STUDENT_UNDER_ME); Class Reports joins the class's gallery under Class; the "My work" group is "Make".
-  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["lessons", "vocabulary", "resources", "picture-reader", "defend"] },
+  { kind: "group", id: "learn", copy: "student.group.learn", ids: ["games", "lessons", "vocabulary", "resources", "picture-reader", "defend"] },
   { kind: "group", id: "make", copy: "student.group.make", ids: ["record", "mywork", "videos", "journal"] },
   { kind: "group", id: "class", copy: "student.group.class", ids: ["class-reports", "class-gallery"] },
   { kind: "group", id: "me", copy: "student.group.me", ids: ["journey", "achievements", "reports", "schedule"] },

@@ -48,7 +48,12 @@ SETTINGS = {
     # window (voice.SETTINGS enrol_window_s). Their seconds still count as unknown speech ("probably one of mic N").
     # A named child's group and an enrolment group are always offered.
     "offer_min_s": 3.0,
-    "max_groups": 40,           # offered at most, the most seconds first (the database takes up to 200)
+    # At most 12 questions a report (owner, 11 Dec 2026, the outside review of the voice work; it was 40). Measured on
+    # the 7 reports whose questions were all answered (29 Nov - 10 Dec, 277 answers): put in this order (roll call and
+    # readings, then named children, then the most seconds) the first 12 of each report held 477 of the 693 seconds
+    # answered "one child", and the other 193 answers taught 216 s between them, mostly groups of 3-5 s. Enrolment
+    # groups and named children are still always offered, so a lesson with a long roll call can show more than 12.
+    "max_groups": 12,           # offered at most, the most seconds first (the database takes up to 200)
     # short utterances (owner, 28 Nov 2026): under short_s a voice alone never names; only a strong mic lead with
     # exactly ONE child seated at that mic does, else the seconds count for "one of the children at mic N"
     "short_s": 1.2,
@@ -99,6 +104,14 @@ class Seats:
         return not self.by_child
 
 
+def most_common(xs: list):
+    """The most frequent item, the first heard of the tied ones (10 Dec 2026, engine review): max(set(xs)) broke a
+    tie by set order, which changes with every process for strings (hash seeds), so the same lesson made again could
+    offer another mic's children, keep another hidden guess for the accuracy figures, or point a board correction at
+    another mic."""
+    return max(dict.fromkeys(xs), key=xs.count)
+
+
 def calibration_seats(r: dict) -> list[str]:
     """The calibration's seat feature for one segment result: the children the board seats at the segment's TOP mic
     at its middle ("seated_top"). The ONE place it is chosen: attribute() decides a live calibration with it and
@@ -119,14 +132,22 @@ def child_scores(vec: np.ndarray, prints: dict[str, list[np.ndarray]], k: int) -
     for sid, vs in prints.items():
         if not len(vs):
             continue
-        c = np.sort(np.asarray(vs, dtype=np.float64) @ vec)[::-1]
-        out[sid] = float(np.mean(c[:k]))
+        c = np.asarray(vs, dtype=np.float64) @ vec
+        # 10 Dec 2026 (engine review): a sample that is not a number (NaN) sorted FIRST once reversed and made the
+        # child's score NaN, which drops the child out of decide's ranking, so a classmate could be named in their
+        # place. Such a sample is left out; a child with no finite cosine (a NaN clip) gets no score at all.
+        c = np.sort(c[np.isfinite(c)])[::-1]
+        if len(c):
+            out[sid] = float(np.mean(c[:k]))
     return out
 
 
 def decide(scores: dict[str, float], seated: set[str], threshold: float, s: dict = SETTINGS) -> dict:
     """{"named": child|None, "tier": "seat"|"class"|None, "score", "second"} - prefer unsure to wrong."""
     if not scores:
+        return {"named": None, "tier": None, "score": None, "second": None}
+    if not all(np.isfinite(v) for v in scores.values()):
+        # a NaN cannot be ranked (sorted() leaves it anywhere), so who leads is unknown: unsure (10 Dec 2026)
         return {"named": None, "tier": None, "score": None, "second": None}
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     best, b = ranked[0]
@@ -326,7 +347,7 @@ def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown:
             gs = [results[i]["guesses"].get(m) for i in idx if results[i]["guesses"].get(m)]
             if gs:
                 bests = [g["best"] for g in gs]
-                top = max(set(bests), key=bests.count)
+                top = most_common(bests)
                 sc = [g["score"] for g in gs if g["best"] == top]
                 guesses[m] = {"best": top, "score": round(float(np.mean(sc)), 4), "second": None}
                 zz = [g["z"] for g in gs if g["best"] == top and g.get("z") is not None]
@@ -335,7 +356,7 @@ def make_groups(results: list[dict], rid: str | None, s: dict = SETTINGS, shown:
         for i in idx:
             results[i]["group"] = key
         top = [results[i]["mics"][0] for i in idx if results[i]["mics"]]
-        mic = max(set(top), key=top.count) if top else None
+        mic = most_common(top) if top else None
         on_mic = [i for i in idx if results[i]["mics"] and results[i]["mics"][0] == mic]
         seated = sorted({c for i in on_mic for c in results[i]["seated_top"]})
         seated_by = "board" if seated else None
@@ -467,7 +488,7 @@ def map_suggestions(results: list[dict], seats: Seats, s: dict = SETTINGS, shown
             elsewhere = [b for b in board if b != mic]
             if len(elsewhere) < 0.5 * len(board):
                 continue
-            common = max(set(elsewhere), key=elsewhere.count) if elsewhere else None
+            common = most_common(elsewhere) if elsewhere else None
             out.append({"suggested": sid, "mic": mic, "seconds": round(sec, 1), "share": round(sec / total, 2),
                         "board_mic": common, "from_s": round(min(x["a"] for x in rs), 1)})
     return sorted(out, key=lambda d: -d["seconds"])

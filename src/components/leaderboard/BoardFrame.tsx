@@ -38,7 +38,7 @@ const FONT_HREF: Partial<Record<BoardStyle, string>> = {
 
 const loaded = new Set<BoardStyle>();
 
-function useBoardFont(style: BoardStyle) {
+export function useBoardFont(style: BoardStyle) {
   useEffect(() => {
     const href = FONT_HREF[style];
     if (!href || loaded.has(style)) return;

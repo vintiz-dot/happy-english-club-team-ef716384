@@ -37,11 +37,12 @@ unit's grammar: prompts for grammar, a quick recast for a sound. Correct one or 
 target structures, not everything.
 
 ### 2. Fluency comes from repeating the same speaking task. (medium confidence)
-- Retelling the same story three times improved fluency and accuracy in 40 child EFL
-  learners (Sun & Révész 2021).
+- Retelling the same story three times improved fluency (fewer breakdowns and repairs) and
+  accuracy in 40 Chinese child EFL learners (Sun & Révész 2021). This is the one child study
+  here, and its repeats were in one sitting, not a week apart.
 - The 4/3/2 activity (the same talk to three new listeners in less time each round)
-  raised speaking speed and cut pausing, with gains carried to a new topic, in
-  **Vietnamese** EFL learners (Tran & Saito 2021). Repeating at a constant time did not
+  raised speaking speed and cut pausing, with gains carried to a new topic, in 36
+  Vietnamese **university** students (Tran & Saito 2021): adult evidence, not child evidence. Repeating at a constant time did not
   carry over. The shrinking time matters.
 
 **In the Lab:** routines 4-3-2, retell, task repeat, chunk sprint and question chain. The
@@ -156,14 +157,16 @@ Sun Class's 4/3/2 warm-up every lesson), so the work was the other gaps:
 
 Untested as a package: nobody has trialled this whole lesson with Vietnamese children of
 6-14. The honest test is the fluency checks: compare a class's trend over a term.
-Tran & Saito (2021) and Sun & Révész (2021) below were not re-checked in the December
-research; confirm their samples before quoting them to parents or staff.
+Tran & Saito (2021) and Sun & Révész (2021) were checked on 11 Dec 2026: Tran & Saito is 36
+Vietnamese university students (Language Teaching Research), Sun & Révész is 40 Chinese
+children retelling one story three times (Canadian Journal of Applied Linguistics 24(2),
+30-47). The effect sizes in section 3 (d = 1.04 and 1.42) were not re-read in the paper.
 
 ### Sources
 - Lyster, R. & Saito, K. (2010). Oral feedback in classroom SLA: a meta-analysis. *Studies in Second Language Acquisition* 32(2), 265-302.
 - Lyster, R., Saito, K. & Sato, M. (2013). Oral corrective feedback in second language classrooms. *Language Teaching* 46(1).
-- Sun & Révész (2021). The effects of task repetition on child EFL learners' oral performance. *Canadian Journal of Applied Linguistics* 24(2).
-- Tran, M. N. & Saito, K. (2021). *Language Teaching Research*: 4/3/2 fluency training with and without an accuracy step, 36 Vietnamese EFL learners. https://discovery.ucl.ac.uk/10128571/1/LTR2021.pdf
+- Sun, B. & Révész, A. (2021). The effects of task repetition on child EFL learners' oral performance. *Canadian Journal of Applied Linguistics* 24(2), 30-47. https://journals.lib.unb.ca/index.php/CJAL/article/view/31382
+- Tran, M. N. & Saito, K. (2021). *Language Teaching Research*: "Scrutinizing the effects of the 4/3/2 activity", 36 Vietnamese university students. https://discovery.ucl.ac.uk/10128571/1/LTR2021.pdf
 - Suzuki, Y. & Hanzawa, K. (2022). *Studies in Second Language Acquisition* 44, 536-561: massed and spaced repetition of a speaking task (Japanese university students).
 - de Jong, N. & Perfetti, C. A. (2011). Fluency training in the ESL classroom. *Language Learning* 61(2): 4/3/2 on the same topic cut pauses and the gain carried over to new topics.
 - Liu & Tang (2025). *Language Teaching Research*: meta-analysis of task repetition (written tasks); a one-week gap worked best.

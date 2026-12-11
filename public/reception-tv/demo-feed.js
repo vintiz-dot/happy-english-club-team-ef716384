@@ -328,6 +328,43 @@ window.HEC_DEMO_FEED = {
    "class_name": "Venus"
   }
  ],
+ "top_speakers": [
+  {
+   "class_name": "Jupiter",
+   "name": "Nguyễn Minh Anh",
+   "photo": null,
+   "said": 64,
+   "days": 5
+  },
+  {
+   "class_name": "SKY 1",
+   "name": "Trần Gia Bảo",
+   "photo": null,
+   "said": 51,
+   "days": 4
+  },
+  {
+   "class_name": "Neptune",
+   "name": "Lê Khánh Linh",
+   "photo": null,
+   "said": 47,
+   "days": 4
+  },
+  {
+   "class_name": "Sun (IELTS)",
+   "name": "Phạm Đức Huy",
+   "photo": null,
+   "said": 38,
+   "days": 3
+  },
+  {
+   "class_name": "Venus",
+   "name": "Hoàng Thu Hà",
+   "photo": null,
+   "said": 29,
+   "days": 1
+  }
+ ],
  "class_boards": [
   {
    "class_name": "Jupiter",
@@ -897,3 +934,8 @@ window.HEC_DEMO_FEED = {
   { "id": "demo-h2", "class_name": "SKY 1", "title": "Class play", "caption_vi": "Vở kịch nhỏ của lớp", "caption_en": "Our class play", "duration_seconds": 20, "lesson_date": "2026-11-16", "video_url": "assets/demo-video.mp4" }
  ]
 };
+// Preview renders where hanoienglish.com can't be reached (Remotion in the cloud): &demomedia=local
+// reads the same pictures from demo-media/, a gitignored copy of the site's files.
+if (typeof location !== "undefined" && /[?&]demomedia=local/.test(location.search)) {
+  window.HEC_DEMO_FEED = JSON.parse(JSON.stringify(window.HEC_DEMO_FEED).replace(/https:\/\/hanoienglish\.com\//g, "demo-media/"));
+}

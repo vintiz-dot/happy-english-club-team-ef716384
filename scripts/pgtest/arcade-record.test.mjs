@@ -1,0 +1,119 @@
+// The arcade's Phase 1 learning rules from the research review (11 Dec 2026):
+//   record.ts  missed questions come back next game, right ones about a week later; each child's record for the
+//              teacher only, A to Z; the class's right-first-time rate against 70-85 %
+//   ask.ts     every retry carries a hint; the tempting wrong answer is explained; ages 4-6 never type or build
+import { dirname, resolve } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { build } from "esbuild";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+let pass = 0, fail = 0;
+const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
+const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
+  JSON.stringify(got) === JSON.stringify(want) ? "" : `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+async function bundle(rel, name) {
+  const out = resolve(tmpdir(), `${name}.${process.pid}.mjs`);
+  await build({ entryPoints: [resolve(repo, rel)], bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", alias: { "@": resolve(repo, "src") } });
+  return import(pathToFileURL(out).href);
+}
+const Rec = await bundle("src/lib/arcade/record.ts", "arcade-record");
+const A = await bundle("src/lib/arcade/ask.ts", "arcade-record-ask");
+const L = await bundle("src/lib/arcade/levels.ts", "arcade-record-levels");
+const J = await bundle("src/lib/arcade/judge.ts", "arcade-record-judge");
+const M = await bundle("src/lib/arcade/mission.ts", "arcade-record-mission");
+
+const now = new Date("2026-12-20T10:00:00Z");
+const ago = (d) => new Date(now.getTime() - d * 86_400_000).toISOString();
+const S1 = "11111111-1111-4111-8111-111111111111", S2 = "22222222-2222-4222-8222-222222222222";
+
+console.log("spaced return: missed next game, right about a week later");
+{
+  const history = [
+    { playedAt: ago(8), setId: S1, items: [
+      { s: S1, q: "q1", ok: true, t: 1 }, { s: S1, q: "q2", ok: false, t: 2 }, { s: S1, q: "q3", ok: true, t: 2 }, { s: S1, q: "q4", ok: true, t: 1, x: 1 },
+    ] },
+    { playedAt: ago(2), setId: S2, items: [{ s: S2, q: "a", ok: false, t: 2 }, { s: S2, q: "b", ok: true, t: 1 }] },
+    { playedAt: ago(30), setId: S2, items: [{ s: S2, q: "old", ok: false, t: 2 }] },
+  ];
+  const picks = Rec.reviewPicks(history, now, 12);
+  eq("12 questions: up to four come back, missed ones first (oldest first), then a week-old right one", picks.map((p) => `${p.why}:${p.q}`), ["missed:q2", "missed:q3", "missed:a", "week:q1"]);
+  ok("a question right first time only two days ago does not come back yet", !picks.some((p) => p.q === "b"));
+  ok("a miss more than three weeks old is left to the teacher", !picks.some((p) => p.q === "old"));
+  ok("a skipped question is not counted", !picks.some((p) => p.q === "q4"));
+  eq("about three in ten: a short game of 8 brings back 2", Rec.reviewPicks(history, now, 8).length, 2);
+  eq("the set about to be played is not picked from twice", Rec.reviewPicks(history, now, 12, { setId: S2 }).map((p) => p.q), ["q2", "q3", "q1"]);
+  const later = [...history, { playedAt: ago(1), setId: S1, items: [{ s: S1, q: "q2", ok: true, t: 1 }] }];
+  ok("once got right first time, a missed question stops coming back as missed", !Rec.reviewPicks(later, now, 20).some((p) => p.q === "q2" && p.why === "missed"));
+  eq("nothing kept, nothing comes back", Rec.reviewPicks([], now, 12), []);
+}
+
+console.log("mixed in near the front, under new ids");
+{
+  const q = (id) => ({ id, q: id, type: "say", answer: id, accept: [], options: [], explain: "", picture: "", level: 1, seconds: null, keywords: [], by: null });
+  const own = ["q1", "q2", "q3", "q4", "q5", "q6"].map(q);
+  const back = [{ pick: { setId: S2, q: "a", why: "missed" }, q: q("a") }, { pick: { setId: S2, q: "q1", why: "week" }, q: q("q1") }];
+  const m = Rec.mixIn(own, S1, back);
+  eq("the 2nd and 5th places", m.questions.map((x) => x.id), ["q1", "r1-a", "q2", "q3", "r2-q1", "q4", "q5", "q6"]);
+  eq("each id says where it came from, a clash of ids is avoided", [m.origins.get("r2-q1"), m.origins.get("q1")], [{ s: S2, q: "q1", why: "week" }, { s: S1, q: "q1" }]);
+  eq("every id is unique", new Set(m.questions.map((x) => x.id)).size, m.questions.length);
+}
+
+console.log("each child, for the teacher only: A to Z, never by score");
+{
+  const kids = [{ id: "k-z", name: "Zoe" }, { id: "k-a", name: "An" }, { id: "k-m", name: "Minh" }];
+  const history = [
+    { playedAt: ago(3), setId: S1, items: [
+      { s: S1, q: "q1", ok: true, t: 1, k: "k-z" }, { s: S1, q: "q2", ok: true, t: 1, k: "k-z" }, { s: S1, q: "q3", ok: false, t: 2, k: "k-a" },
+      { s: S1, q: "q4", ok: true, t: 2, k: "k-a" }, { s: S1, q: "q5", ok: true, t: 1, g: 1, k: "k-a" }, { s: S1, q: "q6", ok: true, t: 1, k: "stranger" },
+    ] },
+    { playedAt: ago(1), setId: S1, items: [{ s: S1, q: "q3", ok: true, t: 1, k: "k-a" }] },
+  ];
+  const r = Rec.childRecords(kids, history, [{ studentId: "k-m", asked: 10, right: 7 }, { studentId: "k-m", asked: 10, right: 9 }]);
+  eq("A to Z whatever the scores", r.map((c) => c.name), ["An", "Minh", "Zoe"]);
+  eq("An: four turns, one right first time, two with help", [r[0].turns, r[0].firstTry, r[0].helped], [4, 1, 2]);
+  eq("An's latest try decides what is left to go over (q3 is now right)", r[0].toGoOver.map((x) => x.q).sort(), ["q4", "q5"]);
+  eq("Minh: home missions only", [r[1].turns, r[1].missions], [0, { games: 2, asked: 20, right: 16 }]);
+  ok("a child not in the class is left out", !r.some((c) => c.id === "stranger"));
+}
+
+console.log("the class's right-first-time rate against 70-85 %");
+{
+  const items = (n, right) => Array.from({ length: n }, (_, i) => ({ s: S1, q: `q${i}`, ok: i < right, t: 1 }));
+  eq("fewer than ten answers: no advice", Rec.classRate([{ playedAt: ago(1), setId: S1, items: items(8, 8) }]), null);
+  eq("50 %: easier", Rec.classRate([{ playedAt: ago(1), setId: S1, items: items(20, 10) }]).advice, "easier");
+  eq("80 %: about right", Rec.classRate([{ playedAt: ago(1), setId: S1, items: items(20, 16) }]).advice, "right");
+  eq("100 %: harder", Rec.classRate([{ playedAt: ago(1), setId: S1, items: items(20, 20) }]).advice, "harder");
+  eq("reads kept items back and drops the malformed", Rec.itemsOf({ items: [{ q: "q1", ok: true, t: 2, g: 1, k: "x" }, { q: 3 }, null, { s: S1, q: "q2", ok: false }] }),
+    [{ s: null, q: "q1", ok: true, t: 2, g: 1, k: "x" }, { s: S1, q: "q2", ok: false, t: 1 }]);
+}
+
+console.log("every retry has a hint; the tempting wrong answer is explained");
+{
+  const fix = { id: "f", q: "She go to school.", type: "fix", answer: "She goes to school.", accept: [], options: [], explain: "She + goes.", picture: "", level: 2, seconds: null, keywords: [], by: "type" };
+  const ch = { id: "c", q: "Two ___", type: "choose", answer: "dogs", accept: [], options: ["dog", "dogs", "doges"], explain: "one dog, two dogs", picture: "", level: 1, seconds: null, keywords: [], by: null, trap: "dog", trapWhy: "Two is more than one: add -s." };
+  const plan = L.planFor(4); // band 2: no frame by default before 11 Dec
+  const rand = J.rng(3);
+  const a = A.openAsk(fix, plan, "question", [fix], rand, false);
+  ok("a missed fix gets another try", A.afterMiss(a, plan, { ok: false }, rand));
+  ok("...with the answer's key words to a first letter, in the older bands too", typeof a.frame === "string" && a.frame.includes("_"), a.frame);
+  const b = A.openAsk(ch, plan, "question", [ch], rand, false);
+  A.afterMiss(b, plan, { ok: false, picked: "dog" }, rand);
+  eq("falling for the trap says why it is wrong, and that option goes", [b.note, b.struck], ["Two is more than one: add -s.", ["dog"]]);
+}
+
+console.log("ages 4-6 never type or build (the floor for levels 0-1)");
+{
+  const set = ["It's a red apple.", "It's a big dog.", "It's a small cat.", "I can see a bird."].map((answer, i) => ({ id: `q${i}`, q: `Picture ${i}`, type: "say", answer, accept: [], options: [], explain: "", picture: "", level: 1, seconds: null, keywords: [], by: i % 2 ? "type" : "build" }));
+  const young = L.planFor(0), older = L.planFor(4);
+  const rand = J.rng(5);
+  const ways = (plan, answers) => set.map((q) => A.openAsk(q, plan, answers, set, rand, false).way.by);
+  ok("band 0, the teacher's own type/build choice: tapped or said instead", ways(young, "question").every((w) => w === "tap" || w === "say"), ways(young, "question").join(","));
+  ok("band 0, a quiet game: tapped", ways(young, "quiet").every((w) => w === "tap"), ways(young, "quiet").join(","));
+  ok("band 2 keeps the teacher's choice", ways(older, "question").some((w) => w === "type" || w === "build"), ways(older, "question").join(","));
+  const home = M.missionSetup(0, { shift: 0, answers: "quiet", clock: "auto" }, set, false);
+  ok("at home, ages 4-6: every question it keeps can be tapped", home.questions.length > 0 && home.questions.every((q) => A.soloWay(q, "quiet", set, J.rng(1), false, true)?.by === "tap"));
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -45,6 +45,9 @@ const fixtures = {
     export const useReadApprovalNow = () => async () => null;
     export const useReadApproverName = () => async () => null;
     export const useReadWorkspaceAgain = () => () => {};
+    // Each child's own part (11 Dec 2026): "Write the children's parts again" and what the recording learnt since. Unused here.
+    export const useWriteChildParts = () => ({});
+    export const useChildPartsFreshness = () => ({data: null});
   `,
   // C8 LI: the page knows who is signed in (to say "you approved it on another page or device").
   "@/hooks/useAuth": "export const useAuth = () => ({user: {id: 'teacher-1'}});",
@@ -69,6 +72,8 @@ const fixtures = {
   "@/components/lessonReports/ClassReportDownload": "export const useClassReportDownload = () => ({}); export const ReportStage = () => null; export const DownloadFailed = () => null; export const downloadBusyLabel = () => '';",
   "@/components/lessonReports/LessonPhotoCapture": "export default () => null",
   "@/components/lessonReports/LessonPlanPicker": "export default () => null",
+  // Reads the teacher's word on the last quiz itself (20261210230000_quiz_level.sql); not this test's subject.
+  "@/components/lessonReports/QuizLevelPanel": "export default () => null",
   "@/components/lessonWorkspace/LessonWorkspace": `
     import { useLocation } from "react-router-dom";
     export const LessonLifecycleChip = () => null;

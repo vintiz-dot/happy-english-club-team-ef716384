@@ -3,7 +3,7 @@
   "productName": "HEC Classroom",
   "version": "1.0.0",
   "private": true,
-  "description": "HEC Classroom: the classroom laptop's desktop app. A window onto the HEC website that keeps the laptop awake and running in the tray until recordings and Lark mic uploads finish, uploads plugged-in Lark transmitters by itself, and runs the reception TV helper. See README.md.",
+  "description": "HEC Classroom: the classroom laptop's desktop app. A window onto the HEC website that keeps the laptop awake and running in the tray until recordings and Lark mic uploads finish, lists plugged-in Lark transmitters for the website's tick-and-upload panel, and runs the reception TV helper. See README.md.",
   "author": "Happy English Club",
   "main": "main.cjs",
   "scripts": {

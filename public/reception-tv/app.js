@@ -32,6 +32,9 @@
   var MOTION_ONLY = (location.search.match(/[?&]motion=([a-z-]+)/) || [])[1] || "";
   var MOTION_ITEM = +((location.search.match(/[?&]item=(\d+)/) || [])[1] || 0);
   var CAPTURE = /[?&]capture=1/.test(location.search);
+  // Remotion Studio and the preview script pick a scene by its title: ?pick=Leaderboard
+  var PICK = decodeURIComponent((location.search.match(/[?&]pick=([^&]+)/) || [])[1] || "");
+  var FX = window.HECFrames || null;
   var REFRESH_MS = 3 * 60 * 1000;
   var RELOAD_MS = 6 * 60 * 60 * 1000; // a fresh page every 6h keeps a 2016 TV's memory in check
   var CACHE_KEY = "hec-reception-feed-v1";
@@ -57,7 +60,8 @@
   function chunk(list, n) { var out = []; for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
   function filter(list, fn) { var out = []; for (var i = 0; i < (list || []).length; i++) if (fn(list[i])) out.push(list[i]); return out; }
   function initials(name) {
-    var p = String(name || "?").replace(/^\s+|\s+$/g, "").split(/\s+/);
+    // a note in brackets after a name ("Lan Anh (demo)") is not part of the name
+    var p = String(name || "?").replace(/\s*\([^)]*\)\s*/g, " ").replace(/^\s+|\s+$/g, "").split(/\s+/);
     // Vietnamese names put the given name last; show it with the family initial.
     var a = p[p.length - 1] || "?";
     return (p.length > 1 ? p[0].charAt(0) : "") + a.charAt(0);
@@ -430,14 +434,14 @@
   // A. Today we learned
   function recapHtml(r) {
     var words = "", i;
-    for (i = 0; i < (r.words || []).length && i < 5; i++) words += '<div class="lh-word rise d' + ((i % 5) + 1) + '">' + esc(r.words[i]) + "</div>";
+    for (i = 0; i < (r.words || []).length && i < 5; i++) words += '<div class="lh-word" data-fx="pop" data-at="' + (14 + i * 4) + '">' + esc(r.words[i]) + "</div>";
     var grammar = r.grammar ? '<div class="lead rise d3" style="margin-top:26px"><span class="gold">Ngữ pháp · Grammar:</span> ' + esc(r.grammar) + "</div>" : "";
-    var ask = r.ask_en ? '<div class="lh-ask card rise d4"><div class="eyebrow">Ba mẹ hỏi con · Ask your child</div>' +
+    var ask = r.ask_en ? '<div class="lh-ask card rise d4" data-fx="sheen nudge"><div class="eyebrow">Ba mẹ hỏi con · Ask your child</div>' +
       '<div class="h-md" style="margin-top:12px">' + esc(r.ask_en) + "</div>" +
       (r.ask_vi ? '<div class="vi-strong" style="margin-top:10px;font-size:28px">' + esc(r.ask_vi) + "</div>" : "") + "</div>" : "";
     return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
       '<div class="eyebrow rise">Hôm nay con đã học · Today we learned</div>' +
-      '<div class="h-xl rise d1" style="margin-top:14px;font-size:80px">' + esc(r.lesson) + "</div>" +
+      '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:14px;font-size:80px">' + esc(r.lesson) + "</div>" +
       (words ? '<div class="row wrap lh-words">' + words + "</div>" : "") + grammar + ask + "</div>";
   }
   // C. Our class today: class-level figures only
@@ -450,11 +454,11 @@
     if (wordCount > 0) cells.push([wordCount, "of today's words used", "từ của bài đã được dùng"]);
     if (!cells.length) return "";
     for (i = 0; i < cells.length; i++) {
-      html += '<div class="bignum card rise d' + (i + 1) + '"><div class="n">' + esc(fmt(cells[i][0])) + '</div><div class="l">' + esc(cells[i][2]) +
+      html += '<div class="bignum card d' + (i + 1) + '" data-fx="pop"><div class="n" data-fx="count" data-at="' + (6 + i * 4) + '">' + esc(fmt(cells[i][0])) + '</div><div class="l">' + esc(cells[i][2]) +
         '<span class="en-s">' + esc(cells[i][1]) + "</span></div></div>";
     }
     var chips = "";
-    for (i = 0; i < words.length && i < 6; i++) chips += '<div class="lh-word small rise d' + ((i % 5) + 1) + '">' + esc(words[i]) + "</div>";
+    for (i = 0; i < words.length && i < 6; i++) chips += '<div class="lh-word small" data-fx="pop" data-at="' + (24 + i * 3) + '">' + esc(words[i]) + "</div>";
     return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
       '<div class="h-md rise" style="text-align:center">Cả lớp đã cùng nói tiếng Anh!</div>' +
       '<div class="lead rise d1" style="text-align:center;margin:6px 0 10px;color:#aebbd6">Our class spoke English together today</div>' +
@@ -467,8 +471,8 @@
     for (var i = 0; i < list.length; i++) {
       var k = list[i], sk = "";
       for (var j = 0; j < (k.skills || []).length && j < 2; j++) sk += '<span class="lh-skill">' + esc(k.skills[j].vi) + ' <span class="en">· ' + esc(k.skills[j].en) + "</span></span>";
-      html += '<div class="lh-star card col rise d' + ((i % 5) + 1) + '">' + photo(k, 96) + '<div class="lh-sn">' + esc(k.name) + "</div>" +
-        '<div class="cc-star">★ +' + fmt(k.points) + "</div>" + (sk ? '<div class="lh-skills">' + sk + "</div>" : "") + "</div>";
+      html += '<div class="lh-star card col" data-fx="pop" data-at="' + (8 + i * 3) + '">' + photo(k, 96) + '<div class="lh-sn">' + esc(k.name) + "</div>" +
+        '<div class="cc-star" data-fx="count" data-at="' + (16 + i * 3) + '">★ +' + fmt(k.points) + "</div>" + (sk ? '<div class="lh-skills">' + sk + "</div>" : "") + "</div>";
     }
     return '<div class="col" style="height:100%;-webkit-justify-content:center;justify-content:center">' +
       '<div class="h-md rise" style="text-align:center">Các ngôi sao của buổi học hôm nay</div>' +
@@ -494,13 +498,13 @@
     var kids = b ? (b.everyone || b.top || []) : [];
     var faces = "";
     for (var i = 0; i < kids.length && i < 12; i++) {
-      faces += '<div class="cc-kid rise d' + ((i % 5) + 1) + '">' + photo(kids[i], 112) + '<div class="cc-nm">' + esc(kids[i].name) + "</div>" +
+      faces += '<div class="cc-kid" data-fx="pop hop" data-at="' + (16 + i * 2) + '">' + photo(kids[i], 112) + '<div class="cc-nm">' + esc(kids[i].name) + "</div>" +
         (!arrive && kids[i].rank != null && kids[i].rank <= 3 ? '<div class="cc-star">★ ' + fmt(kids[i].points) + "</div>" : "") + "</div>";
     }
     var when = arrive ? "Lesson " + c.start + (c.end ? "–" + c.end : "") + " · Bắt đầu lúc " + c.start : "Lesson finished · Tan học lúc " + (c.end || c.start);
     return '<div class="col classcard" style="height:100%">' +
       '<div class="eyebrow rise">' + esc(when) + "</div>" +
-      '<div class="h-xl rise d1" style="margin-top:16px;font-size:88px">' + (arrive ? 'Welcome, <span class="gold">' + esc(c.class_name) + "</span>!" : 'Great work, <span class="gold">' + esc(c.class_name) + "</span>!") + "</div>" +
+      '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:16px;font-size:88px">' + (arrive ? 'Welcome, <span class="gold">' + esc(c.class_name) + "</span>!" : 'Great work, <span class="gold">' + esc(c.class_name) + "</span>!") + "</div>" +
       '<div class="vi-strong rise d2">' + esc(line[0]) + '</div><div class="lead rise d2" style="margin-top:6px;color:#aebbd6">' + esc(line[1]) + "</div>" +
       (faces ? '<div class="row wrap cc-kids">' + faces + "</div>" : "") +
     "</div>";
@@ -509,19 +513,19 @@
     var g = f.qr.google;
     return '<div class="row ask" style="height:100%;-webkit-align-items:center;align-items:center"><div class="grow">' +
       '<div class="eyebrow rise">Ba mẹ tự hào về con? · Proud of today?</div>' +
-      '<div class="h-xl rise d1" style="margin-top:22px;font-size:80px">Một đánh giá <span class="gold">5★</span><br>giúp thêm nhiều bạn<br>tìm thấy HEC.</div>' +
+      '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:22px;font-size:80px">Một đánh giá <span class="gold">5★</span><br>giúp thêm nhiều bạn<br>tìm thấy HEC.</div>' +
       '<div class="lead rise d2" style="margin-top:22px;color:#aebbd6">One review helps another family find a class like this one. It takes 30 seconds.</div></div>' +
-      '<div class="bigqr col center rise d2"><div class="code">' + g.svg + '</div><div class="a">Đánh giá HEC trên Google</div><div class="b">Review us on Google</div></div></div>';
+      '<div class="bigqr col center d2" data-fx="pulse ring"><div class="code">' + g.svg + '</div><div class="a">Đánh giá HEC trên Google</div><div class="b">Review us on Google</div></div></div>';
   }
   function friendAsk(f, fc) {
     var z = f.qr.zalo;
     return '<div class="row ask" style="height:100%;-webkit-align-items:center;align-items:center"><div class="grow">' +
       '<div class="eyebrow rise">Rủ bạn cùng học · Learn together</div>' +
-      '<div class="h-xl rise d1" style="margin-top:22px;font-size:80px">Bạn của con cũng<br>muốn <span class="gold">nói tiếng Anh</span><br>tự tin như thế?</div>' +
+      '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:22px;font-size:80px">Bạn của con cũng<br>muốn <span class="gold">nói tiếng Anh</span><br>tự tin như thế?</div>' +
       '<div class="vi-strong rise d2" style="max-width:1000px">Nhắn Zalo cho HEC: thầy cô tư vấn lớp phù hợp cho bạn của con, có thể học cùng lớp ' + esc(fc[0].class_name) + ".</div>" +
       '<div class="lead rise d3" style="margin-top:10px;color:#aebbd6">Does a friend want to speak English like this? Message us and we will find the right class.</div>' +
-      '<div class="hotline rise d4">Zalo / Hotline <b>0975 679 889</b></div></div>' +
-      '<div class="bigqr col center rise d2"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div></div>';
+      '<div class="hotline rise d4" data-fx="nudge">Zalo / Hotline <b>0975 679 889</b></div></div>' +
+      '<div class="bigqr col center d2" data-fx="pulse ring"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div></div>';
   }
   // A teacher's clip from a lesson, approved by an admin. With sound, so
   // families hear the children (owner, 9 Dec 2026); music.js plays the
@@ -553,6 +557,11 @@
     if (on("welcome") && on("mascot")) list.push({ t: ["Say it with Pip", "Nói cùng Pip"], html: sayWithPip });
     if (on("parents")) list.push({ t: ["Why families choose HEC", "Vì sao ba mẹ chọn HEC"], html: whyHec(f), secs: 1.5 });
     if (on("leaderboard") && ranked(f.leaderboard).length) list.push({ t: ["Leaderboard · " + monthName(f.month), "Bảng xếp hạng · " + monthVi(f.month)], html: leaderboard(f), secs: 1.4 });
+    // Speaking games: each class's top speaker of the week (speakers.js; owner, 10 Dec 2026). No scene until a class has one.
+    if (on("leaderboard") && window.HEC_SPEAKERS) {
+      var sp = window.HEC_SPEAKERS.scenes(f.top_speakers, { photo: photo, esc: esc, fmt: fmt, chunk: chunk });
+      for (var si = 0; si < sp.length; si++) list.push(sp[si]);
+    }
     // Every student and their points, EVERYONE_PER_PAGE to a page (owner,
     // 17 Nov 2026: "show every student in the reception tv").
     var all = f.everyone || f.leaderboard || [];
@@ -673,7 +682,7 @@
     return '<div class="row welcome center">' +
       '<div class="left">' +
         '<div class="eyebrow rise">English the ELA way · Hanoi</div>' +
-        '<div class="h-xl rise d1" style="margin-top:22px">Use it,<br>don’t just <span class="gold">memorise</span> it.</div>' +
+        '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:22px">Use it,<br>don’t just <span class="gold">memorise</span> it.</div>' +
         '<div class="lead rise d2" style="margin-top:26px">US Common Core ELA with a US-licensed teacher and foreign &amp; Vietnamese TAs. Never more than 12 in a class.' +
           '<span class="vi-strong">Dùng tiếng Anh, không chỉ học thuộc. Chuẩn ELA Hoa Kỳ, giáo viên tốt nghiệp tại Mỹ, tối đa 12 học sinh mỗi lớp.</span></div>' +
         '<div class="row stats rise d3">' +
@@ -682,8 +691,8 @@
           stat((s.review_score || "5.0") + "★", (s.review_count || 47) + " parent reviews", (s.review_count || 47) + " đánh giá của phụ huynh") +
         "</div>" +
       "</div>" +
-      '<div class="col center pipcol"><div class="rise d2">' + pip("") + "</div>" +
-        '<div class="piphello rise d3">Xin chào! Hello!</div><div class="pipname rise d4">Pip · linh vật của HEC</div></div>' +
+      '<div class="col center pipcol"><div data-fx="bob" data-at="10">' + pip("") + "</div>" +
+        '<div class="piphello rise d3" data-fx="nudge">Xin chào! Hello!</div><div class="pipname rise d4">Pip · linh vật của HEC</div></div>' +
     "</div>";
   }
   // ------------------------------------------------------------ Pip, the mascot
@@ -704,10 +713,10 @@
   function sayWithPip() {
     var p = PIP_PHRASES[new Date().getDay()];
     return '<div class="row center" style="height:100%">' +
-      '<div class="col center pipcol rise">' + pip("lg") + "</div>" +
+      '<div class="col center pipcol" data-fx="bob">' + pip("lg") + "</div>" +
       '<div class="grow" style="padding-left:70px">' +
         '<div class="eyebrow rise d1">Today’s phrase<span class="en-s">Câu nói hôm nay</span></div>' +
-        '<div class="h-lg rise d2" style="margin-top:22px">“<span class="gold">' + esc(p[0]) + "</span>”</div>" +
+        '<div class="h-lg gold" data-fx="words" data-at="8" style="margin-top:22px">“' + esc(p[0]) + "”</div>" +
         '<div class="lead rise d3" style="margin-top:18px">' + esc(p[1]) + "</div>" +
         '<div class="lead rise d4" style="margin-top:44px">Say it to Pip, then say it to your teacher.' +
           '<span class="vi-strong">Con nói với Pip, rồi nói với thầy cô nhé.</span></div>' +
@@ -716,7 +725,7 @@
       "</div></div>";
   }
 
-  function stat(n, en, vi) { return '<div class="stat"><div class="n">' + esc(typeof n === "number" ? fmt(n) : n) + '</div><div class="l">' + esc(vi) + '<span class="en-s">' + esc(en) + "</span></div></div>"; }
+  function stat(n, en, vi) { return '<div class="stat"><div class="n" data-fx="count" data-at="16">' + esc(typeof n === "number" ? fmt(n) : n) + '</div><div class="l">' + esc(vi) + '<span class="en-s">' + esc(en) + "</span></div></div>"; }
 
   // ------------------------------------------------------------ for parents
   // Four reasons, each one a fact about how HEC teaches, in the parents'
@@ -731,13 +740,13 @@
     var s = f.stats || {}, cards = "";
     for (var i = 0; i < PILLARS.length; i++) {
       var p = PILLARS[i];
-      cards += '<div class="pillar card col rise d' + (i + 1) + '"><div class="pk">' + esc(p[0]) + '</div><div class="pt">' + esc(p[1]) +
+      cards += '<div class="pillar card col d' + (i + 1) + '" data-fx="pop" data-at="6"><div class="pk" data-fx="stamp" data-at="' + (18 + i * 4) + '">' + esc(p[0]) + '</div><div class="pt">' + esc(p[1]) +
         '</div><div class="pd">' + esc(p[2]) + '</div><div class="pe grow">' + esc(p[3]) + "</div></div>";
     }
     var proof = [];
-    if (s.students) proof.push("<b>" + fmt(s.students) + "</b> học sinh đang theo học");
+    if (s.students) proof.push('<b data-fx="count" data-at="24">' + fmt(s.students) + "</b> học sinh đang theo học");
     proof.push("<b>" + esc(s.review_score || "5.0") + "★</b> từ " + esc(s.review_count || 47) + " phụ huynh");
-    if (s.homework_this_month) proof.push("<b>" + fmt(s.homework_this_month) + "</b> bài tập đã nộp tháng này");
+    if (s.homework_this_month) proof.push('<b data-fx="count" data-at="24">' + fmt(s.homework_this_month) + "</b> bài tập đã nộp tháng này");
     return '<div class="col" style="height:100%">' +
       '<div class="h-lg rise" style="text-align:center">Vì sao ba mẹ <span class="gold">tin chọn</span> HEC?</div>' +
       '<div class="lead rise d1" style="text-align:center;margin-top:6px;color:#aebbd6">Why families choose Happy English Club</div>' +
@@ -750,12 +759,12 @@
     return '<div class="row ask" style="height:100%;-webkit-align-items:center;align-items:center">' +
       '<div class="grow">' +
         '<div class="eyebrow rise">Tư vấn lộ trình · Talk to us</div>' +
-        '<div class="h-xl rise d1" style="margin-top:22px;font-size:84px">Con nhà mình<br>hợp với <span class="gold">lớp nào</span>?</div>' +
+        '<div class="h-xl" data-fx="words" data-at="4" style="margin-top:22px;font-size:84px">Con nhà mình<br>hợp với <span class="gold">lớp nào</span>?</div>' +
         '<div class="vi-strong rise d2" style="margin-top:28px;max-width:1000px">Nhắn Zalo cho HEC: thầy cô tư vấn lộ trình học phù hợp với độ tuổi và trình độ của con.</div>' +
         '<div class="lead rise d3" style="margin-top:14px;color:#aebbd6">Which class suits your child? Message us on Zalo and we will suggest the right path.</div>' +
-        '<div class="hotline rise d4">Zalo / Hotline <b>0975 679 889</b></div>' +
+        '<div class="hotline rise d4" data-fx="nudge">Zalo / Hotline <b>0975 679 889</b></div>' +
       "</div>" +
-      '<div class="bigqr col center rise d2"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div>' +
+      '<div class="bigqr col center d2" data-fx="pulse ring"><div class="code">' + z.svg + '</div><div class="a">Quét mã để nhắn Zalo</div><div class="b">Scan to chat on Zalo</div></div>' +
     "</div>";
   }
 
@@ -772,7 +781,7 @@
   function momentHtml(m, url) { measure(url); return function () { return moment(m, url); }; }
   function moment(m, url) {
     var cap = '<div class="eyebrow rise">Happy English Club</div>' +
-      '<div class="t-quote rise d1">' + esc(m[0]) + "</div>" +
+      '<div class="t-quote" data-fx="words" data-at="6">' + esc(m[0]) + "</div>" +
       '<div class="b-en rise d2" style="font-style:italic">' + esc(m[1]) + "</div>";
     if (!url) return '<div class="col center" style="height:100%;text-align:center;padding:0 160px">' + cap + "</div>";
     measure(url);
@@ -788,18 +797,18 @@
       var p = order[i];
       if (!p) { pods += '<div class="pod"></div>'; continue; }
       pods += '<div class="pod rise d' + (i + 1) + '">' +
-        (p.rank === 1 ? '<div class="crown">♛</div>' : "") +
+        (p.rank === 1 ? '<div class="fx-glow" data-fx="halo" data-at="34"></div><div class="fx-burst" data-fx="confetti" data-at="34"></div><div class="fx-glint" data-fx="glint" data-r="135" data-at="44"></div><div class="crown" data-fx="drop" data-at="24">♛</div>' : "") +
         photo(p, p.rank === 1 ? 170 : 140) +
-        '<div class="name">' + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div>" +
-        '<div class="block" style="height:' + heights[i] + 'px"><div class="rk">' + p.rank + '</div><div class="pts">' + fmt(p.points) + " pts</div></div></div>";
+        '<div class="name">'  + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div>" +
+        '<div class="block" data-fx="grow' + (p.rank === 1 ? " sheen" : "") + '" data-at="' + [10, 4, 16][i] + '" style="height:' + heights[i] + 'px"><div class="rk" data-fx="stamp" data-at="' + [20, 14, 26][i] + '">' + p.rank + '</div><div class="pts" data-fx="row countup" data-at="' + [18, 12, 24][i] + '">' + fmt(p.points) + " pts</div></div></div>";
     }
     var rest = "";
     for (var j = 3; j < top.length; j++) {
       var r = top[j];
-      rest += '<div class="item card row rise d4" style="-webkit-align-items:center;align-items:center"><div class="rk">' + r.rank + "</div>" + photo(r, 56) +
+      rest += '<div class="item card row" data-fx="slide" data-at="' + (24 + (j - 3) * 3) + '" style="-webkit-align-items:center;align-items:center"><div class="rk">' + r.rank + "</div>" + photo(r, 56) +
         '<div style="margin-left:14px;min-width:0" class="grow"><div class="nm">' + esc(r.name) + '</div><div class="pt">' + fmt(r.points) + " pts</div></div></div>";
     }
-    return '<div class="row podium">' + pods + '</div><div class="row wrap rest">' + rest + "</div>";
+    return '<div class="row podium" data-fx="beams" data-at="2">' + pods + '</div><div class="row wrap rest">' + rest + "</div>";
   }
 
   function boards(list) {
@@ -809,8 +818,9 @@
       var dense = b.top.length > 6;
       for (var j = 0; j < b.top.length; j++) {
         var s = b.top[j];
-        lines += '<div class="line row">' + '<div class="rk">' + rankText(s) + "</div>" + photo(s, dense ? 46 : 74) +
-          '<div class="nm grow">' + esc(s.name) + '</div><div class="pt">' + fmt(s.points) + "</div></div>";
+        var at = 8 + i * 6 + j * 2;
+        lines += '<div class="line row" data-fx="row" data-at="' + at + '">' + '<div class="rk">' + rankText(s) + "</div>" + photo(s, dense ? 46 : 74) +
+          '<div class="nm grow">' + esc(s.name) + '</div><div class="pt" data-fx="count" data-at="' + (at + 4) + '">' + fmt(s.points) + "</div></div>";
       }
       html += '<div class="board card col rise d' + (i + 1) + (dense ? " dense" : "") + '"><div class="bh">' + esc(b.class_name) + '</div><div class="bs">' +
         esc((b.curriculum || "") + (b.students ? " · " + b.students + " students" : "")) + "</div>" + lines + "</div>";
@@ -824,21 +834,21 @@
       var lines = "";
       for (var j = 0; j < cols[c].length; j++) {
         var p = cols[c][j];
-        lines += '<div class="ev-line row">' + '<div class="rk">' + rankText(p) + "</div>" + photo(p, 44) +
+        lines += '<div class="ev-line row" data-fx="row" data-at="' + (6 + c * 5 + j * 2) + '">' + '<div class="rk">' + rankText(p) + "</div>" + photo(p, 44) +
           '<div class="grow ev-who"><div class="nm">' + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div></div>" +
           '<div class="pt">' + fmt(p.points) + "</div></div>";
       }
       html += '<div class="ev-col card col rise d' + (c + 1) + '">' + lines + "</div>";
     }
-    return '<div class="findme rise">Ba mẹ tìm tên con trên bảng nhé! <span class="en-s">Find your child on the board</span></div><div class="row everyone">' + html + "</div>";
+    return '<div class="findme rise" data-fx="nudge">Ba mẹ tìm tên con trên bảng nhé! <span class="en-s">Find your child on the board</span></div><div class="row everyone">' + html + "</div>";
   }
 
   function champions(list) {
     var html = "";
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      html += '<div class="tile card row rise d' + ((i % 5) + 1) + '">' + photo(c, 130) + '<div class="txt grow"><div class="nm">' + esc(c.name) +
-        '</div><div class="sub">' + esc(c.class_name || "") + '</div><div class="badge">♛ ' + fmt(c.points) + " pts</div></div></div>";
+      html += '<div class="tile card row" data-fx="pop sheen" data-at="' + (8 + i * 4) + '">' + photo(c, 130) + '<div class="txt grow"><div class="nm">' + esc(c.name) +
+        '</div><div class="sub">' + esc(c.class_name || "") + '</div><div class="badge" data-fx="count" data-at="' + (16 + i * 4) + '">♛ ' + fmt(c.points) + " pts</div></div></div>";
     }
     return '<div class="col center" style="height:100%"><div class="h-md rise" style="text-align:center">Chúc mừng các con <span class="gold">dẫn đầu lớp</span> tháng trước!</div>' +
       '<div class="lead rise d1" style="text-align:center;margin:6px 0 30px;color:#aebbd6">Top of their class last month</div>' +
@@ -852,9 +862,9 @@
     return '<div class="row feature">' +
       '<div class="media rise">' + media + "</div>" +
       '<div class="copy">' +
-        '<div class="ribbon rise d1">' + esc(label) + "</div>" +
+        '<div class="ribbon" data-fx="stamp" data-from="1.6" data-at="8">' + esc(label) + "</div>" +
         (item.student ? '<div class="h-md rise d2" style="margin-top:30px;color:#e2c078">' + esc(item.student.name) + "</div>" : "") +
-        '<div class="h-lg rise d2" style="margin-top:' + (item.student ? 10 : 30) + 'px">' + esc(item.title_en) + "</div>" +
+        '<div class="h-lg" data-fx="words" data-at="8" style="margin-top:' + (item.student ? 10 : 30) + 'px">' + esc(item.title_en) + "</div>" +
         (item.title_vi ? '<div class="vi rise d3" style="font-size:32px;margin-top:10px">' + esc(item.title_vi) + "</div>" : "") +
         (item.body_en ? '<div class="lead rise d3" style="margin-top:30px">' + esc(item.body_en) + "</div>" : "") +
         (item.body_vi ? '<div class="vi rise d4" style="font-size:24px;margin-top:14px;line-height:1.45">' + esc(item.body_vi) + "</div>" : "") +
@@ -871,11 +881,11 @@
     ];
     var html = "";
     for (var i = 0; i < nums.length; i++) {
-      html += '<div class="bignum card rise d' + (i + 1) + '"><div class="n">' + esc(nums[i][0]) + '</div><div class="l">' + esc(nums[i][2]) + '<span class="en-s">' + esc(nums[i][1]) + "</span></div></div>";
+      html += '<div class="bignum card d' + (i + 1) + '" data-fx="pop"><div class="n" data-fx="count" data-at="' + (6 + i * 4) + '">' + esc(nums[i][0]) + '</div><div class="l">' + esc(nums[i][2]) + '<span class="en-s">' + esc(nums[i][1]) + "</span></div></div>";
     }
     var w = "";
     for (var j = 0; j < wins.length && j < 6; j++) {
-      w += '<div class="win card row rise d' + ((j % 5) + 1) + '" style="-webkit-align-items:center;align-items:center"><div class="wv">' + esc(wins[j].stat_value || "★") +
+      w += '<div class="win card row" data-fx="slide" data-at="' + (22 + j * 3) + '" style="-webkit-align-items:center;align-items:center"><div class="wv" data-fx="stamp" data-from="1.6" data-at="' + (30 + j * 3) + '">' + esc(wins[j].stat_value || "★") +
         '</div><div class="grow"><div class="wt">' + esc(wins[j].title_en) + "</div>" + (wins[j].title_vi ? '<div class="vi" style="font-size:20px;margin-top:4px">' + esc(wins[j].title_vi) + "</div>" : "") + "</div></div>";
     }
     return '<div class="row bignums">' + html + '</div><div class="row wrap wins">' + w + "</div>";
@@ -892,11 +902,11 @@
         '<div class="cd">' + esc(c.description_en || "") + '</div><div class="cdv">' + esc(c.description_vi || "") + "</div>" +
         // Seats left only when 3 or fewer, like hanoienglish.com (8 Dec 2026); otherwise how many children learn in it.
         '<div class="seats grow col" style="-webkit-justify-content:flex-end;justify-content:flex-end">' +
-        (left <= 3 ? '<div class="bar"><div style="width:' + pct + '%"></div></div>' : "") +
+        (left <= 3 ? '<div class="bar"><div data-fx="bar" data-at="' + (16 + (i % 5) * 4) + '" style="width:' + pct + '%"></div></div>' : "") +
         '<div class="st">' + (left <= 0
           ? "Đã đủ chỗ, đăng ký danh sách chờ · Full, join the waiting list"
           : left <= 3
-            ? '<b class="hot">' + (left === 1 ? "Còn 1 chỗ cuối!" : "Chỉ còn " + left + " chỗ!") + "</b> · " + (left === 1 ? "Last place" : "Only " + left + " places left")
+            ? '<b class="hot" data-fx="nudge">' + (left === 1 ? "Còn 1 chỗ cuối!" : "Chỉ còn " + left + " chỗ!") + "</b> · " + (left === 1 ? "Last place" : "Only " + left + " places left")
             : (c.seats_taken ? "<b>" + c.seats_taken + "</b> học sinh đang theo học · " + c.seats_taken + (c.seats_taken === 1 ? " child" : " children") + " already learning here" : "Đang nhận học sinh · Now enrolling")) +
         "</div></div></div>";
     }
@@ -987,7 +997,7 @@
         var box = vid.parentNode;
         keepAwake(false); // one decoder for the real video
         var finished = false, lastT = -1, still = 0, began = false;
-        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0;
+        var frames = -1, framesSeen = false, noNewFrames = 0, goodT = 0, midSaid = false;
         var end = function (why) {
           if (finished) return; finished = true; clearTimeout(cut); clearTimeout(stall); clearInterval(frozen);
           if (why) report(why); done();
@@ -1049,6 +1059,8 @@
             frames = f;
           } else if (t !== lastT) goodT = t;
           clipInfo = "t=" + t.toFixed(1) + " f=" + (typeof f === "number" ? f : "-");
+          // one report 5 s in, so the admin can see whether this TV counts decoded frames at all (10 Dec 2026)
+          if (!midSaid && t >= 5) { midSaid = true; report("playing"); }
           lastT = t;
         }, 1000);
         try { var pr = vid.play(); if (pr && pr["catch"]) pr["catch"](function () {}); } catch (e) {}
@@ -1092,7 +1104,7 @@
     var q = "";
     for (var i = 0; i < quotes.length; i++) {
       var x = quotes[i];
-      q += '<div class="quote card rise d' + (i + 1) + '">' + (x.rating ? '<div class="stars">' + stars(x.rating) + "</div>" : "") +
+      q += '<div class="quote card rise d' + (i + 1) + '">' + (x.rating ? '<div class="stars" data-fx="letters" data-at="' + (12 + i * 6) + '">' + stars(x.rating) + "</div>" : "") +
         '<div class="q">“' + esc(x.message) + '”</div><div class="who">' + esc(x.name || "Phụ huynh HEC") +
         (RELATION[x.relation] ? " · " + esc(RELATION[x.relation]) : "") + "</div></div>";
     }
@@ -1110,7 +1122,7 @@
   }
   function qrBox(code, en, vi, d) {
     if (!code || !code.svg) return "";
-    return '<div class="qr card row rise d' + d + '"><div class="code">' + code.svg + '</div><div class="qt"><div class="a">' + esc(en) + '</div><div class="b">' + esc(vi) + "</div></div></div>";
+    return '<div class="qr card row d' + d + '" data-fx="slide"><div class="code">' + code.svg + '</div><div class="qt"><div class="a">' + esc(en) + '</div><div class="b">' + esc(vi) + "</div></div></div>";
   }
 
   function ticker(f) {
@@ -1171,6 +1183,7 @@
       idx = -1;
     }
     idx = HOLD ? Math.min(scenes.length, +HOLD) - 1 : (idx + 1) % scenes.length;
+    if (PICK) { for (var pk = 0; pk < scenes.length; pk++) if (scenes[pk].t[0].indexOf(PICK) === 0) { idx = pk; break; } }
     show(scenes[idx]);
   }
 
@@ -1183,6 +1196,9 @@
     releaseMedia(old);
     // a scene with pictures lays itself out now, when its pictures have been measured
     el.innerHTML = typeof sc.html === "function" ? sc.html() : sc.html;
+    // frames.js moves the new scene frame by frame (screens designed in Remotion, 10 Dec 2026)
+    // (an album moves by itself: the engine only brings it in; a video or a highlight it does not touch)
+    if (FX) FX.enter(el, old, sc.kind === "video" || sc.kind === "highlight" ? "video" : (sc.play && sc.kind !== "motion" ? "still" : "move"));
     $("section-title").innerHTML = '<div class="vi-t">' + esc(sc.t[1]) + "</div>" + (sc.t[0] !== sc.t[1] ? '<div class="en-t">' + esc(sc.t[0]) + "</div>" : "");
     // let the new content lay out before fading it in
     setTimeout(function () { old.className = "scene"; el.className = "scene on"; }, 30);
@@ -1193,7 +1209,7 @@
     report(sc.kind === "video" || sc.kind === "highlight" ? "loading" : "");
     var base = ((feed && feed.settings && feed.settings.scene_seconds) || 14) * 1000;
     clearTimeout(timer);
-    var mine = idx, own = !HOLD && !FOLLOW && !CAPTURE;
+    var mine = idx, own = !HOLD && !PICK && !FOLLOW && !CAPTURE;
     if (sc.play) {
       playing = sc;
       sc.play(el, function () { if (idx === mine && own && shown === sc) { clearTimeout(timer); next(); } });
@@ -1231,15 +1247,37 @@
   // "backup:playing" when a highlight's backup took over (backup.js). clip: the clip's clock and decoded
   // frames at the last check ("t=4.0 f=96"), or why it went to its backup.
   var clipInfo = "";
+
+  // Restarts the TV made (restarts.js; 10 Dec 2026: three in 30 s at the 21:00 pick-up, cause unseen). The packaged
+  // app notes what it is doing every NOTE_MS; after a restart, its last note rides on every report, with how long
+  // the page had run and its script memory.
+  var RESTARTS = window.HEC_RESTARTS || null, NOTE_MS = 5000, pageStart = Date.now(), restarts = [];
+  function traced() { return !!RESTARTS && CFG.screen === "tv" && !DEMO; }
+  function upSeconds() { return Math.max(0, Math.round((Date.now() - pageStart) / 1000)); }
+  function heapMb() {
+    try { var m = window.performance && window.performance.memory; return m && m.usedJSHeapSize ? Math.round(m.usedJSHeapSize / 1048576) : null; }
+    catch (e) { return null; }
+  }
+  function noteState(planned) {
+    if (!traced()) return;
+    try {
+      RESTARTS.note(window.localStorage, Date.now(), { up: upSeconds(), t: shown && shown.t ? shown.t[0] : "", kind: shown ? shown.kind || "scene" : "",
+        music: window.HEC_MUSIC_STATE || "", video: lastVideo || "", clip: clipInfo || "", heap: heapMb(), build: CFG.build || "", planned: planned });
+    } catch (e) {}
+  }
+
   function report(video) {
     if (CFG.screen !== "tv" || DEMO || !shown) return;
     lastVideo = video;
     var list = [], i, f = [];
     for (i = 0; i < scenes.length && i < 100; i++) list.push([scenes[i].k, scenes[i].t[0]]);
     for (i = 0; i < focusNow.length; i++) f.push({ c: focusNow[i].class_name, m: focusNow[i].mode });
+    noteState(false);
     post({ op: "now", now: { k: shown.k, i: idx, n: scenes.length, t: shown.t, kind: shown.kind || "scene", video: lastVideo || null,
       started: new Date(shownAt).toISOString(), build: CFG.build || null, focus: f, list: list,
-      music: window.HEC_MUSIC_STATE || null, awake: awakeState(), clip: clipInfo || null } });
+      music: window.HEC_MUSIC_STATE || null, awake: awakeState(), clip: clipInfo || null,
+      up: upSeconds(), heap: heapMb(), restarts: restarts,
+      fx: FX ? FX.state() : "none" } });
   }
 
   // Admin preview (#follow=1): no loop of its own. Every 4 s it asks what the
@@ -1404,9 +1442,21 @@
   keepAwake(true);
   setInterval(awakeWatch, 15 * 1000);
   setInterval(focusWatch, 30 * 1000);
+  if (traced()) {
+    try {
+      var began = RESTARTS.start(window.localStorage, Date.now(), CFG.build || "");
+      restarts = began.list;
+      // the TV has just restarted this page: music.js lets the first scenes settle before it decodes a song
+      window.HEC_RESTARTED = began.fresh;
+    } catch (e) { restarts = []; }
+    // noted at once, so a page that dies before its first scene still counts (as "starting up")
+    noteState(false);
+    setInterval(function () { noteState(false); }, NOTE_MS);
+  }
   refresh();
   setInterval(refresh, REFRESH_MS);
-  setTimeout(function () { location.reload(); }, RELOAD_MS);
+  // noted as planned first, so the fresh page never counts it as a restart
+  setTimeout(function () { noteState(true); location.reload(); }, RELOAD_MS);
   // webOS: the Back key must not close the display.
   document.addEventListener("keydown", function (e) { if (e.keyCode === 461 || e.keyCode === 8) { e.preventDefault(); } }, false);
 })();

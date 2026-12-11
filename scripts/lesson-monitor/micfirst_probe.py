@@ -1,6 +1,6 @@
 """Naming by MIC first, MEASURED on lessons whose audio is still kept (owner, 10 Dec 2026: "go over those recordings
-... find a solution to this mess"). Saves and uploads NOTHING. Prints numbers only: no name, no child id, no word of
-the lesson, no vector.
+... find a solution to this mess"). Uploads NOTHING, and saves nothing unless --decisions-file is given. Prints
+numbers only: no name, no child id, no word of the lesson, no vector.
 
   PY scripts/lesson-monitor/micfirst_probe.py <recording id> [<recording id> ...] [--models ecapa,3dspeaker_eres2netv2]
 
@@ -25,6 +25,15 @@ of 10 Dec):
   bleed_probe, heard_rule   (second run) the naming-rate thread's bleed_probe.py, when a copy stands beside this file:
               why the teacher's bleed still reads 41-59 dB on four of these lessons, and the cheap figures again
               (child seconds, clear lead, turns heard, how far the turns reach) as its candidate rule sees the lesson
+  decisions   (the owner's outside review, 11 Dec) only with --decisions-file PATH: micfirst.decisions, what the rule
+              says of each clip outside the children's own turns, one JSON object per line, for the hand-checked
+              set's scorer. THAT FILE NAMES CHILDREN (ids and clip times): it is written on the lesson server, for
+              the job's account only, and never printed, uploaded or copied off the server. Printed: the count.
+  gold        only with --gold-turns N (and --decisions-file): gold_pick.pick chooses N of this run's clips for the
+              hand-checked set and sends them to the labelling page with the admin RPC voice_gold_add_turns: the
+              recording, the mic, the seconds (on the lesson's clock and on the mic's own stored track) and a
+              stratum. No child, no answer of the engine, no audio. --gold-dry-run prints the counts and sends
+              nothing. Printed (GOLD_JSON): counts only.
 
 How it runs: exactly the overnight job's download and multimic.prepare (the teacher's file decisions, deleted files,
 the same-take rule), into the audio folder (the server's tmpfs), deleted at the end whatever happens. No transcription,
@@ -38,6 +47,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import shutil
 import sys
 import time
@@ -568,17 +579,116 @@ def outside(results: list[dict], taps: list, rturns: list) -> list[dict]:
     return [r for r in results if not any(a <= mid(r) < b for a, b in spans)]
 
 
-def shadow_part(results: list[dict], lk, marks: list[dict], seats, tracks: dict, embs: dict, allowed: set[str]) -> dict:
+def shadow_part(results: list[dict], lk, marks: list[dict], seats, tracks: dict, embs: dict, allowed: set[str],
+                decided: list | None = None, rid: str | None = None) -> dict:
     """micfirst.measure as the overnight job would call it. The job embeds clips from attribute's embed_min_s up, so
-    the vectors this probe made for shorter clips are left out: micfirst makes the ones it needs itself."""
+    the vectors this probe made for shorter clips are left out: micfirst makes the ones it needs itself.
+    decided: a list to fill with micfirst.decisions for this lesson (rows that name children: for keep_decisions
+    only, never for the printed numbers)."""
     import micfirst
     floor = attribute.SETTINGS["embed_min_s"]
     live = [r if dur(r) >= floor else dict(r, vecs={}) for r in results]
     taps, rturns = live_turns(marks, lk.duration_s, lk.act, allowed)
+    rest = outside(live, taps, rturns)
     t = time.time()
-    out = micfirst.measure(live, outside(live, taps, rturns), lk.act, taps, rturns, seats, tracks, embs,
-                           lk.teacher_spans, allowed) or {}
+    ready = micfirst.prepare(live, rest, lk.act, taps, rturns, seats, tracks, embs, lk.teacher_spans, allowed)
+    out = micfirst.measure(live, rest, lk.act, taps, rturns, seats, ready=ready) or {}
+    if decided is not None:
+        decided.extend(micfirst.decisions(live, seats, ready, rec=rid))
     return dict(out, seconds_taken=round(time.time() - t))
+
+
+def mic_clock(lk, rows: list[dict]) -> int:
+    """ma / me on each decisions row: the clip's start and end on the clock of its mic's own STORED track (the track
+    as the server joined it: its files end to end), from the lesson's alignment (multimic.Lark.fits, align.Fit.
+    mic_time: a per-file fit gives file offset + the file's own map, and NaN where no file of that mic belongs).
+    The labelling page plays the microphone itself from ma to me. None when the mic's file did not line up there:
+    such a clip is not sent to the hand-checked set. Returns how many rows got both."""
+    fits = getattr(lk, "fits", None) or {}
+    n = 0
+    for r in rows:
+        r["ma"] = r["me"] = None
+        f = fits.get(r.get("mic"))
+        if f is None:
+            continue
+        x = np.asarray(f.mic_time(np.array([r["a"], r["e"]], dtype=np.float64)), dtype=np.float64)
+        if np.isfinite(x).all() and x[0] >= 0 and x[1] > x[0]:
+            r["ma"], r["me"] = round(float(x[0]), 2), round(float(x[1]), 2)
+            n += 1
+    return n
+
+
+_CODE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+
+
+def _counts(d) -> dict:
+    """The numbers of an RPC's answer and nothing else: {"added": n, "already": n, "refused": {reason: n}} keeps its
+    counts (one level down too), under keys that are plain short codes; any text it carries is dropped."""
+    out = {}
+    for k, v in (d.items() if isinstance(d, dict) else ()):
+        if not isinstance(k, str) or not _CODE.match(k):
+            continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = v
+        elif isinstance(v, dict):
+            out[k] = {kk: vv for kk, vv in v.items() if isinstance(kk, str) and _CODE.match(kk)
+                      and isinstance(vv, (int, float)) and not isinstance(vv, bool)}
+    return out
+
+
+def _sum_counts(a: dict, b: dict) -> dict:
+    out = dict(a)
+    for k, v in b.items():
+        out[k] = _sum_counts(out.get(k) or {}, v) if isinstance(v, dict) else (out.get(k) or 0) + v
+    return out
+
+
+def send_gold(api, rows: list[dict], n: int, named_min: int, dry_run: bool, batch: int = 2000) -> dict:
+    """Pick the turns for the hand-checked set from this run's decisions rows and send them. Returns counts only
+    (what GOLD_JSON prints). The turns carry no child and no answer; the rows never leave this process."""
+    import gold_pick
+    turns, counts = gold_pick.pick(rows, n, named_min)
+    by: dict[str, int] = {}
+    for t in turns:
+        by[str(t["rec"])[:8]] = by.get(str(t["rec"])[:8], 0) + 1
+    out = dict(counts, by_lesson=by, sent=0, dry_run=bool(dry_run))
+    if dry_run or not turns:
+        return out
+    answer: dict = {}
+    for i in range(0, len(turns), batch):
+        try:
+            res = api.rpc("voice_gold_add_turns", {"p_turns": turns[i: i + batch]})
+        except Exception as e:  # noqa: BLE001 - say that it failed and how far it got; never the server's message
+            out["error"] = f"{type(e).__name__} after {out['sent']} sent"
+            break
+        out["sent"] += len(turns[i: i + batch])
+        # voice_gold_add_turns answers {"added": n, "already": n, "refused": {reason: n}}: summed over the batches
+        answer = _sum_counts(answer, _counts(res))
+    if answer:
+        out["answer"] = answer
+    return out
+
+
+def keep_decisions(path: Path, rid: str, rows: list[dict]) -> int:
+    """This lesson's rows into the decisions file, one JSON object per line, replacing the lesson's earlier rows (a
+    second run of a lesson never doubles it). The file names children: it is made for its owner only (0600), in a
+    folder on the lesson server, and written whole beside itself first so a stopped run leaves the old file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = []
+    if path.exists():
+        for ln in path.read_text().splitlines():
+            try:
+                if json.loads(ln).get("rec") != rid:
+                    old.append(ln)
+            except ValueError:  # a line cut short by a stopped run
+                continue
+    tmp = path.with_name(path.name + ".part")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.writelines(ln + "\n" for ln in old + [json.dumps(r, separators=(",", ":")) for r in rows])
+    os.replace(tmp, path)
+    return len(rows)
 
 
 def teacher_part(lk, folder: Path, tracks: dict, marks: list[dict], seats, klass, allowed: set[str],
@@ -623,9 +733,11 @@ def teacher_part(lk, folder: Path, tracks: dict, marks: list[dict], seats, klass
     return out
 
 
-def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN_S) -> dict:
+def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN_S,
+            decisions_file: Path | None = None, rows_out: list | None = None) -> dict:
     import multimic
     t0 = time.time()
+    decided: list | None = [] if decisions_file else None
     folder = pc.out(pc.audio_dir() / f"probe-{rid}")
     try:
         row, by, window, use_teacher = _download(api, rid, folder, log)
@@ -651,7 +763,8 @@ def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN
         turns = truth_turns(marks, lk.duration_s, lk.act, answers)
         out = analyse(results, lk.act, lk.teacher_spans, seats, turns, lk.duration_s, list(embs), answers)
         t2 = time.time()
-        for name, part in (("mic_first", lambda: {"mic_first": shadow_part(results, lk, marks, seats, tracks, embs, allowed)}),
+        for name, part in (("mic_first", lambda: {"mic_first": shadow_part(results, lk, marks, seats, tracks, embs, allowed,
+                                                                           decided, rid)}),
                            ("teacher", lambda: teacher_part(lk, folder, tracks, marks, seats, klass, allowed,
                                                             use_teacher, log))):
             try:
@@ -660,6 +773,15 @@ def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN
                 import traceback
                 f = traceback.extract_tb(e.__traceback__)[-1]
                 out[name + "_error"] = f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"
+        if decisions_file and "mic_first_error" not in out:
+            try:
+                lined_up = mic_clock(lk, decided or [])
+                out["decisions"] = {"kept": keep_decisions(decisions_file, rid, decided or []),
+                                    "named": sum(1 for r in decided or [] if r["named"]), "with_mic_clock": lined_up}
+                if rows_out is not None:
+                    rows_out.extend(decided or [])
+            except Exception as e:  # noqa: BLE001 - the numbers are still worth having
+                out["decisions_error"] = type(e).__name__
         del tracks
         files = [ln for t in (lk.alignment.get("tracks") or {}).values() if isinstance(t, dict) for ln in t.get("files") or []]
         out.update(rid=rid[:8], date=str(row.get("session_date")), mics=sorted(lk.aligned),
@@ -696,20 +818,40 @@ def main(argv=None) -> int:
     ap.add_argument("--models", default="3dspeaker_eres2netv2")
     ap.add_argument("--embed-min-s", type=float, default=EMBED_MIN_S,
                     help="the shortest clip given a voice vector (the overnight job's own floor is 1.0)")
+    ap.add_argument("--decisions-file", type=Path, default=None,
+                    help="keep micfirst.decisions per clip in this file ON THE SERVER (it names children; never "
+                         "copy it off the server). Left out: nothing is saved.")
+    ap.add_argument("--gold-turns", type=int, default=0,
+                    help="send this many of this run's clips to the hand-checked set (needs --decisions-file)")
+    ap.add_argument("--gold-named-min", type=int, default=200,
+                    help="of those, at least this many clips the rule would name today")
+    ap.add_argument("--gold-dry-run", action="store_true", help="pick and print the counts; send nothing")
     a = ap.parse_args(argv)
+    if a.gold_turns and not a.decisions_file:
+        ap.error("--gold-turns needs --decisions-file: the scorer must read the same run's answers")
     pc.check_root()
     import supa
     embs = load_models([m for m in a.models.split(",") if m])
     api = supa.open_api(False)
     print(f"models: {', '.join(embs)}", flush=True)
+    rows: list = []
     for rid in a.recordings:
         try:
-            out = measure(api, rid, embs, embed_min_s=a.embed_min_s)
+            out = measure(api, rid, embs, embed_min_s=a.embed_min_s, decisions_file=a.decisions_file,
+                          rows_out=rows if a.gold_turns else None)
         except Exception as e:  # noqa: BLE001 - one lesson failing never stops the others; a code location, no message
             import traceback
             f = traceback.extract_tb(e.__traceback__)[-1]
             out = {"rid": rid[:8], "error": f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"}
         print("PROBE_JSON " + json.dumps(out, separators=(",", ":")), flush=True)
+    if a.gold_turns:
+        try:
+            gold = send_gold(api, rows, a.gold_turns, a.gold_named_min, a.gold_dry_run)
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            f = traceback.extract_tb(e.__traceback__)[-1]
+            gold = {"error": f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"}
+        print("GOLD_JSON " + json.dumps(gold, separators=(",", ":")), flush=True)
     left = [p for p in pc.files_under(pc.audio_dir()) if "probe-" in str(p)] if pc.audio_dir().exists() else []
     print(f"audio copies deleted ({len(left)} probe files left)", flush=True)
     return 0

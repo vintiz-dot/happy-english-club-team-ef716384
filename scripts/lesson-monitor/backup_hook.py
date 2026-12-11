@@ -53,8 +53,16 @@ def keys_for(day: str, monthly: bool) -> list[str]:
     return [f"daily/{day}.tar.gz"] + ([f"monthly/{day[:7]}.tar.gz"] if monthly else [])
 
 
-def _note(api, ok: bool, size, key, error) -> None:
-    api.rpc("ops_backup_note", {"p_ok": ok, "p_bytes": size, "p_key": key, "p_error": error})
+def _note(api, ok: bool, size, key, error, restore=None) -> None:
+    args = {"p_ok": ok, "p_bytes": size, "p_key": key, "p_error": error}
+    if isinstance(restore, dict):  # the nightly restore test (standby/restore_test.py; 5-argument note, 20261211193000)
+        try:
+            api.rpc("ops_backup_note", {**args, "p_restore": restore})
+            return
+        except Exception as e:  # noqa: BLE001: a database without the 5-argument note yet: note without it
+            if "ops_backup_note" not in str(getattr(e, "message", "") or e) and getattr(e, "status", None) != 404:
+                raise
+    api.rpc("ops_backup_note", args)
 
 
 def one(api, log, here: Path, day: str, now=time.time) -> str:
@@ -104,7 +112,7 @@ def one(api, log, here: Path, day: str, now=time.time) -> str:
             return "gave_up"
         sent_f.write_text(",".join(keys), encoding="utf-8")
         _drop(file_f)
-    _note(api, True, size, keys[0], None)
+    _note(api, True, size, keys[0], None, info.get("restore"))
     _drop(info_f, sent_f)
     log(f"backup: {keys[0]} stored in Cloudflare ({size} bytes)")
     return "noted_ok"

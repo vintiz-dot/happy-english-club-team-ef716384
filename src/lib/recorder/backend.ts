@@ -174,8 +174,18 @@ export function fromFileStore(e: unknown, what: string): RecorderError {
   if (/sign in again|please sign in/i.test(msg)) {
     return new RecorderError("not_signed_in", "Sign in again to keep uploading", { detail: msg, retryable: true });
   }
-  if (/(5dd)|could not check access|could not record the file|file service error|cut short/i.test(msg)) {
+  // 10 Dec 2026: this read `(5dd)`, which never matched "Upload failed (502)" (the backslashes were lost), so a
+  // gateway 5xx with no JSON body was not said as one: at read-back ("Could not open the file (502)") it was taken
+  // for "not in storage" and the chunk was uploaded again; at upload it read as "no connection" (errors.ts
+  // looksOffline). 408 and 429 are the Worker or Cloudflare asking to come back later: tried again too.
+  if (/\((?:5\d\d|408|429)\)|could not check access|could not record the file|file service error|cut short/i.test(msg)) {
     return new RecorderError("server_unavailable", "The server did not answer properly: it is tried again", { detail: msg, retryable: true });
+  }
+  // A bare status with no words ("Upload failed (403)") came from in front of the Worker, which states its own
+  // refusals in words. It is not "no connection" (it used to read as one: errors.ts looksOffline), and it is not a
+  // refusal the school stated either, so it stays retryable: the phone track drops its queue only on a stated one.
+  if (/^(?:upload failed|could not open the file) \(\d{3}\)$/i.test(msg.trim())) {
+    return new RecorderError("server_refused", msg, { refusal: "unknown", retryable: true, detail: msg });
   }
   return toRecorderError(e, what);
 }
@@ -187,8 +197,9 @@ export function fromFileStore(e: unknown, what: string): RecorderError {
  * they count and fail class_recordings updates to test the Stop, and a stats
  * write would be one of them.
  */
-export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFiles; uploadStats?: boolean } = {}): RecorderBackend {
+export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFiles; uploadStats?: boolean; fallbackReadMs?: number } = {}): RecorderBackend {
   const files = opts.files;
+  const fallbackReadMs = Math.max(1, opts.fallbackReadMs ?? 180_000);
   const rec = () => client.from("class_recordings");
   const backend: RecorderBackend = {
     async serverTime() { return String(await unwrap(client.rpc("recorder_server_time"), "server time")); },
@@ -250,7 +261,15 @@ export function supabaseBackend(client: SupabaseLike, opts: { files?: RecorderFi
         try { blob = await files.download(BUCKET, path); } catch (e) { first = e; }
         if (!blob) {
           // A chunk uploaded before the bucket moved to R2 is still in Supabase.
-          try { const r = await client.storage.from(BUCKET).download(path); if (!r.error && r.data) blob = r.data; } catch { /* keep the first error */ }
+          // 10 Dec 2026: with the file store's own read limit (3 min). supabase-js has none, and this read runs
+          // exactly when the file service failed: a hung one held its upload lane, and the pass, for good.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const late = new Promise<null>((r) => { timer = setTimeout(() => r(null), fallbackReadMs); });
+          try {
+            const r = await Promise.race([client.storage.from(BUCKET).download(path), late]);
+            if (r && !r.error && r.data) blob = r.data;
+          } catch { /* keep the first error */ }
+          finally { if (timer !== undefined) clearTimeout(timer); }
         }
         if (!blob) {
           const err = fromFileStore(first ?? new Error("File not found"), "read back");

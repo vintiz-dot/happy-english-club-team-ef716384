@@ -2,7 +2,11 @@
  * lesson-report-draft Edge Function - the AI's first draft of a lesson report
  * (docs/LESSON_REPORTS.md, stage A).
  *
- * Input:  POST { session_id, redo? }
+ * Input:  POST { session_id, redo? }, or POST { children_of, redo? }
+ *         children_of (a lesson's id, sent WITHOUT session_id): keep the draft as it is and write only each child's
+ *         part again, from the lesson's voices, taps and mics as they are now (the teacher names voices after the
+ *         first draft is built). It is its own field, not a flag beside session_id, so that a copy of this function
+ *         from before it refuses the request ("session_id is required") instead of rebuilding the whole draft.
  * Who:    a teacher of the class or an admin (lesson_report_claim decides,
  *         under a row lock: one run at a time, 6 a Hanoi day, an approved
  *         report only with redo). requireSpender first: a real session with
@@ -20,17 +24,29 @@
  *         (or the run's failure). Staff only; nothing reaches a family until a
  *         teacher approves it on the review screen.
  *
+ * Each child's part (owner, 11 Dec 2026: "it must contain real details from the class") is a second, smaller
+ * read beside the draft's own (_lib/child-highlights.ts): the lines the database ties to each child, a model
+ * that points at lines, and the app copying every quote. It can only add: when it is off (CHILD_HIGHLIGHTS=off),
+ * fails or runs out of time, fixed rules copy the child's best line, and the draft is saved all the same.
+ *
  * Runs in the background (EdgeRuntime.waitUntil) and answers
  * { status: "building", run }; the screen watches lesson_report_drafts.
  * Logs carry codes and counts only, never a child's name or the lesson's words.
  *
- * Keys: ANTHROPIC_API_KEY (CLAUDE_MODEL optional). HEC_FILES_URL optional.
+ * Keys: ANTHROPIC_API_KEY (CLAUDE_MODEL optional). HEC_FILES_URL optional. CHILD_HIGHLIGHTS optional
+ * (careful, the default the owner chose 11 Dec 2026 | light = a cheaper model | off = fixed rules, no spending);
+ * CLAUDE_CHILD_MODEL optional.
  */
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { askClaudeJson, ClaudeUnavailable } from "../_lib/claude-json.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { DEFAULT_FILES_WORKER } from "../_lib/file-store.ts";
-import { cleanNicknames } from "../_lib/student-name.ts";
+import { cleanNicknames, officialName } from "../_lib/student-name.ts";
+import {
+  applyChildParts, CHILD_ENGINE, CHILD_JSON_SCHEMA, CHILD_SYSTEM, checkChildren, childCallGroups, childCounts, childEvidence,
+  childPrompt, type ChildEngineInput, type ChildPart, type ChildRecord, type OwnedLine,
+} from "../_lib/child-highlights.ts";
+import { gradeFraction, quizPlan, type QuizSignal } from "../_lib/quiz-level.ts";
 import {
   cleanDraft,
   DRAFT_JSON_SCHEMA,
@@ -101,10 +117,134 @@ async function readWorkFile(asCaller: SupabaseClient, token: string, path: strin
   return data ?? null;
 }
 
+// ------------------------------------------------------------------ each child's own part (_lib/child-highlights.ts)
+
+/** The function has about 150 s in all (measured: drafts took up to 146 s). The second read gives up here, counted from the request's start. */
+const CHILD_DEADLINE_MS = 132_000;
+const CHILD_LIGHT_MODEL = "claude-sonnet-5-5";
+/** Children per model call (childCallGroups): a few at a time, side by side, so no call is still writing at the deadline. */
+const CHILD_CALL_SIZE = 4;
+type ChildMode = "careful" | "light" | "off";
+function childMode(): ChildMode {
+  const v = (Deno.env.get("CHILD_HIGHLIGHTS") || "careful").trim().toLowerCase();
+  return v === "off" || v === "light" ? v : "careful";
+}
+interface ChildOut { parts: ChildPart[]; meta: Record<string, unknown>; usage: { input_tokens: number; output_tokens: number; model: string; calls: number } | null }
+
+/** The lines the database ties to a child (lesson_highlights_child_lines), read whole: PostgREST answers 1000 rows at a time. */
+async function ownedLines(asCaller: SupabaseClient, sid: string): Promise<OwnedLine[]> {
+  const out: OwnedLine[] = [];
+  for (let page = 0; page < 8; page++) {
+    const { data, error } = await asCaller.rpc("lesson_highlights_child_lines", { p_session: sid }).range(page * 1000, page * 1000 + 999);
+    if (error) throw new Error("child lines");
+    for (const r of data ?? []) out.push({ student_id: String(r.student_id), t_ms: Number(r.t_start_ms), text: String(r.text ?? ""), how: String(r.how ?? "") });
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
+}
+
+/**
+ * Each child's part from the lesson's own lines. Never throws: whatever cannot be read or written leaves the fixed
+ * rules, and the reason goes into the draft's sources (codes and counts only).
+ */
+async function childParts(a: {
+  asCaller: SupabaseClient; reader: SupabaseClient; sid: string; body: unknown; reportId: string | null;
+  children: ChildRecord[]; targets: string[]; lesson: ChildEngineInput["lesson"]; lastReportId: string | null;
+}, startedAt: number): Promise<ChildOut> {
+  const at = new Date().toISOString();
+  const input: ChildEngineInput = { body: a.body, owned: [], groups: {}, children: a.children, targets: a.targets, lesson: a.lesson, unanswered_voices: 0 };
+  let lines = a.body && a.reportId ? "ok" : "none";
+  if (lines === "ok") {
+    try {
+      const [owned, groups, seats, last] = await Promise.all([
+        ownedLines(a.asCaller, a.sid),
+        a.reader.from("lesson_monitor_voice_groups").select("group_key, answer").eq("report_id", a.reportId),
+        a.asCaller.from("lesson_mic_seats").select("student_id, mic, at").eq("session_id", a.sid).order("at"),
+        a.lastReportId ? a.asCaller.from("lesson_report_students").select("student_id, part").eq("report_id", a.lastReportId)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      input.owned = owned;
+      // Unanswered or unreadable voice questions only make the engine more careful: nothing is tied to a child by them.
+      for (const g of (groups as any).error ? [] : (groups as any).data ?? []) {
+        if (g.answer) input.groups[String(g.group_key)] = String(g.answer); else input.unanswered_voices++;
+      }
+      const mic = new Map<string, number>();
+      for (const s of (seats as any).error ? [] : (seats as any).data ?? []) mic.set(String(s.student_id), Number(s.mic));
+      const focus = new Map<string, string>();
+      for (const r of (last as any).error ? [] : (last as any).data ?? []) focus.set(String(r.student_id), String(r.part?.focus_next ?? "").slice(0, 400));
+      input.children = a.children.map((c) => ({ ...c, mic: mic.get(c.student_id) ?? null, last_focus: focus.get(c.student_id) ?? "" }));
+    } catch {
+      lines = "failed";
+      input.body = null;
+    }
+  }
+  const ev = childEvidence(input);
+  const mode = childMode();
+  const groups = childCallGroups(ev, CHILD_CALL_SIZE);
+  let raw: unknown = null;
+  const spent = { input_tokens: 0, output_tokens: 0, model: "", calls: 0 };
+  let secondRead = mode === "off" ? "off" : groups.length ? "ok" : "nothing_to_read";
+  const left = CHILD_DEADLINE_MS - (Date.now() - startedAt);
+  if (secondRead === "ok" && left < 20_000) secondRead = "no_time";
+  let callsOk = 0;
+  if (secondRead === "ok") {
+    let timer: number | undefined;
+    // One deadline for every call: a call still writing then is left behind, and its children get the fixed rules.
+    const late = new Promise<null>((res) => { timer = setTimeout(() => res(null), left); });
+    const model = Deno.env.get("CLAUDE_CHILD_MODEL") || (mode === "light" ? CHILD_LIGHT_MODEL : undefined);
+    const results = await Promise.all(groups.map((g) => Promise.race([
+      askClaudeJson<unknown>({
+        system: CHILD_SYSTEM,
+        content: [{ type: "text", text: childPrompt(ev, g) }, { type: "text", text: "Write each child's part now, as the schema says." }],
+        schema: CHILD_JSON_SCHEMA,
+        maxTokens: 16000,
+        effort: "medium",
+        model,
+      }).then((r) => ({ r }), (e: unknown) => ({ e })),
+      late,
+    ])));
+    clearTimeout(timer);
+    const children: unknown[] = [];
+    let failure = "";
+    for (const out of results) {
+      if (out === null) { failure ||= "timeout"; continue; }
+      if ("e" in out) {
+        failure = out.e instanceof ClaudeUnavailable ? "no_key" : failure === "no_key" ? failure : "failed";
+        console.error("lesson-report-draft: child read failed", out.e instanceof ClaudeUnavailable ? "no_key" : String((out.e as any)?.status ?? (out.e as any)?.name ?? "error"));
+        continue;
+      }
+      callsOk++;
+      const list = (out.r.data as any)?.children;
+      if (Array.isArray(list)) children.push(...list);
+      spent.input_tokens += out.r.usage.input_tokens;
+      spent.output_tokens += out.r.usage.output_tokens;
+      spent.model = out.r.model;
+      spent.calls = callsOk;
+    }
+    if (callsOk) raw = { children };
+    if (failure) secondRead = callsOk ? "partly" : failure;
+  }
+  // What the calls that answered cost. A call left behind at the deadline is billed too, but its count never arrives.
+  const usage: ChildOut["usage"] = callsOk ? spent : null;
+  const parts = checkChildren(raw, ev);
+  return {
+    parts, usage,
+    meta: {
+      engine: CHILD_ENGINE, at, mode, lines, second_read: secondRead, ...(usage ? { model: usage.model } : {}),
+      ...(groups.length && mode !== "off" ? { calls: groups.length, calls_ok: callsOk } : {}), ...childCounts(ev, parts),
+    },
+  };
+}
+
 const addDaysIso = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86400_000).toISOString().slice(0, 10);
 const hanoiDate = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 
-async function build(asCaller: SupabaseClient, token: string, session: any, isAdminOnly: boolean, fromMonitor = false) {
+/**
+ * `keep`: the draft already saved, for children_of: everything is read as for a whole draft (so the children's
+ * parts stand on the same records), but only the children's parts are written, into that draft.
+ */
+async function build(asCaller: SupabaseClient, token: string, session: any, isAdminOnly: boolean, fromMonitor = false,
+  startedAt = Date.now(), keep: Record<string, unknown> | null = null) {
   const sid = session.id as string, cls = session.class_id as string, date = session.date as string;
   const win = lessonWindow(date, String(session.start_time), String(session.end_time));
   const since = new Date(new Date(`${date}T00:00:00+07:00`).getTime() - 30 * 86400_000).toISOString();
@@ -120,12 +260,12 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     asCaller.from("homeworks").select("id, title, body, due_date, created_at, submission_type")
       .eq("class_id", cls).gte("created_at", since).order("created_at", { ascending: false }).limit(20),
     asCaller.from("lesson_monitor_targets").select("words, structures").eq("session_id", sid).maybeSingle(),
-    asCaller.from("lesson_monitor_reports").select("body, recording_id").eq("session_id", sid).order("made_at", { ascending: false }).limit(1),
+    asCaller.from("lesson_monitor_reports").select("id, body, recording_id").eq("session_id", sid).order("made_at", { ascending: false }).limit(1),
     // What the course book planned for this lesson (20261121150000). Optional: a
     // database without that migration, or a lesson nobody planned, builds as before.
     asCaller.from("session_lesson_plans").select("position, curriculum_lessons(*)").eq("session_id", sid).order("position"),
     // The class's earlier approved reports, for the quiz's spaced recall (earlierLessons). Optional.
-    asCaller.from("lesson_reports").select("staff_part, sessions!inner(date)")
+    asCaller.from("lesson_reports").select("id, review_homework_id, staff_part, sessions!inner(date)")
       .eq("class_id", cls).not("approved_at", "is", null).lt("sessions.date", date)
       .order("approved_at", { ascending: false }).limit(10),
   ]);
@@ -188,6 +328,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   // else builds without it, and the draft says why.
   let monitorBody = monitor.error ? null : monitor.data?.[0]?.body ?? null;
   let monitorRecording: string | null = monitor.error ? null : monitor.data?.[0]?.recording_id ?? null;
+  let monitorId: string | null = monitor.error ? null : monitor.data?.[0]?.id ?? null;
   let monitorReader: SupabaseClient = asCaller;
   // Owner's ruling, 22 Nov 2026: the class report is drafted the moment the school laptop hands a transcript over,
   // with no teacher present. The laptop signs in as an admin, who cannot read the transcript through RLS, so for
@@ -195,10 +336,11 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   // service key, for this lesson only. Nothing else about the caller's reach changes.
   if (!monitorBody && isAdminOnly && fromMonitor) {
     const svc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const { data: viaService } = await svc.from("lesson_monitor_reports").select("body, recording_id").eq("session_id", sid)
+    const { data: viaService } = await svc.from("lesson_monitor_reports").select("id, body, recording_id").eq("session_id", sid)
       .order("made_at", { ascending: false }).limit(1);
     monitorBody = viaService?.[0]?.body ?? null;
     monitorRecording = viaService?.[0]?.recording_id ?? null;
+    monitorId = viaService?.[0]?.id ?? null;
     monitorReader = svc;
   }
   const monitorLines = monitorBody ? readTranscript(monitorBody) : null;
@@ -259,6 +401,57 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
   // graded, on its own clock, when an uploaded part was put in front of them.
   const speaking = monitorBody && !pasted && monitorLines?.length ? speakingEvidence(monitorBody, monitorLines, enrolled, attendance) : null;
 
+  const planned = plan.error ? null : plannedLessons((plan.data ?? []).map((p: any) => p.curriculum_lessons));
+  const earlierRows = (earlier.error ? [] : earlier.data ?? [])
+    .map((r: any) => ({ id: r.id as string, hw: r.review_homework_id as string | null, date: String(r.sessions?.date ?? ""), gaps: r.staff_part?.gaps }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  // Each child's own part: started here, so its model call runs beside the photos and the draft's own call.
+  const childJob = childParts({
+    asCaller, reader: monitorReader, sid, body: monitorBody && !pasted ? monitorBody : null, reportId: monitorId,
+    children: [...children].map(([id, name]) => ({
+      student_id: id, name: officialName(name), nicknames: nicknames.get(id) ?? [], attendance: attendance.get(id) ?? "unknown",
+      points: points.get(id) ?? 0,
+      awards: pointNotes.filter((p) => p.student_id === id).map((p) => ({ points: Number(p.points) || 0, note: p.note })),
+      work: ownWork.filter((w: any) => w.student_id === id).map((w: any) => ({ work_id: String(w.id), text: workText.get(w.id) ?? "" })).filter((w) => w.text.trim()),
+      mic: null, last_focus: "",
+    })),
+    targets: [...new Set([
+      ...(targets.data ? [...(targets.data.words ?? []), ...(targets.data.structures ?? [])] : []),
+      ...(planned ?? []).flatMap((l) => [...l.vocabulary, ...l.words_in_context]),
+    ].map((w) => String(w ?? "").trim()).filter(Boolean))].slice(0, 60),
+    lesson: {
+      class_name: String(session.classes?.name ?? ""), date,
+      plan: (planned ?? []).map((l) => [`${l.book}, ${l.unit}, ${l.lesson}`, l.big_question, l.grammar ? `grammar: ${l.grammar}` : "", ...l.objectives.slice(0, 3)].filter(Boolean).join("; ")),
+    },
+    lastReportId: earlierRows[0]?.id ?? null,
+  }, startedAt).catch((): ChildOut => {
+    // Nothing in the children's part may stop the draft: it is saved as it is, and its sources say so.
+    console.error("lesson-report-draft: child parts failed", "engine_error");
+    return { parts: [], usage: null, meta: { engine: CHILD_ENGINE, at: new Date().toISOString(), mode: childMode(), lines: "failed", second_read: "error" } };
+  });
+  if (keep) {
+    const kids = await childJob;
+    // The register and the points are the records' as they are now, as in a whole draft.
+    const records = (id: string) => {
+      const att = attendance.get(id);
+      return { points: points.get(id) ?? 0, attendance: att && ["Present", "Late", "Absent", "Excused"].includes(att) ? att : "unknown" };
+    };
+    const students = (keep.students as unknown[]).map((v) => {
+      const st = v && typeof v === "object" ? v as Record<string, unknown> : {};
+      const id = String(st.student_id ?? "");
+      return enrolled.has(id) ? { ...st, ...records(id) } : st;
+    });
+    // A child of the class the saved draft does not hold (enrolled since) gets a part, as a whole draft would give.
+    const held = new Set(students.map((st) => String(st.student_id ?? "")));
+    for (const id of enrolled) {
+      if (held.has(id)) continue;
+      students.push({ student_id: id, highlight: "", highlight_vi: "", focus_next: "", focus_next_vi: "",
+        work_ids: ownWork.filter((w: any) => w.student_id === id).map((w: any) => String(w.id)), ...records(id), name_moments: [] });
+    }
+    return { body: applyChildParts({ ...keep, students }, kids.parts, { ...kids.meta, refreshed: true }), model: null, usage: null, children: kids };
+  }
+
   const photoMap = new Map<string, { kind: string; caption: string | null }>();
   const content: unknown[] = [];
   for (const p of (photos.data ?? []).slice(0, MAX_PHOTOS)) {
@@ -278,10 +471,32 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     content.push({ type: "text", text: `Work ${w.id} by student ${w.student_id}` }, img);
   }
 
+  // How hard the quiz is (owner, 10 Dec 2026): the class's book and ages, then how its last three quizzes went
+  // (the teacher's "too easy / about right / too hard", else the children's online scores). quiz-level.ts decides.
+  const signals: QuizSignal[] = [];
+  const withQuiz = earlierRows.filter((r) => r.hw).slice(0, 3);
+  if (withQuiz.length) {
+    try {
+      const [subs, feels] = await Promise.all([
+        asCaller.from("homework_submissions").select("homework_id, student_id, grade").in("homework_id", withQuiz.map((r) => r.hw!)),
+        // 20261210230000_quiz_level.sql; before it, or if it cannot be read, the teacher's word is simply absent.
+        asCaller.from("lesson_quiz_feels").select("report_id, feel").in("report_id", withQuiz.map((r) => r.id)),
+      ]);
+      for (const r of withQuiz) {
+        const own = (subs.error ? [] : subs.data ?? []).filter((x: any) => x.homework_id === r.hw && enrolled.has(x.student_id))
+          .map((x: any) => gradeFraction(x.grade)).filter((x): x is number => x !== null);
+        const feel = (feels.error ? [] : feels.data ?? []).find((x: any) => x.report_id === r.id)?.feel;
+        signals.push({ date: r.date, teacher: typeof feel === "number" ? feel : null,
+          online: own.length ? { n: own.length, pct: own.reduce((a, b) => a + b, 0) / own.length } : null });
+      }
+    } catch { /* no signals: the level is the book's */ }
+  }
+  const qPlan = quizPlan({ curriculum: session.classes?.curriculum, age_range: session.classes?.age_range }, planned?.[0]?.book ?? null, signals);
+
   const ctx: DraftContext = {
     enrolled, workOwner, photos: photoMap, attendance, points,
     homework: setToday.map((h: any) => ({ homework_id: h.id, title: String(h.title ?? ""), due_date: h.due_date ?? null })),
-    transcript, transcriptNote, workCount: ownWork.length, speaking,
+    transcript, transcriptNote, workCount: ownWork.length, speaking, quizPlan: qPlan,
   };
 
   const evidence = {
@@ -292,10 +507,13 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     homework_set_today: setToday.map((h: any) => ({ title: h.title, due_date: h.due_date, body: String(h.body ?? "").replace(/<[^>]+>/g, " ").slice(0, 600) })),
     recent_homework_results: results,
     target_words: targets.data ? { words: targets.data.words ?? [], structures: targets.data.structures ?? [] } : null,
-    planned_lessons: plan.error ? null : plannedLessons((plan.data ?? []).map((p: any) => p.curriculum_lessons)),
-    earlier_lessons: earlier.error ? null : earlierLessons((earlier.data ?? [])
-      .map((r: any) => ({ date: r.sessions?.date, gaps: r.staff_part?.gaps }))
-      .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)))),
+    planned_lessons: planned,
+    earlier_lessons: earlier.error ? null : earlierLessons(earlierRows.map((r) => ({ date: r.date, gaps: r.gaps }))),
+    quiz_level: {
+      level: qPlan.level, of: 8, band: qPlan.band, questions: qPlan.questions, warm: qPlan.warm, choice_max: qPlan.choice_max,
+      fix: qPlan.fix, stretch: qPlan.stretch, order_min_words: qPlan.order_min_words,
+      write_sentences: qPlan.write_sentences, write_words: qPlan.write_words, why: qPlan.why,
+    },
     photos: [...photoMap].map(([id, p]) => ({ photo_id: id, kind: p.kind, caption: p.caption })),
     speaking_end: speaking && speaking.children.length ? { from_s: speaking.from_s, to_s: speaking.to_s, children: speaking.children } : null,
   };
@@ -312,7 +530,8 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     maxTokens: 20000,
     effort: "medium",
   });
-  return { body: cleanDraft(reply.data, ctx, workText), model: reply.model, usage: reply.usage };
+  const kids = await childJob;
+  return { body: applyChildParts(cleanDraft(reply.data, ctx, workText), kids.parts, kids.meta), model: reply.model, usage: reply.usage, children: kids };
 }
 
 Deno.serve(async (req) => {
@@ -321,10 +540,16 @@ Deno.serve(async (req) => {
   if (spender instanceof Response) return spender;
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
-  let input: { session_id?: string; redo?: boolean; from_monitor?: boolean };
+  const startedAt = Date.now();
+  let input: { session_id?: string; redo?: boolean; from_monitor?: boolean; children_of?: string };
   try { input = await req.json(); } catch { return json({ error: "Body must be JSON" }, 400); }
-  const sessionId = String(input?.session_id ?? "");
-  if (!UUID_RE.test(sessionId)) return json({ error: "session_id is required" }, 400);
+  // "Write the children's parts again" names its lesson as `children_of` and sends no `session_id`. The site goes live
+  // minutes before the functions do on every merge, and a function deploy can fail: a copy of this function that does
+  // not know the request must refuse it, not take it for a whole rebuild. So the two never come together.
+  const childrenOnly = input?.children_of != null;
+  if (childrenOnly && input?.session_id != null) return json({ error: "Send children_of without session_id" }, 400);
+  const sessionId = String((childrenOnly ? input?.children_of : input?.session_id) ?? "");
+  if (!UUID_RE.test(sessionId)) return json({ error: childrenOnly ? "children_of must be a lesson's id" : "session_id is required" }, 400);
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
@@ -334,7 +559,7 @@ Deno.serve(async (req) => {
   });
 
   const { data: session, error: sErr } = await asCaller.from("sessions")
-    .select("id, class_id, date, start_time, end_time, status, teacher_id, classes(name)").eq("id", sessionId).maybeSingle();
+    .select("id, class_id, date, start_time, end_time, status, teacher_id, classes(name, curriculum, age_range)").eq("id", sessionId).maybeSingle();
   if (sErr) return json({ error: "The lesson could not be read" }, 503);
   if (!session) return json({ error: "Not found" }, 404);
 
@@ -352,12 +577,24 @@ Deno.serve(async (req) => {
 
   const job = (async () => {
     try {
-      const out = await build(asCaller, token, session, isAdminOnly, input?.from_monitor === true);
+      // children_of: the draft as it is saved (the claim keeps it) with the children's parts written again. With
+      // no draft to keep there is nothing to refresh, and the whole draft is built.
+      let keep: Record<string, unknown> | null = null;
+      let before: any = null;
+      if (childrenOnly) {
+        const { data: row } = await asCaller.from("lesson_report_drafts").select("body, usage").eq("session_id", sessionId).maybeSingle();
+        if (row?.body && typeof row.body === "object" && Array.isArray((row.body as any).students)) { keep = row.body as Record<string, unknown>; before = row.usage; }
+      }
+      const out = await build(asCaller, token, session, isAdminOnly, input?.from_monitor === true, startedAt, keep);
+      // What the run cost: the draft's own call, and the children's second read beside it (kept apart).
+      const kidsUsage = out.children.usage ? { children: out.children.usage } : {};
+      const usage = keep ? { ...(before && typeof before === "object" ? before : {}), ...kidsUsage } : { ...out.usage, ...kidsUsage };
       const { data: saved, error } = await asCaller.rpc("lesson_report_finish", {
-        p_session: sessionId, p_run: run, p_body: out.body, p_model: out.model, p_usage: out.usage, p_error: null,
+        p_session: sessionId, p_run: run, p_body: out.body, p_model: out.model, p_usage: usage, p_error: null,
       });
+      const body = out.body as any;
       if (error || saved !== true) console.error("lesson-report-draft: save refused", error?.code ?? "stale_run");
-      else console.log("lesson-report-draft: saved", JSON.stringify({ run, students: out.body.students.length, quiz: out.body.quiz.questions.length }));
+      else console.log("lesson-report-draft: saved", JSON.stringify({ run, children_only: !!keep, students: body.students?.length ?? 0, quiz: body.quiz?.questions?.length ?? 0, level: body.quiz?.level?.level ?? null, left_out: body.quiz?.level?.left_out?.length ?? 0, children: out.children.meta }));
     } catch (e) {
       const message = e instanceof ClaudeUnavailable ? "The AI service is not set up"
         : e instanceof Error ? e.message.slice(0, 180) : "The draft could not be built";

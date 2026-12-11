@@ -178,6 +178,17 @@ export function StreakLine({ data, className }: { data: HomeData; className?: st
  * The way to "My journey" (owner, 7 Dec 2026): the child's speaking, milestones and everything a teacher checked.
  * One quiet link in the home's progress column, under the level path.
  */
+/** The way to the speaking games (owner, 10 Dec 2026), beside the journey link. */
+export function GamesLink({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-hec-body", className)}>
+      <TextLink to="/student/games" arrow>
+        <Bi k="nav.games" viClassName="hidden" />
+      </TextLink>
+    </p>
+  );
+}
+
 export function JourneyLink({ className }: { className?: string }) {
   return (
     <p className={cn("text-hec-body", className)}>
