@@ -51,7 +51,7 @@ const SHOTS: Record<string, Shot> = {
   ring: { pos: [0, 10.6, 17.6], look: [0, 1.6, -0.6], fov: 40, shift: 0.26 },
   meet: { pos: [0, 5.2, 15.5], look: [0, 1.4, 2.5], fov: 40, shift: 0 },
   giant: { pos: [0, 5.6, 12.5], look: [0, 3.0, -1.5], fov: 40, shift: 0 },
-  boss: { pos: [0, 7.5, 21], look: [0, 6.5, -8], fov: 44, shift: 0.26 },
+  boss: { pos: [0, 8.8, 23.5], look: [0, 5.7, -8], fov: 44, shift: 0.26 },
   party: { pos: [0, 10, 19.5], look: [0, 2, -1], fov: 40, shift: 0 },
 };
 

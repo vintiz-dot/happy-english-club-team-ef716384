@@ -433,7 +433,7 @@ export function RoarRing(p: RoarRingProps) {
                 <small className="hb-d">
                   {roar.grew && grown ? `${roarChamp?.name ?? "The champion"} GREW! ` : ""}
                   {roar.boss ? `${roarCrew.name} roared at the Big Hush!` : `${roarChamp?.name ?? roarCrew.name} roars${roar.power > 1 ? ` x${roar.power}` : ""} for ${roarCrew.name}!`}
-                  {run.last.doubled ? " Double for the crew that was behind." : ""}{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}
+                  {run.last.doubled ? " Double!" : ""}{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}
                 </small>
               </>
             ) : <small className="hb-d" style={{ color: "#d9b8ff" }}>{roar.boss ? "Still sleepy. Everyone will wake it together!" : "Snore... it sleeps on. That question comes back later."}</small>}
