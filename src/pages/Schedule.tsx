@@ -8,6 +8,7 @@ import { Page, PageHeader } from "@/components/aurelia";
 import { Button } from "@/components/ui/button";
 import { SessionGenerator } from "@/components/admin/SessionGenerator";
 import GlobalCalendar from "@/components/schedule/GlobalCalendar";
+import { CalendarSync } from "@/components/schedule/CalendarSync";
 import AddSessionModal from "@/components/admin/AddSessionModal";
 import { useMotionLevel } from "@/components/fx/motion";
 import { cn } from "@/lib/utils";
@@ -127,6 +128,9 @@ const Schedule = () => {
           initialSessionId={role === "student" ? undefined : sessionParam}
           keepInAddress
         />
+
+        {/* Calendar sync (owner, 11 Dec 2026): set up once, so it sits under the calendar, like the monthly tool. */}
+        <CalendarSync family={role === "student"} />
 
         {/* C2 (R5 Major S1): the monthly sync is a tool used once a month, so it sits under the calendar; above it,
             it pushed today's lessons below the first screen on a phone and at 1280 x 900. */}

@@ -354,3 +354,8 @@ verify_jwt = true
 
 [functions.storage-backup]
 verify_jwt = true
+
+# Calendar sync (owner, 11 Dec 2026): Google Calendar, Apple Calendar and Outlook read a subscription link with no
+# session. The link's 32 random hex characters are the key; the function answers with calendar text or 404.
+[functions.calendar-feed]
+verify_jwt = false

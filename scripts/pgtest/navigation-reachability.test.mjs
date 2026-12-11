@@ -59,6 +59,7 @@ const PUBLIC = {
   "/dashboard": "where every sign-in lands; redirects by role",
   "/watch/:token": "a parent's secret video link, sent by a teacher (TeacherVideoDashboard)",
   "/r/:token": "a parent's secret lesson-report link, the button of the Zalo message (zalo-reports)",
+  "/cal/:token": "a calendar link's page, from the class's Zalo group or the app's own card (CalendarSync)",
   "/feedback": "the reception QR code (ReceptionTab)",
   "/board-preview/:style": "the display boards with made-up children, for checking a look (leaderboard AGENTS.md)",
 };
