@@ -325,7 +325,15 @@ console.log("tone and size");
     return s.phase === "podium" && s.ending === "caught" && s.size === 32;
   })());
   ok("every plea is short enough to say in five seconds", Object.values(G.PLEAS).every((p) => words(p) <= 12));
-  ok("no story hurts anybody", Object.values(G.TONES).every((t) => !/\b(kill|murder|dead|die|blood|stab|shot|gun|knife|poison)/i.test(JSON.stringify(t))));
+  {
+    // every word a child can meet: the stories and frights, the pleas, every clue with its explanation, every fib
+    const said = [JSON.stringify(G.TONES), JSON.stringify(G.PLEAS)];
+    for (const band of [0, 1, 2, 3]) for (const trait of C.TRAITS) for (const v of [true, false]) {
+      said.push(JSON.stringify(K.linesFor(trait, v, band)), K.fib(trait, v, band), K.iAm(trait, v, band), K.groupName(trait, v, band));
+    }
+    const bad = said.join(" ").match(/\b(kill|murder|dead|death|die[sd]?|blood|stab|shot|shoot|gun|knife|poison|corpse|body|ghost|monster)\w*/gi);
+    eq("no story hurts anybody", bad, null);
+  }
   void tiny;
 }
 

@@ -129,7 +129,7 @@
 .mg-spot { position: absolute; inset: 0; pointer-events: none; z-index: 9; opacity: 0; transition: opacity 0.6s; background: radial-gradient(circle calc(var(--u) * 380) at var(--sx, 34%) var(--sy, 50%), transparent 55%, rgba(4, 3, 10, 0.9) 100%); }
 .mg-root[data-spot="true"] .mg-spot { opacity: 1; }
 /* under the spotlight the card and the Inspector stay readable */
-.mg-root[data-spot="true"] .hb-panel, .mg-root[data-spot="true"] .mg-foot { z-index: 10; }
+.mg-root[data-spot="true"] .hb-panel, .mg-root[data-spot="true"] .mg-foot, .mg-root[data-spot="true"] .mg-bubble { z-index: 10; }
 /* lightning: the window's light thrown across the wall */
 .mg-flash { position: absolute; inset: 0; pointer-events: none; z-index: 12; opacity: 0; background: linear-gradient(115deg, rgba(210, 230, 255, 0.95), rgba(160, 190, 255, 0.55) 45%, rgba(120, 140, 255, 0.25)); mix-blend-mode: screen; }
 .mg-flash::before { content: ""; position: absolute; left: 6%; top: -10%; width: 56%; height: 130%; transform: skewX(-14deg);

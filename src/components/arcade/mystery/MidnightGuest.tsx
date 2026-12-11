@@ -639,7 +639,7 @@ export function MidnightGuest(p: ModeProps) {
   );
 
   return (
-    <div className="hb-root mg-root" data-light={light} data-spot={spot ? "true" : "false"} data-tone={cs.tone} data-phase={cs.phase}>
+    <div className="hb-root mg-root" role="application" aria-label="The Midnight Guest" data-light={light} data-spot={spot ? "true" : "false"} data-tone={cs.tone} data-phase={cs.phase}>
       <PortraitDefs />
       <div className="mg-hall" aria-hidden="true">
         {Array.from({ length: 12 }, (_, i) => <i key={i} className="mg-mote" style={{ left: `${6 + ((i * 53) % 62)}%`, top: `${30 + ((i * 37) % 55)}%`, animationDelay: `${-i * 1.3}s` }} />)}
@@ -735,7 +735,7 @@ export function MidnightGuest(p: ModeProps) {
         <QuestionGate key={`${t.q.id}-${cs.asked}`} q={t.q} set={cs.questions} plan={cs.plan} answers={p.answers} ear={p.ear} paused={paused}
           who={{ name: rider.name, group: crew.name, colour: crew.colour }}
           label={t.claim ? "Set it right" : `Clue ${cs.round} · lock ${cs.lock + 1} of ${cs.locks}${t.double ? " · double" : ""}`}
-          words={t.claim ? { right: "TRICK BEATEN!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves." } : { right: "LOCK OPEN!", together: "TOGETHER!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves." }}
+          words={t.claim ? { right: "TRICK BEATEN!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it right" } : { right: "LOCK OPEN!", together: "TOGETHER!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it to open it" }}
           fx={{ duck: (on) => audioRef.current?.duck(on), hush: (on) => audioRef.current?.duck(on), tick: () => audioRef.current?.tick(), tap: () => audioRef.current?.tap() }}
           onDone={gateDone} />
       )}
