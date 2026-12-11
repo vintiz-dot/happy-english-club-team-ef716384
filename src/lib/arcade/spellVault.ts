@@ -15,8 +15,10 @@
  * answers is filled from a short word list for the class's band, and the screen says so.
  *
  * Crews take turns, one row each, and the child who types for a crew changes every row. Gems follow the language:
- * a letter found, a word solved; never speed (there is no clock). The crew in last place earns double for letters.
- * Alone at home there is one crew of one child.
+ * a letter found, a word solved; never speed (there is no clock), and no crew is paid extra for being behind (Phase 1
+ * of the research review: right answers decide the winner). Alone there is one crew of one child.
+ *
+ * Not for ages 4-6 (band 0): every try is typed, and the Phase 1 floor says the youngest never type (VAULT.minBand).
  *
  * Pure: the suite loads it with judge.ts, levels.ts and crews.ts (scripts/pgtest/arcade-vault.test.mjs).
  */
@@ -26,6 +28,8 @@ import type { Band, Plan } from "./levels";
 import type { Question } from "./types";
 
 export const VAULT = {
+  /** the lowest band that plays: band 0 (ages 4-6) never types (Phase 1 floor, ask.ts floorWay) */
+  minBand: 1,
   shortest: 3,
   longest: 10,
   /** rows are letters + 1 (the owner's 6 x 7), never fewer than this */
@@ -258,9 +262,6 @@ export type TryResult =
   | { ok: false; why: "short" | "long" | "letters" | "notword" | "again"; say: string }
   | { ok: true; marks: Mark[]; gems: number; solved: boolean; locked: boolean };
 
-/** Is the crew behind? Lowest gems with others ahead (a tie for last with everyone is not behind). */
-const behind = (s: VaultState, crew: number) => s.crews.length > 1 && s.crews[crew].gems < Math.max(...s.crews.map((c) => c.gems)) && s.crews[crew].gems === Math.min(...s.crews.map((c) => c.gems));
-
 /**
  * One try at the word. `isWord` is the word list's answer (lib/arcade/words.ts); the target itself is always a word.
  * A try that is handed back changes nothing but the slip count, and the same crew tries again.
@@ -290,7 +291,6 @@ export function tryWord(s: VaultState, raw: string, isWord: (w: string) => boole
     if (m === "here" && !knownHere.has(i)) { gems += VAULT.here; knownHere.add(i); knownNear.add(guess[i]); }
     else if (m === "near" && !knownNear.has(guess[i])) { gems += VAULT.near; knownNear.add(guess[i]); }
   });
-  if (behind(s, r.crew)) gems *= 2;
   if (solved) gems += gemsFor({ level: r.target.level }, { ok: true, tryNo: 1, together: false });
 
   const by = speller(s);

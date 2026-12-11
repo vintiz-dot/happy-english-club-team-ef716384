@@ -14,7 +14,7 @@
  * so no child needs to tell the colours apart.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { keysOf, nextWord, over, showClue, speller, standings, startVault, tryWord, vaultSummary, type Mark, type TryResult, type VaultState } from "@/lib/arcade/spellVault";
+import { VAULT, keysOf, nextWord, over, showClue, speller, standings, startVault, tryWord, vaultSummary, type Mark, type TryResult, type VaultState } from "@/lib/arcade/spellVault";
 import { loadWords } from "@/lib/arcade/words";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { safeHttpUrl } from "@/lib/safeUrl";
@@ -317,7 +317,9 @@ export function SpellVault(p: ModeProps) {
               ))}
             </div>
           )}
-          {wordsFailed ? (
+          {plan.band < VAULT.minBand ? (
+            <p role="alert" className="sv-note">Spell Vault is for classes that read and write: every try is typed, and the youngest classes never type in a game. Choose another game for this class.</p>
+          ) : wordsFailed ? (
             <>
               <p role="alert" className="sv-note">The word list could not be loaded, so tries cannot be checked. Check the internet and try again.</p>
               <button type="button" className="hb-d hb-cta" onClick={loadList}>TRY AGAIN</button>

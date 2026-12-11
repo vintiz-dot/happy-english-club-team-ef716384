@@ -131,15 +131,15 @@ console.log("a try must be a real word, spelled right");
   ok("the hidden word itself counts even if the list lacks it", V.tryWord(V.nextWord(V.startVault({ players: kids(1), crews: 1, questions: [q("q1", "Our school's name", "hecclub")], plan, gates: 1, seed: 1 })), "hecclub", isWord).result.solved);
 }
 
-console.log("gems follow the letters, and the crew behind gets double");
+console.log("gems follow the letters, and no crew is paid for being behind");
 {
   const plan = L.planFor(4);
   let s = V.nextWord(V.startVault({ players: kids(2), crews: 2, questions: [q("q1", "x", "steep")], plan, gates: 1, seed: 9 }));
   const a = s.round.crew;
   let r = V.tryWord(s, "speed", isWord); // s, e, e here (3 x 20) + p near (10) + 5 for spelling
   eq("new letters pay", r.result.gems, 5 + 3 * 20 + 10);
-  r = V.tryWord(r.state, "steps", isWord); // other crew, behind: t here new (20) + spelled 5 = 25 x 2
-  ok("the crew behind earns double", r.result.gems === 2 * (5 + 20 + 0), String(r.result.gems));
+  r = V.tryWord(r.state, "steps", isWord); // the other crew, behind: t here new (20) + spelled 5, never doubled
+  ok("the crew behind earns the same as anyone (no catch-up doubling)", r.result.gems === 5 + 20, String(r.result.gems));
   r = V.tryWord(r.state, "spree", isWord); // a's turn; s, e, e, p and t already found; r out
   eq("letters already found pay nothing more", r.result.gems, 5);
   ok("crews only, no child in the gems", V.vaultSummary(r.state).crews.every((c) => Object.keys(c).join() === "name,gems"));
@@ -158,6 +158,12 @@ console.log("the rows run out");
 }
 
 console.log("bands");
+{
+  ok("the youngest band never plays (it would mean typing)", V.VAULT.minBand === 1);
+  const screen = readFileSync(resolve(repo, "src/components/arcade/SpellVault.tsx"), "utf8");
+  ok("the screen refuses a game below the lowest band", /plan\.band < VAULT\.minBand/.test(screen));
+  ok("no doubling anywhere in the rules", !/\*= ?2|double/i.test(readFileSync(resolve(repo, "src/lib/arcade/spellVault.ts"), "utf8").replace(/no crew is paid extra[^\n]*/i, "")));
+}
 {
   const s0 = V.nextWord(V.startVault({ players: kids(3), crews: 1, questions: [q("q1", "x", "duck")], plan: L.planFor(0), gates: 1, seed: 1 }));
   ok("the youngest see the clue and the first letter at once", s0.round.clue && s0.round.given.join() === "0");

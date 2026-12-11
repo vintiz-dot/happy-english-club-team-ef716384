@@ -121,6 +121,8 @@ export default function TeacherGames() {
   useEffect(() => { setShift(0); setMic(null); setClock("auto"); }, [classId]);
 
   const base = useMemo(() => planFor(level, shift), [level, shift]);
+  // a mode with a lowest band (Spell Vault types every try) is not started for a class below it, whatever the shift
+  const tooYoung = mode?.minBand != null && planFor(level, 0).band < mode.minBand;
   const micOn = mode?.noMic || answers === "quiet" ? false : mic ?? base.mic;
   // a mode that counts its own length (Spell Vault: words) starts on its middle choice
   const lengths = mode?.lengths ?? [{ value: 8, label: "Short: 8 questions" }, { value: 12, label: "Usual: 12" }, { value: 20, label: "Long: 20" }];
@@ -247,12 +249,14 @@ export default function TeacherGames() {
                 {base.seconds == null && " No countdown at this level: children this age answer better without one."}
               </p>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={BUTTON_BRASS} disabled={opening || !mode || players.length < 1 || set.questions.length < 1} onClick={() => void start()} data-arcade-start>
+                <button type="button" className={BUTTON_BRASS} disabled={opening || !mode || players.length < 1 || set.questions.length < 1 || tooYoung} onClick={() => void start()} data-arcade-start>
                   {micOn && <Mic className="h-5 w-5" aria-hidden="true" />}Start the game
                 </button>
                 {problem && <button type="button" className={BUTTON_SECONDARY} onClick={() => launch(null)}>Play without the microphone</button>}
               </div>
-              {mode?.noMic ? (
+              {tooYoung ? (
+                <p role="alert" className="text-hec-small text-hec-ink">{mode?.name.replace(/^Hushbreakers:\s*/i, "")} is for classes that read and write: every answer is typed, and the youngest classes never type in a game. Choose another game for {name}.</p>
+              ) : mode?.noMic ? (
                 <p className="text-hec-small text-hec-ink-soft">
                   No microphone and no clock. The hidden words are the one-word answers in your set (the question is the clue); a set with too few is filled from a word list for the class's level.
                   Every try must be a real English word, spelled right; a word the list does not know is handed back, and you can let it count.

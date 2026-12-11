@@ -63,6 +63,8 @@ export interface Mode extends GameInfo {
   noMic?: boolean;
   /** the teacher's "Length" choices when they are not questions (Spell Vault counts words); `gates` gets the value */
   lengths?: { value: number; label: string }[];
+  /** the lowest band (levels.ts) the mode can be played at; the Games page says so and does not start it below */
+  minBand?: number;
   /** the screen, loaded only when a game starts */
   load: () => Promise<ComponentType<ModeProps>>;
 }

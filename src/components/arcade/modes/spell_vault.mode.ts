@@ -13,6 +13,8 @@ const mode: Mode = {
   usesSet: true,
   places: ["class", "home"],
   noMic: true,
+  // every try is typed: never for ages 4-6 (Phase 1 floor)
+  minBand: 1,
   lengths: [{ value: 3, label: "Short: 3 words" }, { value: 4, label: "Usual: 4 words" }, { value: 6, label: "Long: 6 words" }],
   load: () => import("../SpellVault").then((m) => m.SpellVault),
 };
