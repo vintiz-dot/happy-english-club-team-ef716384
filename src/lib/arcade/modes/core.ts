@@ -20,6 +20,7 @@
  *
  * Plain data in, plain data out; randomness comes from the seed alone.
  */
+import { CREW_LOOKS, GEMS, gemsFor } from "../crews";
 import { shuffled } from "../judge";
 import type { Plan } from "../levels";
 import type { AnswerBy, Question } from "../types";
@@ -92,16 +93,7 @@ export interface Core {
   rs: number;
 }
 
-/** The same crews as Crew Run, so a class keeps its names and colours from game to game. */
-export const CREW_LOOKS: { name: string; colour: string }[] = [
-  { name: "Tigers", colour: "#39e6ff" },
-  { name: "Dragons", colour: "#ff4fd8" },
-  { name: "Comets", colour: "#ffd166" },
-  { name: "Foxes", colour: "#7cff6b" },
-];
-
-/** The same numbers as Crew Run, so a gem is worth the same in every game. */
-export const GEMS = { perLevel: 100, streak: 10, streakCap: 5, retry: 0.5, together: 25, bossHit: 150, fullCrew: 100, small: 30, medium: 50, large: 80, jackpot: 150 };
+export { CREW_LOOKS, GEMS };
 
 export const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -214,17 +206,17 @@ export function score(s: Core, d: Done): Scored {
   const out: Scored = { ok: d.ok, gems: 0, tryNo: d.tryNo, together, held: false, fullCrew: false, doubled: false, crew: crew.id, member: member.id };
   if (t.boss && s.boss) s.boss.asked++;
   if (d.ok && together) {
-    out.gems = GEMS.together;
+    out.gems = gemsFor(t.q, { ok: true, tryNo: d.tryNo, together: true });
     if (t.boss && s.boss) s.boss.hits++;
   } else if (d.ok) {
     if (t.boss) {
+      // the last round is this mode's own extra: one price for every crew, doubled for the crew in last place
       out.doubled = lastPlace(s, crew.id);
       out.gems = GEMS.bossHit * (out.doubled ? 2 : 1);
       if (s.boss) s.boss.hits++;
     } else {
-      out.gems = GEMS.perLevel * t.q.level;
-      if (d.tryNo > 1) out.gems = Math.round(out.gems * GEMS.retry);
-      else out.gems += GEMS.streak * Math.min(crew.streak, GEMS.streakCap);
+      // a plain right answer costs the same in every game of the arcade (crews.ts)
+      out.gems = gemsFor(t.q, { ok: true, tryNo: d.tryNo, together: false }, crew.streak);
     }
     if (d.tryNo === 1) { crew.streak++; member.run++; if (member.run >= 2 && member.form < 3) member.form = (member.form + 1) as 2 | 3; }
     else { crew.streak = 0; member.run = 0; }

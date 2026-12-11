@@ -25,7 +25,7 @@ const C = await bundle("src/lib/arcade/modes/core.ts", "arcade-core");
 const K = await bundle("src/lib/arcade/modes/keep.ts", "arcade-keep");
 const L = await bundle("src/lib/arcade/levels.ts", "arcade-levels-m");
 const X = await bundle("src/lib/arcade/sample.ts", "arcade-sample-m");
-const R = await bundle("src/lib/arcade/crewRun.ts", "arcade-crewrun-m");
+const R = await bundle("src/lib/arcade/crews.ts", "arcade-crews-m");
 
 const kids = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, name: `Child ${i + 1}` }));
 const set = X.SAMPLE_SETS[1].questions;
@@ -78,7 +78,7 @@ console.log("roster: the Loudlings");
   eq("collected counts kinds, not repeats, and ignores unknown ids", M.collected(["boomble", "boomble", "yodel", "nope"]), { have: 2, of: ids.length });
 }
 
-console.log("core: the same crews and the same gems as Crew Run");
+console.log("core: the same crews and the same gems as every game of the arcade");
 {
   eq("crew names and colours", C.CREW_LOOKS, R.CREW_LOOKS);
   eq("gem numbers", C.GEMS, R.GEMS);
@@ -110,8 +110,8 @@ console.log("keep: a right answer, an egg, a tower");
   ok("it is new to the class and the egg's gems are counted as chance", s.hatch.isNew && s.crews[0].fromChance === s.hatch.gems && s.hatch.gems > 0);
   eq("the hatch is kept for the collection", s.hatched, [inside]);
   s = K.proceed(s);
-  eq("then the wave: two Hushlings, the tower sings twice", [s.phase, s.wave.n, s.wave.hush.length, s.wave.woken, s.wave.slipped], ["wave", 1, 2, 2, 0]);
-  ok("each woken Hushling knows its tower", s.wave.hush.every((h) => h.by === 0));
+  eq("then the wave: three Hushlings, the tower sings twice", [s.phase, s.wave.n, s.wave.hush.length, s.wave.woken, s.wave.slipped], ["wave", 1, 3, 2, 1]);
+  eq("each woken Hushling knows its tower, and the third walks past", s.wave.hush.map((h) => h.by), [0, 0, null]);
   s = K.waveDone(s);
   eq("next question, next crew", [s.phase, s.gate, s.current.crew], ["ask", 2, 1]);
 }
@@ -122,7 +122,7 @@ console.log("keep: a miss costs nothing and the question comes back");
   const missed = s.current.q.id;
   s = K.answered(s, MISS);
   eq("no egg after a miss: straight to the wave", [s.phase, s.eggs, s.crews[0].gems], ["wave", null, 0]);
-  eq("with no tower the Hushlings walk past, and sit down asleep", [s.wave.woken, s.wave.slipped, s.asleep], [0, 2, 2]);
+  eq("with no tower the Hushlings walk past, and sit down asleep", [s.wave.woken, s.wave.slipped, s.asleep], [0, 3, 3]);
   s = K.waveDone(s);
   const asked = [];
   let guard = 0;
@@ -172,11 +172,12 @@ console.log("keep: who wakes whom");
 {
   let s = K.start({ players: kids(4), crews: 2, questions: set, plan: L.planFor(4), gates: 12, seed: 2 });
   s.towers = [{ crew: 1, pad: 1, monster: "yodel", level: 1 }, { crew: 0, pad: 0, monster: "boomble", level: 2 }];
-  const w = K.makeWave(s, 9);
-  eq("wave 9 brings ten Hushlings, every third one big", [w.hush.length, w.hush.filter((h) => h.need === 2).length], [10, 3]);
+  const w = K.makeWave(s, 5);
+  eq("wave 5 brings seven Hushlings, every third one big", [w.hush.length, w.hush.map((h) => h.need)], [7, [1, 1, 2, 1, 1, 2, 1]]);
+  eq("from wave 9 every second one is big", K.makeWave(s, 9).hush.map((h) => h.need), [1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1]);
   // pad 0 (3 songs) sings first: wakes 1, 2 and starts the big third; pad 1 (2 songs) finishes the third and wakes the fourth
   eq("towers sing in road order, and a big one needs two songs", w.hush.slice(0, 5).map((h) => h.by), [1, 1, 0, 0, null]);
-  eq("woken and past", [w.woken, w.slipped], [4, 6]);
+  eq("woken and past", [w.woken, w.slipped], [4, 3]);
   eq("early waves have no big ones", K.makeWave(s, 3).hush.every((h) => h.need === 1), true);
   eq("a wave is never more than twelve", K.makeWave(s, 30).hush.length, 12);
   ok("every Hushling will be a real Loudling when it wakes", w.hush.every((h) => !!M.loudling(h.look)));
@@ -194,7 +195,7 @@ console.log("keep: the last round and the shout");
   const before = s.crews[0].gems;
   s = K.answered(s, RIGHT);
   eq("no egg in the last round: the Loudlings sing at the Big Hush", [s.phase, s.eggs], ["roar", null]);
-  eq("the crew in last place scores double", [s.last.doubled, s.crews[0].gems - before], [true, 300 + 0]);
+  eq("the crew in last place scores double (and is paid for every child having had a turn)", [s.last.doubled, s.last.gems, s.last.fullCrew, s.crews[0].gems - before], [true, 300, true, 400]);
   s = K.roarDone(s);
   const b1 = s.crews[1].gems;
   s = K.answered(s, RIGHT);
@@ -237,8 +238,9 @@ console.log("keep: a whole game, many times over");
   ok("no crew's gems ever go down", never);
   ok("towers stay within their places and sizes", kept);
   ok("a class that gets everything right gets three stars", mean(stars[1]) === 3, `mean ${mean(stars[1]).toFixed(2)}`);
-  ok("three in four right gives two or three stars", mean(stars[0.75]) >= 2.2 && Math.min(...stars[0.75]) >= 2, `mean ${mean(stars[0.75]).toFixed(2)}, least ${Math.min(...stars[0.75])}`);
-  ok("half right still gives at least one star and often two", mean(stars[0.5]) >= 1.5, `mean ${mean(stars[0.5]).toFixed(2)}`);
+  const ones = stars[0.75].filter((n) => n === 1).length / stars[0.75].length;
+  ok("three in four right gives two or three stars (one star in fewer than 1 game in 20)", mean(stars[0.75]) >= 2.3 && ones < 0.05, `mean ${mean(stars[0.75]).toFixed(2)}, one star in ${(ones * 100).toFixed(0)}%`);
+  ok("three stars are not given away: half right gets fewer than three in four right", mean(stars[0.5]) < mean(stars[0.75]) - 0.4 && mean(stars[0.5]) >= 1.4, `mean ${mean(stars[0.5]).toFixed(2)}`);
   // the same seed gives the same game
   const a = play({ seed: 99 }), b = play({ seed: 99 });
   eq("the same seed plays the same game", JSON.stringify(a), JSON.stringify(b));

@@ -102,7 +102,12 @@ export interface KeepConfig extends CoreConfig {
 
 /** Songs a tower sings in one wave, by its size. */
 export const VOICE = [0, 2, 3, 5] as const;
-export const KEEP = { eggCommon: GEMS.small, eggRare: GEMS.medium, eggLegend: GEMS.large, eggNew: 20, maxWave: 12, bigFrom: 6, eggLooks: 6 };
+export const KEEP = { eggCommon: GEMS.small, eggRare: GEMS.medium, eggLegend: GEMS.large, eggNew: 20, maxWave: 12, bigFrom: 4, manyBigFrom: 9, eggLooks: 6 };
+
+/** Hushlings in wave n: two more than the wave's number, never more than twelve on the road. */
+export const waveSize = (n: number) => Math.min(KEEP.maxWave, 2 + n);
+/** From wave four every third Hushling is a big one that needs two songs; from wave nine every second one. */
+export const isBig = (n: number, i: number) => (n >= KEEP.manyBigFrom ? i % 2 === 1 : n >= KEEP.bigFrom && i % 3 === 2);
 
 export const padsFor = (crews: number) => (crews <= 1 ? 4 : crews === 2 ? 3 : 2);
 
@@ -144,11 +149,11 @@ function drawEggs(s: KeepState): Egg[] {
 
 /** Work out the wave for the towers as they stand: who sings to whom, and who gets past. */
 export function makeWave(s: KeepState, n: number): Wave {
-  const size = Math.min(KEEP.maxWave, 1 + n);
+  const size = waveSize(n);
   const hush: Hushling[] = [];
   for (let i = 0; i < size; i++) {
     const look = LOUDLINGS[Math.floor(rand(s) * LOUDLINGS.length)].id;
-    hush.push({ look, need: n >= KEEP.bigFrom && i % 3 === 2 ? 2 : 1, by: null });
+    hush.push({ look, need: isBig(n, i) ? 2 : 1, by: null });
   }
   // every tower sings its songs at the first Hushling still asleep, from the start of the road to the keep
   const left = hush.map((h) => h.need as number);
