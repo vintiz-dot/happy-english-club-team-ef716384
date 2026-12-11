@@ -20,3 +20,6 @@ hushbreakers-question-template.xlsx
 
 The city, the gates, the crates, the Hush, the sky, the sounds and the music are drawn and played by the app's own
 code (src/components/arcade/world): nothing else is downloaded.
+
+Monster modes (Loudling Keep, Roar Ring): models and their licences are listed in public/arcade/monsters/CREDITS.txt
+(Quaternius Ultimate Monsters and KayKit Medieval Hexagon Pack, both CC0).
