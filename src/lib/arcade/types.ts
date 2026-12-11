@@ -41,7 +41,17 @@ export interface Question {
   keywords: string[];
   /** the teacher's choice for this question, or null for the type's usual way */
   by: AnswerBy | null;
+  /** optional: what the question practises, for a game or a report that groups by it */
+  skill?: Skill;
+  /** optional: the tempting wrong answer (a game may argue for it; it is never shown as right) */
+  trap?: string;
+  /** optional: why the trap is wrong, said when the trap is caught or fallen for */
+  trapWhy?: string;
 }
+
+/** What a question practises. Optional in the sheet ("Skill"). */
+export type Skill = "concept" | "grammar" | "structure" | "vocabulary";
+export const SKILL_LABEL: Record<Skill, string> = { concept: "Concept", grammar: "Grammar", structure: "Sentence structure", vocabulary: "Vocabulary" };
 
 /** A named set of questions, as the database keeps it. */
 export interface QuestionSet {
@@ -59,11 +69,10 @@ export const TYPE_LABEL: Record<QType, string> = {
 };
 export const BY_LABEL: Record<AnswerBy, string> = { say: "Say", tap: "Tap", type: "Type", build: "Build" };
 
-/** Every game the arcade knows. The first is this folder's own; the rest are the older Speak & Play games. */
-export type GameId = "crew_run" | "sprint" | "treasure" | "grammar" | "pip";
-
+/** A game the teacher can assign. The modes that take a question set are in src/components/arcade/modes. */
 export interface GameInfo {
-  id: GameId;
+  /** lowercase, as the database keeps it */
+  id: string;
   name: string;
   /** one line for the teacher */
   about: string;
@@ -73,12 +82,10 @@ export interface GameInfo {
   places: ("class" | "home")[];
 }
 
-export const GAMES: GameInfo[] = [
-  { id: "crew_run", name: "Hushbreakers: Crew Run", about: "Crews ride through the silent city and break each gate with an answer. Your own questions.", usesSet: true, places: ["class"] },
+/** The older Speak & Play games: played at home from the class's own lessons, and only when the teacher sets them. */
+export const HOME_GAMES: GameInfo[] = [
   { id: "sprint", name: "Speak Sprint", about: "Sixty seconds of saying it right, from the class's own lessons.", usesSet: false, places: ["home"] },
   { id: "treasure", name: "Treasure Talk", about: "Say it to open the chest, from the class's own lessons.", usesSet: false, places: ["home"] },
   { id: "grammar", name: "Grammar Coach", about: "One grammar rule at a time: see it, say it, choose it, fix it.", usesSet: false, places: ["home"] },
   { id: "pip", name: "Teach Pip", about: "The child teaches Pip an idea. Works only while Teach Pip is switched on for the school.", usesSet: false, places: ["home"] },
 ];
-
-export const gameInfo = (id: string): GameInfo | undefined => GAMES.find((g) => g.id === id);

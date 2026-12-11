@@ -27,8 +27,10 @@ const J = await bundle("src/lib/arcade/judge.ts", "arcade-judge");
 const L = await bundle("src/lib/arcade/levels.ts", "arcade-levels");
 const R = await bundle("src/lib/arcade/crewRun.ts", "arcade-crewrun");
 const X = await bundle("src/lib/arcade/sample.ts", "arcade-sample");
+const C = await bundle("src/lib/arcade/crews.ts", "arcade-crews");
+const A = await bundle("src/lib/arcade/ask.ts", "arcade-ask");
 
-const HEAD = ["Question", "Type", "Correct answer", "Other right answers", "Option A", "Option B", "Option C", "Option D", "Explanation", "Picture link", "Level", "Seconds", "Key words", "Answer by"];
+const HEAD = ["Question", "Type", "Correct answer", "Other right answers", "Option A", "Option B", "Option C", "Option D", "Explanation", "Picture link", "Level", "Seconds", "Key words", "Answer by", "Skill", "Trap answer", "Why the trap is wrong"];
 const row = (o) => HEAD.map((h) => o[h] ?? "");
 
 console.log("sheet: rows into questions");
@@ -137,6 +139,17 @@ console.log("sheet: .xlsx");
   eq("and every way of answering", [...new Set(examples.questions.map((q) => q.by).filter(Boolean))].sort(), ["build", "tap", "type"]);
   const back = S.readRows(S.textRows(S.toTsv(examples.questions)));
   eq("questions copied back out as a sheet read in the same", back.questions, examples.questions);
+  // the three optional columns (the mystery game argues for the trap; every other game ignores them)
+  const trapped = examples.questions.find((q) => q.trap);
+  eq("optional columns: skill, the trap answer and why it is wrong are read", [trapped?.skill, trapped?.trap, trapped?.trapWhy], ["grammar", "She rided her bike to school.", "Ride does not take ed. Its past is rode."]);
+  ok("a question without them carries no empty fields", examples.questions.some((q) => !("trap" in q) && !("trapWhy" in q)) && examples.questions.some((q) => !("skill" in q)));
+  {
+    const r = S.readRows([["Question", "Correct answer", "Explanation", "Skill", "Trap answer", "Why the trap is wrong"], ["What is it?", "a cat", "It is a cat.", "Spelling", "a cat", "x"], ["Two cats or two cat?", "two cats", "More than one takes s.", "sentence structure", "", "No s."], ["Old sheet row", "yes", "Because."]]);
+    eq("a wrong skill, a trap that is the right answer, a reason with no trap: the question is kept, the cell is left out", [r.questions.length, r.questions[0].skill, r.questions[0].trap, r.questions[1].skill, r.questions[1].trapWhy, r.problems.filter((p) => !p.kept).length, r.problems.filter((p) => p.kept).length], [3, undefined, undefined, "structure", undefined, 0, 3]);
+    const old = S.readRows([["Question", "Correct answer", "Explanation"], ["What is it?", "a cat", "It is a cat."]]);
+    eq("a sheet made before these columns reads as it always did", [old.questions.length, old.problems, Object.keys(old.questions[0]).sort()], [1, [], ["accept", "answer", "by", "explain", "id", "keywords", "level", "options", "picture", "q", "seconds", "type"]]);
+    eq("the database keeps a trap only with its text, and drops a made-up skill", S.parseQuestions([{ type: "say", q: "x", skill: "magic", trap: "", trapWhy: "why" }, { type: "say", q: "y", skill: "concept", trap: "t", trapWhy: "w" }]).map((q) => [q.skill, q.trap, q.trapWhy]), [[undefined, undefined, undefined], ["concept", "t", "w"]]);
+  }
   eq("what the database returns is read back whole, and rubbish is dropped", S.parseQuestions([...JSON.parse(JSON.stringify(examples.questions)), { type: "nope", q: "x" }, null, 7]), examples.questions);
 }
 
@@ -411,6 +424,24 @@ console.log("crew run: a whole game");
   eq("a hit takes one off the Hush; the crew in last place hits for double", [s.boss.hp, s.crews[fighter].gems - g0], [2, R.GEMS.bossHit * (behind ? 2 : 1)]);
   eq("no crate in the fight", R.proceed(s).phase, "ride");
   ok("the two crews are tied or ordered on the standings, equal gems share a place", R.standings({ ...s, crews: s.crews.map((c) => ({ ...c, gems: 100 })) }).every((x) => x.place === 1));
+}
+
+console.log("one question, one price, in every game");
+{
+  const q = { level: 2 };
+  eq("gems: first try, second try, said together, a miss", [C.gemsFor(q, { ok: true, tryNo: 1, together: false }), C.gemsFor(q, { ok: true, tryNo: 2, together: false }), C.gemsFor(q, { ok: true, tryNo: 2, together: true }), C.gemsFor(q, { ok: false, tryNo: 1, together: false })], [200, 100, C.GEMS.together, 0]);
+  eq("a run of right answers adds a little, up to a cap; speed is not in the sum at all", [C.gemsFor(q, { ok: true, tryNo: 1, together: false }, 3), C.gemsFor(q, { ok: true, tryNo: 1, together: false }, 50)], [230, 250]);
+  ok("Crew Run and the other games share the same crews and numbers", R.CREW_LOOKS === undefined ? false : JSON.stringify(R.CREW_LOOKS) === JSON.stringify(C.CREW_LOOKS) && JSON.stringify(R.GEMS) === JSON.stringify(C.GEMS));
+  // ask.ts: the question rules a mode mounts through QuestionGate
+  const plan = L.planFor(2, 0);
+  const set = S.readRows([["Question", "Type", "Correct answer", "Option A", "Option B", "Option C", "Explanation"], ["Pick one", "Choose", "b", "a", "b", "c", "Because."], ["Say it", "Say it", "It is a cat.", "", "", "", "Because."]]).questions;
+  const ask = A.openAsk(set[0], plan, "question", set, () => 0.5, false);
+  eq("a question opens on its first try, answered its own way", [ask.tryNo, ask.way.by, ask.together, ask.struck], [1, "tap", false, []]);
+  const more = A.afterMiss(ask, plan, { ok: false, by: "tap", picked: "a" }, () => 0.5);
+  eq("a miss: one more try, and the wrong option tapped is gone", [more, ask.tryNo, ask.struck], [true, 2, ["a"]]);
+  const again = A.afterMiss(ask, plan, { ok: false, by: "tap", picked: "c" }, () => 0.5);
+  ok("a second miss: the class says it together where the plan has that, or the question is over", plan.rescue ? again && ask.together : !again, JSON.stringify({ again, together: ask.together, rescue: plan.rescue }));
+  ok("after 'together' nothing goes on", A.afterMiss(ask, plan, { ok: false }, () => 0.5) === false || !plan.rescue);
 }
 
 console.log("the sample sets");

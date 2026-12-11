@@ -17,7 +17,7 @@
  *
  * Pure apart from jszip (loaded only when a file is read), so the suite runs it in node.
  */
-import type { AnswerBy, QType, Question } from "./types";
+import { SKILL_LABEL, type AnswerBy, type QType, type Question, type Skill } from "./types";
 
 export interface RowProblem {
   /** the row number as the teacher's sheet shows it (1 = the first row) */
@@ -42,7 +42,7 @@ const clean = (v: unknown) => String(v ?? "").replace(/ /g, " ").replace(/\s+/g
 const key = (v: unknown) => clean(v).toLowerCase().replace(/[^a-z]/g, "");
 const fold = (v: string) => v.toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
 
-type Col = "q" | "type" | "answer" | "accept" | "a" | "b" | "c" | "d" | "explain" | "picture" | "level" | "seconds" | "keywords" | "by";
+type Col = "q" | "type" | "answer" | "accept" | "a" | "b" | "c" | "d" | "explain" | "picture" | "level" | "seconds" | "keywords" | "by" | "skill" | "trap" | "trapWhy";
 
 const HEADERS: Record<string, Col> = {
   question: "q", questions: "q", prompt: "q",
@@ -56,6 +56,16 @@ const HEADERS: Record<string, Col> = {
   seconds: "seconds", time: "seconds", timer: "seconds",
   keywords: "keywords", keyword: "keywords",
   answerby: "by", answeredby: "by", howtoanswer: "by",
+  skill: "skill", skills: "skill", focus: "skill",
+  trapanswer: "trap", trap: "trap", temptingwronganswer: "trap", wronganswer: "trap",
+  whythetrapiswrong: "trapWhy", whytrapiswrong: "trapWhy", trapexplanation: "trapWhy", whywrong: "trapWhy",
+};
+
+const SKILLS: Record<string, Skill> = {
+  concept: "concept", concepts: "concept", idea: "concept", meaning: "concept",
+  grammar: "grammar",
+  sentencestructure: "structure", structure: "structure", wordorder: "structure", sentence: "structure",
+  vocabulary: "vocabulary", vocab: "vocabulary", words: "vocabulary", word: "vocabulary",
 };
 
 const TYPES: Record<string, QType> = {
@@ -201,11 +211,29 @@ export function readRows(rows: string[][]): SheetResult {
     if (dup.has(sig)) { bad(`This is the same question as row ${dup.get(sig)}.`); continue; }
     dup.set(sig, n);
 
+    // The three optional columns: a mistake in one never loses the question, it only leaves that cell out.
+    const extra: Pick<Question, "skill" | "trap" | "trapWhy"> = {};
+    const sk = cell(row, "skill");
+    if (sk) {
+      const found = SKILLS[key(sk)];
+      if (found) extra.skill = found;
+      else warn(`Skill "${sk}" is not Concept, Grammar, Sentence structure or Vocabulary, so it was left empty.`);
+    }
+    const trap = cell(row, "trap");
+    if (trap) {
+      if (ans && [ans, ...list(cell(row, "accept"))].some((r) => fold(r) === fold(trap))) warn("The trap answer is the same as a right answer, so it was left out.");
+      else {
+        extra.trap = trap.slice(0, MAX_TEXT);
+        const why = cell(row, "trapWhy");
+        if (why) extra.trapWhy = why.slice(0, 600);
+      }
+    } else if (cell(row, "trapWhy")) warn("\"Why the trap is wrong\" has no trap answer beside it, so it was left out.");
+
     if (questions.length >= MAX_QUESTIONS) { bad(`A set holds ${MAX_QUESTIONS} questions at most. This row and the ones after it were left out.`); break; }
     questions.push({
       id: `q${questions.length + 1}`, q: q || (type === "order" ? "Put the words in order." : ans), type, answer: type === "talk" ? "" : ans,
       accept: list(cell(row, "accept")), options: type === "choose" || options.length >= 2 ? options : [], explain, picture, level, seconds,
-      keywords: list(cell(row, "keywords").replace(/,/g, ";")), by,
+      keywords: list(cell(row, "keywords").replace(/,/g, ";")), by, ...extra,
     });
   }
   if (noExplain.length) {
@@ -330,7 +358,7 @@ export const readXlsx = async (file: ArrayBuffer | Uint8Array | Blob): Promise<S
 
 // ------------------------------------------------------------------ back to rows (the editor, the download)
 
-export const COLUMNS = ["Question", "Type", "Correct answer", "Other right answers", "Option A", "Option B", "Option C", "Option D", "Explanation", "Picture link", "Level", "Seconds", "Key words", "Answer by"] as const;
+export const COLUMNS = ["Question", "Type", "Correct answer", "Other right answers", "Option A", "Option B", "Option C", "Option D", "Explanation", "Picture link", "Level", "Seconds", "Key words", "Answer by", "Skill", "Trap answer", "Why the trap is wrong"] as const;
 
 /** Questions as the template's rows, header first: what "Copy as a sheet" gives the teacher back. */
 export function toRows(questions: Question[]): string[][] {
@@ -340,6 +368,7 @@ export function toRows(questions: Question[]): string[][] {
     ...questions.map((q) => [
       q.q, typeName(q.type), q.answer, q.accept.join("; "), q.options[0] ?? "", q.options[1] ?? "", q.options[2] ?? "", q.options[3] ?? "",
       q.explain, q.picture, String(q.level), q.seconds == null ? "" : String(q.seconds), q.keywords.join("; "), q.by ? by[q.by] : "",
+      q.skill ? SKILL_LABEL[q.skill] : "", q.trap ?? "", q.trapWhy ?? "",
     ]),
   ];
 }
@@ -352,6 +381,7 @@ export function parseQuestions(v: unknown): Question[] {
   const out: Question[] = [];
   const s = (x: unknown) => (typeof x === "string" ? x : "");
   const arr = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : []);
+  const skills: unknown[] = ["concept", "grammar", "structure", "vocabulary"];
   for (const raw of v) {
     if (!raw || typeof raw !== "object") continue;
     const o = raw as Record<string, unknown>;
@@ -363,6 +393,8 @@ export function parseQuestions(v: unknown): Question[] {
       id: s(o.id) || `q${out.length + 1}`, q: s(o.q), type, answer: s(o.answer), accept: arr(o.accept), options: arr(o.options), explain: s(o.explain),
       picture: PICTURE.test(s(o.picture)) ? s(o.picture) : "", level, seconds: typeof o.seconds === "number" && o.seconds >= 3 && o.seconds <= 180 ? o.seconds : null,
       keywords: arr(o.keywords), by,
+      ...(skills.includes(o.skill as Skill) ? { skill: o.skill as Skill } : {}),
+      ...(s(o.trap) ? { trap: s(o.trap).slice(0, MAX_TEXT), ...(s(o.trapWhy) ? { trapWhy: s(o.trapWhy).slice(0, 600) } : {}) } : {}),
     });
   }
   return out;

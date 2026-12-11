@@ -17,7 +17,9 @@
  * The state is plain data and every function returns a new one, so the screen, the tests and a saved game all read
  * the same thing. Randomness comes from the seed alone.
  */
-import { frameOf, shuffled, wayFor, type Way } from "./judge";
+import { CREW_LOOKS, GEMS, gemsFor } from "./crews";
+import { afterMiss, secondsFor, type Answer, type Ask } from "./ask";
+import { shuffled, wayFor } from "./judge";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -68,23 +70,13 @@ export interface Prize {
 
 export type Phase = "ready" | "ride" | "gate" | "echo" | "crate" | "prize" | "shout" | "podium";
 
-export interface Turn {
+/** A question at a gate: the shared way of asking (ask.ts) plus whose turn it is. */
+export interface Turn extends Ask {
   gate: number;
   crew: number;
   rider: string;
-  q: Question;
-  way: Way;
-  tryNo: number;
-  /** the clock for this try, or null */
-  seconds: number | null;
-  /** the help under the question after a miss */
-  frame: string | null;
-  /** tap options no longer offered (one wrong one goes after a miss) */
-  struck: string[];
   /** part of the fight with the Hush */
   boss: boolean;
-  /** "say it together": the answer is on screen and any answer opens the gate */
-  together: boolean;
 }
 
 export interface Outcome {
@@ -142,14 +134,7 @@ export interface RunState {
   rs: number;
 }
 
-export const CREW_LOOKS: { name: string; colour: string }[] = [
-  { name: "Tigers", colour: "#39e6ff" },
-  { name: "Dragons", colour: "#ff4fd8" },
-  { name: "Comets", colour: "#ffd166" },
-  { name: "Foxes", colour: "#7cff6b" },
-];
-
-export const GEMS = { perLevel: 100, streak: 10, streakCap: 5, retry: 0.5, together: 25, bossHit: 150, fullCrew: 100, small: 30, medium: 50, large: 80, jackpot: 150 };
+export { CREW_LOOKS, GEMS };
 export const SHOUT = "Wake up, Echo City!";
 
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -213,14 +198,6 @@ function pickQuestion(s: RunState, form: number, boss: boolean): Question | null
   return null;
 }
 
-function secondsFor(s: RunState, q: Question, way: Way): number | null {
-  if (q.type === "act") return null;
-  if (q.type === "talk") return q.seconds ?? s.plan.talkSeconds;
-  if (q.seconds != null) return s.plan.seconds == null ? null : q.seconds;
-  void way;
-  return s.plan.seconds;
-}
-
 function nextTurn(s: RunState, boss: boolean): boolean {
   const crew = s.crews[s.turn];
   const rider = crew.riders[crew.next];
@@ -229,7 +206,7 @@ function nextTurn(s: RunState, boss: boolean): boolean {
   crew.next = (crew.next + 1) % crew.riders.length;
   rider.turns++;
   const way = wayFor(q, s.answers, s.questions, () => rand(s), s.mic && s.plan.mic);
-  s.current = { gate: s.gate, crew: crew.id, rider: rider.id, q, way, tryNo: 1, seconds: secondsFor(s, q, way), frame: null, struck: [], boss, together: false };
+  s.current = { gate: s.gate, crew: crew.id, rider: rider.id, q, way, tryNo: 1, seconds: secondsFor(s.plan, q), frame: null, struck: [], boss, together: false };
   return true;
 }
 
@@ -249,7 +226,7 @@ export function arrive(state: RunState): RunState {
   return { ...copy(state), phase: "gate" };
 }
 
-export interface Answer { ok: boolean; by?: AnswerBy; teacher?: boolean; picked?: string }
+export type { Answer };
 
 const lastPlace = (s: RunState, crew: number) => s.crews.length > 1 && s.crews.every((c) => c.id === crew || c.gems > s.crews[crew].gems);
 
@@ -281,9 +258,7 @@ export function answer(state: RunState, a: Answer): RunState {
       gems = GEMS.bossHit * (lastPlace(s, crew.id) ? 2 : 1);
       if (s.boss) s.boss.hp = Math.max(0, s.boss.hp - 1);
     } else {
-      gems = GEMS.perLevel * t.q.level;
-      if (t.tryNo > 1) gems = Math.round(gems * GEMS.retry);
-      else gems += GEMS.streak * Math.min(crew.streak, GEMS.streakCap);
+      gems = gemsFor(t.q, { ok: true, tryNo: t.tryNo, together: false }, crew.streak);
     }
     if (t.tryNo === 1) { crew.streak++; rider.run++; if (rider.run >= 2 && rider.form < 3) rider.form = (rider.form + 1) as 2 | 3; }
     rider.right++;
@@ -302,22 +277,8 @@ export function answer(state: RunState, a: Answer): RunState {
   crew.streak = 0; rider.run = 0;
   if (t.tryNo === 1 && rider.form > 1) rider.form = (rider.form - 1) as 1 | 2;
   if (t.boss && s.boss) s.boss.tries++;
-  if (t.tryNo < s.plan.tries) {
-    t.tryNo++;
-    if (t.q.answer && (t.q.type === "say" || t.q.type === "order" || t.q.type === "read" || (s.plan.frame && t.q.type !== "choose"))) t.frame = frameOf(t.q.answer);
-    if (t.way.by === "tap" && t.way.options && t.way.options.length > 2) {
-      // one wrong option goes: the one just tapped, or else any wrong one
-      const wrong = t.way.options.filter((o) => !t.struck.includes(o) && o !== a.picked);
-      if (a.picked && !t.struck.includes(a.picked)) t.struck.push(a.picked);
-      else if (wrong.length > 1) t.struck.push(wrong[Math.floor(rand(s) * wrong.length)]);
-    }
-    return s;
-  }
-  if (s.plan.rescue && t.q.answer) {
-    t.together = true;
-    t.frame = null;
-    return s;
-  }
+  // another try with a hint, or everyone says it together (ask.ts: the same in every game)
+  if (afterMiss(t, s.plan, a, () => rand(s))) return s;
   if (!t.boss) s.missed.push({ id: t.q.id, at: s.gate });
   out({ ok: false, held: true });
   return s;
