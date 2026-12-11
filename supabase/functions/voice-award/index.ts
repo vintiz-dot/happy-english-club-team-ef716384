@@ -13,6 +13,11 @@
  * this function alone), else GEMINI_MODEL (optional).
  * Contract: src/lib/voiceAward/types.ts.
  *
+ * The register (owner, 11 Dec 2026, "Give at once, hold absent children"): a register nobody has saved
+ * holds every enrolled child as Present, so points are given at once, as before. A child marked Absent
+ * or Excused can be named too; the answer then carries `parse.waiting` and the browser keeps the points
+ * until the register says the child is in the room (src/lib/voiceAward/waiting.ts).
+ *
  * Asking (11 Dec 2026, _lib/voice-award-ask.ts): the thinking setting the model
  * takes (never one it refuses), a second ask beside a slow first one, a failed
  * or cut-off answer asked again, all within 11 s; and the answer says how the
@@ -168,7 +173,10 @@ Deno.serve(async (req) => {
     const [sessRes, teachRes, attRes] = await Promise.all([
       sb.from("sessions").select("id, class_id, date, start_time, end_time, status, teacher_id").eq("id", sessionId).maybeSingle(),
       sb.rpc("is_teacher_of_class", { user_id: spender.userId, class_id: classId }),
-      sb.from("attendance").select("student_id, status, students ( id, full_name )").eq("session_id", sessionId).in("status", ["Present", "Late"]),
+      // Every mark, not only Present and Late (11 Dec 2026): a child marked Absent or Excused can be named, and
+      // the answer then says "waiting", so the browser keeps the points until the register changes. Nothing
+      // is saved for a child who is not marked Present or Late.
+      sb.from("attendance").select("student_id, status, students ( id, full_name )").eq("session_id", sessionId).in("status", ["Present", "Late", "Absent", "Excused"]),
     ]);
 
     const s: any = sessRes.data;
@@ -184,13 +192,19 @@ Deno.serve(async (req) => {
 
     const seen = new Set<string>();
     const roster: RosterEntry[] = [];
+    const away: RosterEntry[] = [];
     for (const r of (attRes.data ?? []) as any[]) {
       const st = Array.isArray(r.students) ? r.students[0] : r.students;
       if (!st?.id || !st.full_name || seen.has(st.id)) continue;
       seen.add(st.id);
-      roster.push({ id: st.id, fullName: String(st.full_name) });
+      if (r.status === "Absent" || r.status === "Excused") away.push({ id: st.id, fullName: String(st.full_name), mark: r.status });
+      else roster.push({ id: st.id, fullName: String(st.full_name) });
     }
-    if (!roster.length) return fail("no_attendance", "No child is marked Present or Late yet.");
+    if (!roster.length && !away.length) return fail("no_attendance", "No child is on this lesson's register yet.");
+    // The children in the room first, then the ones marked away.
+    roster.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    away.sort((a, b) => a.fullName.localeCompare(b.fullName));
+    roster.push(...away);
     // Class nicknames (20261210030000) so "HEC, five points to Sushi" finds Vũ Bảo Yến (Sushi). Optional:
     // before that migration, or if the read fails, the roster is the official names alone.
     const nickRes = await sb.from("student_nicknames").select("student_id, nickname").in("student_id", roster.map((r) => r.id));
@@ -199,7 +213,6 @@ Deno.serve(async (req) => {
         e.nicknames = cleanNicknames((nickRes.data ?? []).filter((n: any) => n.student_id === e.id), e.fullName);
       }
     }
-    roster.sort((a, b) => a.fullName.localeCompare(b.fullName));
 
     // The talk key or button (10 Dec 2026): the clip may hold no wake word.
     const prompt = buildPrompt(roster, { talkKey: body?.trigger === "key" || body?.trigger === "button" });
@@ -217,6 +230,9 @@ Deno.serve(async (req) => {
       ok: true,
       parse,
       ms: Date.now() - t0,
+      // Was the register saved when this was said (the lesson is Held)? For the record of tries only:
+      // a point is given either way, unless the child is marked away (parse.waiting).
+      register: { saved: s.status === "Held" },
       svc: {
         model: GEMINI_MODEL,
         level: asked.value.level,

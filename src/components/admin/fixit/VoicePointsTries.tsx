@@ -10,13 +10,16 @@
  * 11 Dec 2026: the verdict is on the tries made since the last change to voice points (TRY_RULES), so
  * a fault that was fixed is not shown as a fault for seven more days; and the "listening" rows say how
  * long it listened, how much speech its microphone heard and how often a spoken HEC command was heard.
+ * Under it, "In lessons": the class figures (classFigures): commands that worked, times the room set it
+ * off, points taken back and likely wrong child, the talk key from another window, before and after
+ * the register was saved, and points waiting for a child marked absent.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
-import { listeningWords, sumListening, summariseTries, triesWordsSince, TRY_RULES, type StoredTry, type TrySummary } from "@/lib/voiceAward/tryLog";
+import { classFigureLines, classFigures, listeningWords, sumListening, summariseTries, triesWordsSince, TRY_RULES, type StoredTry, type TrySummary } from "@/lib/voiceAward/tryLog";
 
 const DAYS = 7;
 const TRIGGER_WORDS: Record<string, string> = { phrase: "Said HEC", samples: "Said HEC (old way)", key: "Talk key", button: "Talk button" };
@@ -57,6 +60,8 @@ export function VoicePointsTries() {
   // Judged by the tries made since the last change to voice points; older ones stay in the list below.
   const w = triesWordsSince(tries, DAYS);
   const heardLine = listeningWords(sumListening(q.data.rows));
+  // In lessons (11 Dec 2026, the outside review's measures): works, false triggers, wrong child, late register.
+  const figures = classFigureLines(classFigures(tries, q.data.rows));
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";
   const last = q.data.lastListening;
   const d = (last?.detail ?? {}) as { mic?: string; clipOn?: boolean; mode?: string };
@@ -75,6 +80,16 @@ export function VoicePointsTries() {
           {d.mode === "key" ? ". The listening model did not load there: only the talk key worked." : d.mode === "samples" ? ". The listening model did not load there: the old way of hearing HEC was used." : "."}
           {heardLine ? ` ${heardLine}` : ""}
         </p>
+      ) : null}
+      {figures.length ? (
+        <div className="mt-2 text-sm" data-voice-class-figures>
+          <p className="font-medium">In lessons, last {DAYS} days</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {figures.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
         {tries.length ? (

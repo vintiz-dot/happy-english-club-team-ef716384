@@ -76,6 +76,22 @@ import { newTryId, TRY_RULES, TryLog, type TryRow, type TryStep } from "@/lib/vo
 import { isTalkPress, readTalkKey, talkKeyAnyWindow, talkKeyOk, writeTalkKey, type TalkKeyReach } from "@/lib/voiceAward/talkKey";
 import { desktopTalkKey, isDesktop } from "@/lib/desktop";
 import {
+  addWaiting,
+  droppedSentence,
+  givenSentence,
+  notKeptSentence,
+  readWaiting,
+  markKey,
+  removeWaiting,
+  settleWaiting,
+  waitingSentence,
+  writeWaiting,
+  WAITING_LOOK_MS,
+  WAITING_STORE,
+  type RegisterMark,
+  type WaitingAward,
+} from "@/lib/voiceAward/waiting";
+import {
   VOICE_AWARD_CANCEL_MS,
   type VoiceAwardRequest,
   type VoiceAwardResponse,
@@ -260,6 +276,11 @@ interface VoiceAwardValue {
   setPickingTalkKey(on: boolean): void;
   /** How the wake word is heard now: phrase (any voice), samples (the old way), key (only the talk key), or null (not listening). */
   listenMode: "phrase" | "samples" | "key" | null;
+  /* ------------------------------ points that wait for the register (11 Dec 2026) */
+  /** Points said for a child the register has as Absent or Excused: kept on this device, given when the register has the child in the lesson. */
+  waiting: WaitingAward[];
+  /** The teacher drops waiting points. */
+  dropWaiting(id: string): void;
 }
 
 const noop = () => {};
@@ -298,6 +319,8 @@ const Ctx = createContext<VoiceAwardValue>({
   talkReach: "page",
   setPickingTalkKey: noop,
   listenMode: null,
+  waiting: [],
+  dropWaiting: noop,
 });
 
 export function useVoiceAward(): VoiceAwardValue {
@@ -482,6 +505,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   /** The record of every try (tryLog.ts), and the try the steps now belong to. */
   const tryLogRef = useRef<TryLog | null>(null);
   const tryRef = useRef<TryInfo>({ id: newTryId(), trigger: null, classId: null, sessionId: null });
+  /** Is a lesson running now? Every try says so in the record, so the class figures count only tries made in lessons. */
+  const lessonRunningRef = useRef<() => boolean>(() => false);
   /** The listening record: the listener of this stretch, when it was last noted and what it had heard by then. */
   const beatRef = useRef<{ h: ListenerHandle; at: number; speechS: number; hits: number; hitsUnused: number; dropped: number } | null>(null);
   cardRef.current = card;
@@ -510,9 +535,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     tryLogRef.current?.add({ tryId: t.id, step, trigger: t.trigger, classId: t.classId, sessionId: t.sessionId, detail });
   }, []);
 
-  const log = useCallback((kind: VoiceCommandEntry["kind"], text: string, of?: TryInfo) => {
+  const log = useCallback((kind: VoiceCommandEntry["kind"], text: string, of?: TryInfo, more?: Record<string, unknown>) => {
     setCommands((prev) => [{ id: ++cmdId.current, at: Date.now(), kind, text }, ...prev].slice(0, 6));
-    track(kind, { text }, of);
+    track(kind, { text, ...(more ?? {}) }, of);
   }, [track]);
 
   // The record is written as this person, in small batches; what waits is sent when the page is hidden.
@@ -880,6 +905,13 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     return pickLesson(mineNow(rows), hanoiNow(), chosenRef.current);
   }, [mineNow]);
 
+  /** A lesson of this person's is running at this moment (an admin: any lesson), not merely open for points after class. */
+  const lessonRunning = useCallback((): boolean => {
+    const rows = lessonsRef.current.rows;
+    return !!rows && lessonsInWindow(mineNow(rows), hanoiNow()).length > 0;
+  }, [mineNow]);
+  lessonRunningRef.current = lessonRunning;
+
   const classes: VoiceClassOption[] = useMemo(() => {
     if (displayPick.kind === "none") return [];
     const list = displayPick.kind === "one" ? [displayPick.lesson] : displayPick.lessons;
@@ -1036,6 +1068,187 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     }
   }, [userId, clearTimer, closeCard, invalidate, log, rememberSaved, setSavingFlag, say, learnVoice]);
 
+  /* ------------------------------------- points that wait for the register */
+  // Owner, 11 Dec 2026 ("Give at once, hold absent children"): a sure command for a child the register
+  // has as Absent or Excused saves nothing. The points are kept on this device and given when the
+  // register has the child in the lesson; waiting.ts holds the rule. They are looked at whether or not
+  // voice points is listening: the register is often saved after the lesson.
+  const [waiting, setWaiting] = useState<WaitingAward[]>([]);
+  useEffect(() => {
+    if (!allowed || !userId) {
+      setWaiting([]);
+      return;
+    }
+    setWaiting(readWaiting(userId));
+    // Another window of this person (the board window) changed the list.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === WAITING_STORE(userId)) setWaiting(readWaiting(userId));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [allowed, userId]);
+
+  const keepWaiting = useCallback(
+    (w: WaitingAward) => {
+      if (!userId) return;
+      const next = addWaiting(readWaiting(userId), w);
+      writeWaiting(userId, next);
+      setWaiting(next);
+    },
+    [userId],
+  );
+
+  /** Takes one off the list (as stored now) and returns it; null when another window already took it. */
+  const takeWaiting = useCallback(
+    (id: string): WaitingAward | null => {
+      if (!userId) return null;
+      const list = readWaiting(userId);
+      const w = list.find((x) => x.id === id) ?? null;
+      if (!w) {
+        setWaiting(list);
+        return null;
+      }
+      const next = removeWaiting(list, id);
+      writeWaiting(userId, next);
+      setWaiting(next);
+      return w;
+    },
+    [userId],
+  );
+
+  /** The try the waiting points came from: "given" and "dropped" are steps of that try. */
+  const waitingTry = (w: WaitingAward): TryInfo => ({ id: w.id, trigger: (w.trigger as ClipTrigger | null) ?? null, classId: w.classId, sessionId: w.sessionId });
+
+  const dropWaitingAs = useCallback(
+    (id: string, why: "absent" | "too_old" | "tap") => {
+      const w = takeWaiting(id);
+      if (!w) return;
+      const msg = droppedSentence(w, why);
+      log("cancelled", msg, waitingTry(w), { dropped: why });
+      say(msg);
+    },
+    [takeWaiting, log, say],
+  );
+  const dropWaiting = useCallback((id: string) => dropWaitingAs(id, "tap"), [dropWaitingAs]);
+
+  /** A failed save is noted once for each of them, not at every look. */
+  const waitingFailed = useRef<Set<string>>(new Set());
+  /** The register has the child in the lesson: the points are saved exactly as a card saves them. */
+  const giveWaiting = useCallback(
+    async (id: string) => {
+      if (!userId) return;
+      // Off the list BEFORE the save, so two windows can never both give it.
+      const w = takeWaiting(id);
+      if (!w) return;
+      const of = waitingTry(w);
+      try {
+        // The register was read a moment ago, so the server is there: no "kept on this device" here.
+        const result = await awardPoints({
+          studentIds: [w.studentId],
+          classId: w.classId,
+          skill: saveKey(w),
+          points: w.points,
+          sessionId: w.sessionId,
+          notes: formatNote(w.skill, w.heard),
+          userId,
+        });
+        const transactionId: string | null = result.transactionIds[0] ?? null;
+        let txCreatedAt: string | null = null;
+        if (transactionId) try {
+          const { data } = await supabase.from("point_transactions").select("id, created_at").eq("id", transactionId).limit(1);
+          txCreatedAt = (data?.[0]?.created_at as string | undefined) ?? null;
+        } catch {
+          /* undo then uses a compensating row */
+        }
+        savedRef.current.push({
+          transactionId,
+          txCreatedAt,
+          studentId: w.studentId,
+          studentName: w.studentName,
+          points: w.points,
+          skill: w.skill,
+          classId: w.classId,
+          sessionId: w.sessionId,
+          createdBy: userId,
+          savedAt: Date.now(),
+          undone: false,
+        });
+        rememberSaved();
+        invalidate(w.classId);
+        announceVoiceAward({ classId: w.classId, studentId: w.studentId, studentName: w.studentName, points: w.points, skill: w.skill, transactionId });
+        waitingFailed.current.delete(w.id);
+        log("saved", cardTitle(w), of, { afterRegister: true, waitedS: Math.round((Date.now() - w.at) / 1000) });
+        say(givenSentence(w));
+      } catch (e) {
+        // Back on the list: the next look tries again.
+        keepWaiting(w);
+        if (!waitingFailed.current.has(w.id)) {
+          waitingFailed.current.add(w.id);
+          const msg = e instanceof Error ? e.message : "unknown error";
+          log("error", `Could not save ${cardTitle(w)} yet; it is still waiting`, of, { waiting: true, why: msg.slice(0, 200) });
+        }
+      }
+    },
+    [userId, takeWaiting, keepWaiting, rememberSaved, invalidate, log, say],
+  );
+
+  /** Reads the register for what waits and gives or drops what it settles. One window at a time. */
+  const lookBusy = useRef(false);
+  const lookAtRegister = useCallback(async () => {
+    if (!userId || lookBusy.current) return;
+    lookBusy.current = true;
+    try {
+      const run = async () => {
+        const left = await settleWaiting({
+          read: () => readWaiting(userId),
+          marks: async (list) => {
+            const { data, error } = await supabase
+              .from("attendance")
+              .select("session_id, student_id, status, marked_by, marked_at")
+              .in("session_id", [...new Set(list.map((w) => w.sessionId))])
+              .in("student_id", [...new Set(list.map((w) => w.studentId))]);
+            if (error) return null; // the register could not be read: only "too old" is settled
+            const marks = new Map<string, RegisterMark>();
+            for (const r of data ?? []) marks.set(markKey(r.session_id, r.student_id), { status: r.status, markedBy: r.marked_by, markedAt: r.marked_at });
+            return marks;
+          },
+          give: giveWaiting,
+          drop: dropWaitingAs,
+          now: () => Date.now(),
+        });
+        if (!left.waiting) setWaiting(readWaiting(userId));
+      };
+      const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+      if (locks?.request) {
+        await locks.request(WAITING_STORE(userId), { ifAvailable: true }, async (lock) => {
+          if (lock) await run();
+        });
+      } else await run();
+    } catch {
+      /* the next look tries again */
+    } finally {
+      lookBusy.current = false;
+    }
+  }, [userId, giveWaiting, dropWaitingAs]);
+  const lookRef = useRef(lookAtRegister);
+  lookRef.current = lookAtRegister;
+  const anyWaiting = waiting.length > 0;
+  useEffect(() => {
+    if (!allowed || !userId || !anyWaiting) return;
+    // A moment after the command, then every WAITING_LOOK_MS, and when the window is looked at again.
+    const first = window.setTimeout(() => void lookRef.current(), 3000);
+    const t = window.setInterval(() => void lookRef.current(), WAITING_LOOK_MS);
+    const seen = () => {
+      if (document.visibilityState === "visible") void lookRef.current();
+    };
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [allowed, userId, anyWaiting]);
+
   /* ----------------------------------------------------------------- undo */
   const doUndo = useCallback(
     async (sessionId: string | null, of?: TryInfo) => {
@@ -1162,6 +1375,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         named: !!res.parse.studentId,
         points: res.parse.points ?? undefined,
         reason: res.parse.reason ?? undefined,
+        // Was the register saved when this was said, and is the named child marked away on it (11 Dec 2026)?
+        ...(res.register ? { registerSaved: res.register.saved === true } : {}),
+        ...(res.parse.waiting ? { away: res.parse.waiting.mark } : {}),
         ...(res.parse.intent !== "none" ? { heard: res.parse.heard } : { heardChars: (res.parse.heard ?? "").length }),
         // How the ask went (11 Dec 2026): the model, its thinking setting, how many asks, the answering ask's time.
         ...(res.svc ? { model: res.svc.model, level: res.svc.level, asks: res.svc.tries, askMs: res.svc.askMs, finish: res.svc.finish, thoughts: res.svc.thoughts } : {}),
@@ -1191,6 +1407,35 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             openCard({ ...action.award, sure: false, reason: asked.learn ? UNSURE_VOICE_REASON : UNSURE_OPEN_REASON }, asked.classId, asked.sessionId, asked.learn, true, mine);
           } else openCard(action.award, asked.classId, asked.sessionId, undefined, undefined, mine);
           break;
+        case "wait": {
+          // The child is marked Absent or Excused: never a card, never a save now (waiting.ts).
+          const a = action.award;
+          if (unsure || !a.sure) {
+            // Nothing may be given later that the teacher never confirmed.
+            const msg = notKeptSentence(a.studentName, action.mark);
+            say(msg);
+            log("ignored", msg, mine, { away: action.mark });
+            break;
+          }
+          const w: WaitingAward = {
+            id: mine.id,
+            at: Date.now(),
+            trigger: mine.trigger,
+            classId: asked.classId,
+            sessionId: asked.sessionId,
+            studentId: a.studentId,
+            studentName: a.studentName,
+            points: a.points,
+            skill: a.skill,
+            heard: a.heard,
+            mark: action.mark,
+          };
+          keepWaiting(w);
+          const msg = waitingSentence(w);
+          say(msg);
+          log("ignored", msg, mine, { waiting: true, mark: action.mark });
+          break;
+        }
         case "save":
           void saveCard();
           break;
@@ -1212,7 +1457,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           break;
       }
     },
-    [closeCard, doUndo, log, openCard, saveCard, say, track],
+    [closeCard, doUndo, keepWaiting, log, openCard, saveCard, say, track],
   );
 
   const handleCommand = useCallback(
@@ -1455,7 +1700,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         const out = outsidePressRef.current;
         outsidePressRef.current = null;
         const where = info.trigger === "key" && out && Date.now() - out.at < 10_000 ? out.where : undefined;
-        track("heard", { phrase: info.phrase, phraseProb: info.prob, ...(where ? { where } : {}), v: TRY_RULES });
+        track("heard", { phrase: info.phrase, phraseProb: info.prob, ...(where ? { where } : {}), lessonNow: lessonRunningRef.current(), v: TRY_RULES });
       },
       onLevel: (rms) => {
         if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));
@@ -1808,7 +2053,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       // while the last command was being worked on left no trace).
       const pressOnly = (reason: "busy" | "no_lesson", text: string, kind: "info" | "error") => {
         const t: TryInfo = { id: newTryId(), trigger: by, classId: null, sessionId: null };
-        track("heard", { ...(where ? { where } : {}), v: TRY_RULES }, t);
+        track("heard", { ...(where ? { where } : {}), lessonNow: lessonRunningRef.current(), v: TRY_RULES }, t);
         track("not_sent", { reason, atPress: true }, t);
         say(text, kind);
       };
@@ -1848,9 +2093,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const hits = Math.max(0, t.hits - last.hits);
     const hitsUnused = Math.max(0, t.hitsUnused - last.hitsUnused);
     const dropped = Math.max(0, t.dropped - last.dropped);
-    const rows = lessonsRef.current.rows;
-    // A lesson of this person's running now (an admin: any lesson), not merely open for points after class.
-    const lessonNow = !!rows && lessonsInWindow(mineNow(rows), hanoiNow()).length > 0;
+    const lessonNow = lessonRunningRef.current();
     // The listener was started afresh meanwhile: what the old one heard stops where it stopped.
     const cur = handleRef.current;
     const replaced = !!cur && cur !== last.h;
@@ -2117,6 +2360,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setTalkKey,
     talkReach,
     setPickingTalkKey,
+    waiting,
+    dropWaiting,
     listenMode,
   };
 

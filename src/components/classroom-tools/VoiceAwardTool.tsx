@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
 import { pillClickStarts } from "@/lib/voiceAward/alwaysOn";
 import { talkKeyLabel, talkKeyOk, talkKeyReachWords } from "@/lib/voiceAward/talkKey";
+import { cardTitle } from "@/lib/voiceAward/flow";
 import { Hint, QuietButton, ToolCard } from "./studio/StudioKit";
 
 function timeOf(at: number): string {
@@ -54,6 +55,8 @@ export function VoiceAwardTool() {
     talkReach,
     setPickingTalkKey,
     listenMode,
+    waiting,
+    dropWaiting,
   } = useVoiceAward();
   const level = useVoiceLevel();
   // Picking a new talk key: the next key (or clicker button) pressed becomes it; Escape leaves it as it was.
@@ -227,6 +230,29 @@ export function VoiceAwardTool() {
           <p className="text-hec-small text-hec-ink-soft" data-talk-key-reach={talkReach}>
             {reachWords}
           </p>
+        )}
+
+        {waiting.length > 0 && (
+          // Points said for a child the register has as absent or excused (11 Dec 2026): nothing is saved
+          // until the register has the child in the lesson; then they are given by themselves.
+          <div className="space-y-1 rounded-hec-md border border-hec-line bg-hec-sunken px-3 py-2" data-voice-waiting={waiting.length}>
+            <p className="text-hec-small font-medium text-hec-ink">Waiting for the register</p>
+            <ul className="space-y-1 text-hec-small text-hec-ink" aria-label="Points waiting for the register">
+              {waiting.map((w) => (
+                <li key={w.id} className="flex items-center justify-between gap-2">
+                  <span>
+                    {cardTitle(w)} <span className="text-hec-ink-soft">({w.studentName.trim().split(/\s+/)[0]} is marked {w.mark === "Excused" ? "excused" : "absent"})</span>
+                  </span>
+                  <QuietButton onClick={() => dropWaiting(w.id)} aria-label={`Drop ${cardTitle(w)}`}>
+                    Drop
+                  </QuietButton>
+                </li>
+              ))}
+            </ul>
+            <p className="text-hec-small text-hec-ink-soft">
+              Mark the child present or late on the register and the points are given by themselves. Saving the register with the child still away drops them.
+            </p>
+          </div>
         )}
 
         {commands.length > 0 && (
