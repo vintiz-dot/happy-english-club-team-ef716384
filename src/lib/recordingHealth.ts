@@ -120,26 +120,35 @@ function wholeLesson(body: Record<string, unknown>, rec: HealthRecording | null)
   return { id: "whole_lesson", level: share >= LIMITS.share.bad ? "warning" : "not_ready", title, found, todo };
 }
 
-function teacherMic(body: Record<string, unknown>): HealthCheck {
+function teacherMic(body: Record<string, unknown>, tracks: HealthInput["tracks"]): HealthCheck {
   const title = "The teacher's microphone";
+  const id = "teacher_mic" as const;
   const mics = obj(body.mics), cov = obj(body.coverage);
-  if (!("mics" in body) || typeof body.mics !== "object" || body.mics === null) {
-    return { id: "teacher_mic", level: "unknown", title, found: "This report has no microphone part, so this could not be checked.", todo: null };
+  const todo = "Before the next lesson, check that the teacher's transmitter is switched on, linked and worn.";
+  const without = "Without it the teacher's voice cannot be told from the children's.";
+  if (tracks !== null && !tracks.some((t) => t.track === "teacher")) {
+    return { id, level: "not_ready", title, found: `The lesson has no recording from the teacher's microphone. ${without}`, todo };
+  }
+  if (typeof body.mics !== "object" || body.mics === null) {
+    return { id, level: "unknown", title, found: "This report has no microphone part, so this could not be checked.", todo: null };
   }
   const ref = obj(obj(mics.settings).teacher_ref);
   const why = str(ref.reason);
-  const todo = "Before the next lesson, check that the teacher's transmitter is switched on, linked and worn.";
   if (mics.teacher_worn !== true) {
-    if (why === "silent") return { id: "teacher_mic", level: "not_ready", title, found: "The teacher's microphone sent no sound for most of the lesson. Without it the teacher's voice cannot be told from the children's.", todo };
-    if (why === "no_track") return { id: "teacher_mic", level: "not_ready", title, found: "The lesson has no recording from the teacher's microphone. Without it the teacher's voice cannot be told from the children's.", todo };
-    if (why === "little_speech" || why === "not_measured") return { id: "teacher_mic", level: "warning", title, found: "The teacher's microphone hardly picked up the teacher in this lesson.", todo };
-    return { id: "teacher_mic", level: "warning", title, found: "The report does not say that the teacher wore the microphone.", todo };
+    if (why === "silent") return { id, level: "not_ready", title, found: `The teacher's microphone sent no sound for most of the lesson. ${without}`, todo };
+    if (why === "no_track") return { id, level: "not_ready", title, found: `The lesson has no recording from the teacher's microphone. ${without}`, todo };
+    if (why === "little_speech" || why === "not_measured") return { id, level: "warning", title, found: "The teacher's microphone hardly picked up the teacher in this lesson.", todo };
+    return { id, level: "warning", title, found: "The report does not say that the teacher wore the microphone.", todo };
   }
   const room = num(cov.room_until_s), teacher = num(cov.teacher_until_s);
   if (room !== null && teacher !== null && room - teacher > LIMITS.teacherShortS) {
-    return { id: "teacher_mic", level: "warning", title, found: `The teacher's microphone stopped ${minutesWord(room - teacher)} before the end of the recording.`, todo: "Check the transmitter's battery before the next lesson." };
+    return { id, level: "warning", title, found: `The teacher's microphone stopped ${minutesWord(room - teacher)} before the end of the recording.`, todo: "Check the transmitter's battery before the next lesson." };
   }
-  return { id: "teacher_mic", level: "ready", title, found: "The teacher's microphone was worn and heard through the lesson.", todo: null };
+  if (ref.ok !== true) {
+    // A report from before 11 Dec 2026 says "worn" whenever a teacher track exists; it never checked for sound.
+    return { id, level: "unknown", title, found: "The report says the teacher's microphone was worn, but it was made before the lesson server checked that the microphone carried sound, so this could not be checked.", todo: null };
+  }
+  return { id, level: "ready", title, found: "The teacher's microphone was worn and heard through the lesson.", todo: null };
 }
 
 interface MicFacts { sent: string[]; importing: string[]; kept: string[]; rejected: Record<string, string>; hasMicsPart: boolean; fromS: Record<string, number> }
@@ -191,6 +200,9 @@ function micsSent(f: MicFacts, tracks: HealthInput["tracks"], seated: string[] |
 function micsLinedUp(f: MicFacts, seated: string[] | null): HealthCheck {
   const title = "The children's microphones: placed in the lesson";
   const id = "mics_lined_up" as const;
+  if (!f.hasMicsPart && f.sent.length) {
+    return { id, level: "not_ready", title, found: `The report was made without the children's microphones, although ${micList(f.sent)} ${f.sent.length === 1 ? "was" : "were"} sent. Nobody is named in it.`, todo: "Press Transcribe again on this lesson, so the report is made with the microphones." };
+  }
   if (!f.hasMicsPart) return { id, level: "unknown", title, found: "This report has no microphone part, so this could not be checked.", todo: null };
   const out = Object.keys(f.rejected).sort(byMic);
   if (!out.length && !f.kept.length) return { id, level: "unknown", title, found: "The report used no child's microphone.", todo: null };
@@ -283,7 +295,7 @@ export function recordingHealth(input: HealthInput): RecordingHealth | null {
     // With the voice step failed the report has no microphone part: the checks that read it would all say
     // "could not be checked", which hides the one thing that matters.
     ? [wholeLesson(body, input.recording), micsSent(f, input.tracks, seated), failed]
-    : [wholeLesson(body, input.recording), teacherMic(body), micsSent(f, input.tracks, seated), micsLinedUp(f, seated), micsFromStart(f), rollCall(body, f)];
+    : [wholeLesson(body, input.recording), teacherMic(body, input.tracks), micsSent(f, input.tracks, seated), micsLinedUp(f, seated), micsFromStart(f), rollCall(body, f)];
   const worst = Math.max(...checks.map((c) => WORST[c.level]));
   const unknown = checks.filter((c) => c.level === "unknown").length;
   if (worst === 0 && unknown) {
@@ -296,3 +308,38 @@ export function recordingHealth(input: HealthInput): RecordingHealth | null {
 }
 
 export const LEVEL_WORD: Record<CheckLevel, string> = { ready: "Ready", warning: "Warning", not_ready: "Not ready", unknown: "Not checked" };
+
+/**
+ * The parts of a report body the check reads, as a list reads them (one JSON path each, so a list of lessons does
+ * not download whole reports): body->lesson, body->coverage, body->settings->lark->voices_skipped,
+ * body->mics->{teacher_worn, tracks, alignment, settings->teacher_ref, enrol->roll_call}.
+ */
+export interface HealthParts {
+  lesson: unknown; coverage: unknown; skipped: unknown;
+  worn: unknown; tracks: unknown; alignment: unknown; tref: unknown; roll: unknown;
+}
+
+/** A body with only those parts, for recordingHealth. The mics part is there only when the report had one. */
+export function bodyFromParts(p: HealthParts): Record<string, unknown> {
+  const hasMics = p.worn !== null && p.worn !== undefined || Array.isArray(p.tracks) || (!!p.alignment && typeof p.alignment === "object");
+  return {
+    lesson: p.lesson ?? {}, coverage: p.coverage ?? {},
+    settings: { lark: p.skipped ? { voices_skipped: p.skipped } : {} },
+    ...(hasMics ? { mics: { teacher_worn: p.worn === true, tracks: p.tracks ?? [], alignment: p.alignment ?? {}, settings: { teacher_ref: p.tref ?? {} }, enrol: { roll_call: p.roll ?? [] } } } : {}),
+  };
+}
+
+/** The PostgREST select that reads them. */
+export const HEALTH_PARTS_SELECT = "lesson:body->lesson, coverage:body->coverage, skipped:body->settings->lark->voices_skipped, "
+  + "worn:body->mics->teacher_worn, tracks:body->mics->tracks, alignment:body->mics->alignment, tref:body->mics->settings->teacher_ref, roll:body->mics->enrol->roll_call";
+
+/** One line over several lessons, newest first: how many were Ready, and whether the newest was. */
+export function healthSummary(levels: HealthLevel[]): { level: HealthLevel | null; title: string } {
+  if (!levels.length) return { level: null, title: "No lesson with a report to check yet." };
+  const ready = levels.filter((l) => l === "ready").length, bad = levels.filter((l) => l === "not_ready").length;
+  const n = levels.length;
+  if (n === 1) return { level: levels[0], title: `The last lesson: ${LEVEL_WORD[levels[0]]}.` };
+  const of = `${ready} of the last ${n} lessons ${ready === 1 ? "was" : "were"} Ready`;
+  const level: HealthLevel = levels[0] === "ready" ? (bad ? "warning" : ready === n ? "ready" : "warning") : levels[0];
+  return { level, title: `${of}${bad ? `, ${bad} Not ready` : ""}. The newest one: ${LEVEL_WORD[levels[0]]}.` };
+}

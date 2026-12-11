@@ -2,7 +2,7 @@
 // Owner, 11 Dec 2026, the outside review: "recording health first ... never quietly accept a lesson with a missing
 // mic file". The bodies below have the SHAPE of real reports (10 Dec 2026) with made-up ids; no child is named.
 import { describe, expect, test } from "bun:test";
-import { LIMITS, micList, minutesWord, recordingHealth, type HealthCheckId, type HealthInput } from "../src/lib/recordingHealth";
+import { bodyFromParts, HEALTH_PARTS_SELECT, healthSummary, LIMITS, micList, minutesWord, recordingHealth, type HealthCheckId, type HealthInput } from "../src/lib/recordingHealth";
 
 const KID = (n: number) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`;
 const file = (from: number, to: number, ok = true, reason: string | null = null) => ({ ok, reason, room_from_s: from, room_to_s: to });
@@ -236,5 +236,59 @@ describe("words", () => {
   test("minutes and mic lists read as a person would say them", () => {
     expect([minutesWord(20), minutesWord(60), minutesWord(1299), minutesWord(3097.7)]).toEqual(["less than a minute", "1 minute", "22 minutes", "52 minutes"]);
     expect([micList(["mic2"]), micList(["mic3", "mic1"]), micList(["mic4", "mic1", "mic2"])]).toEqual(["mic 2", "mic 1 and mic 3", "mic 1, mic 2 and mic 4"]);
+  });
+});
+
+describe("a list of lessons", () => {
+  test("the trimmed parts give the same verdict as the whole body", () => {
+    for (const edit of [(_: HealthInput) => {}, (i: HealthInput) => { mics(i).enrol.roll_call = []; }, (i: HealthInput) => { mics(i).teacher_worn = false; mics(i).settings.teacher_ref = { ok: false, reason: "silent" }; },
+      (i: HealthInput) => { delete B(i).mics; B(i).settings.lark.voices_skipped = { error: "x", at: "y" }; }]) {
+      const i = good(); edit(i);
+      const b = B(i), m = b.mics ?? {};
+      const parts = { lesson: b.lesson, coverage: b.coverage, skipped: b.settings?.lark?.voices_skipped ?? null, worn: m.teacher_worn ?? null, tracks: m.tracks ?? null,
+        alignment: m.alignment ?? null, tref: m.settings?.teacher_ref ?? null, roll: m.enrol?.roll_call ?? null };
+      expect(recordingHealth({ ...i, body: bodyFromParts(parts) })).toEqual(recordingHealth(i));
+    }
+  });
+  test("the select names every part and nothing that could name a child but the roll call's rows", () => {
+    for (const k of ["lesson", "coverage", "skipped", "worn", "tracks", "alignment", "tref", "roll"]) expect(HEALTH_PARTS_SELECT).toContain(`${k}:body->`);
+    expect(HEALTH_PARTS_SELECT).not.toMatch(/->lines|->voice\b|speaking|map_suggestions/);
+  });
+  test("the summary line", () => {
+    expect(healthSummary([])).toEqual({ level: null, title: "No lesson with a report to check yet." });
+    expect(healthSummary(["ready", "ready"])).toEqual({ level: "ready", title: "2 of the last 2 lessons were Ready. The newest one: Ready." });
+    expect(healthSummary(["not_ready", "ready", "warning"])).toEqual({ level: "not_ready", title: "1 of the last 3 lessons was Ready, 1 Not ready. The newest one: Not ready." });
+    expect(healthSummary(["ready", "not_ready"]).level).toBe("warning");
+    expect(healthSummary(["warning"])).toEqual({ level: "warning", title: "The last lesson: Warning." });
+  });
+});
+
+describe("what real reports of 6 to 10 Dec 2026 showed", () => {
+  test("an older report says worn without having checked for sound: not checked, so the lesson is not Ready", () => {
+    const i = good();
+    delete mics(i).settings.teacher_ref;
+    const c = check(i, "teacher_mic");
+    expect(c.level).toBe("unknown");
+    expect(recordingHealth(i)!.level).toBe("warning");
+  });
+  test("Sun Class, 6 Dec: no teacher track at all, whatever the report says: Not ready", () => {
+    const i = good();
+    i.tracks = i.tracks!.filter((t) => t.track !== "teacher");
+    expect(check(i, "teacher_mic").level).toBe("not_ready");
+  });
+  test("Jupiter, 8 Dec: microphones sent, the report made without them: Not ready, Transcribe again", () => {
+    const i = good();
+    delete B(i).mics;
+    const c = check(i, "mics_lined_up");
+    expect(c.level).toBe("not_ready");
+    expect(c.found).toBe("The report was made without the children's microphones, although mic 1, mic 2, mic 3 and mic 4 were sent. Nobody is named in it.");
+    expect(c.todo).toContain("Transcribe again");
+  });
+  test("Mars, 9 Dec: mic 5 on the board, never sent, listed by the report as not uploaded", () => {
+    const i = good();
+    i.seatedMics = [...i.seatedMics!, "mic5"];
+    mics(i).alignment.rejected = { mic5: "not_uploaded_mic5" };
+    expect(check(i, "mics_sent").level).toBe("not_ready");
+    expect(check(i, "mics_lined_up").level).toBe("not_ready");
   });
 });

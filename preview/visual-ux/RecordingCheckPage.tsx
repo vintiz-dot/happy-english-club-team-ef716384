@@ -22,7 +22,7 @@ const good = (): HealthInput => ({
     },
   },
   recording: { scheduledStart: "2026-12-10T12:30:00Z", scheduledEnd: "2026-12-10T14:00:00Z", startedAt: "2026-12-10T12:25:00Z" },
-  tracks: MICS.map((m) => ({ track: m, importState: "complete" })),
+  tracks: [{ track: "room", importState: null }, { track: "teacher", importState: null }, ...MICS.map((m) => ({ track: m, importState: "complete" }))],
   seatedMics: MICS,
 });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
