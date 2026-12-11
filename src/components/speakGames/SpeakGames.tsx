@@ -55,8 +55,10 @@ function Chip({ icon, children }: { icon: React.ReactNode; children: React.React
 }
 
 export function SpeakGames({
-  store, storeKey, cls, nowDeckId, pip, preview = false, typed = false,
+  store, storeKey, cls, nowDeckId, pip, preview = false, typed = false, allowed,
 }: {
+  /** the games this child's teacher has set (owner, 11 Dec 2026: only the teacher assigns); left out, every game shows (the teacher's preview) */
+  allowed?: string[];
   store: SpeakStore;
   /** Teach Pip for this child; left out, the page has no Pip */
   pip?: PipLine;
@@ -170,10 +172,12 @@ export function SpeakGames({
     );
   }
 
-  const games: { game: HomeGame; name: SpeakCopyKey; body: SpeakCopyKey; icon: React.ReactNode; ready: boolean }[] = [
+  const everyGame: { game: HomeGame; name: SpeakCopyKey; body: SpeakCopyKey; icon: React.ReactNode; ready: boolean }[] = [
     { game: "sprint", name: "sprint.name", body: "sprint.body", icon: <Timer className="h-7 w-7" />, ready: sprintReady },
     { game: "treasure", name: "treasure.name", body: "treasure.body", icon: <Gem className="h-7 w-7" />, ready: book.bank.length > 0 },
   ];
+  const games = everyGame.filter((g) => !allowed || allowed.includes(g.game));
+  const may = (game: string) => !allowed || allowed.includes(game);
   const [problemTitle, problemBody] = problem ? PROBLEM[problem] : [null, null];
 
   return (
@@ -190,7 +194,7 @@ export function SpeakGames({
 
       {dayDone ? (
         <EmptyState kind="none" icon={null} title={<T k="today.done" />} body={<T k="today.done.body" />} />
-      ) : (
+      ) : games.length === 0 ? null : (
         <div className="grid gap-4 sm:grid-cols-2">
           {games.map((g) => (
             <section key={g.game} className={cn(CARD, "flex flex-col gap-3")}>
@@ -211,7 +215,7 @@ export function SpeakGames({
         </div>
       )}
 
-      {!dayDone && rules.length > 0 && (
+      {!dayDone && rules.length > 0 && may("grammar") && (
         <section className={cn(CARD, "flex flex-col gap-4")} data-coach-card>
           <div className="flex items-center gap-3">
             <span aria-hidden="true" className="inline-flex h-12 w-12 items-center justify-center rounded-hec-md bg-hec-brass-fill text-hec-on-brass"><Shapes className="h-7 w-7" /></span>
@@ -247,7 +251,7 @@ export function SpeakGames({
       )}
 
       {/* Teach Pip asks about a unit's big idea; a first-words class (photos only) has none, so no card. */}
-      {pip && pipHome.data?.enabled && !book.firstWords && (
+      {pip && pipHome.data?.enabled && !book.firstWords && may("pip") && (
         <section className={cn(CARD, "flex flex-col gap-4 sm:flex-row sm:items-center")} data-pip-card>
           <PipImage pose="encouraging" size={96} still />
           <div className="min-w-0 flex-1 space-y-2">

@@ -60,6 +60,8 @@ export const speakCopy = {
   "unit.now": { en: "This week in class", vi: "Tuần này trên lớp", draft: true },
   "unit.progress": { en: "{said} of {all} said, {kept} learned", vi: "Đã nói {said} trên {all}, đã thuộc {kept}", draft: true },
   "noBook": { en: "Games for this class are coming soon", vi: "Trò chơi cho lớp này sắp có", draft: true },
+  "notSet": { en: "Your teacher has not set a game yet", vi: "Giáo viên chưa giao trò chơi nào", draft: true },
+  "notSet.body": { en: "When your teacher sets a game for your class, it shows here.", vi: "Khi giáo viên giao trò chơi cho lớp, trò chơi sẽ hiện ở đây.", draft: true },
   "noBook.body": { en: "The games use this class's lesson slides, and its slides are not in the app yet.", vi: "Trò chơi dùng bài giảng của lớp, và bài giảng của lớp này chưa có trong ứng dụng.", draft: true },
   // The youngest classes (no slides, still learning to read): common first words with real photos.
   "firstWords.teacher": { en: "This class has no slides in the app, so it plays with common first words: a real photo, a question said aloud, and the child says the word. The words are everyday ones, not taken from the class's book.", vi: "Lớp này chưa có bài giảng trong ứng dụng nên chơi với các từ đầu tiên thông dụng: một ảnh thật, một câu hỏi đọc to, và con nói từ đó. Đây là từ thường ngày, không lấy từ sách của lớp.", draft: true },

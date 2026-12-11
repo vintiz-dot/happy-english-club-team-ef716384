@@ -1,0 +1,375 @@
+/**
+ * The question card every game of the arcade shows (owner, 11 Dec 2026: one bank of the teacher's questions,
+ * played in every mode). It asks one question in the way chosen for it (say, tap, type, build), runs the think
+ * time, the clock and the listening, and then shows the answer with the teacher's explanation. It does not decide
+ * what a miss leads to or what an answer is worth: it reports each answer (`onAnswer`) and the game's rules
+ * (ask.ts, and the mode's own) say what comes next. A mode with no rules of its own mounts QuestionGate.tsx.
+ *
+ * What this card must always do (the evidence report's rules, named in levels.ts):
+ *   - the TEACHER is the last judge: Space = right, X = not yet, at every question and for every way of answering.
+ *     The microphone only ever says "right" by itself; it never marks a child wrong (no red cross): when it does
+ *     not hear the answer it shows what it heard and waits for the teacher;
+ *   - think time before answers open, and no countdown where the class's plan has none;
+ *   - after EVERY question the right answer is shown and said, with the teacher's explanation.
+ *
+ * Nothing is recorded: the microphone's sound goes to the speech engine the speaking games already use
+ * (src/lib/speakGames/listen.ts) and only its words come back.
+ */
+import { useEffect, useRef, useState } from "react";
+import type { Answer, Ask } from "@/lib/arcade/ask";
+import { judgeBuilt, judgeSaid, judgeTap, judgeTyped } from "@/lib/arcade/judge";
+import type { Plan } from "@/lib/arcade/levels";
+import { rightOption } from "@/lib/arcade/sheet";
+import type { Question } from "@/lib/arcade/types";
+import type { SpeakKind } from "@/lib/speakGames/hear";
+import { spokenWords } from "@/lib/speakGames/hear";
+import type { Ear } from "@/lib/speakGames/listen";
+import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
+import { Clock, MicDot, Wave, tint } from "./HudBits";
+import "./hush.css";
+
+/** What the card tells the world and the sound around it; a mode wires only what it has. */
+export interface AskFx {
+  /** how loud the voice is right now, 0-1 */
+  voice?: (level: number) => void;
+  /** how much of the answer is in, 0-1 */
+  charge?: (p: number) => void;
+  /** a tap, a tile placed, a key typed */
+  pulse?: () => void;
+  /** the question is open: the music goes quiet behind it */
+  hush?: (on: boolean) => void;
+  /** a voice is speaking or being listened to: the music ducks */
+  duck?: (on: boolean) => void;
+  tick?: () => void;
+  tap?: () => void;
+}
+
+export interface QuestionPanelProps {
+  ask: Ask;
+  /** "ask" while the question is open, "echo" for the answer and its explanation */
+  phase: "ask" | "echo";
+  /** changes whenever a new question (not a new try) begins */
+  askKey: string;
+  /** the result shown on the echo card */
+  echo?: { ok: boolean; together?: boolean; headline: string; note?: string } | null;
+  who: { name: string; group: string; colour: string };
+  /** "Gate 3", "Hit the Hush", "Wave 2" */
+  label: string;
+  /** the words beside the label for a spoken answer; Crew Run's gate says "say it to break it" */
+  sayLabel?: string;
+  plan: Plan;
+  /** a microphone opened on the teacher's tap, or null */
+  ear: Ear | null;
+  paused?: boolean;
+  shake?: boolean;
+  fx?: AskFx;
+  onAnswer: (a: Answer) => void;
+  onSkip: () => void;
+  onNext: () => void;
+}
+
+const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  if (signal.aborted) { resolve(); return; }
+  const t = setTimeout(resolve, ms);
+  signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+});
+
+/** The answer as the class should see it: a Choose with a gap is shown as the whole sentence. */
+export function shownAnswer(q: Question): string {
+  if (q.type === "choose") {
+    const right = rightOption(q) ?? q.answer;
+    return /_{2,}/.test(q.q) && spokenWords(q.answer).length < 3 ? q.q.replace(/_{2,}/g, right) : q.answer || right;
+  }
+  return q.answer;
+}
+
+/** A typed ear (the tests' stand-in for a microphone) counts as one; "none" is the teacher judging alone. */
+export const usable = (ear: Ear | null): ear is Ear => !!ear && ear.name !== "none";
+
+const LETTERS = ["A", "B", "C", "D"];
+
+export function QuestionPanel(p: QuestionPanelProps) {
+  const { ask: t, plan, fx } = p;
+  const paused = !!p.paused;
+  const micOn = usable(p.ear);
+  const waveRef = useRef<HTMLDivElement | null>(null);
+  const live = useRef(p);
+  live.current = p;
+
+  const [open, setOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [thinkLeft, setThinkLeft] = useState(0);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [heard, setHeard] = useState("");
+  const [note, setNote] = useState("");
+  const [typed, setTyped] = useState("");
+  const [placed, setPlaced] = useState<number[]>([]);
+
+  const submit = (a: Answer) => { stopVoice(); live.current.onAnswer(a); };
+
+  // the voice on screen: rings in the world and the wave in the panel
+  useEffect(() => {
+    if (!micOn || !listening) { fx?.voice?.(0); return; }
+    const id = setInterval(() => {
+      const level = Math.min(1, (live.current.ear?.level() ?? 0) * 2.4);
+      live.current.fx?.voice?.(level);
+      const bars = waveRef.current?.children;
+      if (bars) for (let i = 0; i < bars.length; i++) (bars[i] as HTMLElement).style.height = `${8 + level * (40 + 52 * Math.abs(Math.sin(i * 1.7 + performance.now() / 130)))}%`;
+    }, 70);
+    return () => { clearInterval(id); live.current.fx?.voice?.(0); };
+  }, [micOn, listening]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a try: read, think, open, listen
+  useEffect(() => {
+    if (p.phase !== "ask" || paused) return;
+    const ac = new AbortController();
+    const { signal } = ac;
+    const q = t.q;
+    const ear = p.ear;
+    setOpen(false); setListening(false); setHeard(""); setTyped(""); setPlaced([]); setTimeLeft(null);
+    setNote(t.together ? "" : t.tryNo > 1 ? "Not yet. One more try!" : "");
+    fx?.hush?.(true);
+    let clock: ReturnType<typeof setInterval> | null = null;
+
+    const listen = async (kind: SpeakKind, say: string | null, phrases: string[], seconds: number, accept: (text: string) => boolean, onMatch: () => void) => {
+      if (!usable(ear)) return;
+      const since = Date.now();
+      let tries = 0;
+      setListening(true);
+      fx?.duck?.(true);
+      while (!signal.aborted) {
+        const got = await ear.hear({
+          kind, say, phrases, seconds,
+          onPartial: (text) => { setHeard(text); const v = judgeSaid(q, { text }, plan); fx?.charge?.(v.marks?.length ? v.marks.filter((m) => m.heard).length / v.marks.length : Math.min(0.8, spokenWords(text).length / 4)); },
+          enough: accept, signal,
+        });
+        if (signal.aborted) break;
+        if (accept(got.text) || (kind === "talk" && judgeSaid(q, got, plan).ok)) { onMatch(); break; }
+        if (got.text.trim()) { tries++; setHeard(got.text); }
+        // the microphone never marks a child wrong: after two goes it steps back and the teacher decides
+        if (tries >= 2 || kind === "talk" || Date.now() - since > 25000) { setNote("Teacher decides: SPACE = right, X = not yet"); break; }
+      }
+      setListening(false);
+      fx?.duck?.(false);
+    };
+
+    void (async () => {
+      if (t.together) {
+        setNote("Say it together!");
+        fx?.duck?.(true);
+        await sayAloud(q.answer, { slow: true, signal });
+        fx?.duck?.(false);
+        if (signal.aborted) return;
+        setOpen(true);
+        void listen("echo", q.answer, [], 10, (text) => spokenWords(text).length > 0, () => submit({ ok: true }));
+        return;
+      }
+      const thinkS = t.tryNo === 1 ? plan.think : 1;
+      setThinkLeft(thinkS);
+      const tick = setInterval(() => setThinkLeft((n) => Math.max(0, n - 1)), 1000);
+      const read = plan.readAloud && t.tryNo === 1 && q.type !== "read" ? (async () => { fx?.duck?.(true); await sayAloud(q.type === "fix" ? `Fix it. ${q.q}` : q.q, { signal }); fx?.duck?.(false); })() : Promise.resolve();
+      await Promise.all([read, wait(thinkS * 1000, signal)]);
+      clearInterval(tick);
+      if (signal.aborted) return;
+      setThinkLeft(0);
+      setOpen(true);
+      const judged = !t.way.teacherOnly;
+      if (t.seconds != null) {
+        const ends = Date.now() + t.seconds * 1000;
+        setTimeLeft(t.seconds);
+        clock = setInterval(() => {
+          const left = (ends - Date.now()) / 1000;
+          setTimeLeft(Math.max(0, left));
+          if (left <= 5 && left > 0 && Math.abs(left - Math.round(left)) < 0.13) fx?.tick?.();
+          if (left <= 0) {
+            if (clock) clearInterval(clock);
+            // time is a miss only where the game itself can judge; a talk or an acted answer just ends
+            if (judged && q.type !== "talk") submit({ ok: false }); else setNote("Time! Teacher decides: SPACE = right, X = not yet");
+          }
+        }, 250);
+      }
+      if (t.way.by === "say" && judged) {
+        const accept = (text: string) => judgeSaid(q, { text }, plan).ok;
+        const kind: SpeakKind = q.type === "talk" ? "talk" : q.type === "read" ? "echo" : q.type === "fix" || q.type === "order" ? "fix" : q.type === "choose" || spokenWords(q.answer).length <= 3 ? "name" : "recall";
+        const say = kind === "echo" || kind === "recall" ? q.answer || q.q : null;
+        const phrases = q.type === "choose" ? q.options : kind === "name" ? [q.answer, ...q.accept] : q.type === "talk" ? q.keywords : [];
+        void listen(kind, say, phrases, q.type === "talk" ? t.seconds ?? plan.talkSeconds : Math.min(15, t.seconds ?? 12), accept, () => submit({ ok: true }));
+      }
+    })();
+
+    return () => { ac.abort(); stopVoice(); if (clock) clearInterval(clock); fx?.duck?.(false); };
+  }, [p.phase, p.askKey, t.q.id, t.tryNo, t.together, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the answer and its explanation, said aloud
+  useEffect(() => {
+    if (p.phase !== "echo" || paused) return;
+    const ac = new AbortController();
+    const q = t.q;
+    const ans = shownAnswer(q);
+    fx?.hush?.(false);
+    void (async () => {
+      await wait(p.echo?.ok ? 900 : 500, ac.signal);
+      if (ac.signal.aborted) return;
+      fx?.duck?.(true);
+      if (ans && !p.echo?.together) await sayAloud(ans, { signal: ac.signal });
+      if (plan.readAloud && q.explain && !ac.signal.aborted) await sayAloud(q.explain, { signal: ac.signal });
+      fx?.duck?.(false);
+    })();
+    return () => { ac.abort(); stopVoice(); fx?.duck?.(false); };
+  }, [p.phase, p.askKey, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ------------------------------------------------------------------ answering by hand
+
+  const tap = (option: string) => {
+    if (!open || t.struck.includes(option)) return;
+    fx?.tap?.(); fx?.pulse?.();
+    submit({ ok: judgeTap(t.q, option).ok, picked: option });
+  };
+  const sendTyped = () => {
+    if (!open || !typed.trim()) return;
+    submit({ ok: judgeTyped(t.q, typed, plan).ok });
+  };
+  const tiles = t.way.tiles ?? [];
+  const sendBuilt = () => {
+    if (!open || placed.length !== tiles.length) return;
+    submit({ ok: judgeBuilt(t.q, placed.map((i) => tiles[i])).ok });
+  };
+  const place = (i: number, before?: number) => {
+    if (!open) return;
+    fx?.tap?.(); fx?.pulse?.();
+    setPlaced((cur) => {
+      const rest = cur.filter((x) => x !== i);
+      if (before === undefined) return cur.includes(i) ? rest : [...cur, i];
+      const at = rest.indexOf(before);
+      return at < 0 ? [...rest, i] : [...rest.slice(0, at), i, ...rest.slice(at)];
+    });
+    fx?.charge?.(Math.min(1, (placed.length + 1) / Math.max(1, tiles.length)));
+  };
+
+  // the teacher's keys, and the keys of each way of answering
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (paused) return;
+      const inField = (e.target as HTMLElement | null)?.tagName === "INPUT";
+      if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      const space = k === " " || k === "enter";
+      if (p.phase === "echo") {
+        if (space || k === "arrowright") { e.preventDefault(); p.onNext(); }
+        return;
+      }
+      if (space) e.preventDefault();
+      if (k === " ") submit({ ok: true, teacher: true });
+      else if (k === "x") submit({ ok: false, teacher: true });
+      else if (k === "s") { stopVoice(); p.onSkip(); }
+      else if (k === "enter" && t.way.by === "build") sendBuilt();
+      else if (t.way.by === "tap" && t.way.options && !t.together) {
+        const i = ["1", "2", "3", "4"].indexOf(k) >= 0 ? Number(k) - 1 : ["a", "b", "c", "d"].indexOf(k);
+        if (i >= 0 && i < t.way.options.length) tap(t.way.options[i]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const ans = shownAnswer(t.q);
+  return (
+    <div className={`hb-glass hb-panel${p.shake ? " hb-shake" : ""}`} style={tint(p.who.colour)} data-ask={p.phase}>
+      <div className="hb-who">
+        <div className="hb-face hb-d">{p.who.name.trim().charAt(0).toUpperCase()}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="hb-name hb-who-name">{p.who.name}</div>
+          <div className="hb-who-crew">{p.who.group} · {t.together ? "everyone" : "your turn"}</div>
+        </div>
+        {p.phase === "ask" && (thinkLeft > 0 ? <Clock left={thinkLeft} of={plan.think} label="Think" colour="#5eeaff" /> : timeLeft != null && t.seconds ? <Clock left={timeLeft} of={t.seconds} /> : null)}
+      </div>
+      <div className="hb-rule" />
+      {t.q.picture && <img className="hb-pic" src={t.q.picture} alt="" />}
+
+      {p.phase === "ask" ? (
+        <>
+          <div>
+            <div className="hb-lab">{p.label} · {t.together ? "say it together" : t.q.type === "fix" ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? "tap the answer" : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : p.sayLabel ?? "say it to break it"}</div>
+            <div className="hb-d hb-q" data-long={t.q.q.length > 70 ? "true" : "false"}>{t.together ? t.q.answer : t.q.q}</div>
+            {t.frame && !t.together && <div className="hb-frame">{t.frame}</div>}
+          </div>
+          <div className="hb-note" role="status">{note}</div>
+
+          {!t.together && t.way.by === "tap" && t.way.options && (
+            <div className="hb-opts" role="group" aria-label="Options">
+              {t.way.options.map((o, i) => (
+                <button key={o} type="button" className="hb-opt" disabled={!open || t.struck.includes(o)} data-struck={t.struck.includes(o) ? "true" : "false"} onClick={() => tap(o)}>
+                  <b className="hb-d">{LETTERS[i]}</b><span>{o}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {!t.together && t.way.by === "type" && (
+            <form onSubmit={(e) => { e.preventDefault(); sendTyped(); }}>
+              <input className="hb-type" value={typed} onChange={(e) => { setTyped(e.target.value); fx?.pulse?.(); }} disabled={!open} placeholder={open ? "Type the answer" : "Think first"} autoFocus autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label="Type the answer" />
+              <button type="submit" className="hb-d hb-go" disabled={!open || !typed.trim()}>CHECK</button>
+            </form>
+          )}
+          {!t.together && t.way.by === "build" && (
+            <div>
+              <div className="hb-slots" aria-label="Your sentence" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const i = Number(e.dataTransfer.getData("text/plain")); if (Number.isInteger(i)) place(i, -1); }}>
+                {placed.map((i) => (
+                  <button key={i} type="button" className="hb-tile" data-placed="true" draggable={open} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i))} onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => { e.preventDefault(); e.stopPropagation(); const from = Number(e.dataTransfer.getData("text/plain")); if (Number.isInteger(from) && from !== i) place(from, i); }} onClick={() => place(i)}>{tiles[i]}</button>
+                ))}
+              </div>
+              <div className="hb-tiles" aria-label="Words">
+                {tiles.map((w, i) => placed.includes(i) ? null : (
+                  <button key={i} type="button" className="hb-tile" disabled={!open} draggable={open} onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i))} onClick={() => place(i)}>{w}</button>
+                ))}
+              </div>
+              <button type="button" className="hb-d hb-go" disabled={!open || placed.length !== tiles.length} onClick={sendBuilt}>CHECK</button>
+            </div>
+          )}
+
+          <div className="hb-grow">
+            {(t.together || t.way.by === "say") && (
+              <>
+                <div className="hb-lab">{micOn && !t.way.teacherOnly ? (listening ? "We hear you" : open ? "The teacher decides" : "Get ready") : "The teacher listens"}</div>
+                <div className="hb-mic" style={{ margin: "calc(var(--u) * 10) 0 calc(var(--u) * 6)" }}>
+                  <MicDot off={!micOn || !!t.way.teacherOnly || !listening} />
+                  <Wave ref={waveRef} />
+                </div>
+                <div className="hb-heard" aria-live="polite">{heard ? `“${heard}”` : ""}</div>
+              </>
+            )}
+            <div className="hb-keys">Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip</div>
+            <div style={{ display: "flex", gap: "calc(var(--u) * 10)", marginTop: "calc(var(--u) * 10)" }}>
+              <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: true, teacher: true })}>Right</button>
+              <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: false, teacher: true })}>Not yet</button>
+              <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => { stopVoice(); p.onSkip(); }}>Skip</button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>
+            <div className="hb-d hb-echo-head" style={{ color: p.echo?.ok ? "#b9ffb0" : "#d9b8ff" }}>{p.echo?.headline}</div>
+            {p.echo?.note && <div className="hb-note">{p.echo.note}</div>}
+          </div>
+          {ans && (
+            <div>
+              <div className="hb-lab">The answer</div>
+              <div className="hb-d hb-echo-ans">{ans}</div>
+            </div>
+          )}
+          {t.q.explain && (
+            <div>
+              <div className="hb-lab">Why</div>
+              <div className="hb-echo-why">{t.q.explain}</div>
+            </div>
+          )}
+          <div className="hb-grow">
+            <button type="button" className="hb-d hb-go" onClick={p.onNext} autoFocus>NEXT</button>
+            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 10)" }}>Teacher: <kbd>Space</kbd> next</div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

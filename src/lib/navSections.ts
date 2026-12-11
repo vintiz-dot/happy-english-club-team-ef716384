@@ -52,6 +52,7 @@ const REC = "record recording microphone lapel s500 audio lesson transcript anal
 const LANG = "picture pictures sentence esl symbols arasaac widgit reader";
 const SPEAKERS = "who's speaking speaker tap talk time teaching assistant";
 const ROLL_CALL = "voice roll call voiceprint enrol enrolment lark mic voice card";
+const GAMES_WORDS = "game games play arcade hushbreakers crew run questions quiz upload spreadsheet template assign home blooket kahoot";
 const BOOKS = "flipbook flipbooks lesson decks plays present book";
 const VIDEOS = "video homework progress recordings talk";
 
@@ -120,6 +121,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
         // Team Showdown on the big screen, and who has been speaking this week (owner, 10 Dec 2026).
         { label: "Speaking games", path: "/teacher/speak-games", icon: "AudioLines", keywords: "game showdown speak play team fluency" },
+        // Every game in one place: play on the class screen, the question sets, what is set for home (owner, 11 Dec 2026).
+        { label: "Games", path: "/teacher/arcade", icon: "Gamepad2", keywords: GAMES_WORDS },
       ],
     },
     // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
@@ -173,6 +176,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Language support", "/teacher/language-support", "Languages", LANG),
     // Team Showdown on the big screen, and who has been speaking this week (owner, 10 Dec 2026).
     one("Speaking games", "/teacher/speak-games", "AudioLines", "game showdown speak play team fluency"),
+    // Every game in one place: play on the class screen, the question sets, what is set for home (owner, 11 Dec 2026).
+    one("Games", "/teacher/arcade", "Gamepad2", GAMES_WORDS),
     // Run sheets and each lesson's paper, with the printing switches (owner, 10 Dec 2026).
     one("Lesson packs", "/lesson-packs", "Printer", "run sheet print printer paper quiz homework teacher copy zalo plan automatic", ["/lesson-pack/*"]),
   ] },

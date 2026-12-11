@@ -202,14 +202,16 @@ console.log("copy: both languages, drafts marked, nothing a child should not rea
   ok("every verdict and every kind of task has its line", ["silent", "not-it", "nearly", "missing-word", "too-short", "read-back"].every((w) => `why.${w}` in C.speakCopy) && ["name", "echo", "recall", "fix", "join", "use", "answer", "talk"].every((k) => `do.${k}` in C.speakCopy));
 }
 
-console.log("source: routed, on the menus, and the preview is harmless");
+console.log("source: routed, on the menus, and the preview is harmless and for staff");
 {
   const app = read("src/App.tsx"), nav = read("src/lib/navSections.ts"), crumbs = read("src/lib/breadcrumbs.ts");
-  ok("the page and the preview are routed", /path="\/student\/games" element=\{<StudentGames \/>\}/.test(app) && /path="\/games-preview" element=\{<GamesPreview \/>\}/.test(app));
+  ok("the page and the preview are routed", /path="\/student\/games" element=\{<StudentGames \/>\}/.test(app) && /path="\/games-preview" element=\{<ProtectedRoute allowedRole=\{\["teacher", "admin"\]\}><GamesPreview \/><\/ProtectedRoute>\}/.test(app));
   ok("both are in the breadcrumb route list", crumbs.includes('"/student/games"') && crumbs.includes('"/games-preview"'));
   ok("a child's menu and a parent's menu both lead to the games", /id: "games", copy: "nav\.games", path: "\/student\/games"/.test(nav) && /id: "games", copy: "family\.games", path: "\/student\/games"/.test(nav));
   ok("the family home's child card leads to that child's games", /to=\{`\/student\/games\?student=\$\{child\.id\}`\}/.test(read("src/components/family/portrait/ChildPortrait.tsx")));
-  ok("the preview needs no sign-in", read("src/lib/publicPaths.ts").includes('"/games-preview"'));
+  // owner, 11 Dec 2026: only the teacher assigns a game, so the preview is a teacher's page, not an open address
+  ok("the preview is not a public page any more", !read("src/lib/publicPaths.ts").includes('"/games-preview"'));
+  ok("a child's page shows only the games the teacher set", /allowed=\{allowed\}/.test(read("src/pages/StudentGames.tsx")) && /assignedFor\(child!\)/.test(read("src/pages/StudentGames.tsx")) && /allowed\.includes\(g\.game\)/.test(read("src/components/speakGames/SpeakGames.tsx")));
   const preview = read("src/pages/GamesPreview.tsx");
   ok("the preview keeps its record in the page and plays as a preview", /memoryStore\(/.test(preview) && /\bpreview\b/.test(preview) && !/databaseStore|supabase/.test(preview.replace(/\/\*[\s\S]*?\*\//, "")));
   const listen = read("src/lib/speakGames/listen.ts");

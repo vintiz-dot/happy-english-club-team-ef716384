@@ -61,7 +61,6 @@ const PUBLIC = {
   "/r/:token": "a parent's secret lesson-report link, the button of the Zalo message (zalo-reports)",
   "/feedback": "the reception QR code (ReceptionTab)",
   "/board-preview/:style": "the display boards with made-up children, for checking a look (leaderboard AGENTS.md)",
-  "/games-preview": "the speaking games with no sign-in and nothing saved, for checking how a game plays (docs/agents/speaking-games.md)",
 };
 // CONTEXT[role][route] = the visible control that opens it (detail pages, redirects kept for old links).
 const CONTEXT = {
@@ -73,6 +72,7 @@ const CONTEXT = {
     "/admin/tuition-review": "Home > alert queue 'bills needing review' (AdminAlerts); Finance > Tuition toolbar (TuitionToolbar)",
     "/students/:id/tuition": "kept for old links; 'Open the bill' now opens /students/:id (checkProblems.ts)",
     "/teacher/dashboard": "breadcrumb 'Teacher' on any /teacher/* page (breadcrumbs.ts PARENT_PAGES)",
+    "/games-preview": "Games > Games for home > 'Try these games yourself' (HomeGames)",
     "/board-window/:classId": "Classes > class > Leaderboard > New window (ClassLeaderboardShared)",
     "/teacher/lesson-report/:sessionId": "Lesson reports > a row (TeacherClassReports); Schedule > lesson > Class report (AttendanceDrawer)",
     "/teacher/lesson-highlights/:sessionId": "the bell's 'highlights ready' (NotificationBell); the recording bar's 'Highlights ready' line after Stop (SpeakerBarStrip)",
@@ -90,6 +90,7 @@ const CONTEXT = {
   teacher: {
     "/students/:id": "Class speaking > a child's name opens their Journey (SpeakingJourney)",
     "/teacher/dashboard": "sidebar Home (/dashboard redirects here)",
+    "/games-preview": "Games > Games for home > 'Try these games yourself' (HomeGames)",
     "/board-window/:classId": "Leaderboard > New window (ClassLeaderboardShared); Classroom tools > Leaderboard",
     "/teacher/classes/:id": "Home > a class card (TeacherDashboard)",
     "/teacher/lesson-reports": "Class notes & reports > tab Lesson monitor, for a pilot teacher only (navSections pilotOnly)",

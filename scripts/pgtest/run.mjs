@@ -695,6 +695,11 @@ const SUITES = [
   { name: "speaking games grammar coach db", file: "speak-coach-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql"] },
   { name: "teach pip", file: "teach-pip.test.mjs", migrations: [] },
   { name: "teach pip db", file: "teach-pip-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211110000_teach_pip.sql"] },
+  // The games arcade (owner, 11 Dec 2026): the teacher's question sets read from a spreadsheet, one question card
+  // and one price for an answer in every mode, Crew Run's rules; and the database side: sets, assigning by staff of
+  // the class only, and a home game refused until the teacher has set it.
+  { name: "games arcade", file: "arcade.test.mjs", migrations: [] },
+  { name: "games arcade db", file: "arcade-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql"] },
 ];
 
 const run = (suite) =>

@@ -372,6 +372,9 @@ console.log('\n2. every RPC called is pinned');
     speak_spend: 'no (the same people: game coins for a power-up, never below zero; coins are not points and not money)',
     speak_class_finish: "points (the class's teacher or admin: a class game's results for enrolled children, the same caps and ledger)",
     speak_class_week: "read (a class's teacher or admin, or one enrolled child: who said how many things right this week)",
+    // The games arcade (20261211130000_arcade_games.sql, 11 Dec 2026): read before pinning. No money and no points.
+    // The same migration adds one refusal to speak_finish (a home game the teacher has not set), nothing it writes.
+    arcade_assigned: "read (the child, their family, a teacher of one of the child's classes or admin: which games are set for the child's classes; no questions, no answers)",
     // Teach Pip (20261211110000_teach_pip.sql, 11 Dec 2026): read before pinning. No money anywhere; pip_close writes a
     // fixed few class points through the ledger, inside the games' daily cap, and only the edge function may call it.
     pip_home: "read (the child, their family, their teacher or admin, enrolled in that class: the child's talks; a result only once a teacher approved it)",

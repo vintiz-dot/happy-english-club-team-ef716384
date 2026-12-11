@@ -76,6 +76,7 @@ const BoardPreview = lazy(() => import("./pages/BoardPreview"));
 const GamesPreview = lazy(() => import("./pages/GamesPreview"));
 const StudentGames = lazy(() => import("./pages/StudentGames"));
 const TeacherSpeakGames = lazy(() => import("./pages/TeacherSpeakGames"));
+const TeacherGames = lazy(() => import("./pages/TeacherGames"));
 const TeacherPayroll = lazy(() => import("./pages/TeacherPayroll"));
 const TeacherAttendance = lazy(() => import("./pages/TeacherAttendance"));
 const TeacherAssignments = lazy(() => import("./pages/TeacherAssignments"));
@@ -240,8 +241,9 @@ function AppContent() {
                   <Route path="/teacher/dashboard" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherDashboard /></ProtectedRoute>} />
                   {/* Made-up children only: no sign-in, nothing read from the database. */}
                   <Route path="/board-preview/:style" element={<BoardPreview />} />
-                  {/* The speaking games with no sign-in: nothing read from the database, nothing saved. */}
-                  <Route path="/games-preview" element={<GamesPreview />} />
+                  {/* The home games for a teacher to try: nothing read from the database, nothing saved. Staff only
+                      (owner, 11 Dec 2026: only the teacher assigns a game, so no child reaches one by an address). */}
+                  <Route path="/games-preview" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><GamesPreview /></ProtectedRoute>} />
                   <Route path="/board-window/:classId" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><ClassBoardWindow /></ProtectedRoute>} />
                   <Route path="/teacher/classes/:id" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherClassDetail /></ProtectedRoute>} />
                   <Route path="/teacher/payroll" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPayroll /></ProtectedRoute>} />
@@ -250,6 +252,7 @@ function AppContent() {
                   <Route path="/teacher/journal" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherJournal /></ProtectedRoute>} />
                   <Route path="/teacher/exam-reports" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherExamReports /></ProtectedRoute>} />
                   <Route path="/teacher/level-defense" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLevelDefense /></ProtectedRoute>} />
+                  <Route path="/teacher/arcade" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherGames /></ProtectedRoute>} />
                   <Route path="/teacher/speak-games" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherSpeakGames /></ProtectedRoute>} />
                   <Route path="/teacher/leaderboards" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherLeaderboards /></ProtectedRoute>} />
                   <Route path="/teacher/resources" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherResources /></ProtectedRoute>} />
