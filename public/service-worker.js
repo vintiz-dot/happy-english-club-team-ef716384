@@ -1,7 +1,9 @@
 // v2 (9 Dec 2026): v1 caches could hold a web page saved under a script's address (a network filter's page, or the
 // site's "page not found" page, both answered 200). The app then asked for that script, got the page, and reloaded
 // without end (Mars, 9 Dec). A new name drops every v1 cache when this worker takes over.
-const CACHE_NAME = "happy-class-mate-v2";
+// v3 (11 Dec 2026): new app icons under the same addresses (/icons/icon-192.png, -512); a new name drops the old
+// copies so the browser's icon check sees the new pictures, not the cached ones.
+const CACHE_NAME = "happy-class-mate-v3";
 
 // Is this response what the request asked for? A script or style sheet that comes back as a web page is never kept
 // and never served from the cache.
@@ -22,7 +24,10 @@ const ASSETS_TO_CACHE = [
   "/placeholder.svg",
   "/images/hec_logo.png",
   "/icons/icon-192.png",
-  "/icons/icon-512.png"
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-192.png",
+  "/icons/icon-maskable-512.png",
+  "/apple-touch-icon.png"
 ];
 
 // Install Event
