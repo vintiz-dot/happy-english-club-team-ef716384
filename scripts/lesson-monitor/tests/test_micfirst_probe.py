@@ -163,6 +163,30 @@ def test_the_shadow_numbers_as_the_job_would_make_them(monkeypatch):
     assert KA not in str(got) and KB not in str(got)
 
 
+def test_each_clips_answer_is_kept_in_a_file_only_when_asked_and_never_in_the_numbers(monkeypatch, tmp_path):
+    import json
+    import stat
+    _tracks, aligned, results, marks, seats, emb, lk = _second_run_classroom(monkeypatch)
+    rows: list = []
+    got = mp.shadow_part(results, lk, marks, seats, aligned, emb, {KA, KB}, rows, "rec-1")
+    plain = mp.shadow_part(results, lk, marks, seats, aligned, emb, {KA, KB})
+    assert {k: v for k, v in got.items() if k != "seconds_taken"} == {k: v for k, v in plain.items() if k != "seconds_taken"}
+    assert KA not in str(got) and KB not in str(got)
+    # KA's talk at 165-185 s is outside every turn: named by KA's own mic and voice, in the list as in the numbers
+    named = [r for r in rows if r["named"]]
+    assert named and {r["who"] for r in named} == {KA} and {r["mic"] for r in named} == {"mic1"}, rows
+    assert abs(sum(r["len"] for r in named) - got["shown"]["would_name_s"]) < 0.2
+    assert all(r["rec"] == "rec-1" and r["a"] >= 152 for r in rows)      # nothing from inside the turns
+    # the file: one JSON object per line, for the job's account only; a second run of a lesson replaces its rows
+    path = tmp_path / "gold" / "decisions.jsonl"
+    assert mp.keep_decisions(path, "rec-1", rows) == len(rows)
+    assert mp.keep_decisions(path, "rec-2", [dict(rows[0], rec="rec-2")]) == 1
+    assert mp.keep_decisions(path, "rec-1", rows[:2]) == 2
+    kept = [json.loads(ln) for ln in path.read_text().splitlines()]
+    assert [r["rec"] for r in kept] == ["rec-2", "rec-1", "rec-1"] and kept[1:] == rows[:2]
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and not list(path.parent.glob("*.part"))
+
+
 def test_the_teacher_part_with_the_naming_rate_threads_probe_beside(monkeypatch, tmp_path):
     """bleed_probe.py is the naming-rate thread's file and is not in this branch: without a copy on the path the
     probe simply leaves the part out, and this test is skipped."""

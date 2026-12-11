@@ -13,8 +13,10 @@
 //      the page reloads (owner, 7 Dec 2026: "Use rclone inside the app");
 //   6. print a lesson's papers on a printer chosen by name, with nobody at the print dialog (lib/printing.cjs;
 //      owner, 10 Dec 2026). The website makes the pages and decides when; the app only prints them.
+//   7. hear the voice points talk key from any window on the laptop (lib/talkKey.cjs; 11 Dec 2026): while voice
+//      points listens, the key the teacher chose (or a clicker's button) reaches the page whatever is in front.
 // Teachers, students and families keep using the website everywhere else; nothing here changes it for them.
-const { app, BrowserWindow, Tray, Menu, Notification, dialog, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, session, shell } = require("electron");
+const { app, BrowserWindow, Tray, Menu, Notification, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, session, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadSettings, saveSettings, sameSite } = require("./lib/settings.cjs");
@@ -26,6 +28,7 @@ const { startUpdater } = require("./lib/updater.cjs");
 const { fixShortcuts, setWindowDetails } = require("./lib/shortcuts.cjs");
 const { makeRclone } = require("./lib/rclone.cjs");
 const { makePrinting, windowsQueue } = require("./lib/printing.cjs");
+const { makeTalkKey } = require("./lib/talkKey.cjs");
 const APP_ID = "club.happyenglish.classroom";
 
 const SCAN_MS = 4000;
@@ -117,12 +120,13 @@ function createWindow(hidden) {
 
   // A full page load starts the page's state again; it says again what it is doing once loaded.
   win.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) { power.clear(); lark = { lesson: null, lines: [] }; refreshTray(); }
+    if (details.isMainFrame && !details.isSameDocument) { power.clear(); talkKey.clear(); lark = { lesson: null, lines: [] }; refreshTray(); }
   });
   // The page crashed or hung: load it again (the website's queues carry on from what they saved).
   win.webContents.on("render-process-gone", (_e, d) => {
     log(`page process gone (${d.reason}); loading the page again`);
     power.clear();
+    talkKey.clear();
     if (!quitting) setTimeout(() => win && !win.isDestroyed() && win.loadURL(settings.site), 3000);
   });
   win.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
@@ -260,6 +264,25 @@ ipcMain.on("hec:lark", (e, r) => {
   refreshTray();
 });
 ipcMain.on("hec:show", (e) => { if (win && e.sender === win.webContents) show(); });
+
+// Voice points: the talk key from any window (lib/talkKey.cjs). The page names the key while it listens and takes it
+// back when it stops; the app never opens the microphone, shows a window or takes the focus for it.
+const talkKey = makeTalkKey({
+  globalShortcut,
+  send: (code, where) => { if (win && !win.isDestroyed()) win.webContents.send("hec:talk-key", { code, where }); },
+  log,
+});
+ipcMain.handle("hec:talk-key-set", async (e, code) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, anyWindow: false, why: "window" };
+  return talkKey.set(typeof code === "string" ? code : "");
+});
+// The app's other windows (the board window): a press of the talk key there goes to the page that listens.
+app.on("browser-window-created", (_e, w) => {
+  w.webContents.on("before-input-event", (ev, input) => {
+    if (win && !win.isDestroyed() && w === win) return;        // the main window's page hears its own keys
+    if (talkKey.fromWindow(input)) ev.preventDefault();
+  });
+});
 ipcMain.on("hec:drives-now", (e) => { if (win && e.sender === win.webContents) e.sender.send("hec:drives", drives); });
 // Lark transmitters: number, read, files, clear (lib/larkIpc.cjs). The page asks; nothing there starts by itself.
 registerLark({
@@ -467,5 +490,6 @@ app.on("before-quit", (e) => {
   e.preventDefault();
   tv.stop();
   rclone.stopAll();
+  talkKey.clear();
   void power.shutdown().finally(() => { cleaned = true; log("app quit"); app.quit(); });
 });
