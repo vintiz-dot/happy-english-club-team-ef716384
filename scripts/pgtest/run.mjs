@@ -397,6 +397,7 @@ const SUITES = [
   { name: "reception TV screens moved frame by frame (Remotion design)", file: "reception-frames.test.mjs", migrations: [] },
   // Reception TV, "Top speakers this week" (owner, 10 Dec 2026): each class's top speaker in the speaking games; the rule, the real feed, the scene, the loop.
   { name: "reception TV top speakers of the week", file: "reception-speakers.test.mjs", migrations: [] },
+  { name: "reception TV keeps its permission without the laptop", file: "reception-tv-permission.test.mjs", migrations: ["20261211210000_reception_tv_permission.sql"] },
   // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
   { name: "reception highlight backup", file: "reception-highlight-backup.test.mjs", migrations: [] },
   { name: "reception highlight backup database", file: "reception-highlight-backup-db.test.mjs", migrations: [] },
