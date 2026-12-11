@@ -700,6 +700,9 @@ const SUITES = [
   // the class only, and a home game refused until the teacher has set it.
   { name: "games arcade", file: "arcade.test.mjs", migrations: [] },
   { name: "games arcade db", file: "arcade-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql"] },
+  // Lane Dash, the three-lane runner in the arcade: the answer pays, the dash stays small beside it, speed scores
+  // nothing, no blocks under ten, the crew behind earns double.
+  { name: "games arcade lane dash", file: "arcade-dash.test.mjs", migrations: [] },
   // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
   // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
   { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },

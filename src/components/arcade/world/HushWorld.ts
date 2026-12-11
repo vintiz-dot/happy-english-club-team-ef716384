@@ -32,7 +32,7 @@ import {
 } from "./materials";
 
 export type Quality = "high" | "medium" | "low";
-export type Shot = "ride" | "gate" | "crate" | "boss" | "podium";
+export type Shot = "ride" | "gate" | "crate" | "boss" | "podium" | "dash";
 
 export interface WorldOptions {
   /** one colour per crew, in crew order */
@@ -65,7 +65,22 @@ const CAM: Record<Shot, { pos: [number, number, number]; look: [number, number, 
   crate: { pos: [0.4, 3.3, 13.2], look: [0.2, 4.1, -9], shift: 0, fov: 38 },
   boss: { pos: [-1.6, 2.7, 11.8], look: [-0.5, 13.5, -40], shift: 0.28, fov: 46 },
   podium: { pos: [0, 3.3, 10.5], look: [0, 2.7, -6], shift: 0, fov: 38 },
+  // the runner: behind and above the rider, the three lanes laid out ahead
+  dash: { pos: [0, 7.4, 13.6], look: [0, 1.2, -22], shift: 0, fov: 47 },
 };
+
+/** The runner's three lanes across the road, and what one dash lays on them (laneDash.ts makes the course). */
+export const LANE_X = [-5.6, 0, 5.6];
+export interface DashRow { at: number; cells: ("spark" | "block" | null)[] }
+export interface DashHooks {
+  /** a spark was picked up; `n` so far */
+  spark?: (n: number) => void;
+  /** the rider ran into a block */
+  bump?: () => void;
+  /** the dash is over, with the sparks picked up */
+  done: (sparks: number) => void;
+}
+interface DashItem { mesh: THREE.Mesh; kind: "spark" | "block"; lane: number; live: boolean; gone: number }
 
 interface RiderRig {
   group: THREE.Group;
@@ -133,8 +148,17 @@ export class HushWorld {
   private heroLight = new THREE.PointLight(0xfff1dc, 60, 26, 1.6);
   private hitLight = new THREE.PointLight(0xffc680, 0, 60, 1.5);
 
+  private dashItems: DashItem[] = [];
+  private dashOn = false;
+  private dashT = 0;
+  private dashLen = 0;
+  private dashLane = 1;
+  private dashGot = 0;
+  private dashSlow = 0;
+  private dashHooks: DashHooks | null = null;
+
   private speed = 0;
-  private mode: "idle" | "approach" | "stopped" | "burst" | "cruise" = "idle";
+  private mode: "idle" | "approach" | "stopped" | "burst" | "cruise" | "dash" = "idle";
   private modeT = 0;
   private onArrive: (() => void) | null = null;
   private active = 0;
@@ -320,8 +344,75 @@ export class HushWorld {
     this.riders.forEach((_, i) => this.play(i, "Cheer", true));
   }
 
+  // ------------------------------------------------------------------ the runner (Lane Dash)
+
+  /**
+   * A dash down the three lanes: the active rider runs alone, sparks and blocks come at them, `steer` changes
+   * lane. It lasts `seconds` whatever happens (a bump slows the street for a moment and takes nothing), then
+   * `hooks.done` is called with the sparks picked up.
+   */
+  dash(course: { seconds: number; rows: DashRow[] }, hooks: DashHooks) {
+    if (!this.dashItems.length) this.buildDash();
+    const pace = this.calm ? 32 : 44;
+    for (const it of this.dashItems) { it.live = false; it.mesh.visible = false; }
+    for (const row of course.rows) {
+      row.cells.forEach((cell, lane) => {
+        if (!cell) return;
+        const it = this.dashItems.find((x) => !x.live && x.kind === cell);
+        if (!it) return;
+        it.live = true; it.lane = lane; it.gone = 0;
+        it.mesh.visible = true;
+        it.mesh.scale.setScalar(1);
+        it.mesh.position.set(LANE_X[lane], cell === "spark" ? 1.9 : 2.0, -row.at * pace);
+      });
+    }
+    this.gems.forEach((m) => { m.visible = false; });
+    this.dashOn = true; this.dashT = 0; this.dashLen = course.seconds; this.dashLane = 1; this.dashGot = 0; this.dashSlow = 0;
+    this.dashHooks = hooks;
+    this.mode = "dash"; this.modeT = 0;
+    this.shot = "dash";
+    this.riders.forEach((r, i) => { r.group.visible = i === this.active; });
+    this.riders[this.active]?.target.set(LANE_X[1], 0, 0);
+  }
+
+  /** One lane left (-1) or right (1). */
+  steer(dir: -1 | 1) { if (this.dashOn) this.dashLane = Math.max(0, Math.min(2, this.dashLane + dir)); }
+  /** Straight to a lane: 0 left, 1 middle, 2 right (a tap on that part of the screen). */
+  steerTo(lane: number) { if (this.dashOn) this.dashLane = Math.max(0, Math.min(2, Math.round(lane))); }
+  /** Where the dash is, for the screen and the tests. */
+  dashState() { return { on: this.dashOn, lane: this.dashLane, got: this.dashGot, left: Math.max(0, this.dashLen - this.dashT), items: this.dashItems.filter((x) => x.live).map((x) => ({ kind: x.kind, lane: x.lane, z: Math.round(x.mesh.position.z * 10) / 10 })) }; }
+
+  private endDash() {
+    const hooks = this.dashHooks;
+    this.dashOn = false; this.dashHooks = null;
+    for (const it of this.dashItems) { it.live = false; it.mesh.visible = false; }
+    this.riders.forEach((r) => { r.group.visible = true; });
+    this.setActive(this.active);
+    this.mode = "cruise"; this.modeT = 0;
+    this.shot = "ride";
+    hooks?.done(this.dashGot);
+  }
+
+  private buildDash() {
+    const sparkG = new THREE.OctahedronGeometry(0.9, 0);
+    const blockG = new THREE.OctahedronGeometry(2.0, 0);
+    for (let i = 0; i < 26; i++) {
+      const c = [0x7df3ff, 0xffd166, 0xff7ad9][i % 3];
+      const mesh = new THREE.Mesh(sparkG, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.2, roughness: 0.1, metalness: 0.2 }));
+      mesh.scale.y = 1.35; mesh.visible = false; this.scene.add(mesh);
+      this.dashItems.push({ mesh, kind: "spark", lane: 1, live: false, gone: 0 });
+    }
+    // a block is a lump of the Hush: dark, with a cold violet edge, never the colour of a spark
+    for (let i = 0; i < 18; i++) {
+      const mesh = new THREE.Mesh(blockG, new THREE.MeshStandardMaterial({ color: 0x120b26, emissive: 0x7a2cff, emissiveIntensity: 1.0, roughness: 0.25, metalness: 0.7, flatShading: true }));
+      mesh.visible = false; this.scene.add(mesh);
+      this.dashItems.push({ mesh, kind: "block", lane: 1, live: false, gone: 0 });
+    }
+  }
+
   /** The crews line up, first place highest. `order` is crew indexes from first to last. */
   podium(order: number[]) {
+    if (this.dashOn) { this.dashHooks = null; this.endDash(); }
     this.podiumOn = true;
     this.shot = "podium";
     this.mode = "idle";
@@ -880,6 +971,9 @@ export class HushWorld {
     } else if (this.mode === "burst") {
       this.speed = ease(this.speed, this.calm ? 34 : 60, 5, dt);
       if (this.modeT > 1.35) this.mode = "cruise";
+    } else if (this.mode === "dash") {
+      this.dashSlow = Math.max(0, this.dashSlow - dt);
+      this.speed = ease(this.speed, (this.calm ? 32 : 44) * (this.dashSlow > 0 ? 0.5 : 1), 5, dt);
     } else if (this.mode === "cruise") this.speed = ease(this.speed, 8, 1.6, dt);
     else this.speed = ease(this.speed, 0, 4, dt);
     const move = this.speed * dt;
@@ -915,11 +1009,16 @@ export class HushWorld {
     // ---- riders
     this.riders.forEach((r, i) => {
       const lead = i === this.active && !this.podiumOn;
-      r.group.position.x = ease(r.group.position.x, r.target.x + (this.podiumOn ? 0 : Math.sin(t * 0.7 + r.phase) * (lead ? 0.35 : 0.8) * Math.min(1, this.speed / 20)), 3, dt);
+      const steering = this.dashOn && lead;
+      if (steering) r.target.x = LANE_X[this.dashLane];
+      const wasX = r.group.position.x;
+      r.group.position.x = steering ? ease(wasX, r.target.x, 11, dt)
+        : ease(wasX, r.target.x + (this.podiumOn ? 0 : Math.sin(t * 0.7 + r.phase) * (lead ? 0.35 : 0.8) * Math.min(1, this.speed / 20)), 3, dt);
       r.group.position.z = ease(r.group.position.z, r.target.z, 3, dt);
       const hover = Math.sin(t * 2.1 + r.phase) * 0.12;
       r.group.position.y = ease(r.group.position.y, r.lift + hover + (this.mode === "burst" && lead ? 0.5 : 0), 5, dt);
-      r.group.rotation.z = Math.cos(t * 0.7 + r.phase) * 0.06 * Math.min(1, this.speed / 20) + (lead ? 0.04 : -0.05);
+      r.group.rotation.z = steering ? ease(r.group.rotation.z, Math.max(-0.45, Math.min(0.45, -(r.target.x - r.group.position.x) * 0.16)), 12, dt)
+        : Math.cos(t * 0.7 + r.phase) * 0.06 * Math.min(1, this.speed / 20) + (lead ? 0.04 : -0.05);
       r.board.rotation.x = Math.sin(t * 1.3 + r.phase) * 0.03 - Math.min(0.12, this.speed / 400);
       r.mixer?.update(dt);
       const trail = r.group.children[1] as THREE.Mesh;
@@ -928,6 +1027,7 @@ export class HushWorld {
     });
     const hero = this.riders[this.active];
     if (hero) this.heroLight.position.set(hero.group.position.x + 4, 5.5, hero.group.position.z + 6);
+    this.heroLight.intensity = ease(this.heroLight.intensity, 60, 6, dt);
 
     // ---- bots wake inside the colour
     for (const b of this.bots) {
@@ -943,6 +1043,42 @@ export class HushWorld {
         on.reset().play(); on.crossFadeFrom(off, 0.3, false);
       }
       b.mixer.update(awake ? dt : dt * 0.15);
+    }
+
+    // ---- the runner: sparks and blocks come down the lanes
+    if (this.dashOn) {
+      this.dashT += dt;
+      const x = hero ? hero.group.position.x : 0;
+      for (const it of this.dashItems) {
+        if (!it.live) continue;
+        const m = it.mesh;
+        m.position.z += move;
+        m.rotation.y += dt * (it.kind === "spark" ? 3 : 0.6);
+        if (it.gone > 0) {
+          // picked up or knocked aside: it shrinks away in a blink
+          it.gone -= dt;
+          m.scale.setScalar(Math.max(0.01, it.gone / 0.18));
+          if (it.kind === "spark") m.position.y += dt * 9; else m.position.x += dt * (it.lane === 0 ? -18 : 18);
+          if (it.gone <= 0) { it.live = false; m.visible = false; }
+          continue;
+        }
+        if (it.kind === "spark") m.position.y = 1.9 + Math.sin(t * 4 + m.position.z * 0.2) * 0.16;
+        if (m.position.z > -1.6 && m.position.z < 1.8 && Math.abs(LANE_X[it.lane] - x) < 2.5) {
+          it.gone = 0.18;
+          if (it.kind === "spark") {
+            this.dashGot++;
+            this.heroLight.intensity = 110; // a wink of light on the rider; it eases back below
+            this.dashHooks?.spark?.(this.dashGot);
+          } else {
+            this.dashSlow = 0.7;
+            this.shake = this.calm ? 0 : 0.3;
+            this.hurtFlash = 1;
+            this.play(this.active, "Hit_A");
+            this.dashHooks?.bump?.();
+          }
+        } else if (m.position.z > 9) { it.live = false; m.visible = false; }
+      }
+      if (this.dashT >= this.dashLen) this.endDash();
     }
 
     // ---- gems on the road are picked up as they reach the riders
@@ -1065,9 +1201,11 @@ export class HushWorld {
 
     // ---- camera
     const shot = CAM[this.shot];
-    const rate = this.shot === "crate" || this.shot === "podium" ? 2.6 : 2.0;
-    this.camPos.set(ease(this.camPos.x, shot.pos[0], rate, dt), ease(this.camPos.y, shot.pos[1], rate, dt), ease(this.camPos.z, shot.pos[2], rate, dt));
-    this.camLook.set(ease(this.camLook.x, shot.look[0], rate, dt), ease(this.camLook.y, shot.look[1], rate, dt), ease(this.camLook.z, shot.look[2], rate, dt));
+    const rate = this.shot === "crate" || this.shot === "podium" ? 2.6 : this.shot === "dash" ? 3.2 : 2.0;
+    // in the runner the camera leans a little with the rider, so a lane change is felt
+    const lean = this.dashOn && hero ? hero.group.position.x : 0;
+    this.camPos.set(ease(this.camPos.x, shot.pos[0] + lean * 0.45, rate, dt), ease(this.camPos.y, shot.pos[1], rate, dt), ease(this.camPos.z, shot.pos[2], rate, dt));
+    this.camLook.set(ease(this.camLook.x, shot.look[0] + lean * 0.7, rate, dt), ease(this.camLook.y, shot.look[1], rate, dt), ease(this.camLook.z, shot.look[2], rate, dt));
     this.camShift = ease(this.camShift, this.sideHud ? shot.shift : 0, 2.4, dt);
     this.kick = ease(this.kick, 0, 2.2, dt);
     this.shake = Math.max(0, this.shake - dt * 1.4);

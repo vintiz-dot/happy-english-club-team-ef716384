@@ -21,6 +21,15 @@ Read this before changing `src/lib/arcade`, `src/components/arcade`, `public/arc
 - **Removing a set** takes it off the list (`archived_at`); it is never deleted from the page.
 - The 3D city is plain three.js (`world/HushWorld.ts`), not react-three-fiber. Models are CC0 (`public/arcade/CREDITS.txt`); a new asset gets a line there with its licence.
 
+## Lane Dash (the three-lane runner, id `lane_dash`)
+The owner asked for "a subway surf with questions" (11 Dec 2026). It is an original runner in the Hushbreakers city: never the name, characters, art or look of another game.
+- Rules are in `src/lib/arcade/laneDash.ts` (pure), the screen in `LaneDash.tsx`, the street in `world/HushWorld.ts` (`dash`, `steer`, `steerTo`, `LANE_X`).
+- **The answer earns the run.** A wall is a question asked through `QuestionGate`. A right answer breaks the wall and gives that child a short dash down three lanes, steering for sparks (arrow keys, A and D, or a tap on a lane). A missed wall holds: no dash, and the question comes back later.
+- **The dash can never outweigh the answer.** Sparks pay two gems each, capped at `DASH.share` (30 %) of what the answer itself paid. Do not raise the cap: the report says points must follow the language, not the reflexes.
+- **Speed scores nothing.** A dash lasts a set time (12 seconds after a right first answer, 8 after the second try, 5 after "say it together"), never longer for a fast answer; a bump on a block only slows the rider for a moment and takes nothing away. There is no falling, no losing, no "game over".
+- **Under ten there are no blocks** (`plan.gentle`): sparks only, on a line that moves one lane at a time.
+- The crew in last place earns double sparks, the same rule as Crew Run's boss.
+
 ## Shader and screen gotchas (learnt the slow way)
 - One NaN pixel plus bloom turns the whole picture black: clamp before `sqrt()` or `pow()` of an interpolated value, and never `pow()` a negative.
 - Keep the road matt; a shiny road throws the back light at the camera.
@@ -33,4 +42,5 @@ Read this before changing `src/lib/arcade`, `src/components/arcade`, `public/arc
 ## Tests
 - `scripts/pgtest/arcade.test.mjs`: the sheet reader on the real template, judging, levels, the question rules, the shared price, a hundred whole Crew Run games.
 - `scripts/pgtest/arcade-db.test.mjs`: the migration against an in-process Postgres: who may keep, read, assign and play.
+- `scripts/pgtest/arcade-dash.test.mjs`: Lane Dash's rules over whole games: the dash's share of the gems, no blocks under ten, double for the crew behind, a missed question coming back.
 - Headless play: mount the screen in a Vite page outside the repo, drive the world with `window.__hush.world.step(0.05)`, read `window.__hush.state()`, and click through the DOM (the automation's own clicks are too slow for the question clock).
