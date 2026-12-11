@@ -1,5 +1,5 @@
 /*
- * Loudling Keep: the pieces of its screen that the arcade's own sheet (hush.css) does not have. Everything is
+ * The monster modes (Loudling Keep, Roar Ring): the pieces of their screens that the arcade's own sheet (hush.css) does not have. Everything is
  * sized in --u (one 1920th of the board's width), like the rest of the arcade, and sits inside .hb-root.
  */
 .kp-title { text-shadow: 0 calc(var(--u) * 6) 0 #201a4e, 0 0 calc(var(--u) * 60) rgba(255, 209, 102, 0.6); }
@@ -92,4 +92,27 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .kp-new, .kp-egg b, .kp-card[data-rarity="3"] .kp-card-name { animation: none; }
+}
+
+/* ------------------------------------------------------------------ Roar Ring */
+.rr-chip { padding-left: calc(var(--u) * 8) !important; }
+.rr-face { width: calc(var(--u) * 46); height: calc(var(--u) * 46); border-radius: 50%; background: rgba(255, 255, 255, 0.16); object-fit: cover; flex: none; }
+.rr-size { display: flex; gap: calc(var(--u) * 4); }
+.rr-size i { width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.rr-size i[data-on="true"] { background: #ffd166; box-shadow: 0 0 calc(var(--u) * 10) #ffd166; }
+.rr-meet { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 60); display: flex; justify-content: center; gap: calc(var(--u) * 22); pointer-events: none; }
+.rr-meet-card { min-width: calc(var(--u) * 250); padding: calc(var(--u) * 12) calc(var(--u) * 26) calc(var(--u) * 14); text-align: center; border-width: calc(var(--u) * 3); animation: hb-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.rr-meet-card small { display: block; font-size: calc(var(--u) * 20); letter-spacing: 0.14em; text-transform: uppercase; color: var(--c); }
+.rr-meet-card b { display: block; font-size: calc(var(--u) * 54); line-height: 1.05; }
+.rr-meet-card span { font-size: calc(var(--u) * 24); opacity: 0.9; }
+/* the giant's wake meter: one drop of colour for every roar it needs */
+.rr-meter { position: absolute; left: calc(var(--u) * 40); top: calc(var(--u) * 222); text-align: left; pointer-events: none; }
+.rr-meter small { display: block; font-size: calc(var(--u) * 22); letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 10) rgba(0, 0, 0, 0.9); }
+.rr-pips { display: inline-flex; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 8); padding: calc(var(--u) * 8) calc(var(--u) * 16); border-radius: 999px; background: rgba(10, 10, 30, 0.6); border: calc(var(--u) * 2) solid rgba(255, 255, 255, 0.25); }
+.rr-pips i { width: calc(var(--u) * 34); height: calc(var(--u) * 34); border-radius: 50%; background: rgba(255, 255, 255, 0.16); border: calc(var(--u) * 2) solid rgba(255, 255, 255, 0.35); box-sizing: border-box; }
+.rr-pips i[data-on="true"] { background: radial-gradient(circle at 35% 30%, #fff, #ffd166 45%, #ff8a3d); border-color: #fff3c4; box-shadow: 0 0 calc(var(--u) * 18) #ffd166; animation: hb-pop 0.35s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+@media (max-aspect-ratio: 1/1) {
+  .rr-meet { flex-wrap: wrap; bottom: 12vh; }
+  .rr-meet-card { min-width: 0; }
+  .rr-meet-card b { font-size: calc(var(--u) * 34); }
 }

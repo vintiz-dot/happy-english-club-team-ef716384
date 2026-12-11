@@ -14,18 +14,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { answered, begin, memberOf, pick, proceed, roarDone, shouted, standings, start, stars, summary, waveDone, type Hatch, type KeepState } from "@/lib/arcade/modes/keep";
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
-import { LOUDLINGS, RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
+import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
 import { spokenWords } from "@/lib/speakGames/hear";
 import { stopVoice } from "@/lib/speakGames/voice";
 import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
+import { Album, AlbumButton, Stars, toggleFull, useShout } from "./monsters/Bits";
 import { KeepWorld } from "./monsters/KeepWorld";
 import { LoudSong } from "./monsters/LoudSong";
 import { QuestionGate, type GateResult } from "./QuestionGate";
 import { usable } from "./QuestionPanel";
 import { HushAudio, type SoundMode } from "./world/audio";
 import "./hush.css";
-import "./monsters/keep.css";
+import "./monsters/monsters.css";
 
 /** Loudling Keep takes what every mode takes; `classId`, where the page gives it, keeps one album per class. */
 export type LoudlingKeepProps = ModeProps & { classId?: string };
@@ -38,8 +39,6 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =>
   const t = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
 });
-
-const thumb = (id: string) => `/arcade/monsters/thumbs/${id}.webp`;
 
 interface Tally { n: number; of: number; woken: number; slipped: number; done: boolean; noEgg: boolean }
 
@@ -64,7 +63,6 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState<SoundMode>("all");
   const [wide, setWide] = useState(true);
-  const [meter, setMeter] = useState(0);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
   const [podiumShown, setPodiumShown] = useState(false);
   const [album, setAlbum] = useState<string[]>(() => run.known);
@@ -275,22 +273,8 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
   }, [run.phase, run.log.length, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the shout: the class's own noise fills the meter (or the teacher's key does)
-  useEffect(() => {
-    if (run.phase !== "shout" || paused) return;
-    setMeter(0);
-    audioRef.current?.hush(true);
-    if (!usable(p.ear)) return;
-    const ear = p.ear;
-    let m = 0;
-    const id = setInterval(() => {
-      const level = Math.min(1, ear.level() * 2.4);
-      worldRef.current?.voice(level);
-      m = Math.max(0, Math.min(1, m + (level > 0.3 ? 0.045 * (0.5 + level) : -0.012)));
-      setMeter(m);
-      if (m >= 1) { clearInterval(id); wake(); }
-    }, 80);
-    return () => { clearInterval(id); worldRef.current?.voice(0); };
-  }, [run.phase, paused, p.ear, wake]);
+  useEffect(() => { if (run.phase === "shout" && !paused) audioRef.current?.hush(true); }, [run.phase, paused]);
+  const meter = useShout(run.phase === "shout" && !paused, p.ear, (level) => worldRef.current?.voice(level), wake);
 
   // the last screen: the stars ring one by one, and the game is kept
   useEffect(() => {
@@ -345,6 +329,9 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
   const hatchTower = card && card.tower >= 0 ? run.towers[card.tower] : null;
   const hatchHost = hatchTower ? loudling(hatchTower.monster) : null;
   const waveNo = Math.min(run.gate, run.gates);
+  // the rules count a wave the moment it starts; the screen counts each Hushling as the class sees it wake or sit down
+  const pending = run.phase === "wave" && run.wave && tally && !tally.done ? { woken: run.wave.woken - tally.woken, slipped: run.wave.slipped - tally.slipped } : { woken: 0, slipped: 0 };
+  const awakeNow = Math.max(0, run.woken - pending.woken), asleepNow = Math.max(0, run.asleep - pending.slipped);
 
   return (
     <div className="hb-root kp-root" ref={rootRef} role="application" aria-label="Hushbreakers, Loudling Keep">
@@ -399,10 +386,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
               ))}
             </div>
             <button type="button" className="hb-d hb-cta" onClick={go} disabled={!loaded} autoFocus>{loaded ? "START" : "THE ISLAND IS WAKING..."}</button>
-            <button type="button" className="hb-glass kp-album-open" onClick={() => setAlbumOpen(true)}>
-              <span className="kp-faces">{LOUDLINGS.filter((m) => have.has(m.id)).slice(0, 5).map((m) => <img key={m.id} src={thumb(m.id)} alt="" />)}</span>
-              <span>Our Loudlings: <b className="hb-d">{have.size} of {LOUDLINGS.length}</b></span>
-            </button>
+            <AlbumButton have={have} faces={[...have].slice(-5)} onOpen={() => setAlbumOpen(true)} />
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 18)" }}>
               {run.gates} waves · {plan.name} · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"} · Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip · <kbd>M</kbd> sound
             </div>
@@ -410,24 +394,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
           </div>
         )}
 
-        {albumOpen && (
-          <div className="kp-album" role="dialog" aria-label="Our Loudlings">
-            <div className="hb-d kp-album-head">OUR LOUDLINGS <span>{have.size} of {LOUDLINGS.length}</span></div>
-            <div className="kp-grid">
-              {LOUDLINGS.map((m) => {
-                const got = have.has(m.id);
-                return (
-                  <div key={m.id} className="hb-glass kp-cell" data-got={got ? "true" : "false"} data-rarity={m.rarity} style={tint(m.colour)}>
-                    <img src={thumb(m.id)} alt={got ? m.name : "A Loudling the class has not hatched yet"} draggable={false} />
-                    <b className="hb-d">{got ? m.name : "???"}</b>
-                    <small>{RARITY_NAME[m.rarity]}{got ? ` · ${m.sound}` : ""}</small>
-                  </div>
-                );
-              })}
-            </div>
-            <button type="button" className="hb-d hb-cta" onClick={() => setAlbumOpen(false)} autoFocus>BACK</button>
-          </div>
-        )}
+        {albumOpen && <Album have={have} onClose={() => setAlbumOpen(false)} />}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "boss" && (
           <div className="hb-ready kp-boss-in">
@@ -529,12 +496,10 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
           </div>
         )}
 
-        {run.phase === "podium" && podiumShown && (
+        {run.phase === "podium" && podiumShown && !albumOpen && (
           <div className="hb-center kp-end">
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 92)" }}>THE ISLAND IS AWAKE!</div>
-            <div className="kp-stars" role="img" aria-label={`${starCount} of 3 stars`}>
-              {[1, 2, 3].map((n) => <Star key={n} on={n <= starCount} delay={0.5 + (n - 1) * 0.45} />)}
-            </div>
+            <Stars count={starCount} />
             <div className="hb-sub">Your Loudlings woke {run.woken} of {run.walked} Hushlings · you woke the rest together</div>
             <div className="kp-end-row">
               {standings(run).map((s) => (
@@ -545,10 +510,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
                 </div>
               ))}
             </div>
-            <button type="button" className="hb-glass kp-album-open" onClick={() => setAlbumOpen(true)}>
-              <span className="kp-faces">{fresh.slice(0, 6).map((id) => <img key={id} src={thumb(id)} alt="" />)}</span>
-              <span>{fresh.length > 0 ? <><b className="hb-d">{fresh.length} new</b> · </> : null}Our Loudlings: <b className="hb-d">{have.size} of {LOUDLINGS.length}</b></span>
-            </button>
+            <AlbumButton have={have} faces={fresh.length ? fresh : [...have].slice(-5)} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 14)" }} role="status">
               {saved === "saving" ? "Saving the game..." : saved === "saved" ? "This game is saved for the class." : saved ? `Not saved: ${saved}` : ""}
             </div>
@@ -558,7 +520,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase !== "ready" && run.phase !== "podium" && run.phase !== "shout" && (
           <div className="hb-foot">
-            <div className="hb-glass hb-chip kp-count"><span style={{ opacity: 0.7 }}>AWAKE</span><b className="hb-d" key={run.woken}>{run.woken}</b>{run.asleep > 0 && <><span style={{ opacity: 0.7 }}>ASLEEP</span><b className="hb-d" style={{ color: "#b9b4d6" }}>{run.asleep}</b></>}</div>
+            <div className="hb-glass hb-chip kp-count"><span style={{ opacity: 0.7 }}>AWAKE</span><b className="hb-d" key={awakeNow}>{awakeNow}</b>{asleepNow > 0 && <><span style={{ opacity: 0.7 }}>ASLEEP</span><b className="hb-d" style={{ color: "#b9b4d6" }}>{asleepNow}</b></>}</div>
             {nextUp && run.phase === "ask" && <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT UP</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>}
           </div>
         )}
@@ -573,19 +535,4 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
       </div>
     </div>
   );
-}
-
-function Star({ on, delay }: { on: boolean; delay: number }) {
-  return (
-    <svg viewBox="0 0 100 100" className="kp-star" data-on={on ? "true" : "false"} style={{ animationDelay: `${delay}s` }} aria-hidden="true">
-      <path d="M50 6 62.5 35.5 94 38.5 70 59.5 77.5 91 50 74 22.5 91 30 59.5 6 38.5 37.5 35.5Z" />
-    </svg>
-  );
-}
-
-async function toggleFull(el: HTMLElement | null) {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await el?.requestFullscreen?.();
-  } catch { /* the browser said no: the game still fills the window */ }
 }

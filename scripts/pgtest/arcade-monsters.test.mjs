@@ -2,6 +2,8 @@
 //   monsters/roster.ts  the Loudlings: one list, own names
 //   modes/core.ts       crews, turns, the question that comes back, scoring (the same numbers as Crew Run)
 //   modes/keep.ts       Loudling Keep, the tower defence: eggs, towers that grow, waves, the last round
+//   modes/ring.ts       Roar Ring, the arena: champions that grow, giants woken by roars, the last round
+//   monsters/album.ts   the class's album of Loudlings
 // Drives the real files with the arcade's own sample questions.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -23,6 +25,8 @@ async function bundle(rel, name) {
 const M = await bundle("src/lib/arcade/monsters/roster.ts", "arcade-roster");
 const C = await bundle("src/lib/arcade/modes/core.ts", "arcade-core");
 const K = await bundle("src/lib/arcade/modes/keep.ts", "arcade-keep");
+const G = await bundle("src/lib/arcade/modes/ring.ts", "arcade-ring");
+const A = await bundle("src/lib/arcade/monsters/album.ts", "arcade-album");
 const L = await bundle("src/lib/arcade/levels.ts", "arcade-levels-m");
 const X = await bundle("src/lib/arcade/sample.ts", "arcade-sample-m");
 const R = await bundle("src/lib/arcade/crews.ts", "arcade-crews-m");
@@ -263,6 +267,158 @@ console.log("keep: the collection");
     for (const x of e) (half.includes(x.monster) ? old++ : fresh++);
   }
   ok("eggs lean to the kinds the class has not met", fresh > old * 1.3, `new ${fresh}, met ${old}`);
+}
+
+/** Roar Ring: play one question to the next "ask" (or the end). */
+function ringTurn(s, done) {
+  s = G.answered(s, done);
+  if (s.phase === "roar") s = G.roarDone(s);
+  if (s.phase === "woke") s = G.wokeDone(s);
+  return s;
+}
+function ringStart(o = {}) {
+  return G.met(G.begin(G.start({ players: kids(o.players ?? 8), crews: o.crews ?? 2, questions: o.questions ?? set, plan: o.plan ?? L.planFor(4), gates: o.gates ?? 8, seed: o.seed ?? 7, known: o.known ?? [] })));
+}
+function ringPlay({ chance = 0.75, seed = 7, ...o } = {}) {
+  let s = ringStart({ seed, ...o });
+  let x = seed * 7919;
+  const roll = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+  let guard = 0;
+  while (s.phase === "ask" && guard++ < 200) { const r = roll(); s = ringTurn(s, r < chance ? RIGHT : r < chance + 0.1 ? RETRY : MISS); }
+  return s;
+}
+
+console.log("ring: champions and the first giant");
+{
+  const s0 = G.start({ players: kids(9), crews: 4, questions: set, plan: L.planFor(4), gates: 8, seed: 3 });
+  eq("one champion for every crew", s0.champs.map((c) => c.crew), [0, 1, 2, 3]);
+  ok("every champion is a different Loudling", new Set(s0.champs.map((c) => c.monster)).size === 4);
+  ok("a champion walks and has a grown-up form", s0.champs.every((c) => { const m = M.loudling(c.monster); return m && m.grown && !m.flies; }));
+  eq("nothing happens before START", [s0.phase, s0.giant, s0.gate], ["ready", null, 0]);
+  const s1 = G.begin(s0);
+  eq("START shows the champions first", s1.phase, "meet");
+  const s2 = G.met(s1);
+  eq("then the first giant drops in and the first child is asked", [s2.phase, s2.giant.n, s2.giant.need, s2.giant.got, !!s2.current], ["ask", 1, 2, 0, true]);
+  ok("the giant is one of the Loudlings", !!M.loudling(s2.giant.look));
+  eq("giants need a little more each time, up to seven", [1, 2, 3, 4, 5, 6, 7, 20].map(G.needOf), [2, 3, 4, 5, 6, 7, 7, 7]);
+  eq("a champion grows at two and at four right answers", [0, 1, 2, 3, 4, 9].map(G.levelAt), [1, 1, 2, 2, 3, 3]);
+}
+
+console.log("ring: a right answer is a roar");
+{
+  let s = ringStart({ crews: 2 });
+  const crew = s.current.crew;
+  s = G.answered(s, RIGHT);
+  eq("the crew's champion roars with its size", [s.phase, s.roar.crew, s.roar.power, s.roar.woke, s.giant.got], ["roar", crew, 1, false, 1]);
+  ok("the answer is paid as in every game of the arcade", s.crews[crew].gems > 0 && s.crews[crew].fromChance === 0);
+  s = G.roarDone(s);
+  eq("then the other crew is asked", [s.phase, s.current.crew], ["ask", 1 - crew]);
+  s = G.answered(s, RIGHT);
+  eq("the second roar wakes the first giant", [s.roar.woke, s.giant.got], [true, 2]);
+  const before = s.crews.map((c) => c.gems);
+  const look = s.giant.look;
+  s = G.roarDone(s);
+  eq("it turns out to be a Loudling, and is new to the class", [s.phase, s.woke.monster, s.woke.isNew, s.woke.n], ["woke", look, !s.champs.some((c) => c.monster === look), 1]);
+  eq("waking a giant pays every crew the same", s.crews.map((c, i) => c.gems - before[i]), [G.RING.wakeBonus, G.RING.wakeBonus]);
+  s = G.wokeDone(s);
+  eq("then the next giant drops in, a bigger one", [s.phase, s.giant.n, s.giant.need, s.giant.got, s.wokenGiants.length], ["ask", 2, 3, 0, 1]);
+}
+
+console.log("ring: a champion grows with its crew's answers");
+{
+  let s = ringStart({ crews: 1, gates: 8, players: 3 });
+  s = ringTurn(s, RIGHT);
+  eq("one right answer: still small", [s.champs[0].right, s.champs[0].level], [1, 1]);
+  s = G.answered(s, RIGHT);
+  eq("the second right answer: it grows, and the roar is the bigger one", [s.roar.grew, s.roar.level, s.roar.power, s.champs[0].level], [true, 2, 2, 2]);
+  s = G.roarDone(s);
+  if (s.phase === "woke") s = G.wokeDone(s);
+  s = ringTurn(s, RETRY);
+  eq("a retry counts for growing too", s.champs[0].right, 3);
+  s = G.answered(s, RIGHT);
+  eq("the fourth: full size", [s.roar.grew, s.roar.level, s.roar.power], [true, 3, 3]);
+}
+
+console.log("ring: a miss, say it together, a skip");
+{
+  let s = ringStart({ crews: 2 });
+  const q = s.current.q.id, crew = s.current.crew;
+  s = G.answered(s, MISS);
+  eq("a miss: no roar, nothing lost, the giant snores on", [s.phase, s.roar.power, s.roar.woke, s.giant.got, s.crews[crew].gems, s.champs[crew].right], ["roar", 0, false, 0, 0, 0]);
+  ok("the missed question is kept for later", s.missed.some((m) => m.id === q));
+  s = G.roarDone(s);
+  eq("and the game goes on", s.phase, "ask");
+  s = G.answered(s, TOGETHER);
+  eq("said together: a small roar, the champion does not grow from it", [s.roar.power, s.champs[s.roar.crew].right, s.giant.got], [1, 0, 1]);
+  s = G.roarDone(s);
+  const log = s.log.length, gate = s.gate;
+  s = G.answered(s, { ok: false, tryNo: 1, skipped: true });
+  eq("a skip: not counted, straight on", [s.phase, s.log.length, s.gate], ["ask", log, gate + 1]);
+  let seen = false, guard = 0;
+  while (s.phase === "ask" && !s.current.boss && guard++ < 30) { if (s.current.q.id === q) seen = true; s = ringTurn(s, RIGHT); }
+  ok("the missed question comes back in the same game", seen || s.log.some((l, i) => l.q === q && i > 0));
+}
+
+console.log("ring: the last round and the shout");
+{
+  let s = ringStart({ crews: 3, gates: 6, players: 9 });
+  let guard = 0;
+  while (s.phase === "ask" && !s.current.boss && guard++ < 40) s = ringTurn(s, RIGHT);
+  eq("after the last question the Big Hush comes: one question for each crew", [s.phase, s.current.boss, s.boss.rounds], ["ask", true, 3]);
+  const giant = { ...s.giant };
+  const last = C.standings(s).slice(-1)[0].crew.id;
+  while (s.phase === "ask" && s.current.crew !== last) s = ringTurn(s, RIGHT);
+  const gems = s.crews[last].gems;
+  s = G.answered(s, RIGHT);
+  eq("a roar at the Big Hush leaves the giant as it was", [s.roar.boss, s.roar.woke, s.giant.got], [true, false, giant.got]);
+  ok("the crew in last place scores double there", s.last.doubled && s.crews[last].gems - gems >= 300, `+${s.crews[last].gems - gems}`);
+  while (s.phase !== "shout" && guard++ < 80) s = s.phase === "roar" ? G.roarDone(s) : ringTurn(s, RIGHT);
+  eq("then the whole class shouts", s.phase, "shout");
+  s = G.shouted(s);
+  eq("and it is over, with nobody out", [s.phase, s.current], ["podium", null]);
+  const sum = G.summary(s);
+  eq("the summary is the arcade's, with the ring's own lines", [sum.game, sum.giants, sum.best, sum.champions.length, sum.asked === s.log.length], ["arena", s.wokenGiants.length, s.best, 3, true]);
+  ok("the album gets the champions, the giants woken, and the one woken at the end", s.champs.every((c) => sum.hatched.includes(c.monster)) && s.wokenGiants.every((g) => sum.hatched.includes(g)) && (s.giant.got >= s.giant.need || sum.hatched.includes(s.giant.look)));
+  ok("no Loudling is in the album twice", new Set(sum.hatched).size === sum.hatched.length);
+  eq("every answer right: three stars, as many giants as a perfect game", [G.stars(s), s.wokenGiants.length], [3, s.best]);
+  ok("nothing in the ring is chance", C.chanceShare(s) === 0);
+}
+
+console.log("ring: whole games, many times over");
+{
+  for (const [crews, gates] of [[1, 8], [2, 8], [3, 9], [4, 12], [2, 20]]) {
+    const best = G.bestGiants(crews, gates);
+    ok(`${crews} crew(s), ${gates} questions: a perfect game wakes ${best} giants`, best >= 2 && best <= gates);
+    const tally = { 1: 0, 2: 0, 3: 0 };
+    let woken = 0, ended = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = ringPlay({ crews, gates, seed, chance: 0.75, players: 9 });
+      if (s.phase === "shout") ended++;
+      tally[G.stars(s)]++; woken += s.wokenGiants.length;
+    }
+    ok(`  three in four right: every game reaches the shout, mostly two or three stars`, ended === 60 && tally[1] <= 12, `stars ${JSON.stringify(tally)}, giants ${(woken / 60).toFixed(1)} of ${best}`);
+  }
+  const low = { 1: 0, 2: 0, 3: 0 };
+  for (let seed = 1; seed <= 60; seed++) low[G.stars(ringPlay({ crews: 3, gates: 9, seed, chance: 0.3, players: 9 }))]++;
+  ok("a class that misses most still finishes, with one star or two", low[3] <= 6, JSON.stringify(low));
+  const a = ringPlay({ crews: 3, gates: 9, seed: 5 }), b = ringPlay({ crews: 3, gates: 9, seed: 5 });
+  eq("the same seed gives the same game", [a.wokenGiants, a.crews.map((c) => c.gems)], [b.wokenGiants, b.crews.map((c) => c.gems)]);
+  const firstWords = ringPlay({ crews: 2, gates: 8, seed: 9, plan: L.planFor(1), questions: first });
+  eq("the youngest classes play it too", firstWords.phase, "shout");
+}
+
+console.log("album: the class's Loudlings");
+{
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); } }; };
+  const st = mem();
+  eq("an empty album", A.readAlbum("c1", st), []);
+  eq("hatches are added once each, in order", A.addToAlbum(["tootle", "gigglet", "tootle"], "c1", st), ["tootle", "gigglet"]);
+  eq("and stay", A.readAlbum("c1", st), ["tootle", "gigglet"]);
+  eq("another class has its own", A.readAlbum("c2", st), []);
+  eq("what is not a Loudling is not kept", A.addToAlbum(["dragonzilla", "rumblo"], "c1", st), ["tootle", "gigglet", "rumblo"]);
+  st.setItem("hec.arcade.loudlings.v1.c3", "not json");
+  eq("a broken record reads as empty", A.readAlbum("c3", st), []);
+  eq("no storage at all: the game still plays", [A.readAlbum("c1", null), A.addToAlbum(["tootle"], "c1", null)], [[], ["tootle"]]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
