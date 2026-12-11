@@ -170,9 +170,9 @@ console.log("whole games, one child");
 
 console.log("the pages");
 {
-  const home = ["lane_dash", "boom_shot", "midnight_guest"];
-  const modes = ["crew_run", "lane_dash", "boom_shot", "keep", "arena", "midnight_guest"].map((id) => [id, /places: \[[^\]]*"home"[^\]]*\]/.test(src(`src/components/arcade/modes/${id}.mode.ts`))]);
-  eq("for home: Lane Dash, Boom Shot and The Midnight Guest, which ask every question through the shared card; the others stay on the class screen", modes.filter(([, h]) => h).map(([id]) => id), home);
+  const home = ["lane_dash", "boom_shot", "midnight_guest", "case_files"];
+  const modes = ["crew_run", "lane_dash", "boom_shot", "keep", "arena", "midnight_guest", "case_files"].map((id) => [id, /places: \[[^\]]*"home"[^\]]*\]/.test(src(`src/components/arcade/modes/${id}.mode.ts`))]);
+  eq("for home: Lane Dash, Boom Shot, The Midnight Guest and Case Files, which ask every question through the shared card; the others stay on the class screen", modes.filter(([, h]) => h).map(([id]) => id), home);
   for (const f of ["LaneDash.tsx", "BoomShot.tsx"]) ok(`${f} asks through QuestionGate and has no teacher's key of its own`, /<QuestionGate/.test(src(`src/components/arcade/${f}`)) && !/Teacher:/.test(src(`src/components/arcade/${f}`)));
   const panel = src("src/components/arcade/QuestionPanel.tsx");
   ok("at home the card takes the teacher's keys away before they can judge", /if \(solo\) \{[\s\S]{0,700}?return;\s*\}\s*if \(k === " "\) submit\(\{ ok: true, teacher: true \}\)/.test(panel));
