@@ -234,6 +234,9 @@ function rest(env: Env, token: string, path: string, init: RequestInit = {}): Pr
 // Supabase quota). Only a yes is kept, under a hash of the token, never the token itself.
 const serviceYes = new Map<string, number>();
 const SERVICE_YES_MS = 10 * 60 * 1000;
+/** A person's "yes, may read this file" (file_access_can_many), remembered briefly: shorter than a link lives. */
+const READ_YES_MS = 3 * 60 * 1000;
+const readYes = new Map<string, number>();
 
 async function tokenHash(token: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -355,12 +358,24 @@ async function handleSign(req: Request, env: Env, now: number, h: Record<string,
     if (wanted.length > MAX_PATHS) return json({ error: `At most ${MAX_PATHS} paths` }, 400, h);
     let allowed: string[] = wanted;
     if (!asServer) {
-      const r = await rest(env, token, "rpc/file_access_can_many", {
-        method: "POST", body: JSON.stringify({ _bucket: bucket, _paths: wanted, _op: "read" }),
-      });
-      if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
-      if (!r.ok) return json({ error: "Could not check access" }, 502, h);
-      allowed = (await r.json() as unknown[]).filter((p): p is string => typeof p === "string" && wanted.includes(p));
+      // 11 Dec 2026: this check was the busiest request on the database (6,033 a day): the same person asks for the
+      // same files again within minutes (pages re-render, links last 5 minutes). A yes is remembered for READ_YES_MS
+      // in this Worker; a no, or anything unknown, is always asked again.
+      const who = await tokenHash(token);
+      const known = wanted.filter((p) => (readYes.get(`${who}|${bucket}|${p}`) ?? 0) > now);
+      const ask = wanted.filter((p) => !known.includes(p));
+      let fresh: string[] = [];
+      if (ask.length > 0) {
+        const r = await rest(env, token, "rpc/file_access_can_many", {
+          method: "POST", body: JSON.stringify({ _bucket: bucket, _paths: ask, _op: "read" }),
+        });
+        if (r.status === 401) return json({ error: "Sign in again" }, 401, h);
+        if (!r.ok) return json({ error: "Could not check access" }, 502, h);
+        fresh = (await r.json() as unknown[]).filter((p): p is string => typeof p === "string" && ask.includes(p));
+        if (readYes.size > 5000) readYes.clear();
+        for (const p of fresh) readYes.set(`${who}|${bucket}|${p}`, now + READ_YES_MS);
+      }
+      allowed = wanted.filter((p) => known.includes(p) || fresh.includes(p));
     }
     // Only a server caller may ask for a longer link (`ttl`, seconds); a person's link is always 5 minutes.
     const ttl = asServer && Number.isInteger(body.ttl)
@@ -741,6 +756,37 @@ async function handleBackup(req: Request, env: Env, url: URL, h: Record<string, 
   return json({ stored: true, key, size: put.size, sha256: put.checksums?.sha256 ? hexOf(put.checksums.sha256) : null }, 200, h);
 }
 
+// ---------- the stored files' backup (11 Dec 2026) ----------
+
+/** storage/<bucket>/<path>: a Supabase Storage file's copy (edge function storage-backup). Kept; never deleted here. */
+export const STORAGE_BACKUP_KEY = /^storage\/[a-z0-9][a-z0-9_-]{0,62}\/[^\x00-\x1f]{1,900}$/;
+
+/**
+ * PUT /v1/storage-backup?key=storage/<bucket>/<path>: one file from Supabase Storage, sent by the edge function
+ * storage-backup with the service key (`x-hec-as: service`, confirmed by the database). The same name is replaced:
+ * the file changed since its last copy.
+ */
+async function handleStorageBackup(req: Request, env: Env, url: URL, now: number, h: Record<string, string>): Promise<Response> {
+  if (!env.BACKUPS) return json({ error: "The backup bucket is not connected to this Worker" }, 501, h);
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token || req.headers.get("x-hec-as") !== "service") return json({ error: "Only the service may store file backups" }, 401, h);
+  if (!(await isServiceToken(env, token, now))) return json({ error: "Not the service key" }, 401, h);
+  const key = url.searchParams.get("key") ?? "";
+  if (!STORAGE_BACKUP_KEY.test(key) || key.includes("/../") || key.endsWith("/..")) return json({ error: "Not a file backup name" }, 400, h);
+  const size = Number(req.headers.get("Content-Length") ?? "");
+  if (!Number.isInteger(size) || size < 0) return json({ error: "Send the file with a Content-Length" }, 400, h);
+  if (size > MAX_UPLOAD_BYTES) return json({ error: "The file is bigger than one upload may be (100 MB)" }, 413, h);
+  if (!req.body && size > 0) return json({ error: "No file" }, 400, h);
+  let put: R2Object | null;
+  try {
+    put = await env.BACKUPS.put(key, req.body ?? new Uint8Array(0), { httpMetadata: { contentType: mimeOf(req.headers.get("Content-Type")) } });
+  } catch {
+    return json({ error: "Could not store it; try again" }, 400, h);
+  }
+  if (!put || put.size !== size) return json({ error: "The upload was cut short; try again" }, 400, h);
+  return json({ stored: true, key, size: put.size }, 200, h);
+}
+
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url);
   const h = cors(req, env);
@@ -752,6 +798,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   }
   if (url.pathname === "/v1/sign" && req.method === "POST") return handleSign(req, env, now, h);
   if (url.pathname === "/v1/backup" && req.method === "PUT") return handleBackup(req, env, url, h);
+  if (url.pathname === "/v1/storage-backup" && req.method === "PUT") return handleStorageBackup(req, env, url, now, h);
   if (url.pathname.startsWith("/f/")) {
     if (req.method === "GET" || req.method === "HEAD") return handleGet(req, env, url, now, h);
     const multi = url.searchParams.get("o") === "m";

@@ -11,8 +11,17 @@ fails again". Chosen on cards: **live copy + switch button**, and while the back
 - How it stays up to date: the free plan's direct database address is IPv6 only and the server has no IPv6, so normal
   replication cannot reach it. `scripts/lesson-monitor/standby/standby_sync.py` (service `hec-standby-sync`) signs in
   through the IPv4 pooler as `hec_standby`, reads changes from the logical slot `hec_standby` (wal2json) every 10 s
-  and writes them into the copy (upsert / delete by key, triggers off). A new table or column (a migration) makes it
-  take a fresh whole copy (pg_dump of public, auth, storage), at most every 15 minutes and never while a lesson records.
+  and writes them into the copy (upsert / delete by key, triggers off). This is NOT Postgres streaming replication
+  (that needs the IPv6 direct address): it is SQL over the session pooler, polling a logical slot, every 20 s since
+  11 Dec 2026 (10 s before).
+- A new table or column (a migration): since 11 Dec 2026 only THAT table is read again (`refresh_table`: its
+  definition if new, missing columns added, its rows copied with COPY). Before, a whole copy was taken after every
+  migration, and on 9 Dec that sent 463 MB out of the free plan's 5 GB a month (usage page, "Shared Pooler Egress").
+  A whole copy (pg_dump of public, auth, storage) is still made once a week at night (02:00-05:00 Hanoi), after more
+  than 8 table refreshes in a row, or when a refresh fails; never while a lesson records. While main does not answer
+  it backs off (15 s, 30 s ... 5 min).
+- What it is for: a second live copy of the data on another machine. It is NOT a backup: a mistaken delete is copied
+  within seconds. The nightly backup (`docs/BACKUPS.md`) and its restore test are the backup.
 - `hec_standby` (migration `20261209120000_standby_copy.sql`) can only read (`pg_read_all_data`) and use slots. Its
   password is made on the server; only the SCRAM verifier reaches the database, sent by the lesson monitor
   (`standby_hook.py` -> `ops_standby_set_secret`, which only the monitor's account may call).

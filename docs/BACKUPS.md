@@ -19,8 +19,23 @@ free plan keeps no backups of its own.
 - **Where:** Cloudflare R2, private bucket `hec-backups`. `daily/YYYY-MM-DD.tar.gz` (Hanoi date) kept 14 days by a
   lifecycle rule; `monthly/YYYY-MM.tar.gz` (the copy made on the 1st) kept until deleted by hand.
 - **What:** `roles.sql`, `schema.sql`, `data.sql` from `supabase db dump`: every table, the sign-in accounts
-  (password hashes, so people keep their passwords) and Storage's file list. NOT the files inside Supabase Storage
-  (photos, avatars, about 400 MB); recordings and Lark files live in R2 already.
+  (password hashes, so people keep their passwords) and Storage's file list; since 11 Dec 2026 also `cron.sql`, the
+  scheduled jobs (pg_dump leaves pg_cron's jobs out; the first restore test found them missing). All read in one
+  moment (`pg_export_snapshot` + `pg_dump --snapshot`).
+- **The files inside Supabase Storage** (photos, videos, avatars; ~414 MB in 139 files on 11 Dec 2026), since 11 Dec
+  2026: edge function `storage-backup` (pg_cron hourly at :41, migration 20261211193000) copies every file not yet
+  copied, or changed since, to the same private bucket under `storage/<bucket>/<path>` through the Worker
+  (`PUT /v1/storage-backup`, service key only), at most ~45 MB a run, never while a lesson records. Nothing is deleted
+  there when a file is deleted in Supabase. `public.ops_storage_backups` lists what was copied. Recordings and Lark
+  files live in R2 already.
+- **Restore test, every night** (outside review, 11 Dec 2026: "a backup that has never been restored is an unproven
+  backup"): right after the dump, `standby/restore_test.py` restores it into a throwaway `supabase/postgres` container
+  on the lesson server (no network), with main's own auth and storage definitions first, exactly as below, and
+  compares every table of public, auth, storage and cron (row count + a hash of every row), the functions, access
+  rules, triggers, views, indexes, constraints, list types, scheduled jobs and the app's roles with main **in the same
+  moment** the dump read. The result is stored on the night's `ops_backups.restore` and shown in Fix it under the
+  backup line. If the documented one-transaction restore stops on an error, it says so and restores again past the
+  errors to see whether anything would be lost.
 - **Seen in the app:** Admin > Fix it, "Database backup" line, from `public.ops_backups` (one row per run).
 - **Keys:** the server needs none beyond what it has. The by-hand workflow uses `SUPABASE_DB_URL` and
   `CLOUDFLARE_API_TOKEN` (R2), the same repository secrets the deploys use.
@@ -37,7 +52,10 @@ free plan keeps no backups of its own.
      --file roles.sql --file schema.sql \
      --command 'SET session_replication_role = replica' --file data.sql \
      --dbname "$NEW_DB_URL"
+   psql --variable ON_ERROR_STOP=1 --file cron.sql --dbname "$NEW_DB_URL"   # the scheduled jobs (copies from 12 Dec 2026)
    ```
+   Then the stored files: `npx wrangler r2 object get hec-backups/storage/<bucket>/<path> ...` for each, into the new
+   project's Storage (same bucket and path).
 3. Check students, bills and sign-in there before pointing anything at it.
 
 ## Nightly database restart (8 Dec 2026)
