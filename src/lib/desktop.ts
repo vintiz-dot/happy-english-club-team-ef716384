@@ -81,6 +81,16 @@ export interface PrintBridge {
   run(job: { label?: string; twoSided: boolean; docs: { title: string; html: string }[] }): Promise<PrintRunResult>;
 }
 
+/**
+ * Voice points: the talk key from any window (classroom-laptop/lib/talkKey.cjs, 11 Dec 2026). The page names the
+ * key while voice points listens ("" gives it back); the app answers whether Windows gave it for every window.
+ */
+export interface TalkKeyBridge {
+  set(code: string): Promise<{ ok: boolean; anyWindow: boolean; why?: "key" | "taken" | "window" }>;
+  /** A press outside the page: `anywhere` (Windows handed it over) or `window` (another window of the app). */
+  onPress(cb: (code: string, where: "anywhere" | "window") => void): () => void;
+}
+
 export interface HecDesktop {
   version: string;
   setBusy(reason: string, on: boolean): void;
@@ -96,6 +106,8 @@ export interface HecDesktop {
   lark?: DesktopLarkBridge;
   /** Absent in an app from before 10 Dec 2026: the page then offers its PDF buttons only. */
   print?: PrintBridge;
+  /** Absent in an app from before 11 Dec 2026: the talk key then works only while the app's window is in front. */
+  talkKey?: TalkKeyBridge;
 }
 
 export function desktop(): HecDesktop | null {
@@ -110,6 +122,12 @@ export const isDesktop = () => desktop() != null;
 export function desktopPrint(): PrintBridge | null {
   const p = desktop()?.print;
   return p && typeof p.run === "function" && typeof p.list === "function" ? p : null;
+}
+
+/** The app's talk key calls, or null in a browser and in an older app. */
+export function desktopTalkKey(): TalkKeyBridge | null {
+  const t = desktop()?.talkKey;
+  return t && typeof t.set === "function" && typeof t.onPress === "function" ? t : null;
 }
 
 /** The app's select-and-upload calls, or null in a browser and in an older app. */

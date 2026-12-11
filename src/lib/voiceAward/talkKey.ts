@@ -4,7 +4,9 @@
  * One key on the laptop, or one button of a presentation clicker (a clicker is a keyboard: its
  * buttons send Page Down, Page Up, B, F5...), starts a command with no wake word: press, say
  * "add five to Bella", stop talking. The key is the person's choice on this device; F9 until
- * they pick another. It works while the app's window is in front.
+ * they pick another. In a browser it works while the page is in front. In the classroom laptop's
+ * app (11 Dec 2026, classroom-laptop/lib/talkKey.cjs) a key nothing else needs works from any
+ * window on the laptop: `talkKeyAnyWindow`.
  *
  * Pure: imports nothing. scripts/pgtest/voice-talk-key.test.mjs holds it.
  */
@@ -79,4 +81,49 @@ export function isTalkPress(e: KeyPress, talkKey: string): boolean {
   if (!talkKey || e.code !== talkKey || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
   if (e.typing && !/^F\d{1,2}$/.test(e.code)) return false;
   return true;
+}
+
+/**
+ * Can the classroom laptop's app take this key from the whole laptop, so that it works while slides,
+ * a video or the board window are in front? Only keys nothing else needs: the function keys, Page Up
+ * and Page Down (a presentation clicker's two buttons), the media and volume buttons (a small
+ * Bluetooth remote) and the number pad. Never a letter, a digit, an arrow or a full stop: nobody
+ * could type any more. The SAME list as `acceleratorFor` in classroom-laptop/lib/talkKey.cjs
+ * (voice-talk-key-anywhere.test.mjs compares the two key by key).
+ */
+const ANY_WINDOW = new Set([
+  "PageUp", "PageDown",
+  "MediaPlayPause", "MediaTrackNext", "MediaTrackPrevious", "MediaStop",
+  "AudioVolumeUp", "AudioVolumeDown",
+  "NumpadAdd", "NumpadSubtract", "NumpadMultiply", "NumpadDivide", "NumpadDecimal",
+]);
+export function talkKeyAnyWindow(code: string | null | undefined): boolean {
+  if (!code) return false;
+  const f = /^F(\d{1,2})$/.exec(code);
+  if (f) return Number(f[1]) >= 1 && Number(f[1]) <= 24;
+  return /^Numpad\d$/.test(code) || ANY_WINDOW.has(code);
+}
+
+/** Where the talk key works on this device, for the Voice points card. */
+export type TalkKeyReach =
+  | "page" // a browser: while this page is in front
+  | "any" // the laptop's app holds it: from any window
+  | "app_key" // the laptop's app, but this key is never taken from the whole laptop
+  | "app_taken" // the laptop's app asked Windows and another program holds the key
+  | "app_old"; // the laptop's app from before 11 Dec 2026
+
+/** One sentence for the card. `label` is the key's name ("F9", "Page Down"). */
+export function talkKeyReachWords(reach: TalkKeyReach, label: string): string | null {
+  switch (reach) {
+    case "any":
+      return `${label} works from any window on this laptop while voice points listens, and does nothing else meanwhile.`;
+    case "app_key":
+      return `${label} works only while HEC Classroom is in front. To use it from any window, choose F9, another F key, or a clicker's Page Up or Page Down button.`;
+    case "app_taken":
+      return `Another program is using ${label}, so it works only while HEC Classroom is in front. Choose another key.`;
+    case "app_old":
+      return "After this app's next update the talk key will work from any window.";
+    default:
+      return null;
+  }
 }

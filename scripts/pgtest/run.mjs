@@ -64,6 +64,7 @@ const SUITES = [
   { name: "voice try record", file: "voice-try-log.test.mjs", migrations: ["20261210120000_voice_point_tries.sql"] },
   // 11 Dec 2026: the listening service is asked with a thinking setting its model takes, a second time when slow.
   { name: "voice award ask", file: "voice-award-ask.test.mjs", migrations: [] },
+  { name: "voice talk key from any window", file: "voice-talk-key-anywhere.test.mjs", migrations: [] },
   // Voice points always on (1 Dec 2026): the state machine, microphone claims, the lesson-now rule, the resampler.
   { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },

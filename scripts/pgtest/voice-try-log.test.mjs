@@ -353,7 +353,7 @@ console.log("wiring");
   ok("a step names its own try: the answer, the card and its save or cancel", /track\("answer", \{[\s\S]*?\}, mine\);/.test(ctx) && ctx.includes('log("saved", cardTitle(a), c.tryInfo);') && ctx.includes("...(tryInfo ? { tryInfo } : {}),") && ctx.includes("tryInfo: mine, waitedMs: Date.now() - sentAt"));
   ok("the try is taken before anything is awaited", /let mine: TryInfo = tryRef\.current;\s*if \(busyRef\.current === "asking"\)/.test(ctx));
   ok("a 'listening' row never becomes the try in hand", !/tryRef\.current = \{ id: newTryId\(\), trigger: null/.test(ctx.slice(ctx.indexOf("const beginStart"))));
-  ok("'heard' carries the version of the rules", ctx.includes('track("heard", { phrase: info.phrase, phraseProb: info.prob, v: TRY_RULES });'));
+  ok("'heard' carries the version of the rules", /track\("heard", \{ phrase: info\.phrase, phraseProb: info\.prob,.* v: TRY_RULES \}\);/.test(ctx));
   ok("the answer row says how the ask went, and a failure why", ctx.includes("askMs: res.svc.askMs") && ctx.includes("why: bad.why, asks: bad.tries"));
   ok("Talk with no lesson open says so at the press, and the press is in the record", /if \(rows && !lessonsOpenForPoints\(rows, hanoiNow\(\)\)\.length\) \{\s*pressOnly\("no_lesson", NO_LESSON_SENTENCE, "error"\);/.test(ctx) && ctx.includes('track("not_sent", { reason, atPress: true }, t);'));
   ok("a press while the last command is being worked on is in the record too", ctx.includes('pressOnly("busy", "Still working on the last command.", "info");'));

@@ -73,7 +73,8 @@ import {
 } from "@/lib/voiceAward/flow";
 import type { ClipTrigger, CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, RejectReason, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
 import { newTryId, TRY_RULES, TryLog, type TryRow, type TryStep } from "@/lib/voiceAward/tryLog";
-import { isTalkPress, readTalkKey, talkKeyOk, writeTalkKey } from "@/lib/voiceAward/talkKey";
+import { isTalkPress, readTalkKey, talkKeyAnyWindow, talkKeyOk, writeTalkKey, type TalkKeyReach } from "@/lib/voiceAward/talkKey";
+import { desktopTalkKey, isDesktop } from "@/lib/desktop";
 import {
   VOICE_AWARD_CANCEL_MS,
   type VoiceAwardRequest,
@@ -253,6 +254,10 @@ interface VoiceAwardValue {
   talkKey: string;
   /** null: back to F9. "": no talk key. */
   setTalkKey(code: string | null): void;
+  /** Where the talk key works on this device (11 Dec 2026): this page only, or any window of the laptop. */
+  talkReach: TalkKeyReach;
+  /** The card is picking a new talk key: the laptop's app gives the old one back meanwhile, so it can be pressed. */
+  setPickingTalkKey(on: boolean): void;
   /** How the wake word is heard now: phrase (any voice), samples (the old way), key (only the talk key), or null (not listening). */
   listenMode: "phrase" | "samples" | "key" | null;
 }
@@ -290,6 +295,8 @@ const Ctx = createContext<VoiceAwardValue>({
   talk: noop,
   talkKey: "",
   setTalkKey: noop,
+  talkReach: "page",
+  setPickingTalkKey: noop,
   listenMode: null,
 });
 
@@ -1444,7 +1451,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         if (token !== startToken.current) return;
         // A new try: every step until the next one is heard belongs to it.
         tryRef.current = { id: newTryId(), trigger: info.trigger, classId: null, sessionId: null };
-        track("heard", { phrase: info.phrase, phraseProb: info.prob, v: TRY_RULES });
+        // A talk key pressed while another window was in front (the laptop's app): the record says so.
+        const out = outsidePressRef.current;
+        outsidePressRef.current = null;
+        const where = info.trigger === "key" && out && Date.now() - out.at < 10_000 ? out.where : undefined;
+        track("heard", { phrase: info.phrase, phraseProb: info.prob, ...(where ? { where } : {}), v: TRY_RULES });
       },
       onLevel: (rms) => {
         if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));
@@ -1775,8 +1786,17 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   /* --------------------------------------------- the talk key and button */
+  // The talk key pressed outside this page (the laptop's app heard it): when, and where.
+  const outsidePressRef = useRef<{ at: number; where: "anywhere" | "window" } | null>(null);
+  const lastKeyPressRef = useRef(0);
   const talkBy = useCallback(
-    (by: "key" | "button") => {
+    (by: "key" | "button", where?: "anywhere" | "window") => {
+      if (by === "key") {
+        // One press can reach the page twice (its own key event and the laptop's app): it counts once.
+        const now = Date.now();
+        if (now - lastKeyPressRef.current < 300) return;
+        lastKeyPressRef.current = now;
+      }
       const h = handleRef.current;
       const cur = aoRef.current;
       if (!h?.talk || cur.state !== "listening") {
@@ -1788,7 +1808,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       // while the last command was being worked on left no trace).
       const pressOnly = (reason: "busy" | "no_lesson", text: string, kind: "info" | "error") => {
         const t: TryInfo = { id: newTryId(), trigger: by, classId: null, sessionId: null };
-        track("heard", { v: TRY_RULES }, t);
+        track("heard", { ...(where ? { where } : {}), v: TRY_RULES }, t);
         track("not_sent", { reason, atPress: true }, t);
         say(text, kind);
       };
@@ -1803,6 +1823,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         pressOnly("no_lesson", NO_LESSON_SENTENCE, "error");
         return;
       }
+      outsidePressRef.current = where ? { at: Date.now(), where } : null;
       const r = h.talk(by);
       if (r === "busy") say("I am already listening to a command.");
     },
@@ -1877,6 +1898,38 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [voiceOn, talkKey, talkBy]);
+  // The classroom laptop's app (11 Dec 2026, classroom-laptop/lib/talkKey.cjs): while voice points listens, the app
+  // holds the key for the whole laptop when it is a key nothing else needs, and hears any key in its other windows
+  // (the board window). A press comes back here and starts a command exactly as a press on this page does. The
+  // app never opens the microphone: `talkBy` still refuses unless voice points is listening.
+  const [talkReach, setTalkReach] = useState<TalkKeyReach>(() => (!isDesktop() ? "page" : desktopTalkKey() ? "app_key" : "app_old"));
+  const [pickingTalkKey, setPickingTalkKey] = useState(false);
+  const talkByRef = useRef(talkBy);
+  talkByRef.current = talkBy;
+  useEffect(() => {
+    const bridge = desktopTalkKey();
+    if (!bridge) return;
+    const giveBack = () => { try { void bridge.set("").catch(() => {}); } catch { /* an older app */ } };
+    if (!listeningNow || !talkKey || pickingTalkKey) {
+      giveBack();
+      setTalkReach(talkKeyAnyWindow(talkKey) ? "any" : "app_key"); // what it will be once it listens
+      return;
+    }
+    let live = true;
+    bridge
+      .set(talkKey)
+      .then((r) => { if (live) setTalkReach(r.anyWindow ? "any" : r.why === "taken" ? "app_taken" : "app_key"); })
+      .catch(() => { if (live) setTalkReach("app_key"); });
+    const off = bridge.onPress((code, where) => {
+      if (code !== talkKey || document.querySelector("[data-hec-picking-talk-key]")) return;
+      talkByRef.current("key", where);
+    });
+    return () => {
+      live = false;
+      off();
+      giveBack();
+    };
+  }, [listeningNow, talkKey, pickingTalkKey]);
   const setEnabled = useCallback(async (on: boolean) => setPref(on), [setPref]);
 
   const start = useCallback(() => {
@@ -2062,6 +2115,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     talk,
     talkKey,
     setTalkKey,
+    talkReach,
+    setPickingTalkKey,
     listenMode,
   };
 
