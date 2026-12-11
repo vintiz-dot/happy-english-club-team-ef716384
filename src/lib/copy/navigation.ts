@@ -24,6 +24,7 @@ export const navCopy = {
   "family.classGallery": { en: "Class gallery", vi: "Góc của lớp", draft: true },
   "family.resources": { en: "Resources", vi: "Tài liệu", draft: true },
   "family.journey": { en: "Journey", vi: "Hành trình của con", draft: true },
+  "family.games": { en: "Speak & Play", vi: "Nói và chơi", draft: true },
   "family.more": { en: "More", vi: "Thêm", draft: true },
   "family.close": { en: "Close", vi: "Đóng", draft: true },
   "family.viewing": { en: "Viewing: {name}", vi: "Đang xem: {name}", draft: true },

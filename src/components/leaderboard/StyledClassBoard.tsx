@@ -28,7 +28,7 @@ import { Loading } from "@/components/ui/loading";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PodiumBoard, type BoardEntry, type PodiumBoardProps } from "@/components/shared/PodiumBoard";
 import { isPerLesson, type ServerBoard } from "@/lib/leaderboard/board";
-import { BoardFrame } from "./BoardFrame";
+import { cn } from "@/lib/utils";
 import { EveryoneList } from "./EveryoneList";
 import { toBoardEntries, useBoardExtras, useBoardRows } from "./useBoardData";
 import { useClassBoardStyle } from "./useClassBoardStyle";
@@ -45,6 +45,13 @@ const HighScores = lazy(() =>
 );
 const NightLeague = lazy(() =>
   import("./NightLeague").then((m) => ({ default: m.NightLeague })),
+);
+
+// Remotion's Player is about 120 KB over the wire. Only a display board on
+// a laptop or projector needs it; a phone gets the classic board and never
+// downloads it.
+const BoardPlayer = lazy(() =>
+  import("./remotion/BoardPlayer").then((m) => ({ default: m.BoardPlayer })),
 );
 
 const VIEWS: Partial<Record<BoardStyle, React.ComponentType<BoardViewProps>>> = {
@@ -122,42 +129,48 @@ export function StyledClassBoard({
     return <PodiumBoard {...board} entries={entries} periodNote={isPerLesson(serverBoard) ? "Points per lesson" : undefined} />;
   }
 
+  const view: BoardViewProps = {
+    // The class's own name: what every board wants in its heading.
+    title: info?.name || "Leaderboard",
+    periodLabel: label,
+    rows,
+    extras,
+    activeCategory,
+    onCategoryChange: setActiveCategory,
+    revealKey,
+    onReveal: () => setRevealKey((k) => k + 1),
+    motion: !prefersReduced,
+    onSelect,
+  };
+
   const styled = (
-    <BoardFrame style={chosen} className={className} fullscreen={fullscreen}>
-      {/* One handler for every child's card the style drew (data-student-id):
-          tapping a child opens their points, as on the classic board. */}
-      <div
-        className="contents [&_[data-student-id]]:cursor-pointer"
-        onClick={(e) => {
-          const el = (e.target as HTMLElement).closest<HTMLElement>("[data-student-id]");
-          if (el?.dataset.studentId) onSelect(el.dataset.studentId);
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" && e.key !== " ") return;
-          const el = (e.target as HTMLElement).closest<HTMLElement>("[data-student-id]");
-          if (el?.dataset.studentId) { e.preventDefault(); onSelect(el.dataset.studentId); }
-        }}
-      >
+    // One handler for every child's card the style drew (data-student-id):
+    // tapping a child opens their points, as on the classic board.
+    <div
+      className={cn("contents [&_[data-student-id]]:cursor-pointer")}
+      onClick={(e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>("[data-student-id]");
+        if (el?.dataset.studentId) onSelect(el.dataset.studentId);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const el = (e.target as HTMLElement).closest<HTMLElement>("[data-student-id]");
+        if (el?.dataset.studentId) { e.preventDefault(); onSelect(el.dataset.studentId); }
+      }}
+    >
       <Suspense fallback={<Loading message="Opening the board" emblem />}>
-        <View
-          // A changing key restarts the entrance animation, which is what
-          // the Reveal button is for.
+        <BoardPlayer
+          // A new key starts a new Player at frame 0: the Reveal button
+          // replays the whole entrance, confetti and all.
           key={revealKey}
-          // The class's own name: what every board wants in its heading.
-          title={info?.name || "Leaderboard"}
-          periodLabel={label}
-          rows={rows}
-          extras={extras}
-          activeCategory={activeCategory}
-          onCategoryChange={setActiveCategory}
-          revealKey={revealKey}
-          onReveal={() => setRevealKey((k) => k + 1)}
-          motion={!prefersReduced}
-          onSelect={onSelect}
+          style={chosen}
+          View={View}
+          view={view}
+          className={className}
+          fullscreen={fullscreen}
         />
       </Suspense>
-      </div>
-    </BoardFrame>
+    </div>
   );
 
   // The styled boards show three on the podium and the rest a page at a

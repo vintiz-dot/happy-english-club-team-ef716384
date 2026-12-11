@@ -30,7 +30,9 @@ const tag = (id, transmitter) => JSON.stringify({ kind: "hec-lark-transmitter", 
 console.log("\n1. transmitters");
 {
   eq("our tag", D.parseTag(tag("abc", 3)), { id: "abc", transmitter: 3 });
-  eq("number 5 is not a tag", D.parseTag(tag("abc", 5)), null);
+  // 8 Dec 2026: the students' mic is 5 and mics go to 8 everywhere; the app's own reader stopped at 4 until 10 Dec.
+  eq("numbers 5 and 8 are tags, 9 and 0 are not", [D.parseTag(tag("abc", 5)), D.parseTag(tag("abc", 8)), D.parseTag(tag("abc", 9)), D.parseTag(tag("abc", 0))],
+    [{ id: "abc", transmitter: 5 }, { id: "abc", transmitter: 8 }, null, null]);
   eq("another app's file", D.parseTag(JSON.stringify({ kind: "x", id: "a", transmitter: 1 })), null);
   eq("broken file", D.parseTag("{"), null);
 
@@ -70,7 +72,7 @@ console.log("\n1. transmitters");
     [[tx1, { id: "id-1", transmitter: 1 }, 2, false], [tx4, null, 2, true]]);
   eq("a teacher cannot give it a number already plugged in", (await D.numberDrive(fs, found2, tx4, 1, "id-4")).ok, false);
   eq("nor number a drive that is not an unnumbered transmitter", (await D.numberDrive(fs, found2, stick, 4, "id-4")).ok, false);
-  eq("nor a number outside 1-4", (await D.numberDrive(fs, found2, tx4, 5, "id-4")).ok, false);
+  eq("nor a number outside 1-8", [(await D.numberDrive(fs, found2, tx4, 9, "id-4")).ok, (await D.numberDrive(fs, found2, tx4, 0, "id-4")).ok, (await D.numberDrive(fs, found2, tx4, 2.5, "id-4")).ok], [false, false, false]);
   eq("numbering it 4 writes its number file", (await D.numberDrive(fs, found2, tx4, 4, "id-4")).ok, true);
   const found3 = await D.findTransmitters(fs, [tx4]);
   eq("the next look finds transmitter 4", [found3[0].tag, found3[0].wavs, !!found3[0].unnumbered], [{ id: "id-4", transmitter: 4 }, 2, false]);
@@ -78,10 +80,121 @@ console.log("\n1. transmitters");
   eq("an unnumbered drive is noticed once", D.newlyUnnumbered([], found2).map((d) => d.root), [tx4]);
   eq("and not again", D.newlyUnnumbered(found2, found2), []);
 
+
+  // 10 Dec 2026: "Wrong number?" corrects a number file (the sticker says 3, the file says 4).
+  const found4 = await D.findTransmitters(fs, [tx1, tx4]);
+  eq("without the teacher's \"Wrong number?\" a numbered drive keeps its number", (await D.numberDrive(fs, found4, tx4, 3, "id-x")).error, "It has a number already");
+  eq("corrected to a number another plugged-in transmitter has: refused", (await D.numberDrive(fs, found4, tx4, 1, "id-x", Date.now(), true)).ok, false);
+  eq("corrected to 3", (await D.numberDrive(fs, found4, tx4, 3, "id-4b", Date.now(), true)).ok, true);
+  eq("the next look finds transmitter 3", (await D.findTransmitters(fs, [tx4]))[0].tag, { id: "id-4b", transmitter: 3 });
+  eq("a stick of songs cannot be made a transmitter that way either", (await D.numberDrive(fs, [...found4, { root: stick, tag: null, wavs: 0 }], stick, 5, "id-s", Date.now(), true)).ok, false);
+
   const media = mkdtempSync(join(tmpdir(), "hec-classroom-media-"));
   mkdirSync(join(media, "LARK"));
   const roots = await D.mountRoots(fs, "darwin");
   ok("mac/linux: mount roots read without error", Array.isArray(roots));
+}
+
+console.log("\n1b. tick the drives, Read, Upload (10 Dec 2026): what the app reads, hands over and deletes");
+{
+  const root = mkdtempSync(join(tmpdir(), "hec-classroom-select-"));
+  const tx = join(root, "E"), bare = join(root, "F"), stick = join(root, "S");
+  for (const d of [tx, bare, stick]) mkdirSync(d);
+  writeFileSync(join(tx, D.TAG_FILE), tag("id-3", 3));
+  mkdirSync(join(tx, "REC", "2026"), { recursive: true });
+  mkdirSync(join(tx, "System Volume Information"));
+  writeFileSync(join(tx, "System Volume Information", "x.wav"), "x");
+  writeFileSync(join(tx, "REC", "20261210_1736_0066_32Float_5T79.wav"), "");                 // the empty file of 10 Dec
+  writeFileSync(join(tx, "REC", "20261210_1803_0067_32Float_5T79.wav"), Buffer.alloc(5000));
+  writeFileSync(join(tx, "REC", "2026", "20261210_1952_0070_32Float_5T79.WAV"), Buffer.alloc(7000));
+  writeFileSync(join(tx, "REC", "._20261210_1803_0067_32Float_5T79.wav"), "x");
+  writeFileSync(join(tx, "REC", "notes.txt"), "x");
+  fs.utimesSync(join(tx, "REC", "20261210_1803_0067_32Float_5T79.wav"), 1796900000.4567, 1796900000.4567);
+  writeFileSync(join(bare, "20261210_1803_0061_32Float_9KQ2.wav"), Buffer.alloc(10));
+  writeFileSync(join(stick, "song.wav"), "x");
+  const seen = await D.findTransmitters(fs, [tx, bare, stick]);
+
+  const list = await D.listWavs(fs, tx);
+  eq("every recording with its place on the drive, size and time; nothing else", list.map((f) => [f.rel, f.name, f.bytes]),
+    [["REC/2026/20261210_1952_0070_32Float_5T79.WAV", "20261210_1952_0070_32Float_5T79.WAV", 7000], ["REC/20261210_1736_0066_32Float_5T79.wav", "20261210_1736_0066_32Float_5T79.wav", 0], ["REC/20261210_1803_0067_32Float_5T79.wav", "20261210_1803_0067_32Float_5T79.wav", 5000]]);
+  eq("the time is in whole milliseconds, as a web page reads a file's time", list[2].lastModified, 1796900000456);
+
+  const read = await D.readDrives(fs, seen, [tx, bare, stick, join(root, "gone"), tx]);
+  eq("a read answers for each ticked drive once: its number and recordings; a stick or an unplugged drive is gone",
+    read.map((d) => [d.root, d.gone === true, d.tag && d.tag.transmitter, d.files.length]), [[tx, false, 3, 3], [bare, false, null, 1], [stick, true, null, 0], [join(root, "gone"), true, null, 0]]);
+
+  eq("a recording's place becomes a path under its drive", D.resolveFile(tx, "REC/2026/a.wav"), join(tx, "REC", "2026", "a.wav"));
+  eq("never outside the drive, never a file that is not a recording",
+    ["../E/REC/a.wav", "REC/../../a.wav", "/etc/passwd", "REC\\..\\a.wav", "C:/a.wav", "REC//a.wav", D.TAG_FILE, "REC/notes.txt", "REC/._a.wav", "System Volume Information/x.wav", "a/b/c/d/e/f.wav", "", null]
+      .map((r) => D.resolveFile(tx, r)), Array(13).fill(null));
+
+  // Handing the recordings to the page: Chromium's own "choose these files" call, on the page's input only.
+  const P = require("../lib/pageFiles.cjs");
+  const calls = [];
+  const dbg = (o = {}) => { let on = !!o.attached; return {
+    isAttached: () => on, attach: (v) => { calls.push(["attach", v]); on = true; }, detach: () => { calls.push(["detach"]); on = false; },
+    sendCommand: async (m, a) => { calls.push([m, a]); if (o.fail === m) throw new Error("boom"); return m === "DOM.getDocument" ? { root: { nodeId: 1 } } : m === "DOM.querySelector" ? { nodeId: o.noInput ? 0 : 7 } : {}; } }; };
+  const paths = [join(tx, "REC", "a.wav")];
+  eq("given to the input that carries the page's token, then let go", [await P.giveFiles(dbg(), "abcd1234-token", paths), calls.map((c) => c[0])],
+    [{ ok: true }, ["attach", "DOM.getDocument", "DOM.querySelector", "DOM.setFileInputFiles", "detach"]]);
+  eq("the input is found by the token and nothing else", calls[2][1].selector, 'input[type="file"][data-hec-lark-files="abcd1234-token"]');
+  eq("exactly the paths the app resolved", calls[3][1], { files: paths, nodeId: 7 });
+  calls.length = 0;
+  eq("a token that could break out of the selector is refused before anything is asked", [(await P.giveFiles(dbg(), 'x"],body,[a="', paths)).ok, calls.length], [false, 0]);
+  eq("no files: refused", (await P.giveFiles(dbg(), "abcd1234-token", [])).ok, false);
+  eq("the page is not waiting (it reloaded): said, and let go", [(await P.giveFiles(dbg({ noInput: true }), "abcd1234-token", paths)).error, calls.at(-1)[0]], ["The page is not waiting for these files", "detach"]);
+  calls.length = 0;
+  ok("a failure is an answer, not a crash", /could not open the recordings \(boom\)/.test((await P.giveFiles(dbg({ fail: "DOM.setFileInputFiles" }), "abcd1234-token", paths)).error));
+  calls.length = 0;
+  await P.giveFiles(dbg({ attached: true }), "abcd1234-token", paths);
+  ok("a debugger someone else attached is left attached", !calls.some((c) => c[0] === "attach" || c[0] === "detach"));
+  const order = [];
+  const slow = { isAttached: () => true, sendCommand: async (m, a) => { if (m === "DOM.setFileInputFiles") { order.push(`start ${a.files[0]}`); await new Promise((r) => setTimeout(r, a.files[0] === "one" ? 30 : 1)); order.push(`end ${a.files[0]}`); } return m === "DOM.getDocument" ? { root: { nodeId: 1 } } : { nodeId: 7 }; } };
+  const pf = P.makePageFiles();
+  await Promise.all([pf.give(slow, "abcd1234-token", ["one"]), pf.give(slow, "abcd1234-token", ["two"])]);
+  eq("two requests never overlap", order, ["start one", "end one", "start two", "end two"]);
+
+  // Deleting from the transmitter: only what the page names AND is still the same file, only on a numbered drive.
+  const keep = list.find((f) => f.bytes === 5000), other = list.find((f) => f.bytes === 7000);
+  let r = await D.clearFiles(fs, seen, tx, [{ ...keep, bytes: 4999 }, { ...other, lastModified: other.lastModified + 1 }, { rel: D.TAG_FILE, bytes: 1, lastModified: 1 }, { rel: "../F/20261210_1803_0061_32Float_9KQ2.wav", bytes: 10, lastModified: 1 }]);
+  eq("another size, another time, the number file, a path outside the drive: nothing is deleted", [r.cleared, r.failed.length, (await D.listWavs(fs, tx)).length, fs.existsSync(join(tx, D.TAG_FILE))], [0, 4, 3, true]);
+  r = await D.clearFiles(fs, seen, bare, [(await D.listWavs(fs, bare))[0]]);
+  eq("a drive with no number file is never deleted from", [r.cleared, (await D.listWavs(fs, bare)).length], [0, 1]);
+  r = await D.clearFiles(fs, seen, tx, [keep]);
+  eq("the same name, size and time: deleted, and counted", [r.cleared, r.bytes, r.failed, (await D.listWavs(fs, tx)).map((f) => f.bytes)], [1, 5000, [], [7000, 0]]);
+  r = await D.clearFiles(fs, seen, tx, [keep]);
+  eq("already gone counts as cleared", [r.cleared, r.bytes, r.failed], [1, 0, []]);
+  eq("the number file and the other recordings stay", [fs.existsSync(join(tx, D.TAG_FILE)), fs.existsSync(join(tx, "REC", "notes.txt")), (await D.listWavs(fs, tx)).length], [true, true, 2]);
+
+  // The app's wiring: nothing uploads by itself, and the page can reach only these calls.
+  const main = fs.readFileSync(new URL("../main.cjs", import.meta.url), "utf8"), pre = fs.readFileSync(new URL("../preload.cjs", import.meta.url), "utf8");
+  ok("the page is given read, files and clear", /lark:\s*\{[^}]*read[^}]*files[^}]*clear/s.test(pre));
+  const ipc = fs.readFileSync(new URL("../lib/larkIpc.cjs", import.meta.url), "utf8");
+  ok("the app answers the page's Lark calls through the one shared module", /registerLark\(\{/.test(main) && !/hec:lark-files/.test(main));
+  // The handlers themselves, with stand-ins for Electron: only the app's own window, only a listed drive, only a recording.
+  {
+    const { registerLark } = require("../lib/larkIpc.cjs");
+    const handlers = new Map(), given = [], said = [];
+    let looks = 0;
+    registerLark({
+      ipcMain: { handle: (n, f) => handlers.set(n, f) }, fs, fromPage: (e) => e.mine === true, drives: () => seen,
+      look: async () => { looks++; }, log: (l) => said.push(l),
+      pageDebugger: () => ({ isAttached: () => true, sendCommand: async (m, a) => { if (m === "DOM.setFileInputFiles") given.push(a.files); return m === "DOM.getDocument" ? { root: { nodeId: 1 } } : { nodeId: 7 }; } }),
+    });
+    const call = (n, ...a) => handlers.get(n)({ mine: true }, ...a);
+    eq("the four calls", [...handlers.keys()].sort(), ["hec:lark-clear", "hec:lark-files", "hec:lark-number", "hec:lark-read"]);
+    eq("another window is answered with nothing", [await handlers.get("hec:lark-read")({ mine: false }, [tx]), (await handlers.get("hec:lark-files")({ mine: false }, "abcd1234-token", tx, ["REC/a.wav"])).ok,
+      (await handlers.get("hec:lark-clear")({ mine: false }, tx, [other])).cleared, (await handlers.get("hec:lark-number")({ mine: false }, bare, 2)).ok], [[], false, 0, false]);
+    const readNow = await call("hec:lark-read", [tx]);
+    eq("read looks at the drives again first, then answers", [looks, readNow[0].tag.transmitter, readNow[0].files.length], [1, 3, 2]);
+    eq("the recordings named are handed to the page by their real paths", [(await call("hec:lark-files", "abcd1234-token", tx, [other.rel])).ok, given], [true, [[join(tx, "REC", "2026", other.name)]]]);
+    eq("a drive the app did not list: refused", (await call("hec:lark-files", "abcd1234-token", join(root, "elsewhere"), [other.rel])).ok, false);
+    eq("a path that is not a recording on that drive: refused, nothing handed over", [(await call("hec:lark-files", "abcd1234-token", tx, [other.rel, "../F/x.wav"])).ok, (await call("hec:lark-files", "abcd1234-token", tx, ["REC/none.wav"])).ok, given.length], [false, false, 1]);
+    eq("numbering goes through the same rule (a number already plugged in is refused), and says so in the log",
+      [(await call("hec:lark-number", bare, 3)).ok, said.some((l) => /refused/.test(l))], [false, true]);
+    eq("numbering the bare transmitter 2 works and the drives are looked at again", [(await call("hec:lark-number", bare, 2)).ok, looks], [true, 2]);
+  }
+  ok("plugging in says that nothing uploads by itself", /Nothing uploads by itself/.test(main) && !/upload by themselves|uploads by itself now/i.test(main));
 }
 
 console.log("\n2. keeping awake");
@@ -184,6 +297,7 @@ console.log("\n6. rclone sends the transmitters' files");
   writeFileSync(join(d2, "REC", "A.wav"), "123");
   const drives = [{ root: d1, tag: { id: "a", transmitter: 1 }, wavs: 1 }, { root: d2, tag: { id: "b", transmitter: 2 }, wavs: 1 }];
   eq("found on its transmitter's drive", await R.findSource(fs, drives, { relativePath: "LARK2/REC/A.wav", transmitter: 2, bytes: 3 }), join(d2, "REC", "A.wav"));
+  eq("the tick-and-upload panel's name for it (its number, then its place on the drive) finds the same file", await R.findSource(fs, drives, { relativePath: "lark-mic-2/REC/A.wav", transmitter: 2, bytes: 3 }), join(d2, "REC", "A.wav"));
   eq("a moved transmitter: found by name and size on another drive", await R.findSource(fs, drives, { relativePath: "X/REC/A.wav", transmitter: 2, bytes: 5 }), join(d1, "REC", "A.wav"));
   eq("another size: not that file", await R.findSource(fs, drives, { relativePath: "X/REC/A.wav", transmitter: 2, bytes: 4 }), null);
   eq("no climbing out of the drive", await R.findSource(fs, drives, { relativePath: "X/../E/REC/A.wav", transmitter: 1, bytes: 5 }), null);

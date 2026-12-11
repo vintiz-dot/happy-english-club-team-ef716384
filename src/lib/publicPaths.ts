@@ -5,7 +5,7 @@
  * (R9-LI-AUTH Minor 11; the reset page was the first, R7/R8). Pure, so `public-paths.test.mjs` holds it
  * against the routes in src/App.tsx.
  */
-export const PUBLIC_PATHS = ["/auth", "/auth/reset-password", "/claim", "/feedback", "/watch/:token", "/r/:token", "/.lovable/oauth/consent"];
+export const PUBLIC_PATHS = ["/auth", "/auth/reset-password", "/claim", "/feedback", "/watch/:token", "/r/:token", "/.lovable/oauth/consent", "/board-preview/:style"];
 
 /** Is this address one of the public pages (a `:param` segment matches any one segment)? */
 export function isPublicPath(pathname: string): boolean {

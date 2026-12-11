@@ -1,7 +1,7 @@
 /**
  * Is an "Add Lark mics" panel (LarkImport.tsx) open in this tab, and for which lesson? The classroom laptop's
- * background import (DesktopLarkAutopilot.tsx) steps aside while one is: two panels scanning the same transmitters
- * would both start the upload.
+ * Lark mics card (DesktopLarkMics.tsx) steps aside while one is: two panels showing the same transmitters, one for
+ * every lesson and one for this lesson, would confuse which button sends what.
  */
 const open = new Map<string, number>();
 const subs = new Set<() => void>();

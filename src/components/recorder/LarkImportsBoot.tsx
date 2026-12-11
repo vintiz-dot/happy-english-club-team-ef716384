@@ -15,7 +15,7 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { larkImports, useLarkImports } from "@/lib/larkImports";
+import { freeOldLarkCopies, larkImports, useLarkImports } from "@/lib/larkImports";
 import { LARK_PAGE, toastFor, toastKey } from "@/lib/larkImports/words";
 import { keepAwake } from "@/lib/keepAwake";
 import { runStudentChannel } from "@/lib/studentChannel";
@@ -35,7 +35,9 @@ export function LarkImportsBoot() {
   useEffect(() => {
     if (loading) return;
     if (!uid) larkImports.stop();
-    else if (staff) void larkImports.start(uid);
+    // 10 Dec 2026: uploads before that day left copies of the recordings in this browser's storage; freed once
+    // the saved imports are read (the queue keeps none of them in memory).
+    else if (staff) void larkImports.start(uid).then(() => freeOldLarkCopies());
     // 7 Dec 2026: a two-channel kit's students' side goes into this same queue after class (src/lib/studentChannel.ts).
     runStudentChannel(uid && staff ? uid : null);
   }, [uid, staff, loading]);

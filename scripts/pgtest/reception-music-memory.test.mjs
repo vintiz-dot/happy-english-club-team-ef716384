@@ -42,7 +42,8 @@ eq("a song over 6 MB (about 6 minutes) is skipped", /MAX_BYTES = 6 \* 1024 \* 10
 // ---------------------------------------------------------------- a fake TV
 // A song decodes to `frames` stereo frames at the decoder's rate; channel 0
 // holds 1.0 and channel 1 holds 0.5, so mono must hold 0.75.
-function fakeTv({ nowUtc, tracks, rate = 48000, offline = true, refuseForeign = false, frames = 450000 }) {
+// restarted: the TV has just restarted the page (app.js sets HEC_RESTARTED), so the first song waits (music.js HOLD_MS).
+function fakeTv({ nowUtc, tracks, rate = 48000, offline = true, refuseForeign = false, frames = 450000, restarted = false }) {
   let clock = nowUtc, seq = 0;
   const timers = [];
   const addTimer = (fn, ms, every) => { const id = ++seq; timers.push({ id, at: clock + ms, fn, every: every ? ms : 0 }); return id; };
@@ -110,6 +111,7 @@ function fakeTv({ nowUtc, tracks, rate = 48000, offline = true, refuseForeign = 
     HEC_RECEPTION: { screen: "tv", feedUrl: "https://x/functions/v1/reception-feed", apiKey: "k", token: "t" },
     AudioContext: Realtime,
   };
+  if (restarted) win.HEC_RESTARTED = true;
   if (offline) win.OfflineAudioContext = Offline;
   const box = {
     window: win, document, XMLHttpRequest: XHR, location: { search: "" }, localStorage: { getItem: () => "" },
@@ -214,6 +216,27 @@ const AWAKE = [{ id: "keepawake", src: "assets/keepawake.mp4" }];
   const next = t.playing()[0];
   eq("when a song ends the next one is decoded by the same decoder and plays",
     [!!next, next && next.buffer !== first.buffer, t.decoders.length, t.decodes(), t.gets().length], [true, true, 1, 2, 2]);
+}
+
+{
+  // 10 Dec 2026: three restarts in 30 s at the 21:00 pick-up, each about 12 s after the page started. A page the TV
+  // has just restarted builds its first scenes before it decodes a song (the biggest single use of memory).
+  const t = fakeTv({ nowUtc: H("10:00"), tracks: songs, restarted: true });
+  t.run(30000);
+  eq("restarted by the TV: nothing downloaded or decoded for the first minute, and it says why",
+    [t.gets().length, t.decodes(), t.win.HEC_MUSIC_STATE], [0, 0, "waiting: just started"]);
+  t.run(40000);
+  eq("after the minute the first song is decoded and plays", [t.gets().length, t.decodes(), t.playing().length], [1, 1, 1]);
+  const first = t.playing()[0];
+  t.document.videos = VIDEO; t.run(4000);
+  t.document.videos = AWAKE; t.run(5000);
+  eq("the wait is once per page: after a video the song plays on at once, not decoded again",
+    [t.playing().length, t.playing()[0] && t.playing()[0].buffer === (first && first.buffer), t.decodes()], [1, true, 1]);
+}
+{
+  const t = fakeTv({ nowUtc: H("10:00"), tracks: songs });
+  t.run(10000);
+  eq("a page started normally (morning, the 6-hourly fresh page) plays at once", [t.playing().length, t.decodes()], [1, 1]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

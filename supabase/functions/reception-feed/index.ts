@@ -22,6 +22,7 @@ import { backupPaths, tvBackup } from "../_lib/reception-highlight-backup.ts";
 import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_lib/reception-lesson-cards.ts";
 import { homeworkThisMonth } from "../_lib/reception-homework.ts";
 import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
+import { topSpeakers, weekStart, type SpeakPlay } from "../_lib/reception-speakers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,11 +59,25 @@ function cleanNow(raw: unknown): Record<string, unknown> | null {
     awake: s(r.awake, 20),
     // A clip's clock and decoded frames, or why it went to its backup (10 Dec 2026).
     clip: s(r.clip, 40),
+    // How the screens move: "frames 30 fps", or "css (slow 9 fps)" when the TV fell back (frames.js, 10 Dec 2026).
+    fx: s(r.fx, 40),
     focus: Array.isArray(r.focus)
       ? r.focus.slice(0, 6).map((f) => ({ c: s((f as Record<string, unknown>)?.c, 80), m: s((f as Record<string, unknown>)?.m, 10) }))
       : [],
     list: Array.isArray(r.list) ? r.list.slice(0, 100).map((x) => (Array.isArray(x) ? [s(x[0], 200), s(x[1])] : [null, null])) : [],
+    // How long the page has run (s), its script memory (MB), and the restarts the TV made with what the display was
+    // doing at the time, newest first (public/reception-tv/restarts.js; 10 Dec 2026).
+    up: num(r.up),
+    heap: num(r.heap),
+    restarts: Array.isArray(r.restarts) ? r.restarts.slice(0, 5).map(cleanRestart).filter((x) => x.at) : [],
   };
+}
+function cleanRestart(v: unknown) {
+  const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const s = (w: unknown, n: number) => (typeof w === "string" ? w.slice(0, n) : null);
+  const num = (w: unknown) => (typeof w === "number" && Number.isFinite(w) ? Math.round(w) : null);
+  return { at: s(x.at, 40), up: num(x.up), t: s(x.t, 120), kind: s(x.kind, 20), music: s(x.music, 40), video: s(x.video, 20),
+    clip: s(x.clip, 40), heap: num(x.heap), nb: x.nb === true };
 }
 
 /** Today and this month in Hanoi (UTC+7, no daylight saving). */
@@ -479,6 +494,15 @@ Deno.serve(async (req) => {
 
     const [feedbackQr, zaloQr, googleQr] = await Promise.all([qr(settings.feedback_url), qr(settings.zalo_url), qr(settings.google_review_url)]);
 
+    // Speaking games (20261211100000): each class's top speaker this week, the child who said the most right
+    // answers out loud. Names and photos of children on today's register only; an error (the table not there
+    // yet) leaves the screen without that scene.
+    const speakFrom = weekStart(t.today);
+    const speakRes: any = await db.from("speak_plays").select("student_id, class_id, rights, day").gte("day", speakFrom).limit(5000)
+      .then((r: any) => r, () => ({ data: null, error: true }));
+    const speakers = speakRes?.error ? [] : topSpeakers((speakRes?.data ?? []) as SpeakPlay[], classes,
+      (id) => kids.get(id), (classId, id) => !!roster.get(classId)?.has(id), speakFrom);
+
     // The TV checks in on every refresh; the dashboard shows when it last did.
     // Only the packaged app says screen: "tv", so the admin preview does not count.
     if (body?.screen === "tv") {
@@ -497,6 +521,7 @@ Deno.serve(async (req) => {
       leaderboard: top.filter((r) => r.rank != null).slice(0, 10),
       everyone: top,
       class_boards: classBoards,
+      top_speakers: speakers,
       champions,
       courses,
       items,

@@ -31,6 +31,7 @@ import { askClaudeJson, ClaudeUnavailable } from "../_lib/claude-json.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { DEFAULT_FILES_WORKER } from "../_lib/file-store.ts";
 import { cleanNicknames } from "../_lib/student-name.ts";
+import { gradeFraction, quizPlan, type QuizSignal } from "../_lib/quiz-level.ts";
 import {
   cleanDraft,
   DRAFT_JSON_SCHEMA,
@@ -125,7 +126,7 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     // database without that migration, or a lesson nobody planned, builds as before.
     asCaller.from("session_lesson_plans").select("position, curriculum_lessons(*)").eq("session_id", sid).order("position"),
     // The class's earlier approved reports, for the quiz's spaced recall (earlierLessons). Optional.
-    asCaller.from("lesson_reports").select("staff_part, sessions!inner(date)")
+    asCaller.from("lesson_reports").select("id, review_homework_id, staff_part, sessions!inner(date)")
       .eq("class_id", cls).not("approved_at", "is", null).lt("sessions.date", date)
       .order("approved_at", { ascending: false }).limit(10),
   ]);
@@ -278,10 +279,36 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     content.push({ type: "text", text: `Work ${w.id} by student ${w.student_id}` }, img);
   }
 
+  // How hard the quiz is (owner, 10 Dec 2026): the class's book and ages, then how its last three quizzes went
+  // (the teacher's "too easy / about right / too hard", else the children's online scores). quiz-level.ts decides.
+  const planned = plan.error ? null : plannedLessons((plan.data ?? []).map((p: any) => p.curriculum_lessons));
+  const earlierRows = (earlier.error ? [] : earlier.data ?? [])
+    .map((r: any) => ({ id: r.id as string, hw: r.review_homework_id as string | null, date: String(r.sessions?.date ?? ""), gaps: r.staff_part?.gaps }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const signals: QuizSignal[] = [];
+  const withQuiz = earlierRows.filter((r) => r.hw).slice(0, 3);
+  if (withQuiz.length) {
+    try {
+      const [subs, feels] = await Promise.all([
+        asCaller.from("homework_submissions").select("homework_id, student_id, grade").in("homework_id", withQuiz.map((r) => r.hw!)),
+        // 20261210230000_quiz_level.sql; before it, or if it cannot be read, the teacher's word is simply absent.
+        asCaller.from("lesson_quiz_feels").select("report_id, feel").in("report_id", withQuiz.map((r) => r.id)),
+      ]);
+      for (const r of withQuiz) {
+        const own = (subs.error ? [] : subs.data ?? []).filter((x: any) => x.homework_id === r.hw && enrolled.has(x.student_id))
+          .map((x: any) => gradeFraction(x.grade)).filter((x): x is number => x !== null);
+        const feel = (feels.error ? [] : feels.data ?? []).find((x: any) => x.report_id === r.id)?.feel;
+        signals.push({ date: r.date, teacher: typeof feel === "number" ? feel : null,
+          online: own.length ? { n: own.length, pct: own.reduce((a, b) => a + b, 0) / own.length } : null });
+      }
+    } catch { /* no signals: the level is the book's */ }
+  }
+  const qPlan = quizPlan({ curriculum: session.classes?.curriculum, age_range: session.classes?.age_range }, planned?.[0]?.book ?? null, signals);
+
   const ctx: DraftContext = {
     enrolled, workOwner, photos: photoMap, attendance, points,
     homework: setToday.map((h: any) => ({ homework_id: h.id, title: String(h.title ?? ""), due_date: h.due_date ?? null })),
-    transcript, transcriptNote, workCount: ownWork.length, speaking,
+    transcript, transcriptNote, workCount: ownWork.length, speaking, quizPlan: qPlan,
   };
 
   const evidence = {
@@ -292,10 +319,13 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     homework_set_today: setToday.map((h: any) => ({ title: h.title, due_date: h.due_date, body: String(h.body ?? "").replace(/<[^>]+>/g, " ").slice(0, 600) })),
     recent_homework_results: results,
     target_words: targets.data ? { words: targets.data.words ?? [], structures: targets.data.structures ?? [] } : null,
-    planned_lessons: plan.error ? null : plannedLessons((plan.data ?? []).map((p: any) => p.curriculum_lessons)),
-    earlier_lessons: earlier.error ? null : earlierLessons((earlier.data ?? [])
-      .map((r: any) => ({ date: r.sessions?.date, gaps: r.staff_part?.gaps }))
-      .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)))),
+    planned_lessons: planned,
+    earlier_lessons: earlier.error ? null : earlierLessons(earlierRows.map((r) => ({ date: r.date, gaps: r.gaps }))),
+    quiz_level: {
+      level: qPlan.level, of: 8, band: qPlan.band, questions: qPlan.questions, warm: qPlan.warm, choice_max: qPlan.choice_max,
+      fix: qPlan.fix, stretch: qPlan.stretch, order_min_words: qPlan.order_min_words,
+      write_sentences: qPlan.write_sentences, write_words: qPlan.write_words, why: qPlan.why,
+    },
     photos: [...photoMap].map(([id, p]) => ({ photo_id: id, kind: p.kind, caption: p.caption })),
     speaking_end: speaking && speaking.children.length ? { from_s: speaking.from_s, to_s: speaking.to_s, children: speaking.children } : null,
   };
@@ -334,7 +364,7 @@ Deno.serve(async (req) => {
   });
 
   const { data: session, error: sErr } = await asCaller.from("sessions")
-    .select("id, class_id, date, start_time, end_time, status, teacher_id, classes(name)").eq("id", sessionId).maybeSingle();
+    .select("id, class_id, date, start_time, end_time, status, teacher_id, classes(name, curriculum, age_range)").eq("id", sessionId).maybeSingle();
   if (sErr) return json({ error: "The lesson could not be read" }, 503);
   if (!session) return json({ error: "Not found" }, 404);
 
@@ -357,7 +387,7 @@ Deno.serve(async (req) => {
         p_session: sessionId, p_run: run, p_body: out.body, p_model: out.model, p_usage: out.usage, p_error: null,
       });
       if (error || saved !== true) console.error("lesson-report-draft: save refused", error?.code ?? "stale_run");
-      else console.log("lesson-report-draft: saved", JSON.stringify({ run, students: out.body.students.length, quiz: out.body.quiz.questions.length }));
+      else console.log("lesson-report-draft: saved", JSON.stringify({ run, students: out.body.students.length, quiz: out.body.quiz.questions.length, level: out.body.quiz.level.level, left_out: out.body.quiz.level.left_out.length }));
     } catch (e) {
       const message = e instanceof ClaudeUnavailable ? "The AI service is not set up"
         : e instanceof Error ? e.message.slice(0, 180) : "The draft could not be built";

@@ -17,9 +17,11 @@ import { PAUSED_BY_TEACHER, larkConcurrency, runLarkPipeline } from "@/lib/recor
 import { FairGate, LARK_RAW_BUCKET, LARK_RAW_PART_BYTES, LARK_RAW_PARTS_AT_ONCE, rawLayout, runLarkRaw } from "@/lib/recorder/larkRaw";
 import { LarkWorkerPool } from "@/lib/recorder/larkWorkerPool";
 import { makeLarkQueue } from "./queue";
+import { makeTabLock, type LockManagerLike } from "./tabLock";
 import { makeRcloneUploader } from "./rclone";
 import { desktop } from "@/lib/desktop";
-import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore } from "./store";
+import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore, scrubLarkCopies } from "./store";
+import { reopenAppFile } from "./appFiles";
 
 export const LARK_BUCKET = "class-recorder-audio";
 
@@ -34,17 +36,14 @@ async function rpc<T = any>(fn: string, args: Record<string, unknown>): Promise<
   return data as T;
 }
 
-/** One queue per person per browser: a second tab shows the imports but does not run them. */
-async function tryLock(userId: string): Promise<boolean> {
-  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-  if (!locks?.request) return true;
-  return new Promise<boolean>((resolve) => {
-    void locks.request(`hec-lark-imports:${userId}`, { ifAvailable: true }, (lock) => {
-      resolve(!!lock);
-      return lock ? new Promise<void>(() => { /* held until this tab closes */ }) : undefined;
-    }).catch(() => resolve(true));
-  });
-}
+/**
+ * One queue per person per browser: a second tab shows the imports but does not run them. The page that holds the
+ * lock keeps it when its queue starts again (tabLock.ts: asked twice, the browser would refuse the holder itself).
+ */
+const tryLock = makeTabLock(
+  () => (typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks as unknown as LockManagerLike | undefined : undefined),
+  (userId) => `hec-lark-imports:${userId}`,
+);
 
 const idb = typeof indexedDB !== "undefined";
 
@@ -127,7 +126,7 @@ export const larkImports = makeLarkQueue({
     return [...there].filter((tx) => want.has(tx));
   },
   store: idb ? indexedDbLarkStore() : memoryLarkStore(),
-  keeper: idb ? indexedDbLarkKeeper() : memoryLarkKeeper(),
+  keeper: idb ? indexedDbLarkKeeper(reopenAppFile) : memoryLarkKeeper(),
   runPipeline: runLarkPipeline,
   concurrency: (n) => larkConcurrency(typeof navigator !== "undefined" ? (navigator as any) : undefined, n),
   plan: (l) => ({ spans: chunkPlan(l.outFrames), plan: encodePlan(l) }),
@@ -167,4 +166,22 @@ export const larkImports = makeLarkQueue({
 /** The signed-in person's Lark imports (a re-render on every change). */
 export function useLarkImports() {
   return useSyncExternalStore(larkImports.subscribe, larkImports.snapshot, larkImports.snapshot);
+}
+
+let scrubbed: Promise<void> | null = null;
+/**
+ * Once per page load, by the tab that runs the imports: free the copies of Lark recordings that uploads before
+ * 10 Dec 2026 left in this browser's storage (store.ts scrubLarkCopies). Says what it freed in the console, which
+ * the HEC Classroom app's log does not see, so the first line of the Lark card repeats it there.
+ */
+export function freeOldLarkCopies(): Promise<void> {
+  if (!idb) return Promise.resolve();
+  scrubbed ??= scrubLarkCopies().then((r) => {
+    if (r.records || r.orphans) {
+      const line = `Lark mics: freed ${Math.round(r.bytes / 1048576)} MB of old copies kept on this computer (${r.copies} recordings in ${r.records} saved uploads, ${r.orphans} left-over files).`;
+      console.info(line);
+      try { desktop()?.reportLark({ lesson: null, seenTags: [], lines: [line] }); } catch { /* older app */ }
+    }
+  }).catch((e) => { console.warn("lark import: could not free the old copies", e); scrubbed = null; });
+  return scrubbed;
 }

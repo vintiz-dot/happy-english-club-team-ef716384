@@ -345,3 +345,6 @@ verify_jwt = true
 # and checks the admin's session itself for the Fix it buttons (owner, 10 Dec 2026).
 [functions.zalo-bot]
 verify_jwt = false
+
+[functions.teach-pip]
+verify_jwt = true

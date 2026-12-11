@@ -297,16 +297,25 @@ describe("the pile of paper", () => {
   });
   test("three parts, so a quiz fits one sheet; each question says what to do; order pieces and start words are there", () => {
     const blocks = quizBlocks(QUIZ.map(studentQuestion), false);
-    expect(blocks.map((b) => b.heading)).toEqual(["Choose or fill the gap", "Write the sentence", "Write"]);
+    expect(blocks.map((b) => b.heading)).toEqual(["Remember and write", "Write the sentence", "Write"]);
+    // The ladder (10 Dec 2026): each part says which rung it is.
+    expect(blocks.map((b) => b.chips)).toEqual([["Warm up"], ["Think", "Stretch"], ["Stretch", "4 sentences or more, 30 words or more"]]);
     expect(blocks[0].questions!.items.map((i) => i.q)).toEqual(["Last weekend I ___ to the park.", "First I knock, ___ I offer help.", "A person near your house is your ___."]);
     expect(blocks[0].questions!.space).toBe("none");
     expect(blocks[1].questions!.space).toBe("line");
     expect(blocks[1].questions!.items.map((i) => i.q)).toEqual([
-      "Put the words in order. mine?  /  house  /  Which  /  is",
-      // The stored words do not say what to do with this one, so the paper does.
+      // The stored words do not say what to do with this one, so the paper does. Find the mistake comes first (think),
+      // then the stretch items in their own order, whatever order the quiz was stored in.
       "Find the mistake and write it correctly: Last weekend, I play football.",
+      "Put the words in order. mine?  /  house  /  Which  /  is",
       'Make it a question: The violin is sweet. Start: "Is ..."',
     ]);
+    // A warm-up part with no choice asks for the word from memory.
+    const gapsOnly = quizBlocks([{ id: "g", kind: "gap", prompt: "We buy and sell at the ___." } as never], false)[0];
+    expect([gapsOnly.chips, gapsOnly.questions!.instructions.startsWith("Write the missing word from memory. Spell it carefully.")]).toEqual([["Warm up"], true]);
+    // The answer key is in the same order as the children's sheets.
+    const keyBlocks = quizBlocks(QUIZ, true);
+    expect(keyBlocks[1].questions!.items.map((i) => i.q)).toEqual(blocks[1].questions!.items.map((i) => i.q));
     // A question that already says it is not told twice; one that does not is.
     const one = (q: Record<string, unknown>) => quizBlocks([q as never], false)[0].questions!.items[0].q;
     expect(one({ id: "a", kind: "fix", prompt: "Find the mistake: He go home." })).toBe("Find the mistake: He go home.");
@@ -318,7 +327,7 @@ describe("the pile of paper", () => {
     expect(blocks[2].writingLines).toBe(5);
     const lines = (w: number | null) => quizBlocks([{ id: "w", kind: "write", prompt: "Write.", min_words: w } as never], false)[0].writingLines;
     expect([lines(45), lines(60), lines(200), lines(null)]).toEqual([6, 8, 9, 6]);
-    expect(blocks[2].chips).toEqual(["4 sentences or more, 30 words or more"]);
+    expect(blocks[2].chips).toEqual(["Stretch", "4 sentences or more, 30 words or more"]);
     expect(blocks[2].paragraphs).toEqual(["Write about your weekend.", "Before you finish, check: uses the past."]);
   });
   test("the choices are shuffled the same way every time, and all of them are there", () => {
@@ -442,4 +451,32 @@ describe("what the build writes into the site", () => {
     expect(text.length).toBeLessThanOrEqual(ZALO_MAX);
     expect(text).toContain("Listen, point, say (SB 116 A)");
   }, 60_000);
+});
+
+// Owner, 10 Dec 2026, minutes before a lesson: "the printing dialogue should never block the screen". The first
+// version asked in a box over the whole page and pulled the window to the front, and its buttons were dead for the
+// minutes a print run takes. These hold the notice to a small corner card for good.
+describe("the laptop's Print notice never blocks the screen", () => {
+  const src = readFileSync(new URL("../src/components/desktop/DesktopPrintAutopilot.tsx", import.meta.url), "utf8");
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  test("it is not a dialog of any kind", () => {
+    expect(code).not.toMatch(/components\/ui\/(alert-dialog|dialog|sheet|drawer|popover)|AlertDialog|<Dialog|<Sheet|<Drawer|createPortal/);
+    expect(code).not.toMatch(/role="(alert)?dialog"|aria-modal/);
+    expect(code).not.toMatch(/inset-0|inset-x-0|inset-y-0|h-screen|w-screen|backdrop/);
+  });
+  test("it never brings the window to the front or takes the keyboard", () => {
+    expect(code).not.toMatch(/\.show\(/);
+    expect(code).not.toMatch(/autoFocus|\.focus\(/);
+    expect(code).not.toMatch(/window\.(alert|confirm|prompt)\(/);
+  });
+  test("it is a small card in a corner that says what it is, folds, and can be folded while it prints", () => {
+    expect(code).toMatch(/role="status"/);
+    expect(code).toMatch(/fixed bottom-20 left-4/);
+    expect(code).toMatch(/w-\[min\(20rem,calc\(100vw-2rem\)\)\]/);
+    expect(code).toMatch(/aria-expanded=\{!folded\}/);
+    // The fold button is never disabled, so a long print run cannot hold the screen.
+    const fold = code.slice(code.indexOf("aria-expanded={!folded}") - 200, code.indexOf("aria-expanded={!folded}") + 120);
+    expect(fold).not.toMatch(/disabled/);
+    expect(code).toMatch(/FOLD_MS/);
+  });
 });

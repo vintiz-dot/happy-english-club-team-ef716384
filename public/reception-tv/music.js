@@ -92,14 +92,19 @@
    * (local: storage name -> "music/<file>", from music/local.js, written by
    * scripts/reception-tv-music.mjs at install) or, for a song added since the
    * last install, its Supabase URL. Bundled songs cost no download at all.
+   * A song with a TV copy (tv_url: 24 kHz, one channel, made by
+   * scripts/reception-tv-songs.mjs) streams that copy: unpacking it needs about
+   * a quarter of the memory (10 Dec 2026). `bytes` stays the song's own size,
+   * so MAX_BYTES still skips a song by its length.
    */
   function withLocal(tracks, local) {
     var out = [], i, t, k, c;
     for (i = 0; i < (tracks || []).length; i++) {
       t = tracks[i]; c = {};
       for (k in t) if (t.hasOwnProperty(k)) c[k] = t[k];
+      if (t.tv_url) c.url = t.tv_url;
       c.local = !!(local && t.name && local.hasOwnProperty(t.name));
-      c.src = c.local ? local[t.name] : t.url;
+      c.src = c.local ? local[t.name] : c.url;
       out.push(c);
     }
     return out;
@@ -137,6 +142,10 @@
   // Decoding needs the whole song at its own rate for a moment (about 90 MB
   // for 4 minutes), so a longer file is skipped (10 Dec 2026, memory).
   var LOAD_MS = 90000, MAX_BYTES = 6 * 1024 * 1024;
+  // A page the TV has just restarted (app.js sets HEC_RESTARTED from restarts.js) loads the feed and builds its first
+  // scenes; decoding a song on top of that is the biggest single use of memory, so its first song waits HOLD_MS
+  // (10 Dec 2026: three restarts in 30 s at the 21:00 pick-up, each about 12 s after the page started).
+  var HOLD_MS = CFG.musicHoldMs != null ? +CFG.musicHoldMs : 60 * 1000, holdUntil = 0;
   var state = { loaded: false, enabled: false, volume: 35, tracks: [], lessons: [], day: "", hidden: false, videoSound: false };
   var AC = root.AudioContext || root.webkitAudioContext;
   var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
@@ -457,6 +466,7 @@
       load(current, gen, true);
       return;
     }
+    if (!buffer && Date.now() < holdUntil) { say("waiting: just started"); return; }
     if (!buffer) { startNext(); return; }
     if (!source || quieting) { quieting = false; if (fading) { clearInterval(fading); fading = null; } resume(); return; }
     say("playing");
@@ -464,6 +474,7 @@
   }
 
   function begin() {
+    if (root.HEC_RESTARTED) holdUntil = Date.now() + HOLD_MS;
     fetchMusic();
     setInterval(fetchMusic, FETCH_MS);
     setInterval(tick, CHECK_MS);

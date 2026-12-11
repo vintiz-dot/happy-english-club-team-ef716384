@@ -26,7 +26,7 @@ ok("confirming with no mic tapped says so instead of doing nothing", /Tap a mic 
 ok("a save says it was saved", /saved for this lesson/.test(board));
 const vrc = read("src/pages/VoiceRollCall.tsx");
 ok("the daily reading page has the seating chart", /<MicMapBoard sessionId=\{sessionId\}/.test(vrc));
-for (const f of ["src/components/recorder/LarkImport.tsx", "src/components/recorder/LarkAutoImport.tsx", "src/components/recorder/DesktopLarkAutopilot.tsx"]) {
+for (const f of ["src/components/recorder/LarkImport.tsx", "src/components/recorder/LarkDrivesUpload.tsx"]) {
   ok(`${f.split("/").pop()}: number pickers offer 1-5`, !/\[1, 2, 3, 4, 5, 6, 7, 8\]\.map\(\(n\) => (<option|\()/.test(read(f)));
 }
 console.log(`\n${pass} passed, ${fail} failed`);

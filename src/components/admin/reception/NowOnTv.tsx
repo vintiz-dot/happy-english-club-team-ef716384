@@ -99,6 +99,24 @@ export default function NowOnTv() {
             </ul>
           )}
           {v.build && <p className="text-hec-small text-hec-ink-soft">TV app built {dateTimeText(v.build)}</p>}
+          {v.state === "live" && v.runningForSeconds != null && (
+            <p className="text-hec-small text-hec-ink-soft">Running without a restart for {shortDuration(v.runningForSeconds)}</p>
+          )}
+          {v.restarts.length > 0 && (
+            <div>
+              <p className="text-hec-small font-medium text-hec-ink">Last restarts by the TV, newest first</p>
+              <ul className="space-y-1 text-hec-small text-hec-ink-soft">
+                {v.restarts.map((r) => (
+                  <li key={r.atMs}>
+                    {dateTimeText(r.atMs, { seconds: true })}
+                    {r.afterSeconds != null ? `, after ${shortDuration(r.afterSeconds)}` : ""}: {r.scene}
+                    {r.doing ? ` · ${r.doing}` : ""}
+                    {r.update ? " · an update was being installed" : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </div>

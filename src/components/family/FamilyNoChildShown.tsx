@@ -44,6 +44,7 @@ const TITLE: Record<NoChildPage, { en: string; vi: string }> = {
   videos: navCopy["family.videos"],
   gallery: navCopy["family.classGallery"],
   resources: navCopy["family.resources"],
+  games: navCopy["family.games"],
 };
 
 /** What the page shows for one child, in a sentence; none for a page of the child's own (no tab named). */

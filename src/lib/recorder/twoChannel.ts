@@ -51,16 +51,33 @@ export interface SavedKitRow { install_id: string; teacher_label: string | null;
  * one. Null when this browser has its own, the teacher's mic is the phone, or no other browser has one.
  */
 export function setupFromOtherBrowsers(
-  mine: { installId: string; teacherLabel: string; hasSetup: boolean; teacherOnPhone?: boolean },
+  mine: { installId: string; teacherLabel: string; hasSetup: boolean; teacherOnPhone?: boolean; verifiedAt?: string | null },
   rows: SavedKitRow[],
 ): TwoChannelSetup | null {
   if (mine.hasSetup || mine.teacherOnPhone || !mine.teacherLabel) return null;
   const found = rows
     .filter((r) => r && r.install_id !== mine.installId && r.teacher_label === mine.teacherLabel)
+    // Only a set-up whose mic check kept its result (10 Dec 2026 on): the side saved on 8 Dec, before that, was the
+    // silent one two days later, and copying it made the teacher track silence.
+    .filter((r) => ((r.checks as Record<string, any> | null)?.two_channel_check)?.saved_as === "two")
     .map((r) => ({ at: String(r.updated_at ?? ""), setup: readSetup((r.checks as Record<string, unknown> | null)?.two_channel) }))
     .filter((r): r is { at: string; setup: TwoChannelSetup } => !!r.setup)
+    // 10 Dec 2026: only a set-up made AFTER this browser's own mic check. The owner unticked "two mics" in a mic
+    // check, and the set-up of two days before was copied straight back over that choice (Venus, 10 Dec).
+    .filter((r) => !olderThanMicCheck(r.setup, mine.verifiedAt))
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return found[0]?.setup ?? null;
+}
+
+/**
+ * Is this kit set-up older than the browser's own mic check (by more than a minute)? The mic check saves the two at
+ * the same moment, so an older set-up can only be one copied in from another browser over a later mic check that
+ * was saved as one mic: the later choice wins. Unknown times: not older (nothing is thrown away on a guess).
+ */
+export function olderThanMicCheck(setup: Pick<TwoChannelSetup, "checkedAt"> | null | undefined, verifiedAt: string | null | undefined): boolean {
+  const made = Date.parse(String(setup?.checkedAt ?? "")), checked = Date.parse(String(verifiedAt ?? ""));
+  if (!Number.isFinite(made) || !Number.isFinite(checked)) return false;
+  return made < checked - 60_000;
 }
 
 /** Names that look like a two-transmitter wireless receiver (a hint only: the meters decide). */
@@ -107,6 +124,17 @@ export function decideSide(windows: SideWindow[]): SideVerdict {
   const g = median(gaps);
   if (Math.abs(g) < SIDE_GAP_DB) return { kind: "unclear", gapDb: Math.round(Math.abs(g) * 10) / 10 };
   return { kind: "side", teacherChannel: g > 0 ? 0 : 1, gapDb: Math.round(Math.abs(g) * 10) / 10 };
+}
+
+/**
+ * 10 Dec 2026: the side found from the live meters alone, with nothing pressed. The teacher only talks; when one
+ * side has carried about a second of speech and is far louder than the other (twice the gap "Speak now" needs),
+ * that side is theirs. Anything less clear is left to "Speak now" or Swap: null.
+ */
+export const LIVE_SIDE_GAP_DB = 12;
+export function sideFromLive(windows: SideWindow[]): 0 | 1 | null {
+  const v = decideSide(windows);
+  return v.kind === "side" && v.gapDb >= LIVE_SIDE_GAP_DB ? v.teacherChannel : null;
 }
 
 /** Are two blocks of samples one signal (a mono source copied to both sides)? */

@@ -26,7 +26,7 @@ export function buildConstraints(deviceId: string, supported: Record<string, boo
 }
 
 /** Which requested values the browser did not apply (pure: tested without a browser). */
-export function constraintsNotHonoured(requested: Record<string, unknown>, applied: Record<string, unknown>): string[] {
+export function constraintsNotHonoured(requested: Record<string, unknown>, applied: Record<string, unknown>, role?: TrackRole): string[] {
   const out: string[] = [];
   for (const f of PROCESSING_FLAGS) {
     if (!(f in requested)) continue;
@@ -37,7 +37,9 @@ export function constraintsNotHonoured(requested: Record<string, unknown>, appli
   if (want?.exact && applied.deviceId !== undefined && applied.deviceId !== want.exact) out.push(`deviceId: got another device`);
   const wantCh = (requested.channelCount as { ideal?: number } | undefined)?.ideal ?? 1;
   if (applied.channelCount !== undefined && applied.channelCount !== wantCh)
-    out.push(wantCh === 2 ? `channelCount: ${String(applied.channelCount)} (the two-channel mic sent one channel: no students' side)` : `channelCount: ${String(applied.channelCount)} (channel 0 is recorded)`);
+    out.push(wantCh === 2 ? `channelCount: ${String(applied.channelCount)} (the two-channel mic sent one channel: no students' side)`
+      // 10 Dec 2026: the teacher's microphone used as one mic is both sides together (worklet.ts); the room is channel 0.
+      : role === "teacher" ? `channelCount: ${String(applied.channelCount)} (both sides are recorded as one)` : `channelCount: ${String(applied.channelCount)} (channel 0 is recorded)`);
   return out;
 }
 
@@ -72,7 +74,7 @@ export async function openInput(role: TrackRole, deviceId: string, channels: 1 |
   const track = stream.getAudioTracks()[0];
   if (!track) throw new RecorderError("device_missing", `The ${role} microphone gave no audio track`);
   const applied = settingsOf(track);
-  return { role, stream, track, requested, applied, notHonoured: constraintsNotHonoured(requested, applied) };
+  return { role, stream, track, requested, applied, notHonoured: constraintsNotHonoured(requested, applied, role) };
 }
 
 /**
@@ -90,7 +92,7 @@ export async function openBoth(ids: { teacher: string; room: string }, teacherCh
   }
   for (const o of [t.value, r.value]) {
     o.applied = settingsOf(o.track);
-    o.notHonoured = constraintsNotHonoured(o.requested, o.applied);
+    o.notHonoured = constraintsNotHonoured(o.requested, o.applied, o.role);
   }
   if (t.value.applied.groupId && t.value.applied.groupId === r.value.applied.groupId) {
     t.value.stream.getTracks().forEach((k) => k.stop());

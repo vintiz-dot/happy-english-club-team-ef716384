@@ -53,6 +53,12 @@ export interface QuizQuestion {
   /** Spaced recall: the date of the earlier lesson the item comes back from (staff only). */
   recycled_from?: string;
 }
+/** How hard the drafted quiz is and what the app left out (supabase/functions/_lib/quiz-level.ts, cleanQuiz). Staff only. */
+export interface QuizLevel {
+  level: number; base: number; step: number; band: string; why: string[];
+  made: { questions: number; warm: number; fix: number; stretch: number; write: number };
+  left_out: { kind: string; prompt: string; why: string }[];
+}
 export interface Draft {
   schema: string;
   lesson: { title: string; title_vi: string; summary: string; summary_vi: string };
@@ -69,7 +75,7 @@ export interface Draft {
   parents: { tips: EnVi[]; ask_your_child: EnVi[]; next_lesson: EnVi };
   homework: { homework_id: string | null; title: string; due_date: string | null }[];
   photos: DraftPhoto[];
-  quiz: { title: string; questions: QuizQuestion[] };
+  quiz: { title: string; questions: QuizQuestion[]; level?: QuizLevel };
   sources: Record<string, unknown>;
 }
 
@@ -176,8 +182,20 @@ export function readDraft(body: unknown): Draft {
           ...(str(q.recycled_from) ? { recycled_from: str(q.recycled_from) } : {}),
         };
       }),
+      ...(readQuizLevel(quiz.level) ? { level: readQuizLevel(quiz.level)! } : {}),
     },
     sources: obj(b.sources),
+  };
+}
+
+function readQuizLevel(v: unknown): QuizLevel | null {
+  const l = obj(v);
+  if (!Number.isFinite(l.level)) return null;
+  const m = obj(l.made);
+  return {
+    level: num(l.level), base: num(l.base), step: num(l.step), band: str(l.band), why: arr(l.why).map(str).filter(Boolean),
+    made: { questions: num(m.questions), warm: num(m.warm), fix: num(m.fix), stretch: num(m.stretch), write: num(m.write) },
+    left_out: arr(l.left_out).map((x) => { const o = obj(x); return { kind: str(o.kind), prompt: str(o.prompt), why: str(o.why) }; }).filter((x) => x.why),
   };
 }
 

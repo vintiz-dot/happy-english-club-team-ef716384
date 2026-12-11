@@ -344,6 +344,7 @@ const SUITES = [
   { name: "leaderboard engine", file: "leaderboard.test.mjs", migrations: ["20261117120000_leaderboard_engine.sql", "20261117130000_leaderboard_review_fixes.sql", "20261117140000_leaderboard_recheck_fixes.sql"] },
   // How the screens read that board: order, ties, per-lesson, the month list.
   { name: "leaderboard board mapping", file: "leaderboard-board.test.mjs", migrations: [] },
+  { name: "leaderboard boards on Remotion", file: "leaderboard-remotion.test.mjs", migrations: [] },
   {
     name: "homework grading",
     file: "homework-grading.test.mjs",
@@ -382,8 +383,15 @@ const SUITES = [
   { name: "reception TV one media element", file: "reception-tv-one-media.test.mjs", migrations: [] },
   // Reception TV memory (10 Dec 2026, "closing this app to free up memory"): each song decoded once, half rate, mono; kept through videos.
   { name: "reception TV music memory", file: "reception-music-memory.test.mjs", migrations: [] },
+  // Reception TV restarts (10 Dec 2026: three in 30 s at the 21:00 pick-up): what the display was doing, on Admin > Reception > Screen.
+  { name: "reception TV restarts", file: "reception-restarts.test.mjs", migrations: [] },
+  // The TV's lighter song copies (10 Dec 2026): 24 kHz, one channel, made by scripts/reception-tv-songs.mjs; listed, bundled, streamed.
+  { name: "reception TV song copies", file: "reception-tv-songs.test.mjs", migrations: [] },
   // Reception TV animations: twenty 10-second animations shuffled between scenes (motion.js, motion-content.js, motion.css).
   { name: "reception TV animations", file: "reception-motion.test.mjs", migrations: [] },
+  { name: "reception TV screens moved frame by frame (Remotion design)", file: "reception-frames.test.mjs", migrations: [] },
+  // Reception TV, "Top speakers this week" (owner, 10 Dec 2026): each class's top speaker in the speaking games; the rule, the real feed, the scene, the loop.
+  { name: "reception TV top speakers of the week", file: "reception-speakers.test.mjs", migrations: [] },
   // A class highlight the TV cannot play (10 Dec 2026): its backup (still, cleaned sound, subtitles) takes over.
   { name: "reception highlight backup", file: "reception-highlight-backup.test.mjs", migrations: [] },
   { name: "reception highlight backup database", file: "reception-highlight-backup-db.test.mjs", migrations: [] },
@@ -399,10 +407,10 @@ const SUITES = [
   { name: "highlight uploads", file: "highlight-uploads.test.mjs", migrations: [] },
   // Lark mic imports outlive their page (src/lib/larkImports, 2 Dec 2026): the queue with the real pipeline, resume after a reload, the lock, chunkReload waits.
   { name: "lark imports", file: "lark-imports.test.mjs", migrations: [] },
-  // Lark transmitters announce themselves (src/lib/larkImports/drives.ts, 5 Dec 2026): the number file, reading a drive, the auto-upload decisions.
+  // Lark transmitters announce themselves (src/lib/larkImports/drives.ts, 5 Dec 2026): the number file, the empty file, how a recording is recognised on the server, which lesson it belongs to.
   { name: "lark drives", file: "lark-drives.test.mjs", migrations: [] },
-  // The classroom laptop's desktop app (classroom-laptop/, 5 Dec 2026): which lesson a plugged-in transmitter goes to, the release.
-  { name: "lark autopilot", file: "lark-autopilot.test.mjs", migrations: [] },
+  // Lark mics: tick the drives, Read, Upload (10 Dec 2026, replaces plug-and-go): what goes to which lesson, what is left out, nothing saved holds a recording.
+  { name: "lark select and upload", file: "lark-select-upload.test.mjs", migrations: [] },
   // Lark files sent whole (5 Dec 2026): the SQL, the real Worker multipart and runLarkRaw on a lossy line, resume, fallback.
   // The upload speed on the Lark panel (5 Dec 2026).
   { name: "upload meter", file: "upload-meter.test.mjs", migrations: [] },
@@ -523,6 +531,10 @@ const SUITES = [
   // 10 Dec 2026 (audit of the recording chain): the report waits for the Lark mics by itself (a hold set when the
   // recording finishes), starts 10 minutes after the last one is in, and is made again by itself for a late mic.
   { name: "report waits for the lark mics", file: "report-waits-for-mics.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261205170000_lark_raw_uploads.sql", "20261209010000_lark_mics_up_to_8.sql", "20261210090000_report_waits_for_lark_mics.sql"] },
+  { name: "lark mic waits until it may be added", file: "lark-mic-waits.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261205170000_lark_raw_uploads.sql", "20261208090000_recorder_lark_cut.sql", "20261209010000_lark_mics_up_to_8.sql", "20261209130000_lark_chunk_path_free.sql", "20261209140000_lark_chunk_free_path_shape.sql", "20261209150000_lark_import_handover.sql", "20261210210000_lark_mic_waits_until_it_may_be_added.sql"] },
+  // A mic sent while the recording is still being saved waits for it on the server (10 Dec 2026: "uploading is more important than transcribing").
+  { name: "lark mic waits for the recording", file: "lark-mic-waits-for-recording.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261205170000_lark_raw_uploads.sql", "20261208090000_recorder_lark_cut.sql", "20261209010000_lark_mics_up_to_8.sql", "20261209130000_lark_chunk_path_free.sql", "20261209140000_lark_chunk_free_path_shape.sql", "20261209150000_lark_import_handover.sql", "20261210210000_lark_mic_waits_until_it_may_be_added.sql", "20261211010000_lark_mic_waits_for_the_recording.sql"] },
+  { name: "late send is not a second recording", file: "late-send-not-second.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261209000000_recorder_laptop_first.sql", "20261210233000_late_send_is_not_a_second_recording.sql"] },
   // A Lark file the voice engine left out waits for the teacher (owner, 30 Nov 2026): the chunk rule, who decides,
   // the deletion done, the page's list, and the audio kept while a file waits.
   { name: "recorder lark file decisions", file: "recorder-lark-file-decisions.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql", "20261124140000_recorder_delete_after_transcribed.sql", "20261124150000_recorder_byte_floor_16khz.sql", "20261125090000_recorder_import_recording.sql", "20261125120000_recorder_audio_grace_3h.sql", "20261127090000_recorder_audio_in_r2.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261127140000_recorder_audio_kept_for_voice_groups.sql", "20261128120000_recorder_lark_tracks.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130160000_lark_mics_for_late_stopped_recordings.sql", "20261130170000_cover_from_counts_late_stopped.sql", "20261130190000_lesson_monitor_hold_and_start_now.sql", "20261130200000_lark_file_decisions.sql"] },
@@ -615,6 +627,11 @@ const SUITES = [
   // Lesson packs: what a lesson needs on paper and in the teacher's hand, the laptop's print
   // claim and record, the 20:00 message to a teacher's Zalo (owner, 10 Dec 2026).
   { name: "lesson packs", file: "lesson-packs.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql", "20261210170000_parent_link_signup.sql", "20261210180000_zalo_bot_reports.sql", "20261210190000_zalo_bot_link.sql", "20261210200000_lesson_packs.sql"] },
+  // Review quiz sized to each class (owner, 10 Dec 2026, "too easy"): the level from the class's book and ages, the
+  // step from the last quizzes, the checks that drop guessable items, the warm up to stretch order.
+  { name: "lesson quiz level", file: "lesson-quiz-level.test.mjs", migrations: [] },
+  // The teacher's "too easy / about right / too hard" on the quiz a lesson started with (owner, 10 Dec 2026).
+  { name: "quiz level feel", file: "quiz-level-feel.test.mjs", migrations: ["20261210230000_quiz_level.sql"] },
   // The database server's memory, kept every half hour for the Fix it line (owner, 10 Dec 2026).
   { name: "ops db memory samples", file: "ops-db-memory-samples.test.mjs", migrations: ["20261210140000_ops_db_memory_samples.sql"] },
   // Admin > Fix it, the database check: which migration files are not in the database (8 Dec 2026).
@@ -665,6 +682,41 @@ const SUITES = [
       "20261022091000_protect_closed_payroll_expenditures.sql",
     ],
   },
+  // Speaking games (owner, 10 Dec 2026): the bank of things to say from every deck, the hearing rule, each child's
+  // ladder; and the database record (skill, boxes, coins, streak, capped class points), compared with ladder.ts.
+  { name: "speaking games", file: "speak-games.test.mjs", migrations: [] },
+  { name: "speaking games db", file: "speak-games-db.test.mjs", migrations: ["20261211100000_speak_games.sql"] },
+  { name: "speaking games play", file: "speak-games-play.test.mjs", migrations: [] },
+  // The youngest classes (owner, 11 Dec 2026): common first words with real photos, for classes with no decks.
+  { name: "speaking games first words", file: "speak-first-words.test.mjs", migrations: [] },
+  // Grammar Coach (owner, 11 Dec 2026): a grammar teacher as a game, one rule at a time from the class's own
+  // grammar slides and worksheets; and the one thing the database learns, the game's name.
+  { name: "speaking games grammar coach", file: "speak-coach.test.mjs", migrations: [] },
+  { name: "speaking games grammar coach db", file: "speak-coach-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql"] },
+  { name: "teach pip", file: "teach-pip.test.mjs", migrations: [] },
+  { name: "teach pip db", file: "teach-pip-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211110000_teach_pip.sql"] },
+  // The games arcade (owner, 11 Dec 2026): the teacher's question sets read from a spreadsheet, one question card
+  // and one price for an answer in every mode, Crew Run's rules; and the database side: sets, assigning by staff of
+  // the class only, and a home game refused until the teacher has set it.
+  { name: "games arcade", file: "arcade.test.mjs", migrations: [] },
+  { name: "games arcade db", file: "arcade-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql"] },
+  // Lane Dash, the three-lane runner in the arcade: the answer pays, the dash stays small beside it, speed scores
+  // nothing, no blocks under ten, the crew behind earns double.
+  { name: "games arcade lane dash", file: "arcade-dash.test.mjs", migrations: [] },
+  // Boom Shot, the launcher in the arcade: the real forts stood and shot with the real physics, whole games; the
+  // answer pays and the bells stay small beside it, a missed shot takes nothing, under ten the fort is kind.
+  { name: "games arcade boom shot", file: "arcade-boom.test.mjs", migrations: [] },
+  // The monster modes of the arcade (Loudling Keep, Roar Ring): their rules as pure code, whole games many times
+  // over, the roster against the model files in public/arcade/monsters, and the class album.
+  { name: "games arcade monsters", file: "arcade-monsters.test.mjs", migrations: [] },
+  // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
+  // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
+  { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },
+  // Home Missions (owner, 11 Dec 2026): an arcade game on the teacher's question set, played by one child at home.
+  // The rules with nobody to judge (only what the game can check, the microphone never marks wrong), and the
+  // database side: questions handed out only while the teacher's assignment is open, games kept by function only.
+  { name: "games arcade missions", file: "arcade-missions.test.mjs", migrations: [] },
+  { name: "games arcade missions db", file: "arcade-missions-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql", "20261211140000_arcade_missions.sql"] },
 ];
 
 const run = (suite) =>

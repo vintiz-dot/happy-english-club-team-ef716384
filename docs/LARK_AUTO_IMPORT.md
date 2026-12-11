@@ -1,5 +1,11 @@
 # Lark mics: plug in, and it uploads (5 Dec 2026)
 
+> **Replaced on 10 Dec 2026.** The owner asked for automatic upload to be removed: the teacher plugs the transmitters
+> in, ticks them in HEC Classroom, presses Read, then Upload. The rules are in `docs/agents/recording-and-voice.md`,
+> "Lark mics: tick the drives, Read, Upload; nothing by itself". What follows is the history of the plug-and-go
+> design; the number file `HEC-LARK-MIC.json`, the late-joining transmitters and the clearing rule are still true,
+> the folder dialog, the remembered places and the automatic start are gone.
+
 ## What changed
 
 "Add Lark mics" has a new box at the top, **Plug in, and it uploads** (`src/components/recorder/LarkAutoImport.tsx`,

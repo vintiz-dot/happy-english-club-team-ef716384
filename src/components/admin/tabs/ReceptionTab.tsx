@@ -550,6 +550,10 @@ function ItemDialog({ item, students, onClose, onSaved }: { item: Partial<Item>;
       if (f.kind === "photo" && !f.image_url) throw new Error("A photo item needs an image.");
       if (f.kind === "award" && !f.student_id) throw new Error("Pick the student for this award.");
       if (f.kind === "album" && !(f.images?.length)) throw new Error("Add at least one picture to the album.");
+      // 1 Dec 2026: "Sky 1's play" was uploaded as a video, the kind was then changed and the save dropped the
+      // video without a word; the TV showed an empty Notice card. Never drop an uploaded video silently.
+      if (f.kind !== "video" && f.video_source !== "youtube" && f.video_url)
+        throw new Error("This item has an uploaded video that would be lost. Set the type back to Video to show it on the TV.");
       if (f.kind === "video") {
         if (f.video_source === "youtube" && !f.youtube_id) throw new Error("Paste the YouTube link.");
         if (f.video_source === "youtube" && !f.play_seconds) throw new Error("For a YouTube video, enter how many seconds to play (the TV cannot tell when it ends).");

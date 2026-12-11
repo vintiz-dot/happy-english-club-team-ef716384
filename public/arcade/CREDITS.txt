@@ -1,0 +1,25 @@
+Hushbreakers (the games arcade): what is in this folder and where it came from.
+
+models/Rogue.glb, Mage.glb, Knight.glb, Barbarian.glb
+  KayKit Character Pack: Adventurers 1.0, by Kay Lousberg (kaylousberg.com). Licence: CC0 1.0 (public domain).
+  Source: github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+  Changed here: the weapons were removed and eleven of the animations kept, to make the files small.
+
+models/robot.glb
+  RobotExpressive, by Tomás Laulhé, modified by Don McCurdy. Licence: CC0 1.0 (public domain).
+  Source: the three.js examples (github.com/mrdoob/three.js, examples/models/gltf/RobotExpressive).
+
+fonts/lilita-one.woff2
+  Lilita One, by Juan Montoreano. SIL Open Font License 1.1. From the @fontsource/lilita-one package.
+
+fonts/nunito-*.woff2
+  Nunito, by Vernon Adams, Cyreal and Jacques Le Bailly. SIL Open Font License 1.1. From the @fontsource/nunito package.
+
+hushbreakers-question-template.xlsx
+  Made for this app.
+
+The city, the gates, the crates, the Hush, the sky, the sounds and the music are drawn and played by the app's own
+code (src/components/arcade/world): nothing else is downloaded.
+
+Monster modes (Loudling Keep, Roar Ring): models and their licences are listed in public/arcade/monsters/CREDITS.txt
+(Quaternius Ultimate Monsters and KayKit Medieval Hexagon Pack, both CC0).
