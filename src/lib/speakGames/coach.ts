@@ -296,3 +296,75 @@ export function ruleProgress(lesson: CoachLesson, mastery: MasteryMap): RuleProg
 export function nextRule(lessons: CoachLesson[], mastery: MasteryMap): CoachLesson | null {
   return lessons.find((l) => ruleProgress(l, mastery).stars < 2) ?? lessons[0] ?? null;
 }
+
+/**
+ * "See it" as single-idea screens (owner, 11 Dec 2026: one screen held the whole rule, "that's cognitive overload.
+ * Breaking it down to one piece per screen would make more sense"). One thing on each screen, in this order:
+ *
+ *   hook      the rule in one line
+ *   pattern   one row of the pattern as blocks ("One thing: There is + a + color + thing")
+ *   example   the example that row makes, right after it, with its words lit
+ *   example   any example no row claimed
+ *   why       one of the teacher's reasons, a paragraph a screen
+ *   tip       the "Vietnamese speakers" paragraph, last, on its own
+ *
+ * An example goes after the row that shares the most of its words (at least one), one example a row; the rest
+ * follow the rows. Nothing is cut or rewritten: every piece is the slide's own, only spread out.
+ */
+export type SeeScreen =
+  | { kind: "hook"; text: string }
+  | { kind: "pattern"; row: CoachLesson["form"][number] }
+  | { kind: "example"; example: CoachExample }
+  | { kind: "why"; text: string }
+  | { kind: "tip"; text: string };
+
+const TIP_LINE = /^vietnamese tip:\s*/i;
+
+export function seeScreens(lesson: CoachLesson): SeeScreen[] {
+  const out: SeeScreen[] = [{ kind: "hook", text: lesson.hook ?? lesson.title }];
+  const rowWords = lesson.form.map((r) => new Set(r.parts.flatMap(wordsOf).map(bare).filter(Boolean)));
+  const claimed = new Map<number, CoachExample>();
+  const loose: CoachExample[] = [];
+  for (const ex of lesson.examples) {
+    const words = new Set(wordsOf(ex.text).map(bare));
+    let best = -1, score = 0;
+    rowWords.forEach((set, r) => {
+      const s = [...set].filter((w) => words.has(w)).length;
+      if (s > score) { best = r; score = s; }
+    });
+    if (best >= 0 && !claimed.has(best)) claimed.set(best, ex); else loose.push(ex);
+  }
+  lesson.form.forEach((row, r) => {
+    out.push({ kind: "pattern", row });
+    const ex = claimed.get(r);
+    if (ex) out.push({ kind: "example", example: ex });
+  });
+  for (const ex of loose) out.push({ kind: "example", example: ex });
+  const tips: SeeScreen[] = [];
+  for (const p of lesson.explanation) {
+    if (TIP_LINE.test(p)) tips.push({ kind: "tip", text: p.replace(TIP_LINE, "") });
+    else out.push({ kind: "why", text: p });
+  }
+  return [...out, ...tips];
+}
+
+/** What a screen says when Listen is tapped (and, for a class still learning to read, by itself). */
+export function screenLines(s: SeeScreen): string[] {
+  switch (s.kind) {
+    case "hook": case "why": case "tip": return [s.text];
+    case "pattern": return [s.row.label, s.row.parts.join(", ")];
+    case "example": return [s.example.text];
+  }
+}
+
+export type FeedbackPart = "diff" | "reason" | "rule";
+
+/**
+ * The feedback pieces after an answer, in the order they are shown, one at a time. A right answer gets the reason
+ * (or, with no reason on the slide, the right sentence marked); a miss first sees what changed, then why.
+ */
+export function feedbackParts(item: SpeakItem, ok: boolean): FeedbackPart[] {
+  if (!item.gap && item.kind !== "fix") return [];
+  if (ok) return [item.why ? "reason" : "diff"];
+  return item.why ? ["diff", "reason"] : ["diff"];
+}
