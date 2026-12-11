@@ -5,6 +5,7 @@
 //   voice-daily   /teacher/voice-roll-call/<lesson>?mode=daily, the lesson in progress now
 //                 &band=picture|junior|teen   the class's course label: Look 1 / Oxford Discover 3 (default) / IELTS Y1
 //                 &rec=off                    the recorder is not running for the lesson (Start is disabled, the warning)
+//                 &mics=silent|quiet|behind   "Before you start": the teacher's microphone silent / quiet just now / the laptop behind
 //                 &run=reading                presses the first "Start reading" (the reading runner, turned to the child)
 //                 &mode=full                  the full roll call instead of the daily reading (the page's own parameter)
 //                 Children: 7 with voiceprint consent and one without; Present, Late, Absent and one not marked (the
@@ -160,6 +161,20 @@ function dailyCase(): DbPart {
       })),
       lesson_monitor_voice_print_status: () => (EMPTY ? { ...printStatus(), children: [] } : printStatus()),
       lesson_speaker_recording: () => (recordingOff ? [] : [{ recording_id: VREC, status: "recording", started_at: iso(0, 0), pre_start_ms: 0 }]),
+      // "Before you start" (11 Dec 2026): &mics=silent (the teacher's microphone sends nothing), &mics=quiet (it went
+      // quiet just now), &mics=behind (the laptop is behind); default: both microphones sending sound.
+      lesson_recording_live_check: () => {
+        const track = (quiet: number, newest_quiet: boolean, last_s_ago = 9) => ({ pieces: 4, quiet, newest_quiet, last_s_ago });
+        const mics = param("mics");
+        if (recordingOff) return { status: null, running_s: null, window: 4, tracks: {} };
+        return {
+          status: "recording", running_s: 780, window: 4,
+          tracks: {
+            teacher: mics === "silent" ? track(4, true) : mics === "quiet" ? track(1, true) : mics === "behind" ? track(0, false, 400) : track(0, false),
+            room: mics === "behind" ? track(0, false, 400) : track(0, false),
+          },
+        };
+      },
     },
   };
 }

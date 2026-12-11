@@ -390,6 +390,9 @@ console.log('\n2. every RPC called is pinned');
     speak__enrolled: 'read (service role, from teach-pip: is this child in this class today)',
     // Lark mics, tick the drives and upload (20261211010000, 10 Dec 2026): read before pinning; no money anywhere.
     lark_raw_waits_for_recording: 'read (any signed-in account: answers true, so the page knows the server holds a mic sent before its recording is saved)',
+    // "Before you start" on the roll call (20261211194000, 11 Dec 2026): read before pinning. STABLE, staff of the lesson
+    // only; counts quiet pieces in the newest pieces of the teacher's and the room's track. No money, writes nothing.
+    lesson_recording_live_check: "read (staff of the lesson: is the recorder running and are the teacher's mic and the room mic heard)",
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));
