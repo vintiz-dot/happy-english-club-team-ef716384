@@ -9,7 +9,10 @@
 //     the recording's delete_after; refused for deleted audio, after a deletion request, for a past date;
 //   - while held the early rule says no, the retention list leaves the lesson out and the job cannot mark it deleted;
 //   - at delete_after the lesson is due whatever the hold says; a deletion request deletes a held lesson;
-//   - holding again replaces the open hold and keeps the old row; release ends it at once; a lapsed hold keeps nothing.
+//   - holding again replaces the open hold and keeps the old row; release ends it at once; a lapsed hold keeps nothing;
+//   - 20261211150100 (the two lessons of 3 Dec 2026, the owner's decision): holds exactly those two until their own
+//     last day, adds nothing on a database without them, nothing the second time, never brings back an ended hold,
+//     and leaves a lesson alone whose audio is gone or whose deletion was asked for.
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -22,8 +25,9 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "20261124120000_lesson_monitor_voiceprints", "recorder_delete_after_transcribed", "recorder_byte_floor_16khz",
   "recorder_import_recording", "recorder_audio_grace_3h", "recorder_audio_in_r2", "report_voice_part",
   "recorder_audio_kept_for_voice_groups", "recorder_lark_tracks", "report_mics_part", "transcribe_stopped_late",
-  "lark_mics_for_late_stopped", "lesson_monitor_hold_and_start_now", "recorder_audio_hold"].map(find);
-if (CHAIN.some((f) => !f)) { console.log(`usage: recorder-audio-hold.test.mjs <its ${CHAIN.length} migrations>`); console.log("0 passed, 1 failed"); process.exit(1); }
+  "lark_mics_for_late_stopped", "lesson_monitor_hold_and_start_now", "20261211150000_recorder_audio_hold"].map(find);
+const THREE_DEC = find("hold_3dec_lesson_audio");
+if (CHAIN.some((f) => !f) || !THREE_DEC) { console.log(`usage: recorder-audio-hold.test.mjs <its ${CHAIN.length} migrations>`); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -248,6 +252,40 @@ console.log("=== a deletion request wins ===");
   eq("an admin asks for its deletion", await tryAs(ADMIN, `SELECT public.recorder_request_deletion($1, 'a parent asked')`, [r]), null);
   eq("it is due now, hold or not", await due(r), 1);
   refused("and it cannot be held again", await tryAs(ADMIN, KEEP, [r, await iso(`now() + interval '10 days'`), "again"]), /deletion was requested/);
+}
+
+console.log("=== 20261211150100: the two lessons of 3 Dec 2026 ===");
+{
+  const FILE = readFileSync(THREE_DEC, "utf8");
+  const VENUS = "c4b1bbee-e8e4-4941-8a57-f4c94d3774d5", JUPITER = "351e3eab-6438-4966-bcf6-d1f1ca3c8f39";
+  eq("the file names exactly those two recordings", (FILE.match(/'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'/g) ?? []).sort(), [`'${JUPITER}'`, `'${VENUS}'`].sort());
+  const before = (await one(`SELECT count(*)::int n FROM public.recorder_audio_holds`)).n;
+  let msg = null;
+  try { await db.exec(FILE); } catch (e) { msg = e.message; }
+  eq("on a database without those lessons it installs and adds nothing", [msg, (await one(`SELECT count(*)::int n FROM public.recorder_audio_holds`)).n], [null, before]);
+  // The same file, aimed at two of this database's lessons.
+  const a = await transcribed("8 days"), b = await transcribed("8 days"), other = await transcribed("8 days");
+  const aimed = (x, y) => FILE.replaceAll(VENUS, x).replaceAll(JUPITER, y);
+  eq("8 days after their reports both are due", [await due(a), await due(b)], [1, 1]);
+  await db.exec(aimed(a, b));
+  const rows = await q(`SELECT h.recording_id, h.set_by, h.hold_until = r.delete_after AS to_last_day, h.reason
+                          FROM public.recorder_audio_holds h JOIN public.class_recordings r ON r.id = h.recording_id
+                         WHERE h.recording_id = ANY($1::uuid[]) ORDER BY h.id`, [[a, b, other]]);
+  eq("one hold each, to the recording's own last day, set by nobody (a migration)", rows.map((r) => [r.recording_id, r.set_by, r.to_last_day]).sort(),
+    [[a, null, true], [b, null, true]].sort());
+  ok("the reason names the owner's decision", rows.every((r) => /owner's decision of 11 Dec 2026/.test(r.reason)), rows[0]?.reason);
+  eq("neither is due any more, the third lesson still is", [await due(a), await due(b), await due(other)], [0, 0, 1]);
+  eq("delete_after was not moved, and they are due then", [await due(a, `(SELECT delete_after + interval '1 second' FROM public.class_recordings WHERE id = '${a}')`)], [1]);
+  await db.exec(aimed(a, b));
+  eq("a second run adds nothing", (await one(`SELECT count(*)::int n FROM public.recorder_audio_holds WHERE recording_id = ANY($1::uuid[])`, [[a, b]])).n, 2);
+  await callAs(ADMIN, FREE, [a]);
+  await db.exec(aimed(a, b));
+  eq("a hold the admin ended is not brought back", [await due(a), (await holds(a)).length], [1, 1]);
+  const gone = await transcribed("8 days"), asked = await transcribed("8 days");
+  eq("(a lesson's audio is deleted)", await mark(gone), true);
+  await callAs(ADMIN, `SELECT public.recorder_request_deletion($1, 'a parent asked')`, [asked]);
+  await db.exec(aimed(gone, asked));
+  eq("deleted audio and a requested deletion are left alone", [(await holds(gone)).length, (await holds(asked)).length], [0, 0]);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
