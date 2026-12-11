@@ -23,6 +23,7 @@ import { lessonFieldsForToday, type LessonFields, type SessionRow } from "../_li
 import { homeworkThisMonth } from "../_lib/reception-homework.ts";
 import { AFTER_MINUTES, LEAD_MINUTES, nextDates, screenHours } from "../_lib/reception-hours.ts";
 import { topSpeakers, weekStart, type SpeakPlay } from "../_lib/reception-speakers.ts";
+import { cleanCode } from "../_lib/tv-permission.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -205,6 +206,28 @@ Deno.serve(async (req) => {
           .update({ tv_command_done_at: new Date().toISOString(), tv_command_result: result })
           .eq("id", true).eq("tv_command_at", body.at);
       }
+      return json({ ok: true });
+    }
+
+    // The TV's permission to run the display (LG Developer Mode, 50 hours a renewal; owner, 11 Dec 2026). The
+    // laptop's helper hands in the TV's session code whenever it reads it, and says when it has just renewed the
+    // permission itself; reception-tv-permission renews with that code twice a day, so the laptop no longer has
+    // to be on the TV's Wi-Fi every other day. The code goes into a table only the server reads, and is never
+    // sent back. Until migration 20261211150000 is in, the writes fail quietly and the helper carries on as before.
+    if (body?.op === "permission") {
+      const code = cleanCode(body.code);
+      if (!code) return json({ ok: false });
+      const at = new Date().toISOString();
+      const before = await db.from("reception_tv_permission_code").select("code").eq("id", true).maybeSingle();
+      const kept = await db.from("reception_tv_permission_code").upsert({ id: true, code, updated_at: at });
+      if (kept.error) return json({ ok: false });
+      const row: Record<string, unknown> = { id: true, code_at: at };
+      // A different code is a new session (Developer Mode was set up again): what LG said to the old one is over.
+      if (before.data?.code !== code) Object.assign(row, { error: null, refused: false });
+      // The laptop renewed with it just now, so LG knows the code. What the server's own last try said (error)
+      // stays until the server's next try: it must stay visible if the server cannot reach LG.
+      if (body.renewed === true) Object.assign(row, { renewed_at: at, renewed_by: "laptop", refused: false });
+      await db.from("reception_tv_permission").upsert(row).then(() => {}, () => {});
       return json({ ok: true });
     }
 

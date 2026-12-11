@@ -13,12 +13,14 @@
 //   node scripts/reception-tv.mjs status     print what the helper knows
 //   node scripts/reception-tv.mjs youtube-now  play the next YouTube item now (a test)
 //   node scripts/reception-tv.mjs show         put the display in front now and renew Developer Mode
+//   node scripts/reception-tv.mjs renew        renew Developer Mode with the kept code, from anywhere (`renew now`: again today)
 //   node scripts/reception-tv.mjs autostart  copy the helper to ~/.hec-reception and start it at logon
 //
 // The helper, every 90 seconds during opening hours:
 //   - wakes the TV (Wake-on-LAN) if it is off,
 //   - brings the display app back to the front if anything else is showing,
-//   - renews Developer Mode once a day (it lapses after 50 hours otherwise),
+//   - renews Developer Mode once a day (it lapses after 50 hours otherwise), and hands the TV's
+//     code to the server, which then renews it twice a day without this machine,
 //   - after `pair-input`, presses an unused key (RED) every 4 minutes while the
 //     display is in front, so the TV never counts itself idle,
 // and switches the TV off once at closing time.
@@ -339,14 +341,29 @@ function wake() {
 
 // ------------------------------------------------------------------ Developer Mode timer
 // The current LG CLI has no ares-extend-dev. It did two things, done here:
-// read the TV's dev-mode session token over the dev SSH link (the key from
+// read the TV's dev-mode session code over the dev SSH link (the key from
 // `setup`), then ask LG's server to reset that session's 50-hour timer.
-async function extendDevMode() {
+//
+// Only the first needs the TV's own Wi-Fi. Until 11 Dec 2026 both were done
+// together, so the permission was renewed only on days the laptop was at the
+// centre, and it goes home with the owner ("if that option was available why
+// didn't you do it from the first time you built the app?"). Now the code is
+// kept once it has been read: the server renews with it twice a day (the feed's
+// op "permission" hands it in, the edge function reception-tv-permission asks
+// LG), and this helper renews with it once a day from wherever the laptop is.
+// The code is a secret: its own file, never in state.json, `status` or the log.
+const CODE_RE = /^[A-Za-z0-9]{16,128}$/;
+const PERMISSION = join(HOME, "tv-permission.json");
+const kept = readJson(PERMISSION, {});
+const savePermission = () => { try { writeFileSync(PERMISSION, JSON.stringify(kept, null, 2)); } catch {} };
+
+/** The TV's session code, read over the dev SSH link. Works on the TV's own network only. */
+async function readDevCode() {
   const { createRequire } = await import("node:module");
   const req = createRequire(join(TOOLS, "node_modules", "@webos-tools", "cli", "package.json"));
   const { Client } = req("ssh2");
   if (!cfg.devPassphrase) throw new Error("No Developer Mode passphrase saved. Run: node scripts/reception-tv.mjs setup <PASSPHRASE>");
-  const token = await new Promise((ok, fail) => {
+  const code = await new Promise((ok, fail) => {
     const c = new Client();
     const timer = setTimeout(() => { c.end(); fail(new Error("TV did not answer on the dev port")); }, 30000);
     c.on("ready", () => c.exec("cat /var/luna/preferences/devmode_enabled", (e, s) => {
@@ -361,10 +378,63 @@ async function extendDevMode() {
         passphrase: cfg.devPassphrase,
       });
   });
-  if (!/^[A-Za-z0-9]{16,128}$/.test(token)) throw new Error("No dev-mode session on the TV (is Developer Mode still on?)");
-  const res = await fetch(`https://developer.lge.com/secure/ResetDevModeSession.dev?sessionToken=${token}`);
-  const text = await res.text();
-  if (!res.ok || !/"result"\s*:\s*"success"/.test(text)) throw new Error(`LG refused the renewal (${res.status}): ${text.slice(0, 120)}`);
+  if (!CODE_RE.test(code)) throw new Error("No dev-mode session on the TV (is Developer Mode still on?)");
+  return code;
+}
+
+/** Asks LG to set the session's clock back to 50 hours. Works over any internet connection. */
+async function resetDevSession(code) {
+  let res, text;
+  try { res = await fetch(`https://developer.lge.com/secure/ResetDevModeSession.dev?sessionToken=${code}`); text = await res.text(); }
+  catch { throw new Error("LG's server could not be reached"); } // never the address: it carries the code
+  if (!res.ok || !/"result"\s*:\s*"success"/.test(text)) throw new Error(`LG refused the renewal (${res.status}): ${text.split(code).join("(code)").slice(0, 120)}`);
+}
+
+/** Hands the kept code to the server, which renews with it from then on. Best effort: the next pass tries again. */
+async function handInCode(renewed) {
+  if (!kept.code) return false;
+  try {
+    const r = await feedCall({ op: "permission", code: kept.code, renewed: renewed === true });
+    if (!r?.ok) return false;
+    if (!kept.sentAt) log("the TV's permission code is with the server: it renews the permission from now on");
+    kept.sentAt = new Date().toISOString();
+    savePermission();
+    return true;
+  } catch { return false; }
+}
+
+/** At the TV: read its code, renew, and hand the code to the server. */
+async function extendDevMode() {
+  const code = await readDevCode();
+  if (kept.code !== code) { kept.code = code; delete kept.sentAt; savePermission(); }
+  let failed = null;
+  try { await resetDevSession(code); kept.renewedAt = new Date().toISOString(); savePermission(); }
+  catch (e) { failed = e; }
+  await handInCode(!failed);
+  if (failed) throw failed;
+}
+
+/**
+ * Away from the TV (or with the TV off): once a day, renew with the code kept from the last visit, and hand it
+ * to the server if it has not got it yet. A code LG no longer knows (Developer Mode was set up again at the TV)
+ * is refused here; the next pass on the TV's Wi-Fi reads the new one. `now`: do not wait for tomorrow.
+ * Answers "no code", "done today", "renewed" or "failed".
+ */
+async function renewAway({ now = false } = {}) {
+  if (!kept.code) return "no code";
+  if (!kept.sentAt) await handInCode(false);
+  const { day } = openNow();
+  if (!now && (state.extendedOn === day || kept.awayOn === day)) return "done today";
+  try {
+    await resetDevSession(kept.code);
+    kept.awayOn = day; kept.renewedAt = new Date().toISOString(); savePermission();
+    log("Developer Mode renewed with the kept code (away from the TV)");
+    await handInCode(true);
+    return "renewed";
+  } catch (e) {
+    log(`Developer Mode renewal with the kept code failed: ${e.message.split("\n")[0]}`);
+    return "failed";
+  }
 }
 
 // ------------------------------------------------------------------ the helper
@@ -664,7 +734,7 @@ async function watch() {
   // The copy in ~/.hec-reception has no public/reception-tv beside it, so the
   // feed address must already be in config.json (saved by any run from the repo).
   if (!cfg.feedUrl || !cfg.apiKey) log("no feed address saved: the admin buttons and YouTube breaks are off. Run `node scripts/reception-tv.mjs show` once from the repo.");
-  let lastCheck = 0, lastHours = 0, lastCommand = 0;
+  let lastCheck = 0, lastHours = 0, lastCommand = 0, lastAway = 0;
   for (;;) {
     if (Date.now() - lastHours >= 5 * 60 * 1000) {
       lastHours = Date.now();
@@ -681,6 +751,11 @@ async function watch() {
     }
     try { await youtubeBreak(); } catch (e) { log(`YouTube break failed: ${e.message}`); }
     try { await nudge(); } catch {}
+    // The TV's permission, wherever this laptop is: looked at every hour, renewed at most once a day.
+    if (Date.now() - lastAway >= 60 * 60 * 1000) {
+      lastAway = Date.now();
+      try { await renewAway(); } catch (e) { log(`permission check failed: ${e.message.split("\n")[0]}`); }
+    }
     await sleep(20 * 1000);
   }
 }
@@ -771,13 +846,25 @@ try {
     try { await extendDevMode(); state.extendedOn = openNow().day; saveState(); console.log("Developer Mode renewed."); }
     catch (e) { console.log(`Developer Mode not renewed: ${e.message}`); }
   }
+  else if (cmd === "renew") {
+    // Renew the TV's permission with the kept code, from anywhere (`renew now`: even if done today).
+    // The helper does this once a day and the server twice; this is the by-hand way.
+    const said = await renewAway({ now: process.argv[3] === "now" });
+    console.log({
+      "no code": "No code kept yet: the helper reads it from the TV the first time it runs on the TV's Wi-Fi with the TV on.",
+      "done today": "Already renewed today. `renew now` renews again.",
+      renewed: `Developer Mode renewed: 50 hours from now.${kept.sentAt ? " The server has the code too." : " The server did not take the code; the helper tries again within the hour."}`,
+      failed: `Not renewed; the reason is the last line of ${LOG}`,
+    }[said]);
+    if (said === "failed") process.exit(1);
+  }
   else if (cmd === "youtube-now") { feedCache.at = 0; await youtubeBreak({ force: true }); }
   else if (cmd === "watch") await watch();
   else if (cmd === "autostart") autostart();
   else if (cmd === "status") console.log(JSON.stringify({ config: { ...cfg, token: cfg.token ? "(set)" : "(missing)", clientKey: cfg.clientKey ? "(paired)" : "(not paired)", inputClientKey: cfg.inputClientKey ? "(paired)" : "(not paired)" }, state, schedule: describeSchedule(),
     // `status 2026-11-21T16:30` checks a Hanoi local time instead of now.
     open: openNow(process.argv[3] ? new Date(`${process.argv[3]}Z`) : undefined) }, null, 2));
-  else console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 20).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  else console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 21).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
 } catch (e) {
   console.error(e.message);
   process.exit(1);
