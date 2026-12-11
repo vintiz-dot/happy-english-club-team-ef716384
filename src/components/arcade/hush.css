@@ -132,6 +132,7 @@
 .hb-tools { position: absolute; left: calc(var(--u) * 40); top: calc(var(--u) * 176); display: flex; gap: calc(var(--u) * 10); opacity: 0.55; transition: opacity 0.2s; }
 .hb-tools:hover, .hb-tools:focus-within { opacity: 1; }
 .hb-tool { padding: calc(var(--u) * 6) calc(var(--u) * 16) !important; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.4) !important; font-size: calc(var(--u) * 17); background: rgba(10, 10, 30, 0.55) !important; }
+.hb-panel .hb-tool { font-size: calc(var(--u) * 22); padding: calc(var(--u) * 9) calc(var(--u) * 12) !important; }
 .hb-podium { display: flex; gap: calc(var(--u) * 26); align-items: flex-end; margin-top: calc(var(--u) * 420); }
 .hb-podium > div { padding: calc(var(--u) * 16) calc(var(--u) * 30); min-width: calc(var(--u) * 250); }
 .hb-podium h3 { margin: 0; font-size: calc(var(--u) * 40); color: var(--c); font-weight: 400; }
@@ -150,7 +151,7 @@
 /* a tall screen: the panel goes under the scene */
 @media (max-aspect-ratio: 1/1) {
   .hb-root { --u: 0.16vw; }
-  .hb-panel { left: calc(var(--u) * 16); right: calc(var(--u) * 16); bottom: calc(var(--u) * 16); top: auto; width: auto; max-height: 58vh; overflow-y: auto; padding: calc(var(--u) * 22); gap: calc(var(--u) * 14); }
+  .hb-panel { left: calc(var(--u) * 16); right: calc(var(--u) * 16); bottom: calc(var(--u) * 16); top: auto; width: auto; max-height: 62vh; overflow-y: auto; padding: calc(var(--u) * 22); gap: calc(var(--u) * 14); }
   .hb-crews { left: calc(var(--u) * 14); top: calc(var(--u) * 14); max-width: calc(100vw - var(--u) * 28); gap: calc(var(--u) * 8); }
   .hb-chip { font-size: calc(var(--u) * 20); padding: calc(var(--u) * 6) calc(var(--u) * 14); }
   .hb-chip .hb-d:first-child { font-size: calc(var(--u) * 22); }
@@ -167,7 +168,11 @@
   .hb-prize { font-size: calc(var(--u) * 60) !important; }
   .hb-ready { top: 20vh; }
   .hb-ready .hb-name { font-size: calc(var(--u) * 70); }
-  .hb-podium { flex-wrap: wrap; justify-content: center; margin-top: 30vh; }
+  .hb-podium { justify-content: center; margin-top: 34vh; gap: calc(var(--u) * 10); }
+  .hb-podium > div { min-width: 0; padding: calc(var(--u) * 10) calc(var(--u) * 14); }
+  .hb-podium h3 { font-size: calc(var(--u) * 26); }
+  .hb-podium .hb-gems { font-size: calc(var(--u) * 30); }
+  .hb-sub { font-size: calc(var(--u) * 22); letter-spacing: 0.1em; }
   .hb-meter { width: 80vw; }
 }
 @media (prefers-reduced-motion: reduce) {
