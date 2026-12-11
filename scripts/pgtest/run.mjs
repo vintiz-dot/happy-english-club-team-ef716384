@@ -706,6 +706,9 @@ const SUITES = [
   // The monster modes of the arcade (Loudling Keep, Roar Ring): their rules as pure code, whole games many times
   // over, the roster against the model files in public/arcade/monsters, and the class album.
   { name: "games arcade monsters", file: "arcade-monsters.test.mjs", migrations: [] },
+  // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
+  // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
+  { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>
