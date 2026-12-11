@@ -68,5 +68,5 @@ Deno.serve(async (req) => {
   const { error: saveErr } = await sb.from("reception_tv_permission").upsert({ id: true, ...rowAfter(answer, now) });
   if (saveErr) console.error(`tv permission: outcome not saved: ${saveErr.message}`);
   console.log(answer.ok ? `tv permission: renewed (${timer ? "timer" : "admin"})` : `tv permission: not renewed: ${answer.why}`);
-  return json(answer.ok ? { ok: true, at: now } : { ok: false, refused: answer.refused, why: answer.why }, 200);
+  return json(answer.ok ? { ok: true, at: now } : { ok: false, refused: answer.refused === true, why: answer.why ?? "The renewal did not go through" }, 200);
 });

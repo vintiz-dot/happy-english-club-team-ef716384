@@ -31,10 +31,12 @@ export function renewUrl(code: string): string {
   return `https://developer.lge.com/secure/ResetDevModeSession.dev?sessionToken=${encodeURIComponent(code)}`;
 }
 
-export type RenewAnswer =
-  | { ok: true }
-  /** refused: LG answered and said no (the code is no longer known: Developer Mode ended or was started afresh). */
-  | { ok: false; refused: boolean; why: string };
+/**
+ * One try. ok: LG set the clock back. Otherwise `why` says what happened, and `refused` is true when LG answered
+ * and said no to the code (it is no longer the TV's: Developer Mode ended or was started afresh).
+ * One shape, not a union: the functions are checked without strict null checks, which do not tell the two apart.
+ */
+export interface RenewAnswer { ok: boolean; refused?: boolean; why?: string }
 
 /** Reads LG's answer. A good one is {"result":"success",...}; the code never appears in `why`. */
 export function readAnswer(status: number, text: string): RenewAnswer {
@@ -58,5 +60,5 @@ export interface PermissionRow {
 /** What one try writes to public.reception_tv_permission. A failed try never wipes the last good renewal. */
 export function rowAfter(answer: RenewAnswer, nowIso: string): Record<string, unknown> {
   if (answer.ok) return { renewed_at: nowIso, renewed_by: "server", tried_at: nowIso, error: null, refused: false };
-  return { tried_at: nowIso, error: answer.why.slice(0, 300), refused: answer.refused };
+  return { tried_at: nowIso, error: String(answer.why ?? "The renewal did not go through").slice(0, 300), refused: answer.refused === true };
 }
