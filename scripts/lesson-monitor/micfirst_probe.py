@@ -636,10 +636,10 @@ def _counts(d) -> dict:
     return out
 
 
-def _add(a: dict, b: dict) -> dict:
+def _sum_counts(a: dict, b: dict) -> dict:
     out = dict(a)
     for k, v in b.items():
-        out[k] = _add(out.get(k) or {}, v) if isinstance(v, dict) else (out.get(k) or 0) + v
+        out[k] = _sum_counts(out.get(k) or {}, v) if isinstance(v, dict) else (out.get(k) or 0) + v
     return out
 
 
@@ -663,7 +663,7 @@ def send_gold(api, rows: list[dict], n: int, named_min: int, dry_run: bool, batc
             break
         out["sent"] += len(turns[i: i + batch])
         # voice_gold_add_turns answers {"added": n, "already": n, "refused": {reason: n}}: summed over the batches
-        answer = _add(answer, _counts(res))
+        answer = _sum_counts(answer, _counts(res))
     if answer:
         out["answer"] = answer
     return out
