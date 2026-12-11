@@ -249,12 +249,15 @@ function readLines(input: ChildEngineInput, codes: Map<string, string>, names: {
   // then is the teacher's voice taken out of the children's mics, and a line at a child's mic believable as theirs.
   const seatTrusted = obj(obj(mics.settings).teacher_ref).ok === true;
 
-  const ownedBy = new Map<string, OwnedLine[]>();
+  // One row of the database's answer names ONE line, and the rows come in the report's own line order. Two tracks can
+  // carry the same words at the same moment, each tied to its own child: each line takes its own row (the first not
+  // yet taken), never the first row twice.
+  const ownedBy = new Map<string, { o: OwnedLine; taken: boolean }[]>();
   for (const o of input.owned) {
     const k = str(o.text);
     if (!k || !codes.has(o.student_id)) continue;
     const list = ownedBy.get(k);
-    if (list) list.push(o); else ownedBy.set(k, [o]);
+    if (list) list.push({ o, taken: false }); else ownedBy.set(k, [{ o, taken: false }]);
   }
   const lines: Line[] = [];
   arr(body.lines).forEach((v, i) => {
@@ -265,7 +268,9 @@ function readLines(input: ChildEngineInput, codes: Map<string, string>, names: {
     const g = /^G\d{1,3}$/.test(str(l.g)) ? str(l.g) : "";
     const faded = l.f === true, unsure = l.u === true || faded;
     const src = str(l.src, 12) || "room";
-    const own = (ownedBy.get(text) ?? []).find((o) => Math.abs(o.t_ms - Math.round(t * 1000)) <= 2) ?? null;
+    const row = (ownedBy.get(text) ?? []).find((x) => !x.taken && Math.abs(x.o.t_ms - Math.round(t * 1000)) <= 2);
+    if (row) row.taken = true;
+    const own = row?.o ?? null;
     // The teacher: a voice the teacher named as their own, or the teacher's mic. The database never ties a worn
     // teacher's mic to a child; an unworn one only when a tap or a named voice says so.
     const teacher = input.groups[g] === "teacher" || (l.who === "T" && (worn || !own));
@@ -582,6 +587,11 @@ const GENDERED_EN = /\b(he|she|his|her|hers|him|himself|herself|boy|girl)\b/i;
 const GENDERED_VI = /(anh ấy|cô ấy|cậu ấy|chị ấy|cô bé|cậu bé|bé trai|bé gái|con trai|con gái)/i;
 const MAX_SENTENCE = 360;
 const MAX_QUOTE_WORDS = 40;
+/** One sentence with its quotes copied in, and a whole part. A part is never cut inside a sentence: it loses its last one. */
+const MAX_FILLED = 700;
+const MAX_PART = 1000;
+/** Vietnamese runs longer than the English it says. */
+const VI_ROOM = 1.2;
 
 function wordEdits(a: string[], b: string[]): number {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -645,21 +655,23 @@ function checkSentence(v: unknown, p: ChildPack, ev: Evidence, others: RegExp[],
     if (!text || namesOther(text) || ROUGH.test(plain(text))) return null;
     quotes.push({ text, line });
   }
-  const marks = (text: string) => [...text.matchAll(MARK)].map((m) => m[1]);
-  const need = new Set([...marks(en), ...marks(vi)]);
+  const marks = (text: string) => new Set([...text.matchAll(MARK)].map((m) => m[1]));
+  // What a sentence stands on is what its English shows: the teacher reads the English before a family reads either.
+  const need = marks(en);
   for (const m of need) {
     if (/^q\d$/.test(m) && !quotes[Number(m[1]) - 1]) return null;
     if (m === "points" && p.rec.points === 0) return null;
   }
-  if (vi && marks(en).some((m) => !marks(vi).includes(m))) vi = "";
-  // A quote nobody placed is not shown; one placed in English is what the sentence stands on.
-  const placed = quotes.filter((_, i) => marks(en).includes(`q${i + 1}`));
+  // The Vietnamese says what the English says: the same marks, no more and no fewer. Otherwise the English stands alone.
+  if (vi) { const same = marks(vi); if (same.size !== need.size || [...need].some((m) => !same.has(m))) vi = ""; }
+  // A quote nobody placed is not shown; one placed is what the sentence stands on.
+  const placed = quotes.filter((_, i) => need.has(`q${i + 1}`));
 
   let better = "";
   if (need.has("better")) {
     const q = quotes[0];
     better = str(s.better, 300).replace(/^[\s"'“‘]+|[\s"'”’.]+$/g, "");
-    if (!focus || !q || q.line.tier !== "sure" || !better || !marks(en).includes("q1")) return null;
+    if (!focus || !q || q.line.tier !== "sure" || !better || !need.has("q1")) return null;
     const a = fold(q.text).split(" "), b = fold(better).split(" ");
     const edits = wordEdits(a, b);
     // A correction keeps the child's sentence: a few words changed, never a new sentence in its place.
@@ -688,7 +700,10 @@ function checkSentence(v: unknown, p: ChildPack, ev: Evidence, others: RegExp[],
     ...(need.has("points") ? [{ t: -1, quote: `${p.rec.points} points`, how: "points" as const }] : []),
   ];
   const done = (text: string) => (/[.!?…”]$/.test(text) ? text : `${text}.`);
-  return { en: done(fill(en)), vi: vi ? done(fill(vi)) : "", used, ords: placed.map((q) => q.line.ord) };
+  const outEn = done(fill(en)), outVi = vi ? done(fill(vi)) : "";
+  // Long quotes can make a short sentence a long one. Too long to stand in a part: dropped whole, never cut.
+  if (outEn.length > MAX_FILLED) return null;
+  return { en: outEn, vi: outVi.length > MAX_FILLED * VI_ROOM ? "" : outVi, used, ords: placed.map((q) => q.line.ord) };
 }
 
 const uniqueUsed = (xs: Used[]) => xs.filter((u, i) => xs.findIndex((v) => v.t === u.t && v.quote === u.quote && v.how === u.how) === i);
@@ -748,11 +763,14 @@ export function checkChildren(raw: unknown, ev: Evidence): ChildPart[] {
     if (r) {
       const hs = arr(r.highlight).slice(0, 3).map((v) => checkSentence(v, p, ev, others, false)).filter((s): s is Sentence => !!s);
       const fs = arr(r.focus).slice(0, 1).map((v) => checkSentence(v, p, ev, others, true)).filter((s): s is Sentence => !!s);
+      // Whole sentences only: a part too long for a family to read loses its last sentence, in both languages.
+      const long = () => hs.map((s) => s.en).join(" ").length > MAX_PART || (hs.every((s) => s.vi) && hs.map((s) => s.vi).join(" ").length > MAX_PART * VI_ROOM);
+      while (hs.length > 1 && long()) hs.pop();
       if (hs.length) {
         const all = hs.every((s) => s.vi);
         return {
           ...base,
-          highlight: hs.map((s) => s.en).join(" ").slice(0, 1000), highlight_vi: all ? hs.map((s) => s.vi).join(" ").slice(0, 1200) : "",
+          highlight: hs.map((s) => s.en).join(" "), highlight_vi: all ? hs.map((s) => s.vi).join(" ") : "",
           focus_next: fs[0]?.en ?? "", focus_next_vi: fs[0]?.vi ?? "",
           evidence: { level: p.level, by: "model" as const, focus_by: fs.length ? "model" as const : "" as const,
             used: uniqueUsed([...hs, ...fs].flatMap((s) => s.used)).slice(0, 8),

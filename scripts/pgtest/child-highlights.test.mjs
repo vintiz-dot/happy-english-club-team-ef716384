@@ -258,6 +258,17 @@ const TT = tools(evT);
   const twice = tools(E.childEvidence(input([[5, 8, "mic1", X], [50, 53, "mic1", X]], { children: two() })));
   twice.ev = E.childEvidence({ ...input([[5, 8, "mic1", X], [50, 53, "mic1", X]], { children: two() }), owned: [{ student_id: A1, t_ms: 50001, text: X, how: "named" }] });
   eq("a row ties the line at its own time, not another line with the same words", twice.ev.lines.map((l) => [l.kind, l.who]), [["kids", null], ["sure", A1]]);
+  // Two tracks with the same words at the same moment, each tied to its own child: each line takes its own row. Taking
+  // the first row twice would hand both lines to one child, and the other child's name on those words would be lost.
+  const same = (rows) => { const got = E.childEvidence(input(rows, { children: two() })); return { ev: got, ...tools(got) }; };
+  const seatThenNamed = same([[5, 8, "mic2", X, { own: [B1, "seat"] }], [5, 8, "mic1", X, { g: "G1", own: [A1, "named"] }]]);
+  eq("the same words at the same moment on two tracks: the voice the teacher named keeps the line, whichever track comes first",
+    [seatThenNamed.ev.lines.map((l) => [l.who, l.kind, l.echo]), texts(seatThenNamed.pack(A1).sure), texts(seatThenNamed.pack(B1).mic),
+      texts(same([[5, 8, "mic1", X, { g: "G1", own: [A1, "named"] }], [5, 8, "mic2", X, { own: [B1, "seat"] }]]).pack(A1).sure)],
+    [[[B1, "mic", true], [A1, "sure", false]], [X], [], [X]]);
+  const namedTwice = same([[5, 8, "mic1", X, { g: "G1", own: [A1, "named"] }], [5, 8, "mic2", X, { g: "G2", own: [B1, "named"] }]]);
+  eq("... and named as two children at that same moment they are neither's, as at any other moment",
+    [namedTwice.ev.lines.map((l) => l.who), texts(namedTwice.pack(A1).sure), texts(namedTwice.pack(B1).sure)], [[A1, B1], [], []]);
   const worn = (w) => E.childEvidence(input([[5, 8, "teacher", "I can see a red bird", { T: 1, own: [A1, "tapped"] }]], { children: two(), worn: w })).lines[0];
   eq("a tap on the teacher's mic track counts only when the teacher was not wearing it", [worn(true).kind, worn(true).who, worn(false).kind, worn(false).who], ["T", null, "sure", A1]);
   const how = (trusted) => E.childEvidence(input([[5, 8, "mic1", "I can see a red bird", { own: [A1, "voice_match"] }]], { children: two(), trusted })).packs[0];
@@ -492,6 +503,13 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
     [write(MAI, [S("{{NAME}} said {q1}.", { vi: "{{NAME}} đã trả lời.", quotes: [Q(T.beans)] })]), write(MAI, [S("{{NAME}} said {q1}.", { vi: "Cô bé nói {q1}.", quotes: [Q(T.beans)] })])]
       .map((p) => [p.evidence.by, p.highlight, p.highlight_vi]),
     [["model", "Mai Tran said “We can plant the beans when the weather is warm”.", ""], ["model", "Mai Tran said “We can plant the beans when the weather is warm”.", ""]]);
+  eq("... and so is Vietnamese that shows more than the English: a second quote, the points, a mark with nothing behind it",
+    [S("{{NAME}} said {q1}.", { vi: "{{NAME}} nói {q1} và {q2}.", quotes: [Q(T.beans), Q(T.forget)] }), S("{{NAME}} said {q1}.", { vi: "{{NAME}} được {points} điểm và nói {q1}.", quotes: [Q(T.beans)] }),
+      S("{{NAME}} said {q1}.", { vi: "{{NAME}} nói {q1} và {q3}.", quotes: [Q(T.beans)] })]
+      .map((s) => write(MAI, [s])).map((p) => [p.evidence.by, p.highlight, p.highlight_vi, p.evidence.used.map((u) => u.how)]),
+    [1, 2, 3].map(() => ["model", "Mai Tran said “We can plant the beans when the weather is warm”.", "", ["named"]]));
+  eq("the same marks in another order are the same marks", write(MAI, [S("{{NAME}} said {q1}, and later {q2}.", { vi: "Sau đó {{NAME}} nói {q2}; trước đó là {q1}.", quotes: [Q(T.beans), Q(T.forget)] })]).highlight_vi,
+    "Sau đó Mai Tran nói “If we forget the water the plant will be sad”; trước đó là “We can plant the beans when the weather is warm”.");
   eq("the Vietnamese is kept only when every sentence has one", write(MAI, [GOOD, S("{{NAME}} said {q1}.", { quotes: [Q(T.forget)] })]).highlight_vi, "");
   eq("at most three sentences and one focus are used",
     [write(MAI, [GOOD, GOOD, GOOD, S("{{NAME}} said {q1}.", { quotes: [Q(T.forget)] })]).highlight.includes(T.forget),
@@ -517,6 +535,8 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   no("refused: a setting from another part of the lesson", [S("When the class said plants are alive, {{NAME}} said {q1}.", { quotes: [Q(T.because)], about: [ord(T.alive)] })]);
   no("refused: praise or a story with nothing under it", [S("{{NAME}} joined in well today."), S("{{NAME}} was active and did a great job."),
     S("The teacher asked {{NAME}} to read.", { about: [ord(T.read)] }), S("{{NAME}} wrote a story.", { work: ["W9"] }), S("{{NAME}} said a lot.", q)]);
+  no("refused: English that stands on nothing, whatever its Vietnamese shows (the points, a quote)",
+    [S("{{NAME}} joined in well today.", { vi: "{{NAME}} được {points} điểm hôm nay." }), S("{{NAME}} joined in well today.", { ...q, vi: "{{NAME}} nói {q1}." })]);
   no("refused: a sentence too long to be one sentence, and an empty one", [S(`{{NAME}} said {q1} ${"and then went on about the garden ".repeat(11)}.`, q), S("", q)]);
   eq("refused: points for a child who has none", [refused(S("{{NAME}} earned {points} points."), BAO), write(BAO, [S("{{NAME}} earned {points} points.")]).highlight], [true, ""]);
   eq("when every sentence is refused the fixed rules write, exactly as with no model", write(MAI, [S("She said {q1}.", q)]), part(rules, MAI));
@@ -531,9 +551,12 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
     [kept(better(T.because)), kept(better("Plants are living things that eat light and drink rain water every day")), kept(better("Because the 2 plants make food from the sun light")),
       kept(better("Because Bao Le make food from the sun light")), kept(better('Because the "plant" makes food from the sun light')), kept(better(""))],
     [false, false, false, false, false, false]);
-  eq("... or corrects a line only heard at the mic, or has no quote to stand beside",
+  eq("... or corrects a line only heard at the mic, or has no quote to stand beside (even in a sentence that stands on the teacher's line)",
     [kept(S("Next step: {q1} becomes {better}.", { quotes: [Q(T.grandma)], better: "My grandma grows tomatoes in a big pot" })),
-      kept(S("Next step: say {better}.", { quotes: [Q(T.because)], better: "Because the plant makes food from the sun light" })), fix(better(T.because)).focus_next], [false, false, ""]);
+      kept(S("Next step: say {better}.", { quotes: [Q(T.because)], better: "Because the plant makes food from the sun light" })),
+      kept(S("Next step: when asked why, say {better}.", { quotes: [Q(T.because)], about: [ord(T.why)], better: "Because the plant makes food from the sun light" })),
+      kept(S("Next step: when asked why, {q1} becomes {better}.", { quotes: [Q(T.because)], about: [ord(T.why)], better: "Because the plant makes food from the sun light" })),
+      fix(better(T.because)).focus_next], [false, false, false, true, ""]);
   eq("a correction is for the focus, never the highlight", refused(S("{q1} should be {better}.", { quotes: [Q(T.because)], better: "Because the plant makes food from the sun light" })), true);
   eq("a dropped focus leaves the highlight standing", [fix(better(T.because)).evidence.by, fix(better(T.because)).highlight], ["model", "For planting at home, Mai Tran had an idea: “We can plant the beans”."]);
 
@@ -557,6 +580,46 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   const evLong = E.childEvidence(input([[5, 30, "mic1", words, { g: "G1", own: [LONGKID, "named"] }]], { children: [kid(LONGKID, "Vy Dinh", { mic: 1 })] }));
   const longPart = E.checkChildren({ children: [{ id: "C1", highlight: [S("{{NAME}} said {q1}.", { quotes: [{ line: 1, from: 0, to: -1 }] })], focus: [] }] }, evLong)[0];
   eq("a quote is never longer than forty words", [longPart.evidence.by, longPart.evidence.used[0].quote.split(" ").length, longPart.evidence.used[0].quote], ["model", 40, words.split(" ").slice(0, 40).join(" ")]);
+
+  // Whole sentences only. Long quotes can make three allowed sentences more than a family will read: the part
+  // loses its last sentence, in both languages. Nothing is ever cut inside a sentence or a quote.
+  const talk = (n) => Array.from({ length: 45 }, (_, i) => ["we", "see", "ants", "bees", "worms"][(i + n) % 5] + "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs"[i]).join(" ");
+  const said = (n) => talk(n).split(" ").slice(0, 40).join(" ");
+  const evTalk = E.childEvidence(input([0, 1, 2].map((n) => [5 + 40 * n, 30 + 40 * n, "mic1", talk(n), { g: "G1", own: [LONGKID, "named"] }]), { children: [kid(LONGKID, "Vy Dinh", { mic: 1 })] }));
+  const vy = (highlight) => E.checkChildren({ children: [{ id: "C1", highlight, focus: [] }] }, evTalk)[0];
+  const one = (n) => ({ line: n + 1, from: 0, to: -1 });
+  const SETTING = ["When the class went out to look for small animals in the school garden after the rain had stopped that morning,",
+    "Asked what lives under the big stones beside the old water tank at the back of the garden,", "At the end of the lesson, telling a partner about the best thing the class found in the garden,"];
+  const SETTING_VI = ["Khi cả lớp ra vườn trường tìm những con vật nhỏ sau cơn mưa,", "Khi được hỏi con gì sống dưới những hòn đá to cạnh bể nước cũ,", "Cuối giờ, khi kể cho bạn nghe điều thích nhất trong vườn,"];
+  const full = [0, 1, 2].map((n) => S(`${SETTING[n]} {{NAME}} said {q1}.`, { vi: `${SETTING_VI[n]} {{NAME}} nói {q1}.`, quotes: [one(n)] }));
+  const en = [0, 1, 2].map((n) => `${SETTING[n]} Vy Dinh said “${said(n)}”.`), viText = [0, 1, 2].map((n) => `${SETTING_VI[n]} Vy Dinh nói “${said(n)}”.`);
+  const all3 = vy(full);
+  eq("each of the three sentences is fine alone", [0, 1, 2].map((n) => [vy([full[n]]).highlight, vy([full[n]]).highlight_vi]), [0, 1, 2].map((n) => [en[n], viText[n]]));
+  eq("a part too long to read loses its last sentence whole, in both languages, with that sentence's evidence",
+    [en.join(" ").length > 1000, en.slice(0, 2).join(" ").length <= 1000, all3.highlight, all3.highlight_vi, all3.evidence.used.map((u) => u.quote), all3.evidence.by],
+    [true, true, en.slice(0, 2).join(" "), viText.slice(0, 2).join(" "), [said(0), said(1)], "model"]);
+  const wordy = "trong giờ học về khu vườn của trường, lúc cả lớp cùng nhau đi tìm và gọi tên những con vật nhỏ sống dưới lá cây, dưới những hòn đá và bên cạnh bể nước cũ sau cơn mưa buổi sáng";
+  const viLong = [0, 1, 2].map((n) => S("{{NAME}} said {q1}.", { vi: `Hôm nay, ${wordy}, {{NAME}} nói {q1}.`, quotes: [one(n)] }));
+  const enShort = [0, 1, 2].map((n) => `Vy Dinh said “${said(n)}”.`), viWordy = [0, 1, 2].map((n) => `Hôm nay, ${wordy}, Vy Dinh nói “${said(n)}”.`);
+  eq("English that fits beside Vietnamese that does not: the last sentence goes from both, so the two always say the same",
+    [enShort.join(" ").length <= 1000, viWordy.join(" ").length > 1200, viWordy.slice(0, 2).join(" ").length <= 1200, vy(viLong).highlight, vy(viLong).highlight_vi],
+    [true, true, true, enShort.slice(0, 2).join(" "), viWordy.slice(0, 2).join(" ")]);
+  eq("... and with no Vietnamese to keep in step, all three English sentences stand",
+    vy([0, 1, 2].map((n) => S("{{NAME}} said {q1}.", { quotes: [one(n)] }))).highlight, enShort.join(" "));
+  const three = S("{{NAME}} said {q1} and then {q2} and after that {q3}.", { quotes: [one(0), one(1), one(2)] });
+  const threeText = `Vy Dinh said “${said(0)}” and then “${said(1)}” and after that “${said(2)}”.`;
+  eq("one sentence that its quotes make too long is dropped whole: the others stand, and alone it leaves the fixed rules to write",
+    [threeText.length > 700, vy([three, full[1]]).highlight, vy([three]).evidence.by, vy([three]).highlight.startsWith("In this lesson Vy Dinh said: “")],
+    [true, en[1], "rules", true]);
+  const twice = `Hôm nay, ${wordy}, và sau đó một lần nữa ${wordy}, khi được cô giáo hỏi lại,`;
+  const two = S("{{NAME}} said {q1} and {q2}.", { vi: `${twice} {{NAME}} nói {q1} và {q2}.`, quotes: [one(0), one(1)] });
+  eq("Vietnamese that its quotes make too long is dropped; the English sentence stands",
+    [`${twice} {{NAME}} nói {q1} và {q2}.`.length <= 480, `${twice} Vy Dinh nói “${said(0)}” và “${said(1)}”.`.length > 840, vy([two]).evidence.by, vy([two]).highlight, vy([two]).highlight_vi],
+    [true, true, "model", `Vy Dinh said “${said(0)}” and “${said(1)}”.`, ""]);
+  eq("... and kept when it fits", vy([S("{{NAME}} said {q1} and {q2}.", { vi: `Hôm nay, ${wordy}, {{NAME}} nói {q1} và {q2}.`, quotes: [one(0), one(1)] })]).highlight_vi,
+    `Hôm nay, ${wordy}, Vy Dinh nói “${said(0)}” và “${said(1)}”.`);
+  ok("no part ever ends inside a quote", [vy(full), vy(viLong), vy([three, full[1]]), vy([two])].every((p) => /”\.$/.test(p.highlight) && (!p.highlight_vi || /”\.$/.test(p.highlight_vi))
+    && (p.highlight.match(/“/g) ?? []).length === (p.highlight.match(/”/g) ?? []).length));
 }
 
 // ---------------------------------------------------------------- 7. into the draft
