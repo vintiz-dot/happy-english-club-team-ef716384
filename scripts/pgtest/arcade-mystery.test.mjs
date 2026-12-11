@@ -313,6 +313,7 @@ console.log("tone and size");
   eq("frights by tone", [G.TONES.gentle.scare, G.TONES.spooky.scare, G.TONES.thriller.scare], [1, 2, 3]);
   eq("a short set gets a smaller hotel", [G.fit(6, 128, 2), G.fit(7, 128, 2), G.fit(14, 128, 2), G.fit(40, 64, 3)], [{ size: 64, rounds: 6, locks: 1 }, { size: 128, rounds: 7, locks: 1 }, { size: 128, rounds: 7, locks: 2 }, { size: 64, rounds: 6, locks: 3 }]);
   eq("the arcade's one length setting", [G.fitGates(30, 6), G.fitGates(30, 10), G.fitGates(30, 14), G.fitGates(30, 21)].map((f) => [f.size, f.locks]), [[32, 1], [64, 2], [128, 2], [128, 3]]);
+  eq("the youngest classes always get the small hotel", [G.fitGates(30, 6, 0), G.fitGates(30, 14, 0), G.fitGates(30, 21, 0)].map((f) => [f.size, f.rounds, f.locks]), [[32, 5, 1], [32, 5, 3], [32, 5, 3]]);
   const tiny = play(2, 1, { size: 128, locks: 3 });
   ok("three questions still make a game (they come round again)", (() => {
     let s = G.begin(G.start({ players, crews: 2, questions: setFor(2).slice(0, 3), plan: L.planFor(4), seed: 4 }));

@@ -274,9 +274,10 @@ export function fit(questions: number, size: Size = 128, locks = 2): { size: Siz
 }
 
 /** The guests and locks for "about this many questions" (the arcade's one length setting, ModeProps.gates). */
-export function fitGates(questions: number, gates: number): { size: Size; locks: number; rounds: number } {
+export function fitGates(questions: number, gates: number, band: Band = 2): { size: Size; locks: number; rounds: number } {
   const g = Math.max(5, Math.round(gates) || 14);
-  const size: Size = g < 8 ? 32 : g < 12 ? 64 : 128;
+  // the youngest classes always get the small hotel: five clues, and faces big enough to point at from the mat
+  const size: Size = band === 0 || g < 8 ? 32 : g < 12 ? 64 : 128;
   const rounds = cluesFor(size);
   return fit(questions, size, Math.max(1, Math.min(3, Math.round(g / rounds))));
 }
