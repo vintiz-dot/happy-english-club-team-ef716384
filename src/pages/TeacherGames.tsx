@@ -1,20 +1,23 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gamepad2, Mic } from "lucide-react";
 import Layout from "@/components/Layout";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
+import { GateLog, type GateReport } from "@/components/arcade/GateLog";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
 import { HomeGames } from "@/components/arcade/teacher/HomeGames";
 import { MissionsPanel } from "@/components/arcade/teacher/Missions";
+import { ProgressPanel } from "@/components/arcade/teacher/Progress";
 import { QuestionSets } from "@/components/arcade/teacher/QuestionSets";
 import { useSpinnerClasses, useSpinnerLesson, useSpinnerPool } from "@/components/classroom-tools/useSpinnerClass";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { archiveSet, assign, listAssignments, listSets, missionPlays, notReady, recentPlays, renameSet, savePlay, saveSet, setDue, unassign, type ClockChoice } from "@/lib/arcade/api";
+import { archiveSet, assign, listAssignments, listSets, missionPlays, notReady, playHistory, recentPlays, renameSet, savePlay, saveSet, setDue, setsByIds, unassign, type ClockChoice } from "@/lib/arcade/api";
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
+import { childRecords, mixIn, reviewPicks, type ItemResult, type Origins, type ReviewPick } from "@/lib/arcade/record";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -35,7 +38,11 @@ const screenOf = (m: Mode) => {
   return s;
 };
 
-interface Running { mode: Mode; set: QuestionSet; ear: Ear | null; props: Pick<ModeProps, "plan" | "crews" | "gates" | "answers" | "look"> }
+interface Running {
+  mode: Mode; set: QuestionSet; ear: Ear | null; props: Pick<ModeProps, "plan" | "crews" | "gates" | "answers" | "look">;
+  /** the set's questions with the earlier ones mixed in (record.ts), and where each came from */
+  questions: Question[]; origins: Origins;
+}
 
 function Choice<T extends string | number>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -105,6 +112,15 @@ export default function TeacherGames() {
   // missions: the arcade's games on a question set, at home (hidden until the update that brings them is in)
   const homeModes = useMemo(() => MODES.filter((m) => m.places.includes("home")), []);
   const missionGames = useQuery({ queryKey: ["arcade-mission-plays", classId], enabled: !!classId, retry: false, queryFn: () => missionPlays(classId!) });
+  // each answer of the last four weeks (record.ts): missed questions come back, and the teacher's own view of each child
+  const history = useQuery({ queryKey: ["arcade-history", classId], enabled: !!classId, retry: false, queryFn: () => playHistory(classId!) });
+  const historySetIds = useMemo(() => [...new Set((history.data ?? []).flatMap((p) => [p.setId, ...p.items.map((i) => i.s)]).filter((x): x is string => !!x))].sort(), [history.data]);
+  const pastSets = useQuery({ queryKey: ["arcade-past-sets", historySetIds.join(",")], enabled: historySetIds.length > 0, retry: false, queryFn: () => setsByIds(historySetIds) });
+  const questionOf = useCallback((setId: string, q: string) => {
+    const from = [...(pastSets.data ?? []), ...(saved.data ?? [])].find((x) => x.id === setId);
+    return from?.questions.find((x) => x.id === q);
+  }, [pastSets.data, saved.data]);
+  const [spaced, setSpaced] = useState(true);
 
   // ------------------------------------------------------------------ the game about to start
   const [modeId, setModeId] = useState<string>(MODES[0]?.id ?? "");
@@ -129,17 +145,34 @@ export default function TeacherGames() {
 
   const players = useMemo(() => (pool.data?.students ?? []).map((s) => ({ id: s.id, name: s.label })), [pool.data]);
   const names = useMemo(() => new Map(players.map((x) => [x.id, x.name])), [players]);
+  // a child's answer is kept with their id only when their name is unique in the class today
+  const idOfName = useMemo(() => {
+    const m = new Map<string, string | null>();
+    for (const x of players) m.set(x.name, m.has(x.name) ? null : x.id);
+    return m;
+  }, [players]);
+  const answered = useRef<ItemResult[]>([]);
   const [running, setRunning] = useState<Running | null>(null);
   const [problem, setProblem] = useState<EarProblem | null>(null);
   const [opening, setOpening] = useState(false);
 
+  const realSet = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(set.id);
+  const comeBack = useMemo(() => {
+    if (!spaced || !history.data) return [] as { pick: ReviewPick; q: Question }[];
+    return reviewPicks(history.data, new Date(), gates, { setId: realSet ? set.id : null })
+      .map((pick) => ({ pick, q: questionOf(pick.setId, pick.q) }))
+      .filter((b): b is { pick: ReviewPick; q: Question } => !!b.q && b.q.type !== "talk");
+  }, [spaced, history.data, gates, set.id, realSet, questionOf]);
+
   const launch = (ear: Ear | null) => {
     if (!mode) return;
+    const mixed = mixIn(set.questions, realSet ? set.id : null, comeBack);
+    answered.current = [];
     let last: string | null = null;
     try { last = localStorage.getItem("hush-look-last"); } catch { /* no memory of the last game: any look will do */ }
     const city = mode.looks ? chooseLook(look, last, Math.random()).id : undefined;
     if (city) try { localStorage.setItem("hush-look-last", city); } catch { /* as above */ }
-    setRunning({ mode, set, ear, props: { plan: ear ? plan : withChoices(plan, { mic: false }), crews: Math.max(1, Math.min(crews, Math.max(1, players.length))), gates, answers, look: city } });
+    setRunning({ mode, set, ear, questions: mixed.questions, origins: mixed.origins, props: { plan: ear ? plan : withChoices(plan, { mic: false }), crews: Math.max(1, Math.min(crews, Math.max(1, players.length))), gates, answers, look: city } });
   };
   const start = async () => {
     setProblem(null);
@@ -153,25 +186,36 @@ export default function TeacherGames() {
   const close = useCallback(() => {
     setRunning((r) => { r?.ear?.close(); return null; });
     void qc.invalidateQueries({ queryKey: ["arcade-plays", classId] });
+    void qc.invalidateQueries({ queryKey: ["arcade-history", classId] });
   }, [qc, classId]);
   useEffect(() => () => { setRunning((r) => { r?.ear?.close(); return null; }); }, []);
 
   const keep = useCallback(async (summary: ModeSummary, seconds: number) => {
     if (!running || !classId) return;
     const real = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(running.set.id);
+    // each answer, with the child who gave it, for the spacing and the teacher's own view (staff of the class only)
+    const items = answered.current.slice(0, 120);
     try {
-      await savePlay({ classId, game: running.mode.id, setId: real ? running.set.id : null, setTitle: running.set.title, seconds, summary });
+      await savePlay({ classId, game: running.mode.id, setId: real ? running.set.id : null, setTitle: running.set.title, seconds, summary: { ...summary, items } });
     } catch (e) {
       throw new Error(notReady(e) ? "This game was not kept: keeping games starts with the next update of the app." : e instanceof Error ? e.message : "This game could not be kept.");
     }
   }, [running, classId]);
 
+  const onGate: GateReport = useCallback((r, who) => {
+    const from = running?.origins.get(r.q.id);
+    const kid = idOfName.get(who.name) ?? undefined;
+    answered.current.push({ s: from?.s ?? null, q: from?.q ?? r.q.id, ok: r.ok, t: r.tryNo, ...(r.together ? { g: 1 as const } : {}), ...(r.skipped ? { x: 1 as const } : {}), ...(kid ? { k: kid } : {}) });
+  }, [running, idOfName]);
+
   if (running) {
     const Screen = screenOf(running.mode);
     return (
-      <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
-        <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.set.questions} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
-      </Suspense>
+      <GateLog.Provider value={onGate}>
+        <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
+          <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
+        </Suspense>
+      </GateLog.Provider>
     );
   }
 
@@ -234,6 +278,7 @@ export default function TeacherGames() {
                 {mode?.looks && (
                   <Choice<string> label="City" value={look} onChange={pickLook} options={[{ value: "surprise", label: "A different one each game" }, ...LOOKS.map((l) => ({ value: l.id, label: l.name }))]} />
                 )}
+                <Choice<"on" | "off"> label="Earlier questions" value={spaced ? "on" : "off"} onChange={(v) => setSpaced(v === "on")} options={[{ value: "on", label: "Bring some back" }, { value: "off", label: "Only this set" }]} />
                 {answers !== "quiet" && (
                   <Choice<"mic" | "teacher"> label="Spoken answers" value={micOn ? "mic" : "teacher"} onChange={(v) => setMic(v === "mic")} options={[{ value: "teacher", label: "I listen and press the key" }, { value: "mic", label: "The microphone listens too" }]} />
                 )}
@@ -242,6 +287,10 @@ export default function TeacherGames() {
               <p className="text-hec-small text-hec-ink-soft">
                 {players.length} children{pool.data?.from === "present" ? " marked present" : " enrolled (the register is not marked yet)"}{players.length ? `: ${players.map((x) => x.name).join(", ")}` : ""}.
                 {base.seconds == null && " No countdown at this level: children this age answer better without one."}
+                {spaced && comeBack.length > 0 && ` ${comeBack.length} earlier question${comeBack.length === 1 ? "" : "s"} will come back (${[
+                  comeBack.filter((b) => b.pick.why === "missed").length ? `${comeBack.filter((b) => b.pick.why === "missed").length} missed before` : "",
+                  comeBack.filter((b) => b.pick.why === "week").length ? `${comeBack.filter((b) => b.pick.why === "week").length} from about a week ago` : "",
+                ].filter(Boolean).join(", ")}): remembering again after a gap is what makes it stick.`}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" className={BUTTON_BRASS} disabled={opening || !mode || players.length < 1 || set.questions.length < 1} onClick={() => void start()} data-arcade-start>
@@ -253,7 +302,7 @@ export default function TeacherGames() {
                 <p role="alert" className="text-hec-small text-hec-ink">The microphone could not be opened on this computer. You can still play: the children say their answers and you press the key.</p>
               ) : (
                 <p className="text-hec-small text-hec-ink-soft">
-                  {micOn ? "The microphone listens only while a child answers and nothing is recorded. It never marks an answer wrong: your key decides." : "You are the judge: Space for right, X for one more try."} Crews are ranked, never children. The right answer and its explanation are shown after every question.
+                  {micOn ? "The microphone listens only while a child answers and nothing is recorded. It never marks an answer wrong: your key decides." : "You are the judge: Space for right, X for one more try."} Crews are ranked, never children: each child's own answers are kept for you below. The right answer and its explanation are shown after every question.
                 </p>
               )}
             </section>
@@ -277,6 +326,11 @@ export default function TeacherGames() {
                 onSet={async (m) => { await assign({ classId, game: m.game, place: "home", setId: m.setId, dueOn: m.dueOn, shift: m.shift, answers: m.answers }); await refreshAssigned(); }}
                 onDue={async (id, dueOn) => { await setDue(id, dueOn); await refreshAssigned(); }}
                 onEnd={async (id) => { await unassign(id); await refreshAssigned(); }} />
+            )}
+
+            {canSave && history.data && (
+              <ProgressPanel className={name} history={history.data} questionOf={questionOf}
+                records={childRecords(players, history.data, (missionGames.data ?? []).filter((m) => Date.parse(m.playedAt) >= Date.now() - 28 * 86_400_000))} />
             )}
 
             {canSave && (plays.data?.length ?? 0) > 0 && (

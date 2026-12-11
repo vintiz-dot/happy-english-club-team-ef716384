@@ -16,6 +16,7 @@ import type { Ear } from "@/lib/speakGames/listen";
 import { stopVoice } from "@/lib/speakGames/voice";
 import { Gem, Shield, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
+import { useGateLog } from "./GateLog";
 import { QuestionPanel, usable } from "./QuestionPanel";
 import { HushAudio, type SoundMode } from "./world/audio";
 import { HushWorld, type Quality } from "./world/HushWorld";
@@ -89,12 +90,26 @@ export function CrewRun(p: CrewRunProps) {
 
   // ------------------------------------------------------------------ moves
 
+  // every question that ends is reported to the page (GateLog: spacing across lessons, the teacher's own view)
+  const gateLog = useGateLog();
+  const logRef = useRef(gateLog);
+  logRef.current = gateLog;
+  const report = (before: RunState, ok: boolean, skipped: boolean, teacher = false) => {
+    const t = before.current;
+    if (!t) return;
+    const rider = riderOf(before, t.rider);
+    const crew = before.crews[t.crew];
+    logRef.current?.({ q: t.q, ok, tryNo: t.tryNo, together: t.together, by: t.way.by, teacher, skipped, credit: !ok ? 0 : t.together ? 0.25 : t.tryNo > 1 ? 0.5 : 1 },
+      { name: rider?.name ?? crew?.name ?? "", group: crew?.name ?? "" });
+  };
+
   const submit = useCallback((a: { ok: boolean; teacher?: boolean; picked?: string }) => {
     const before = runRef.current;
     if (before.phase !== "gate" || !before.current) return;
     tryAbort.current?.abort();
     stopVoice();
     const next = answer(before, a);
+    if (next.phase === "echo") report(before, !!next.last?.ok, false, !!a.teacher);
     const world = worldRef.current, audio = audioRef.current;
     const boss = before.current.boss;
     if (next.phase === "echo" && next.last?.ok) {
@@ -171,6 +186,7 @@ export function CrewRun(p: CrewRunProps) {
     tryAbort.current?.abort();
     stopVoice();
     audioRef.current?.hush(false);
+    report(before, false, true, true);
     const next = skip(before);
     runRef.current = next;
     setRun(next);

@@ -407,7 +407,7 @@ console.log("crew run: a whole game");
   const avg = shares.reduce((a, b) => a + b, 0) / shares.length;
   ok("crates stay small beside the answers: about a quarter of all gems or less on average", avg <= 0.27, avg.toFixed(3));
 
-  // the crew in last place hits the Hush for double
+  // every crew hits the Hush for the same (research review, 11 Dec 2026: no double for the crew behind)
   let s = R.start(cfg({ gates: 2, questions: SET.slice(0, 6) }));
   s = R.begin(s);
   while (!(s.phase === "gate" && s.current.boss)) {
@@ -418,10 +418,9 @@ console.log("crew run: a whole game");
   }
   ok("the fight starts after the last gate, with the Hush at full strength", s.boss.hp === s.boss.max && s.boss.hp === 3);
   const fighter = s.current.crew;
-  const behind = s.crews.every((c) => c.id === fighter || c.gems > s.crews[fighter].gems);
   const g0 = s.crews[fighter].gems;
   s = R.answer(s, { ok: true });
-  eq("a hit takes one off the Hush; the crew in last place hits for double", [s.boss.hp, s.crews[fighter].gems - g0], [2, R.GEMS.bossHit * (behind ? 2 : 1)]);
+  eq("a hit takes one off the Hush, the same for every crew, behind or not", [s.boss.hp, s.crews[fighter].gems - g0], [2, R.GEMS.bossHit]);
   eq("no crate in the fight", R.proceed(s).phase, "ride");
   ok("the two crews are tied or ordered on the standings, equal gems share a place", R.standings({ ...s, crews: s.crews.map((c) => ({ ...c, gems: 100 })) }).every((x) => x.place === 1));
 }

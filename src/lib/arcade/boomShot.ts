@@ -14,7 +14,7 @@
  *   - nothing is scored on speed: there is no clock on the aim;
  *   - a shot that frees nothing takes nothing away; under ten the fort is nearer, the boom bigger and the horn
  *     already points at a cage;
- *   - the crew in last place frees bells for double; crews are ranked, never children;
+ *   - crews are ranked, never children, and no crew is paid double for being behind (research review, 11 Dec 2026);
  *   - a missed question comes back later.
  */
 import { CREW_LOOKS, gemsFor } from "./crews";
@@ -36,7 +36,7 @@ export interface BoomLog { q: string; rider: string; crew: number; ok: boolean; 
 export interface BoomConfig { players: { id: string; name: string }[]; crews: number; questions: Question[]; plan: Plan; gates: number; answers: GameAnswers; seed: number }
 
 /** The fort in front of the horn this turn: its shape, the booms loaded and fired, the bells free so far. */
-export interface BoomTurn { layout: number; gentle: boolean; booms: number; fired: number; bells: number; double: boolean; answerGems: number }
+export interface BoomTurn { layout: number; gentle: boolean; booms: number; fired: number; bells: number; answerGems: number }
 
 export interface BoomState {
   phase: BoomPhase;
@@ -85,7 +85,6 @@ export const riderOf = (s: BoomState, id: string): BoomRider | null => {
   for (const c of s.crews) for (const r of c.riders) if (r.id === id) return r;
   return null;
 };
-const lastPlace = (s: BoomState, crew: number) => s.crews.length > 1 && s.crews.every((c) => c.id === crew || c.gems > s.crews[crew].gems);
 
 function pick(s: BoomState): Question | null {
   const find = (id: string) => s.questions.find((q) => q.id === id) ?? null;
@@ -142,16 +141,16 @@ export function answered(state: BoomState, a: BoomAnswer): BoomState {
   s.shot = {
     layout: shapes[Math.floor(rand(s) * shapes.length)], gentle,
     booms: a.together ? BOOM.together : a.tryNo > 1 ? BOOM.retry : BOOM.first,
-    fired: 0, bells: 0, double: lastPlace(s, crew.id), answerGems: gems,
+    fired: 0, bells: 0, answerGems: gems,
   };
   s.last = { ok: true, gems, bells: 0, bellGems: 0 };
   s.phase = "aim";
   return s;
 }
 
-/** What the bells of a turn are worth: capped by the answer, doubled for the crew behind. */
-export const bellsWorth = (t: Pick<BoomTurn, "answerGems" | "double">, bells: number): number =>
-  Math.min(Math.max(0, bells) * BOOM.bellGems, Math.round(t.answerGems * BOOM.share)) * (t.double ? 2 : 1);
+/** What the bells of a turn are worth: capped by the answer. */
+export const bellsWorth = (t: Pick<BoomTurn, "answerGems">, bells: number): number =>
+  Math.min(Math.max(0, bells) * BOOM.bellGems, Math.round(t.answerGems * BOOM.share));
 
 /** True when the turn has no boom left to fire, or no bell left to free. */
 export const turnOver = (t: BoomTurn): boolean => t.fired >= t.booms || t.bells >= BOOM.bells;

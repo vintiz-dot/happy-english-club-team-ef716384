@@ -19,8 +19,8 @@
  *      spent are kept for the next shop.
  *   3. THE WAVE. The Hushlings walk the road and every defence sings. Who is woken is worked out here, from the
  *      defences alone, so the picture on the screen is only ever a picture of answers given and choices made.
- * After the last round each crew answers one more (the last round, missed questions first; the crew in last
- * place scores double) and the whole class shouts the Big Hush awake.
+ * After the last round each crew answers one more (the last round, missed questions first, the same
+ * price for every crew) and the whole class shouts the Big Hush awake.
  *
  * What keeps it inside the evidence rules (core.ts):
  *   - coins come from right answers (and a small, equal pocket money), never from speed and never from another

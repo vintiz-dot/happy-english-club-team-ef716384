@@ -16,7 +16,8 @@
  *   - nobody loses: there is no game over, no lives and no streak that can be lost. A missed question comes back
  *     after at least three others, and the ending is always the class waking the Big Hush together;
  *   - only crews are ranked; the child who answers rotates, and a crew is paid once every child has had a turn;
- *   - the crew in last place scores double in the last round.
+ *   - the last round pays every crew the same: no doubling for the crew behind (research review, 11 Dec 2026:
+ *     right answers decide the winner).
  *
  * Plain data in, plain data out; randomness comes from the seed alone.
  */
@@ -187,8 +188,6 @@ export interface Scored {
   held: boolean;
   /** the "every child has had a turn" bonus was paid with this answer */
   fullCrew: boolean;
-  /** the crew was in last place, so its last-round answer counted double */
-  doubled: boolean;
   crew: number;
   member: string;
 }
@@ -203,16 +202,15 @@ export function score(s: Core, d: Done): Scored {
   const member = memberOf(s, t.member)!;
   const together = !!d.together;
   s.log.push({ q: t.q.id, member: member.id, crew: crew.id, ok: d.ok, tryNo: d.tryNo, by: d.by ?? null, together, boss: t.boss, teacher: !!d.teacher });
-  const out: Scored = { ok: d.ok, gems: 0, tryNo: d.tryNo, together, held: false, fullCrew: false, doubled: false, crew: crew.id, member: member.id };
+  const out: Scored = { ok: d.ok, gems: 0, tryNo: d.tryNo, together, held: false, fullCrew: false, crew: crew.id, member: member.id };
   if (t.boss && s.boss) s.boss.asked++;
   if (d.ok && together) {
     out.gems = gemsFor(t.q, { ok: true, tryNo: d.tryNo, together: true });
     if (t.boss && s.boss) s.boss.hits++;
   } else if (d.ok) {
     if (t.boss) {
-      // the last round is this mode's own extra: one price for every crew, doubled for the crew in last place
-      out.doubled = lastPlace(s, crew.id);
-      out.gems = GEMS.bossHit * (out.doubled ? 2 : 1);
+      // the last round is this mode's own extra: one price for every crew
+      out.gems = GEMS.bossHit;
       if (s.boss) s.boss.hits++;
     } else {
       // a plain right answer costs the same in every game of the arcade (crews.ts)

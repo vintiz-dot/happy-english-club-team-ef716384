@@ -32,7 +32,7 @@
  * accuracy is scored and never speed; the answer and its reason follow every question and every clue; a wrong
  * answer a guest pushed is always corrected on screen; one retry after a hint; the class answers the clues
  * together and crews are paid together for it; the answering child rotates and a crew is paid when every
- * detective has had a turn; the crew in last place earns double in the final rounds; a missed question returns
+ * detective has had a turn; no crew is paid double for being behind (research review, 11 Dec 2026); a missed question returns
  * after at least three others.
  *
  * The state is plain data and every function returns a new one. Randomness comes from the seed alone.
@@ -166,8 +166,6 @@ export interface Turn {
   rider: string;
   q: Question;
   claim: Claim | null;
-  /** the crew in last place plays the final rounds for double */
-  double: boolean;
 }
 
 export interface Outcome {
@@ -369,7 +367,6 @@ function pickQuestion(s: CaseState, form: number, cross: boolean): Question | nu
   return null;
 }
 
-const lastPlace = (s: CaseState, crew: number) => s.crews.length > 1 && s.crews.every((c) => c.id === crew || c.gems > s.crews[crew].gems);
 
 function nextLock(s: CaseState): boolean {
   const crew = s.crews[s.turn];
@@ -397,7 +394,7 @@ function nextLock(s: CaseState): boolean {
       claim = { by, text: inSentence(q, trick ? trap! : truth), trick, ruled: null };
     }
   }
-  s.current = { round: s.round, lock: s.lock, crew: crew.id, rider: rider.id, q, claim, double: cross && lastPlace(s, crew.id) };
+  s.current = { round: s.round, lock: s.lock, crew: crew.id, rider: rider.id, q, claim };
   s.turn = (s.turn + 1) % s.crews.length;
   return true;
 }
@@ -449,10 +446,9 @@ export function begin(state: CaseState): CaseState {
 const midnight = (s: CaseState) => s.limit != null && s.strikes >= s.limit;
 const strike = (s: CaseState) => { s.strikes = s.limit == null ? Math.min(s.strikes + 1, 11) : Math.min(s.limit, s.strikes + 1); };
 
-function pay(crew: Crew, gems: number, t: Turn): number {
-  const g = gems * (t.double ? 2 : 1);
-  crew.gems += g; crew.fromLocks += g;
-  return g;
+function pay(crew: Crew, gems: number): number {
+  crew.gems += gems; crew.fromLocks += gems;
+  return gems;
 }
 
 /**
@@ -505,7 +501,7 @@ export function resolve(state: CaseState, r: Result): CaseState {
   }
   s.log.push({ q: t.q.id, rider: rider.id, crew: crew.id, ok: r.ok, tryNo: r.tryNo, by: r.by ?? "say", together: r.together, cross, teacher: !!r.teacher, skill: t.q.skill ?? "" });
   if (r.ok) {
-    const gems = pay(crew, gemsFor(t.q, r, crew.streak), t);
+    const gems = pay(crew, gemsFor(t.q, r, crew.streak));
     if (!r.together) {
       rider.right++;
       if (r.tryNo === 1) { crew.streak++; rider.run++; if (rider.run >= 2 && rider.form < 3) rider.form = (rider.form + 1) as 2 | 3; }
@@ -537,14 +533,14 @@ export function rule(state: CaseState, verdict: "trust" | "trick"): CaseState {
   claim.ruled = verdict;
   if (claim.trick && verdict === "trick") {
     // caught: paid for the catch, and now the crew must give the right answer on the question card
-    pay(crew, BONUS.caught, t);
+    pay(crew, BONUS.caught);
     homeCap(s);
     return s;
   }
   const log = (ok: boolean) => s.log.push({ q: t.q.id, rider: rider.id, crew: crew.id, ok, tryNo: 1, by: "tap", together: false, cross: true, teacher: false, skill: t.q.skill ?? "" });
   if (!claim.trick && verdict === "trust") {
     log(true);
-    const gems = pay(crew, gemsFor(t.q, { ok: true, tryNo: 1, together: false }, crew.streak), t);
+    const gems = pay(crew, gemsFor(t.q, { ok: true, tryNo: 1, together: false }, crew.streak));
     rider.right++; rider.run++; crew.streak++;
     s.last = { ...blank(t), ok: true, gems, fullCrew: fullCrew(crew) };
     homeCap(s);
