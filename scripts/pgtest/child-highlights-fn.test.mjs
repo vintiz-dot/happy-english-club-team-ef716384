@@ -220,9 +220,19 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   eq("no sign-in: refused, nothing read or spent", [(await call(null, { session_id: SESSION })).status, claude.calls.length, seen.finish.length], [401, 0, 0]);
   eq("a family account: refused, nothing spent", [(await call(person("family"), { session_id: SESSION })).status, claude.calls.length, seen.claim.length], [403, 0, 0]);
   world.claimError = { code: "P0001", message: "A draft is being built for this lesson" };
-  const busy = await call(person("teacher", true), { session_id: SESSION, children_only: true });
+  const busy = await call(person("teacher", true), { children_of: SESSION });
   eq("a run the database refuses (one is building, or six today) spends nothing", [busy.status, busy.body.error, claude.calls.length], [409, "A draft is being built for this lesson", 0]);
   world = garden();
+  // "Write the children's parts again" names its lesson as children_of and sends no session_id: a copy of the function
+  // from before that request then answers "session_id is required" and starts nothing (with a flag beside session_id
+  // it would have rebuilt the whole draft). So this copy refuses the two together, and a children_of that is no id.
+  const both = await call(person("teacher", true), { session_id: SESSION, children_of: SESSION });
+  eq("children_of beside session_id is refused before anything is claimed, read or spent",
+    [both.status, both.body.error, seen.claim.length, seen.finish.length, claude.calls.length], [400, "Send children_of without session_id", 0, 0, 0]);
+  const odd = await call(person("teacher", true), { children_of: "the garden lesson" });
+  eq("a children_of that is not a lesson's id is refused the same way", [odd.status, odd.body.error, seen.claim.length, claude.calls.length], [400, "children_of must be a lesson's id", 0, 0]);
+  const none = await call(person("teacher", true), { redo: true });
+  eq("a request that names no lesson is refused as before", [none.status, none.body.error, seen.claim.length], [400, "session_id is required", 0]);
 }
 
 // ---------------------------------------------------------------------------------------------- a whole draft
@@ -411,7 +421,7 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   world.tables.lesson_report_drafts = [{ session_id: SESSION, body: keptDraft, usage: { input_tokens: 9000, output_tokens: 4000, children: { input_tokens: 1, output_tokens: 1, model: "old", calls: 1 } } }];
   world.run = 5;
   claude.child = (p) => answer(p, { children: writeFor(p).children.map((c) => (c.id === "C2" ? { ...c, highlight: [] } : c)) }, { input_tokens: 2100, output_tokens: 300 });
-  const r = await call(person("teacher", true), { session_id: SESSION, children_only: true, redo: true });
+  const r = await call(person("teacher", true), { children_of: SESSION, redo: true });
   eq("it builds under a new run, saying redo when the report was approved", [r.status, r.body, seen.claim], [202, { status: "building", run: 5 }, [{ p_session: SESSION, p_redo: true }]]);
   eq("no draft call is made: only the children's read", [mainCalls().length, childCalls().length], [0, 1]);
   const body = saved().p_body;
@@ -431,7 +441,7 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   ok("... and the log stays clean", logged.length === 1 && logged[0].includes('"children_only":true') && quiet());
 
   delete env.ANTHROPIC_API_KEY;
-  await call(person("teacher", true), { session_id: SESSION, children_only: true });
+  await call(person("teacher", true), { children_of: SESSION });
   eq("with no AI service the parts are still written again, by the fixed rules, and the draft is kept",
     [saved().p_error, saved().p_body.sources.children.second_read, [MAI, ROCKET, BAO].map((k) => student(k).evidence.by), saved().p_body.quiz, saved().p_usage],
     [null, "no_key", ["rules", "rules", "none"], keptDraft.quiz, world.tables.lesson_report_drafts[0].usage]);
@@ -439,7 +449,7 @@ const quiet = () => !logged.some((l) => secret().some((w) => l.includes(w)));
   reset();
 
   world.tables.lesson_report_drafts = [];
-  await call(person("teacher", true), { session_id: SESSION, children_only: true });
+  await call(person("teacher", true), { children_of: SESSION });
   eq("with no draft to keep, the whole draft is built", [mainCalls().length, childCalls().length, saved().p_model, saved().p_body.lesson.title, saved().p_body.sources.children.refreshed], [1, 1, "claude-opus-5-5", "In the garden", undefined]);
   world = garden();
 }

@@ -3,7 +3,7 @@ import { ErrorState, StatusBadge, TextLink } from "@/components/aurelia";
 import { ServerDetails } from "@/components/lessonWorkspace/ServerDetails";
 import { Button } from "@/components/ui/button";
 import {
-  OLD_PARTS_LINE, howWords, lineAdded, micsLine, partsSummary, quoteText, readTrouble, writtenBy, type ChildrenMeta,
+  CHILD_PARTS_NOT_YET, OLD_PARTS_LINE, howWords, lineAdded, micsLine, partsSummary, quoteText, readTrouble, writtenBy, type ChildrenMeta,
 } from "@/lib/childPartEvidence";
 import type { ChildEvidence, ChildEvidenceUse } from "@/lib/lessonReportApproval";
 import { mmss } from "@/lib/lessonMonitor";
@@ -91,7 +91,9 @@ export function ChildPartsStatus({ meta, stale, canEdit, failure, onRetry, retry
       )}
       {failure && (
         <ErrorState title="The children's parts were not started"
-          body={<><p>Nothing was changed, and families see what they saw before. Try again; if it keeps failing, tell the office.</p><ServerDetails detail={failure.detail} /></>}
+          // The site ahead of the function (minutes after an update): said as it is, with nothing to look up.
+          body={failure.detail === CHILD_PARTS_NOT_YET ? <p>{CHILD_PARTS_NOT_YET} Families see what they saw before.</p>
+            : <><p>Nothing was changed, and families see what they saw before. Try again; if it keeps failing, tell the office.</p><ServerDetails detail={failure.detail} /></>}
           onRetry={canEdit ? onRetry : undefined} retrying={retrying} retryingLabel="Starting…" />
       )}
     </div>

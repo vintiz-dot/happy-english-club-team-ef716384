@@ -682,6 +682,23 @@ const GOOD = S("For planting at home, {{NAME}} had an idea: {q1}.", { vi: "Về 
   eq("the page knows which lines are already in the highlight", [P.lineAdded(added.highlight, T.mango), P.lineAdded(added.highlight, T.weeds), P.lineAdded("", ""), P.quoteText("  We can,  plant - ")], [true, false, false, "We can, plant"]);
   ok("a line offered by the engine and added by the teacher reads like one the rules copied",
     P.addLine(empty, "Bao Le", part(rules, BAO).evidence.maybe[0].text).highlight === part(rulesT, BAO).highlight);
+
+  // The site ahead of the function (it goes live minutes before the functions on every update, and a function deploy
+  // can fail). "Write the children's parts again" names its lesson as children_of and sends no session_id, so a copy
+  // of the function from before that request refuses it; a flag beside session_id would have had it rebuild the whole
+  // draft. That refusal is said in plain words, as the section's first sentence; any other is passed on as it came.
+  const uncommented = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const hook = readFileSync(resolve(repo, "src/hooks/useLessonReport.ts"), "utf8");
+  const writeAgain = uncommented(hook.slice(hook.indexOf("export function useWriteChildParts"), hook.indexOf("export function useChildPartsFreshness")));
+  ok("the request names its lesson as children_of and carries no session_id",
+    /functions\.invoke\("lesson-report-draft", \{ body: \{ children_of: sessionId, redo \} \}\)/.test(writeAgain) && !/session_id/.test(writeAgain)
+      && /throw new Error\(childPartsRefusal\(await functionError\(error\)\)\)/.test(writeAgain));
+  eq("an older function's refusal is said in plain words; any other refusal is passed on as it came",
+    [P.childPartsRefusal("session_id is required"), P.childPartsRefusal("This lesson's draft has been built 6 times today"), P.childPartsRefusal("")],
+    ["This part of the app is still being updated, so nothing was started. Try again in a few minutes.", "This lesson's draft has been built 6 times today", ""]);
+  const section = readFileSync(resolve(repo, "src/components/lessonReports/ChildPartEvidence.tsx"), "utf8");
+  ok("... and the section says it as its first sentence, not under Details",
+    /failure\.detail === CHILD_PARTS_NOT_YET \? <p>\{CHILD_PARTS_NOT_YET\} Families see what they saw before\.<\/p>/.test(section));
 }
 
 console.log(`${pass} passed, ${fail} failed`);

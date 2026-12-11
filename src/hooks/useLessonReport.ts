@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { sendApproval, type ApprovalArgs } from "@/lib/lessonReportApproval";
-import type { PartsFreshness } from "@/lib/childPartEvidence";
+import { childPartsRefusal, type PartsFreshness } from "@/lib/childPartEvidence";
 
 /**
  * Lesson reports, stage A (docs/LESSON_REPORTS.md): the staff side.
@@ -292,17 +292,21 @@ export function useBuildDraft(sessionId: string) {
 }
 
 /**
- * Write each child's part again (owner, 11 Dec 2026): lesson-report-draft with `children_only`, which keeps the saved
+ * Write each child's part again (owner, 11 Dec 2026): lesson-report-draft with `children_of`, which keeps the saved
  * draft and writes only the children's highlights and focus again, from the lesson's voices, taps and mics as they are
  * now (the teacher names voices after the first draft is built). The same claim as a build: one run at a time, six a
  * day, and an approved report only with `redo`. The page loads the new run as it loads any rebuilt draft.
+ *
+ * The lesson goes as `children_of`, WITHOUT `session_id`, on purpose: a copy of the function from before this request
+ * existed then refuses it ("session_id is required") and starts nothing. With a flag beside `session_id` it would have
+ * rebuilt the whole draft, which is not what the button says. That refusal is said in plain words (childPartsRefusal).
  */
 export function useWriteChildParts(sessionId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (redo: boolean) => {
-      const { data, error } = await supabase.functions.invoke("lesson-report-draft", { body: { session_id: sessionId, redo, children_only: true } });
-      if (error) throw new Error(await functionError(error));
+      const { data, error } = await supabase.functions.invoke("lesson-report-draft", { body: { children_of: sessionId, redo } });
+      if (error) throw new Error(childPartsRefusal(await functionError(error)));
       return data as { status: string; run: number };
     },
     onSettled: () => qc.invalidateQueries({ queryKey: key(sessionId, "draft") }),

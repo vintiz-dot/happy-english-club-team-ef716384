@@ -2,9 +2,11 @@
  * lesson-report-draft Edge Function - the AI's first draft of a lesson report
  * (docs/LESSON_REPORTS.md, stage A).
  *
- * Input:  POST { session_id, redo?, children_only? }
- *         children_only: keep the draft as it is and write only each child's part again, from the lesson's
- *         voices, taps and mics as they are now (the teacher names voices after the first draft is built).
+ * Input:  POST { session_id, redo? }, or POST { children_of, redo? }
+ *         children_of (a lesson's id, sent WITHOUT session_id): keep the draft as it is and write only each child's
+ *         part again, from the lesson's voices, taps and mics as they are now (the teacher names voices after the
+ *         first draft is built). It is its own field, not a flag beside session_id, so that a copy of this function
+ *         from before it refuses the request ("session_id is required") instead of rebuilding the whole draft.
  * Who:    a teacher of the class or an admin (lesson_report_claim decides,
  *         under a row lock: one run at a time, 6 a Hanoi day, an approved
  *         report only with redo). requireSpender first: a real session with
@@ -238,7 +240,7 @@ const addDaysIso = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`)
 const hanoiDate = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 
 /**
- * `keep`: the draft already saved, for children_only: everything is read as for a whole draft (so the children's
+ * `keep`: the draft already saved, for children_of: everything is read as for a whole draft (so the children's
  * parts stand on the same records), but only the children's parts are written, into that draft.
  */
 async function build(asCaller: SupabaseClient, token: string, session: any, isAdminOnly: boolean, fromMonitor = false,
@@ -539,10 +541,15 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
   const startedAt = Date.now();
-  let input: { session_id?: string; redo?: boolean; from_monitor?: boolean; children_only?: boolean };
+  let input: { session_id?: string; redo?: boolean; from_monitor?: boolean; children_of?: string };
   try { input = await req.json(); } catch { return json({ error: "Body must be JSON" }, 400); }
-  const sessionId = String(input?.session_id ?? "");
-  if (!UUID_RE.test(sessionId)) return json({ error: "session_id is required" }, 400);
+  // "Write the children's parts again" names its lesson as `children_of` and sends no `session_id`. The site goes live
+  // minutes before the functions do on every merge, and a function deploy can fail: a copy of this function that does
+  // not know the request must refuse it, not take it for a whole rebuild. So the two never come together.
+  const childrenOnly = input?.children_of != null;
+  if (childrenOnly && input?.session_id != null) return json({ error: "Send children_of without session_id" }, 400);
+  const sessionId = String((childrenOnly ? input?.children_of : input?.session_id) ?? "");
+  if (!UUID_RE.test(sessionId)) return json({ error: childrenOnly ? "children_of must be a lesson's id" : "session_id is required" }, 400);
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
@@ -570,11 +577,11 @@ Deno.serve(async (req) => {
 
   const job = (async () => {
     try {
-      // children_only: the draft as it is saved (the claim keeps it) with the children's parts written again. With
+      // children_of: the draft as it is saved (the claim keeps it) with the children's parts written again. With
       // no draft to keep there is nothing to refresh, and the whole draft is built.
       let keep: Record<string, unknown> | null = null;
       let before: any = null;
-      if (input?.children_only === true) {
+      if (childrenOnly) {
         const { data: row } = await asCaller.from("lesson_report_drafts").select("body, usage").eq("session_id", sessionId).maybeSingle();
         if (row?.body && typeof row.body === "object" && Array.isArray((row.body as any).students)) { keep = row.body as Record<string, unknown>; before = row.usage; }
       }

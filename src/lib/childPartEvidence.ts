@@ -45,6 +45,17 @@ export function readChildrenMeta(sources: unknown): ChildrenMeta | null {
 /** Said in place of the summary for a draft built before the engine. */
 export const OLD_PARTS_LINE = "These parts were written before the app read each child's own lines. Write the children's parts again to quote what each child said.";
 
+/**
+ * "Write the children's parts again" sends the lesson as `children_of` with no `session_id`, so that a copy of the
+ * function from before that request refuses it and starts nothing (with a flag beside `session_id` it would have
+ * rebuilt the whole draft). The site goes live minutes before the functions on every update, so this can be met.
+ */
+export const CHILD_PARTS_NOT_YET = "This part of the app is still being updated, so nothing was started. Try again in a few minutes.";
+/** What the function answered, as the words to show: an older copy's refusal becomes CHILD_PARTS_NOT_YET. */
+export function childPartsRefusal(said: string): string {
+  return /session_id is required/i.test(said) ? CHILD_PARTS_NOT_YET : said;
+}
+
 /** How many parts quote the child's own words, in one or two sentences. */
 export function partsSummary(m: ChildrenMeta): string {
   if (m.lines === "none") return "No recording transcript was read for this lesson, so each child's part comes from their records (points, work, attendance).";
