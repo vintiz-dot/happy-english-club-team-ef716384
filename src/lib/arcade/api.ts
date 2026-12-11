@@ -8,6 +8,7 @@
  * say plainly that saving starts with the next update, instead of showing an error.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { itemsOf, type PlayRecord } from "./record";
 import { parseQuestions } from "./sheet";
 import type { GameAnswers, Question, QuestionSet } from "./types";
 
@@ -108,6 +109,26 @@ export async function recentPlays(classId: string): Promise<Play[]> {
       crews: crews.map((c) => ({ name: typeof c?.name === "string" ? c.name : "Crew", gems: num(c?.gems) })),
     };
   });
+}
+
+/**
+ * The class's games of the last four weeks with each answer kept (summary.items, record.ts): what brings missed
+ * questions back and what the teacher's own view of each child reads. Staff of the class only (row-level security).
+ */
+export async function playHistory(classId: string, days = 28): Promise<PlayRecord[]> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const { data, error } = await db.from("arcade_plays").select("set_id, played_at, summary").eq("class_id", classId).gte("played_at", since).order("played_at", { ascending: false }).limit(80);
+  if (error) raise(error);
+  return ((data ?? []) as { set_id: string | null; played_at: string; summary: unknown }[]).map((r) => ({ playedAt: r.played_at, setId: r.set_id, items: itemsOf(r.summary) }));
+}
+
+/** Question sets by id, as far as this teacher may read them (their own, or ones set for their classes). */
+export async function setsByIds(ids: string[]): Promise<QuestionSet[]> {
+  const want = [...new Set(ids.filter((id) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(id)))].slice(0, 100);
+  if (!want.length) return [];
+  const { data, error } = await db.from("arcade_sets").select("id, title, questions, updated_at").in("id", want);
+  if (error) raise(error);
+  return ((data ?? []) as { id: string; title: string; questions: unknown; updated_at: string }[]).map((r) => ({ id: r.id, title: r.title, questions: parseQuestions(r.questions), updatedAt: r.updated_at }));
 }
 
 export interface Assigned {

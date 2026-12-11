@@ -347,7 +347,7 @@ export function BoomShot(p: ModeProps) {
                 <small>
                   {run.shot.booms > 1 ? `Boom ${Math.min(run.shot.booms, run.shot.fired + 1)} of ${run.shot.booms} · ` : ""}
                   {flying ? "watch the bells" : "drag to aim and let go · or ↑ ↓ ← → and Space"}
-                  {run.shot.double ? " · double for the crew behind" : ""}
+                  
                 </small>
               </div>
             )}

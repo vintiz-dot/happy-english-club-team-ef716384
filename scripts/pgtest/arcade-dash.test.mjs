@@ -1,6 +1,6 @@
 // Hushbreakers, Lane Dash: the three-lane runner's rules (src/lib/arcade/laneDash.ts; owner, 11 Dec 2026).
 // Plays whole games with the real file. Holds what the evidence report asked of every mode: the answer pays and
-// the dash is small beside it, speed scores nothing, no blocks under ten, last place earns double, a missed
+// the dash is small beside it, speed scores nothing, no blocks under ten, no crew earns double for being behind, a missed
 // question comes back, crews are ranked and no child is.
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -82,19 +82,13 @@ console.log("a turn");
   ok("the missed question is asked again a few turns later", seen.includes(q.id) && seen.indexOf(q.id) >= 2, seen.join(","));
 }
 
-console.log("last place earns double");
+console.log("no double for the crew behind (research review, 11 Dec 2026: right answers decide the winner)");
 {
-  let s = D.begin(D.start(cfg()));
-  s = D.dashed(D.answered(s, right), 0);          // crew 0 leads
-  const a = D.answered(s, right);                 // crew 1 answers; still behind? only if its answer paid less
-  const behind = a.crews[1].gems < a.crews[0].gems;
-  eq("the crew that is behind after its answer gets double sparks; a crew ahead or level does not", a.dash.double, behind);
   let t = D.begin(D.start(cfg()));
   t = D.released(D.answered(t, miss));            // crew 0 has nothing
   t = D.dashed(D.answered(t, right), 0);          // crew 1 leads
   const c = D.answered(t, { ...right, tryNo: 2, together: true });   // crew 0: a few gems, still last
-  eq("double for the crew in last place", [c.dash.double, D.dashed(c, 3).crews[0].fromSparks], [true, 3 * D.DASH.sparkGems * 2]);
-  eq("one crew alone is never 'last'", D.answered(D.begin(D.start(cfg({ crews: 1 }))), right).dash.double, false);
+  eq("the crew in last place gets the same sparks as anyone", ["double" in c.dash, D.dashed(c, 3).crews[0].fromSparks], [false, Math.min(3 * D.DASH.sparkGems, Math.round(C.GEMS.together * D.DASH.share))]);
 }
 
 console.log("whole games");

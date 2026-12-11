@@ -269,7 +269,7 @@ export function LaneDash(p: ModeProps) {
           <>
             <div className="hb-crate-top" style={tint(crew.colour)} key={run.asked}>
               <div className="hb-d">{rider.name.toUpperCase()}, DASH!</div>
-              <small>Steer with ← → or tap a lane{run.dash.double ? " · double sparks for the crew behind" : ""}</small>
+              <small>Steer with ← → or tap a lane</small>
             </div>
             <div className="hb-lanes" aria-label="Lanes">
               {[0, 1, 2].map((i) => <button key={i} type="button" className="hb-lane" aria-label={["Left lane", "Middle lane", "Right lane"][i]} onPointerDown={() => worldRef.current?.steerTo(i)} />)}

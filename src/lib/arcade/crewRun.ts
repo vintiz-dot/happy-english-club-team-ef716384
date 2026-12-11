@@ -5,8 +5,9 @@
  * it is, and shows one of the teacher's questions. A right answer breaks the gate and earns gems; the crew then
  * picks one of three mystery crates. A miss gets a hint and one more try (for half the gems); a second miss either
  * becomes "say it together" (the younger bands: the gate opens for a few gems) or the gate holds and the question
- * comes back later. After the last gate every crew fights the Hush together: each right answer is a hit, and the
- * crew in last place hits for double. The game ends with the whole class shouting the city awake.
+ * comes back later. After the last gate every crew fights the Hush together: each right answer is a hit, worth the
+ * same to every crew (no catch-up doubling for the crew behind: the research review of 11 Dec 2026 cut it, because
+ * right answers must decide the winner). The game ends with the whole class shouting the city awake.
  *
  * What the evidence report asked of these rules (levels.ts names it): accuracy is scored, never speed; chance
  * follows effort (a crate only after a right answer) and stays small beside the answers (`crateShare` is there to
@@ -228,8 +229,6 @@ export function arrive(state: RunState): RunState {
 
 export type { Answer };
 
-const lastPlace = (s: RunState, crew: number) => s.crews.length > 1 && s.crews.every((c) => c.id === crew || c.gems > s.crews[crew].gems);
-
 /** An answer came in (from the game's own judging or the teacher's key). */
 export function answer(state: RunState, a: Answer): RunState {
   const t0 = state.current;
@@ -255,7 +254,7 @@ export function answer(state: RunState, a: Answer): RunState {
     log(true);
     let gems: number;
     if (t.boss) {
-      gems = GEMS.bossHit * (lastPlace(s, crew.id) ? 2 : 1);
+      gems = GEMS.bossHit;
       if (s.boss) s.boss.hp = Math.max(0, s.boss.hp - 1);
     } else {
       gems = gemsFor(t.q, { ok: true, tryNo: t.tryNo, together: false }, crew.streak);

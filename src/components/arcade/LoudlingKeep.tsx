@@ -616,7 +616,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
             {run.last.ok ? (
               <>
                 <div className="hb-d">+{run.last.gems}</div>
-                <small className="hb-d">{lastCrew.name} sang to the Big Hush!{run.last.doubled ? " Double for the crew that was behind." : ""}{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}</small>
+                <small className="hb-d">{lastCrew.name} sang to the Big Hush!{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}</small>
               </>
             ) : <small className="hb-d" style={{ color: "#d9b8ff" }}>Still sleepy. Everyone will wake it together!</small>}
           </div>

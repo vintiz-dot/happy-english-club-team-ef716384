@@ -2,7 +2,7 @@
 // (src/lib/arcade/boomSim.ts; owner, 11 Dec 2026). Stands and shoots the real forts with the real file, and plays
 // whole games. Holds what the evidence report asked of every mode: the answer pays and the bells are small beside
 // it, nothing is scored on speed, a shot that misses takes nothing, under ten the fort is kind, last place earns
-// double, a missed question comes back, crews are ranked and no child is.
+// no double for the crew behind, a missed question comes back, crews are ranked and no child is.
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -129,15 +129,13 @@ console.log("a turn");
   ok("older classes meet every shape of fort", (() => { const seenShapes = new Set(); for (let seed = 1; seed <= 60; seed++) seenShapes.add(B.answered(B.begin(B.start(cfg({ seed }))), right).shot.layout); return seenShapes.size === S.LAYOUTS; })());
 }
 
-console.log("last place earns double");
+console.log("no double for the crew behind (research review, 11 Dec 2026)");
 {
   let t = B.begin(B.start(cfg()));
   t = B.released(B.answered(t, miss));                               // crew 0 has nothing
   t = B.landed(B.landed(B.answered(t, right), 0), 0);                // crew 1 leads
   const c = B.answered(t, { ...right, tryNo: 2, together: true });   // crew 0: a few gems, still last
-  eq("double for the crew in last place", [c.shot.double, B.landed(c, 3).crews[0].fromBells], [true, B.bellsWorth({ answerGems: C.GEMS.together, double: false }, 3) * 2]);
-  eq("one crew alone is never 'last'", B.answered(B.begin(B.start(cfg({ crews: 1 }))), right).shot.double, false);
-  eq("the crew in front does not get double", B.answered(B.released(B.answered(B.begin(B.start(cfg())), miss)), right).shot.double, false);
+  eq("the crew in last place frees bells for the same as anyone", ["double" in c.shot, B.landed(c, 3).crews[0].fromBells], [false, B.bellsWorth({ answerGems: C.GEMS.together }, 3)]);
 }
 
 console.log("whole games, with real shots");
