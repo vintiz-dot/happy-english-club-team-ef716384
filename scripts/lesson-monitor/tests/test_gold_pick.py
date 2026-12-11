@@ -162,7 +162,9 @@ class GoldApi:
         if self.fail_at is not None and len(self.calls) == self.fail_at:
             raise RuntimeError("the database said something with a child's name in it")
         self.calls.append((fn, args))
-        return {"added": len(args["p_turns"]) - 1, "skipped": 1, "note": "words are not passed on", "ok": True}
+        # the RPC's answer as its migration gives it (20261211213000), with things no real answer has beside it
+        return {"added": len(args["p_turns"]) - 3, "already": 1, "refused": {"mic_time": 2, "Some Words": 5, "why": "text"},
+                "note": "words are not passed on", "ok": True}
 
 
 def test_the_probe_sends_the_turns_in_batches_and_prints_counts_only():
@@ -173,7 +175,8 @@ def test_the_probe_sends_the_turns_in_batches_and_prints_counts_only():
     sent = json.dumps(api.calls)
     assert not any(k in sent for k in (KA, KB, KC)) and '"who"' not in sent and '"named"' not in sent
     assert out["sent"] == 100 and out["turns"] == 100 and out["dry_run"] is False
-    assert out["answer"] == {"added": 97, "skipped": 3}                  # numbers only, whatever else came back
+    # numbers only, whatever else came back: the counts of each batch summed, the reasons for a refusal kept by code
+    assert out["answer"] == {"added": 91, "already": 3, "refused": {"mic_time": 6}}
     assert out["by_lesson"] == {"11111111": sum(1 for _, a in api.calls for t in a["p_turns"] if t["rec"] == R1),
                                 "22222222": sum(1 for _, a in api.calls for t in a["p_turns"] if t["rec"] == R2)}
     text = json.dumps(out)
@@ -188,6 +191,8 @@ def test_a_dry_run_sends_nothing_and_a_failed_call_says_how_far_it_got():
     api = GoldApi(fail_at=1)
     out = mp.send_gold(api, rows, 100, 30, dry_run=False, batch=40)
     assert out["sent"] == 40 and out["error"] == "RuntimeError after 40 sent" and "name" not in out["error"]
+    assert out["answer"] == {"added": 37, "already": 1, "refused": {"mic_time": 2}}
+    assert mp._counts(None) == {} and mp._counts({"refused": {}}) == {"refused": {}}
 
 
 def test_gold_turns_need_the_decisions_file(monkeypatch, capsys):

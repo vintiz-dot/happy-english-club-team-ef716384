@@ -48,6 +48,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -617,6 +618,31 @@ def mic_clock(lk, rows: list[dict]) -> int:
     return n
 
 
+_CODE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+
+
+def _counts(d) -> dict:
+    """The numbers of an RPC's answer and nothing else: {"added": n, "already": n, "refused": {reason: n}} keeps its
+    counts (one level down too), under keys that are plain short codes; any text it carries is dropped."""
+    out = {}
+    for k, v in (d.items() if isinstance(d, dict) else ()):
+        if not isinstance(k, str) or not _CODE.match(k):
+            continue
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = v
+        elif isinstance(v, dict):
+            out[k] = {kk: vv for kk, vv in v.items() if isinstance(kk, str) and _CODE.match(kk)
+                      and isinstance(vv, (int, float)) and not isinstance(vv, bool)}
+    return out
+
+
+def _add(a: dict, b: dict) -> dict:
+    out = dict(a)
+    for k, v in b.items():
+        out[k] = _add(out.get(k) or {}, v) if isinstance(v, dict) else (out.get(k) or 0) + v
+    return out
+
+
 def send_gold(api, rows: list[dict], n: int, named_min: int, dry_run: bool, batch: int = 2000) -> dict:
     """Pick the turns for the hand-checked set from this run's decisions rows and send them. Returns counts only
     (what GOLD_JSON prints). The turns carry no child and no answer; the rows never leave this process."""
@@ -628,7 +654,7 @@ def send_gold(api, rows: list[dict], n: int, named_min: int, dry_run: bool, batc
     out = dict(counts, by_lesson=by, sent=0, dry_run=bool(dry_run))
     if dry_run or not turns:
         return out
-    answers = []
+    answer: dict = {}
     for i in range(0, len(turns), batch):
         try:
             res = api.rpc("voice_gold_add_turns", {"p_turns": turns[i: i + batch]})
@@ -636,10 +662,10 @@ def send_gold(api, rows: list[dict], n: int, named_min: int, dry_run: bool, batc
             out["error"] = f"{type(e).__name__} after {out['sent']} sent"
             break
         out["sent"] += len(turns[i: i + batch])
-        if isinstance(res, dict):   # the RPC answers with counts; keep only numbers, whatever it says
-            answers.append({k: v for k, v in res.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
-    if answers:
-        out["answer"] = {k: sum(a.get(k, 0) for a in answers) for k in sorted({k for a in answers for k in a})}
+        # voice_gold_add_turns answers {"added": n, "already": n, "refused": {reason: n}}: summed over the batches
+        answer = _add(answer, _counts(res))
+    if answer:
+        out["answer"] = answer
     return out
 
 
