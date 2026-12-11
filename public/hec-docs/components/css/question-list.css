@@ -42,3 +42,26 @@
   color: var(--color-gold-ink);
 }
 .q__ans-text { font-weight: var(--font-weight-semibold); color: var(--color-ink); }
+
+/* For children who cannot read or write yet (layout: circle, match, trace, copy, say): photos to circle, photos and
+   words to join with a line, a word in pale letters to trace over, a word to copy. Sizes are for a 4 to 6 year old's
+   hand: big photos, big letters, room between things to circle. */
+.q__pics { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 4pt 0 0; padding: 0; list-style: none; }
+.q__pic { display: flex; flex-direction: column; align-items: center; gap: 2pt; padding: 3pt; border: var(--border-rule) solid transparent; border-radius: var(--border-radius); }
+.q__pic img { display: block; width: 32mm; height: 24mm; object-fit: contain; }
+.q__match-pic img { display: block; width: 28mm; height: 21mm; object-fit: contain; }
+.q__pic.is-key { border-color: var(--color-ink); }
+.q__pic-label { font-size: var(--size-xs); color: var(--color-ink-soft); }
+.q__words { display: flex; flex-wrap: wrap; gap: 4mm 16mm; margin: 6pt 0 2pt; padding: 0; list-style: none; }
+.q__word { font-size: 22pt; line-height: 1.3; letter-spacing: 0.04em; color: var(--color-ink); }
+.q__word.is-key { font-weight: var(--font-weight-bold); text-decoration: underline; }
+.q__match { display: flex; justify-content: space-between; max-width: 125mm; margin: 4pt 0 0; }
+.q__match-col { display: flex; flex-direction: column; gap: 2mm; margin: 0; padding: 0; list-style: none; }
+.q__match-pic, .q__match-word { display: flex; align-items: center; gap: 5mm; height: 21mm; }
+.q__match-word { font-size: 20pt; letter-spacing: 0.04em; color: var(--color-ink); }
+.q__dot { flex: none; width: 2.6mm; height: 2.6mm; border-radius: 50%; background: var(--color-ink); }
+/* Pale enough to write over, dark enough to see on a black-and-white printer (about a third grey). */
+.q__trace { margin: 2pt 0 0; font-size: 46pt; line-height: 1.2; letter-spacing: 0.14em; color: color-mix(in srgb, var(--color-muted) 42%, var(--color-paper)); }
+.q__copy { display: flex; align-items: flex-end; gap: 12mm; margin: 2pt 0 0; }
+.q__model { margin: 0; font-size: 30pt; line-height: 1.2; letter-spacing: 0.1em; color: var(--color-ink); }
+.q__copy-line { flex: 1 1 auto; max-width: 80mm; height: 14mm; border-bottom: var(--border-rule) solid var(--color-ink-soft); }

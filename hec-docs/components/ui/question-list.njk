@@ -2,7 +2,10 @@
    teacher=true prints each answer under its question (and ticks the option
    that matches it); otherwise answers are never printed and each question gets
    the space asked for: a ruled line, a box, or none. A question with tick
-   boxes, or with its own gap ("___"), needs no extra line. #}
+   boxes, or with its own gap ("___"), needs no extra line.
+   An item with a `layout` is for children who cannot read or write yet: photos
+   to circle, photos and words to join with a line, a word to trace or to copy.
+   A photo's label and the right one (`key`) print on the teacher copy only. #}
 {% macro question_list(qs, teacher=false) %}
 {# A set titled "Questions 7–10" numbers from 7, as the paper does. #}
 {% set FIRST = r/^Questions? ([0-9]+)/ %}
@@ -17,6 +20,31 @@
       <span class="q__n">{{ loop.index0 + start }}</span>
       <div class="q__body">
         <p class="q__text">{{ item.q }}</p>
+        {% if item.layout == "match" %}
+        <div class="q__match">
+          <ul class="q__match-col">
+            {% for p in (item.pictures or []) %}<li class="q__match-pic"><img src="{{ p.src }}" alt="">{% if teacher and p.label %}<span class="q__pic-label">{{ p.label }}</span>{% endif %}<span class="q__dot" aria-hidden="true"></span></li>{% endfor %}
+          </ul>
+          <ul class="q__match-col">
+            {% for w in (item.words or []) %}<li class="q__match-word"><span class="q__dot" aria-hidden="true"></span><span>{{ w }}</span></li>{% endfor %}
+          </ul>
+        </div>
+        {% elif item.layout %}
+          {% if item.pictures and item.pictures | length %}
+          <ul class="q__pics">
+            {% for p in item.pictures %}<li class="q__pic{% if teacher and item.key and p.label == item.key %} is-key{% endif %}"><img src="{{ p.src }}" alt="">{% if teacher and p.label %}<span class="q__pic-label">{{ p.label }}</span>{% endif %}</li>{% endfor %}
+          </ul>
+          {% endif %}
+          {% if item.layout == "circle" and item.words and item.words | length %}
+          <ul class="q__words">
+            {% for w in item.words %}<li class="q__word{% if teacher and item.key and w == item.key %} is-key{% endif %}">{{ w }}</li>{% endfor %}
+          </ul>
+          {% endif %}
+          {% if item.layout == "trace" and item.model %}<p class="q__trace">{{ item.model }}</p>{% endif %}
+          {% if item.layout == "copy" and item.model %}
+          <div class="q__copy"><p class="q__model">{{ item.model }}</p>{% if not teacher %}<div class="q__copy-line" role="presentation"></div>{% endif %}</div>
+          {% endif %}
+        {% endif %}
         {% if item.options and item.options | length %}
         <ul class="q__opts">
           {% for o in item.options %}<li class="q__opt{% if teacher and item.answer and o == item.answer %} is-key{% endif %}"><span class="q__box" aria-hidden="true"></span><span>{{ o }}</span></li>{% endfor %}

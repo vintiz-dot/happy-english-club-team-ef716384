@@ -32,6 +32,12 @@ export interface PackQuizQuestion {
   min_sentences?: number | null;
   checks?: { label: string; label_vi?: string | null }[] | null;
   explain?: string | null;
+  /** The youngest classes' kinds (listen, match, trace, copy, say): what is said aloud, photos or words to choose
+   * from, the photo beside a spoken question, and the word to trace or copy. */
+  heard?: string | null;
+  show?: string | null;
+  picture?: string | null;
+  word?: string | null;
 }
 export type PrevWhy = "no_previous_lesson" | "report_not_approved" | "no_quiz" | null;
 export interface PackPrev {

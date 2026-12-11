@@ -1,0 +1,100 @@
+{
+  "$comment": "The same recall check as a child's sheet: photos to circle, photos and words to join, a word to trace, a word to copy, and a tick for the answer said aloud. No answer is in the data.",
+  "generatedAt": "2026-12-12T08:00:00+07:00",
+  "data": {
+    "variant": "student",
+    "kind": "worksheet",
+    "title": "Recall check",
+    "course": "Stars · from the lesson on Thu 10 Dec",
+    "subtitle": "For Sat 12 Dec, at the start of class",
+    "studentName": "Student A",
+    "scoreOutOf": 6,
+    "blocks": [
+      {
+        "heading": "Listen and do",
+        "chips": [
+          "No writing from memory"
+        ],
+        "questions": {
+          "instructions": "Your teacher says each one. / Cô giáo đọc từng câu.",
+          "space": "none",
+          "items": [
+            {
+              "q": "Listen. Circle the picture.",
+              "layout": "circle",
+              "pictures": [
+                {
+                  "src": "/deck-photos/dog.jpg",
+                  "label": "dog"
+                },
+                {
+                  "src": "/deck-photos/cat.jpg",
+                  "label": "cat"
+                },
+                {
+                  "src": "/deck-photos/bird.jpg",
+                  "label": "bird"
+                }
+              ]
+            },
+            {
+              "q": "Listen. Circle the word.",
+              "layout": "circle",
+              "words": [
+                "hat",
+                "mat",
+                "cat"
+              ]
+            },
+            {
+              "q": "Draw a line from each picture to its word.",
+              "layout": "match",
+              "pictures": [
+                {
+                  "src": "/deck-photos/apple.jpg",
+                  "label": "apple"
+                },
+                {
+                  "src": "/deck-photos/banana.jpg",
+                  "label": "banana"
+                },
+                {
+                  "src": "/deck-photos/egg.jpg",
+                  "label": "egg"
+                }
+              ],
+              "words": [
+                "egg",
+                "apple",
+                "banana"
+              ]
+            },
+            {
+              "q": "Trace the word.",
+              "layout": "trace",
+              "model": "cat"
+            },
+            {
+              "q": "Copy the word.",
+              "layout": "copy",
+              "model": "dog"
+            },
+            {
+              "q": "Answer your teacher.",
+              "layout": "say",
+              "pictures": [
+                {
+                  "src": "/deck-photos/banana.jpg",
+                  "label": "banana"
+                }
+              ],
+              "options": [
+                "Said it"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

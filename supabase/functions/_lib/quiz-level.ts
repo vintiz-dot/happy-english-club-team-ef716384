@@ -37,13 +37,34 @@ export interface QuizProfile {
   /** the paragraph ("write"): at least this many sentences and words */
   write_sentences: number;
   write_words: number;
+  /** Children who cannot read or write yet (levels 0 and 1): the quiz is only these, and nothing above applies. */
+  floor?: QuizFloor;
 }
 
+/**
+ * The quiz for children who cannot read or write yet (owner's research review, 11 Dec 2026: "a pre-reader floor";
+ * levels 0-1 listen, point, match and trace, with no written recall). How many of each kind:
+ *   listen  the word is said (the teacher on paper, the device at home); the child circles or taps its picture.
+ *           `listen_words` of them show the words instead of pictures ("circle the word you hear": level 1 only)
+ *   match   three pictures and their three words, joined by a line (the words are read aloud)
+ *   trace   one word in grey letters to trace over
+ *   copy    one word to copy under its model (level 1 only): copied, never from memory
+ *   say     one answer said to the teacher (to a parent at home), ticked by the adult
+ */
+export interface QuizFloor { listen: number; listen_words: number; match: number; trace: number; copy: number; say: number }
+/** Levels up to this one are the floor: a class that starts there never gets a written quiz, whatever its scores. */
+export const FLOOR_TOP = 1;
+export const FLOOR_KINDS = ["listen", "match", "trace", "copy", "say"];
+
 /** Level 0 = first words (age 4-6), 2 = short sentences (Oxford Discover 1), 4 = linked sentences (Oxford Discover 3,
- * Reach Higher 3), 6 = paragraphs (IELTS Year 1), 8 = the top. questions = warm + fix + stretch + 1 write. */
+ * Reach Higher 3), 6 = paragraphs (IELTS Year 1), 8 = the top. From level 2: questions = warm + fix + stretch +
+ * 1 write. Levels 0 and 1 are the floor: questions = listen + match + trace + copy + say, and nothing is written
+ * from memory (the table in "Research: Teaching and games", Piece 3). */
 export const LEVELS: QuizProfile[] = [
-  { questions: 8, warm: 3, choice_max: 2, fix: 2, stretch: 2, order_min_words: 4, write_sentences: 2, write_words: 8 },
-  { questions: 8, warm: 3, choice_max: 2, fix: 2, stretch: 2, order_min_words: 5, write_sentences: 2, write_words: 12 },
+  { questions: 6, warm: 0, choice_max: 0, fix: 0, stretch: 0, order_min_words: 0, write_sentences: 0, write_words: 0,
+    floor: { listen: 3, listen_words: 0, match: 1, trace: 1, copy: 0, say: 1 } },
+  { questions: 8, warm: 0, choice_max: 0, fix: 0, stretch: 0, order_min_words: 0, write_sentences: 0, write_words: 0,
+    floor: { listen: 4, listen_words: 2, match: 1, trace: 1, copy: 1, say: 1 } },
   { questions: 10, warm: 3, choice_max: 1, fix: 3, stretch: 3, order_min_words: 6, write_sentences: 3, write_words: 18 },
   { questions: 10, warm: 3, choice_max: 1, fix: 3, stretch: 3, order_min_words: 6, write_sentences: 3, write_words: 24 },
   { questions: 11, warm: 3, choice_max: 1, fix: 3, stretch: 4, order_min_words: 7, write_sentences: 4, write_words: 35 },
@@ -58,8 +79,8 @@ export const DEFAULT_LEVEL = 3;
 export const STEP_MAX = 2;
 
 const BANDS = [
-  "first words and very short sentences",
-  "first words and very short sentences",
+  "first words, for children who cannot read or write yet: listen, point, match and trace",
+  "first words, for children who are starting to read: listen, point, match, trace and copy one word",
   "short sentences",
   "short sentences",
   "linked sentences and short paragraphs",
@@ -164,11 +185,20 @@ export interface QuizPlan extends QuizProfile {
 export function quizPlan(cls: { curriculum?: unknown; age_range?: unknown }, planned: unknown, signals: QuizSignal[]): QuizPlan {
   const base = baseLevel(cls.curriculum, cls.age_range, planned);
   const s = quizStep(signals);
-  const level = clamp(base.level + s.step, 0, TOP_LEVEL);
+  // The floor is the class's (its book and ages), not its scores': a class that cannot read yet never steps up into
+  // a written quiz, and a class that reads never steps down into pictures and tracing.
+  const young = base.level <= FLOOR_TOP;
+  const wanted = clamp(base.level + s.step, 0, TOP_LEVEL);
+  const level = young ? Math.min(wanted, FLOOR_TOP) : Math.max(wanted, FLOOR_TOP + 1);
+  const step = level - base.level;
+  const held = level !== wanted
+    ? [young ? "kept at the level for children who cannot read or write yet: no written quiz until the class's book or ages change"
+      : "not made easier than level 2: lower levels are for children who cannot read yet"] : [];
   return {
-    ...LEVELS[level], level, base: base.level, step: s.step, band: BANDS[level],
+    ...LEVELS[level], level, base: base.level, step, band: BANDS[level],
     why: [`level ${base.level} of ${TOP_LEVEL} from ${base.why}`,
-      ...(s.step ? [`${s.step > 0 ? "harder" : "easier"} by ${Math.abs(s.step)}: ${s.why.join("; ")}`] : s.why.length ? [`kept: ${s.why.join("; ")}`] : [])],
+      ...(step ? [`${step > 0 ? "harder" : "easier"} by ${Math.abs(step)}: ${s.why.join("; ")}`] : s.why.length ? [`kept: ${s.why.join("; ")}`] : []),
+      ...held],
   };
 }
 
