@@ -26,6 +26,8 @@ import { ProcessingLifecycle } from "./ProcessingLifecycle";
 import { MonitorFlags } from "./MonitorFlags";
 import { TargetWordsPanel } from "./TargetWordsPanel";
 import { MicHealth } from "./MicHealth";
+import { RecordingCheck } from "./RecordingCheck";
+import { useRecordingHealth } from "@/hooks/useRecordingHealth";
 import { RollCallResults } from "@/components/voiceRollCall/RollCallResults";
 import { ChildSpeaking } from "./ChildSpeaking";
 import { MonitorNotice } from "./speakerKinds";
@@ -245,6 +247,9 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
     if (body && groupsQ.data) return monitorView({ body, groups: groupsQ.data as unknown as GroupRowIn[], nameOf });
     return d?.monitor ?? null;
   }, [body, groupsQ.data, nameOf, d?.monitor]);
+
+  // The recording check (Ready / Warning / Not ready): only with a report in hand; its three reads are its own.
+  const health = useRecordingHealth(d?.lesson?.id, d?.report?.recordingId ?? null, d?.monitorAccess === "visible" ? body : null);
 
   // "The transcript remains" is said only with the transcript on this page (LI r3, ruling 1).
   const inHand = d ? transcriptInHand(d.monitorAccess, view0) : false;
@@ -587,6 +592,7 @@ export function LessonWorkspace({ sessionId, report }: LessonWorkspaceProps) {
                 monitorOn={monitorOnFor(pilot.data, d.lesson?.classId, d.lesson?.date)}
                 onPaste={() => navigate(paste)} onRetry={retry} retrying={retrying}
                 headingAs="h2" divided={false} showChip={false} />
+              <RecordingCheck health={health.health} loading={health.loading} headingAs="h2" />
               {/* The Microphones notice says no report is made when the lifecycle knows it (C7, R10 Minor 4). */}
               <MicHealth view={view0} access={d.monitorAccess} nameOf={nameOf} headingAs="h2" reportDays={d.reportDays}
                 noReportWhy={noMonitorReportWhy(d.lifecycle)} />

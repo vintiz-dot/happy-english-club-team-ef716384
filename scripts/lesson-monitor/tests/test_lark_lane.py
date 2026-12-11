@@ -241,12 +241,15 @@ class Raw:
         return 0
 lane = lark_lane.Lane(object(), lambda line: marks.write(line + "\\n"), raw=Raw(), look_s=0.01).start()
 lark_lane.on_terminate(lane, lambda line: marks.write(line + "\\n"))
+marks.write("ready\\n")
 time.sleep(30)
 marks.write("the main thread went on\\n")
 """
     p = subprocess.Popen([sys.executable, "-c", code])
     try:
-        assert sleep_until(lambda: marks.exists() and "making" in marks.read_text(), 10)
+        # Both marks: the lane's thread writes "making" before the main thread has installed the handler, and a
+        # signal sent in between ends the process the plain way (seen 4 runs in 6 on a busy machine, 11 Dec 2026).
+        assert sleep_until(lambda: marks.exists() and {"making", "ready"} <= set(marks.read_text().splitlines()), 10)
         p.send_signal(signal.SIGTERM)
         assert p.wait(10) == -signal.SIGTERM, "the service did not end of the signal, as it always did"
     finally:

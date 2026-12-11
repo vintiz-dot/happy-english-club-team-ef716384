@@ -12,7 +12,8 @@
 //   - holding again replaces the open hold and keeps the old row; release ends it at once; a lapsed hold keeps nothing;
 //   - 20261211150100 (the two lessons of 3 Dec 2026, the owner's decision): holds exactly those two until their own
 //     last day, adds nothing on a database without them, nothing the second time, never brings back an ended hold,
-//     and leaves a lesson alone whose audio is gone or whose deletion was asked for.
+//     and leaves a lesson alone whose audio is gone or whose deletion was asked for;
+//   - 20261211150200 (three more lessons, the owner's second decision): the same rule, exactly those three.
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -26,8 +27,8 @@ const CHAIN = ["20260717090000", "20261111110000", "class_recorder", "lesson_mon
   "recorder_import_recording", "recorder_audio_grace_3h", "recorder_audio_in_r2", "report_voice_part",
   "recorder_audio_kept_for_voice_groups", "recorder_lark_tracks", "report_mics_part", "transcribe_stopped_late",
   "lark_mics_for_late_stopped", "lesson_monitor_hold_and_start_now", "20261211150000_recorder_audio_hold"].map(find);
-const THREE_DEC = find("hold_3dec_lesson_audio");
-if (CHAIN.some((f) => !f) || !THREE_DEC) { console.log(`usage: recorder-audio-hold.test.mjs <its ${CHAIN.length} migrations>`); console.log("0 passed, 1 failed"); process.exit(1); }
+const THREE_DEC = find("hold_3dec_lesson_audio"), THREE_MORE = find("hold_three_more_lessons_audio");
+if (CHAIN.some((f) => !f) || !THREE_DEC || !THREE_MORE) { console.log(`usage: recorder-audio-hold.test.mjs <its ${CHAIN.length} migrations>`); console.log("0 passed, 1 failed"); process.exit(1); }
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
 const eq = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want),
@@ -286,6 +287,28 @@ console.log("=== 20261211150100: the two lessons of 3 Dec 2026 ===");
   await callAs(ADMIN, `SELECT public.recorder_request_deletion($1, 'a parent asked')`, [asked]);
   await db.exec(aimed(gone, asked));
   eq("deleted audio and a requested deletion are left alone", [(await holds(gone)).length, (await holds(asked)).length], [0, 0]);
+}
+
+console.log("=== 20261211150200: three more lessons (5, 7 and 8 Dec 2026) ===");
+{
+  const FILE = readFileSync(THREE_MORE, "utf8");
+  const IDS = ["5623947a-a3a0-477f-aad7-e5971a38056f", "a55969b6-7f80-4a24-84c8-b144cfb376be", "b49315bf-6d8f-45ff-8a2d-8e2a898f4e2b"];
+  eq("the file names exactly those three recordings", (FILE.match(/'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'/g) ?? []).sort(), IDS.map((x) => `'${x}'`).sort());
+  eq("apart from the recordings and the dates in its comments it is the 3 Dec file's block",
+    FILE.slice(FILE.indexOf("AND r.audio_deleted_at")), readFileSync(THREE_DEC, "utf8").slice(readFileSync(THREE_DEC, "utf8").indexOf("AND r.audio_deleted_at")));
+  const before = (await one(`SELECT count(*)::int n FROM public.recorder_audio_holds`)).n;
+  let msg = null;
+  try { await db.exec(FILE); } catch (e) { msg = e.message; }
+  eq("on a database without those lessons it installs and adds nothing", [msg, (await one(`SELECT count(*)::int n FROM public.recorder_audio_holds`)).n], [null, before]);
+  const mine = [await transcribed("8 days"), await transcribed("8 days"), await transcribed("8 days")];
+  const aimed = IDS.reduce((text, id, i) => text.replaceAll(id, mine[i]), FILE);
+  eq("8 days after their reports all three are due", await Promise.all(mine.map((r) => due(r))), [1, 1, 1]);
+  await db.exec(aimed);
+  await db.exec(aimed);
+  eq("one hold each (run twice), to the recording's own last day, and none is due any more",
+    [(await q(`SELECT h.hold_until = r.delete_after AS ok FROM public.recorder_audio_holds h JOIN public.class_recordings r ON r.id = h.recording_id
+               WHERE h.recording_id = ANY($1::uuid[])`, [mine])).map((r) => r.ok), await Promise.all(mine.map((r) => due(r)))],
+    [[true, true, true], [0, 0, 0]]);
 }
 
 console.log(`${pass} passed, ${fail} failed`);
