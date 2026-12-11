@@ -132,7 +132,10 @@ export function failureSentence(res: Extract<VoiceAwardResponse, { ok: false }>)
     case "bad_audio":
       return "I could not use that recording. Please say it again.";
     case "model_failed":
-      return "I could not understand that just now. Please say it again.";
+      // Slow is not the same as broken, and neither is the teacher's fault (11 Dec 2026).
+      if (res.why === "timeout") return "The listening service was too slow just now, so nothing was done. Please say it again.";
+      if (res.why === "no_key") return "The listening service is not set up, so voice commands cannot work yet.";
+      return "The listening service did not answer just now, so nothing was done. Please say it again.";
     case "rate_limited":
       return "Too many commands in a short time. Wait a moment, or use the buttons.";
     default:

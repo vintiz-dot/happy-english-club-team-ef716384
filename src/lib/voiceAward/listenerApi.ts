@@ -186,6 +186,12 @@ export interface ListenerHandle {
    * own "HEC" samples: the speech model could not load), or key (neither: only the talk key works).
    */
   mode?: "phrase" | "samples" | "key";
+  /**
+   * What it has heard since it started, as counts for the record of tries (11 Dec 2026): seconds of
+   * speech, wake phrases the spotter reported, how many of them started no command, and pieces of
+   * sound the spotter could not keep up with. Never sound.
+   */
+  heard?(): { speechS: number; hits: number; hitsUnused: number; dropped: number };
 }
 
 export interface MicOpenOptions {

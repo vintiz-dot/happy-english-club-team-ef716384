@@ -11,6 +11,19 @@
  */
 import type { ClipTrigger } from "./listenerApi";
 
+/**
+ * The version of the rules a try was made under, written on its "heard" row (`detail.v`). Raise it
+ * when a change is meant to make tries succeed that failed before, so Admin > Fix it judges voice
+ * points by the tries made since, not by the ones the change was made for.
+ *   1  (no `v`) 10 Dec 2026, as launched.
+ *   2  11 Dec 2026: the listening service is asked with a thinking setting its model takes, a slow or
+ *      failed ask is asked again; the Talk button's own click is not the command; Talk says "no lesson"
+ *      at once.
+ */
+export const TRY_RULES = 2;
+/** When each version went out, for the sentence on Fix it. */
+export const TRY_RULES_DATES: Record<number, string> = { 2: "11 Dec 2026" };
+
 export const TRY_STEPS = ["listening", "heard", "not_sent", "sent", "answer", "saved", "cancelled", "undone", "ignored", "error"] as const;
 export type TryStep = (typeof TRY_STEPS)[number];
 
@@ -172,6 +185,14 @@ export interface TrySummary {
   outcome: TryOutcome;
   /** One plain sentence: what happened and, when it went wrong, why. */
   why: string;
+  /**
+   * Does it count as a command voice points should have saved? Not when no lesson was open for
+   * points, when the talk key was pressed and nothing was said, or when it was a "yes" / "cancel"
+   * to a card or an "undo" (the award's own try carries the outcome).
+   */
+  counts: boolean;
+  /** The rules it was made under (TRY_RULES at the time; 1 when the row says nothing). */
+  v: number;
 }
 
 export interface StoredTry extends TryRow {
@@ -198,7 +219,19 @@ const REFUSAL_WORDS: Record<string, string> = {
   unreachable: "The listening service could not be reached",
 };
 
+/** Not-sent reasons that are nobody's miss: nothing was there to save, or nothing was said. */
+const NOT_A_MISS: ReadonlySet<string> = new Set(["no_lesson", "nothing_said"]);
+
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** Why the listening service failed, as far as the row says (`why` is there from version 2 on). */
+function serviceFailure(detail: Record<string, unknown>): string {
+  const why = text(detail.why);
+  if (why === "timeout") return "The listening service was too slow";
+  if (why === "no_key") return "The listening service is not set up";
+  if (why === "cut_off" || why === "empty") return "The listening service gave no usable answer";
+  return REFUSAL_WORDS.model_failed;
+}
 
 /** The steps of each try folded into one line, newest first. "listening" rows are not tries. */
 export function summariseTries(rows: StoredTry[]): TrySummary[] {
@@ -220,19 +253,38 @@ export function summariseTries(rows: StoredTry[]): TrySummary[] {
     const withLesson = list.find((r) => r.session_id) ?? first;
     let outcome: TryOutcome = "open";
     let why = "";
-    const saved = last("saved"), undone = last("undone"), cancelled = last("cancelled"), notSent = has("not_sent");
+    let counts = true;
+    // The first "saved" is the award; a later one may be "Learnt your voice a little better ...".
+    const saved = has("saved"), undone = last("undone"), cancelled = last("cancelled"), notSent = has("not_sent");
     const answer = last("answer"), err = last("error"), ignored = last("ignored");
+    const intent = answer ? text(answer.detail.intent) : "";
     if (undone) { outcome = "undone"; why = text(undone.detail.text) || "Undone"; }
     else if (saved) { outcome = "saved"; why = text(saved.detail.text) || "Saved"; }
     else if (cancelled) { outcome = "cancelled"; why = text(cancelled.detail.text) || "Cancelled"; }
-    else if (notSent) { outcome = "dropped"; why = NOT_SENT_WORDS[text(notSent.detail.reason)] ?? "Not sent"; }
-    else if (answer && answer.detail.ok === false) { outcome = "refused"; why = REFUSAL_WORDS[text(answer.detail.code)] ?? "Refused"; }
-    else if (answer && answer.detail.intent === "none") { outcome = "not_understood"; why = text(answer.detail.reason) || "No command was understood"; }
+    else if (notSent) {
+      const reason = text(notSent.detail.reason);
+      outcome = "dropped";
+      why = NOT_SENT_WORDS[reason] ?? "Not sent";
+      counts = !NOT_A_MISS.has(reason);
+    }
+    else if (answer && answer.detail.ok === false) {
+      const code = text(answer.detail.code);
+      outcome = "refused";
+      why = code === "model_failed" ? serviceFailure(answer.detail) : REFUSAL_WORDS[code] ?? "Refused";
+    }
+    else if (answer && intent === "none") { outcome = "not_understood"; why = text(answer.detail.reason) || "No command was understood"; }
     else if (err) { outcome = "error"; why = text(err.detail.text) || "Something failed"; }
     else if (ignored) { outcome = "not_understood"; why = text(ignored.detail.text) || "Nothing was done"; }
+    // "HEC yes" / "HEC cancel": the card it was said to carries the outcome, in its own try.
+    else if (answer && (intent === "confirm" || intent === "cancel")) { outcome = "open"; why = intent === "confirm" ? "Said yes to a waiting card" : "Said cancel to a card"; counts = false; }
+    else if (answer && intent === "undo") { outcome = "open"; why = "Said undo"; }
     else if (answer) { outcome = "open"; why = "Understood; the card was left waiting"; }
     else if (has("sent")) { outcome = "open"; why = "Sent; no answer was recorded"; }
     else { outcome = "open"; why = "Heard; nothing more was recorded"; }
+    // "HEC undo" and a tap on Undo are not awards: the award they removed has its own try.
+    if (intent === "undo" || (undone && !saved)) counts = false;
+    let v = 1;
+    for (const r of list) if (typeof r.detail.v === "number" && r.detail.v > v) v = r.detail.v;
     out.push({
       tryId: first.try_id,
       at: first.happened_at,
@@ -242,28 +294,39 @@ export function summariseTries(rows: StoredTry[]): TrySummary[] {
       trigger,
       outcome,
       why,
+      counts,
+      v,
     });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export interface TryCounts {
+  /** Commands voice points should have saved (TrySummary.counts). */
   tries: number;
   saved: number;
+  /** Tries made when no lesson was open for points: not a miss, but worth a sentence. */
+  outside: number;
   /** Why the others were not saved, most frequent first. */
   reasons: { why: string; count: number }[];
 }
 
 export function countTries(list: TrySummary[]): TryCounts {
   const reasons = new Map<string, number>();
-  let saved = 0;
+  let saved = 0, tries = 0, outside = 0;
   for (const t of list) {
+    if (!t.counts) {
+      if (/No lesson open/i.test(t.why)) outside++;
+      continue;
+    }
+    tries++;
     if (t.outcome === "saved") saved++;
     else if (t.outcome !== "undone" && t.outcome !== "cancelled") reasons.set(t.why, (reasons.get(t.why) ?? 0) + 1);
   }
   return {
-    tries: list.length,
+    tries,
     saved,
+    outside,
     reasons: [...reasons.entries()].map(([why, count]) => ({ why, count })).sort((a, b) => b.count - a.count),
   };
 }
@@ -277,18 +340,38 @@ export interface TriesWords {
   fix: string | null;
 }
 
+// What to do says only what the person in the classroom can do. A slow or failing listening service
+// is not the classroom's internet (10 Dec 2026: "check the internet connection" was shown for what
+// was the service's own time limit); only "could not be reached" is.
 const FIXES: [RegExp, string][] = [
   [/register was not taken/i, "Take the register at the start of the lesson: voice points only knows children marked Present or Late."],
-  [/No lesson open/i, "Commands work from 10 minutes before a lesson until the end of that day. Check the lesson is on the timetable."],
   [/did not sound like the teacher/i, "Wear the clip-on mic and choose it as the teacher microphone in the class recorder, or use the talk key."],
-  [/could not be reached|service failed/i, "Check the internet connection in the classroom. If it happens every time, the listening service needs a look."],
+  [/could not be reached/i, "Check the internet connection in the classroom."],
+  [/lesson is not open for points/i, "Commands work from 10 minutes before a lesson until the end of that day. Check the lesson is on the timetable."],
+  [/service was too slow|service failed|no usable answer/i, "Nothing to do in the classroom: say the command again. The service is asked a second time by itself; if this stays the most frequent reason, it needs a look."],
+  [/service is not set up/i, "The listening service has no key. It needs a look."],
   [/Two lessons at once/i, "Pick the class in Classroom tools > Voice points when two lessons run at once."],
-  [/No command was understood|Nothing was done/i, "Start with HEC and add, give or take, then the points and the name: \"HEC add 5 to Bella\"."],
+  [/Too short to be a command/i, "After pressing Talk, say the whole command in one go: \"add 5 to Bella\"."],
+  [/Still working on the command before/i, "Wait for the card of one command before saying the next."],
+  [/No command was understood|Nothing was done|did not hear a points command|could not understand/i, "Start with HEC and add, give or take, then the points and the name: \"HEC add 5 to Bella\"."],
 ];
+
+const OUTSIDE_FIX = "Commands work from 10 minutes before a lesson until the end of that day.";
 
 export function triesWords(counts: TryCounts, days: number): TriesWords {
   const span = days === 1 ? "today" : `in the last ${days} days`;
+  const outside = counts.outside
+    ? ` ${counts.outside} more ${counts.outside === 1 ? "was" : "were"} tried when no lesson was open for points.`
+    : "";
   if (!counts.tries) {
+    if (counts.outside) {
+      return {
+        level: "info",
+        title: "Voice commands were only tried outside lessons",
+        why: `${counts.outside} ${counts.outside === 1 ? "try" : "tries"} ${span}, each when no lesson was open for points.`,
+        fix: OUTSIDE_FIX,
+      };
+    }
     return {
       level: "info",
       title: "No voice command was tried",
@@ -298,19 +381,85 @@ export function triesWords(counts: TryCounts, days: number): TriesWords {
   }
   const top = counts.reasons[0] ?? null;
   const share = `${counts.saved} of ${counts.tries} voice commands were saved ${span}`;
-  if (counts.saved === 0 || (counts.tries >= 5 && counts.saved / counts.tries < 0.5)) {
+  const rate = counts.saved / counts.tries;
+  // Under five tries only "nothing saved" is a verdict; from five on, four in five should save.
+  if (counts.saved === 0 || (counts.tries >= 5 && rate < 0.8)) {
     const fix = top ? (FIXES.find(([re]) => re.test(top.why))?.[1] ?? null) : null;
     return {
       level: "act",
-      title: counts.saved === 0 ? "Voice points saved nothing" : "Voice points misses most commands",
-      why: `${share}.${top ? ` Most often: ${top.why.toLowerCase()} (${top.count}).` : ""}`,
+      title: counts.saved === 0 ? "Voice points saved nothing" : rate < 0.5 ? "Voice points misses most commands" : "Voice points misses some commands",
+      why: `${share}.${top ? ` Most often: ${top.why.toLowerCase()} (${top.count}).` : ""}${outside}`,
       fix,
     };
   }
   return {
     level: "ok",
     title: "Voice points works",
-    why: `${share}.${top ? ` Most frequent miss: ${top.why.toLowerCase()} (${top.count}).` : ""}`,
+    why: `${share}.${top ? ` Most frequent miss: ${top.why.toLowerCase()} (${top.count}).` : ""}${outside}`,
     fix: null,
   };
+}
+
+/**
+ * The same line, judged by the tries made under the newest rules there are in the list (TRY_RULES at
+ * most). Older tries are what the last change was made for: they stay in the list, and are named in
+ * one sentence, but a fault that was fixed is not shown as a fault for seven more days.
+ */
+export function triesWordsSince(list: TrySummary[], days: number): TriesWords {
+  const older = list.filter((t) => t.v < TRY_RULES);
+  const current = list.filter((t) => t.v >= TRY_RULES);
+  if (!older.length) return triesWords(countTries(current), days);
+  const was = countTries(older);
+  const date = TRY_RULES_DATES[TRY_RULES];
+  const before = was.tries
+    ? ` Before the update${date ? ` of ${date}` : ""}: ${was.saved} of ${was.tries} were saved${was.reasons[0] ? `, most often: ${was.reasons[0].why.toLowerCase()} (${was.reasons[0].count})` : ""}.`
+    : "";
+  if (!current.length) {
+    return {
+      level: "info",
+      title: `No voice command was tried since the update${date ? ` of ${date}` : ""}`,
+      why: `That update was made for the misses before it.${before}`,
+      fix: "Try a few commands in the next lesson, then press Check again here.",
+    };
+  }
+  const now = triesWords(countTries(current), days);
+  return { ...now, why: `${now.why} Counted since the update${date ? ` of ${date}` : ""}.${before}` };
+}
+
+/* ------------------------------------------------------------------ the listening record */
+
+/** What the "listening" rows say (the provider writes one when it starts and one every 15 minutes while it listens). */
+export interface ListeningSum {
+  /** Minutes it listened, from the beats. */
+  mins: number;
+  /** Seconds of speech its microphone heard in that time. */
+  speechS: number;
+  /** Wake phrases ("HEC add" ...) the device heard. */
+  hits: number;
+  /** Minutes it listened while a lesson was running and its microphone heard less than 5 s of speech per beat. */
+  deafMins: number;
+}
+
+export function sumListening(rows: StoredTry[]): ListeningSum {
+  const out: ListeningSum = { mins: 0, speechS: 0, hits: 0, deafMins: 0 };
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  for (const r of rows) {
+    if (r.step !== "listening" || r.detail.beat !== true) continue;
+    const mins = num(r.detail.mins);
+    out.mins += mins;
+    out.speechS += num(r.detail.speechS);
+    out.hits += num(r.detail.hits);
+    if (r.detail.lessonNow === true && r.detail.partial !== true && mins >= 5 && num(r.detail.speechS) < 5) out.deafMins += mins;
+  }
+  return out;
+}
+
+/** One sentence for Fix it, or null when there is no beat yet. */
+export function listeningWords(sum: ListeningSum): string | null {
+  if (!sum.mins) return null;
+  const time = sum.mins >= 90 ? `${Math.round(sum.mins / 60)} hours` : `${sum.mins} minutes`;
+  const heardSpeech = `${Math.round(sum.speechS / 60)} minutes of speech`;
+  const said = sum.hits === 0 ? "never heard \"HEC add ...\" said" : `heard a spoken HEC command ${sum.hits} ${sum.hits === 1 ? "time" : "times"}`;
+  const deaf = sum.deafMins >= 15 ? ` For ${sum.deafMins} of those minutes a lesson was running and its microphone heard almost nobody: if that laptop was in the lesson, check which microphone it uses.` : "";
+  return `It listened for ${time}, heard ${heardSpeech} and ${said}.${deaf}`;
 }

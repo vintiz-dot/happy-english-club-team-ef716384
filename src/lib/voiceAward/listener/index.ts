@@ -168,6 +168,7 @@ async function startListener(
     pause() { eng.pause(); },
     updateProfile(p: VoiceprintProfile) { eng.updateProfile(p); },
     talk(by) { return mic ? eng.talk(by) : "busy"; },
+    heard() { return eng.heard(); },
     mode,
     resume() { eng.resume(); },
     releaseMic() {
