@@ -10,7 +10,7 @@ const mode: Mode = {
   name: "The Midnight Guest",
   about: "A mystery in Hotel Midnight: every clue sends half the guests home until one is left. Read it wrong and the lights go out.",
   usesSet: true,
-  places: ["class"],
+  places: ["class", "home"],
   load: () => import("../mystery/MidnightGuest").then((m) => m.MidnightGuest),
 };
 export default mode;

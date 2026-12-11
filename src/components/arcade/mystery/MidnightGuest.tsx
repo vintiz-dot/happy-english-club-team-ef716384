@@ -17,6 +17,12 @@
  *     never anybody hurt. With calm motion asked for (prefers-reduced-motion) there is no lightning flash at all.
  *
  * Child-safe by design: the "crime" is a missing cake, a missing diamond, or a professor who is found safe.
+ *
+ * ONE CHILD AT HOME (owner, 11 Dec 2026: "also build for solo players"; plan.solo, a Home Mission the teacher set).
+ * The same case with one detective: no crews, no teacher's keys, nothing that says "class". Every choice is a
+ * button the child presses and the game itself judges (which guests go home, trust or trick, the accusation), and
+ * every question still goes through QuestionGate, which has its own rules for a child alone. The hotel is the
+ * small one (32 guests), and on an upright phone the hall is on top with the card under it (stageNow below).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { accuse, begin, classStars, crossExam, culpritOf, detectiveOf, fitGates, JOB_NAME, minutesLeft, proceed, release, resolve, rule, standings, start, storyFor, summary, toneFor, toneOf, type CaseState, type Clue, type Tone } from "@/lib/arcade/mystery/case";
@@ -42,28 +48,44 @@ const RATIO = 100 / 130;
 
 interface Spot { x: number; y: number; w: number; h: number }
 
+interface Wall { x: number; y: number; w: number; h: number }
+/** The screen as the hall sees it. `tall`: an upright phone or tablet, the hall on top and the card under it. */
+interface Stage { tall: boolean; px: number; wall: Wall }
+const WIDE: Stage = { tall: false, px: 0, wall: WALL };
+/** Where the card begins on a tall screen, as a share of its height (midnight.css uses the same figure). */
+const TALL_CARD = 0.44;
+function stageNow(): Stage {
+  if (typeof window === "undefined") return WIDE;
+  const W = window.innerWidth, H = window.innerHeight;
+  if (!(W > 0 && H > 0) || W > H) return WIDE;
+  // one unit: 625 of them across a phone, and never fewer than 1352 down, so a squarer tablet keeps room for both
+  const px = Math.min(W * 0.0016, H * 0.00074);
+  const w = W / px, h = H / px;
+  return { tall: true, px, wall: { x: 14, y: 142, w: w - 28, h: Math.max(200, h * TALL_CARD - 142 - 98) } };
+}
+
 /** The wall for `n` guests: as big as they can be. Four or fewer stand in one row, with room above for speech. */
-function layout(n: number): Spot[] {
+function layout(n: number, wall: Wall, tall = false): Spot[] {
   if (n <= 0) return [];
-  const top = n <= 4 ? 200 : 0;
-  const plate = n <= 8 ? 62 : 0;
+  const top = n <= 4 ? (tall ? 120 : 200) : 0;
+  const plate = n <= 8 ? (tall ? 60 : 62) : 0;
   let best = { cols: n, w: 0 };
   for (let cols = 1; cols <= n; cols++) {
     if (n <= 4 && cols !== n) continue;
     const rows = Math.ceil(n / cols);
-    const gap = n > 64 ? 5 : n > 16 ? 9 : 22;
-    const w = Math.min(WALL.w / cols - gap, ((WALL.h - top) / rows - gap - plate) * RATIO);
+    const gap = n > 64 ? 5 : n > 16 ? 9 : tall ? 14 : 22;
+    const w = Math.min(wall.w / cols - gap, ((wall.h - top) / rows - gap - plate) * RATIO);
     if (w > best.w) best = { cols, w };
   }
   const { cols, w } = best;
   const rows = Math.ceil(n / cols);
   const h = w / RATIO;
-  const cw = WALL.w / cols, ch = (WALL.h - top) / rows;
+  const cw = wall.w / cols, ch = (wall.h - top) / rows;
   return Array.from({ length: n }, (_, i) => {
     const r = Math.floor(i / cols), c = i % cols;
     const inRow = r === rows - 1 ? n - cols * (rows - 1) : cols;
     const shift = ((cols - inRow) * cw) / 2;
-    return { x: WALL.x + shift + c * cw + (cw - w) / 2, y: WALL.y + top + r * ch + (ch - plate - h) / 2, w, h };
+    return { x: wall.x + shift + c * cw + (cw - w) / 2, y: wall.y + top + r * ch + (ch - plate - h) / 2, w, h };
   });
 }
 
@@ -142,10 +164,21 @@ interface Says { by: number | "inspector"; text: string }
 export function MidnightGuest(p: ModeProps) {
   const seedRef = useRef(p.seed ?? Math.floor(Math.random() * 1e9) + 1);
   const fresh = useCallback((tone: Tone | null): CaseState => {
-    const f = fitGates(p.questions.length, p.gates, p.plan.band);
+    const f = fitGates(p.questions.length, p.gates, p.plan.band, !!p.plan.solo);
     return start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, seed: seedRef.current, size: f.size, locks: f.locks, tone });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [cs, setCs] = useState<CaseState>(() => fresh(null));
+  /** one child at home: no crews, no teacher, the child presses everything */
+  const solo = !!p.plan.solo;
+  const me = (p.players[0]?.name ?? "").trim();
+  const named = solo && !!me && me.toLowerCase() !== "you";
+  const [stage, setStage] = useState<Stage>(stageNow);
+  useEffect(() => {
+    const on = () => setStage((cur) => { const now = stageNow(); return now.tall === cur.tall && now.px === cur.px && now.wall.w === cur.wall.w && now.wall.h === cur.wall.h ? cur : now; });
+    window.addEventListener("resize", on);
+    window.addEventListener("orientationchange", on);
+    return () => { window.removeEventListener("resize", on); window.removeEventListener("orientationchange", on); };
+  }, []);
   // The murder story (owner, 11 Dec 2026: "Real murder, oldest classes only") is offered only to a class whose OWN
   // level is in the two top bands, whatever level the teacher set for this game. undefined: still finding out.
   const [ownBand, setOwnBand] = useState<Band | null | undefined>(() => (p.plan.band >= 2 ? undefined : null));
@@ -225,7 +258,7 @@ export function MidnightGuest(p: ModeProps) {
   const crew = t ? cs.crews[t.crew] : null;
   const rider = t ? detectiveOf(cs, t.rider) : null;
   const suspects = cs.cast.suspects;
-  const spots = useMemo(() => layout(shown.length), [shown.length]);
+  const spots = useMemo(() => layout(shown.length, stage.wall, stage.tall), [shown.length, stage]);
   const spotOf = useCallback((id: number): Spot | null => { const i = shown.indexOf(id); return i >= 0 ? spots[i] : null; }, [shown, spots]);
 
   // ------------------------------------------------------------------ sound, and leaving
@@ -329,7 +362,7 @@ export function MidnightGuest(p: ModeProps) {
       const claim = t.claim;
       const ac = scene(async (signal) => {
         setAsking(false);
-        setLine(`${crew?.name}: can you trust this answer?`);
+        setLine(solo ? "Can you trust this answer?" : `${crew?.name}: can you trust this answer?`);
         await wait(500, signal);
         if (signal.aborted) return;
         setAsking(true);
@@ -338,7 +371,8 @@ export function MidnightGuest(p: ModeProps) {
       return () => ac.abort();
     }
     setSays(null);
-    setLine(t.claim ? `A trick! ${crew?.name}, set it right.` : `Clue ${cs.round} is locked. ${crew?.name}, it is your turn.`);
+    const up = solo ? "" : crew?.name ?? "";
+    setLine(t.claim ? (solo ? "A trick! Now set it right." : `A trick! ${up}, set it right.`) : solo ? `Clue ${cs.round} is locked. Answer to open it.` : `Clue ${cs.round} is locked. ${up}, it is your turn.`);
     return undefined;
   }, [cs.phase, t?.q.id, t?.claim?.ruled, cs.asked, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -366,7 +400,8 @@ export function MidnightGuest(p: ModeProps) {
   // the fright
   useEffect(() => {
     if (cs.phase !== "scare" || !cs.scare || paused) return;
-    const sc = cs.scare;
+    // alone at home there is one detective, so the hotel does not say "detectives"
+    const sc = solo ? { ...cs.scare, line: cs.scare.line.replace(/\bdetectives\b/g, "detective").replace(/\bDETECTIVES\b/g, "DETECTIVE") } : cs.scare;
     const audio = audioRef.current;
     const ac = scene(async (signal) => {
       setReady(false); setLit(null);
@@ -665,11 +700,12 @@ export function MidnightGuest(p: ModeProps) {
     if (!says || says.by === "inspector" || !speaker) return null;
     const s = suspects[says.by];
     if (shown.length > 4) return null;
-    const w = Math.min(620, Math.max(380, says.text.length * 13));
+    const wl = stage.wall;
+    const w = Math.min(620, wl.w, Math.max(380, says.text.length * 13));
     const cx = speaker.x + speaker.w / 2;
-    const x = Math.max(WALL.x, Math.min(WALL.x + WALL.w - w, cx - w / 2));
+    const x = Math.max(wl.x, Math.min(wl.x + wl.w - w, cx - w / 2));
     return (
-      <div className="mg-bubble" data-long={says.text.length > 70 ? "true" : "false"} style={{ left: u(x), bottom: `calc(100% - ${u(speaker.y - 26)})`, width: u(w), ["--tail" as string]: `${Math.round(((cx - x) / w) * 100)}%` } as CSSProperties}>
+      <div className="mg-bubble" data-long={says.text.length > 70 ? "true" : "false"} style={{ left: u(x), bottom: `calc(100% - ${u(speaker.y - (stage.tall ? 16 : 26))})`, width: u(w), ["--tail" as string]: `${Math.round(((cx - x) / w) * 100)}%` } as CSSProperties}>
         <b>{s.name}, {JOB_NAME[s.job]}</b>
         “{says.text}”
       </div>
@@ -681,7 +717,8 @@ export function MidnightGuest(p: ModeProps) {
   );
 
   return (
-    <div className="hb-root mg-root" role="application" aria-label="The Midnight Guest" data-light={light} data-spot={spot ? "true" : "false"} data-tone={cs.tone} data-phase={cs.phase}>
+    <div className="hb-root mg-root" role="application" aria-label="The Midnight Guest" data-light={light} data-spot={spot ? "true" : "false"} data-tone={cs.tone} data-phase={cs.phase} data-solo={solo ? "true" : "false"} data-tall={stage.tall ? "true" : "false"}
+      style={stage.tall ? ({ ["--u" as string]: `${stage.px}px` } as CSSProperties) : undefined}>
       <PortraitDefs />
       <div className="mg-hall" aria-hidden="true">
         {Array.from({ length: 12 }, (_, i) => <i key={i} className="mg-mote" style={{ left: `${6 + ((i * 53) % 62)}%`, top: `${30 + ((i * 37) % 55)}%`, animationDelay: `${-i * 1.3}s` }} />)}
@@ -714,7 +751,7 @@ export function MidnightGuest(p: ModeProps) {
       <div className="mg-top">
         {cs.crews.map((c) => (
           <div key={c.id} className="mg-crew" style={tint(c.colour)} data-on={crew?.id === c.id && cs.phase === "lock" ? "true" : "false"}>
-            <i /><b>{c.name}</b><span className="hb-d">{c.gems}</span>
+            <i /><b>{solo ? (named ? me : "Your gems") : c.name}</b><span className="hb-d">{c.gems}</span>
             {plus[c.id] && <em key={plus[c.id].k}>+{plus[c.id].n}</em>}
           </div>
         ))}
@@ -767,14 +804,14 @@ export function MidnightGuest(p: ModeProps) {
           {!finding && briefAt >= 9 && <p data-soft="true">Answer the questions to open each clue. Read the clue. Send the innocent guests home. Catch {tone.culprit} before midnight!</p>}
           <div className="hb-grow">
             {mayMurder && (
-              <div className="mg-story" role="group" aria-label="The story for this class">
-                <small>Teacher: the story</small>
+              <div className="mg-story" role="group" aria-label={solo ? "The story" : "The story for this class"}>
+                <small>{solo ? "The story" : "Teacher: the story"}</small>
                 <button type="button" className="hb-tool" aria-pressed={cs.tone === "murder"} onClick={() => chooseStory("murder")}>A murder</button>
                 <button type="button" className="hb-tool" aria-pressed={cs.tone !== "murder"} onClick={() => chooseStory(toneFor(p.plan.band))}>Nobody is hurt</button>
               </div>
             )}
             <button type="button" className="hb-d hb-go" onClick={go} disabled={finding} autoFocus>OPEN THE CASE</button>
-            <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> start · <kbd>P</kbd> pause · <kbd>M</kbd> sound</div>
+            {!solo && <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> start · <kbd>P</kbd> pause · <kbd>M</kbd> sound</div>}
             <button type="button" className="hb-tool" style={{ marginTop: u(12), width: "100%" }} onClick={p.onClose}>Leave</button>
           </div>
         </div>
@@ -782,7 +819,7 @@ export function MidnightGuest(p: ModeProps) {
 
       {gateOpen && t && crew && rider && (
         <QuestionGate key={`${t.q.id}-${cs.asked}`} q={t.q} set={cs.questions} plan={cs.plan} answers={p.answers} ear={p.ear} paused={paused}
-          who={{ name: rider.name, group: crew.name, colour: crew.colour }}
+          who={{ name: solo && !named ? "Detective" : rider.name, group: solo ? "Detective" : crew.name, colour: crew.colour }}
           label={t.claim ? "Set it right" : `Clue ${cs.round} · lock ${cs.lock + 1} of ${cs.locks}${t.double ? " · double" : ""}`}
           words={t.claim ? { right: "TRICK BEATEN!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it right" } : { right: "LOCK OPEN!", together: "TOGETHER!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it to open it" }}
           fx={{ duck: (on) => audioRef.current?.duck(on), hush: (on) => audioRef.current?.duck(on), tick: () => audioRef.current?.tick(), tap: () => audioRef.current?.tap() }}
@@ -792,10 +829,10 @@ export function MidnightGuest(p: ModeProps) {
       {claimOpen && t?.claim && crew && rider && (
         <div className="hb-glass hb-panel mg-card" style={tint(crew.colour)}>
           <div className="hb-who">
-            <div className="hb-face hb-d">{rider.name.trim().charAt(0).toUpperCase()}</div>
+            <div className="hb-face hb-d">{(solo && !named ? "D" : rider.name.trim().charAt(0)).toUpperCase()}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="hb-name hb-who-name">{rider.name}</div>
-              <div className="hb-who-crew">{crew.name} · trust or trick?{t.double ? " · double" : ""}</div>
+              <div className="hb-name hb-who-name">{solo && !named ? "Detective" : rider.name}</div>
+              <div className="hb-who-crew">{solo ? "Detective" : crew.name} · trust or trick?{t.double ? " · double" : ""}</div>
             </div>
           </div>
           <div className="hb-rule" />
@@ -812,10 +849,10 @@ export function MidnightGuest(p: ModeProps) {
           )}
           <div className="hb-grow">
             <div className="mg-two">
-              <button type="button" className="hb-d mg-big" data-k="trust" disabled={!asking} onClick={() => decide("trust")}>TRUST<small>1 · it is right</small></button>
-              <button type="button" className="hb-d mg-big" data-k="trick" disabled={!asking} onClick={() => decide("trick")}>TRICK!<small>2 · it is wrong</small></button>
+              <button type="button" className="hb-d mg-big" data-k="trust" disabled={!asking} onClick={() => decide("trust")}>TRUST<small>{solo ? "it is right" : "1 · it is right"}</small></button>
+              <button type="button" className="hb-d mg-big" data-k="trick" disabled={!asking} onClick={() => decide("trick")}>TRICK!<small>{solo ? "it is wrong" : "2 · it is wrong"}</small></button>
             </div>
-            <div className="hb-keys" style={{ marginTop: u(12) }}>The crew decides together. Teacher: <kbd>1</kbd> trust · <kbd>2</kbd> trick</div>
+            <div className="hb-keys" style={{ marginTop: u(12) }}>{solo ? "You decide. Is the guest's answer right?" : <>The crew decides together. Teacher: <kbd>1</kbd> trust · <kbd>2</kbd> trick</>}</div>
           </div>
         </div>
       )}
@@ -844,7 +881,7 @@ export function MidnightGuest(p: ModeProps) {
           )}
           <div className="hb-grow">
             <button type="button" className="hb-d hb-go" onClick={next} autoFocus>NEXT</button>
-            <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>
+            {!solo && <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>}
           </div>
         </div>
       )}
@@ -876,7 +913,8 @@ export function MidnightGuest(p: ModeProps) {
               ))}
           </div>
           <div className="hb-grow">
-            <div className="hb-keys">The whole class decides. Teacher: <kbd>1</kbd> or <kbd>2</kbd> · <kbd>H</kbd> hear the clue</div>
+            {solo && <button type="button" className="hb-tool" style={{ width: "100%" }} disabled={!ready} onClick={hear} data-solo="hear">Hear the clue</button>}
+            {!solo && <div className="hb-keys">The whole class decides. Teacher: <kbd>1</kbd> or <kbd>2</kbd> · <kbd>H</kbd> hear the clue</div>}
           </div>
         </div>
       )}
@@ -897,7 +935,7 @@ export function MidnightGuest(p: ModeProps) {
           {band > 0 && <div><span className="mg-focus">{clue.focus}</span></div>}
           <div className="hb-grow">
             <button type="button" className="hb-d hb-go" onClick={next} autoFocus={ready}>NEXT</button>
-            <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>
+            {!solo && <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>}
           </div>
         </div>
       )}
@@ -922,7 +960,7 @@ export function MidnightGuest(p: ModeProps) {
           {pleaAt >= 9 && <p data-soft="true">Now the guests shout the answers. TRUST a right answer. Call a wrong one a TRICK, then set it right.</p>}
           <div className="hb-grow">
             <button type="button" className="hb-d hb-go" onClick={next}>{ready ? "NEXT" : "SKIP"}</button>
-            <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>
+            {!solo && <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>}
           </div>
         </div>
       )}
@@ -941,8 +979,8 @@ export function MidnightGuest(p: ModeProps) {
             </>
           )}
           <div className="hb-grow">
-            <button type="button" className="hb-d hb-go" onClick={next}>{ready ? "SEE THE CREWS" : "SKIP"}</button>
-            <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>
+            <button type="button" className="hb-d hb-go" onClick={next}>{ready ? (solo ? "SEE YOUR GEMS" : "SEE THE CREWS") : "SKIP"}</button>
+            {!solo && <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> next</div>}
           </div>
         </div>
       )}
@@ -957,20 +995,22 @@ export function MidnightGuest(p: ModeProps) {
             <h1 className="mg-t" data-lost={cs.ending === "caught" ? "false" : "true"}>{cs.ending === "caught" ? "Case closed" : "The case stays open"}</h1>
             {cs.ending === "caught" && <div className="mg-stars" role="img" aria-label={`${stars} of 3 stars`}>{[0, 1, 2].map((i) => <Star key={i} i={i} on={i < stars} />)}</div>}
             <p style={{ margin: 0, fontSize: u(28), textAlign: "center" }}>
-              {cs.ending === "caught" ? `The whole class caught ${who.name} with ${left} ${left === 1 ? "minute" : "minutes"} to spare.` : `${who.name} got away at midnight. Next time, detectives!`}
+              {cs.ending === "caught"
+                ? `${solo ? "You" : "The whole class"} caught ${who.name} with ${left} ${left === 1 ? "minute" : "minutes"} to spare.`
+                : `${who.name} got away at midnight. Next time, ${solo ? "detective" : "detectives"}!`}
             </p>
             <div className="mg-ranks">
               {standings(cs).map(({ crew: c, place }) => (
                 <div key={c.id} className="hb-glass mg-rank" style={tint(c.colour)} data-place={place}>
-                  <small>{place === 1 ? "Top detectives" : `Place ${place}`}</small>
-                  <h3 className="hb-d">{c.name}</h3>
+                  <small>{solo ? "your gems" : place === 1 ? "Top detectives" : `Place ${place}`}</small>
+                  <h3 className="hb-d">{solo ? (named ? me : "Detective") : c.name}</h3>
                   <div className="hb-d hb-gems"><span style={{ display: "inline-block", width: u(34), height: u(40), verticalAlign: "middle", marginRight: u(8) }}><Gem colour={c.colour} /></span>{c.gems}</div>
                 </div>
               ))}
             </div>
             <div className="mg-report">
               <div className="hb-glass">
-                <h4>How the class read the clues</h4>
+                <h4>{solo ? "How you read the clues" : "How the class read the clues"}</h4>
                 <ul>
                   {cs.reads.map((r) => (
                     <li key={r.round}><i data-t={r.ok ? r.tries : 0}>{r.ok ? (r.tries === 1 ? "first try" : "second try") : "read for you"}</i><span>{r.focus}</span></li>
@@ -985,7 +1025,7 @@ export function MidnightGuest(p: ModeProps) {
                 </ul>
               </div>
             </div>
-            <div className="hb-keys" role="status">{saved === "saving" ? "Saving the game..." : saved === "saved" ? "Saved for this class." : saved ? saved : ""}</div>
+            <div className="hb-keys" role="status">{saved === "saving" ? "Saving the game..." : saved === "saved" ? (solo ? "Saved. Your teacher can see that you played." : "Saved for this class.") : saved ? saved : ""}</div>
             <button type="button" className="hb-d hb-go" style={{ width: u(420) }} onClick={p.onClose} autoFocus>CLOSE</button>
           </div>
         );
@@ -996,7 +1036,7 @@ export function MidnightGuest(p: ModeProps) {
           <h2 className="mg-t" style={{ fontSize: u(80), margin: 0, color: "var(--amber)", fontWeight: 400 }}>Paused</h2>
           <button type="button" className="hb-d hb-go" style={{ width: u(420) }} onClick={() => setPaused(false)} autoFocus>GO ON</button>
           <button type="button" className="hb-tool" onClick={p.onClose}>Leave the game</button>
-          <div className="hb-keys">Teacher: <kbd>P</kbd> go on</div>
+          {!solo && <div className="hb-keys">Teacher: <kbd>P</kbd> go on</div>}
         </div>
       )}
     </div>
