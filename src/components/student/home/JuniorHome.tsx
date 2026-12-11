@@ -19,11 +19,13 @@ import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { DailyChallengesCard } from "@/components/student/DailyChallengesCard";
 import { NextThing } from "@/components/student/home/NextThing";
+import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames";
+import { gameWaiting } from "@/lib/arcade/homeGames";
 import { ClassBlocks } from "@/components/student/home/ClassBlocks";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { HomeGreeting } from "./HomeGreeting";
 import { LevelJourney, ProgressRing } from "./ProgressPanel";
-import { GamesLink, JourneyLink, OtherWork, StreakLine, UpNext } from "./HomeSections";
+import { JourneyLink, OtherWork, StreakLine, UpNext } from "./HomeSections";
 import { WeekStrip } from "./WeekStrip";
 import { useCopy } from "@/lib/copy/useCopy";
 import { cn } from "@/lib/utils";
@@ -33,6 +35,9 @@ export function JuniorHome({ data }: { data: HomeData }) {
   const { en } = useCopy();
   const hasChallenges = data.challenges.length > 0;
   const both = hasChallenges && data.sessions.length > 0;
+  // A game the teacher set for home (UX audit, 12 Dec 2026): its card follows the next thing. The quiet "Speak & Play"
+  // link that stood in the progress column went: with nothing set it opened an empty page (More still has it).
+  const games = useHomeGames(data.studentId);
   return (
     <>
       <HomeGreeting
@@ -46,7 +51,8 @@ export function JuniorHome({ data }: { data: HomeData }) {
         asideLabel={en("class.mine")}
         main={
           <>
-            <NextThing data={data} band="junior" />
+            <NextThing data={data} band="junior" gameWaiting={gameWaiting(games)} />
+            <HomeGameCard lines={games} band="junior" />
             <OtherWork data={data} />
             {/* Up next and the challenges side by side from lg (two short blocks, not two more full-width cards);
                 stacked on a phone. Up next is rendered once. self-start: neither stretches to the other's height. */}
@@ -67,7 +73,6 @@ export function JuniorHome({ data }: { data: HomeData }) {
               </Section>
             )}
             <JourneyLink />
-            <GamesLink />
             <WeekStrip
               week={data.weekActivity}
               bare

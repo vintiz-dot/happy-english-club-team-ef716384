@@ -397,6 +397,16 @@ function buildDbFresh() {
     functions = admin.functions;
     rpcs = { ...rpcs, ...admin.rpcs };
   }
+  // The home's "game from your teacher" card (UX audit, Dec 2026): &games=set (a mission and an older speaking game,
+  // neither played) | played (one mission this child finished). Without it nothing is set, as on the live site.
+  const GAMES = params.get("games");
+  if (SCREEN === "student-home" && GAMES) {
+    const set = (id: string, game: string, title: string | null, due: number | null, done: number) =>
+      ({ class_id: "cls-1", game, place: "home", due_on: due === null ? null : day(due), id, title, done });
+    rpcs.arcade_assigned = () => GAMES === "played"
+      ? [set("asg-1", "lane_dash", "Unit 5: animals", 4, 2)]
+      : [set("asg-1", "lane_dash", "Unit 5: animals", 4, 0), set("asg-2", "sprint", null, null, 0)];
+  }
 
 
   // ---- Phase 7 round 2 screens (made-up names). &born=YYYY|none for the band, &state=empty for the empty variants ----

@@ -13,6 +13,8 @@ import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { NextThing } from "@/components/student/home/NextThing";
+import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames";
+import { gameWaiting } from "@/lib/arcade/homeGames";
 import { WeekPath } from "@/components/student/home/WeekPath";
 import { WeekStrip } from "@/components/student/home/WeekStrip";
 import { ClassBlocks } from "@/components/student/home/ClassBlocks";
@@ -84,6 +86,9 @@ export function YoungHome({ data }: { data: HomeData }) {
   // Pip's line lands in a slot of its own, so it can never squeeze the card beside him.
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const narrow = useNarrowPhone();
+  // A game the teacher set for home (UX audit, 12 Dec 2026): its card follows the next thing.
+  const games = useHomeGames(data.studentId);
+  const waiting = gameWaiting(games);
   const pip = (
     <MascotCompanion
       pendingHomework={data.homework.ready ? data.homework.todo : null}
@@ -101,7 +106,7 @@ export function YoungHome({ data }: { data: HomeData }) {
             {/* The narrowest phone: the next thing first (it stays on the first screen), then ONE row of Pip at 64 px
                 and his line beside him, not Pip alone on a row of his own above it (round 5, R4 finding 12). */}
             <div className="w-full min-w-0">
-              <NextThing data={data} band="young" />
+              <NextThing data={data} band="young" gameWaiting={waiting} />
             </div>
             <div className="flex items-start gap-3">
               <div className="shrink-0">{pip}</div>
@@ -114,13 +119,15 @@ export function YoungHome({ data }: { data: HomeData }) {
             <div className="flex flex-row items-start gap-3">
               <div className="shrink-0">{pip}</div>
               <div className="w-full min-w-0 flex-1">
-                <NextThing data={data} band="young" />
+                <NextThing data={data} band="young" gameWaiting={waiting} />
               </div>
             </div>
             <div ref={setSlot} />
           </>
         )}
       </section>
+
+      <HomeGameCard lines={games} band="young" />
 
       <WeekPath data={data} />
 
