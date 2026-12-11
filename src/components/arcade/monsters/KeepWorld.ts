@@ -3,9 +3,10 @@
  * a tower defense", "look for better already made open source 3d models").
  *
  * A road winds from the Hush's doorway on the left to the Echo Heart's castle on the right. Each crew has places
- * for towers beside the road. The screen (LoudlingKeep.tsx) drives it with a handful of calls: show three eggs,
- * hatch one onto a tower, run a wave, raise the Big Hush, sing at it, wake it. This file knows nothing of
- * questions or scores: modes/keep.ts decides who wakes whom, and this only shows it.
+ * for towers beside the road. The screen (LoudlingKeep.tsx) drives it with a handful of calls: deliver what a crew
+ * bought in the shop (a Loudling out of its egg onto a tower, an Echo Bell by the keep, the Double Drum), run a
+ * wave, raise the Big Hush, sing at it, wake it. This file knows nothing of questions, coins or scores:
+ * modes/keep.ts decides who wakes whom, and this only shows it.
  *
  * Nothing here is ever hurt. A song is a ring and a flying note; a Hushling that is sung to gets its colours back
  * and dances; one that gets past sits down by the castle, asleep, until the class wakes everyone at the end.
@@ -15,7 +16,8 @@
  * drawn here.
  *
  * How it stays light: the grass is one instanced mesh, the scenery shares one small texture, there are no shadow
- * maps (a soft dot under each monster), at most twelve Hushlings walk at once and the party is capped.
+ * maps (a soft dot under each monster), at most sixteen Hushlings walk at once, and the party, the sleepers and
+ * the choir on the wall are capped.
  * Speed on a classroom laptop is NOT measured yet (`stats()`).
  */
 import * as THREE from "three";
@@ -53,8 +55,14 @@ const CASTLE = new THREE.Vector3(13.6, 0, 0.9);
 const DOOR = new THREE.Vector3(-16.4, 0, -1.5);
 const EGG_AT = new THREE.Vector3(-3.2, 0, 6.6);
 const EGG_GAP = 1.75;
-/** how tall a Hushling walks: a small one, and a big one that needs two songs */
-const SMALL = 1.3, BIG = 1.85;
+/** how tall a Hushling walks: a small one (one song), a big one (two or three), a Snorer (four and more) */
+const SMALL = 1.3, BIG = 1.85, SNORER = 2.5;
+const TALL = { small: SMALL, big: BIG, snorer: SNORER } as const;
+/** where the Echo Bells hang: on arches over the last stretch of the road (places along it), and where the Double Drum stands */
+const BELL_U = [0.915, 0.875, 0.95];
+const DRUM_AT = new THREE.Vector3(3.4, 0, 6.3);
+/** the most Loudlings drawn on the keep's wall, and the most sleepers by the castle */
+const CHOIR_SEEN = 8, SLEEPERS_SEEN = 16;
 
 const SHOTS: Record<string, Shot> = {
   map: { pos: [-1.5, 17.5, 21.5], look: [-1.5, 0, 0.4], fov: 40, shift: 0.26 },
@@ -64,7 +72,9 @@ const SHOTS: Record<string, Shot> = {
 };
 
 interface TowerRig { crew: number; pad: number; group: THREE.Group; actor: Actor | null; level: number; monster: string; stars: THREE.Sprite[]; top: number }
-interface Walker { actor: Actor; u: number; speed: number; by: number | null; at: number; state: "wait" | "walk" | "woken" | "party" | "sleep" | "gone"; delay: number; big: boolean; home: THREE.Vector3; t: number; index: number; from: THREE.Vector3 }
+interface Walker { actor: Actor; u: number; speed: number; by: number | null; at: number; state: "wait" | "walk" | "woken" | "party" | "sleep" | "gone"; delay: number; size: number; home: THREE.Vector3; t: number; index: number; from: THREE.Vector3 }
+/** Where a bought Loudling goes: the tower (index in the game's `towers`, as it now is), or null for the choir. */
+export interface Landing { index: number; t: Tower; grew: boolean; swap?: boolean }
 interface EggRig { group: THREE.Group; top: THREE.Mesh; bottom: THREE.Mesh; look: number; phase: number }
 
 function seeded(seed: number) {
@@ -179,6 +189,14 @@ export class KeepWorld extends Stage {
   private fireworks = 0;
   private starTex = starTexture();
   private choir: Actor[] = [];
+  private choirSize = 0;
+  private bells: THREE.Group[] = [];
+  private bellSwing: number[] = [];
+  private drum: THREE.Group | null = null;
+  private drumBeat = 0;
+  private drumOn = false;
+  private drumClock = -1;
+  private sleepSeat = 0;
   private waveDone: (() => void) | null = null;
   private waveAt = 0.1;
   private waveHooks: { onWake?: (i: number, by: number) => void; onSleep?: (i: number) => void } = {};
@@ -206,13 +224,14 @@ export class KeepWorld extends Stage {
 
   view(name: "map" | "eggs" | "boss" | "party", cut = false) { this.shot(SHOTS[name], name === "eggs" ? 3.2 : 2.2, cut); }
 
-  /** Three eggs drop onto the stage at the front of the island. */
+  /** Eggs (one for a delivery, up to three) drop onto the stage at the front of the island. */
   async showEggs(looks: number[]): Promise<void> {
     this.clearEggs();
     this.view("eggs");
-    looks.slice(0, 3).forEach((look, i) => {
+    const shown = looks.slice(0, 3);
+    shown.forEach((look, i) => {
       const rig = this.makeEgg(look);
-      rig.group.position.set(EGG_AT.x + (i - 1) * EGG_GAP, 7, EGG_AT.z);
+      rig.group.position.set(EGG_AT.x + (i - (shown.length - 1) / 2) * EGG_GAP, 7, EGG_AT.z);
       this.eggStage.add(rig.group);
       this.eggs.push(rig);
       void this.wait(i * 0.12).then(() => this.tween(0.55, (k) => { rig.group.position.y = 0.72 + (1 - k) * 6.3; rig.group.scale.set(1 + EASE.hop(k) * 0.05, 1, 1 + EASE.hop(k) * 0.05); }, (k) => 1 - Math.abs(Math.cos(k * Math.PI * 1.5)) * (1 - k)));
@@ -220,12 +239,18 @@ export class KeepWorld extends Stage {
     await this.wait(0.8);
   }
 
+  /** What a crew bought arrives: its egg drops, cracks, and the Loudling jumps to where the rules put it. */
+  async deliver(look: number, monster: string, tower: Landing | null, hooks: { onPop?: () => void; onLeave?: () => void } = {}, hold = 1.4): Promise<void> {
+    await this.showEggs([look]);
+    await this.hatch(0, monster, tower, hooks, hold);
+  }
+
   /**
-   * The crew picked egg `i`: it cracks, the Loudling pops out (`onPop` is the moment to show its name, `onLeave` the moment to take the name away), then it
-   * jumps to its tower. `tower` is where it goes: the index in the game's `towers`, with that tower as it now is;
-   * or null for the keep's choir.
+   * Egg `i` cracks, the Loudling pops out (`onPop` is the moment to show its name, `onLeave` the moment to take the
+   * name away), then it jumps to its tower. `tower` is where it goes; null for the keep's choir. On a swap the
+   * Loudling that stood there hops over to the choir first: nothing a crew has is ever lost.
    */
-  async hatch(i: number, monster: string, tower: { index: number; t: Tower; grew: boolean } | null, hooks: { onPop?: () => void; onLeave?: () => void } = {}, hold = 1.7): Promise<void> {
+  async hatch(i: number, monster: string, tower: Landing | null, hooks: { onPop?: () => void; onLeave?: () => void } = {}, hold = 1.7): Promise<void> {
     const m = loudling(monster);
     const egg = this.eggs[i];
     const colour = m?.colour ?? "#ffffff";
@@ -234,7 +259,8 @@ export class KeepWorld extends Stage {
     // the others sink away; the chosen one wobbles, then cracks
     this.eggs.forEach((e, k) => { if (k !== i) void this.tween(0.4, (q) => { e.group.scale.setScalar(1 - q); e.group.position.y = 0.72 - q * 0.6; }, EASE.inOut); });
     const x0 = egg.group.position.x;
-    this.shot({ ...SHOTS.eggs, pos: [x0, SHOTS.eggs.pos[1], SHOTS.eggs.pos[2]], look: [x0, SHOTS.eggs.look[1] + 0.25, SHOTS.eggs.look[2]] }, 3.2);
+    // looking a little under it, so the Loudling stands above its name card
+    this.shot({ ...SHOTS.eggs, pos: [x0, SHOTS.eggs.pos[1] - 0.6, SHOTS.eggs.pos[2] + 1.4], look: [x0, 0.35, SHOTS.eggs.look[2]] }, 3.2);
     await this.tween(0.75, (k) => { egg.group.rotation.z = Math.sin(k * Math.PI * 7) * 0.24 * (0.4 + k); egg.group.position.y = 0.72 + EASE.hop((k * 3) % 1) * 0.22; });
     egg.group.rotation.z = 0;
     const at = new THREE.Vector3(x0, 0, EGG_AT.z);
@@ -257,6 +283,15 @@ export class KeepWorld extends Stage {
     const from = actor.root.position.clone();
     if (tower) {
       const rig = this.ensureTower(tower.index, tower.t);
+      if (tower.swap && rig.actor) {
+        const old = rig.actor;
+        rig.actor = null;
+        const was = old.root.getWorldPosition(new THREE.Vector3());
+        old.root.removeFromParent();
+        old.root.position.copy(was);
+        this.scene.add(old.root);
+        void this.joinChoir(old, was, old.root.scale.x);
+      }
       const to = rig.group.position.clone().setY(rig.top);
       await this.tween(0.85, (k) => {
         actor.root.position.lerpVectors(from, to, k);
@@ -265,16 +300,97 @@ export class KeepWorld extends Stage {
         actor.root.rotation.y = k * Math.PI * 2;
       }, EASE.inOut);
       this.hatchling = null;
-      await this.settle(rig, actor, tower.t, tower.grew);
+      await this.settle(rig, actor, tower.t, tower.grew, !!tower.swap);
     } else {
-      const to = this.choirSpot(this.choir.length);
-      await this.tween(0.85, (k) => { actor.root.position.lerpVectors(from, to, k); actor.root.position.y += EASE.hop(k) * 5.5; actor.root.scale.setScalar(1.9 - 1.0 * k); }, EASE.inOut);
       this.hatchling = null;
-      actor.root.rotation.y = -Math.PI / 2;
-      actor.shadowOn(false);
-      this.choir.push(actor);
-      this.burst(to, 18, [colour, "#ffffff"], 4);
+      await this.joinChoir(actor, from, 1.9);
     }
+  }
+
+  /** A Loudling with no tower hops onto the keep's wall and sings from there. Past a wallful, it goes inside. */
+  private async joinChoir(actor: Actor, from: THREE.Vector3, scale: number): Promise<void> {
+    const seen = this.choir.length < CHOIR_SEEN;
+    const slot = this.choirSize++;
+    const to = seen ? this.choirSpot(slot) : CASTLE.clone().setY(1.2);
+    const colour = loudling(actor.file)?.colour ?? "#ffffff";
+    if (seen) this.choir.push(actor);
+    await this.tween(0.85, (k) => { actor.root.position.lerpVectors(from, to, k); actor.root.position.y += EASE.hop(k) * 5.5; actor.root.scale.setScalar(scale + ((seen ? 0.9 : 0.05) - scale) * k); }, EASE.inOut);
+    this.burst(to, 18, [colour, "#ffffff"], 4);
+    if (!seen) { actor.dispose(); return; }
+    actor.root.rotation.y = -Math.PI / 2;
+    actor.shadowOn(false);
+    actor.setMood("idle");
+  }
+
+  /** An Echo Bell on its arch drops over the end of the road and rings once. `show` = with the camera on it. */
+  async addBell(show = true): Promise<void> {
+    const i = this.bells.length;
+    if (i >= BELL_U.length) return;
+    const c = this.curve.getPointAt(BELL_U[i]), tan = this.curve.getTangentAt(BELL_U[i]);
+    const g = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.9 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffa200, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.4 });
+    // the posts stand clear of the road, and the arch is tall enough for a Snorer to walk under
+    const half = ROAD_W / 2 + 0.45, high = 4.3;
+    for (const dx of [-half, half]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, high, 8), wood); post.position.set(dx, high / 2, 0); g.add(post); }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.6, 0.24, 0.3), wood); beam.position.y = high; g.add(beam);
+    const pts: THREE.Vector2[] = [];
+    for (let k = 0; k <= 12; k++) { const a = k / 12; pts.push(new THREE.Vector2(0.16 + 0.56 * Math.pow(a, 1.8) + (a > 0.9 ? 0.08 : 0), 1.0 * (1 - a))); }
+    const bell = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), gold); body.position.y = -1.06;
+    const clap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), wood); clap.position.y = -1.08;
+    bell.add(body, clap); bell.position.y = high - 0.1; bell.name = "bell";
+    g.add(bell);
+    g.position.set(c.x, 0, c.z);
+    // across the road
+    g.rotation.y = Math.atan2(tan.x, tan.z);
+    this.island.add(g);
+    this.bells.push(g); this.bellSwing.push(0);
+    if (!show) return;
+    // from back along the road, so the arch is seen face on with the keep behind it
+    this.shot({ pos: [c.x - tan.x * 10.5 + tan.z * 2.2, 5.4, c.z - tan.z * 10.5 - tan.x * 2.2], look: [c.x, 2.9, c.z], fov: 36, shift: 0 }, 3.2);
+    await this.tween(0.6, (k) => { g.position.y = (1 - k) * 9; }, (k) => 1 - Math.abs(Math.cos(k * Math.PI * 1.5)) * (1 - k));
+    this.bellSwing[i] = 1.4;
+    this.flash = 0.35; this.shake = 0.4;
+    this.ring(g.position.clone().setY(3.4), "#ffd166", 0.5, 7, 0.9, false);
+    this.burst(g.position.clone().setY(3.4), 34, ["#ffd166", "#ffffff", "#fff3c4"], 6.5);
+    await this.wait(1.25);
+    this.view("map");
+  }
+
+  /** The Double Drum rolls in at the front of the island, to beat through the next wave. */
+  async addDrum(show = true): Promise<void> {
+    if (!this.drum) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.95, 28), new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.6 }));
+      body.position.y = 0.62;
+      const skin = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.06, 28), new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.8 }));
+      skin.position.y = 1.12; skin.name = "skin";
+      const rimM = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffa200, emissiveIntensity: 0.5, roughness: 0.4 });
+      for (const y of [0.16, 1.08]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.09, 8, 28), rimM); rim.rotation.x = Math.PI / 2; rim.position.y = y; g.add(rim); }
+      g.add(body, skin);
+      g.position.copy(DRUM_AT);
+      g.rotation.x = -0.12;
+      this.island.add(g);
+      this.drum = g;
+    }
+    const g = this.drum;
+    this.drumOn = true;
+    g.visible = true;
+    if (!show) { g.scale.setScalar(1); return; }
+    this.shot({ pos: [DRUM_AT.x, 4.4, DRUM_AT.z + 8], look: [DRUM_AT.x, 1.1, DRUM_AT.z], fov: 36, shift: 0 }, 3.2);
+    await this.tween(0.6, (k) => { g.position.y = (1 - k) * 8; g.scale.setScalar(1); }, (k) => 1 - Math.abs(Math.cos(k * Math.PI * 1.5)) * (1 - k));
+    for (let n = 0; n < 2; n++) { this.beat(); await this.wait(0.42); }
+    await this.wait(0.5);
+    this.view("map");
+  }
+
+  private beat() {
+    if (!this.drum) return;
+    this.drumBeat = 1;
+    this.shake = Math.max(this.shake, this.calm ? 0 : this.waveDone ? 0.1 : 0.35);
+    this.ring(this.drum.position.clone().setY(1.2), "#ffd166", 0.8, 6.5, 0.6);
+    this.ring(this.drum.position.clone().setY(1.2), "#e63946", 0.5, 4, 0.5);
   }
 
   /** Put the towers as the game has them, with no show: for a game that is picked up part-way, and the pictures. */
@@ -300,7 +416,7 @@ export class KeepWorld extends Stage {
     const n = wave.hush.length;
     const actors = await Promise.all(wave.hush.map((h) => { const m = loudling(h.look); return this.kit.spawn(m ? modelOf(m, 1) : h.look, m?.colour ?? "#ffffff", !!m?.flies); }));
     // the whole wave takes about the same time however many walk: a little faster when there are many
-    const gap = n > 8 ? 0.42 : 0.55;
+    const gap = n > 12 ? 0.34 : n > 8 ? 0.42 : 0.55;
     const speed = (this.roadLen / (this.calm ? 9.5 : 7.5)) / this.roadLen;
     this.doorOpen = 1.6;
     wave.hush.forEach((h, i) => {
@@ -309,14 +425,23 @@ export class KeepWorld extends Stage {
       a.root.scale.setScalar(0.01);
       a.root.position.copy(this.curve.getPointAt(0));
       this.scene.add(a.root);
-      const at = h.by === null ? 2 : h.by < 0 ? 0.9 : Math.max(0.03, (this.towers[h.by] ? this.pads[this.towers[h.by].pad]?.u ?? 0.5 : 0.5) - 0.012 + (i % 3) * 0.012);
+      const at = h.by === null ? 2 : h.by === -2 ? BELL_U[i % Math.max(1, this.bells.length)] ?? 0.93 : h.by < 0 ? 0.84 : Math.max(0.03, (this.towers[h.by] ? this.pads[this.towers[h.by].pad]?.u ?? 0.5 : 0.5) - 0.012 + (i % 3) * 0.012);
       const z = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.zTex, transparent: true, depthWrite: false, toneMapped: false }));
       z.scale.set(0.62, 0.62, 1); z.position.set(0.3, 1.32, 0); z.name = "zzz";
       a.root.add(z);
-      this.walkers.push({ actor: a, u: 0, speed, by: h.by, at, state: "wait", delay: i * gap, big: h.need > 1, home: new THREE.Vector3(), t: 0, index: i, from: new THREE.Vector3() });
+      this.walkers.push({ actor: a, u: 0, speed, by: h.by, at, state: "wait", delay: i * gap, size: TALL[h.size] ?? SMALL, home: new THREE.Vector3(), t: 0, index: i, from: new THREE.Vector3() });
     });
-    await new Promise<void>((done) => { this.waveDone = done; });
+    // the Double Drum beats the whole wave through, then it is used up
+    const drumming = wave.drum && this.drumOn;
+    if (drumming) this.beat();
+    await new Promise<void>((done) => { this.waveDone = done; this.drumClock = drumming ? 0.55 : -1; });
     this.waveHooks = {};
+    this.drumClock = -1;
+    if (drumming && this.drum) {
+      const g = this.drum;
+      this.drumOn = false;
+      void this.tween(0.5, (k) => g.scale.setScalar(Math.max(0.01, 1 - k)), EASE.inOut).then(() => { if (!this.drumOn) g.visible = false; });
+    }
   }
 
   /** The Big Hush rises behind its doorway. */
@@ -417,7 +542,7 @@ export class KeepWorld extends Stage {
   census() {
     return {
       towers: this.towers.filter((t) => t.actor).length, walking: this.walkers.length, party: this.party.length, sleepers: this.sleepers.length,
-      choir: this.choir.length, eggs: this.eggs.length, boss: this.boss ? Math.round(this.bossAwake * 100) / 100 : null,
+      choir: this.choir.length, bells: this.bells.length, drum: this.drumOn, eggs: this.eggs.length, boss: this.boss ? Math.round(this.bossAwake * 100) / 100 : null,
       real: this.towers.filter((t) => t.actor?.real).length, theme: this.theme,
     };
   }
@@ -572,7 +697,8 @@ export class KeepWorld extends Stage {
     const back = ["mountain_A_grass_trees", "mountain_B_grass", "mountain_C_grass_trees", "hills_A_trees", "hills_C_trees"];
     const small = ["tree_single_A", "tree_single_B", "trees_A_medium", "trees_B_small", "trees_B_large", "rock_single_A", "rock_single_C", "rock_single_E", "hill_single_A", "trees_A_large", "hills_B"];
     for (const [x, z] of tiles) {
-      const clear = nearRoad(x, z) > 2.4 && nearPad(x, z) > 2.1 && Math.hypot(x - CASTLE.x, z - CASTLE.z) > 3.4 && Math.hypot(x - EGG_AT.x, z - EGG_AT.z) > 3.6 && Math.hypot(x - DOOR.x, z - DOOR.z) > 3;
+      const clear = nearRoad(x, z) > 2.4 && nearPad(x, z) > 2.1 && Math.hypot(x - CASTLE.x, z - CASTLE.z) > 3.4 && Math.hypot(x - EGG_AT.x, z - EGG_AT.z) > 3.6 && Math.hypot(x - DOOR.x, z - DOOR.z) > 3
+        && Math.hypot(x - DRUM_AT.x, z - DRUM_AT.z) > 2.2;
       if (!clear) continue;
       const r = this.rnd();
       if (z < -5.2 && r < 0.62) put(back[Math.floor(this.rnd() * back.length)], x, z, 1.25 + this.rnd() * 0.5, Math.floor(this.rnd() * 6) * Math.PI / 3);
@@ -644,14 +770,16 @@ export class KeepWorld extends Stage {
   }
 
   /** The hatchling lands: a new tower pops out of the ground, or the tower's Loudling grows. */
-  private async settle(rig: TowerRig, arrived: Actor, t: Tower, grew: boolean) {
+  private async settle(rig: TowerRig, arrived: Actor, t: Tower, grew: boolean, swap = false) {
     const colour = this.opts.crews[t.crew] ?? "#ffffff";
     const at = rig.group.position.clone();
     if (!grew) {
       this.seat(rig, arrived, t);
       this.ring(at.clone().setY(0.08), colour, 0.6, 5, 0.7);
       this.burst(at.clone().setY(rig.top + 0.6), 30, [colour, "#ffffff", "#ffd166"], 6);
-      await this.tween(0.5, (k) => rig.group.scale.setScalar(Math.max(0.01, k)), EASE.back);
+      // a new tower pops out of the ground; one that changes hands only bounces
+      if (swap) await this.tween(0.4, (k) => rig.group.scale.setScalar(1 + EASE.hop(k) * 0.12));
+      else await this.tween(0.5, (k) => rig.group.scale.setScalar(Math.max(0.01, k)), EASE.back);
       return;
     }
     // it joins the Loudling already there, which grows (and from size 2 shows its grown-up model)
@@ -731,7 +859,7 @@ export class KeepWorld extends Stage {
       void this.note(from, here.clone().setY(1), col, 0.32).then(() => {
         void this.tween(0.4, (k) => w.actor.setAwake(k));
         w.actor.setMood("cheer"); w.actor.pulse(1.2);
-        this.burst(here.clone().setY(1), w.big ? 26 : 16, [colour, col, "#ffffff"], 5.5);
+        this.burst(here.clone().setY(1), w.size > SMALL ? 26 : 16, [colour, col, "#ffffff"], 5.5);
         this.ring(here.clone().setY(0.08), colour, 0.4, 2.6, 0.5);
         this.waveHooks.onWake?.(w.index, w.by ?? -1);
       });
@@ -740,6 +868,14 @@ export class KeepWorld extends Stage {
     if (w.by !== null && w.by >= 0 && this.towers[w.by]) {
       const t = this.towers[w.by];
       sing(t.group.position.clone().setY(t.top + 0.9), this.opts.crews[t.crew] ?? "#ffffff", t.actor);
+    } else if (w.by === -2 && this.bells.length) {
+      // an Echo Bell: the bells take turns
+      const b = w.index % this.bells.length;
+      this.bellSwing[b] = 1.2;
+      sing(this.bells[b].position.clone().setY(3.4), "#ffd166", null);
+    } else if (w.by === -1 && this.choir.length) {
+      const c = this.choir[w.index % this.choir.length];
+      sing(c.root.position.clone().setY(1.2), loudling(c.file)?.colour ?? "#ffd166", c);
     } else {
       this.heartKick = 1;
       sing(this.heart.position.clone(), "#ffd166", null);
@@ -778,6 +914,16 @@ export class KeepWorld extends Stage {
       tw.stars.forEach((s, i) => { if (!s.visible) return; const a = t * 1.6 + i * (Math.PI * 2 / Math.max(1, tw.level)); s.position.set(Math.cos(a) * 1.05, tw.top + 0.25 + Math.sin(t * 2 + i) * 0.08, Math.sin(a) * 1.05); });
     }
     for (const c of this.choir) c.update(dt, t);
+    this.bells.forEach((g, i) => {
+      this.bellSwing[i] = Math.max(0, this.bellSwing[i] - dt * 1.1);
+      const bell = g.getObjectByName("bell");
+      if (bell) bell.rotation.z = Math.sin(t * 11) * 0.5 * this.bellSwing[i];
+    });
+    if (this.drum && this.drum.visible) {
+      this.drumBeat = Math.max(0, this.drumBeat - dt * 4);
+      if (this.drumOn) this.drum.scale.set(1 + this.drumBeat * 0.1, 1 - this.drumBeat * 0.12, 1 + this.drumBeat * 0.1);
+      if (this.drumClock >= 0) { this.drumClock -= dt; if (this.drumClock <= 0) { this.drumClock = 0.55; this.beat(); } }
+    }
     this.hatchling?.update(dt, t);
     for (const e of this.eggs) e.group.rotation.y = Math.sin(t * 1.8 + e.phase) * 0.22;
     this.eggPadK = damp(this.eggPadK, this.eggs.length || this.hatchling ? 1 : 0, 7, dt);
@@ -811,7 +957,7 @@ export class KeepWorld extends Stage {
       if (w.state === "wait") {
         busy = true;
         w.delay -= dt;
-        if (w.delay <= 0) { w.state = "walk"; w.actor.setMood("sleepwalk"); void this.tween(0.35, (k) => w.actor.root.scale.setScalar(Math.max(0.01, k) * (w.big ? BIG : SMALL)), EASE.back); }
+        if (w.delay <= 0) { w.state = "walk"; w.actor.setMood("sleepwalk"); void this.tween(0.35, (k) => w.actor.root.scale.setScalar(Math.max(0.01, k) * w.size), EASE.back); }
         continue;
       }
       if (w.state === "walk") {
@@ -827,7 +973,7 @@ export class KeepWorld extends Stage {
           // got past: sits down by the castle, still asleep
           w.state = "sleep"; w.t = 0;
           w.from.copy(w.actor.root.position);
-          w.home.copy(this.sleepSpot(this.sleepers.length));
+          w.home.copy(this.sleepSpot(this.sleepSeat++ % 18));
           this.sleepers.push(w);
           this.waveHooks.onSleep?.(w.index);
         }
@@ -857,6 +1003,7 @@ export class KeepWorld extends Stage {
       this.walkers = [];
       const done = this.waveDone; this.waveDone = null;
       this.trimParty();
+      this.trimSleepers();
       done();
     }
     for (const w of this.party) if (!this.walkers.includes(w)) w.actor.update(dt, t);
@@ -878,7 +1025,17 @@ export class KeepWorld extends Stage {
     while (this.party.length > max) {
       const w = this.party.shift()!;
       w.state = "gone";
-      void this.tween(0.5, (k) => w.actor.root.scale.setScalar(Math.max(0.01, (1 - k)) * (w.big ? BIG : SMALL)), EASE.inOut).then(() => w.actor.dispose());
+      void this.tween(0.5, (k) => w.actor.root.scale.setScalar(Math.max(0.01, (1 - k)) * w.size), EASE.inOut).then(() => w.actor.dispose());
+    }
+  }
+
+  /** Nor do the sleepers pile up without end: the first to sit down are carried inside, to be woken with the rest. */
+  private trimSleepers() {
+    while (this.sleepers.length > SLEEPERS_SEEN) {
+      const w = this.sleepers.shift()!;
+      w.state = "gone";
+      const from = w.actor.root.position.clone();
+      void this.tween(0.6, (k) => { w.actor.root.position.lerpVectors(from, CASTLE, k); w.actor.root.scale.setScalar(Math.max(0.01, (1 - k)) * w.size); }, EASE.inOut).then(() => w.actor.dispose());
     }
   }
 
