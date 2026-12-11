@@ -1,0 +1,11 @@
+The Midnight Guest (the arcade's mystery game): what is in this folder and where it came from.
+
+fonts/limelight.woff2
+  Limelight, by Sorkin Type Co. SIL Open Font License 1.1. From the @fontsource/limelight package.
+
+fonts/special-elite.woff2
+  Special Elite, by Astigmatic. Apache License 2.0. From the @fontsource/special-elite package.
+
+The hotel, the 128 guests and their portraits, the storm, the clock, the sounds and the music are drawn and played
+by the app's own code (src/components/arcade/mystery): nothing else is downloaded. The guests' names, jobs and lines
+and every clue sentence were written for this game (src/lib/arcade/mystery). No guest is a real person.
