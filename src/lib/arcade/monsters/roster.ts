@@ -8,8 +8,8 @@
  * nothing here is the name or the look of a monster from another game. A Loudling is named for a sound, because
  * sound is what the Hush took.
  *
- * Rarity only decides how often an egg holds it and a few gems (modes/keep.ts): a rare Loudling is not stronger.
- * What the class's towers can do comes from answers alone.
+ * Rarity decides how often a mystery egg holds it. What a Loudling does on a tower is modes/keep.ts's (`powerOf`):
+ * the shop sells twelve of them by name, each at its own price, and everything is paid for with coins from answers.
  *
  * Pure; imports nothing.
  */
