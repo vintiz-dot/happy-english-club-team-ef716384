@@ -247,7 +247,9 @@ export function wayFor(q: Question, game: GameAnswers, set: Question[], rand: ()
   };
   if (q.type === "act") return { by: "say", teacherOnly: true };
   if (game === "say") return first(["say"]);
-  if (game === "quiet" || !mic) {
+  // No microphone is NOT a quiet game: the child still says the answer and the teacher confirms it (the rule for
+  // the youngest classes, where the microphone is off by default). Only the teacher's "no speaking" choice is quiet.
+  if (game === "quiet") {
     // the teacher's own non-spoken choice first; then what fits the answer
     const own = q.by && q.by !== "say" ? [q.by] : [];
     if (q.type === "read" || q.type === "talk") return { by: "say", teacherOnly: true };

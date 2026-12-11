@@ -219,10 +219,12 @@ console.log("judge: how a question is answered in a game");
   eq("as each question says: the usual way of each type", ["a", "f", "g", "h", "i", "j"].map((id) => by(id, "question").by), ["say", "tap", "build", "say", "say", "say"]);
   eq("as each question says: the teacher's choice", ["k", "l", "m"].map((id) => by(id, "question").by), ["build", "type", "tap"]);
   eq("everything aloud", ["a", "f", "g", "k", "l", "m"].map((id) => by(id, "say").by), ["say", "say", "say", "say", "say", "say"]);
-  eq("no microphone: nothing is left to the ear", ["a", "f", "g", "k", "l"].map((id) => by(id, "quiet").by), ["build", "tap", "build", "build", "type"]);
-  ok("no microphone: talk, act and read aloud wait for the teacher's key", ["h", "i", "j"].every((id) => by(id, "quiet").teacherOnly === true));
+  eq("a quiet game: nothing is left to the ear", ["a", "f", "g", "k", "l"].map((id) => by(id, "quiet").by), ["build", "tap", "build", "build", "type"]);
+  ok("a quiet game: talk, act and read aloud wait for the teacher's key", ["h", "i", "j"].every((id) => by(id, "quiet").teacherOnly === true));
   ok("acting waits for the teacher's key in every game", by("i", "question").teacherOnly === true && by("i", "say").teacherOnly === true);
-  ok("a game that asked for the microphone and has none falls back the same way", by("a", "question", false).by !== "say" && by("h", "question", false).teacherOnly === true);
+  // no microphone is not a quiet game: the child still SAYS it and the teacher confirms (the youngest classes' default)
+  ok("with no microphone a spoken answer stays spoken and waits for the teacher's key", by("a", "question", false).by === "say" && by("a", "question", false).teacherOnly === true && by("h", "question", false).teacherOnly === true);
+  eq("with no microphone a tap, a build and a typed answer stay as they are", ["f", "g", "l"].map((id) => by(id, "question", false).by), ["tap", "build", "type"]);
   const tap = by("m", "question");
   ok("borrowed options: the answer and up to three others, none of them also right", tap.options.includes("It's a hen.") && tap.options.length >= 3 && tap.options.length <= 4 && new Set(tap.options).size === tap.options.length);
   const catTap = J.tapOptions(set[0], set, J.rng(3));
