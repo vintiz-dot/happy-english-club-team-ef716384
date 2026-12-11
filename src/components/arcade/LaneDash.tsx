@@ -52,7 +52,7 @@ export function LaneDash(p: ModeProps) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const calm = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const world = new HushWorld(canvas, { crews: colours, quality: p.quality, calm });
+    const world = new HushWorld(canvas, { crews: colours, quality: p.quality, calm, look: p.look });
     worldRef.current = world;
     const audio = new HushAudio();
     audioRef.current = audio;
@@ -128,7 +128,7 @@ export function LaneDash(p: ModeProps) {
     let got = 0;
     world?.dash(run.dash, {
       spark: (n) => { got = n; setSparks(n); audioRef.current?.gem(); },
-      bump: () => audioRef.current?.notYet(),
+      bump: () => audioRef.current?.thud(0.5), // a knock, not the sound of a wrong answer
       done: (n) => endDash(n),
     });
     const tick = setInterval(() => setLeft(Math.ceil(world?.dashState().left ?? 0)), 250);

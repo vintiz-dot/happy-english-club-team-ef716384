@@ -66,7 +66,7 @@ export function BoomShot(p: ModeProps) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const calm = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const world = new HushWorld(canvas, { crews: colours, quality: p.quality, calm });
+    const world = new HushWorld(canvas, { crews: colours, quality: p.quality, calm, look: p.look });
     worldRef.current = world;
     const audio = new HushAudio();
     audioRef.current = audio;

@@ -12,6 +12,7 @@
  *     pixel is spread by the bloom over the whole picture, which goes black (seen after a gate broke). Clamp first.
  */
 import * as THREE from "three";
+import { lookOf, type Look } from "@/lib/arcade/looks";
 
 export interface Frontier {
   center: { value: THREE.Vector3 };
@@ -186,31 +187,35 @@ export function dotTexture(): THREE.Texture {
 }
 
 /** The sky: a storm-grey dusk under the Hush that turns to a clear dawn when the Hush falls (`dawn` 0 to 1). */
-export function skyMaterial(sun: THREE.Vector3): THREE.ShaderMaterial {
+export function skyMaterial(sun: THREE.Vector3, look: Look = lookOf()): THREE.ShaderMaterial {
+  const v = (c: [number, number, number]) => ({ value: new THREE.Vector3(...c) });
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: sun }, dawn: { value: 0 } },
+    uniforms: {
+      sun: { value: sun }, dawn: { value: 0 }, glow: v(look.glow),
+      n0: v(look.night.top), n1: v(look.night.mid), n2: v(look.night.horizon), d0: v(look.day.top), d1: v(look.day.mid), d2: v(look.day.horizon),
+    },
     vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `varying vec3 vD; uniform vec3 sun; uniform float dawn;
+    fragmentShader: `varying vec3 vD; uniform vec3 sun; uniform float dawn; uniform vec3 glow, n0, n1, n2, d0, d1, d2;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
       float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*n(p); p*=2.03; a*=.5; } return s; }
       void main(){
         vec3 d = normalize(vD);
         float y = d.y;
-        vec3 top = mix(vec3(0.035, 0.04, 0.12), vec3(0.10, 0.30, 0.72), dawn);
-        vec3 mid = mix(vec3(0.13, 0.11, 0.30), vec3(0.36, 0.56, 0.92), dawn);
-        vec3 hor = mix(vec3(0.50, 0.25, 0.34), vec3(0.95, 0.62, 0.42), dawn);
+        vec3 top = mix(n0, d0, dawn);
+        vec3 mid = mix(n1, d1, dawn);
+        vec3 hor = mix(n2, d2, dawn);
         vec3 c = mix(hor, mid, smoothstep(-0.02, 0.22, y));
         c = mix(c, top, smoothstep(0.18, 0.75, y));
         float sd = max(dot(d, sun), 0.0);
         float s2 = sd * sd; float s6 = s2 * s2 * s2; float s24 = s6 * s6 * s6 * s6;
-        c += vec3(1.0, 0.62, 0.30) * s6 * (0.16 + dawn * 0.16);
+        c += glow * s6 * (0.16 + dawn * 0.16);
         c += vec3(1.0, 0.80, 0.55) * s24 * s6 * (0.18 + dawn * 0.3);
         vec2 uv = vec2(atan(d.x, -d.z) * 2.2, y * 7.0);
         float cl = fbm(uv * vec2(1.6, 1.0) + vec2(0.0, 1.7));
         float band = smoothstep(0.50, 0.78, cl) * smoothstep(0.02, 0.16, y) * (1.0 - smoothstep(0.42, 0.8, y));
-        vec3 cloudC = mix(mix(vec3(0.16, 0.14, 0.30), vec3(1.0, 0.55, 0.45), s2 * sd * 0.9), vec3(1.0, 0.86, 0.80), dawn);
+        vec3 cloudC = mix(mix(n1 * 1.15, mix(glow, vec3(1.0), 0.15), s2 * sd * 0.9), mix(d2, vec3(1.0), 0.5), dawn);
         c = mix(c, cloudC, band * mix(0.75, 0.5, dawn));
         vec2 sp = d.xz / (abs(d.y) + 0.35) * 90.0;
         float st = step(0.9965, h(floor(sp))) * smoothstep(0.25, 0.6, y) * (1.0 - dawn);

@@ -451,5 +451,27 @@ for (const set of X.SAMPLE_SETS) {
   ok(`"${set.title}" has an explanation on every question with an answer, 20 words or fewer`, set.questions.every((q) => q.type === "talk" || q.type === "act" || (q.explain && q.explain.split(" ").length <= 20)));
 }
 
+console.log("the looks of the city");
+{
+  const K = await bundle("src/lib/arcade/looks.ts", "arcade-looks");
+  const unit = (c) => Array.isArray(c) && c.length === 3 && c.every((v) => v >= 0 && v <= 1.5);
+  ok("four looks, each with its own id and name", K.LOOKS.length === 4 && new Set(K.LOOKS.map((l) => l.id)).size === 4 && new Set(K.LOOKS.map((l) => l.name)).size === 4);
+  ok("every look paints the whole city: buildings, signs, road, and a sky for the silent city and for the city awake", K.LOOKS.every((l) =>
+    l.palette.length >= 6 && l.neon.length >= 4 && unit(l.road) && unit(l.glow) && [l.night, l.day].every((s) => [s.top, s.mid, s.horizon, s.fog].every(unit))));
+  ok("the city awake is brighter than the city the Hush holds", K.LOOKS.every((l) => l.day.mid.reduce((a, b) => a + b) > l.night.mid.reduce((a, b) => a + b)));
+  eq("an unknown look falls back to the first", [K.lookOf("nowhere").id, K.lookOf().id, K.lookOf("frost").id], [K.LOOKS[0].id, K.LOOKS[0].id, "frost"]);
+  eq("a look the teacher picks is the look that plays", K.LOOKS.map((l) => K.chooseLook(l.id, l.id, 0.5).id), K.LOOKS.map((l) => l.id));
+  ok("'a different one each game' never repeats the last game's look, and reaches every other", K.LOOKS.every((last) => {
+    const got = new Set();
+    for (let i = 0; i < 40; i++) got.add(K.chooseLook("surprise", last.id, i / 40).id);
+    return !got.has(last.id) && got.size === K.LOOKS.length - 1;
+  }));
+  ok("with no last game any look may come", new Set(Array.from({ length: 40 }, (_, i) => K.chooseLook(undefined, null, i / 40).id)).size === K.LOOKS.length);
+  ok("the look file is plain data: the Games page lists the looks without loading the 3D city", !/^import /m.test(readFileSync(resolve(repo, "src/lib/arcade/looks.ts"), "utf8")));
+  for (const id of ["crew_run", "lane_dash", "boom_shot"]) {
+    ok(`${id} plays in the city, so the teacher may pick its look`, /looks: true/.test(readFileSync(resolve(repo, `src/components/arcade/modes/${id}.mode.ts`), "utf8")));
+  }
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
