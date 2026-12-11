@@ -7,7 +7,7 @@
  *
  * Pure: the suite loads it with judge.ts and levels.ts (scripts/pgtest/arcade.test.mjs).
  */
-import { frameOf, rng, wayFor, type Way } from "./judge";
+import { frameOf, rng, tapOptions, wayFor, type Way } from "./judge";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -51,28 +51,41 @@ export function secondsFor(plan: Plan, q: Question): number | null {
  * With a microphone the teacher's choices hold as on the class screen; without one every answer is tapped, built
  * or typed.
  */
-export function soloWay(q: Question, answers: GameAnswers, set: Question[], rand: () => number, mic: boolean): Way | null {
+export function soloWay(q: Question, answers: GameAnswers, set: Question[], rand: () => number, mic: boolean, young = false): Way | null {
   if (q.type === "act") return null;
   if (mic && answers !== "quiet") {
-    const w = wayFor(q, answers, set, rand, true);
+    const w = floorWay(wayFor(q, answers, set, rand, true), q, set, rand, young, true);
     return w.teacherOnly ? null : w;
   }
   if (q.type === "read" || q.type === "talk") return null;
-  const w = wayFor(q, "quiet", set, rand, false);
+  const w = floorWay(wayFor(q, "quiet", set, rand, false), q, set, rand, young, false);
   return w.teacherOnly || w.by === "say" ? null : w;
 }
 
-/** The questions of a set a child can be asked alone at home, in the set's order. */
-export function soloQuestions(set: Question[], answers: GameAnswers, mic: boolean): Question[] {
+/** The questions of a set a child can be asked alone at home, in the set's order. `young` = band 0 (ages 4-6). */
+export function soloQuestions(set: Question[], answers: GameAnswers, mic: boolean, young = false): Question[] {
   const rand = rng(7);
-  return set.filter((q) => soloWay(q, answers, set, rand, mic) !== null);
+  return set.filter((q) => soloWay(q, answers, set, rand, mic, young) !== null);
+}
+
+/**
+ * The floor for the youngest classes (band 0: Stars, Stars 2, Mars, ages 4-6; the research review of 11 Dec 2026):
+ * a child who cannot read or write yet is never asked to TYPE an answer or put written word tiles in order. Such a
+ * question is tapped (the options are read aloud with the question) or said, and the teacher confirms it.
+ */
+export function floorWay(w: Way, q: Question, set: Question[], rand: () => number, young: boolean, mic: boolean): Way {
+  if (!young || (w.by !== "type" && w.by !== "build")) return w;
+  const options = tapOptions(q, set, rand);
+  if (options) return { by: "tap", options };
+  return mic ? { by: "say" } : { by: "say", teacherOnly: true };
 }
 
 /** Open a question: the way it is answered in this game, its clock, first try. `mic` = a microphone is open AND the plan uses it. */
 export function openAsk(q: Question, plan: Plan, answers: GameAnswers, set: Question[], rand: () => number, mic: boolean): Ask {
   const ask: Ask = { q, way: { by: "say" }, tryNo: 1, seconds: secondsFor(plan, q), frame: null, struck: [], together: false };
-  if (!plan.solo) { ask.way = wayFor(q, answers, set, rand, mic); return ask; }
-  const way = soloWay(q, answers, set, rand, mic);
+  const young = plan.band === 0;
+  if (!plan.solo) { ask.way = floorWay(wayFor(q, answers, set, rand, mic), q, set, rand, young, mic); return ask; }
+  const way = soloWay(q, answers, set, rand, mic, young);
   if (!way) {
     // a question the page should have left out: never a dead end and never left to a teacher who is not there.
     // It is shown to say (or do) along with, and "I said it" ends it.
@@ -102,7 +115,11 @@ export function afterMiss(ask: Ask, plan: Plan, a: Answer, rand: () => number): 
       ask.fallback = undefined;
       ask.note = a.unheard ? "We could not hear it. Try it this way!" : "Not yet. Try it this way!";
     }
-    if (q.answer && (q.type === "say" || q.type === "order" || q.type === "read" || (plan.frame && q.type !== "choose"))) ask.frame = frameOf(q.answer);
+    // every retry carries a hint (research review, 11 Dec 2026: a retry with no help is a second guess): the answer
+    // with its key words down to a first letter, for every type that has a sentence to frame, in every band
+    if (q.answer && q.type !== "choose" && q.type !== "talk" && q.type !== "act") ask.frame = frameOf(q.answer);
+    // the tempting wrong answer, when the child fell for it: why it is wrong, before the second try
+    if (q.trap && q.trapWhy && a.picked && a.picked.trim().toLowerCase() === q.trap.trim().toLowerCase()) ask.note = q.trapWhy;
     if (ask.way.by === "tap" && ask.way.options && ask.way.options.length > 2) {
       // one wrong option goes: the one just tapped, or else any wrong one
       const wrong = ask.way.options.filter((o) => !ask.struck.includes(o) && o !== a.picked);

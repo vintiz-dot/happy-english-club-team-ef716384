@@ -14,8 +14,8 @@
  *   2. a right answer makes the crew's champion roar. A champion GROWS with its crew's right answers (at two and at
  *      four), and a bigger champion's roar wakes more: so what the ring shows is only ever answers already given;
  *   3. a miss costs nothing: the giant just snores on, and the question comes back later.
- * After the last question the Big Hush itself rises over the ring; each crew answers one more (the crew in last
- * place scores double) and the whole class shouts it awake, and every sleeper with it.
+ * After the last question the Big Hush itself rises over the ring; each crew answers one more (the same
+ * price for every crew) and the whole class shouts it awake, and every sleeper with it.
  *
  * The class works together on the giants, so there is nothing to take from another crew. The stars count how many
  * giants the class woke, against how many a game with every answer right would have woken.
