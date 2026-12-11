@@ -27,8 +27,8 @@ Inputs are 16 kHz mono tracks on the room timeline (align.py): `teacher` (the GC
     voice 0.16-0.26 s BEFORE the room mic and every Lark mic did (the same figure in each third of each lesson: the
     two recorder inputs do not take equally long, and the Lark mics are aligned to the room). Seven frames apart,
     "the lapel's level now against the mic's level now" compares one syllable with the next: over a second the two
-    rose and fell together no more than two unrelated stretches do (0.04), while over the lesson they agreed 0.82-0.87
-    once moved, and the teacher's voice in a child's mic passed for the child's own after every word. lapel_lag()
+    rose and fell together no more than two unrelated stretches do (0.04), while over the lesson they agreed 0.66-0.87
+    once moved (0.44-0.62 where they were), and the teacher's voice in a child's mic passed for the child's own after every word. lapel_lag()
     measures the lag on the lesson and activity() moves the lapel's frames by it before anything is compared;
     out["lapel_lag"] carries the figure and what the rule said without the move.
   * CHILD speech = a mic says speech and is louder than the teacher's bleed explains by `excess_db`. So a child
