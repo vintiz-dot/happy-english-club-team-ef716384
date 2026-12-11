@@ -1,32 +1,5 @@
 {
- "mode": "candidates",
- "search": {
-  "cafeteria (room)": [
-   "school cafeteria",
-   "school lunchroom",
-   "students eating lunch in school cafeteria"
-  ],
-  "oil painting (picture)": [
-   "Van Gogh Starry Night",
-   "Van Gogh Sunflowers",
-   "oil on canvas landscape painting"
-  ],
-  "winner (person)": [
-   "race winner finish line",
-   "runner winning race",
-   "winner holding trophy"
-  ],
-  "raking leaves (action)": [
-   "raking leaves",
-   "child raking leaves",
-   "man raking leaves garden"
-  ],
-  "go to bed (action)": [
-   "child in bed bedtime",
-   "bedtime story child in bed",
-   "going to bed"
-  ]
- },
+ "mode": "final",
  "chosen": {
   "advertisement": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
   "agriculture / farmer": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
@@ -522,6 +495,12 @@
   "table": "Wooden-dining-table-set-design-in-walnut-finish.jpg",
   "train": "GE Dash 8-32BWH.jpg",
   "rag doll": "Knitted rag doll.jpg",
-  "orange juice": "Orange juice 1 edit1.jpg"
+  "orange juice": "Orange juice 1 edit1.jpg",
+  "crane (bird)": "2017.07.04.-01-Wendisch Rietz--Kranich.jpg",
+  "scales (fish)": "Fish scales.jpg",
+  "triangle (instrument)": "Triangel1.jpg",
+  "watch (look)": "Children watching TV (cropped).jpg",
+  "fall (drop)": "Leaves Falling (50517913832).jpg",
+  "letter (alphabet)": "Wooden srcabble tiles.jpg"
  }
 }

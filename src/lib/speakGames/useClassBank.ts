@@ -12,7 +12,7 @@
 import { useMemo } from "react";
 import { CATALOG, type UnitEntry } from "@/lib/lessonDecks/catalog.generated";
 import type { Unit } from "@/lib/lessonDecks/types";
-import { PICTURES } from "@/lib/lessonDecks/pictures";
+import { PICTURES, picturesOf, unitKey } from "@/lib/lessonDecks/pictures";
 import { shelfUnits } from "@/lib/lessonDecks/studentShelf";
 import { entryForDeck, useUnits } from "@/lib/lessonDecks/useUnits";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -62,7 +62,8 @@ export function useClassBank(cls: GameClass | null, nowDeckId: string | null, ch
   }, [units, focusUnit]);
 
   const loaded = useUnits(wanted);
-  const bank = useMemo(() => (loaded && loaded.length ? classBank(loaded, level, PICTURES) : []), [loaded, level]);
+  // Each unit's words get the photo of the meaning that unit teaches (pictures.ts UNIT_PICTURES).
+  const bank = useMemo(() => (loaded && loaded.length ? classBank(loaded, level, (u) => picturesOf(unitKey(u))) : []), [loaded, level]);
 
   // No decks, and too young to read: the first words. The theme in play and the ones 1, 2, 4 and 8 before it.
   const first = usesFirstWords(units.length, level) && cls !== null;

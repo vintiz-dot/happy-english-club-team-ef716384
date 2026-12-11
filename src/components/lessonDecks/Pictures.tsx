@@ -7,13 +7,16 @@
 // /deck-photos/credits.html, linked under the photos. The diagrams are drawn here.
 import { useState } from "react";
 import { Eye, EyeOff, Volume2 } from "lucide-react";
-import { PHOTO_CREDITS, pictureFor } from "@/lib/lessonDecks/pictures";
+import { PHOTO_CREDITS, pictureFor, recallKey } from "@/lib/lessonDecks/pictures";
 import { ROTATE_SAY } from "@/lib/lessonDecks/lab";
 import type { Audience } from "@/lib/lessonDecks/audience";
 
-/** A word's photo, or nothing when the word has none. Decorative: the word is always written next to it. */
-export function WordPicture({ word, size = 72, className = "" }: { word: string; size?: number; className?: string }) {
-  const src = pictureFor(word);
+/**
+ * A word's photo, or nothing when the word has none. Decorative: the word is always written next to it.
+ * `where`: the unit the word is taught in (pictures.ts unitKey), so "watch" in a unit about looking is not a wristwatch.
+ */
+export function WordPicture({ word, where, size = 72, className = "" }: { word: string; where?: string | null; size?: number; className?: string }) {
+  const src = pictureFor(word, where);
   if (!src) return null;
   return <Photo src={src} size={size} className={className} />;
 }
@@ -54,10 +57,11 @@ export function WordStrip({ items }: { items: { word: string; src: string }[] })
 /**
  * Picture recall: the pictures show first; the class says the word (or a whole
  * sentence) before the teacher taps to show it. On paper the teacher's copy prints
- * the words, the student's copy a line to write on.
+ * the words, the student's copy a line to write on. `unit`: the unit the slide is in; each picture is the
+ * photo of the word as the unit it comes from ("Unit 7", "This unit") teaches it.
  */
-export function PictureRecall({ pictures, audience, speak }: {
-  pictures: { word: string; from?: string }[]; audience?: Audience; speak?: (t: string) => void;
+export function PictureRecall({ pictures, unit, audience, speak }: {
+  pictures: { word: string; from?: string }[]; unit?: { curriculum: string; level: number; unit: number } | null; audience?: Audience; speak?: (t: string) => void;
 }) {
   const [shown, setShown] = useState<Set<number>>(new Set());
   const all = shown.size === pictures.length;
@@ -77,7 +81,7 @@ export function PictureRecall({ pictures, audience, speak }: {
           return (
             <Tag key={i} {...(audience ? {} : { type: "button" as const, onClick: () => toggle(i), "aria-label": open ? p.word : `Picture ${i + 1}: tap to show the word` })}
               className="flex flex-col items-center gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-3 text-center dark:border-amber-800 dark:bg-amber-950/30">
-              <WordPicture word={p.word} size={150} />
+              <WordPicture word={p.word} where={recallKey(unit, p.from)} size={150} />
               {open
                 ? <span className="text-xl font-semibold text-hec-ink">{p.word}</span>
                 : <span className="text-xl text-hec-ink-soft">{audience === "student" ? "________" : "?"}</span>}

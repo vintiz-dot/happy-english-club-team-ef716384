@@ -24,7 +24,10 @@ async function bundle(rel, name) {
 const H = await bundle("src/lib/speakGames/hear.ts", "sg-hear");
 const B = await bundle("src/lib/speakGames/bank.ts", "sg-bank");
 const L = await bundle("src/lib/speakGames/ladder.ts", "sg-ladder");
-const { PICTURES } = await bundle("src/lib/lessonDecks/pictures.ts", "sg-pictures");
+const { PICTURES, UNIT_PICTURES, picturesOf, unitKey } = await bundle("src/lib/lessonDecks/pictures.ts", "sg-pictures");
+// As the app builds a class's bank (useClassBank.ts): each unit's words get the photo of the meaning that unit teaches.
+const unitPictures = (u) => picturesOf(unitKey(u));
+const PHOTO_FILES = new Set([...Object.values(PICTURES), ...Object.values(UNIT_PICTURES).flatMap((m) => Object.values(m)).filter(Boolean)]);
 
 console.log("hear: one spelling for both sides");
 eq("contractions are opened", H.normalise("It's cold. I'm happy, and they don't know!"), "it is cold i am happy and they do not know");
@@ -125,7 +128,7 @@ const byBook = new Map();
 let thin = [], bad = [], unfair = [], ids = new Set(), dup = 0, total = 0;
 for (const u of units) {
   const key = `${u.curriculum}:${u.level}`;
-  const items = B.unitBank(u, LEVEL[key] ?? 3, PICTURES);
+  const items = B.unitBank(u, LEVEL[key] ?? 3, unitPictures);
   total += items.length;
   (byBook.get(key) ?? byBook.set(key, []).get(key)).push(u);
   const c = B.bankCounts(items);
@@ -136,7 +139,7 @@ for (const u of units) {
     const texts = [it.show, it.say, it.hint, ...(it.accept ?? []), ...(it.must ?? [])].filter(Boolean).join(" | ");
     if (/\{s\d\}/.test(texts) || (it.say && /_{2,}/.test(it.say))) bad.push(`${it.id}: ${texts}`);
     if (!(it.level >= 0 && it.level <= 100) || !(it.seconds >= 5 && it.seconds <= 90) || ![1, 2, 3, 4].includes(it.rung)) bad.push(`${it.id}: level ${it.level}, ${it.seconds}s`);
-    if (it.picture && !Object.values(PICTURES).includes(it.picture)) bad.push(`${it.id}: no such photo ${it.picture}`);
+    if (it.picture && !PHOTO_FILES.has(it.picture)) bad.push(`${it.id}: no such photo ${it.picture}`);
     // The task's own model answer must pass its own check, and the mistake on screen must not.
     if (it.say) {
       if (!H.judge(it, { text: it.say, clarity: 90 }).ok) unfair.push(`${it.id}: the right answer fails: ${it.say}`);
@@ -152,9 +155,17 @@ ok("every task is fair: its answer passes, its mistake and its clue do not", unf
 ok("task ids are unique", dup === 0, `${dup} repeated`);
 ok("the five books give thousands of tasks", total > 10000 && byBook.size >= 5, `${total} tasks in ${byBook.size} books`);
 for (const [key, us] of byBook) {
-  const whole = B.classBank(us, LEVEL[key] ?? 3, PICTURES);
+  const whole = B.classBank(us, LEVEL[key] ?? 3, unitPictures);
   const said = whole.map((it) => `${it.kind}|${(it.say ?? it.show).toLowerCase()}`);
   ok(`${key}: a phrase taught in two units is one task`, new Set(said).size === said.length, `${said.length - new Set(said).size} repeated`);
+}
+// One word, two meanings (12 Dec 2026, pictures.ts UNIT_PICTURES): the photo is the one for the meaning the unit teaches, or none.
+{
+  const named = (curriculum, level, unit, word) => B.unitBank(units.find((u) => u.curriculum === curriculum && u.level === level && u.unit === unit), 3, unitPictures).find((it) => it.kind === "name" && it.say === word);
+  eq("to watch is not a wristwatch, the crane is the bird, and a life cycle has no photo",
+    [named("oxford-discover-2e", 1, 8, "watch")?.picture, named("oxford-discover-2e", 2, 18, "crane")?.picture, named("reach-higher", 3, 3, "cycle")?.picture ?? null, !!named("reach-higher", 3, 3, "cycle")],
+    ["watch-look.jpg", "crane-bird.jpg", null, true]);
+  ok("the plain list still serves code with no unit (the first words)", B.unitBank(units.find((u) => u.curriculum === "oxford-discover-2e" && u.level === 1 && u.unit === 8), 3, PICTURES).find((it) => it.kind === "name" && it.say === "watch")?.picture === "watch.jpg");
 }
 
 console.log("ladder: the child's level");

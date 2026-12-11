@@ -224,7 +224,7 @@ export const odL3U7: Unit = withLab(odL3U7Lab, {
             { word: "year", meaning: "12 months; the time the Earth takes to go once around the sun", example: "There are 365 days in most years." },
             { word: "noon", meaning: "12 o'clock in the middle of the day", example: "We eat lunch at noon." },
             { word: "spin", meaning: "to turn round and round", example: "{s4} can spin round three times without falling." },
-            { word: "orbit", meaning: "to travel in a circle around something, like the Earth aaround the sun", example: "The Earth orbits the sun once a year." },
+            { word: "orbit", meaning: "to travel in a circle around something, like the Earth around the sun", example: "The Earth orbits the sun once a year." },
             { word: "time zone", meaning: "an area of the world where everyone uses the same time", example: "Hanoi and Bangkok are in the same time zone." },
             { word: "multiply", meaning: "to find how many you have when you take the same number again and again, like 3 x 4", example: "Multiply 60 by 60 to find the seconds in an hour." },
           ],
