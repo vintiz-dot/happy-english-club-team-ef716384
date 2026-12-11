@@ -160,6 +160,17 @@ export class HushAudio {
       if (good) this.hiss(t, 0.5, 0.12, 6000, out, 11000);
     });
   }
+  /** The horn fires: a short rising whoosh and a low thump. */
+  launch() { this.fx((t, out) => { this.hiss(t, 0.35, 0.3, 500, out, 4200); this.kick(t, 0.5, out); }); }
+  /** A boom strikes the fort: a dull knock, louder for a harder hit (0 to 1). */
+  thud(power: number) { this.fx((t, out) => { this.tone(90, t, 0.16, "sine", 0.15 + 0.3 * Math.max(0, Math.min(1, power)), out, undefined, 40); this.hiss(t, 0.12, 0.1 + 0.15 * power, 700, out); }); }
+  /** A bell rings free: a struck bell, a higher one for each bell of the turn (0, 1, 2). */
+  bell(n: number) {
+    this.fx((t, out) => {
+      const f = NOTE([79, 83, 86][Math.max(0, Math.min(2, n))]);
+      [[1, 0.3, 1.5], [2.01, 0.16, 1.1], [2.76, 0.1, 0.8], [5.4, 0.05, 0.4]].forEach(([k, vol, len]) => this.tone(f * k, t, len, "sine", vol, out));
+    });
+  }
   bossHit() { this.fx((t, out) => { this.kick(t, 0.9, out); this.hiss(t, 0.8, 0.5, 300, out, 2400); this.tone(NOTE(48), t, 0.5, "sawtooth", 0.25, out, 600); }); }
   /** The Hush falls: a rising sweep and a major chord, twice. */
   win() {

@@ -69,6 +69,15 @@ const CAM: Record<Shot, { pos: [number, number, number]; look: [number, number, 
   dash: { pos: [0, 7.4, 13.6], look: [0, 1.2, -22], shift: 0, fov: 47 },
 };
 
+/** Where the camera stands for a mode's own stage (see `HushWorld.stage`). */
+export interface StageCam {
+  pos: [number, number, number]; look: [number, number, number]; fov: number;
+  /** where the rider whose turn it is waits, on the road (x, z); the other riders hang back out of the picture */
+  rider?: [number, number];
+  /** another place to stand when the screen is taller than it is wide */
+  tall?: { pos: [number, number, number]; look: [number, number, number]; fov: number };
+}
+
 /** The runner's three lanes across the road, and what one dash lays on them (laneDash.ts makes the course). */
 export const LANE_X = [-5.6, 0, 5.6];
 export interface DashRow { at: number; cells: ("spark" | "block" | null)[] }
@@ -157,8 +166,12 @@ export class HushWorld {
   private dashSlow = 0;
   private dashHooks: DashHooks | null = null;
 
+  private stageCam: StageCam | null = null;
+  private stageTick: ((dt: number) => void) | null = null;
+  private stageGroup = new THREE.Group();
+
   private speed = 0;
-  private mode: "idle" | "approach" | "stopped" | "burst" | "cruise" | "dash" = "idle";
+  private mode: "idle" | "approach" | "stopped" | "burst" | "cruise" | "dash" | "stage" = "idle";
   private modeT = 0;
   private onArrive: (() => void) | null = null;
   private active = 0;
@@ -382,6 +395,43 @@ export class HushWorld {
   /** Where the dash is, for the screen and the tests. */
   dashState() { return { on: this.dashOn, lane: this.dashLane, got: this.dashGot, left: Math.max(0, this.dashLen - this.dashT), items: this.dashItems.filter((x) => x.live).map((x) => ({ kind: x.kind, lane: x.lane, z: Math.round(x.mesh.position.z * 10) / 10 })) }; }
 
+  /**
+   * A mode's own stage on the street (the launcher's fort): the street holds still, the camera goes to `cam`, and
+   * `tick` runs on every step of the world, paused when the world is. Build into the group this returns; it is in
+   * the scene's own metres, x across the road, y up, z towards the camera. `endStage` empties it.
+   */
+  stage(cam: StageCam, tick: (dt: number) => void): THREE.Group {
+    if (this.dashOn) this.endDash();
+    if (!this.stageGroup.parent) this.scene.add(this.stageGroup);
+    this.stageCam = cam; this.stageTick = tick;
+    this.gems.forEach((m) => { m.visible = false; });
+    this.riders.forEach((r, i) => {
+      if (i === this.active && cam.rider) r.target.set(cam.rider[0], 0, cam.rider[1]);
+      else r.target.set(SLOTS[r.slot][0] * 0.6 + 6, 0, 16 + r.slot * 3);
+    });
+    // the street's robots keep out of the camera's side of the road
+    for (const b of this.bots) b.obj.visible = b.shadow.visible = b.x < 0 === cam.pos[0] < 0;
+    this.mode = "stage"; this.modeT = 0;
+    return this.stageGroup;
+  }
+  /** The stage is over: the group is emptied (its owner disposes what it made) and the riders ride on. */
+  endStage() {
+    if (!this.stageCam) return;
+    this.stageCam = null; this.stageTick = null;
+    this.stageGroup.clear();
+    for (const b of this.bots) b.obj.visible = b.shadow.visible = true;
+    this.setActive(this.active);
+    this.mode = "cruise"; this.modeT = 0;
+    this.shot = "ride";
+  }
+  /** A burst of sparks anywhere in the scene, with a little light and shake (`power` 0 to 1). */
+  burst(at: THREE.Vector3, colour: number, power: number) {
+    this.burstSparks(at, colour, Math.max(0.2, power));
+    this.hitLight.intensity = 260 * power;
+    this.hitLight.position.copy(at).add(new THREE.Vector3(2, 2, 2));
+    this.shake = Math.max(this.shake, this.calm ? 0 : 0.35 * power);
+  }
+
   private endDash() {
     const hooks = this.dashHooks;
     this.dashOn = false; this.dashHooks = null;
@@ -412,6 +462,7 @@ export class HushWorld {
 
   /** The crews line up, first place highest. `order` is crew indexes from first to last. */
   podium(order: number[]) {
+    this.endStage();
     if (this.dashOn) { this.dashHooks = null; this.endDash(); }
     this.podiumOn = true;
     this.shot = "podium";
@@ -1200,8 +1251,10 @@ export class HushWorld {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2.5);
 
     // ---- camera
-    const shot = CAM[this.shot];
-    const rate = this.shot === "crate" || this.shot === "podium" ? 2.6 : this.shot === "dash" ? 3.2 : 2.0;
+    this.stageTick?.(dt);
+    const narrow = this.w / this.h < 1;
+    const shot = this.stageCam ? { ...(narrow && this.stageCam.tall ? this.stageCam.tall : this.stageCam), shift: 0 } : CAM[this.shot];
+    const rate = this.stageCam || this.shot === "crate" || this.shot === "podium" ? 2.6 : this.shot === "dash" ? 3.2 : 2.0;
     // in the runner the camera leans a little with the rider, so a lane change is felt
     const lean = this.dashOn && hero ? hero.group.position.x : 0;
     this.camPos.set(ease(this.camPos.x, shot.pos[0] + lean * 0.45, rate, dt), ease(this.camPos.y, shot.pos[1], rate, dt), ease(this.camPos.z, shot.pos[2], rate, dt));
@@ -1209,7 +1262,6 @@ export class HushWorld {
     this.camShift = ease(this.camShift, this.sideHud ? shot.shift : 0, 2.4, dt);
     this.kick = ease(this.kick, 0, 2.2, dt);
     this.shake = Math.max(0, this.shake - dt * 1.4);
-    const narrow = this.w / this.h < 1;
     this.camFov = ease(this.camFov, (narrow ? shot.fov + 20 : shot.fov) + this.kick + Math.min(6, this.speed / 12), 4, dt);
     const sway = this.calm ? 0 : Math.sin(t * 0.5) * 0.18 * Math.min(1, this.speed / 20);
     this.camera.position.set(
