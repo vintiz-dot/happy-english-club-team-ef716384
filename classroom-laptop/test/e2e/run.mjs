@@ -228,6 +228,18 @@ try {
     const before = dirBytes(idbDir);
     ok(`the browser's storage holds the recordings' bytes (${Math.round(before / MB)} MB for 90 MB of recordings)`, before > 80 * MB);
 
+    // 11 Dec 2026, the real laptop: 7.5 GB of copies NO record pointed to stayed after the first clean-up (the app
+    // had been closed in the middle of a save). The same here: bytes in the database's folder that nothing knows of.
+    let orphan = null;
+    try {
+      const blobDir = join(idbDir, fs.readdirSync(idbDir).find((n) => n.endsWith(".indexeddb.blob")));
+      const dbDir = fs.readdirSync(blobDir).map((n) => join(blobDir, n)).sort((x, y) => dirBytes(y) - dirBytes(x))[0];
+      fs.mkdirSync(join(dbDir, "7f"), { recursive: true });
+      orphan = join(dbDir, "7f", "7fff");
+      fs.writeFileSync(orphan, randomBytes(40 * MB));
+    } catch (e) { console.log(`  (could not plant a left-over copy: ${e.message})`); }
+    ok(`a copy no record points to is on the disk too (${Math.round(dirBytes(idbDir) / MB)} MB now)`, !!orphan && fs.existsSync(orphan));
+
     console.log("\n2. plug in, tick, Read, Upload; a reload and a changed drive letter in the middle; the server checks; the transmitters are cleared");
     const r = await launch({ ...base, mode: "run", upload: true, serverChecks: true, reloadMidway: true }, 20 * 60_000);
     report = r.report ?? null;
@@ -240,6 +252,8 @@ try {
     eq("at the next start the app freed the old copies itself: none left in what it keeps", R.copiesAtStart?.copies, 0);
     ok("and says how much in its log", /lark: Lark mics: freed 90 MB of old copies/.test(log), (log.match(/freed[^\n]*/) ?? [""])[0]);
     ok(`the room is given back on the disk (${Math.round(before / MB)} MB before, ${Math.round(after / MB)} MB after)`, after < 5 * MB);
+    ok("the copy no record pointed to is gone as well, and the app says so", !!orphan && !fs.existsSync(orphan) && /lark: Lark mics: left-over copies no upload pointed to were cleared/.test(log), (log.match(/Lark mics: left-over[^\n]*/) ?? [""])[0]);
+    eq("the finished upload's own record is still there", R.copiesAtStart?.jobs, 1);
 
     eq("plugging in starts nothing: no upload, nothing read, until a press", [R.uploadsBeforeAnyPress, R.startedByItself, R.readShownBeforePress, R.afterReadNothingSent], [0, 0, 0, 0]);
     ok("four numbered transmitters are listed with their drive, and the one without a number asks for it", (R.plugged ?? []).filter((l) => /^Transmitter \d · drive/.test(l)).length === 4 && (R.plugged ?? []).some((l) => /no number yet/.test(l)), JSON.stringify(R.plugged));

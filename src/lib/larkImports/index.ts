@@ -20,7 +20,7 @@ import { makeLarkQueue } from "./queue";
 import { makeTabLock, type LockManagerLike } from "./tabLock";
 import { makeRcloneUploader } from "./rclone";
 import { desktop } from "@/lib/desktop";
-import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore, scrubLarkCopies } from "./store";
+import { indexedDbLarkKeeper, indexedDbLarkStore, memoryLarkKeeper, memoryLarkStore, indexedDbBytes, rebuildLarkStore, scrubLarkCopies } from "./store";
 import { reopenAppFile } from "./appFiles";
 
 export const LARK_BUCKET = "class-recorder-audio";
@@ -169,19 +169,36 @@ export function useLarkImports() {
 }
 
 let scrubbed: Promise<void> | null = null;
+const REBUILT_KEY = "hec-lark-store-rebuilt";
+const MB = 1048576;
 /**
  * Once per page load, by the tab that runs the imports: free the copies of Lark recordings that uploads before
- * 10 Dec 2026 left in this browser's storage (store.ts scrubLarkCopies). Says what it freed in the console, which
- * the HEC Classroom app's log does not see, so the first line of the Lark card repeats it there.
+ * 10 Dec 2026 left in this browser's storage (store.ts scrubLarkCopies), then, when no upload is unfinished, make
+ * the database again so that copies no record points to go too (store.ts rebuildLarkStore): once on every device,
+ * and after that at most once a day while the browser still counts more than 300 MB there. Says what it did in the
+ * console and, through the Lark card's line, in the HEC Classroom app's log.
  */
 export function freeOldLarkCopies(): Promise<void> {
   if (!idb) return Promise.resolve();
-  scrubbed ??= scrubLarkCopies().then((r) => {
-    if (r.records || r.orphans) {
-      const line = `Lark mics: freed ${Math.round(r.bytes / 1048576)} MB of old copies kept on this computer (${r.copies} recordings in ${r.records} saved uploads, ${r.orphans} left-over files).`;
-      console.info(line);
-      try { desktop()?.reportLark({ lesson: null, seenTags: [], lines: [line] }); } catch { /* older app */ }
-    }
-  }).catch((e) => { console.warn("lark import: could not free the old copies", e); scrubbed = null; });
+  const say = (line: string) => {
+    console.info(line);
+    try { desktop()?.reportLark({ lesson: null, seenTags: [], lines: [line] }); } catch { /* older app */ }
+  };
+  scrubbed ??= (async () => {
+    const r = await scrubLarkCopies();
+    if (r.records || r.orphans) say(`Lark mics: freed ${Math.round(r.bytes / MB)} MB of old copies kept on this computer (${r.copies} recordings in ${r.records} saved uploads, ${r.orphans} left-over files).`);
+    // Never under an upload: it would write into the database while it is being made again.
+    if (larkImports.snapshot().some((j) => j.phase !== "done")) return;
+    let last = 0;
+    try { last = Number(localStorage.getItem(REBUILT_KEY)) || 0; } catch { /* private mode */ }
+    const before = await indexedDbBytes();
+    if (last && !(before != null && before > 300 * MB && Date.now() - last > 86_400_000)) return;
+    const made = await rebuildLarkStore();
+    if (!made.done) { console.info(`lark import: the saved uploads were not made again (${made.why})`); return; }
+    try { localStorage.setItem(REBUILT_KEY, String(Date.now())); } catch { /* private mode */ }
+    // The browser's own count is the only measure a page has, and it lags behind the disk after this, so only the
+    // count from before is said.
+    say(`Lark mics: left-over copies no upload pointed to were cleared from this computer (${made.jobs} saved uploads kept${before != null ? `; the site's storage counted ${Math.round(before / MB)} MB before` : ""}).`);
+  })().catch((e) => { console.warn("lark import: could not free the old copies", e); scrubbed = null; });
   return scrubbed;
 }
