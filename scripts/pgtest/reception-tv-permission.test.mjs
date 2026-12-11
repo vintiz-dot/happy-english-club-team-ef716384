@@ -7,7 +7,7 @@
 // reception-tv-permission), the helper renews with the kept code from anywhere, and Fix it says how it stands.
 //
 // Holds:
-//   - migration 20261211161500 installs, twice; admins read the status row and nobody else does; the code table is
+//   - migration 20261211210000 installs, twice; admins read the status row and nobody else does; the code table is
 //     the server's alone; a code that is not one is refused by the table itself;
 //   - _lib/tv-permission.ts: what counts as a code, LG's answers read right, a failed try never wipes a renewal;
 //   - reception-feed op "permission" (the real function, a fake database): keeps the code, says who renewed, clears
@@ -29,7 +29,7 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => readFileSync(resolve(repo, rel), "utf8");
 const MIGS = process.argv.slice(2);
 const MINE_FILE = MIGS.find((f) => f.includes("reception_tv_permission"));
-if (!MINE_FILE) { console.log("usage: reception-tv-permission.test.mjs <20261211161500_reception_tv_permission.sql>"); console.log("0 passed, 1 failed"); process.exit(1); }
+if (!MINE_FILE) { console.log("usage: reception-tv-permission.test.mjs <20261211210000_reception_tv_permission.sql>"); console.log("0 passed, 1 failed"); process.exit(1); }
 const tmp = mkdtempSync(join(tmpdir(), "reception-tv-permission-"));
 
 let pass = 0, fail = 0;
@@ -45,7 +45,7 @@ const CODE = "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4zAb3dEf6hIj9kLm2n";
 const CODE2 = "Zz9yXx8wVv7uTt6sRr5qPp4oNn3mLl2kJj1iHh0gFf9eDd8c";
 
 // ---------------------------------------------------------------- the migration
-console.log("=== migration 20261211161500 ===");
+console.log("=== migration 20261211210000 ===");
 const PRELUDE = `
   CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
   CREATE SCHEMA auth;

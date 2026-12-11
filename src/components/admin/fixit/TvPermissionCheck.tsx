@@ -2,7 +2,7 @@
  * Admin > Fix it, the reception TV's permission line (owner, 11 Dec 2026). The TV lets our display run for 50 hours
  * at a time; the server renews that twice a day (edge function reception-tv-permission) once the laptop has handed
  * in the TV's code. This line says how long is left, why a renewal failed, and offers "Renew now". The words are in
- * src/lib/ops/tvPermissionCheck.ts. Says nothing until migration 20261211161500 is in.
+ * src/lib/ops/tvPermissionCheck.ts. Says nothing until migration 20261211210000 is in.
  */
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";

@@ -7,7 +7,7 @@
  * the renewal with that code. Two callers:
  *   - the timer (pg_cron 'reception-tv-permission', twice a day, with the schedule runner token);
  *   - an admin, from Admin > Fix it ("Renew now"), with {"action":"renew"}.
- * Both do the same thing and leave the outcome in public.reception_tv_permission (20261211161500), which Fix it
+ * Both do the same thing and leave the outcome in public.reception_tv_permission (20261211210000), which Fix it
  * reads. The code itself is in public.reception_tv_permission_code: server only, never logged, never returned.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
