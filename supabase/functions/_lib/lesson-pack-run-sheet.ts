@@ -300,9 +300,50 @@ export function suggestWords(s: Suggestion): string {
 
 // ---------------------------------------------------------------- the run sheet
 
-/** Minutes the paper recall check takes at the start of class: a minute a question, 5 at least, 12 at most. */
+/**
+ * Minutes the children spend on the paper recall check at the start of class: a minute a question, 5 at least, 10 at
+ * most. Then the answers are gone over (GO_OVER_MINUTES), so the whole review is 15 minutes at most: the review slot
+ * of the weekly schedule (owner's research review, 11 Dec 2026).
+ */
 export function recallMinutes(questions: number): number {
-  return Math.max(5, Math.min(12, Math.round(questions)));
+  return Math.max(5, Math.min(10, Math.round(questions)));
+}
+/**
+ * Going over the answers straight after the quiz, in the same lesson (owner's research review, 11 Dec 2026: a quiz
+ * whose answers come a week later, or never, can teach the wrong answer; the teaching is in the answer and why).
+ */
+export const GO_OVER_MINUTES = 5;
+export const GO_OVER_STEP = "Go over every answer together, and say why";
+/** What the teacher reads before class about the recall check, in one sentence. */
+export function recallWords(r: { questions: number; minutes: number; goOver: number }): string {
+  return `Start with the paper recall check: ${r.questions} ${r.questions === 1 ? "question" : "questions"}, about ${r.minutes} minutes. Then go over every answer together, about ${r.goOver} minutes: say the answer and why, and the children correct their own sheet.`;
+}
+/**
+ * Making room for the review (owner's research review, 11 Dec 2026: the talk block, the review and the homework are
+ * never the ones dropped when time is short; the book stages give a few minutes each instead).
+ *
+ * The slides fill the lesson by themselves, so the quiz and going over it need `need` minutes from them. A minute at
+ * a time comes off the longest step that may give one (the later one when two are as long), so the cut is spread and
+ * no step is gutted: a step gives a third of its time at most and never goes under 3 minutes. Review, the talks and
+ * drills (Fluency), grammar, checkpoints and exam practice keep their time. Returns each step's new minutes; what
+ * could not be found stays in `left`.
+ */
+const KEPT_TAGS = new Set(["Review", "Fluency", "Grammar", "Checkpoint", "Exam practice"]);
+export function fitSteps(steps: OutlineStep[], need: number): { minutes: number[]; cut: number; left: number } {
+  const minutes = steps.map((st) => st.m);
+  const floor = steps.map((st) => (KEPT_TAGS.has(st.g) ? st.m : Math.max(3, st.m - Math.floor(st.m / 3))));
+  let left = Math.max(0, Math.round(need)), cut = 0;
+  while (left > 0) {
+    let pick = -1;
+    for (let i = 0; i < minutes.length; i++) if (minutes[i] > floor[i] && (pick < 0 || minutes[i] >= minutes[pick])) pick = i;
+    if (pick < 0) break;
+    minutes[pick]--; cut++; left--;
+  }
+  return { minutes, cut, left };
+}
+/** What the sheet says when the book stages were made shorter. */
+export function shortenedWords(minutes: number): string {
+  return `To make room for the review, the book stages are ${minutes} ${minutes === 1 ? "minute" : "minutes"} shorter in all than on the slides: go by the times here.`;
 }
 /** Why there is no paper homework, in a teacher's words. */
 export function prevWhyWords(why: PrevWhy | string | null | undefined, prevDate?: string | null): string {
@@ -315,7 +356,8 @@ export function prevWhyWords(why: PrevWhy | string | null | undefined, prevDate?
   }
 }
 
-export interface RunSheetRow { at: string; m: number; t: string; g: string; w: string }
+/** `was`: the minutes on the slides, when the step was made shorter to make room for the review. */
+export interface RunSheetRow { at: string; m: number; t: string; g: string; w: string; was?: number }
 export interface RunSheet {
   className: string;
   day: string;
@@ -327,8 +369,11 @@ export interface RunSheet {
   /** No slides for this lesson: what the app says instead. */
   lessonNote: string;
   last: { day: string; title: string; mistakes: { issue: string; fix: string }[]; homework: string; note: string };
-  recall: { on: boolean; minutes: number; questions: number; why: string };
+  /** minutes: the children writing; goOver: the answers gone over straight after (0 when there is no quiz). */
+  recall: { on: boolean; minutes: number; goOver: number; questions: number; why: string };
   timeline: RunSheetRow[];
+  /** Minutes taken off the book stages to make room for the review (0 when none were needed). */
+  shortened: number;
   /** Minutes planned beyond the lesson's own length (0 when it fits). */
   over: number;
   prepare: string[];
@@ -361,9 +406,19 @@ export function buildRunSheet(data: PackData, outline: DeckOutline | null, sugge
 
   const timeline: RunSheetRow[] = [];
   let at = start;
-  const push = (t: string, m: number, g: string, w: string) => { timeline.push({ at: clockLabel(at), m, t, g, w }); at += m; };
-  if (recallOn && (outline || length > 0)) push("Recall check on paper: last lesson's quiz, then mark it together", recallMinutes(quiz.length), "Review", "");
-  for (const st of outline?.steps ?? []) push(st.t, st.m, st.g, st.w ?? "");
+  const push = (t: string, m: number, g: string, w: string, was?: number) => { timeline.push({ at: clockLabel(at), m, t, g, w, ...(was != null && was !== m ? { was } : {}) }); at += m; };
+  const steps = outline?.steps ?? [];
+  let review = 0;
+  if (recallOn && (outline || length > 0)) {
+    push("Recall check on paper: last lesson's quiz", recallMinutes(quiz.length), "Review", "");
+    push(GO_OVER_STEP, GO_OVER_MINUTES, "Review", "Answer key");
+    review = recallMinutes(quiz.length) + GO_OVER_MINUTES;
+  }
+  // The review's minutes come off the book stages, and only the review's: a set of slides longer than the lesson by
+  // itself is the teacher's to cut, and the sheet says so below.
+  const slides = steps.reduce((n, st) => n + st.m, 0);
+  const fit = fitSteps(steps, length > 0 ? Math.min(review, Math.max(0, review + slides - length)) : 0);
+  steps.forEach((st, i) => push(st.t, fit.minutes[i], st.g, st.w ?? "", st.m));
   const planned = at - start;
 
   const nextSaid = one(prev.next_lesson?.en, 300);
@@ -389,8 +444,9 @@ export function buildRunSheet(data: PackData, outline: DeckOutline | null, sugge
       day: dayLabel(prev.date), title: one(prev.lesson?.title, 140), mistakes, homework,
       note: prev.why && prev.why !== "no_quiz" ? prevWhyWords(prev.why, prev.date) : "",
     },
-    recall: { on: recallOn, minutes: recallOn ? recallMinutes(quiz.length) : 0, questions: quiz.length, why: recallOn ? "" : prevWhyWords(prev.why ?? "no_quiz", prev.date) },
+    recall: { on: recallOn, minutes: recallOn ? recallMinutes(quiz.length) : 0, goOver: recallOn ? GO_OVER_MINUTES : 0, questions: quiz.length, why: recallOn ? "" : prevWhyWords(prev.why ?? "no_quiz", prev.date) },
     timeline,
+    shortened: fit.cut,
     over: length > 0 && planned > length ? planned - length : 0,
     prepare: outline?.prepare ?? [],
     homework: outline?.homework ?? [],
@@ -447,6 +503,7 @@ export function runSheetText(rs: RunSheet, o: TextOptions): string {
       const keep = level < 2 ? rs.timeline.length : level < 3 ? 10 : 6;
       for (const r of rs.timeline.slice(0, keep)) L.push(`${r.at} ${one(r.t, level < 2 ? 70 : 48)} (${r.m})`);
       if (rs.timeline.length > keep) L.push(`... and ${rs.timeline.length - keep} more steps on the page.`);
+      if (rs.shortened > 0) L.push(`Book stages ${rs.shortened} min shorter than the slides, for the review: go by these times.`);
       if (rs.over > 0) L.push(`This plan is ${rs.over} min longer than the lesson: cut a step.`);
     }
     if (rs.prepare.length && level < 4) L.push("", `Prepare: ${rs.prepare.slice(0, level < 2 ? 6 : 3).map((p) => one(p, 90)).join("; ")}`);

@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { FOCUS } from "@/components/aurelia/shared";
 import { BADGE_NEUTRAL, BADGE_WARN, BUTTON_BRASS, BUTTON_QUIET, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
-import { readText, readXlsx, toRows, type SheetResult } from "@/lib/arcade/sheet";
+import { readText, readXlsx, toRows, withoutExplanation, type SheetResult } from "@/lib/arcade/sheet";
 import { TYPE_LABEL, type QType, type Question, type QuestionSet } from "@/lib/arcade/types";
 import { cn } from "@/lib/utils";
 
@@ -161,6 +161,12 @@ export function QuestionSets(p: QuestionSetsProps) {
                   <>
                     <p className="truncate text-hec-body font-medium text-hec-ink">{s.title}</p>
                     <p className="text-hec-small text-hec-ink-soft">{s.questions.length} questions: {kinds(s.questions)}</p>
+                    {withoutExplanation(s.questions) > 0 && (
+                      <p className="text-hec-small text-hec-ink" data-arcade-no-explain>
+                        {withoutExplanation(s.questions) === 1 ? "1 question has" : `${withoutExplanation(s.questions)} questions have`} no explanation, so the children see only the answer.
+                        Download the set, fill the Explanation column, and upload it as a new version.
+                      </p>
+                    )}
                   </>
                 )}
               </div>

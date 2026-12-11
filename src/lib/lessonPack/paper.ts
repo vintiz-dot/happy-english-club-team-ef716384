@@ -14,7 +14,7 @@
 // pure): scripts/lessonPack.test.ts loads this file alone.
 import type { DocBlock, DocItem, LessonMaterial } from "@/lib/lessonDecks/docBlocks";
 import { quizPictureFile } from "@/lib/lessonQuizPictures";
-import { dayLabel, pileWords, stop, type PackData, type PackQuizQuestion, type RunSheet } from "./runSheet";
+import { dayLabel, pileWords, recallWords, shortenedWords, stop, type PackData, type PackQuizQuestion, type RunSheet } from "./runSheet";
 
 export type PaperDoc = {
   /** What the print queue and the record call it. */
@@ -230,7 +230,7 @@ export function answerKey(data: PackData): PaperDoc {
     variant: "teacher",
     material: {
       kind: "worksheet", title: "Recall check · answer key", course: quizCourse(data),
-      subtitle: quizSub(data, "for the teacher: mark it together at the start of class"),
+      subtitle: quizSub(data, "for the teacher: go over every answer with the class straight after the quiz"),
       scoreOutOf: questions.length,
       blocks: quizBlocks(questions, true),
     },
@@ -252,7 +252,7 @@ export function runSheetDoc(rs: RunSheet): PaperDoc {
   const last: string[] = [];
   if (rs.last.note) last.push(rs.last.note);
   if (rs.last.homework) last.push(rs.last.homework);
-  if (rs.recall.on) last.push(`Start with the paper recall check: ${rs.recall.questions} questions, about ${rs.recall.minutes} minutes, then mark it together.`);
+  if (rs.recall.on) last.push(recallWords(rs.recall));
   if (last.length) first.push(last.join(" "));
   blocks.push({
     heading: "Before you start",
@@ -263,7 +263,10 @@ export function runSheetDoc(rs: RunSheet): PaperDoc {
   if (rs.timeline.length) {
     blocks.push({
       heading: "Plan",
-      ...(rs.over > 0 ? { paragraphs: [`This plan is ${rs.over} minutes longer than the lesson: cut a step.`] } : {}),
+      ...(rs.over > 0 || rs.shortened > 0 ? { paragraphs: [
+        ...(rs.shortened > 0 ? [shortenedWords(rs.shortened)] : []),
+        ...(rs.over > 0 ? [`This plan is ${rs.over} minutes longer than the lesson: cut a step.`] : []),
+      ] } : {}),
       table: { head: ["Time", "Min", "What", "Book and audio"], rows: rs.timeline.map((r) => [r.at, String(r.m), r.g && r.g !== "Activity" ? `${r.g}: ${r.t}` : r.t, r.w]) },
     });
   } else if (rs.lessonNote) blocks.push({ heading: "Plan", paragraphs: [rs.lessonNote] });

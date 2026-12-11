@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ZALO_MAX, buildCatalog, buildRunSheet, clockLabel, clockMinutes, courseLabel, dayLabel, deckOutline, nextDeck, packLink,
-  pileWords, prevWhyWords, printNoteText, printPlanWords, printStateWords, recallMinutes, runSheetText, shortNames,
+  pileWords, prevWhyWords, printNoteText, printPlanWords, printStateWords, recallMinutes, recallWords, runSheetText, shortenedWords, shortNames, fitSteps, GO_OVER_MINUTES, GO_OVER_STEP,
   staffReplyText, suggestDeck, suggestWords, timeRange, type DeckOutline, type PackCatalog, type PackData,
 } from "../src/lib/lessonPack/runSheet.ts";
 import { answerKey, buildPile, paperOptions, quizBlocks, quizSheet, runSheetDoc, studentQuestion } from "../src/lib/lessonPack/paper.ts";
@@ -175,17 +175,54 @@ describe("the run sheet", () => {
     expect(buildRunSheet({ ...DATA, prev: { ...DATA.prev, done: ["s1", "s2", "s3"] } }, OUTLINE, { deckId: null, why: "none" }).last.homework).toBe("Review quiz in the app: all 3 have done it.");
   });
   test("the plan starts with the paper recall check and runs by the clock", () => {
-    expect(rs.recall).toEqual({ on: true, minutes: 7, questions: 7, why: "" });
-    expect(rs.timeline.map((r) => `${r.at} ${r.m}`)).toEqual(["17:30 7", "17:37 3", "17:40 10", "17:50 10", "18:00 9", "18:09 8"]);
-    expect(rs.timeline[0].t).toContain("Recall check on paper");
+    expect(rs.recall).toEqual({ on: true, minutes: 7, goOver: 5, questions: 7, why: "" });
+    expect(rs.timeline.map((r) => `${r.at} ${r.m}`)).toEqual(["17:30 7", "17:37 5", "17:42 3", "17:45 10", "17:55 10", "18:05 9", "18:14 8"]);
+    expect(rs.timeline[0].t).toBe("Recall check on paper: last lesson's quiz");
     expect(rs.over).toBe(0);
+    expect(rs.shortened).toBe(0);
+    expect(rs.timeline.some((r) => r.was != null)).toBe(false);
   });
-  test("a plan longer than the lesson says by how much", () => {
-    const long = { ...OUTLINE, steps: [{ t: "Long", m: 88, g: "Activity" }] };
-    expect(buildRunSheet(DATA, long, { deckId: null, why: "none" }).over).toBe(5);
+  test("the answers are gone over straight after the quiz, with the answer key, in the same lesson", () => {
+    expect(rs.timeline[1]).toEqual({ at: "17:37", m: GO_OVER_MINUTES, t: GO_OVER_STEP, g: "Review", w: "Answer key" });
+    expect(GO_OVER_STEP).toBe("Go over every answer together, and say why");
+    expect(recallWords(rs.recall)).toBe("Start with the paper recall check: 7 questions, about 7 minutes. Then go over every answer together, about 5 minutes: say the answer and why, and the children correct their own sheet.");
   });
-  test("recall minutes: one a question, 5 to 12", () => {
-    expect([recallMinutes(2), recallMinutes(8), recallMinutes(20)]).toEqual([5, 8, 12]);
+  test("slides that fill the lesson give the review its minutes: a little off each book stage, never the talk, the grammar or a check", () => {
+    const full = { ...OUTLINE, steps: [
+      { t: "Warm-up", m: 3, g: "Warm-up" }, { t: "Listen", m: 12, g: "Listening" }, { t: "Words", m: 10, g: "Vocabulary" },
+      { t: "Rule", m: 9, g: "Grammar" }, { t: "Talk 4-3-2", m: 12, g: "Fluency" }, { t: "Read", m: 15, g: "Reading" },
+      { t: "Write", m: 12, g: "Writing" }, { t: "Game", m: 9, g: "Game" }, { t: "Check", m: 8, g: "Checkpoint" },
+    ] };
+    const sheet = buildRunSheet(DATA, full, { deckId: null, why: "none" });
+    expect(sheet.shortened).toBe(12); // the quiz (7) and going over it (5)
+    expect(sheet.over).toBe(0);
+    const by = Object.fromEntries(sheet.timeline.map((r) => [r.t, r]));
+    for (const kept of ["Warm-up", "Rule", "Talk 4-3-2", "Check"]) { expect(by[kept].was).toBeUndefined(); expect(by[kept].m).toBe(full.steps.find((x) => x.t === kept)!.m); }
+    expect(sheet.timeline.filter((r) => r.was != null).map((r) => `${r.t} ${r.was}>${r.m}`)).toEqual(["Listen 12>9", "Words 10>9", "Read 15>10", "Write 12>9"]);
+    expect(sheet.timeline.reduce((n, r) => n + r.m, 0)).toBe(90);
+    expect(shortenedWords(sheet.shortened)).toBe("To make room for the review, the book stages are 12 minutes shorter in all than on the slides: go by the times here.");
+    expect(runSheetText(sheet, { link: LINK, printMode: "off", printMinutesBefore: 30 })).toContain("Book stages 12 min shorter than the slides, for the review: go by these times.");
+    expect(runSheetDoc(sheet).material.blocks[1].paragraphs).toEqual([shortenedWords(12)]);
+  });
+  test("a step gives a third of its time at most and never goes under 3 minutes; what cannot be found is said", () => {
+    expect(fitSteps([{ t: "a", m: 9, g: "Reading" }, { t: "b", m: 4, g: "Game" }, { t: "c", m: 3, g: "Game" }], 15)).toEqual({ minutes: [6, 3, 3], cut: 4, left: 11 });
+    expect(fitSteps([{ t: "a", m: 9, g: "Reading" }, { t: "b", m: 9, g: "Speaking" }], 1).minutes).toEqual([9, 8]); // the later one first
+    expect(fitSteps([{ t: "a", m: 30, g: "Checkpoint" }], 10)).toEqual({ minutes: [30], cut: 0, left: 10 });
+    expect(fitSteps([{ t: "a", m: 9, g: "Reading" }], 0)).toEqual({ minutes: [9], cut: 0, left: 0 });
+    const exam = { ...OUTLINE, steps: [{ t: "Unit test", m: 88, g: "Checkpoint" }] };
+    const sheet = buildRunSheet(DATA, exam, { deckId: null, why: "none" });
+    expect([sheet.shortened, sheet.over]).toEqual([0, 10]);
+  });
+  test("only the review's minutes come off the slides: slides longer than the lesson by themselves are the teacher's to cut", () => {
+    const long = { ...OUTLINE, steps: [{ t: "Long", m: 60, g: "Activity" }, { t: "Longer", m: 40, g: "Activity" }] };
+    const sheet = buildRunSheet(DATA, long, { deckId: null, why: "none" });
+    expect([sheet.shortened, sheet.over]).toEqual([12, 10]);
+    const noQuiz = buildRunSheet({ ...DATA, prev: { session_id: "p", date: "2026-12-08", why: "report_not_approved" } }, long, { deckId: null, why: "none" });
+    expect([noQuiz.shortened, noQuiz.over]).toEqual([0, 10]);
+  });
+  test("recall minutes: one a question, 5 to 10, so the quiz and going over it are 15 minutes at most", () => {
+    expect([recallMinutes(2), recallMinutes(8), recallMinutes(20)]).toEqual([5, 8, 10]);
+    expect(recallMinutes(20) + GO_OVER_MINUTES).toBe(15);
   });
   test("no approved report: no recall check, and the sheet says why", () => {
     const none = buildRunSheet({ ...DATA, prev: { session_id: "p", date: "2026-12-08", why: "report_not_approved" } }, OUTLINE, { deckId: null, why: "none" });
@@ -201,7 +238,7 @@ describe("the run sheet", () => {
     expect(bare.lessonNote).toContain("Said in the last lesson: Next time we read about a concert.");
     expect(bare.prepare).toEqual([]);
     expect(bare.homework).toEqual([]);
-    expect(bare.timeline.map((r) => r.t)).toEqual(["Recall check on paper: last lesson's quiz, then mark it together"]);
+    expect(bare.timeline.map((r) => r.t)).toEqual(["Recall check on paper: last lesson's quiz", GO_OVER_STEP]);
   });
 });
 
@@ -214,7 +251,8 @@ describe("the Zalo message", () => {
     expect(m).toContain("3 children expected. New: Linh T. On a break: Minh.");
     expect(m).toContain("Lesson: Get Ready: Instruments of the world (Oxford Discover 3 · Unit 12: Instruments Around the World · Lesson 1). SB 116-117, WB 105-106");
     expect(m).toContain("1. Using the present after 'last weekend'. Try: Quick drill: go, went.");
-    expect(m).toContain("17:37 Picture recall (3)");
+    expect(m).toContain("17:37 Go over every answer together, and say why (5)");
+    expect(m).toContain("17:42 Picture recall (3)");
     expect(m).toContain("Prepare: Class audio, track 2.23 (SB p. 116)");
     expect(m).toContain("Homework to set: Workbook: Finish Unit 12 Get Ready.");
     expect(m.endsWith(`Run sheet and teacher's copy: ${LINK}`)).toBe(true);
@@ -358,7 +396,8 @@ describe("the pile of paper", () => {
     expect(doc.material.blocks[0].eyebrow).toBe("Last lesson Tue 8 Dec: Instruments and past tense");
     expect(doc.material.blocks[0].paragraphs![0]).toContain("3 children expected: ");
     expect(doc.material.blocks[0].paragraphs!.join(" ")).toContain("Start with the paper recall check: 7 questions");
-    expect(doc.material.blocks[1].table!.rows[1]).toEqual(["17:37", "3", "Review: Picture recall", ""]);
+    expect(doc.material.blocks[1].table!.rows[1]).toEqual(["17:37", "5", `Review: ${GO_OVER_STEP}`, "Answer key"]);
+    expect(doc.material.blocks[1].table!.rows[2]).toEqual(["17:42", "3", "Review: Picture recall", ""]);
     expect(doc.material.objectives).toBeUndefined();
     for (const l of doc.material.blocks[2].lists!) for (const i of l.items) expect(i.length).toBeLessThanOrEqual(121);
     expect((doc.material.subtitle ?? "").length).toBeLessThanOrEqual(300);

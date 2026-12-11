@@ -58,11 +58,26 @@ console.log("sheet: rows into questions");
 }
 {
   const r = S.readRows([
-    ["Level", "Correct answer", "Question"],
-    ["3", "Paris", "What is the capital of France?"],
+    ["Level", "Why", "Correct answer", "Question"],
+    ["3", "Paris is where the French government sits.", "Paris", "What is the capital of France?"],
   ]);
-  eq("columns are found by name, in any order", [r.questions[0].q, r.questions[0].answer, r.questions[0].level], ["What is the capital of France?", "Paris", 3]);
-  eq("one warning for the missing explanation, the row still read", [r.problems.length, r.problems[0].kept, /no explanation/.test(r.problems[0].message)], [1, true, true]);
+  eq("columns are found by name, in any order", [r.questions[0].q, r.questions[0].answer, r.questions[0].level, r.questions[0].explain], ["What is the capital of France?", "Paris", 3, "Paris is where the French government sits."]);
+  eq("nothing to say about it", r.problems, []);
+}
+{
+  // Phase 1 of the research review (owner, 11 Dec 2026): the answer card's explanation is a rule, not an extra.
+  const r = S.readRows([
+    ["Question", "Type", "Correct answer", "Explanation"],
+    ["What is the capital of France?", "Say it", "Paris", ""],
+    ["Two ___ (cat)", "Say it", "cats", "cats"],
+    ["Tell me about your weekend.", "Talk", "", ""],
+    ["Jump like a frog.", "Act it out", "jump", ""],
+    ["He ___ to school every day.", "Say it", "goes", "He, she and it take -s: he goes, she plays."],
+  ]);
+  eq("a question with a right answer and no explanation is left out; open talk and act-it-out need none", r.questions.map((q) => q.answer || q.q), ["cats", "Tell me about your weekend.", "jump", "goes"]);
+  eq("the teacher is told which row and what to add", r.problems.map((x) => [x.row, x.kept, x.message.slice(0, 37)]),
+    [[2, false, "This question has no explanation. Add"], [3, true, "The explanation only repeats the answ"]]);
+  eq("older saved sets: how many questions still lack one", [S.withoutExplanation(r.questions), S.withoutExplanation([{ type: "say", explain: "" }, { type: "talk", explain: "" }, { type: "choose", explain: " " }])], [0, 2]);
 }
 
 console.log("sheet: every problem in plain words, with its row");
