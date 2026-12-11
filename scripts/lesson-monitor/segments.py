@@ -17,6 +17,20 @@ Inputs are 16 kHz mono tracks on the room timeline (align.py): `teacher` (the GC
     A mic is measured, and asked, only where it has sound (10 Dec 2026): where a transmitter has no file the aligned
     track is zeros, and counting those frames put the "bleed" at 47-77 dB in 7 of 9 lessons (the room's real figure
     is about 17 dB), so the teacher's voice near a mic was taken for a child's for the whole lesson.
+    NO TEACHER REFERENCE (11 Dec 2026): from 7 Dec the "teacher" track was silence, mostly zeros or missing in four
+    of six lessons (a two-transmitter receiver sending nothing on its teacher side), and the report still said the
+    teacher wore the lapel, with a talk-time split of "teacher 0-5 %". teacher_reference() says whether the track
+    can be the reference, and why not: the report then leaves the teacher's lines and the talk-time split out, as
+    it does for a lesson recorded without a teacher's mic, and a reader of the report knows that child speech
+    there still holds the teacher's voice.
+    THE LAPEL'S CLOCK (11 Dec 2026): in all six kept lessons with a teacher track, the lapel carried the teacher's
+    voice 0.16-0.26 s BEFORE the room mic and every Lark mic did (the same figure in each third of each lesson: the
+    two recorder inputs do not take equally long, and the Lark mics are aligned to the room). Seven frames apart,
+    "the lapel's level now against the mic's level now" compares one syllable with the next: over a second the two
+    rose and fell together no more than two unrelated stretches do (0.04), while over the lesson they agreed 0.82-0.87
+    once moved, and the teacher's voice in a child's mic passed for the child's own after every word. lapel_lag()
+    measures the lag on the lesson and activity() moves the lapel's frames by it before anything is compared;
+    out["lapel_lag"] carries the figure and what the rule said without the move.
   * CHILD speech = a mic says speech and is louder than the teacher's bleed explains by `excess_db`. So a child
     talking OVER the teacher is kept (overlap = True), never dropped as teacher speech.
   * Segments: runs of child frames, split where the loudest mic changes for longer than `switch_s`, each carrying
@@ -56,6 +70,16 @@ SETTINGS = {
     # -102, so a frame at or under dead_db is "no file here", never a quiet room.
     "dead_db": -110.0,
     "bleed_min_frames": 30,   # the wearer's frames a mic needs, with sound of its own, to measure its bleed
+    # Is the "teacher" track a reference for this lesson at all (teacher_reference)? It must have sound for most of
+    # the lesson, and its wearer must be found talking for more than a sliver of it.
+    "ref_min_sound_share": 0.8,
+    "ref_min_teacher_share": 0.02,
+    # The lapel's place in time against the other tracks (lapel_lag): looked for within lag_max_s either way, and
+    # moved only when the tracks agree far better there than where they are.
+    "lag_max_s": 0.64,
+    "lag_min_r": 0.3,         # how well the lapel's ups and downs must match a track's at the best place ...
+    "lag_min_gain": 0.05,     # ... and by how much that must beat no move at all
+    "lag_min_frames": 300,    # frames both tracks have sound in (about 10 s), or nothing is measured
     "smooth_frames": 9,       # gaps of up to about 0.3 s inside speech are closed
     "merge_gap_s": 0.3,
     "min_seg_s": 0.4,
@@ -153,7 +177,9 @@ def activity(tracks: dict[str, np.ndarray], use_silero: bool = True, s: dict = S
     """Per-frame figures for every track present. tracks: {"teacher", "room", "mic1".. "mic4"} -> 16 kHz audio on the
     room timeline (any may be missing except at least one mic). Returns
       {"n", "db": {t: dB}, "margin": {t: dB over floor}, "vad": {t: bool}, "teacher": bool, "excess": {mic: dB},
-       "child": {mic: bool}, "bleed": {mic: dB}, "vad_engine": "silero"|"margin"}"""
+       "child": {mic: bool}, "bleed": {mic: dB}, "vad_engine": "silero"|"margin", "teacher_ref": teacher_reference(),
+       "lapel_lag": lapel_lag() + {"unmoved": what the rule said before the move, or None}}
+    The lapel's frames (db, margin, vad of "teacher") come back ALREADY MOVED onto the other tracks' clock."""
     n = min(len(v) for v in tracks.values()) // HOP
     def one(name):
         x = tracks[name][: n * HOP]
@@ -179,11 +205,101 @@ def activity(tracks: dict[str, np.ndarray], use_silero: bool = True, s: dict = S
             engine = eng if eng == "silero" else engine
     mics = [m for m in MICS if m in tracks]
 
+    lag = lapel_lag(db, margin, mics, s) if "teacher" in tracks else None
+    before = None
+    if lag and lag["frames"]:
+        # what the rule says with the lapel left where it is: numbers only, so a report shows what the move changed
+        t0, bl0, _, ch0 = _decide(db, margin, vad, mics, n, s)
+        before = {"bleed_db": {m: round(v, 1) for m, v in bl0.items()}, "teacher_s": round(seconds(t0), 1),
+                  "child_s": round(seconds(np.any(np.vstack([ch0[m] for m in mics]), axis=0)), 1) if mics else 0.0}
+        k = lag["frames"]
+        db["teacher"] = _shift(db["teacher"], k, None)
+        margin["teacher"] = _shift(margin["teacher"], k, 0.0)
+        vad["teacher"] = _shift(vad["teacher"], k, False)
+    teacher, bleed, excess, child = _decide(db, margin, vad, mics, n, s)
+    out = {"n": n, "db": db, "margin": margin, "vad": vad, "teacher": teacher, "excess": excess, "child": child,
+           "bleed": {m: round(v, 1) for m, v in bleed.items()}, "vad_engine": engine}
+    if lag is not None:
+        out["lapel_lag"] = dict(lag, unmoved=before)
+    out["teacher_ref"] = teacher_reference(out, s)
+    return out
+
+
+def _shift(a: np.ndarray, k: int, fill) -> np.ndarray:
+    """The same frames k later (k > 0) or earlier; the frames that fall off the end are gone, and the gap takes
+    `fill` (None = the value at that edge)."""
+    if k == 0 or len(a) == 0:
+        return a
+    out = np.empty_like(a)
+    if k > 0:
+        out[k:] = a[:-k]
+        out[:k] = a[0] if fill is None else fill
+    else:
+        out[:k] = a[-k:]
+        out[k:] = a[-1] if fill is None else fill
+    return out
+
+
+def lag_between(x: np.ndarray, y: np.ndarray, ok: np.ndarray, max_frames: int, min_frames: int = 300) -> dict | None:
+    """Do two tracks rise and fall together, or one a little after the other? x, y: each track's margin over its own
+    floor (clipped to 0..30 dB, so only speech counts). The correlation over the `ok` frames with no move and at the
+    best move within max_frames; frames > 0 = y carries the sound that many frames AFTER x. None with too little."""
+    if int(ok.sum()) < min_frames or max_frames < 1 or len(x) <= 2 * max_frames:
+        return None
+    xe, ye = np.clip(x, 0.0, 30.0), np.clip(y, 0.0, 30.0)
+    xz = np.where(ok, xe - xe[ok].mean(), 0.0)
+    yz = np.where(ok, ye - ye[ok].mean(), 0.0)
+    den = float(np.sqrt(np.sum(xz * xz) * np.sum(yz * yz)))
+    if den <= 0:
+        return None
+    k = int(max_frames)
+    win = np.empty(2 * k + 1)
+    for i, lag in enumerate(range(-k, k + 1)):       # 41 dot products: cheaper than one FFT of a 2-hour lesson
+        win[i] = float(np.dot(xz[:len(xz) - lag], yz[lag:])) if lag >= 0 else float(np.dot(xz[-lag:], yz[:lag]))
+    win /= den
+    best = int(np.argmax(win))
+    return {"r_at_0": round(float(win[k]), 3), "r_best": round(float(win[best]), 3), "frames": best - k}
+
+
+def lapel_lag(db: dict, margin: dict, mics: list[str], s: dict = SETTINGS) -> dict:
+    """How many frames AFTER the lapel the other tracks carry the same sound, measured on this lesson:
+      {"frames": int (0 = leave it), "s": seconds, "tracks": tracks that agreed, "r_at_0", "r_best"} (the two r of
+      the middle track among those that agreed; None when none did).
+    Each mic, and the room, is asked on the frames both it and the lapel have sound in. A track counts when the best
+    place matches well (lag_min_r) and clearly better than no move (lag_min_gain); the lapel is moved by the middle
+    of those lags only when most of them sit within a frame of it. Anything else leaves the lapel where it is: a
+    lapel that is silent, or on the lesson's clock already, reads 0."""
+    none = {"frames": 0, "s": 0.0, "tracks": 0, "r_at_0": None, "r_best": None}
+    if "teacher" not in db:
+        return none
+    k = int(round(s["lag_max_s"] / FRAME_S))
+    lap_live = db["teacher"] > s["dead_db"]
+    found = []
+    for other in (["room"] if "room" in db else []) + list(mics):
+        r = lag_between(margin["teacher"], margin[other], lap_live & (db[other] > s["dead_db"]), k, s["lag_min_frames"])
+        if r and r["frames"] != 0 and r["r_best"] >= s["lag_min_r"] and r["r_best"] - r["r_at_0"] >= s["lag_min_gain"]:
+            found.append(r)
+        elif r:
+            found.append(dict(r, frames=0))            # asked, and it sits best (or well enough) where it is
+    moved = [r for r in found if r["frames"]]
+    if not moved or 2 * len(moved) <= len(found):
+        return dict(none, tracks=len(found) - len(moved))
+    mid = int(np.median([r["frames"] for r in moved]))
+    agree = [r for r in moved if abs(r["frames"] - mid) <= 1]
+    if 2 * len(agree) <= len(found):
+        return none
+    pick = sorted(agree, key=lambda r: r["r_best"])[len(agree) // 2]
+    return {"frames": mid, "s": round(mid * FRAME_S, 3), "tracks": len(agree), "r_at_0": pick["r_at_0"],
+            "r_best": pick["r_best"]}
+
+
+def _decide(db: dict, margin: dict, vad: dict, mics: list[str], n: int, s: dict = SETTINGS):
+    """The teacher's frames, each mic's bleed, excess and child frames, from per-frame figures on ONE clock."""
     teacher = np.zeros(n, dtype=bool)
     bleed: dict[str, float] = {}
     # where each mic has sound of its own (a transmitter with no file there is zeros: see SETTINGS dead_db)
     live = {m: db[m] > s["dead_db"] for m in mics}
-    if "teacher" in tracks and mics:
+    if "teacher" in db and mics:
         lap = db["teacher"]
         # the wearer: the lapel clearly louder than EVERY mic (a child is never louder on the lapel than at their own mic)
         top_mic = np.max(np.vstack([db[m] for m in mics]), axis=0)
@@ -220,8 +336,45 @@ def activity(tracks: dict[str, np.ndarray], use_silero: bool = True, s: dict = S
             ex = margin[m]
         excess[m] = ex
         child[m] = smooth(vad[m] & (ex >= s["excess_db"]), s["smooth_frames"])
-    return {"n": n, "db": db, "margin": margin, "vad": vad, "teacher": teacher, "excess": excess, "child": child,
-            "bleed": {m: round(v, 1) for m, v in bleed.items()}, "vad_engine": engine}
+    return teacher, bleed, excess, child
+
+
+def teacher_reference(act: dict, s: dict = SETTINGS) -> dict:
+    """Can this lesson's "teacher" track tell the teacher's voice from the children's? Numbers and a reason only:
+      {"ok": bool, "reason": None | "no_track" | "silent" | "not_measured" | "little_speech",
+       "sound_share": share of the lesson the track has sound in, "teacher_s": seconds of teacher speech found,
+       "wearer_share": of the track's own strong speech, the share where it is wearer_db louder than every mic
+                       with sound (about 1 on a lapel that is worn and loud; 0.32 on 7 Dec 2026, when the lapel was
+                       quieter than the children's mics: a figure for the reader, it decides nothing here)}
+    no_track       no "teacher" track in the lesson;
+    silent         the track has sound for under ref_min_sound_share of the lesson (zeros: nothing was sent);
+    not_measured   its wearer was never clearly louder there than at the children's mics, so no bleed could be
+                   measured and nothing is called teacher speech;
+    little_speech  teacher speech was found for under ref_min_teacher_share of the lesson: a teacher who wears the
+                   mic talks for more than that in any lesson, so the track is not on the teacher (or hardly works).
+    The rest of activity() is unchanged by this: it reports, it does not decide."""
+    db, n = act["db"], act["n"]
+    if "teacher" not in db:
+        return {"ok": False, "reason": "no_track", "sound_share": 0.0, "teacher_s": 0.0, "wearer_share": None}
+    sound = float(np.mean(db["teacher"] > s["dead_db"])) if n else 0.0
+    teacher_s = float(np.count_nonzero(act["teacher"])) * FRAME_S
+    strong = act["vad"]["teacher"] & (act["margin"]["teacher"] >= s["teacher_margin_db"])
+    mics = [m for m in MICS if m in db]
+    wearer_share = None
+    if mics and strong.any():
+        top = np.max(np.vstack([np.where(db[m] > s["dead_db"], db[m], -np.inf) for m in mics]), axis=0)
+        heard = strong & np.isfinite(top)
+        if heard.any():
+            wearer_share = round(float(np.mean((db["teacher"] - top)[heard] >= s["wearer_db"])), 3)
+    reason = None
+    if sound < s["ref_min_sound_share"]:
+        reason = "silent"
+    elif not act.get("bleed"):
+        reason = "not_measured"
+    elif n and teacher_s < s["ref_min_teacher_share"] * n * FRAME_S:
+        reason = "little_speech"
+    return {"ok": reason is None, "reason": reason, "sound_share": round(sound, 3), "teacher_s": round(teacher_s, 1),
+            "wearer_share": wearer_share}
 
 
 def runs(mask: np.ndarray, merge_gap: int = 0, min_len: int = 1) -> list[tuple[int, int]]:

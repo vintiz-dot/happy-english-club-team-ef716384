@@ -903,15 +903,20 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
     speaking["not_offered"] = {"clips": short_n, "seconds": short_s}   # too short to ask the teacher about
     dup = duplication(body["lines"])
     sugg = attribute.map_suggestions(results, seats)
+    # is the "teacher" track a reference in this lesson (segments.teacher_reference)? Without one, nothing was taken
+    # for the teacher, so a talk-time split would say "teacher 0-5 %" of a lesson the teacher talked through
+    tref = lk.act.get("teacher_ref") or {"ok": True, "reason": None}
     tt = attribute.talk_time(results, lk.teacher_spans, body["lesson"]["duration_s"])
-    if tt is not None:
+    if not tref["ok"]:
+        body.pop("talk_time", None)          # the split report.py made from the two recorder tracks is as wrong
+    elif tt is not None:
         body["talk_time"] = tt
     cal = shadow_calibration()
     body["voice"] = voice_part(groups, rest, {"norm": norm_status.get(voice.SETTINGS["shown_model"], "off"),
                                               "calibration": cal.tag() if cal is not None else "raw"})
     body["lesson"]["transcribed_track"] = "composite"
     lk.timing["attribute"] = round(time.time() - t)
-    body["mics"] = {"teacher_worn": True, "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
+    body["mics"] = {"teacher_worn": bool(tref["ok"]), "engine": ENGINE, "tracks": lk.tracks, "alignment": lk.alignment,
                     "speaking": speaking, "map_suggestions": sugg,
                     "enrol": {"turns": len(turns), "groups": [g["key"] for g in egroups], "refused": erefused,
                               "roll_call": rollcall.name_rows(rc_rows),
@@ -919,12 +924,16 @@ def finish(api, row: dict, body: dict, lk: Lark, embedders: dict, allowed: set[s
                               **({"mic_first": mic_first} if mic_first else {})},
                     "swaps": {"by_voice": swaps, "by_device": devices, "unnamed_segments": unnamed},
                     "settings": {"segments": dict(segments.SETTINGS, band_hz=list(segments.SETTINGS["band_hz"])),
-                                 "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "timing_s": lk.timing,
+                                 "vad": lk.act["vad_engine"], "bleed_db": lk.act["bleed"], "teacher_ref": tref,
+                                 "lapel_lag": lk.act.get("lapel_lag"),
+                                 "timing_s": lk.timing,
                                  "duplication": dup, "short_s": attribute.SETTINGS["short_s"]}}
     keep_segments(rid, row.get("session_date"), results,
                   {"cal": cal.tag() if cal is not None else "raw", "norm": norm_status.get(voice.SETTINGS["shown_model"])})
     note_engine(rid, [g["key"] for g in egroups], row.get("session_date"), lk)
     named = sum(1 for r in results if r["named"])
+    if not tref["ok"]:
+        log(f"{rid} lark: no teacher reference ({tref['reason']}): teacher lines and talk time are left out")
     log(f"{rid} lark: {len(results)} segments, {named} named, {len(groups)} voice groups "
         f"({short_n} short clip(s), {short_s} s, not offered), {len(sugg)} board correction(s); {lk.timing['attribute']} s")
     if n_read:

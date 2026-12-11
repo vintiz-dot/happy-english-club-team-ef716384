@@ -916,8 +916,31 @@ export interface MicTrackFit {
   reason: string | null;
 }
 export interface MicSwap { mics: string[]; seconds: Record<string, number> }
+/** Why the lesson has no teacher's microphone to go by (the engine's `mics.settings.teacher_ref.reason`, 11 Dec 2026). */
+export type TeacherMicReason = "no_track" | "silent" | "not_measured" | "little_speech";
+const TEACHER_MIC_REASONS: readonly string[] = ["no_track", "silent", "not_measured", "little_speech"];
+
+/** The sentence under "Mic health" about the teacher's microphone: shown lines and talk time, or why they are left out. */
+export function teacherMicLine(m: Pick<MicsPart, "teacherWorn" | "teacherMicReason">): string {
+  if (m.teacherWorn) return "The report says the teacher wore the lapel microphone, so teacher lines and talk time are shown.";
+  const out = "so teacher lines and talk time are left out.";
+  switch (m.teacherMicReason) {
+    case "silent":
+      return `The teacher's microphone sent no sound for most of this lesson, ${out} Before the next lesson, check that the teacher's transmitter is switched on and linked.`;
+    case "no_track":
+      return `This lesson has no recording from the teacher's microphone, ${out}`;
+    case "not_measured":
+    case "little_speech":
+      return `The teacher's microphone hardly picked up the teacher in this lesson, ${out} Check that the teacher is wearing it and that it is switched on.`;
+    default:
+      return "The report does not say the teacher wore the lapel microphone, so teacher lines and talk time are left out.";
+  }
+}
+
 export interface MicsPart {
   teacherWorn: boolean;
+  /** Set only when the engine said why there is no teacher's microphone to go by; absent on older reports. */
+  teacherMicReason?: TeacherMicReason | null;
   engine: string | null;
   /** Mic tracks the engine kept (aligned). */
   tracks: string[];
@@ -1054,8 +1077,10 @@ function readMics(m: Record<string, unknown>): MicsPart {
   const rejected: Record<string, string> = {};
   for (const [k, v] of Object.entries(obj(al.rejected))) rejected[k] = str(v) || "left out";
   const sw = obj(m.swaps);
+  const why = str(obj(obj(m.settings).teacher_ref).reason);
   return {
     teacherWorn: m.teacher_worn === true,
+    teacherMicReason: m.teacher_worn !== true && TEACHER_MIC_REASONS.includes(why) ? (why as TeacherMicReason) : null,
     engine: str(m.engine) || null,
     tracks: arr(m.tracks).map(str).filter(Boolean),
     reference: str(al.reference) || null,

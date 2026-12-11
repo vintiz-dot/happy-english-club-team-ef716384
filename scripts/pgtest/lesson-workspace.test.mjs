@@ -237,6 +237,18 @@ console.log("=== monitor view: seconds, mics and 'probably one of' ===");
   eq("rejected map", m.rejected, { mic3: "too_few_windows" });
   eq("swaps and unnamed segments", [m.swapsByVoice, m.swapsByDevice, m.unnamedSegments], [[{ mics: ["mic1", "mic2"], seconds: { mic1: 10, mic2: 8 } }], [], 2]);
   eq("map suggestions keep the child id as a value", m.mapSuggestions, [{ childId: BEE, mic: "mic1", seconds: 20, share: 0.6, boardMic: "mic3", fromS: 100 }]);
+  // 11 Dec 2026: the engine says when the teacher's microphone cannot be gone by, and why; the page says it in words.
+  eq("a worn teacher's mic has no reason, and the line says lines are shown", [m.teacherMicReason, /are shown\.$/.test(W.teacherMicLine(m))], [null, true]);
+  const micsOf = (mics) => W.monitorView({ body: { ...BODY, mics: { ...BODY.mics, ...mics } }, groups: [], nameOf }).mics;
+  const silent = micsOf({ teacher_worn: false, settings: { teacher_ref: { ok: false, reason: "silent", sound_share: 0, teacher_s: 0 } } });
+  eq("a silent teacher's mic: the reason is read", [silent.teacherWorn, silent.teacherMicReason], [false, "silent"]);
+  ok("... and the line says it sent no sound and what to check", /sent no sound for most of this lesson, so teacher lines and talk time are left out\. Before the next lesson, check/.test(W.teacherMicLine(silent)));
+  ok("no recording from the teacher's mic is said", /has no recording from the teacher's microphone/.test(W.teacherMicLine(micsOf({ teacher_worn: false, settings: { teacher_ref: { ok: false, reason: "no_track" } } }))));
+  for (const reason of ["not_measured", "little_speech"])
+    ok(`${reason}: the mic hardly picked up the teacher`, /hardly picked up the teacher in this lesson/.test(W.teacherMicLine(micsOf({ teacher_worn: false, settings: { teacher_ref: { ok: false, reason } } }))));
+  const older = micsOf({ teacher_worn: false });
+  eq("an older report (no reason stored) keeps the old sentence", [older.teacherMicReason, W.teacherMicLine(older)], [null, "The report does not say the teacher wore the lapel microphone, so teacher lines and talk time are left out."]);
+  eq("a reason the page does not know, or one beside teacher_worn true, is not shown", [micsOf({ teacher_worn: false, settings: { teacher_ref: { reason: "<b>x</b>" } } }).teacherMicReason, micsOf({ teacher_worn: true, settings: { teacher_ref: { reason: "silent" } } }).teacherMicReason], [null, null]);
   eq("no mics part: null, never an empty 'healthy' part", W.monitorView({ body: { schema: "hec-lesson-monitor/1", lines: [] }, groups: [], nameOf }).mics, null);
   eq("coverage as stored, null kept null", mv.coverage, [{ key: "room_until_s", value: 600 }, { key: "teacher_until_s", value: null }]);
 }

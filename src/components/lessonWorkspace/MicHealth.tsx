@@ -1,6 +1,6 @@
 import { EmptyState, Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
 import { mmss } from "@/lib/lessonMonitor";
-import { alignReasonWord, fitFigures, micAlignmentWarning, micLabel, type MonitorView } from "@/lib/lessonWorkspace";
+import { alignReasonWord, fitFigures, micAlignmentWarning, micLabel, teacherMicLine, type MonitorView } from "@/lib/lessonWorkspace";
 import type { MonitorAccess } from "@/hooks/useLessonWorkspace";
 import { MonitorNotice, seconds } from "./speakerKinds";
 
@@ -71,9 +71,7 @@ export function MicHealth({ view, access, nameOf, title = "Microphones", heading
           {m ? (
             <div className="space-y-1 text-hec-small text-hec-ink">
               <p>
-                {m.teacherWorn
-                  ? "The report says the teacher wore the lapel microphone, so teacher lines and talk time are shown."
-                  : "The report does not say the teacher wore the lapel microphone, so teacher lines and talk time are left out."}
+                {teacherMicLine(m)}
               </p>
               {m.engine ? <p className="text-hec-ink-soft">Engine: {m.engine}{m.reference ? `, aligned to the ${m.reference} track` : ""}.</p> : null}
               <p className="text-hec-ink-soft">
