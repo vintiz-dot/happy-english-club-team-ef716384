@@ -311,6 +311,24 @@ console.log("tone and size");
   eq("seven to nine never get the full storm", G.toneAllowed(1, "thriller"), "spooky");
   eq("a teacher may ask for softer", [G.toneAllowed(3, "gentle"), G.toneAllowed(2, "spooky"), G.toneAllowed(2, null)], ["gentle", "spooky", "thriller"]);
   eq("frights by tone", [G.TONES.gentle.scare, G.TONES.spooky.scare, G.TONES.thriller.scare], [1, 2, 3]);
+  // owner, 11 Dec 2026: "Real murder, oldest classes only"
+  eq("the murder story is never a class's default", [0, 1, 2, 3].map((b) => G.toneFor(b)).includes("murder"), false);
+  eq("only the two top bands may be given the murder story", [0, 1, 2, 3].map((b) => G.toneAllowed(b, "murder")), ["gentle", "spooky", "murder", "murder"]);
+  eq("the murder story needs the class's OWN level to be high", [G.storyFor(2, 2), G.storyFor(3, 3), G.storyFor(3, 2)], ["murder", "murder", "murder"]);
+  eq("a younger class set to Harder keeps the harmless story", [G.storyFor(2, 1), G.storyFor(3, 1), G.storyFor(2, 0)], ["thriller", "thriller", "thriller"]);
+  eq("a class whose level is not known keeps the harmless story", [G.storyFor(2, null), G.storyFor(3, null)], ["thriller", "thriller"]);
+  eq("an older class set to Easier plays the younger story", [G.storyFor(1, 2), G.storyFor(0, 3)], ["spooky", "gentle"]);
+  {
+    let s = G.begin(G.start({ players, crews: 2, questions: setFor(2), plan: L.planFor(5), seed: 9, tone: "murder" }));
+    const told = [s.tone];
+    for (let i = 0; i < 600 && s.phase !== "podium"; i++) {
+      if (s.phase === "lock") s = s.current.claim && !s.current.claim.ruled ? G.rule(s, s.current.claim.trick ? "trick" : "trust") : G.resolve(s, { ok: true, tryNo: 1, together: false });
+      else if (s.phase === "clue") { told.push(s.clue.text); s = s.clue.accuse ? G.accuse(s, s.cast.culprit) : G.release(s, !s.clue.value); }
+      else s = G.proceed(s);
+    }
+    eq("a murder case plays to the end and is kept as one", [s.phase, s.ending, G.summary(s).tone], ["podium", "caught", "murder"]);
+    ok("its clues name the murderer", told.slice(1).some((t) => /murderer/i.test(t)), told.slice(1, 3).join(" | "));
+  }
   eq("a short set gets a smaller hotel", [G.fit(6, 128, 2), G.fit(7, 128, 2), G.fit(14, 128, 2), G.fit(40, 64, 3)], [{ size: 64, rounds: 6, locks: 1 }, { size: 128, rounds: 7, locks: 1 }, { size: 128, rounds: 7, locks: 2 }, { size: 64, rounds: 6, locks: 3 }]);
   eq("the arcade's one length setting", [G.fitGates(30, 6), G.fitGates(30, 10), G.fitGates(30, 14), G.fitGates(30, 21)].map((f) => [f.size, f.locks]), [[32, 1], [64, 2], [128, 2], [128, 3]]);
   eq("the youngest classes always get the small hotel", [G.fitGates(30, 6, 0), G.fitGates(30, 14, 0), G.fitGates(30, 21, 0)].map((f) => [f.size, f.rounds, f.locks]), [[32, 5, 1], [32, 5, 3], [32, 5, 3]]);
@@ -327,12 +345,17 @@ console.log("tone and size");
   ok("every plea is short enough to say in five seconds", Object.values(G.PLEAS).every((p) => words(p) <= 12));
   {
     // every word a child can meet: the stories and frights, the pleas, every clue with its explanation, every fib
-    const said = [JSON.stringify(G.TONES), JSON.stringify(G.PLEAS)];
+    const { murder, ...harmless } = G.TONES;
+    const said = [JSON.stringify(harmless), JSON.stringify(G.PLEAS)];
     for (const band of [0, 1, 2, 3]) for (const trait of C.TRAITS) for (const v of [true, false]) {
       said.push(JSON.stringify(K.linesFor(trait, v, band)), K.fib(trait, v, band), K.iAm(trait, v, band), K.groupName(trait, v, band));
     }
     const bad = said.join(" ").match(/\b(kill|murder|dead|death|die[sd]?|blood|stab|shot|shoot|gun|knife|poison|corpse|body|ghost|monster)\w*/gi);
     eq("no story hurts anybody", bad, null);
+    // the murder story says that a guest is dead and no more: no weapon, no wound, no method, nothing to picture
+    const grim = JSON.stringify(murder).match(/\b(kill|blood|stab|shot|shoot|gun|knife|poison|corpse|body|strangl|throat|wound|bleed|gore|scream)\w*/gi);
+    eq("the murder story shows and describes nothing", grim, null);
+    eq("the murder story says dead once, in the case", JSON.stringify(murder).match(/\bdead\b/gi)?.length, 1);
   }
   void tiny;
 }

@@ -45,7 +45,7 @@ import { cleared, cluesFor, makeCast, type Cast, type JobId, type Size, type Tra
 import { clueLine, fib, groupName, iAm, withCulprit } from "./clues";
 import { inSentence, trapOf, truthOf } from "./trap";
 
-export type Tone = "gentle" | "spooky" | "thriller";
+export type Tone = "gentle" | "spooky" | "thriller" | "murder";
 
 export interface ToneText {
   /** who did it, as the clues name them */
@@ -94,17 +94,39 @@ export const TONES: Record<Tone, ToneText> = {
     caught: "Professor Quill is found in the clock tower, safe, and rather hungry.",
     escaped: "The clock strikes twelve. A door slams. The Midnight Guest is gone, and the case stays open.",
   },
+  // Owner, 11 Dec 2026, on the card "Keep the mystery harmless, or make it a real murder story?": "Real murder,
+  // oldest classes only" (SKY 1, Jupiter, Sun). A guest is found dead; nothing is shown and nothing is described:
+  // no body on the screen, no weapon, no blood, no method. It is never the default: the screen asks for it only for
+  // a class whose OWN level is in the two top bands (storyFor), and the teacher can switch it off before the start.
+  murder: {
+    culprit: "the murderer", title: "Murder at Hotel Midnight", scare: 3,
+    brief: ["At midnight every light in Hotel Midnight went out.", "When they came back, Lord Ashby lay dead in the library.", "Nobody has left the building. The murderer is in this room."],
+    wrongRelease: "WRONG GUESTS. THE MURDERER IS STILL HERE.",
+    wrongAccuse: "YOU HAVE THE WRONG ONE.",
+    fooled: "You believed every word. Tick, tock, detectives.",
+    confession: "Yes, it was me. He was going to close the hotel for ever. I could not let him.",
+    caught: "Inspector Wick leads the murderer away. Hotel Midnight is safe again.",
+    escaped: "The clock strikes twelve. A door slams. The murderer is gone, and the case stays open.",
+  },
 };
 
 /** The tone a class gets unless the teacher asks for a softer one. */
 export const toneFor = (band: Band): Tone => (band === 0 ? "gentle" : band === 1 ? "spooky" : "thriller");
-/** The youngest band is always gentle, and the next never gets the full storm. */
+/** The youngest band is always gentle, the next never gets the full storm, and only the two top bands may be given the murder story. */
 export function toneAllowed(band: Band, want: Tone | null | undefined): Tone {
   const base = toneFor(band);
   if (!want) return base;
-  const rank: Tone[] = ["gentle", "spooky", "thriller"];
-  const cap = band === 0 ? 0 : band === 1 ? 1 : 2;
+  const rank: Tone[] = ["gentle", "spooky", "thriller", "murder"];
+  const cap = band === 0 ? 0 : band === 1 ? 1 : 3;
   return rank[Math.min(cap, rank.indexOf(want))];
+}
+/**
+ * The story a class starts with. `ownBand` is the band of the class's OWN level (its book and ages), which is not
+ * always the band it plays at: a younger class set to "Harder" plays at a higher band and must still not get the
+ * murder story. Unknown (null) counts as young.
+ */
+export function storyFor(band: Band, ownBand: Band | null): Tone {
+  return band >= 2 && ownBand != null && ownBand >= 2 ? "murder" : toneFor(band);
 }
 
 export interface Detective { id: string; name: string; turns: number; right: number; run: number; form: 1 | 2 | 3 }
