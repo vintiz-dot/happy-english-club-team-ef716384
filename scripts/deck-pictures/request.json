@@ -1,5 +1,25 @@
 {
- "mode": "final",
+ "mode": "candidates",
+ "words": {
+  "watch (look)": "Birdwatching",
+  "watch (look) b": "Audience",
+  "watch (look) c": "Stargazing",
+  "triangle (instrument)": "Triangle (musical instrument)",
+  "scales (fish)": "Fish scale",
+  "scales (fish) b": "Scale (zoology)",
+  "crane (bird)": "Crane (bird)",
+  "crane (bird) b": "Common crane",
+  "crane (bird) c": "Red-crowned crane",
+  "crane (bird) d": "Sandhill crane",
+  "letter (alphabet)": "Toy block",
+  "letter (alphabet) b": "Alphabet",
+  "letter (alphabet) c": "Letter (alphabet)",
+  "letter (alphabet) d": "Movable type",
+  "letter (alphabet) e": "Refrigerator magnet",
+  "fall (drop)": "Autumn leaf color",
+  "fall (drop) b": "Abscission",
+  "fall (drop) c": "Rain"
+ },
  "chosen": {
   "advertisement": "LED Billboard, Otley Road, Undercliffe, Bradford - geograph.org.uk - 8433710.jpg",
   "agriculture / farmer": "Hạ Thành, Hà Giang, Vietnam - 5.jpg",
