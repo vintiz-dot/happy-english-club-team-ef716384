@@ -316,7 +316,7 @@ export function BoomShot(p: ModeProps) {
             </div>
             <button type="button" className="hb-d hb-cta" onClick={go} autoFocus>START</button>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 22)" }}>
-              {run.total} walls · {plan.name} · answer right to load the horn · drag to aim and let go, or <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> and <kbd>Space</kbd> · {micOn && plan.mic ? "microphone on" : "no microphone: the teacher confirms spoken answers"}
+              {run.total} walls · {plan.name} · answer right to load the horn · drag to aim and let go, or <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> and <kbd>Space</kbd> · {micOn && plan.mic ? "microphone on" : plan.solo ? "no microphone: tap, build or type" : "no microphone: the teacher confirms spoken answers"}
             </div>
             <button type="button" className="hb-ghost" style={{ marginTop: "calc(var(--u) * 18)" }} onClick={p.onClose}>Back</button>
           </div>
@@ -397,18 +397,18 @@ export function BoomShot(p: ModeProps) {
         {run.phase === "podium" && podiumShown && (
           <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 120)" }}>
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>THE BELLS ARE RINGING!</div>
-            <div className="hb-sub">{run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · {run.crews.reduce((n, c) => n + c.bells, 0)} bells set free · well played, everyone</div>
+            <div className="hb-sub">{run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · {run.crews.reduce((n, c) => n + c.bells, 0)} bells set free · well played, {plan.solo ? p.players[0]?.name || "you" : "everyone"}</div>
             <div className="hb-podium">
               {standings(run).map((s) => (
                 <div key={s.crew.id} className="hb-glass" style={tint(s.crew.colour)}>
-                  <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
+                  <small>{plan.solo ? "your gems" : ["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
                   <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
                   <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
                 </div>
               ))}
             </div>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
-              {saved === "saving" ? "Saving the game..." : saved === "saved" ? "This game is saved for the class." : saved ? `Not saved: ${saved}` : ""}
+              {saved === "saving" ? "Saving the game..." : saved === "saved" ? (plan.solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
             </div>
             <button type="button" className="hb-d hb-cta" onClick={p.onClose}>DONE</button>
           </div>

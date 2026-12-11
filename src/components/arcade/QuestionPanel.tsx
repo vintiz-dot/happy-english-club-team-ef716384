@@ -14,6 +14,11 @@
  *
  * Nothing is recorded: the microphone's sound goes to the speech engine the speaking games already use
  * (src/lib/speakGames/listen.ts) and only its words come back.
+ *
+ * ALONE AT HOME (plan.solo, a mission): there is no teacher, so the teacher's keys and buttons are gone and the
+ * game is the only judge. It is asked only what it can check (ask.ts soloWay). The microphone still never marks a
+ * child wrong: when it does not catch the answer it reports "unheard", and the rules bring the same question back
+ * to tap or build. "I don't know" is an honest miss that leads to the hint, never a skip.
  */
 import { useEffect, useRef, useState } from "react";
 import type { Answer, Ask } from "@/lib/arcade/ask";
@@ -91,6 +96,7 @@ const LETTERS = ["A", "B", "C", "D"];
 export function QuestionPanel(p: QuestionPanelProps) {
   const { ask: t, plan, fx } = p;
   const paused = !!p.paused;
+  const solo = !!plan.solo;
   const micOn = usable(p.ear);
   const waveRef = useRef<HTMLDivElement | null>(null);
   const live = useRef(p);
@@ -127,7 +133,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
     const q = t.q;
     const ear = p.ear;
     setOpen(false); setListening(false); setHeard(""); setTyped(""); setPlaced([]); setTimeLeft(null);
-    setNote(t.together ? "" : t.tryNo > 1 ? "Not yet. One more try!" : "");
+    setNote(t.together ? "" : t.tryNo > 1 ? t.note ?? "Not yet. One more try!" : "");
     fx?.hush?.(true);
     let clock: ReturnType<typeof setInterval> | null = null;
 
@@ -147,7 +153,12 @@ export function QuestionPanel(p: QuestionPanelProps) {
         if (accept(got.text) || (kind === "talk" && judgeSaid(q, got, plan).ok)) { onMatch(); break; }
         if (got.text.trim()) { tries++; setHeard(got.text); }
         // the microphone never marks a child wrong: after two goes it steps back and the teacher decides
-        if (tries >= 2 || kind === "talk" || Date.now() - since > 25000) { setNote("Teacher decides: SPACE = right, X = not yet"); break; }
+        // (alone at home it says so, and the rules bring the question back in a way the game can check)
+        if (tries >= 2 || kind === "talk" || Date.now() - since > 25000) {
+          if (live.current.plan.solo && !t.together) { setListening(false); fx?.duck?.(false); submit({ ok: false, by: "say", unheard: true }); return; }
+          if (!live.current.plan.solo) setNote("Teacher decides: SPACE = right, X = not yet");
+          break;
+        }
       }
       setListening(false);
       fx?.duck?.(false);
@@ -155,9 +166,9 @@ export function QuestionPanel(p: QuestionPanelProps) {
 
     void (async () => {
       if (t.together) {
-        setNote("Say it together!");
+        setNote(plan.solo ? "Say it aloud!" : "Say it together!");
         fx?.duck?.(true);
-        await sayAloud(q.answer, { slow: true, signal });
+        await sayAloud(q.answer || q.q, { slow: true, signal });
         fx?.duck?.(false);
         if (signal.aborted) return;
         setOpen(true);
@@ -184,7 +195,8 @@ export function QuestionPanel(p: QuestionPanelProps) {
           if (left <= 0) {
             if (clock) clearInterval(clock);
             // time is a miss only where the game itself can judge; a talk or an acted answer just ends
-            if (judged && q.type !== "talk") submit({ ok: false }); else setNote("Time! Teacher decides: SPACE = right, X = not yet");
+            // (alone at home a talk is ended by the listening itself, which runs for the same time)
+            if (judged && q.type !== "talk") submit({ ok: false }); else if (!plan.solo) setNote("Time! Teacher decides: SPACE = right, X = not yet");
           }
         }, 250);
       }
@@ -259,6 +271,15 @@ export function QuestionPanel(p: QuestionPanelProps) {
         return;
       }
       if (space) e.preventDefault();
+      if (solo) {
+        // no teacher's keys at home: only the keys of the way of answering
+        if (k === "enter" && t.way.by === "build") sendBuilt();
+        else if (t.way.by === "tap" && t.way.options && !t.together) {
+          const i = ["1", "2", "3", "4"].indexOf(k) >= 0 ? Number(k) - 1 : ["a", "b", "c", "d"].indexOf(k);
+          if (i >= 0 && i < t.way.options.length) tap(t.way.options[i]);
+        }
+        return;
+      }
       if (k === " ") submit({ ok: true, teacher: true });
       else if (k === "x") submit({ ok: false, teacher: true });
       else if (k === "s") { stopVoice(); p.onSkip(); }
@@ -279,7 +300,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
         <div className="hb-face hb-d">{p.who.name.trim().charAt(0).toUpperCase()}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hb-name hb-who-name">{p.who.name}</div>
-          <div className="hb-who-crew">{p.who.group} · {t.together ? "everyone" : "your turn"}</div>
+          <div className="hb-who-crew">{p.who.group} · {t.together ? (solo ? "say it too" : "everyone") : "your turn"}</div>
         </div>
         {p.phase === "ask" && (thinkLeft > 0 ? <Clock left={thinkLeft} of={plan.think} label="Think" colour="#5eeaff" /> : timeLeft != null && t.seconds ? <Clock left={timeLeft} of={t.seconds} /> : null)}
       </div>
@@ -289,8 +310,8 @@ export function QuestionPanel(p: QuestionPanelProps) {
       {p.phase === "ask" ? (
         <>
           <div>
-            <div className="hb-lab">{p.label} · {t.together ? "say it together" : t.q.type === "fix" ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? "tap the answer" : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : p.sayLabel ?? "say it to break it"}</div>
-            <div className="hb-d hb-q" data-long={t.q.q.length > 70 ? "true" : "false"}>{t.together ? t.q.answer : t.q.q}</div>
+            <div className="hb-lab">{p.label} · {t.together ? (solo ? "say it aloud" : "say it together") : t.q.type === "fix" ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? "tap the answer" : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : p.sayLabel ?? "say it to break it"}</div>
+            <div className="hb-d hb-q" data-long={t.q.q.length > 70 ? "true" : "false"}>{t.together ? t.q.answer || t.q.q : t.q.q}</div>
             {t.frame && !t.together && <div className="hb-frame">{t.frame}</div>}
           </div>
           <div className="hb-note" role="status">{note}</div>
@@ -330,7 +351,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
           <div className="hb-grow">
             {(t.together || t.way.by === "say") && (
               <>
-                <div className="hb-lab">{micOn && !t.way.teacherOnly ? (listening ? "We hear you" : open ? "The teacher decides" : "Get ready") : "The teacher listens"}</div>
+                <div className="hb-lab">{solo ? (micOn && listening ? "We hear you" : open ? (t.together ? "Say it aloud, then tap" : "Say it loud and clear") : "Get ready") : micOn && !t.way.teacherOnly ? (listening ? "We hear you" : open ? "The teacher decides" : "Get ready") : "The teacher listens"}</div>
                 <div className="hb-mic" style={{ margin: "calc(var(--u) * 10) 0 calc(var(--u) * 6)" }}>
                   <MicDot off={!micOn || !!t.way.teacherOnly || !listening} />
                   <Wave ref={waveRef} />
@@ -338,12 +359,22 @@ export function QuestionPanel(p: QuestionPanelProps) {
                 <div className="hb-heard" aria-live="polite">{heard ? `“${heard}”` : ""}</div>
               </>
             )}
-            <div className="hb-keys">Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip</div>
-            <div style={{ display: "flex", gap: "calc(var(--u) * 10)", marginTop: "calc(var(--u) * 10)" }}>
-              <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: true, teacher: true })}>Right</button>
-              <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: false, teacher: true })}>Not yet</button>
-              <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => { stopVoice(); p.onSkip(); }}>Skip</button>
-            </div>
+            {solo ? (
+              <div style={{ display: "flex", gap: "calc(var(--u) * 10)", marginTop: "calc(var(--u) * 10)" }}>
+                {t.together
+                  ? <button type="button" className="hb-d hb-go" style={{ flex: 1 }} disabled={!open} onClick={() => submit({ ok: true })} data-solo="said">I SAID IT</button>
+                  : <button type="button" className="hb-tool" style={{ flex: 1 }} disabled={!open} onClick={() => submit({ ok: false })} data-solo="dont-know">I don't know</button>}
+              </div>
+            ) : (
+              <>
+                <div className="hb-keys">Teacher: <kbd>Space</kbd> right · <kbd>X</kbd> not yet · <kbd>S</kbd> skip</div>
+                <div style={{ display: "flex", gap: "calc(var(--u) * 10)", marginTop: "calc(var(--u) * 10)" }}>
+                  <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: true, teacher: true })}>Right</button>
+                  <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => submit({ ok: false, teacher: true })}>Not yet</button>
+                  <button type="button" className="hb-tool" style={{ flex: 1 }} onClick={() => { stopVoice(); p.onSkip(); }}>Skip</button>
+                </div>
+              </>
+            )}
           </div>
         </>
       ) : (
@@ -366,7 +397,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
           )}
           <div className="hb-grow">
             <button type="button" className="hb-d hb-go" onClick={p.onNext} autoFocus>NEXT</button>
-            <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 10)" }}>Teacher: <kbd>Space</kbd> next</div>
+            {!solo && <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 10)" }}>Teacher: <kbd>Space</kbd> next</div>}
           </div>
         </>
       )}

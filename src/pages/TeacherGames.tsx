@@ -6,12 +6,13 @@ import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/compon
 import { FOCUS } from "@/components/aurelia/shared";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
 import { HomeGames } from "@/components/arcade/teacher/HomeGames";
+import { MissionsPanel } from "@/components/arcade/teacher/Missions";
 import { QuestionSets } from "@/components/arcade/teacher/QuestionSets";
 import { useSpinnerClasses, useSpinnerLesson, useSpinnerPool } from "@/components/classroom-tools/useSpinnerClass";
 import { BUTTON_BRASS, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { archiveSet, assign, listAssignments, listSets, notReady, recentPlays, renameSet, savePlay, saveSet, setDue, unassign, type ClockChoice } from "@/lib/arcade/api";
+import { archiveSet, assign, listAssignments, listSets, missionPlays, notReady, recentPlays, renameSet, savePlay, saveSet, setDue, unassign, type ClockChoice } from "@/lib/arcade/api";
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
@@ -101,6 +102,9 @@ export default function TeacherGames() {
   const assigned = useQuery({ queryKey: ["arcade-assignments", classId], enabled: !!classId, retry: false, queryFn: () => listAssignments(classId!) });
   const plays = useQuery({ queryKey: ["arcade-plays", classId], enabled: !!classId, retry: false, queryFn: () => recentPlays(classId!) });
   const refreshAssigned = useCallback(() => qc.invalidateQueries({ queryKey: ["arcade-assignments", classId] }), [qc, classId]);
+  // missions: the arcade's games on a question set, at home (hidden until the update that brings them is in)
+  const homeModes = useMemo(() => MODES.filter((m) => m.places.includes("home")), []);
+  const missionGames = useQuery({ queryKey: ["arcade-mission-plays", classId], enabled: !!classId, retry: false, queryFn: () => missionPlays(classId!) });
 
   // ------------------------------------------------------------------ the game about to start
   const [modeId, setModeId] = useState<string>(MODES[0]?.id ?? "");
@@ -124,6 +128,7 @@ export default function TeacherGames() {
   const set = all.find((s) => s.id === setId) ?? own[0] ?? sample;
 
   const players = useMemo(() => (pool.data?.students ?? []).map((s) => ({ id: s.id, name: s.label })), [pool.data]);
+  const names = useMemo(() => new Map(players.map((x) => [x.id, x.name])), [players]);
   const [running, setRunning] = useState<Running | null>(null);
   const [problem, setProblem] = useState<EarProblem | null>(null);
   const [opening, setOpening] = useState(false);
@@ -266,6 +271,13 @@ export default function TeacherGames() {
                 onDue={async (id, dueOn) => { await setDue(id, dueOn); await refreshAssigned(); }}
                 onEnd={async (id) => { await unassign(id); await refreshAssigned(); }} />
             ))}
+
+            {canSave && assigned.data && missionGames.data && (
+              <MissionsPanel key={classId} className={name} modes={homeModes} sets={saved.data ?? []} assignments={assigned.data} plays={missionGames.data} names={names}
+                onSet={async (m) => { await assign({ classId, game: m.game, place: "home", setId: m.setId, dueOn: m.dueOn, shift: m.shift, answers: m.answers }); await refreshAssigned(); }}
+                onDue={async (id, dueOn) => { await setDue(id, dueOn); await refreshAssigned(); }}
+                onEnd={async (id) => { await unassign(id); await refreshAssigned(); }} />
+            )}
 
             {canSave && (plays.data?.length ?? 0) > 0 && (
               <section className="space-y-3" aria-labelledby="arcade-plays-title">

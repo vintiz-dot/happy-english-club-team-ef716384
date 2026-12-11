@@ -712,6 +712,11 @@ const SUITES = [
   // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
   // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
   { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },
+  // Home Missions (owner, 11 Dec 2026): an arcade game on the teacher's question set, played by one child at home.
+  // The rules with nobody to judge (only what the game can check, the microphone never marks wrong), and the
+  // database side: questions handed out only while the teacher's assignment is open, games kept by function only.
+  { name: "games arcade missions", file: "arcade-missions.test.mjs", migrations: [] },
+  { name: "games arcade missions db", file: "arcade-missions-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql", "20261211140000_arcade_missions.sql"] },
 ];
 
 const run = (suite) =>

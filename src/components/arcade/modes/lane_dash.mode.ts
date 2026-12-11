@@ -6,7 +6,7 @@ const mode: Mode = {
   name: "Hushbreakers: Lane Dash",
   about: "A three-lane runner: a right answer breaks the wall and earns a dash down the street, steering for sparks.",
   usesSet: true,
-  places: ["class"],
+  places: ["class", "home"],
   looks: true,
   load: () => import("../LaneDash").then((m) => m.LaneDash),
 };
