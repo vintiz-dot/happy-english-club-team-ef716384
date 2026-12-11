@@ -7,6 +7,7 @@ const mode: Mode = {
   about: "Crews ride through the silent city and break each gate with an answer.",
   usesSet: true,
   places: ["class"],
+  looks: true,
   load: () => import("../CrewRun").then((m) => m.CrewRun),
 };
 export default mode;

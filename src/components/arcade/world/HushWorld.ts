@@ -26,8 +26,9 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { lookOf, type Look } from "@/lib/arcade/looks";
 import {
-  GRADE_SHADER, NEON, PALETTE, SIGN_WORDS, crackTexture, dotTexture, hush, hushGlow, makeFrontier, membraneTexture, roadTextures, seeded, signTexture,
+  GRADE_SHADER, SIGN_WORDS, crackTexture, dotTexture, hush, hushGlow, makeFrontier, membraneTexture, roadTextures, seeded, signTexture,
   skyMaterial, windowTextures, type Frontier,
 } from "./materials";
 
@@ -43,6 +44,8 @@ export interface WorldOptions {
   assets?: string;
   /** less shaking and rushing, for a class or a child that needs it */
   calm?: boolean;
+  /** which look of the city (looks.ts); the first when missing */
+  look?: string;
 }
 
 export interface WorldStats { fps: number; calls: number; triangles: number; quality: Quality; ready: boolean }
@@ -129,6 +132,7 @@ export class HushWorld {
   private quality: Quality;
   private fixedQuality: boolean;
   private calm: boolean;
+  private look: Look;
   private w = 2;
   private h = 2;
   private sideHud = true;
@@ -212,11 +216,12 @@ export class HushWorld {
     this.quality = opts.quality ?? "medium";
     this.fixedQuality = !!opts.quality;
     this.calm = !!opts.calm;
+    this.look = lookOf(opts.look);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.82;
     this.renderer.info.autoReset = false; // counted over the whole frame, all passes, for stats()
-    this.scene.fog = new THREE.FogExp2(0x262347, 0.0052);
+    this.scene.fog = new THREE.FogExp2(new THREE.Color().setRGB(...this.look.night.fog, THREE.SRGBColorSpace), 0.0052);
     this.build();
     this.ready = this.load().then(() => { this.loaded = true; });
     this.resize();
@@ -519,7 +524,7 @@ export class HushWorld {
     const R = seeded(7);
 
     // sky and the light it gives
-    this.sky = skyMaterial(SUN);
+    this.sky = skyMaterial(SUN, this.look);
     this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), this.sky));
     {
       const pm = new THREE.PMREMGenerator(this.renderer);
@@ -535,7 +540,7 @@ export class HushWorld {
       es.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); (m.material as THREE.Material | undefined)?.dispose?.(); });
       pm.dispose();
     }
-    this.scene.add(new THREE.HemisphereLight(0x8a86d8, 0x241c3a, 0.9));
+    this.scene.add(new THREE.HemisphereLight(this.look.light, 0x241c3a, 0.9));
     const back = new THREE.DirectionalLight(0xffc49a, 1.0); back.position.set(-6, 26, -60); this.scene.add(back);
     const key = new THREE.DirectionalLight(0xffe9d6, 2.2); key.position.set(12, 13, 20); this.scene.add(key);
     this.heroLight.position.set(1.5, 5.5, 6); this.scene.add(this.heroLight);
@@ -544,12 +549,12 @@ export class HushWorld {
     // shared materials
     const road = roadTextures(R.rnd);
     road.map.repeat.set(1, CH / 16); road.emissiveMap.repeat.set(1, CH / 16);
-    const roadM = hush(new THREE.MeshStandardMaterial({ ...road, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.74, metalness: 0.04 }), f); // matt: a shiny road throws the low light back as a white glare behind the rider
-    const paveM = hush(new THREE.MeshStandardMaterial({ color: 0x3b3f63, roughness: 0.85 }), f);
-    const wallM = [0, 1, 2].map((s) => hush(new THREE.MeshStandardMaterial({ ...windowTextures(s, R.rnd), vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.95, roughness: 0.55, metalness: 0.1 }), f));
+    const roadM = hush(new THREE.MeshStandardMaterial({ ...road, color: new THREE.Color(...this.look.road), emissive: this.look.windows, emissiveIntensity: 1.1, roughness: 0.74, metalness: 0.04 }), f); // matt: a shiny road throws the low light back as a white glare behind the rider
+    const paveM = hush(new THREE.MeshStandardMaterial({ color: this.look.pavement, roughness: 0.85 }), f);
+    const wallM = [0, 1, 2].map((s) => hush(new THREE.MeshStandardMaterial({ ...windowTextures(s, R.rnd), vertexColors: true, emissive: this.look.windows, emissiveIntensity: 0.95, roughness: 0.55, metalness: 0.1 }), f));
     const solidM = hush(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), f);
     const neonM = hushGlow(new THREE.MeshBasicMaterial({ vertexColors: true }), f);
-    const signM = SIGN_WORDS.map((w, i) => hush(new THREE.MeshStandardMaterial({ color: 0x0b0b18, emissiveMap: signTexture(w, NEON[i % NEON.length]), emissive: 0xffffff, emissiveIntensity: 2.3, roughness: 0.4 }), f));
+    const signM = SIGN_WORDS.map((w, i) => hush(new THREE.MeshStandardMaterial({ color: 0x0b0b18, emissiveMap: signTexture(w, this.look.neon[i % this.look.neon.length]), emissive: 0xffffff, emissiveIntensity: 2.3, roughness: 0.4 }), f));
     const roadG = new THREE.PlaneGeometry(ROAD_W, CH); roadG.rotateX(-Math.PI / 2); roadG.translate(0, 0, -CH / 2);
     const paveG = new THREE.PlaneGeometry(520, CH); paveG.rotateX(-Math.PI / 2); paveG.translate(0, -0.05, -CH / 2);
 
@@ -599,9 +604,9 @@ export class HushWorld {
     };
     const tower = (x: number, z: number, w: number, d: number, h: number, rich: boolean) => {
       const side = x > 0 ? -1 : 1;
-      const colour = new THREE.Color(R.pick(PALETTE));
+      const colour = new THREE.Color(R.pick(this.look.palette));
       const dark = colour.clone().multiplyScalar(0.45);
-      const glow = new THREE.Color(R.pick(NEON)).multiplyScalar(1.9);
+      const glow = new THREE.Color(R.pick(this.look.neon)).multiplyScalar(1.9);
       const style = Math.floor(R.rnd() * 3);
       const tiers = rich ? (R.rnd() > 0.5 ? 3 : 2) : 1;
       const hs = tiers === 1 ? [h] : tiers === 2 ? [h * 0.68, h * 0.32] : [h * 0.5, h * 0.3, h * 0.2];
@@ -618,7 +623,7 @@ export class HushWorld {
       solid.push(box(0.3, ant, 0.3, x, y, z, dark));
       neon.push(box(0.6, 0.6, 0.6, x, y + ant, z, glow));
       for (const sz of [-1, 1]) neon.push(box(0.22, hs[0] * R.rr(0.5, 0.95), 0.22, x + (side * w) / 2, 3.6, z + (sz * d) / 2, glow));
-      solid.push(box(1.6, 0.35, d * 0.92, x + side * (w / 2 + 0.8), 3.2, z, new THREE.Color(R.pick(PALETTE))));
+      solid.push(box(1.6, 0.35, d * 0.92, x + side * (w / 2 + 0.8), 3.2, z, new THREE.Color(R.pick(this.look.palette))));
       if (R.rnd() > 0.3 && hs[0] > 11) {
         const sw = Math.min(d * 0.85, R.rr(7, 10));
         const sy = R.rr(6.5, Math.min(13, hs[0] - 3));
@@ -1239,7 +1244,10 @@ export class HushWorld {
     this.hushGroup.visible = hs > 0.01;
     this.dawn = ease(this.dawn, this.dawnTarget, 0.7, dt);
     this.sky.uniforms.dawn.value = this.dawn;
-    (this.scene.fog as THREE.FogExp2).color.setRGB(0.15 + this.dawn * 0.3, 0.14 + this.dawn * 0.3, 0.28 + this.dawn * 0.34, THREE.SRGBColorSpace);
+    {
+      const a = this.look.night.fog, b = this.look.day.fog, k = this.dawn;
+      (this.scene.fog as THREE.FogExp2).color.setRGB(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, THREE.SRGBColorSpace);
+    }
     (this.scene.fog as THREE.FogExp2).density = 0.0052 - this.dawn * 0.0026;
     this.renderer.toneMappingExposure = 0.82 + this.dawn * 0.06;
 

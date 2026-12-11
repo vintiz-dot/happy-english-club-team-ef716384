@@ -53,6 +53,12 @@ The owner asked for "an angry bird version that also takes my questions" (11 Dec
 - **Tests and headless play.** `scripts/pgtest/arcade-monsters.test.mjs` (rules, whole games many times over, roster against the files, album). To watch a game without a screen: `window.__keep` / `window.__ring` give `state()`, `census()` and `world`; step the world in an ASYNC loop (`await null` between `world.step(0.05)` calls, or the chains of promises inside the world never move on).
 - **Not proven yet (11 Dec 2026):** no child has played; the sounds were written without being heard; speed on the classroom laptop is not measured (about 150 to 200 draw calls and 60,000 to 110,000 triangles at medium).
 
+## The looks of the city (themes)
+The owner asked for "more styles and themes like that so I can rotate the options" (11 Dec 2026). A look is the same street in other colours under another sky; rules, questions and gems never change with it.
+- The looks are plain data in `src/lib/arcade/looks.ts` (no 3D import, so the Games page lists them without loading the city): Echo at dusk, Coral Deep, Sugar Rush, Frost Night. `world/materials.ts` (sky) and `world/HushWorld.ts` (buildings, signs, road, fog, light) paint with the look passed as `ModeProps.look`.
+- A mode that plays in the city sets `looks: true` in its `.mode.ts`; the Games page then shows the "City" choice. The default is "A different one each game", which never repeats the last game's look on that computer. A mode with its own scene leaves `looks` out and ignores the prop.
+- A new look is one more entry in `LOOKS`: keep its palette to one family of colours (a look with every colour in it reads the same as the others), give it a night sky (the Hush holds the city) and a brighter day sky (the city awake), and look at it in a headless picture before it ships.
+
 ## Shader and screen gotchas (learnt the slow way)
 - One NaN pixel plus bloom turns the whole picture black: clamp before `sqrt()` or `pow()` of an interpolated value, and never `pow()` a negative.
 - Keep the road matt; a shiny road throws the back light at the camera.

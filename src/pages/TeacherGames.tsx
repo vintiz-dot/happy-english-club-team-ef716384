@@ -13,6 +13,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { archiveSet, assign, listAssignments, listSets, notReady, recentPlays, renameSet, savePlay, saveSet, setDue, unassign, type ClockChoice } from "@/lib/arcade/api";
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
+import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -33,7 +34,7 @@ const screenOf = (m: Mode) => {
   return s;
 };
 
-interface Running { mode: Mode; set: QuestionSet; ear: Ear | null; props: Pick<ModeProps, "plan" | "crews" | "gates" | "answers"> }
+interface Running { mode: Mode; set: QuestionSet; ear: Ear | null; props: Pick<ModeProps, "plan" | "crews" | "gates" | "answers" | "look"> }
 
 function Choice<T extends string | number>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -110,6 +111,9 @@ export default function TeacherGames() {
   const [answers, setAnswers] = useState<GameAnswers>("question");
   const [clock, setClock] = useState<ClockChoice>("auto");
   const [mic, setMic] = useState<boolean | null>(null);
+  // the look of the city: one the teacher picks, or a different one from the last game
+  const [look, setLook] = useState<string>(() => { try { return localStorage.getItem("hush-look") ?? "surprise"; } catch { return "surprise"; } });
+  const pickLook = (v: string) => { setLook(v); try { localStorage.setItem("hush-look", v); } catch { /* a private window: the choice lasts for this visit */ } };
   useEffect(() => { setShift(0); setMic(null); setClock("auto"); }, [classId]);
 
   const base = useMemo(() => planFor(level, shift), [level, shift]);
@@ -126,7 +130,11 @@ export default function TeacherGames() {
 
   const launch = (ear: Ear | null) => {
     if (!mode) return;
-    setRunning({ mode, set, ear, props: { plan: ear ? plan : withChoices(plan, { mic: false }), crews: Math.max(1, Math.min(crews, Math.max(1, players.length))), gates, answers } });
+    let last: string | null = null;
+    try { last = localStorage.getItem("hush-look-last"); } catch { /* no memory of the last game: any look will do */ }
+    const city = mode.looks ? chooseLook(look, last, Math.random()).id : undefined;
+    if (city) try { localStorage.setItem("hush-look-last", city); } catch { /* as above */ }
+    setRunning({ mode, set, ear, props: { plan: ear ? plan : withChoices(plan, { mic: false }), crews: Math.max(1, Math.min(crews, Math.max(1, players.length))), gates, answers, look: city } });
   };
   const start = async () => {
     setProblem(null);
@@ -217,6 +225,9 @@ export default function TeacherGames() {
                 <Choice<GameAnswers> label="Answers" value={answers} onChange={setAnswers} options={[{ value: "question" as GameAnswers, label: "As each question says" }, { value: "say" as GameAnswers, label: "Everything aloud" }, { value: "quiet" as GameAnswers, label: "Quiet: tap, build, type" }]} />
                 {base.seconds != null && (
                   <Choice<ClockChoice> label="Clock" value={clock} onChange={setClock} options={[{ value: "auto" as ClockChoice, label: "Usual" }, { value: "off" as ClockChoice, label: "No clock" }, { value: "relaxed" as ClockChoice, label: "Relaxed" }, { value: "fast" as ClockChoice, label: "Fast" }]} />
+                )}
+                {mode?.looks && (
+                  <Choice<string> label="City" value={look} onChange={pickLook} options={[{ value: "surprise", label: "A different one each game" }, ...LOOKS.map((l) => ({ value: l.id, label: l.name }))]} />
                 )}
                 {answers !== "quiet" && (
                   <Choice<"mic" | "teacher"> label="Spoken answers" value={micOn ? "mic" : "teacher"} onChange={(v) => setMic(v === "mic")} options={[{ value: "teacher", label: "I listen and press the key" }, { value: "mic", label: "The microphone listens too" }]} />

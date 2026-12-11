@@ -34,6 +34,8 @@ export interface ModeProps {
   questions: Question[];
   /** the class's level as rules (levels.ts), already with the teacher's choices */
   plan: Plan;
+  /** which look of the city (lib/arcade/looks.ts), for the modes that play in it; a mode with its own scene ignores it */
+  look?: string;
   /** how many crews, 1 to 4 */
   crews: number;
   /** how many questions the game asks before its finale */
@@ -52,6 +54,8 @@ export interface ModeProps {
 export interface Mode extends GameInfo {
   /** place in the teacher's list, low first (Crew Run is 10; leave gaps) */
   order: number;
+  /** plays in the Hushbreakers city, so the teacher may pick its look (lib/arcade/looks.ts) */
+  looks?: boolean;
   /** the screen, loaded only when a game starts */
   load: () => Promise<ComponentType<ModeProps>>;
 }
