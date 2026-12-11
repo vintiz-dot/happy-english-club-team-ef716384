@@ -108,6 +108,7 @@ const AdminDialogs = lazy(() => import("./AdminDialogs"));
 const AureliaKitPage = lazy(() => import("./AureliaKitPage"));
 const AureliaMotionPage = lazy(() => import("./AureliaMotionPage"));
 const AureliaLessonWorkspacePage = lazy(() => import("./AureliaLessonWorkspacePage"));
+const RecordingCheckPage = lazy(() => import("./RecordingCheckPage"));
 // Project Aurelia QA: the rebuilt pages (screens/*.ts)
 const Auth = lazy(() => import("@/pages/Auth"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
@@ -227,6 +228,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/aurelia/kit" element={<AureliaKitPage />} />
                   <Route path="/aurelia/motion" element={<AureliaMotionPage />} />
                   <Route path="/aurelia/lesson-workspace" element={<AureliaLessonWorkspacePage />} />
+                  <Route path="/aurelia/recording-check" element={<RecordingCheckPage />} />
                   {/* not-found renders the app's own page for an unknown path; every other screen returns to its own */}
                   <Route path="*" element={screen === "not-found" ? <NotFound /> : <Navigate to={path + window.location.search} replace />} />
                 </Routes>
