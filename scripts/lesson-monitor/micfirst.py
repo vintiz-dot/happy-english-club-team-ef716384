@@ -25,7 +25,8 @@ The rule measured here, in this order:
   3. voice    Several candidates, or a candidate known only from the board or a faint turn: the clip's voice against
               the candidates' own turns in THIS lesson (same-lesson anchors) and against the teacher. The best must
               lead the next by a margin and pass its own floor, else the clip stays unsure. A weaker candidate must
-              win against every anchored child of the lesson, not only against the seat's.
+              win against every anchored child of the lesson, not only against the seat's. With three or more
+              candidates at the mic the voice's pick is counted apart ("many") and is not a name (11 Dec, below).
   teacher     The teacher is one more voice in every choice: from the lapel's speech as the children's mics hear it,
               or, when the lapel gave nothing, the voice most of the long clips share that two mics hear and none
               clearly leads (teacher_from_mics), unless that voice passes for an anchored child's.
@@ -36,6 +37,13 @@ who read there too was heard too faintly to bind, there was no teacher track and
 the whole lesson would have gone to that one child with nothing to check them. And the teacher's own mic was silent,
 weak or missing in 4 of the 5 lessons of 5-10 Dec, while on Jupiter 1 Dec the teacher's voice was 115.6 s of the
 211.8 s clearly heard at a one-child mic.
+
+The owner's outside review (11 Dec 2026, "Use this in the voice biometric"): the system must earn the right to name a
+child, on 300 hand-checked turns, at least 99 % of the names right and none wrong. From it: more than two children at
+one mic need more than a voice's choice (many_children; named() never names there), the numbers are also given by clip
+length (by_length: under 1.2 s, 1.2 to 3 s, over 3 s), and decisions() gives the rule's answer for each clip outside
+the turns, for that set's scorer. decisions() names children: its rows belong in a file on the lesson server and
+nowhere else (micfirst_probe.py --decisions-file).
 
 What is reported (mics.enrol.mic_first; seconds and counts, never a child, never a vector): how many turns bound a
 child and why the others did not, how often the board agreed with the mic a turn was heard on, how far the rule
@@ -93,6 +101,10 @@ SETTINGS = {
     "teacher_free_min_clips": 8,    # the shared voice needs this many clips ...
     "teacher_free_min_s": 30.0,     # ... and this many seconds
     "teacher_free_rounds": 5,
+    # The owner's outside review (11 Dec 2026): more than two children at one mic need more than a voice's choice.
+    # At a mic with this many candidate children the voice's pick is counted apart ("many") and is not a name.
+    "many_children": 3,
+    "length_bands_s": (1.2, 3.0),   # the hand-checked set's length strata: under 1.2 s, 1.2 to 3 s, over 3 s
 }
 
 
@@ -106,6 +118,17 @@ def mid(r: dict) -> float:
 
 def clear(r: dict, s: dict = SETTINGS) -> bool:
     return bool(r.get("mics")) and float(r.get("lead_db") or 0.0) >= s["lead_db"]
+
+
+def bands(s: dict = SETTINGS) -> tuple[str, str, str]:
+    lo, hi = s["length_bands_s"]
+    return f"under_{lo:g}s", f"{lo:g}_to_{hi:g}s", f"over_{hi:g}s"
+
+
+def band(d: float, s: dict = SETTINGS) -> str:
+    """A clip's length band. A clip under short_embed_s has no voice at all, so it is never a name."""
+    lo, hi = s["length_bands_s"]
+    return bands(s)[0 if d < lo else 1 if d < hi else 2]
 
 
 # ------------------------------------------------------------------ 1. which mic carries which child
@@ -390,6 +413,17 @@ def decide(v: np.ndarray | None, turn: set[str], board: set[str], cents: dict, m
     return {"rule": "voice", "who": who, "check": "voice"}
 
 
+def named(got: dict, turn: set[str], board: set[str], s: dict = SETTINGS) -> str | None:
+    """The child the rule would name for this clip, or None. Only a voice that said yes is a name: a one-child mic
+    whose voice agrees, or the voice's choice at a mic with fewer than many_children candidates. shadow, held_out
+    and decisions all ask this one function, so what is counted is what would be named."""
+    if got["rule"] == "mic":
+        return got["who"] if got["check"] == "agree" else None
+    if got["rule"] == "voice" and got["who"] not in (None, TEACHER) and len(turn | board) < s["many_children"]:
+        return got["who"]
+    return None
+
+
 # ------------------------------------------------------------------ the numbers
 def _r(d):
     if isinstance(d, dict):
@@ -401,8 +435,8 @@ def reach(rest: list[dict], bound: list[dict], passed: set[str], seats: attribut
           faint: list[dict] | tuple = ()) -> dict:
     """Over the speech outside the turns: seconds with no clear mic, at a mic where nobody is known, at a mic with
     ONE child bound by a turn and nobody else (the mic says who), and where a voice has to choose (several, or a
-    weaker candidate: the board's, a faint turn's)."""
-    t = dict.fromkeys(("speech_s", "low_lead_s", "nobody_s", "one_s", "one_short_s", "choose_s"), 0.0)
+    weaker candidate: the board's, a faint turn's; many_s: the part of it with many_children candidates or more)."""
+    t = dict.fromkeys(("speech_s", "low_lead_s", "nobody_s", "one_s", "one_short_s", "choose_s", "many_s"), 0.0)
     for r in rest:
         d = dur(r)
         t["speech_s"] += d
@@ -416,6 +450,8 @@ def reach(rest: list[dict], bound: list[dict], passed: set[str], seats: attribut
                 t["one_short_s"] += d
         elif turn or board:
             t["choose_s"] += d
+            if len(turn | board) >= s["many_children"]:
+                t["many_s"] += d
         else:
             t["nobody_s"] += d
     return t
@@ -425,10 +461,14 @@ def shadow(results: list[dict], rest_ix: list[int], bound: list[dict], passed: s
            cents: dict, model: str, extra: dict | None, s: dict = SETTINGS, faint: list[dict] | tuple = (),
            scores: dict | None = None) -> dict:
     """What the rule would do with the speech outside the turns, for one voice model, against today's names.
-    would_name_s holds only seconds a voice said yes to: one.agree_s and choose.named_s. by_floor: would_name_s at
-    each quantile in "floors" (scores: anchor_scores; None asks no floor)."""
+    would_name_s holds only what named() names: one.agree_s, and choose.named_s without many.named_s. by_floor:
+    would_name_s at each quantile in "floors" (scores: anchor_scores; None asks no floor). many: the part of choose
+    at mics with many_children candidates or more (the voice's pick there is counted, not named). by_length: per
+    length band, the speech, the part with a clear mic, and what would be named."""
     one = dict.fromkeys(("agree_s", "weak_s", "other_s", "teacher_s", "none_s"), 0.0)
     choose = dict.fromkeys(("named_s", "teacher_s", "unsure_s", "none_s"), 0.0)
+    many = dict.fromkeys(("named_s", "teacher_s", "unsure_s", "none_s"), 0.0)
+    by_length = {b: dict.fromkeys(("speech_s", "clear_s", "named_s"), 0.0) for b in bands(s)}
     today = dict.fromkeys(("named_s", "same_s", "other_s", "new_s"), 0.0)
     would = 0.0
     floors = None if scores is None else floors_at(scores, s["floor_q"])
@@ -440,36 +480,35 @@ def shadow(results: list[dict], rest_ix: list[int], bound: list[dict], passed: s
         was = r.get("named")
         if was:
             today["named_s"] += d
+        length = by_length[band(d, s)]
+        length["speech_s"] += d
         if not clear(r, s):
             continue
+        length["clear_s"] += d
         turn, board = candidates(bound, passed, seats, r["mics"][0], mid(r), faint=faint)
         v = vec_of(i, r, model, extra)
         got = decide(v, turn, board, cents, s["margin"], floors)
         for q, fl in each.items():
-            g = decide(v, turn, board, cents, s["margin"], fl)
-            if (g["rule"] == "mic" and g["check"] == "agree") or (g["rule"] == "voice" and g["who"] not in (None, TEACHER)):
+            if named(decide(v, turn, board, cents, s["margin"], fl), turn, board, s):
                 by_floor[q] += d
-        who = None
         if got["rule"] == "mic":
             one[got["check"] + "_s"] += d
-            who = got["who"] if got["check"] == "agree" else None    # prefer unsure to wrong: no voice, no name
         elif got["rule"] == "voice":
-            if got["check"] == "none":
-                choose["none_s"] += d
-            elif got["who"] == TEACHER:
-                choose["teacher_s"] += d
-            elif got["who"]:
-                choose["named_s"] += d
-                who = got["who"]
-            else:
-                choose["unsure_s"] += d
+            key = ("none_s" if got["check"] == "none" else "teacher_s" if got["who"] == TEACHER
+                   else "named_s" if got["who"] else "unsure_s")
+            choose[key] += d
+            if len(turn | board) >= s["many_children"]:
+                many[key] += d
+        who = named(got, turn, board, s)                              # prefer unsure to wrong: no voice, no name
         if who:
             would += d
+            length["named_s"] += d
             if not was:
                 today["new_s"] += d
             else:
                 today["same_s" if was == who else "other_s"] += d
-    return {"would_name_s": would, "by_floor": by_floor, "one": one, "choose": choose, "today": today,
+    return {"would_name_s": would, "by_floor": by_floor, "by_length": by_length, "one": one, "choose": choose,
+            "many": many, "today": today,
             "anchored": sum(1 for c in cents if c != TEACHER), "teacher_anchor": TEACHER in cents}
 
 
@@ -481,12 +520,15 @@ def held_out(results: list[dict], bound: list[dict], passed: set[str], seats: at
     another mic is a classmate calling out or a wrong mic: nobody knows, elsewhere_s).
     mic: right_s / wrong_s by the mic alone; what the voices' veto would withhold of each (veto_right_s is a loss,
     veto_wrong_s a gain); named_right_s / named_wrong_s: what is left once the voice has to agree (the rule).
-    voice: right_s / wrong_s / unsure_s at each margin."""
+    voice: right_s / wrong_s / unsure_s at each margin; many: the part of it at mics with many_children candidates
+    or more. by_length: per length band, what named() names rightly and wrongly, and what it leaves unnamed."""
     units: dict[str, set] = {}
     for b in bound:
         units.setdefault(b["child"], set()).add(b["unit"])
     mic = dict.fromkeys(("right_s", "wrong_s", "veto_right_s", "veto_wrong_s", "named_right_s", "named_wrong_s"), 0.0)
     by_margin = {f"{m:.2f}": dict.fromkeys(("right_s", "wrong_s", "unsure_s"), 0.0) for m in s["margins"]}
+    many = {f"{m:.2f}": dict.fromkeys(("right_s", "wrong_s", "unsure_s"), 0.0) for m in s["margins"]}
+    by_length = {b: dict.fromkeys(("right_s", "wrong_s", "unnamed_s"), 0.0) for b in bands(s)}
     t = {"low_lead_s": 0.0, "elsewhere_s": 0.0, "nobody_s": 0.0}
     clips, kids = 0, set()
     for b in bound:
@@ -512,6 +554,8 @@ def held_out(results: list[dict], bound: list[dict], passed: set[str], seats: at
                 continue
             clips += 1
             kids.add(b["child"])
+            name = named(got, turn, board, s)
+            by_length[band(d, s)]["unnamed_s" if not name else "right_s" if name == b["child"] else "wrong_s"] += d
             if got["rule"] == "mic":
                 ok = got["who"] == b["child"]
                 mic["right_s" if ok else "wrong_s"] += d
@@ -522,9 +566,12 @@ def held_out(results: list[dict], bound: list[dict], passed: set[str], seats: at
                 continue
             for m in s["margins"]:
                 who = decide(v, turn, board, cents, m, floors)["who"]
-                by_margin[f"{m:.2f}"]["right_s" if who == b["child"] else "unsure_s" if who in (None, TEACHER)
-                                      else "wrong_s"] += d
-    return {"children": len(kids), "clips": clips, **t, "mic": mic, "voice": by_margin}
+                key = "right_s" if who == b["child"] else "unsure_s" if who in (None, TEACHER) else "wrong_s"
+                by_margin[f"{m:.2f}"][key] += d
+                if len(turn | board) >= s["many_children"]:
+                    many[f"{m:.2f}"][key] += d
+    return {"children": len(kids), "clips": clips, **t, "mic": mic, "voice": by_margin, "many": many,
+            "by_length": by_length}
 
 
 def floor_check(results: list[dict], bound: list[dict], anch: dict, teacher: np.ndarray | None, model: str,
@@ -598,29 +645,19 @@ def board_check(bound: list[dict], seats: attribute.Seats) -> dict:
     return out
 
 
-def measure(results: list[dict], rest: list[dict], act: dict, taps: list | None, rturns: list | None,
+def prepare(results: list[dict], rest: list[dict], act: dict, taps: list | None, rturns: list | None,
             seats: attribute.Seats, tracks: dict | None = None, embedders: dict | None = None,
             teacher_spans: list | None = None, allowed: set[str] | None = None, shown: str | None = None,
             s: dict = SETTINGS) -> dict | None:
-    """The report's mics.enrol.mic_first, or None for a lesson without a turn. results: attribute's, every child
-    segment; rest: those outside the turns (what the voice groups are made of)."""
+    """What measure and decisions both stand on, made once: the turns and their bindings, the clips outside the
+    turns, the voices this module had to make itself, and per voice model the lesson's anchors, floors and teacher.
+    None for a lesson without a turn. It holds children and vectors: it never leaves the process."""
     turns = lesson_turns(taps, rturns, s)
     if not turns:
         return None
     shown = shown or voice.SETTINGS["shown_model"]
     bound, refused, faint = bind(act, turns, s)
     passed = passed_mics(bound, seats, s)
-    homes: dict[str, set] = {}
-    for b in bound:
-        if b["mic"] not in passed:
-            homes.setdefault(b["child"], set()).add(b["mic"])
-    out = {"turns": {"all": len(turns), "bound": len(bound), "refused": refused,
-                     "at_passed_mics": sum(1 for b in bound if b["mic"] in passed)},
-           "children": {"bound": len(homes), "at_two_mics": sum(1 for v in homes.values() if len(v) > 1),
-                        "board_only": len(set(seats.by_child) - set(homes)),
-                        "faint_only": len({w["child"] for w in faint} - set(homes))},
-           "board": board_check(bound, seats), "passed_mics": len(passed),
-           "reach": reach(rest, bound, passed, seats, s, faint)}
     ids = {id(r) for r in rest}
     rest_ix = [i for i, r in enumerate(results) if id(r) in ids]
     use = {m: e for m, e in (embedders or {}).items() if m in (shown, SECOND)}
@@ -633,7 +670,7 @@ def measure(results: list[dict], rest: list[dict], act: dict, taps: list | None,
             or (clear(r, s) and sum(map(len, candidates(bound, passed, seats, r["mics"][0], mid(r), faint=faint))) > 0))]
         extra = short_vectors(results, tracks, use, want, s)
         teacher = teacher_anchor(act, tracks, teacher_spans or [], results, use, s)
-    out["short_clips_embedded"] = len(extra)
+    voices = []
     for model, key in ((shown, "shown"), (SECOND, "second")):
         if model == shown and key == "second":
             continue
@@ -644,11 +681,81 @@ def measure(results: list[dict], rest: list[dict], act: dict, taps: list | None,
         mics_voice, info = teacher_from_mics(results, rest_ix, model, extra, s)
         who, told = teacher_class(teacher.get(model), mics_voice, info, centroids(anch, None, None, s),
                                   floors_at(scores, s["floor_q"]))
-        part = shadow(results, rest_ix, bound, passed, seats, centroids(anch, who, None, s), model, extra, s, faint,
-                      scores)
-        part["teacher"] = told
-        part["held_out"] = held_out(results, bound, passed, seats, anch, who, model, extra, s, faint)
-        part["floor_check"] = floor_check(results, bound, anch, who, model, extra, s)
-        part["voice_model"] = model
-        out[key] = part
+        voices.append({"key": key, "model": model, "anch": anch, "scores": scores, "teacher": who, "told": told,
+                       "cents": centroids(anch, who, None, s)})
+    return {"turns": turns, "bound": bound, "refused": refused, "faint": faint, "passed": passed, "rest_ix": rest_ix,
+            "extra": extra, "voices": voices}
+
+
+def measure(results: list[dict], rest: list[dict], act: dict, taps: list | None, rturns: list | None,
+            seats: attribute.Seats, tracks: dict | None = None, embedders: dict | None = None,
+            teacher_spans: list | None = None, allowed: set[str] | None = None, shown: str | None = None,
+            s: dict = SETTINGS, ready: dict | None = None) -> dict | None:
+    """The report's mics.enrol.mic_first, or None for a lesson without a turn. results: attribute's, every child
+    segment; rest: those outside the turns (what the voice groups are made of). ready: prepare()'s answer for the
+    same lesson, when the caller has it already (the probe, which asks decisions() too)."""
+    p = ready or prepare(results, rest, act, taps, rturns, seats, tracks, embedders, teacher_spans, allowed, shown, s)
+    if p is None:
+        return None
+    bound, faint, passed = p["bound"], p["faint"], p["passed"]
+    homes: dict[str, set] = {}
+    for b in bound:
+        if b["mic"] not in passed:
+            homes.setdefault(b["child"], set()).add(b["mic"])
+    out = {"turns": {"all": len(p["turns"]), "bound": len(bound), "refused": p["refused"],
+                     "at_passed_mics": sum(1 for b in bound if b["mic"] in passed)},
+           "children": {"bound": len(homes), "at_two_mics": sum(1 for v in homes.values() if len(v) > 1),
+                        "board_only": len(set(seats.by_child) - set(homes)),
+                        "faint_only": len({w["child"] for w in faint} - set(homes))},
+           "board": board_check(bound, seats), "passed_mics": len(passed),
+           "reach": reach(rest, bound, passed, seats, s, faint)}
+    out["short_clips_embedded"] = len(p["extra"])
+    for v in p["voices"]:
+        part = shadow(results, p["rest_ix"], bound, passed, seats, v["cents"], v["model"], p["extra"], s, faint,
+                      v["scores"])
+        part["teacher"] = v["told"]
+        part["held_out"] = held_out(results, bound, passed, seats, v["anch"], v["teacher"], v["model"], p["extra"], s,
+                                    faint)
+        part["floor_check"] = floor_check(results, bound, v["anch"], v["teacher"], v["model"], p["extra"], s)
+        part["voice_model"] = v["model"]
+        out[v["key"]] = part
     return dict(_r(out), lead_db=s["lead_db"], margin=s["margin"], floor_q=s["floor_q"])
+
+
+def decisions(results: list[dict], seats: attribute.Seats, ready: dict | None, rec: str | None = None,
+              s: dict = SETTINGS) -> list[dict]:
+    """What the rule says of EACH clip outside the children's own turns, for the hand-checked set's scorer (the
+    owner's outside review, 11 Dec 2026: 300 turns, two people, 99 % of the names right and none wrong before it
+    may name). One row per clip and voice model ("shown", "second"; None for a lesson with no voice at all):
+      {"rec", "a", "e", "mic", "len", "band", "model", "rule", "check", "who", "named", "cands"}
+    rule / check as decide() gives them, check "low_lead" for a clip no mic clearly leads; who: the mic's child or
+    the voice's pick, "T" for the teacher, None; named: what named() says, the ONLY thing that would be a name;
+    cands: the children known at the clip's mic. A hand-checked turn is this clip when it is at the same mic and
+    this clip covers half of it or more.
+    The clips INSIDE the turns are not here: they are the lesson's enrolment clips, and a check that used them
+    would mark its own homework (held_out judges those, each with its own turn left out).
+    THIS LIST NAMES CHILDREN. It is for a file on the lesson server only: never the report, never a log line,
+    never a message. ready: prepare()'s answer."""
+    if ready is None:
+        return []
+    bound, faint, passed, extra = ready["bound"], ready["faint"], ready["passed"], ready["extra"]
+    voices = ready["voices"] or [{"key": None, "model": None, "cents": {}, "scores": None}]
+    floors = [None if v["scores"] is None else floors_at(v["scores"], s["floor_q"]) for v in voices]
+    rows = []
+    for i in ready["rest_ix"]:
+        r = results[i]
+        d = dur(r)
+        row = {"rec": rec, "a": round(float(r["a"]), 2), "e": round(float(r["e"]), 2),
+               "mic": r["mics"][0] if r.get("mics") else None, "len": round(d, 2), "band": band(d, s)}
+        if not clear(r, s):
+            rows += [dict(row, model=v["key"], rule=None, check="low_lead", who=None, named=False, cands=0)
+                     for v in voices]
+            continue
+        turn, board = candidates(bound, passed, seats, r["mics"][0], mid(r), faint=faint)
+        for v, fl in zip(voices, floors):
+            got = decide(None if v["model"] is None else vec_of(i, r, v["model"], extra), turn, board, v["cents"],
+                         s["margin"], fl)
+            rows.append(dict(row, model=v["key"], rule=got["rule"], check=got["check"],
+                             who="T" if got["who"] == TEACHER else got["who"],
+                             named=named(got, turn, board, s) is not None, cands=len(turn | board)))
+    return rows

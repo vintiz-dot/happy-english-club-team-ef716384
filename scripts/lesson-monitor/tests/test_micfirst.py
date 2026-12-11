@@ -1,6 +1,7 @@
 """micfirst.py (10 Dec 2026): naming by mic first, in shadow. A child's own turn binds the child to a mic, a clear
-clip at a mic with one bound child is that child's when the voice agrees (11 Dec), a voice chooses between children
-at one mic. Numbers only; nothing is named. Synthetic frames and synthetic vectors only."""
+clip at a mic with one bound child is that child's when the voice agrees (11 Dec), a voice chooses between two
+children at one mic, and three or more at one mic are counted apart and never named (the owner's outside review,
+11 Dec). Numbers only; nothing is named. Synthetic frames and synthetic vectors only."""
 from __future__ import annotations
 
 import json
@@ -192,6 +193,27 @@ def test_a_child_known_only_from_the_board_is_named_only_when_the_voice_agrees_a
     assert micfirst.decide(e(6, 0.02, 2), {KB}, {KA}, CENTS, 0.05)["who"] is None
 
 
+def test_only_a_voice_that_said_yes_is_a_name_and_never_at_a_mic_with_three_children():
+    mic = lambda check: {"rule": "mic", "who": KA, "check": check}                       # noqa: E731
+    assert micfirst.named(mic("agree"), {KA}, set()) == KA
+    assert [micfirst.named(mic(c), {KA}, set()) for c in ("weak", "other", "teacher", "none")] == [None] * 4
+    pick = {"rule": "voice", "who": KB, "check": "voice"}
+    assert micfirst.named(pick, {KA, KB}, set()) == KB
+    assert micfirst.named(pick, {KB}, {KA}) == KB
+    # the owner's outside review (11 Dec): more than two children at one mic need more than a voice's choice
+    assert micfirst.named(pick, {KA, KB, KC}, set()) is None
+    assert micfirst.named(pick, {KA, KB}, {KC}) is None                                  # the board's child counts too
+    assert micfirst.named({"rule": "voice", "who": micfirst.TEACHER, "check": "voice"}, {KA, KB}, set()) is None
+    assert micfirst.named({"rule": "voice", "who": None, "check": "voice"}, {KA, KB}, set()) is None
+    assert micfirst.named({"rule": None, "who": None, "check": "none"}, set(), set()) is None
+
+
+def test_a_clips_length_band():
+    assert micfirst.bands() == ("under_1.2s", "1.2_to_3s", "over_3s")
+    assert [micfirst.band(d) for d in (0.3, 1.19, 1.2, 2.99, 3.0, 40.0)] == [
+        "under_1.2s", "under_1.2s", "1.2_to_3s", "1.2_to_3s", "over_3s", "over_3s"]
+
+
 # ------------------------------------------------------------------ the numbers
 def lesson():
     """KA at mic1 and KB at mic2 (the board has them the other way round), KC and KD share mic3. Every child has two
@@ -226,7 +248,7 @@ def test_the_numbers_of_a_lesson():
     assert got["children"] == {"bound": 4, "at_two_mics": 0, "board_only": 0, "faint_only": 0}
     assert got["board"] == {"checked": 4, "same": 0, "other": 4} and got["passed_mics"] == 0
     assert got["reach"] == {"speech_s": 36.8, "low_lead_s": 4.0, "nobody_s": 4.0, "one_s": 18.8, "one_short_s": 0.8,
-                            "choose_s": 10.0}
+                            "choose_s": 10.0, "many_s": 0.0}
     s = got["shown"]
     assert s["voice_model"] == "ecapa" and s["anchored"] == 4 and s["teacher_anchor"] is False
     assert s["one"] == {"agree_s": 9.0, "weak_s": 3.0, "other_s": 6.0, "teacher_s": 0.0, "none_s": 0.8}
@@ -239,6 +261,12 @@ def test_the_numbers_of_a_lesson():
                             "match": None}
     # the same at every floor here: these voices are far apart
     assert s["by_floor"] == {q: 16.0 for q in ("0.00", "0.10", "0.25", "0.50")}
+    # by clip length: the two clips under 1.2 s have no voice, the 2 s one is between two children
+    assert s["by_length"] == {"under_1.2s": {"speech_s": 1.8, "clear_s": 1.8, "named_s": 0.0},
+                              "1.2_to_3s": {"speech_s": 2.0, "clear_s": 2.0, "named_s": 0.0},
+                              "over_3s": {"speech_s": 33.0, "clear_s": 29.0, "named_s": 16.0}}
+    # mic3 has two children: nothing here is "many"
+    assert s["many"] == {"named_s": 0.0, "teacher_s": 0.0, "unsure_s": 0.0, "none_s": 0.0}
     assert "second" not in got and (got["lead_db"], got["margin"], got["floor_q"]) == (6.0, 0.05, 0.1)
 
 
@@ -252,6 +280,11 @@ def test_held_out_decides_each_turn_without_it():
     # KC and KD share mic3: their clips are chosen by voice, with the other turn as the only anchor
     assert h["voice"] == {m: {"right_s": 80.0, "wrong_s": 0.0, "unsure_s": 0.0} for m in ("0.00", "0.05", "0.10")}
     assert (h["children"], h["clips"], h["nobody_s"], h["elsewhere_s"], h["low_lead_s"]) == (4, 32, 0.0, 0.0, 0.0)
+    # every held-out clip is 5 s long, and all 160 s would be named rightly; two at a mic is not "many"
+    assert h["by_length"] == {"under_1.2s": {"right_s": 0.0, "wrong_s": 0.0, "unnamed_s": 0.0},
+                              "1.2_to_3s": {"right_s": 0.0, "wrong_s": 0.0, "unnamed_s": 0.0},
+                              "over_3s": {"right_s": 160.0, "wrong_s": 0.0, "unnamed_s": 0.0}}
+    assert h["many"] == {m: {"right_s": 0.0, "wrong_s": 0.0, "unsure_s": 0.0} for m in ("0.00", "0.05", "0.10")}
 
 
 def test_the_floor_is_checked_against_the_truth_own_clips_and_a_classmates():
@@ -308,6 +341,44 @@ def test_held_out_counts_a_wrong_name_a_classmate_elsewhere_and_what_the_veto_do
     assert h["voice"] == {m: {"right_s": 20.0, "wrong_s": 0.0, "unsure_s": 0.0} for m in ("0.00", "0.05", "0.10")}
     # KA's first turn without itself: nobody is known at mic1; the classmate at mic3 is not judged; one clip had no clear mic
     assert (h["nobody_s"], h["elsewhere_s"], h["low_lead_s"], h["children"], h["clips"]) == (20.0, 5.0, 2.0, 2, 12)
+
+
+def lesson_of_three():
+    """KA alone at mic1; KB, KC and KD share mic3 (the board seats them there, so it is a shared seat, not a mic
+    passed around). Every child has two turns."""
+    kids = ((KA, "mic1", 1), (KB, "mic3", 4), (KC, "mic3", 6), (KD, "mic3", 7))
+    starts = {KA: (10, 300), KB: (50, 340), KC: (90, 380), KD: (130, 420)}
+    act = make_act(500, heard=[(m, a, a + 30, 12) for c, m, _ in kids for a in starts[c]])
+    taps = sorted(((c, float(a), a + 30.0) for c, _, _ in kids for a in starts[c]), key=lambda t: t[1])
+    inside = [clip(a + 2 + 6 * j, a + 7 + 6 * j, m, wob(k, j)) for c, m, k in kids for a in starts[c] for j in range(4)]
+    rest = [clip(200, 205, "mic1", e(1, 0.02, 91)),                     # KA at KA's mic, KA's voice
+            clip(214, 218, "mic3", e(6, 0.02, 93)),                     # KC's voice at the mic of three
+            clip(225, 227, "mic3", unit(e(6) + e(7))),                  # between two of them
+            clip(229, 230, "mic3")]                                     # no voice
+    return act, taps, inside + rest, rest, seats(**{KB: "mic3", KC: "mic3", KD: "mic3"})
+
+
+def test_three_children_at_one_mic_are_counted_apart_and_not_named():
+    act, taps, results, rest, board = lesson_of_three()
+    got = micfirst.measure(results, rest, act, taps, [], board, shown="ecapa")
+    assert got["passed_mics"] == 0 and got["children"]["bound"] == 4
+    assert got["reach"] == {"speech_s": 12.0, "low_lead_s": 0.0, "nobody_s": 0.0, "one_s": 5.0, "one_short_s": 0.0,
+                            "choose_s": 7.0, "many_s": 7.0}
+    s = got["shown"]
+    # the voice picks KC for 4 s, and that is counted ...
+    assert s["choose"] == {"named_s": 4.0, "teacher_s": 0.0, "unsure_s": 2.0, "none_s": 1.0}
+    assert s["many"] == s["choose"]
+    # ... but it is not a name: only KA's 5 s at KA's own mic are
+    assert s["would_name_s"] == 5.0 and s["by_floor"] == {q: 5.0 for q in ("0.00", "0.10", "0.25", "0.50")}
+    assert s["by_length"]["over_3s"] == {"speech_s": 9.0, "clear_s": 9.0, "named_s": 5.0}
+    assert s["today"] == {"named_s": 0.0, "same_s": 0.0, "other_s": 0.0, "new_s": 5.0}
+    h = s["held_out"]
+    # with the truth known the voice is right about all 120 s at the mic of three (3 children x 8 clips x 5 s):
+    # that is what the hand-checked set has to show on real lessons before three at a mic may be named
+    assert h["voice"] == {m: {"right_s": 120.0, "wrong_s": 0.0, "unsure_s": 0.0} for m in ("0.00", "0.05", "0.10")}
+    assert h["many"] == h["voice"]
+    assert h["mic"]["named_right_s"] == 40.0 and h["mic"]["named_wrong_s"] == 0.0
+    assert h["by_length"]["over_3s"] == {"right_s": 40.0, "wrong_s": 0.0, "unnamed_s": 120.0}
 
 
 def test_a_lesson_with_one_voice_names_nothing_and_a_faintly_heard_classmate_shares_the_mic():
@@ -431,7 +502,7 @@ def test_a_lesson_without_a_lapel_still_keeps_the_teachers_words_off_a_child():
     prompt = [clip(452, 458, "mic1", e(5, 0.02, 98))]
     got = micfirst.measure(results + talk + prompt, rest + talk + prompt, act, taps, [], NO_BOARD, shown="ecapa")
     assert got["reach"] == {"speech_s": 106.8, "low_lead_s": 68.0, "nobody_s": 4.0, "one_s": 24.8, "one_short_s": 0.8,
-                            "choose_s": 10.0}
+                            "choose_s": 10.0, "many_s": 0.0}
     s = got["shown"]
     # a teacher's voice is in the choice, and it came from the mics (the one-mic clip without a lead is not asked)
     assert s["teacher_anchor"] is True
@@ -440,6 +511,56 @@ def test_a_lesson_without_a_lapel_still_keeps_the_teachers_words_off_a_child():
     # the prompt at KA's mic is the teacher's; everything else is as in the lesson with no teacher at all
     assert s["one"] == {"agree_s": 9.0, "weak_s": 3.0, "other_s": 6.0, "teacher_s": 6.0, "none_s": 0.8}
     assert s["would_name_s"] == 16.0
+
+
+# ------------------------------------------------------------------ each clip's answer, for the hand-checked set
+def test_each_clip_outside_the_turns_gets_one_answer_for_the_hand_checked_set():
+    act, taps, results, rest = lesson()
+    board = seats(**{KA: "mic2", KB: "mic1"})
+    ready = micfirst.prepare(results, rest, act, taps, [], board, shown="ecapa")
+    rows = micfirst.decisions(results, board, ready, rec="rec-1")
+    assert [(r["a"], r["e"], r["mic"], r["rule"], r["check"], r["who"], r["named"], r["cands"], r["band"]) for r in rows] == [
+        (200.0, 205.0, "mic1", "mic", "agree", KA, True, 1, "over_3s"),
+        (206.0, 206.8, "mic1", "mic", "none", KA, False, 1, "under_1.2s"),     # the mic says KA; no voice, no name
+        (208.0, 212.0, "mic2", "mic", "agree", KB, True, 1, "over_3s"),
+        (214.0, 218.0, "mic3", "voice", "voice", KC, True, 2, "over_3s"),
+        (220.0, 223.0, "mic3", "voice", "voice", KD, True, 2, "over_3s"),
+        (225.0, 227.0, "mic3", "voice", "voice", None, False, 2, "1.2_to_3s"),
+        (229.0, 230.0, "mic3", "voice", "none", None, False, 2, "under_1.2s"),
+        (232.0, 236.0, "mic4", None, "none", None, False, 0, "over_3s"),
+        (238.0, 244.0, "mic1", "mic", "other", KA, False, 1, "over_3s"),       # who: whose it SHOULD be; not a name
+        (246.0, 250.0, "mic1", None, "low_lead", None, False, 0, "over_3s"),
+        (252.0, 255.0, "mic1", "mic", "weak", KA, False, 1, "over_3s")]
+    assert {(r["rec"], r["model"]) for r in rows} == {("rec-1", "shown")} and [r["len"] for r in rows][:2] == [5.0, 0.8]
+    # the list and the report's numbers are one rule: what is named here is would_name_s there
+    got = micfirst.measure(results, rest, act, taps, [], board, shown="ecapa", ready=ready)
+    assert sum(r["len"] for r in rows if r["named"]) == got["shown"]["would_name_s"] == 16.0
+    assert got == micfirst.measure(results, rest, act, taps, [], board, shown="ecapa")
+    # the children's own turns are the lesson's enrolment clips: none of them is in the list
+    assert not any(t[1] <= (r["a"] + r["e"]) / 2 < t[2] for r in rows for t in taps)
+    json.dumps(rows)                                                   # plain values: one JSON object per line
+    assert micfirst.decisions(results, board, None) == []              # a lesson without a turn
+
+
+def test_the_list_says_teacher_and_three_at_a_mic_and_works_without_any_voice():
+    act, taps, results, rest, board = lesson_of_three()
+    # the teacher talks to the class between the turns (every mic hears it), then prompts at the mic of three
+    talk = [shared(a + 4.5 * j, a + 4 + 4.5 * j, wob(5, j)) for a in (161, 262) for j in range(8)]
+    prompt = [clip(452, 458, "mic3", e(5, 0.02, 98))]
+    everything, outside = results + talk + prompt, rest + talk + prompt
+    ready = micfirst.prepare(everything, outside, act, taps, [], board, shown="ecapa")
+    rows = micfirst.decisions(everything, board, ready)
+    at3 = [(r["a"], r["who"], r["named"], r["cands"]) for r in rows if r["mic"] == "mic3" and r["rule"]]
+    # the voice's pick at the mic of three is in the list, and it is not a name; the teacher is "T", never a child
+    assert at3 == [(214.0, KC, False, 3), (225.0, None, False, 3), (229.0, None, False, 3), (452.0, "T", False, 3)]
+    assert sum(1 for r in rows if r["check"] == "low_lead") == 16 and "\\u0000" not in json.dumps(rows)
+    assert [r["a"] for r in rows if r["named"]] == [200.0]
+    # no voice model at all (no vector anywhere): the mic still says whose a clip should be, and nothing is a name
+    bare = [dict(r, vecs={}) for r in results]
+    ready = micfirst.prepare(bare, bare[-4:], act, taps, [], board, shown="ecapa")
+    rows = micfirst.decisions(bare, board, ready, rec="rec-2")
+    assert [(r["model"], r["rule"], r["check"], r["who"], r["named"]) for r in rows] == [
+        (None, "mic", "none", KA, False)] + [(None, "voice", "none", None, False)] * 3
 
 
 def test_the_numbers_carry_no_child_no_vector_and_no_word_the_database_refuses():

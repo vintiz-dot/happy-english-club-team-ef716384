@@ -1,6 +1,6 @@
 """Naming by MIC first, MEASURED on lessons whose audio is still kept (owner, 10 Dec 2026: "go over those recordings
-... find a solution to this mess"). Saves and uploads NOTHING. Prints numbers only: no name, no child id, no word of
-the lesson, no vector.
+... find a solution to this mess"). Uploads NOTHING, and saves nothing unless --decisions-file is given. Prints
+numbers only: no name, no child id, no word of the lesson, no vector.
 
   PY scripts/lesson-monitor/micfirst_probe.py <recording id> [<recording id> ...] [--models ecapa,3dspeaker_eres2netv2]
 
@@ -25,6 +25,10 @@ of 10 Dec):
   bleed_probe, heard_rule   (second run) the naming-rate thread's bleed_probe.py, when a copy stands beside this file:
               why the teacher's bleed still reads 41-59 dB on four of these lessons, and the cheap figures again
               (child seconds, clear lead, turns heard, how far the turns reach) as its candidate rule sees the lesson
+  decisions   (the owner's outside review, 11 Dec) only with --decisions-file PATH: micfirst.decisions, what the rule
+              says of each clip outside the children's own turns, one JSON object per line, for the hand-checked
+              set's scorer. THAT FILE NAMES CHILDREN (ids and clip times): it is written on the lesson server, for
+              the job's account only, and never printed, uploaded or copied off the server. Printed: the count.
 
 How it runs: exactly the overnight job's download and multimic.prepare (the teacher's file decisions, deleted files,
 the same-take rule), into the audio folder (the server's tmpfs), deleted at the end whatever happens. No transcription,
@@ -38,6 +42,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import sys
 import time
@@ -568,17 +573,45 @@ def outside(results: list[dict], taps: list, rturns: list) -> list[dict]:
     return [r for r in results if not any(a <= mid(r) < b for a, b in spans)]
 
 
-def shadow_part(results: list[dict], lk, marks: list[dict], seats, tracks: dict, embs: dict, allowed: set[str]) -> dict:
+def shadow_part(results: list[dict], lk, marks: list[dict], seats, tracks: dict, embs: dict, allowed: set[str],
+                decided: list | None = None, rid: str | None = None) -> dict:
     """micfirst.measure as the overnight job would call it. The job embeds clips from attribute's embed_min_s up, so
-    the vectors this probe made for shorter clips are left out: micfirst makes the ones it needs itself."""
+    the vectors this probe made for shorter clips are left out: micfirst makes the ones it needs itself.
+    decided: a list to fill with micfirst.decisions for this lesson (rows that name children: for keep_decisions
+    only, never for the printed numbers)."""
     import micfirst
     floor = attribute.SETTINGS["embed_min_s"]
     live = [r if dur(r) >= floor else dict(r, vecs={}) for r in results]
     taps, rturns = live_turns(marks, lk.duration_s, lk.act, allowed)
+    rest = outside(live, taps, rturns)
     t = time.time()
-    out = micfirst.measure(live, outside(live, taps, rturns), lk.act, taps, rturns, seats, tracks, embs,
-                           lk.teacher_spans, allowed) or {}
+    ready = micfirst.prepare(live, rest, lk.act, taps, rturns, seats, tracks, embs, lk.teacher_spans, allowed)
+    out = micfirst.measure(live, rest, lk.act, taps, rturns, seats, ready=ready) or {}
+    if decided is not None:
+        decided.extend(micfirst.decisions(live, seats, ready, rec=rid))
     return dict(out, seconds_taken=round(time.time() - t))
+
+
+def keep_decisions(path: Path, rid: str, rows: list[dict]) -> int:
+    """This lesson's rows into the decisions file, one JSON object per line, replacing the lesson's earlier rows (a
+    second run of a lesson never doubles it). The file names children: it is made for its owner only (0600), in a
+    folder on the lesson server, and written whole beside itself first so a stopped run leaves the old file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = []
+    if path.exists():
+        for ln in path.read_text().splitlines():
+            try:
+                if json.loads(ln).get("rec") != rid:
+                    old.append(ln)
+            except ValueError:  # a line cut short by a stopped run
+                continue
+    tmp = path.with_name(path.name + ".part")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.writelines(ln + "\n" for ln in old + [json.dumps(r, separators=(",", ":")) for r in rows])
+    os.replace(tmp, path)
+    return len(rows)
 
 
 def teacher_part(lk, folder: Path, tracks: dict, marks: list[dict], seats, klass, allowed: set[str],
@@ -623,9 +656,11 @@ def teacher_part(lk, folder: Path, tracks: dict, marks: list[dict], seats, klass
     return out
 
 
-def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN_S) -> dict:
+def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN_S,
+            decisions_file: Path | None = None) -> dict:
     import multimic
     t0 = time.time()
+    decided: list | None = [] if decisions_file else None
     folder = pc.out(pc.audio_dir() / f"probe-{rid}")
     try:
         row, by, window, use_teacher = _download(api, rid, folder, log)
@@ -651,7 +686,8 @@ def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN
         turns = truth_turns(marks, lk.duration_s, lk.act, answers)
         out = analyse(results, lk.act, lk.teacher_spans, seats, turns, lk.duration_s, list(embs), answers)
         t2 = time.time()
-        for name, part in (("mic_first", lambda: {"mic_first": shadow_part(results, lk, marks, seats, tracks, embs, allowed)}),
+        for name, part in (("mic_first", lambda: {"mic_first": shadow_part(results, lk, marks, seats, tracks, embs, allowed,
+                                                                           decided, rid)}),
                            ("teacher", lambda: teacher_part(lk, folder, tracks, marks, seats, klass, allowed,
                                                             use_teacher, log))):
             try:
@@ -660,6 +696,12 @@ def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN
                 import traceback
                 f = traceback.extract_tb(e.__traceback__)[-1]
                 out[name + "_error"] = f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"
+        if decisions_file and "mic_first_error" not in out:
+            try:
+                out["decisions"] = {"kept": keep_decisions(decisions_file, rid, decided or []),
+                                    "named": sum(1 for r in decided or [] if r["named"])}
+            except Exception as e:  # noqa: BLE001 - the numbers are still worth having
+                out["decisions_error"] = type(e).__name__
         del tracks
         files = [ln for t in (lk.alignment.get("tracks") or {}).values() if isinstance(t, dict) for ln in t.get("files") or []]
         out.update(rid=rid[:8], date=str(row.get("session_date")), mics=sorted(lk.aligned),
@@ -696,6 +738,9 @@ def main(argv=None) -> int:
     ap.add_argument("--models", default="3dspeaker_eres2netv2")
     ap.add_argument("--embed-min-s", type=float, default=EMBED_MIN_S,
                     help="the shortest clip given a voice vector (the overnight job's own floor is 1.0)")
+    ap.add_argument("--decisions-file", type=Path, default=None,
+                    help="keep micfirst.decisions per clip in this file ON THE SERVER (it names children; never "
+                         "copy it off the server). Left out: nothing is saved.")
     a = ap.parse_args(argv)
     pc.check_root()
     import supa
@@ -704,7 +749,7 @@ def main(argv=None) -> int:
     print(f"models: {', '.join(embs)}", flush=True)
     for rid in a.recordings:
         try:
-            out = measure(api, rid, embs, embed_min_s=a.embed_min_s)
+            out = measure(api, rid, embs, embed_min_s=a.embed_min_s, decisions_file=a.decisions_file)
         except Exception as e:  # noqa: BLE001 - one lesson failing never stops the others; a code location, no message
             import traceback
             f = traceback.extract_tb(e.__traceback__)[-1]
