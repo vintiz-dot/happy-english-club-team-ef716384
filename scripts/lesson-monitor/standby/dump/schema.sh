@@ -2,6 +2,8 @@
 # version .github/workflows/db-backup.yml runs, so the nightly files are the ones docs/BACKUPS.md restores. Two changes:
 # no connection lines (db_backup.py gives them on stdin, never on a command line) and no --role "postgres" (the
 # server signs in as hec_standby, which reads everything through pg_read_all_data + BYPASSRLS but is not postgres).
+# Added 11 Dec 2026: --snapshot when HEC_SNAPSHOT is set, so the nightly restore test can count main's rows in the very
+# moment the dump read (db_backup.py, restore_test.py).
 
 
 # Explanation of pg_dump flags:
@@ -23,6 +25,7 @@
 pg_dump \
     --schema-only \
     --quote-all-identifier \
+    ${HEC_SNAPSHOT:+--snapshot="$HEC_SNAPSHOT"} \
     --exclude-schema "information_schema|pg_*|_analytics|_realtime|_supavisor|auth|etl|extensions|pgbouncer|realtime|storage|supabase_functions|supabase_migrations|cron|dbdev|graphql|graphql_public|net|pgmq|pgsodium|pgsodium_masks|pgtle|repack|tiger|tiger_data|timescaledb_*|_timescaledb_*|topology|vault" \
      \
 | sed -E 's/^\\(un)?restrict .*$/-- &/' \
