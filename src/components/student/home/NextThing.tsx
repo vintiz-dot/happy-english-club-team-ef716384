@@ -78,7 +78,12 @@ function DueBadge({ due }: { due: string | null | undefined }) {
   return <StatusBadge className={shape}>{words(en("next.noDue"), vi("next.noDue"))}</StatusBadge>;
 }
 
-export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
+/**
+ * `gameWaiting` (UX audit, 12 Dec 2026): the teacher set a game for home that this child has not finished. With no
+ * homework and no class today the hero is then the game's card below (HomeGames.tsx), not the finish line: the home
+ * must not say "all done" with a game from the teacher still waiting.
+ */
+export function NextThing({ data, band, gameWaiting = false }: { data: HomeData; band: AgeBand; gameWaiting?: boolean }) {
   const { en } = useCopy();
   const hw = data.homework;
   const big = band === "early";
@@ -194,6 +199,7 @@ export function NextThing({ data, band }: { data: HomeData; band: AgeBand }) {
       </section>
     );
   }
+  if (gameWaiting) return null;
   // junior and teen show the same lesson in "Up next" right below: the finish line does not repeat it (finding 14)
   const showsUpNext = band === "junior" || band === "teen";
   // One quiet next step on the finish card for the older bands, when there is handed-in work to look back at

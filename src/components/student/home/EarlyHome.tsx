@@ -18,6 +18,8 @@ import { Video, Volume2 } from "lucide-react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
 import { NextThing } from "@/components/student/home/NextThing";
+import { HomeGameDoor, useHomeGames } from "@/components/student/home/HomeGames";
+import { gameWaiting } from "@/lib/arcade/homeGames";
 import { StarJar } from "@/components/student/home/StarJar";
 import { WeekStrip } from "@/components/student/home/WeekStrip";
 import { ClassBlocks } from "@/components/student/home/ClassBlocks";
@@ -75,8 +77,12 @@ function Stars({ data }: { data: HomeData }) {
 }
 
 export function EarlyHome({ data }: { data: HomeData }) {
+  // A game the teacher set for home (UX audit, 12 Dec 2026): a door of its own, and Pip does not wave goodbye while
+  // it waits.
+  const games = useHomeGames(data.studentId);
+  const waiting = gameWaiting(games);
   // Nothing left to do today: Pip waves goodbye instead of cheering on the next thing.
-  const finished = data.homework.ready && !data.homework.next && !data.sessions.some((x) => x.status === "Scheduled" && dayjs(x.date).isSame(dayjs(), "day"));
+  const finished = !waiting && data.homework.ready && !data.homework.next && !data.sessions.some((x) => x.status === "Scheduled" && dayjs(x.date).isSame(dayjs(), "day"));
   const hasVideoHomework = data.homework.all.some((h) => h.submission_type === "video");
   // Pip's line lands under the next thing, so "Open my homework" is on the first screen of a 375 x 812 phone.
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -89,8 +95,10 @@ export function EarlyHome({ data }: { data: HomeData }) {
         trailing={<SoundToggle />}
       />
 
-      <NextThing data={data} band="early" />
+      <NextThing data={data} band="early" gameWaiting={waiting} />
       <div ref={setSlot} />
+
+      <HomeGameDoor lines={games} />
 
       {hasVideoHomework && <VideoDoor />}
 

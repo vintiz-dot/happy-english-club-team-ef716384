@@ -628,6 +628,7 @@ const SUITES = [
   { name: "zalo lesson reports", file: "zalo-lesson-reports.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql"] },
   // Lesson reports reach parents as free phone alerts: phones, queue, claim/done, the page's calls (owner, 9 Dec 2026).
   { name: "parent page manifest", file: "parent-page-manifest.test.mjs", migrations: [] },
+  { name: "app icons for home screens and the taskbar", file: "app-icons.test.mjs", migrations: [] },
   // Class nicknames + feedback names the child by the official full name (owner, 9 Dec 2026).
   { name: "student nicknames", file: "student-nicknames.test.mjs", migrations: ["20261210030000_student_nicknames.sql"] },
   { name: "parent push alerts", file: "parent-push-alerts.test.mjs", migrations: ["20261209200000_zalo_lesson_reports.sql", "20261209230000_parent_push_alerts.sql"] },

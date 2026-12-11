@@ -25,12 +25,14 @@ import { LessonOverviewsCard } from "@/components/student/LessonOverviewsCard";
 import { StudentWallet } from "@/components/student/StudentWallet";
 import { StudentClassLeaderboard } from "@/components/student/StudentClassLeaderboard";
 import { NextThing } from "@/components/student/home/NextThing";
+import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames";
+import { gameWaiting } from "@/lib/arcade/homeGames";
 import { FOCUS } from "@/components/student/nova/ivory";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/lib/copy/useCopy";
 import { HomeGreeting } from "./HomeGreeting";
 import { LevelJourney, ProgressRing } from "./ProgressPanel";
-import { GamesLink, JourneyLink, OtherWork, StreakLine, UpNext } from "./HomeSections";
+import { JourneyLink, OtherWork, StreakLine, UpNext } from "./HomeSections";
 import { WeekStrip } from "./WeekStrip";
 import type { HomeData } from "./types";
 
@@ -62,6 +64,9 @@ export function TeenHome({ data }: { data: HomeData }) {
   const { en } = useCopy();
   const [view, setView] = useState<"mine" | "class">("mine");
   const classes = data.enrolledClasses.filter((e: any) => e.classes?.id);
+  // A game the teacher set for home (UX audit, 12 Dec 2026): its card follows the next thing; the quiet link that
+  // opened an empty games page with nothing set went (More still has it).
+  const games = useHomeGames(data.studentId);
   // Round 4 (R3 2.1): choosing "Class table" takes the reader to it (it opens below the whole split): the view
   // scrolls there (smoothly only at motion "full") and focus moves to the table's region. Only on the click, never on
   // a re-render.
@@ -93,7 +98,8 @@ export function TeenHome({ data }: { data: HomeData }) {
         asideLabel={en("class.mine")}
         main={
           <>
-            <NextThing data={data} band="teen" />
+            <NextThing data={data} band="teen" gameWaiting={gameWaiting(games)} />
+            <HomeGameCard lines={games} band="teen" />
             <OtherWork data={data} plain />
             {/* rendered once (round 2): in the main column on every width, so a phone meets it after the open work */}
             <UpNext data={data} />
@@ -117,7 +123,6 @@ export function TeenHome({ data }: { data: HomeData }) {
               </Section>
             )}
             {view === "mine" && <JourneyLink />}
-            {view === "mine" && <GamesLink />}
             {view === "mine" && (
               <WeekStrip
                 week={data.weekActivity}
