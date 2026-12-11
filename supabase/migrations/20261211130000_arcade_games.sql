@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS arcade_sets_owner ON public.arcade_sets (created_by, 
 CREATE TABLE IF NOT EXISTS public.arcade_assignments (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   class_id   uuid NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
-  -- a game's id as the app's list names it (src/lib/arcade/types.ts GAMES): a new mode needs no new migration
+  -- a game's id as the app's list names it (src/components/arcade/modes, and HOME_GAMES in src/lib/arcade/types.ts): a new mode needs no new migration
   game       text NOT NULL CHECK (game ~ '^[a-z][a-z0-9_]{1,30}$'),
   place      text NOT NULL CHECK (place IN ('class', 'home')),
   set_id     uuid REFERENCES public.arcade_sets(id) ON DELETE SET NULL,
@@ -151,7 +151,7 @@ BEGIN
     RAISE EXCEPTION 'This child is not in this class now' USING ERRCODE = '42501';
   END IF;
   IF p_game = 'showdown' THEN RAISE EXCEPTION 'Team Showdown is played in class' USING ERRCODE = '22023'; END IF;
-  IF p_game IN ('sprint', 'treasure', 'grammar') AND NOT public.arcade__assigned(p_class, p_game, 'home') THEN
+  IF p_game IN ('sprint', 'treasure', 'grammar', 'talk') AND NOT public.arcade__assigned(p_class, p_game, 'home') THEN
     RAISE EXCEPTION 'Your teacher has not set this game for your class' USING ERRCODE = '42501';
   END IF;
   RETURN public.speak__apply(p_student, p_class, p_game, 'home', p_seconds, p_score, p_coins, p_answers, NULL);

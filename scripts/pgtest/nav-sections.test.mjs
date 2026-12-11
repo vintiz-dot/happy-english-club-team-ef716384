@@ -39,7 +39,7 @@ ok('teacher: without the pilot flag everything else is still there', TEACHER_BEF
 
 const a = nav.navGroupsFor('admin');
 ok('admin: every old route is reachable', ADMIN_BEFORE.every((p) => paths(a).includes(p)), ADMIN_BEFORE.filter((p) => !paths(a).includes(p)));
-ok('admin: 41 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center; 10 Dec 2026: Lesson packs, Speaking games), no route listed twice', nav.allMembers(a).length === 41 && dups(paths(a)).length === 0, dups(paths(a)));
+ok('admin: 42 entries (Aurelia, 29 Nov 2026: the eight features that had no visible entry were added; 7 Dec 2026: Website sign-ups; 8 Dec 2026: Fix it; 9 Dec 2026: Control center; 10 Dec 2026: Lesson packs, Speaking games; 11 Dec 2026: Games), no route listed twice', nav.allMembers(a).length === 42 && dups(paths(a)).length === 0, dups(paths(a)));
 // Aurelia T11 round 2 (R1-ADMIN-HOME Major 9): Home above the headings with no heading of its own, then seven
 // headings, none over eight entries; the lesson-monitor tools together under Classes & lessons.
 ok('admin: Home first, without a heading', a[0].label === undefined && a[0].sections.length === 1 && a[0].sections[0].label === 'Home');
@@ -64,7 +64,7 @@ ok('sectionOfPath: a stray query on a plain path is not a match, an unknown page
 // C1 (R5-LI-AUTH Major 4): pages that keep a filter or a class in the address stay lit with it.
 ok('sectionOfPath: a page that reads its own query stays in its section', sec('/teacher/journal', '?class=c1') === 'class-notes' &&
   sec('/teacher/class-reports', '?q=x') === 'class-notes' && sec('/teacher/resources', '?class=c1') === 'materials' && sec('/teacher/books', '?view=decks&class=c1') === 'materials');
-ok('materials: the decks come first and open the section; Resources and Language support follow, then Speaking games (10 Dec 2026)', t[0].sections.find((s) => s.id === 'materials').members.map((m) => m.path).join() === '/teacher/books,/teacher/resources,/teacher/language-support,/teacher/speak-games' && nav.sectionEntry(t[0].sections.find((s) => s.id === 'materials')) === '/teacher/books' && a.flatMap((g) => g.sections).some((s) => s.label === 'Lesson decks & books' && s.members[0].path === '/teacher/books'));
+ok('materials: the decks come first and open the section; Resources and Language support follow, then Speaking games (10 Dec 2026) and Games (11 Dec 2026)', t[0].sections.find((s) => s.id === 'materials').members.map((m) => m.path).join() === '/teacher/books,/teacher/resources,/teacher/language-support,/teacher/speak-games,/teacher/arcade' && nav.sectionEntry(t[0].sections.find((s) => s.id === 'materials')) === '/teacher/books' && a.flatMap((g) => g.sections).some((s) => s.label === 'Lesson decks & books' && s.members[0].path === '/teacher/books'));
 ok('palette: Lesson decks and Class book shortcuts for a teacher', nav.PALETTE_SHORTCUTS.teacher.some((m) => m.path === '/teacher/books?view=decks') && nav.PALETTE_SHORTCUTS.teacher.some((m) => m.path === '/teacher/books?view=book'));
 ok('admin ?tab= paths match page and query', nav.sectionOfPath(a, '/admin', '?tab=finance')?.label === 'Finance' && nav.sectionOfPath(a, '/admin')?.label === 'Home');
 ok('groupOfPath finds the heading holding the page', nav.groupOfPath(a, '/admin', '?tab=payroll')?.id === 'money' && nav.groupOfPath(a, '/teachers')?.id === 'people');

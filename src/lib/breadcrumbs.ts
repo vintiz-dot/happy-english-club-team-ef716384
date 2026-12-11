@@ -18,7 +18,7 @@ export const APP_ROUTES: string[] = [
   "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/:id", "/classes", "/families", "/families/:id",
   "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId", "/board-preview/:style", "/games-preview",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
-  "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/speak-games", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
+  "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/arcade", "/teacher/speak-games", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
   "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/speaking-journey", "/teacher/lesson-report/:sessionId", "/teacher/lesson-highlights/:sessionId", "/class-report/:sessionId", "/transcript-matching",
   "/teacher/speakers", "/teacher/speakers/:sessionId", "/teacher/voice-roll-call", "/teacher/voice-roll-call/:sessionId", "/teacher/voice-roll-call/class/:classId", "/teacher/recorder", "/teacher/recorder/phone", "/admin/student-work",
   "/teacher/my-student-works", "/teacher/highlights", "/teacher/smart-upload", "/teacher/transcripts", "/student/dashboard", "/student/assignments",
@@ -58,7 +58,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "my-student-works": "My student works", "tuition-review": "Tuition review", "transcript-matching": "Transcript matching",
   phone: "Phone microphone",
   "lesson-packs": "Lesson packs", "lesson-pack": "Lesson packs",
-  games: "Speak & Play", "speak-games": "Speaking games", "games-preview": "Speak & Play preview",
+  games: "Speak & Play", arcade: "Games", "speak-games": "Speaking games", "games-preview": "Speak & Play preview",
 };
 
 /** Pages that are a person's home: the menu, the breadcrumb, the header and the tab title all say "Home". */

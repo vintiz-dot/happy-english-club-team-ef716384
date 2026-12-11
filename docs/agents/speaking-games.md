@@ -35,7 +35,7 @@ Built so far: the engine, the database, Speak Sprint, Treasure Talk, the games h
 
 ## The preview
 
-`/games-preview` needs no sign-in, reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`. `?book=first` plays the youngest classes' first words. The Grammar Coach card is on it for every book with decks.
+`/games-preview` is for teachers and admins only since 11 Dec 2026 (owner: "only the teacher can assign a game"; the teachers' Games page links to it, and a child sees a home game only while the teacher has set it, see `arcade.md`). It reads nothing from the database and saves nothing (`memoryStore`). Team Showdown is on it too, with invented children and the two buttons as the judge. It never asks the school's speech key: it listens with the browser's own speech recognition, or a text box with `?typed=1`. `?book=od1|od2|od3|rh3|ielts`, `?unit=N`, `?vi=1`. `?book=first` plays the youngest classes' first words. The Grammar Coach card is on it for every book with decks.
 
 ## The youngest classes: first words (owner, 11 Dec 2026)
 

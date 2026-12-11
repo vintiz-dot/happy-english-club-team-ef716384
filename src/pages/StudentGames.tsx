@@ -14,6 +14,7 @@ import { useAgeBand } from "@/hooks/useAgeBand";
 import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
+import { assignedFor, notReady } from "@/lib/arcade/api";
 import { classBook } from "@/lib/lessonDecks/views";
 import { databaseStore } from "@/lib/speakGames/api";
 import { databasePip } from "@/lib/speakGames/pip";
@@ -86,10 +87,24 @@ export default function StudentGames() {
     },
   });
 
+  // Only the teacher assigns a game (owner, 11 Dec 2026): the child sees the games set for home for this class,
+  // and nothing else. The database refuses a play of a game that is not set, so this list is only what is shown.
+  const set = useQuery({
+    queryKey: ["arcade-assigned", child],
+    enabled: !!child,
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => {
+      try { return await assignedFor(child!); }
+      catch (e) { if (notReady(e)) return null; throw e; } // before the update that brings assigning: as it was
+    },
+  });
+
   const list = classes.data ?? [];
   const cls = list.find((c) => c.id === picked) ?? list[0] ?? null;
   const store = useMemo(() => (child && cls ? databaseStore(child, cls.id) : null), [child, cls]);
   const pip = useMemo(() => (child && cls ? databasePip(child, cls.id) : undefined), [child, cls]);
+  const allowed = useMemo(() => (set.data === null ? undefined : (set.data ?? []).filter((a) => a.place === "home" && a.classId === cls?.id).map((a) => a.game)), [set.data, cls?.id]);
 
   if (view === "family") {
     return (
@@ -131,12 +146,14 @@ export default function StudentGames() {
               ))}
             </div>
           )}
-          {!child || classes.isLoading || now.isLoading ? (
+          {!child || classes.isLoading || now.isLoading || set.isLoading ? (
             view === "own" && !own.isLoading && !child ? <EmptyState kind="none" title={<T k="noBook" />} /> : <SkeletonRows rows={4} label={sw("loading").en} />
           ) : !cls || !store ? (
             <EmptyState kind="none" title={<T k="noBook" />} body={<T k="noBook.body" />} />
+          ) : allowed && allowed.length === 0 ? (
+            <EmptyState kind="none" title={<T k="notSet" />} body={<T k="notSet.body" />} data-games-not-set />
           ) : (
-            <SpeakGames key={`${child}:${cls.id}`} store={store} pip={pip} storeKey={`${child}:${cls.id}`} cls={cls} nowDeckId={now.data?.[cls.id] ?? null} />
+            <SpeakGames key={`${child}:${cls.id}`} store={store} pip={pip} storeKey={`${child}:${cls.id}`} cls={cls} nowDeckId={now.data?.[cls.id] ?? null} allowed={allowed} />
           )}
         </SpeakWords>
       </Page>

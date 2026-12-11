@@ -38,7 +38,7 @@ export interface SheetResult {
 export const MAX_QUESTIONS = 300;
 const MAX_TEXT = 400;
 
-const clean = (v: unknown) => String(v ?? "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
+const clean = (v: unknown) => String(v ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 const key = (v: unknown) => clean(v).toLowerCase().replace(/[^a-z]/g, "");
 const fold = (v: string) => v.toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -250,7 +250,7 @@ const typeName = (t: QType) => ({ say: "Say it", choose: "Choose", fix: "Fix it"
 
 /** Text copied from a sheet (tabs between cells) or a .csv / .tsv file into rows of cells. */
 export function textRows(text: string): string[][] {
-  const src = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  const src = text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
   const first = src.split("\n", 1)[0] ?? "";
   const sep = first.includes("\t") ? "\t" : (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
   const rows: string[][] = [];
