@@ -703,6 +703,9 @@ const SUITES = [
   // Lane Dash, the three-lane runner in the arcade: the answer pays, the dash stays small beside it, speed scores
   // nothing, no blocks under ten, the crew behind earns double.
   { name: "games arcade lane dash", file: "arcade-dash.test.mjs", migrations: [] },
+  // The monster modes of the arcade (Loudling Keep, Roar Ring): their rules as pure code, whole games many times
+  // over, the roster against the model files in public/arcade/monsters, and the class album.
+  { name: "games arcade monsters", file: "arcade-monsters.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>

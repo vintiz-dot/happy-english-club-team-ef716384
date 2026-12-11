@@ -28,8 +28,8 @@ import { HushAudio, type SoundMode } from "./world/audio";
 import "./hush.css";
 import "./monsters/monsters.css";
 
-/** Loudling Keep takes what every mode takes; `classId`, where the page gives it, keeps one album per class. */
-export type LoudlingKeepProps = ModeProps & { classId?: string };
+/** Loudling Keep takes what every mode takes. `classId`, where the page gives it, keeps one album of Loudlings per class. */
+export type LoudlingKeepProps = ModeProps;
 
 /** What the whole class shouts at the end. */
 export const KEEP_SHOUT = "Wake up!";
