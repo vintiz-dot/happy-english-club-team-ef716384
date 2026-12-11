@@ -74,6 +74,8 @@ const fixtures = {
   "@/components/lessonReports/LessonPlanPicker": "export default () => null",
   // Reads the teacher's word on the last quiz itself (20261210230000_quiz_level.sql); not this test's subject.
   "@/components/lessonReports/QuizLevelPanel": "export default () => null",
+  // Admin only: how many of the class's families can read the report (UX audit, 12 Dec 2026); not this test's subject.
+  "@/components/lessonReports/FamilyReach": "export const FamilyReach = () => null;",
   "@/components/lessonWorkspace/LessonWorkspace": `
     import { useLocation } from "react-router-dom";
     export const LessonLifecycleChip = () => null;

@@ -43,6 +43,7 @@ import {
   type ApprovedReport,
 } from "@/hooks/useLessonReport";
 import { useAuth } from "@/hooks/useAuth";
+import { FamilyReach } from "@/components/lessonReports/FamilyReach";
 
 /**
  * /teacher/lesson-report/:sessionId - stage A of lesson reports
@@ -1290,6 +1291,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                       disabled={problems.length > 0 || classList !== "ready" || !approvalKnown} onClick={pressApprove} />
                   </div>
                 )}
+                {/* Admin only: how many of the class's families can read it in the app, and the way to send the others
+                    their page (UX audit, 12 Dec 2026; FamilyReach.tsx). Information, never a step before approving. */}
+                <FamilyReach classId={L?.class_id} />
               </div>
             </EditorSection>
           )}
