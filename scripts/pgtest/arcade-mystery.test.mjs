@@ -360,5 +360,101 @@ console.log("tone and size");
   void tiny;
 }
 
+// ------------------------------------------------------------------ one child at home
+
+console.log("solo: one child at home (a Home Mission)");
+{
+  const { readFileSync } = await import("node:fs");
+  const M = await bundle("src/lib/arcade/mission.ts", "mystery-mission");
+  const src = (rel) => readFileSync(resolve(repo, rel), "utf8");
+  const kid = [{ id: "kid", name: "Linh" }];
+  const choices = { shift: 0, answers: "quiet", clock: "auto" };
+
+  eq("ten questions: the small hotel, two locks a clue", G.fitGates(10, 10, 2, true), { size: 32, rounds: 5, locks: 2 });
+  eq("fewer than ten: one lock a clue", [5, 6, 7, 8, 9].map((g) => G.fitGates(10, g, 2, true).locks), [1, 1, 1, 1, 1]);
+  eq("three questions still make a solo game", G.fitGates(3, 5, 1, true), { size: 32, rounds: 5, locks: 1 });
+  ok("a solo game never asks more questions than the mission gave it", [0, 1, 2, 3].every((band) => [3, 4, 5, 7, 10, 30].every((n) => [1, 3, 5, 8, 10].every((g) => {
+    const f = G.fitGates(n, g, band, true);
+    return f.size === 32 && f.rounds * f.locks <= Math.max(g, 5);
+  }))));
+  eq("the class screen is sized as before", [G.fitGates(30, 8, 2).size, G.fitGates(30, 12, 2).size, G.fitGates(30, 8, 0).size], [64, 128, 32]);
+
+  /** A whole game as the child's page starts it (Missions.tsx): one player, one crew, the mission's plan and questions. */
+  function solo(seed, level, { skill = 1, read = 1, set = null } = {}) {
+    const m = M.missionSetup(level, choices, set ?? setFor(L.bandFor(level)), false);
+    const f = G.fitGates(m.questions.length, m.gates, m.plan.band, true);
+    const rand = J.rng(seed * 104729 + 7);
+    let s = G.begin(G.start({ players: kid, crews: 1, questions: m.questions, plan: m.plan, seed, size: f.size, locks: f.locks }));
+    let doubles = 0, most = 0;
+    for (let i = 0; i < 600 && s.phase !== "podium"; i++) {
+      if (s.phase === "lock") {
+        const t = s.current;
+        if (t.double) doubles++;
+        if (t.claim && !t.claim.ruled) { const right = t.claim.trick ? "trick" : "trust"; s = G.rule(s, rand() < skill ? right : right === "trick" ? "trust" : "trick"); }
+        else s = G.resolve(s, rand() < skill ? { ok: true, tryNo: rand() < 0.8 ? 1 : 2, together: false, by: "tap" } : { ok: false, tryNo: 2, together: false, by: "tap" });
+      } else if (s.phase === "clue") {
+        const good = rand() < read;
+        s = s.clue.accuse ? G.accuse(s, good ? s.cast.culprit : s.still.find((id) => id !== s.cast.culprit)) : G.release(s, good ? !s.clue.value : s.clue.value);
+      } else s = G.proceed(s);
+      most = Math.max(most, s.crews[0].gems - G.HOME.gemsPerQuestion * Math.max(1, new Set(s.log.map((l) => l.q)).size));
+    }
+    return { s, m, f, doubles, over: most };
+  }
+
+  {
+    const { s, m } = solo(3, 5);
+    const sum = G.summary(s);
+    ok("the mission's plan is a solo plan, and its questions are ones a child can be asked alone", m.plan.solo === true && m.questions.length >= 3);
+    eq("a perfect solo game: caught, three stars", [s.phase, s.ending, G.classStars(s)], ["podium", "caught", 3]);
+    eq("one crew, and its one detective is the child", [s.crews.length, s.crews[0].riders.map((r) => r.id)], [1, ["kid"]]);
+    eq("what the page saves: every question asked once, all right", [sum.asked, sum.right, sum.crews.length], [s.asked, s.asked, 1]);
+  }
+  {
+    let games = 0, bad = "";
+    for (const level of [0, 1, 3, 5, 7, 9]) for (let seed = 1; seed <= 25; seed++) for (const [skill, read] of [[1, 1], [0.7, 0.7], [0.3, 0.4]]) {
+      const { s, m, f, doubles, over } = solo(seed, level, { skill, read });
+      const sum = G.summary(s);
+      const gems = sum.crews.reduce((n, c) => n + c.gems, 0);
+      games++;
+      if (s.phase !== "podium") bad ||= `level ${level} seed ${seed}: stuck in ${s.phase}`;
+      else if (s.size !== 32 || s.crews.length !== 1) bad ||= `level ${level} seed ${seed}: ${s.size} guests, ${s.crews.length} crews`;
+      else if (s.asked > Math.max(m.gates, 5) || s.asked !== f.rounds * f.locks && s.ending === "caught") bad ||= `level ${level} seed ${seed}: asked ${s.asked} of ${m.gates}`;
+      else if (sum.asked < 1 || sum.right > sum.asked) bad ||= `level ${level} seed ${seed}: asked ${sum.asked}, right ${sum.right}`;
+      else if (gems > G.HOME.gemsPerQuestion * sum.asked || over > 0) bad ||= `level ${level} seed ${seed}: ${gems} gems for ${sum.asked} questions`;
+      else if (doubles) bad ||= `level ${level} seed ${seed}: a double with nobody to catch up with`;
+      else if (L.bandFor(level) === 0 && s.ending !== "caught") bad ||= `level ${level} seed ${seed}: the youngest lost the culprit`;
+      else if (s.tone === "murder") bad ||= `level ${level} seed ${seed}: the murder story without being asked for`;
+    }
+    ok(`${games} solo games at every level end on the podium, within the mission and within what the database keeps`, !bad, bad);
+  }
+  {
+    // three hard questions and five clues: more gems than the database keeps for three questions, so the screen holds them
+    const hard = setFor(3).slice(0, 3).map((q) => ({ ...q, level: 3 }));
+    const { s } = solo(5, 9, { set: hard });
+    const sum = G.summary(s);
+    ok("the screen never shows a child more gems than are kept", s.ending === "caught" && sum.crews[0].gems <= G.HOME.gemsPerQuestion * sum.asked, `${sum.crews[0].gems} for ${sum.asked}`);
+    let c = G.begin(G.start({ players, crews: 1, questions: hard, plan: L.planFor(9), seed: 5, size: 32, locks: 1 }));
+    for (let i = 0; i < 400 && c.phase !== "podium"; i++) {
+      if (c.phase === "lock") c = c.current.claim && !c.current.claim.ruled ? G.rule(c, c.current.claim.trick ? "trick" : "trust") : G.resolve(c, { ok: true, tryNo: 1, together: false });
+      else if (c.phase === "clue") c = c.clue.accuse ? G.accuse(c, c.cast.culprit) : G.release(c, !c.clue.value);
+      else c = G.proceed(c);
+    }
+    ok("on the class screen the same game is not held back", c.crews[0].gems > sum.crews[0].gems, `${c.crews[0].gems} against ${sum.crews[0].gems}`);
+  }
+  {
+    eq("the murder story follows the same rule at home: only a class whose own level is in the two top bands", [G.storyFor(2, 2), G.storyFor(3, 3), G.storyFor(2, 1), G.storyFor(2, null), G.storyFor(1, 3)], ["murder", "murder", "thriller", "thriller", "spooky"]);
+    const mode = src("src/components/arcade/modes/midnight_guest.mode.ts");
+    ok("the mode says it plays at home, so only a teacher's mission puts it on a child's page", /places: \["class", "home"\]/.test(mode));
+    const screen = src("src/components/arcade/mystery/MidnightGuest.tsx");
+    ok("every question still goes through the arcade's own card", /<QuestionGate/.test(screen));
+    const hints = screen.split("\n").filter((l) => /Teacher:/.test(l) && !/^\s*(\*|\/\/)/.test(l));
+    ok("every teacher's hint is taken away when a child plays alone", hints.length >= 6 && hints.every((l) => /solo/.test(l)), hints.filter((l) => !/solo/.test(l)).join(" | ").slice(0, 300));
+    ok("no line names a crew to a child alone", screen.split("\n").filter((l) => /crew\??\.name|c\.name/.test(l)).every((l) => /solo/.test(l)));
+    ok("the clue can be heard with a button, not only the teacher's H key", /data-solo="hear"/.test(screen) && /onClick=\{hear\}/.test(screen));
+    ok("the solo game is the small hotel", /fitGates\(p\.questions\.length, p\.gates, p\.plan\.band, !!p\.plan\.solo\)/.test(screen));
+    ok("an upright phone gets its own hall", /data-tall=/.test(screen) && /\.mg-root\[data-tall="true"\] \.hb-panel/.test(src("src/components/arcade/mystery/midnight.css")));
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

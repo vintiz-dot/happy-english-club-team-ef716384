@@ -296,8 +296,11 @@ export function fit(questions: number, size: Size = 128, locks = 2): { size: Siz
 }
 
 /** The guests and locks for "about this many questions" (the arcade's one length setting, ModeProps.gates). */
-export function fitGates(questions: number, gates: number, band: Band = 2): { size: Size; locks: number; rounds: number } {
+export function fitGates(questions: number, gates: number, band: Band = 2, solo = false): { size: Size; locks: number; rounds: number } {
   const g = Math.max(5, Math.round(gates) || 14);
+  // one child at home (a mission, ten questions at most): the small hotel, whose faces can be read on a phone, and
+  // never more questions than the mission was given
+  if (solo) return fit(questions, 32, g >= 2 * cluesFor(32) ? 2 : 1);
   // the youngest classes always get the small hotel: five clues, and faces big enough to point at from the mat
   const size: Size = band === 0 || g < 8 ? 32 : g < 12 ? 64 : 128;
   const rounds = cluesFor(size);
@@ -452,6 +455,17 @@ function pay(crew: Crew, gems: number, t: Turn): number {
   return g;
 }
 
+/**
+ * What a game played alone at home can bring: the database keeps no more than this for each question asked
+ * (arcade_mission_finish, `gems_per_question`), so the screen never shows a child more than is kept.
+ */
+export const HOME = { gemsPerQuestion: 400 };
+function homeCap(s: CaseState) {
+  if (!s.plan.solo) return;
+  const most = HOME.gemsPerQuestion * Math.max(1, new Set(s.log.map((l) => l.q)).size);
+  for (const c of s.crews) if (c.gems > most) c.gems = most;
+}
+
 function fullCrew(crew: Crew): boolean {
   if (crew.fullCrew || crew.riders.length < 2 || !crew.riders.every((r) => r.turns > 0)) return false;
   crew.fullCrew = true;
@@ -506,6 +520,7 @@ export function resolve(state: CaseState, r: Result): CaseState {
     s.missed.push({ id: t.q.id, at: s.asked });
     s.last = { ...blank(t), forced: true, caught: cross };
   }
+  homeCap(s);
   advance(s);
   return s;
 }
@@ -523,6 +538,7 @@ export function rule(state: CaseState, verdict: "trust" | "trick"): CaseState {
   if (claim.trick && verdict === "trick") {
     // caught: paid for the catch, and now the crew must give the right answer on the question card
     pay(crew, BONUS.caught, t);
+    homeCap(s);
     return s;
   }
   const log = (ok: boolean) => s.log.push({ q: t.q.id, rider: rider.id, crew: crew.id, ok, tryNo: 1, by: "tap", together: false, cross: true, teacher: false, skill: t.q.skill ?? "" });
@@ -531,6 +547,7 @@ export function rule(state: CaseState, verdict: "trust" | "trick"): CaseState {
     const gems = pay(crew, gemsFor(t.q, { ok: true, tryNo: 1, together: false }, crew.streak), t);
     rider.right++; rider.run++; crew.streak++;
     s.last = { ...blank(t), ok: true, gems, fullCrew: fullCrew(crew) };
+    homeCap(s);
     s.phase = "echo";
     return s;
   }
@@ -559,6 +576,7 @@ function sweepOut(s: CaseState, forced: boolean) {
     // the class read it together, so every crew is paid together
     const g = s.clueTries === 0 ? BONUS.clueFirst : BONUS.clueRetry;
     for (const c of s.crews) { c.gems += g; c.fromClues += g; }
+    homeCap(s);
   }
   s.scare = null;
   s.phase = "sweep";

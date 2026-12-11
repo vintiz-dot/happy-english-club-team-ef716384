@@ -235,6 +235,37 @@
   .mg-ranks { flex-wrap: wrap; justify-content: center; }
   .mg-podium h1 { font-size: calc(var(--u) * 64); }
 }
+/* An upright phone or tablet (MidnightGuest.tsx stageNow sets --u and data-tall; its TALL_CARD is the 44% here):
+   the hall on top, the Inspector's line under it, the card below. Shares of the screen, never vh: a phone's
+   address bar changes vh but not the game's own box. */
+.mg-root[data-tall="true"] .hb-panel { top: 44%; bottom: calc(var(--u) * 14); max-height: none; }
+.mg-root[data-tall="true"] .mg-top { top: calc(var(--u) * 12); height: calc(var(--u) * 104); left: calc(var(--u) * 14); width: calc(100% - var(--u) * 28); }
+.mg-root[data-tall="true"] .mg-foot { top: calc(44% - var(--u) * 92); height: calc(var(--u) * 84); left: calc(var(--u) * 14); width: calc(100% - var(--u) * 28); gap: calc(var(--u) * 12); }
+.mg-root[data-tall="true"] .mg-badge { width: calc(var(--u) * 56); height: calc(var(--u) * 56); }
+.mg-root[data-tall="true"] .mg-locks { display: none; }
+.mg-root[data-tall="true"] .hb-pic { height: calc(var(--u) * 170); }
+.mg-root[data-tall="true"] .mg-tools { opacity: 0.8; gap: calc(var(--u) * 6); }
+.mg-root[data-tall="true"] .mg-tools .hb-tool { padding: calc(var(--u) * 5) calc(var(--u) * 11); font-size: calc(var(--u) * 16); }
+.mg-root[data-tall="true"] .mg-line { font-size: calc(var(--u) * 20); }
+.mg-root[data-tall="true"] .mg-line b { font-size: calc(var(--u) * 13); }
+.mg-root[data-tall="true"] .mg-card h2[data-big="true"] { font-size: calc(var(--u) * 48); }
+.mg-root[data-tall="true"] .mg-card h2 { font-size: calc(var(--u) * 38); }
+.mg-root[data-tall="true"] .mg-card p { font-size: calc(var(--u) * 27); }
+.mg-root[data-tall="true"] .mg-note { font-size: calc(var(--u) * 36); padding: calc(var(--u) * 22) calc(var(--u) * 22) calc(var(--u) * 16); }
+.mg-root[data-tall="true"] .mg-note[data-long="true"] { font-size: calc(var(--u) * 30); }
+.mg-root[data-tall="true"] .mg-note[data-pic="true"] { font-size: calc(var(--u) * 44); }
+.mg-root[data-tall="true"] .mg-plate { font-size: calc(var(--u) * 17); line-height: 1.05; padding: calc(var(--u) * 3) calc(var(--u) * 6); margin-top: calc(var(--u) * 4); white-space: normal; width: max-content; max-width: calc(100% + var(--u) * 14); box-sizing: border-box; }
+.mg-root[data-tall="true"] .mg-plate small { font-size: calc(var(--u) * 13); }
+.mg-root[data-tall="true"] .mg-bubble { font-size: calc(var(--u) * 27); padding: calc(var(--u) * 12) calc(var(--u) * 18); border-radius: calc(var(--u) * 22); }
+.mg-root[data-tall="true"] .mg-bubble[data-long="true"] { font-size: calc(var(--u) * 23); }
+.mg-root[data-tall="true"] .mg-stampword { font-size: calc(var(--u) * 50); border-width: calc(var(--u) * 5); }
+.mg-root[data-tall="true"] .mg-podium { padding: calc(var(--u) * 40) calc(var(--u) * 22); gap: calc(var(--u) * 18); }
+.mg-root[data-tall="true"] .mg-report ul { columns: 1; }
+.mg-root[data-tall="true"] .mg-spot { background: radial-gradient(circle calc(var(--u) * 260) at var(--sx, 50%) var(--sy, 25%), transparent 55%, rgba(4, 3, 10, 0.9) 100%); }
+/* one child at home: fingers, not a teacher's keyboard */
+.mg-root[data-solo="true"] .mg-tools { opacity: 0.85; }
+.mg-root[data-solo="true"] .mg-card .hb-tool[data-solo="hear"] { padding-top: calc(var(--u) * 12); padding-bottom: calc(var(--u) * 12); font-size: calc(var(--u) * 24); }
+
 /* calm motion: no strobe, no swinging frames */
 @media (prefers-reduced-motion: reduce) {
   .mg-flash { display: none; }
