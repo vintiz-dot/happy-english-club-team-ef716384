@@ -217,6 +217,7 @@ console.log("the mode");
   const screen = readFileSync(resolve(repo, "src/components/arcade/SpellVault.tsx"), "utf8");
   ok("the screen shows the explanation after every word", /r\.target\.explain/.test(screen));
   ok("the screen has no clock", !/Clock|setInterval/.test(screen));
+  ok("each finished word of the teacher's set is kept (GateLog)", /useGateLog\(\)/.test(screen) && /r\.target\.from/.test(screen) && /x\.id === r\.target\.from/.test(screen));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -19,6 +19,7 @@ import { loadWords } from "@/lib/arcade/words";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { safeHttpUrl } from "@/lib/safeUrl";
 import { Gem, tint } from "./HudBits";
+import { useGateLog } from "./GateLog";
 import type { ModeProps } from "./modes/mode";
 import "./hush.css";
 import "./spellVault.css";
@@ -166,6 +167,20 @@ export function SpellVault(p: ModeProps) {
       if (!was && now && state.plan.readAloud) void speak([state.round!.target.clue]);
     }
   }, [typed, words, set, plan.solo, sound, speak]);
+
+  // each finished word from the teacher's set is kept with the game (GateLog: missed words come back next lesson).
+  // Spare words from the class list have no question behind them and are not kept.
+  const gateLog = useGateLog();
+  useEffect(() => {
+    if (phase !== "reveal" || !r || !gateLog || !r.target.from) return;
+    const q = p.questions.find((x) => x.id === r.target.from);
+    if (!q) return;
+    const solved = r.done === "solved";
+    const last = r.rows[r.rows.length - 1];
+    const crew = game.crews[last ? last.crew : r.crew];
+    gateLog({ q, ok: solved, tryNo: 1, together: false, by: "type", teacher: false, skipped: !solved && r.rows.length < r.of, credit: solved ? 1 : 0 },
+      { name: (solved && last?.by) || (crew?.members.length === 1 ? crew.members[0] : "") || crew?.name || "", group: crew?.name ?? "" });
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the word, spelled and said, after it is found or the rows run out
   useEffect(() => {
