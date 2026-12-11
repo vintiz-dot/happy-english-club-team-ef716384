@@ -715,11 +715,21 @@ const SUITES = [
   // Spell Vault, the word grid (owner, 11 Dec 2026): rows follow the word, only real words spelled right use a row,
   // letters lit fairly with repeated letters, gems for letters and words, whole games with the real word list.
   { name: "games arcade spell vault", file: "arcade-vault.test.mjs", migrations: [] },
+  // Case Files, the arcade's investigation game (owner, 11 Dec 2026): every case proved fair by its checker (one
+  // culprit, every innocent cleared, nothing to guess), the report out of 40, and 960 whole simulated games.
+  { name: "games arcade case files", file: "arcade-casefiles.test.mjs", migrations: [] },
   // Home Missions (owner, 11 Dec 2026): an arcade game on the teacher's question set, played by one child at home.
   // The rules with nobody to judge (only what the game can check, the microphone never marks wrong), and the
   // database side: questions handed out only while the teacher's assignment is open, games kept by function only.
   { name: "games arcade missions", file: "arcade-missions.test.mjs", migrations: [] },
   { name: "games arcade missions db", file: "arcade-missions-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql", "20261211140000_arcade_missions.sql"] },
+  // Each child's part of the lesson report from the child's own lines (owner, 11 Dec 2026: "it must contain real
+  // details from the class"): whose line is whose, what may be quoted, every quote copied by the app, every sentence
+  // the model writes held to a real line or dropped, the fixed rules when there is no model. Then the real
+  // lesson-report-draft function, bundled, with the model and the database stood in for: the second read beside the
+  // draft's own call, a class too big for one call, each way the read can fail, and "Write the children's parts again".
+  { name: "child highlights", file: "child-highlights.test.mjs", migrations: [] },
+  { name: "child highlights function", file: "child-highlights-fn.test.mjs", migrations: [] },
 ];
 
 const run = (suite) =>

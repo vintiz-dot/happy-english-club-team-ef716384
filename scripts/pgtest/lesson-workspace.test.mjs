@@ -955,8 +955,9 @@ console.log("=== C3 Major 1: the Report region's rules ===");
     ["speakers", "recording", "report", "report", "report", "report"]);
 
   const page = read2("src/pages/TeacherLessonReportReview.tsx");
-  ok("Build again and Approve ask through named dialogs, never window.confirm", !/window\.confirm/.test(page) && (page.match(/<ConfirmDestructiveDialog/g) ?? []).length === 2
-    && /onConfirm=\{runBuild\}/.test(page) && /onConfirm=\{confirmApprove\}/.test(page));
+  // 11 Dec 2026, an intended change: "Write the children's parts again" replaces the page's edits too, so it asks the same way (a third dialog).
+  ok("Build again, Write the children's parts again and Approve ask through named dialogs, never window.confirm", !/window\.confirm/.test(page) && (page.match(/<ConfirmDestructiveDialog/g) ?? []).length === 3
+    && /onConfirm=\{runBuild\}/.test(page) && /onConfirm=\{runChildren\}/.test(page) && /onConfirm=\{confirmApprove\}/.test(page));
   ok("a refusal is said in the house's words; the server's own only behind Details", /throw new Error\(WORDS\.buildRefused\)/.test(page) && /throw new Error\(WORDS\.approveRefused\)/.test(page)
     && !/\$\{row\.error\}/.test(page) && !/e\?\.message/.test(page) && /<ServerDetails detail=\{row\.error\} \/>/.test(page));
   ok("the build call and its argument are unchanged", /const redo = !!approved\.data;/.test(page) && (page.match(/buildDraft\.mutateAsync\(/g) ?? []).length === 1 && /await buildDraft\.mutateAsync\(redo\);/.test(page));
@@ -1903,6 +1904,9 @@ console.log("=== C8 LI: the stale approval, rendered (the real lesson report pag
         },
       });
       export const useBuildDraft = () => ({ isPending: false, mutateAsync: async () => ({}) });
+      // Each child's own part (11 Dec 2026): "Write the children's parts again" and what the recording learnt since. Not this case's subject.
+      export const useWriteChildParts = () => ({ isPending: false, mutateAsync: async () => ({}) });
+      export const useChildPartsFreshness = () => ({ data: null });
       export const useLessonDraft = (id) => ({ data: { status: "ready", session_id: id, run: 1, body: READY, model: null, error: null, finished_at: "2026-12-01T10:00:00Z" } });
       export const useLessonReportTeacherCan = () => ({ data: true });
       export const useLessonPhotos = () => ({ data: [] });

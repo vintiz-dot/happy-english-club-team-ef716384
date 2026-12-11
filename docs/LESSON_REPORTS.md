@@ -12,6 +12,10 @@ suite: `scripts/pgtest/lesson-reports.test.mjs`.
   points given in that lesson; homework set that day and recent homework results; target words if any.
 - A child's part comes from the app's records plus the teacher's line. The AI MAY suggest moments where
   the teacher names a child ("name moments"); staff only, each accepted or deleted by the teacher.
+- Since 11 Dec 2026 (owner: "it must contain real details from the class") a child's part is written from the
+  child's OWN lines of the recording too: a second read beside the draft's (`_lib/child-highlights.ts`), in which
+  the model points at lines and the app copies every quote. Rules, spending and what is not proven:
+  `docs/agents/recording-and-voice.md`, "Each child's part of the lesson report comes from the child's own lines".
 - The AI proposes 2-4 objectives; the teacher confirms them.
 - Approval sets an auto-marked review quiz as the class's homework.
 - Nothing reaches a family before a teacher approves. Another child's work or part never reaches a family.
@@ -56,14 +60,23 @@ Every family-facing text has an English field and a `_vi` Vietnamese field.
   "class_focus":[ { "en": "", "vi": "" } ],          // the gaps, softened, for families
   "students":   [ { "student_id": "", "highlight": "", "highlight_vi": "", "focus_next": "", "focus_next_vi": "",
                     "work_ids": [], "points": 0, "attendance": "Present|Late|Absent|Excused|unknown",
-                    "name_moments": [ { "t": 0, "quote": "", "why": "" } ] } ],                  // name_moments: staff only
+                    "name_moments": [ { "t": 0, "quote": "", "why": "" } ],                      // name_moments: staff only
+                    "evidence": { "level": "rich|some|thin|none|absent", "by": "model|rules|records|none",
+                                  "focus_by": "model|records|", "note": "",                      // evidence: staff only
+                                  "used":  [ { "t": 0, "quote": "", "how": "named|tapped|mic|teacher|work|points", "after": "" } ],
+                                  "maybe": [ { "t": 0, "text": "" } ] } } ],
   "parents":    { "tips": [ { "en": "", "vi": "" } ], "ask_your_child": [ { "en": "", "vi": "" } ],
                   "next_lesson": { "en": "", "vi": "" } },
   "homework":   [ { "homework_id": null, "title": "", "due_date": null } ],
   "photos":     [ { "photo_id": "", "share": true, "caption": "", "caption_vi": "" } ],
   "quiz":       { "title": "", "questions": [ /* see below */ ] },
-  "sources":    { "transcript": true, "transcript_lines": 0, "transcript_note": "", "photos": 0, "works": 0, "attendance": 0, "points": 0 }
+  "sources":    { "transcript": true, "transcript_lines": 0, "transcript_note": "", "photos": 0, "works": 0, "attendance": 0, "points": 0,
+                  "children": { "engine": "hec-child-highlights/1", "at": "", "mode": "careful|light|off", "lines": "ok|none|failed",
+                                "second_read": "ok|partly|timeout|no_time|failed|no_key|off|nothing_to_read|error", "model": "",
+                                "calls": 0, "calls_ok": 0, "children": 0, "by_model": 0, "by_rules": 0, "records_only": 0, "nothing": 0,
+                                "sure_lines": 0, "mic_lines": 0, "mics_believed": false, "refreshed": true } }
                 // transcript_note only when there is no transcript (e.g. an admin built it: only the lesson's teacher reads it)
+                // children: how each child's part was written (codes and counts only); refreshed only after "Write the children's parts again"
 }
 ```
 
@@ -71,9 +84,11 @@ Every family-facing text has an English field and a `_vi` Vietnamese field.
 - `class_part` = `{ schema: "hec-lesson-report/1", lesson, objectives (text, text_vi, met), taught, words,
   structures, activities, class_focus, parents, homework, photo_captions: {photo_id: {caption, caption_vi}} }`.
   Never `gaps`, `name_moments`, `evidence` or `sources`.
-- `staff_part` = `{ gaps, name_moments_accepted: [{student_id, t, quote}], sources, model }`.
+- `staff_part` = `{ gaps, name_moments_accepted: [{student_id, t, quote}], sources, model }`, and
+  `children_evidence: [{student_id, level, by, used: [{t, quote, how}]}]` when a child's part came with evidence
+  (what each approved part stood on; staff only).
 - each child's `part` = `{ highlight, highlight_vi, focus_next, focus_next_vi, attendance, points, work_ids,
-  teacher_comment }` - `work_ids` only that child's own `student_work` ids.
+  teacher_comment }` - `work_ids` only that child's own `student_work` ids. Never `evidence`.
 - `p_photo_ids` = photos the teacher ticked to share.
 - `p_quiz` = `{ title, body?, due_date?, points?, questions }`.
 

@@ -45,6 +45,9 @@ const fixtures = {
     export const useReadApprovalNow = () => async () => null;
     export const useReadApproverName = () => async () => null;
     export const useReadWorkspaceAgain = () => () => {};
+    // Each child's own part (11 Dec 2026): "Write the children's parts again" and what the recording learnt since. Unused here.
+    export const useWriteChildParts = () => ({});
+    export const useChildPartsFreshness = () => ({data: null});
   `,
   // C8 LI: the page knows who is signed in (to say "you approved it on another page or device").
   "@/hooks/useAuth": "export const useAuth = () => ({user: {id: 'teacher-1'}});",

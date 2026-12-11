@@ -6,7 +6,8 @@
  * WHAT MAY GO WHERE. Families read `class_part` and their own child's `part`
  * (stage B). So both are built by WHITELIST - only the fields the doc names,
  * copied field by field - and never contain gaps, name moments, objective
- * evidence or sources, whatever the draft holds. Those go to `staff_part`.
+ * evidence, a child's evidence (what their part was written from) or sources,
+ * whatever the draft holds. Those go to `staff_part`.
  * A child's `work_ids` keep only that child's own work; photos only this
  * lesson's, and only those the teacher ticked.
  *
@@ -30,9 +31,32 @@ export interface Quote { t: number; quote: string }
 export interface NameMoment { t: number; quote: string; why: string; decision?: "accepted" | "deleted" | null }
 export interface DraftObjective { text: string; text_vi: string; met: Met; evidence: string }
 export interface DraftGap { issue: string; kind: string; who: string; evidence: Quote[]; suggestion: string }
+/** One thing a child's part stands on: a line of the recording (t in seconds), or their work or points (t = -1). Staff only. */
+export interface ChildEvidenceUse {
+  t: number; quote: string; how: "named" | "tapped" | "mic" | "teacher" | "work" | "points";
+  /** What was said just before a quoted line. */
+  after?: string;
+}
+/**
+ * What a child's part was written from (supabase/functions/_lib/child-highlights.ts). Staff only: the teacher checks
+ * each quote against it, and it never reaches a family (buildApproval copies a child's part field by field).
+ */
+export interface ChildEvidence {
+  level: "rich" | "some" | "thin" | "none" | "absent";
+  /** Who wrote the highlight: the AI from the child's lines, the app's fixed rules, the child's records alone, or nobody. */
+  by: "model" | "rules" | "records" | "none";
+  focus_by: "model" | "records" | "";
+  used: ChildEvidenceUse[];
+  /** Lines heard at the child's mic that were not sure enough to quote. */
+  maybe: { t: number; text: string }[];
+  /** Why there is little, and what would give more. */
+  note: string;
+}
 export interface DraftStudent {
   student_id: string; highlight: string; highlight_vi: string; focus_next: string; focus_next_vi: string;
   work_ids: string[]; points: number; attendance: string; name_moments: NameMoment[];
+  /** Absent in a draft built before 11 Dec 2026, and for a child the engine did not reach. */
+  evidence?: ChildEvidence;
 }
 export interface SpeakingGrade {
   student_id: string; average: number; score: number; words: number; comment: string;
@@ -154,6 +178,7 @@ export function readDraft(body: unknown): Draft {
           const d: NameMoment["decision"] = o.decision === "accepted" || o.decision === "deleted" ? o.decision : null;
           return { t: num(o.t), quote: str(o.quote), why: str(o.why), decision: d };
         }),
+        ...(readChildEvidence(s.evidence) ? { evidence: readChildEvidence(s.evidence)! } : {}),
       };
     }).filter((s) => s.student_id),
     parents: { tips: arr(parents.tips).map(enVi), ask_your_child: arr(parents.ask_your_child).map(enVi), next_lesson: enVi(parents.next_lesson) },
@@ -185,6 +210,27 @@ export function readDraft(body: unknown): Draft {
       ...(readQuizLevel(quiz.level) ? { level: readQuizLevel(quiz.level)! } : {}),
     },
     sources: obj(b.sources),
+  };
+}
+
+const EVIDENCE_LEVELS: ChildEvidence["level"][] = ["rich", "some", "thin", "none", "absent"];
+const EVIDENCE_BY: ChildEvidence["by"][] = ["model", "rules", "records", "none"];
+const EVIDENCE_HOW: ChildEvidenceUse["how"][] = ["named", "tapped", "mic", "teacher", "work", "points"];
+
+function readChildEvidence(v: unknown): ChildEvidence | null {
+  const e = obj(v);
+  if (!EVIDENCE_BY.includes(e.by as ChildEvidence["by"])) return null;
+  return {
+    level: (EVIDENCE_LEVELS.includes(e.level as ChildEvidence["level"]) ? e.level : "none") as ChildEvidence["level"],
+    by: e.by as ChildEvidence["by"],
+    focus_by: e.focus_by === "model" || e.focus_by === "records" ? e.focus_by : "",
+    used: arr(e.used).map((x) => {
+      const o = obj(x);
+      const how = (EVIDENCE_HOW.includes(o.how as ChildEvidenceUse["how"]) ? o.how : "named") as ChildEvidenceUse["how"];
+      return { t: num(o.t, -1), quote: str(o.quote), how, ...(str(o.after) ? { after: str(o.after) } : {}) };
+    }).filter((x) => x.quote),
+    maybe: arr(e.maybe).map((x) => ({ t: num(obj(x).t, -1), text: str(obj(x).text) })).filter((x) => x.text),
+    note: str(e.note),
   };
 }
 
@@ -334,6 +380,12 @@ export function buildApproval(d: Draft, r: Review, rec: ApprovalRecords): Approv
       graded: d.speaking.graded.filter((g) => enrolled.has(g.student_id) && !r.excluded.includes(g.student_id)),
       not_graded: d.speaking.not_graded.filter((g) => enrolled.has(g.student_id) && !r.excluded.includes(g.student_id)),
     } } : {}),
+    // What each child's part stood on when it was approved (the lines quoted, with their times), for whoever asks later
+    // why a report said something. Staff only, like the rest of this part; only when the draft carries it.
+    ...(included.some((s) => s.evidence) ? { children_evidence: included.filter((s) => s.evidence).map((s) => ({
+      student_id: s.student_id, level: s.evidence!.level, by: s.evidence!.by,
+      used: s.evidence!.used.map((u) => ({ t: u.t, quote: u.quote, how: u.how })),
+    })) } : {}),
     sources: d.sources,
     model: rec.model,
   };
