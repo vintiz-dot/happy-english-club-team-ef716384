@@ -29,6 +29,11 @@ of 10 Dec):
               says of each clip outside the children's own turns, one JSON object per line, for the hand-checked
               set's scorer. THAT FILE NAMES CHILDREN (ids and clip times): it is written on the lesson server, for
               the job's account only, and never printed, uploaded or copied off the server. Printed: the count.
+  gold        only with --gold-turns N (and --decisions-file): gold_pick.pick chooses N of this run's clips for the
+              hand-checked set and sends them to the labelling page with the admin RPC voice_gold_add_turns: the
+              recording, the mic, the seconds (on the lesson's clock and on the mic's own stored track) and a
+              stratum. No child, no answer of the engine, no audio. --gold-dry-run prints the counts and sends
+              nothing. Printed (GOLD_JSON): counts only.
 
 How it runs: exactly the overnight job's download and multimic.prepare (the teacher's file decisions, deleted files,
 the same-take rule), into the audio folder (the server's tmpfs), deleted at the end whatever happens. No transcription,
@@ -592,6 +597,52 @@ def shadow_part(results: list[dict], lk, marks: list[dict], seats, tracks: dict,
     return dict(out, seconds_taken=round(time.time() - t))
 
 
+def mic_clock(lk, rows: list[dict]) -> int:
+    """ma / me on each decisions row: the clip's start and end on the clock of its mic's own STORED track (the track
+    as the server joined it: its files end to end), from the lesson's alignment (multimic.Lark.fits, align.Fit.
+    mic_time: a per-file fit gives file offset + the file's own map, and NaN where no file of that mic belongs).
+    The labelling page plays the microphone itself from ma to me. None when the mic's file did not line up there:
+    such a clip is not sent to the hand-checked set. Returns how many rows got both."""
+    fits = getattr(lk, "fits", None) or {}
+    n = 0
+    for r in rows:
+        r["ma"] = r["me"] = None
+        f = fits.get(r.get("mic"))
+        if f is None:
+            continue
+        x = np.asarray(f.mic_time(np.array([r["a"], r["e"]], dtype=np.float64)), dtype=np.float64)
+        if np.isfinite(x).all() and x[0] >= 0 and x[1] > x[0]:
+            r["ma"], r["me"] = round(float(x[0]), 2), round(float(x[1]), 2)
+            n += 1
+    return n
+
+
+def send_gold(api, rows: list[dict], n: int, named_min: int, dry_run: bool, batch: int = 2000) -> dict:
+    """Pick the turns for the hand-checked set from this run's decisions rows and send them. Returns counts only
+    (what GOLD_JSON prints). The turns carry no child and no answer; the rows never leave this process."""
+    import gold_pick
+    turns, counts = gold_pick.pick(rows, n, named_min)
+    by: dict[str, int] = {}
+    for t in turns:
+        by[str(t["rec"])[:8]] = by.get(str(t["rec"])[:8], 0) + 1
+    out = dict(counts, by_lesson=by, sent=0, dry_run=bool(dry_run))
+    if dry_run or not turns:
+        return out
+    answers = []
+    for i in range(0, len(turns), batch):
+        try:
+            res = api.rpc("voice_gold_add_turns", {"p_turns": turns[i: i + batch]})
+        except Exception as e:  # noqa: BLE001 - say that it failed and how far it got; never the server's message
+            out["error"] = f"{type(e).__name__} after {out['sent']} sent"
+            break
+        out["sent"] += len(turns[i: i + batch])
+        if isinstance(res, dict):   # the RPC answers with counts; keep only numbers, whatever it says
+            answers.append({k: v for k, v in res.items() if isinstance(v, (int, float)) and not isinstance(v, bool)})
+    if answers:
+        out["answer"] = {k: sum(a.get(k, 0) for a in answers) for k in sorted({k for a in answers for k in a})}
+    return out
+
+
 def keep_decisions(path: Path, rid: str, rows: list[dict]) -> int:
     """This lesson's rows into the decisions file, one JSON object per line, replacing the lesson's earlier rows (a
     second run of a lesson never doubles it). The file names children: it is made for its owner only (0600), in a
@@ -657,7 +708,7 @@ def teacher_part(lk, folder: Path, tracks: dict, marks: list[dict], seats, klass
 
 
 def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN_S,
-            decisions_file: Path | None = None) -> dict:
+            decisions_file: Path | None = None, rows_out: list | None = None) -> dict:
     import multimic
     t0 = time.time()
     decided: list | None = [] if decisions_file else None
@@ -698,8 +749,11 @@ def measure(api, rid: str, embs: dict, log=print, embed_min_s: float = EMBED_MIN
                 out[name + "_error"] = f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"
         if decisions_file and "mic_first_error" not in out:
             try:
+                lined_up = mic_clock(lk, decided or [])
                 out["decisions"] = {"kept": keep_decisions(decisions_file, rid, decided or []),
-                                    "named": sum(1 for r in decided or [] if r["named"])}
+                                    "named": sum(1 for r in decided or [] if r["named"]), "with_mic_clock": lined_up}
+                if rows_out is not None:
+                    rows_out.extend(decided or [])
             except Exception as e:  # noqa: BLE001 - the numbers are still worth having
                 out["decisions_error"] = type(e).__name__
         del tracks
@@ -741,20 +795,37 @@ def main(argv=None) -> int:
     ap.add_argument("--decisions-file", type=Path, default=None,
                     help="keep micfirst.decisions per clip in this file ON THE SERVER (it names children; never "
                          "copy it off the server). Left out: nothing is saved.")
+    ap.add_argument("--gold-turns", type=int, default=0,
+                    help="send this many of this run's clips to the hand-checked set (needs --decisions-file)")
+    ap.add_argument("--gold-named-min", type=int, default=200,
+                    help="of those, at least this many clips the rule would name today")
+    ap.add_argument("--gold-dry-run", action="store_true", help="pick and print the counts; send nothing")
     a = ap.parse_args(argv)
+    if a.gold_turns and not a.decisions_file:
+        ap.error("--gold-turns needs --decisions-file: the scorer must read the same run's answers")
     pc.check_root()
     import supa
     embs = load_models([m for m in a.models.split(",") if m])
     api = supa.open_api(False)
     print(f"models: {', '.join(embs)}", flush=True)
+    rows: list = []
     for rid in a.recordings:
         try:
-            out = measure(api, rid, embs, embed_min_s=a.embed_min_s, decisions_file=a.decisions_file)
+            out = measure(api, rid, embs, embed_min_s=a.embed_min_s, decisions_file=a.decisions_file,
+                          rows_out=rows if a.gold_turns else None)
         except Exception as e:  # noqa: BLE001 - one lesson failing never stops the others; a code location, no message
             import traceback
             f = traceback.extract_tb(e.__traceback__)[-1]
             out = {"rid": rid[:8], "error": f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"}
         print("PROBE_JSON " + json.dumps(out, separators=(",", ":")), flush=True)
+    if a.gold_turns:
+        try:
+            gold = send_gold(api, rows, a.gold_turns, a.gold_named_min, a.gold_dry_run)
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            f = traceback.extract_tb(e.__traceback__)[-1]
+            gold = {"error": f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}"}
+        print("GOLD_JSON " + json.dumps(gold, separators=(",", ":")), flush=True)
     left = [p for p in pc.files_under(pc.audio_dir()) if "probe-" in str(p)] if pc.audio_dir().exists() else []
     print(f"audio copies deleted ({len(left)} probe files left)", flush=True)
     return 0

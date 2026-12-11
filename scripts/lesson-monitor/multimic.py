@@ -60,6 +60,9 @@ class Lark:
     aligned: dict = field(default_factory=dict)       # mic -> path of its aligned 16 kHz copy
     duration_s: float = 0.0
     timing: dict = field(default_factory=dict)
+    # mic -> align.Fit of each track that lined up: the maps themselves (the report keeps only their summary).
+    # For a tool on the server that needs a lesson moment on a mic's own stored track: fits[mic].mic_time(t).
+    fits: dict = field(default_factory=dict)
 
     def settings(self) -> dict:
         # files: every transmitter's per-file lines, here too, so a lesson whose every mic was rejected (no mics part
@@ -581,7 +584,8 @@ def prepare(api, row: dict, by: dict, window, folder: Path, guard, room_wav: Pat
         f"segments {int(t_seg)} s, composite {int(t_comp)} s")
     return Lark(True, tracks=sorted(aligned), alignment=alignment, composite=comp, act=act, child_segs=segs,
                 teacher_spans=tsp, source=src, aligned=aligned, duration_s=n / SR,
-                timing={"align": round(t_align), "segments": round(t_seg), "composite": round(t_comp)})
+                timing={"align": round(t_align), "segments": round(t_seg), "composite": round(t_comp)},
+                fits={m: f for m, f in fits.items() if f.ok and m in aligned})
 
 
 # ------------------------------------------------------------------ composite

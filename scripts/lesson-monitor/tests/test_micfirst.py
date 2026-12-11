@@ -600,10 +600,20 @@ def test_a_lark_lesson_reports_what_naming_by_mic_would_do(pilot_root, monkeypat
                         {"kind": "stop", "student_ids": [], "offset_ms": 247000, "roll_call_part": None}]
             return super().select(table, query)
 
+    seen = []
+    shadow = multimic.mic_first_shadow
+    monkeypatch.setattr(multimic, "mic_first_shadow", lambda results, rest, lk, *a, **k: seen.append(lk) or shadow(results, rest, lk, *a, **k))
     api = RollCallApi()
     assert nightly.process_one(api, TM.ROW, TM.LineModel(), TM.STEP0, keep_local=False) == "saved"
     body = api.saved[0]["p_body"]
     got = body["mics"]["enrol"]["mic_first"]
+    # the lesson keeps each lined-up mic's map (multimic.Lark.fits): a lesson moment on that mic's own stored track,
+    # for the hand-checked set's labelling page. The report itself still carries only the maps' summary.
+    lk = seen[0]
+    assert set(lk.fits) == set(lk.tracks) and len(lk.fits) >= 3
+    span = np.asarray(lk.fits["mic1"].mic_time(np.array([150.0, 188.0])))
+    assert np.isfinite(span).all() and abs((span[1] - span[0]) - 38.0) < 0.05
+    assert "fits" not in body["mics"] and "fits" not in body["mics"]["alignment"]
     # KA's read and talk parts are one unit, heard at mic1; KA is the only child the lesson knows at any mic
     assert got["turns"] == {"all": 2, "bound": 2, "refused": {}, "at_passed_mics": 0}, got
     assert got["children"]["bound"] == 1 and got["passed_mics"] == 0, got
