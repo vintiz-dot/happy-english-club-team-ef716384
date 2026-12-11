@@ -296,6 +296,18 @@ console.log("8. nothing saved on the laptop holds a recording");
   q.stop();
 }
 
+// 11 Dec 2026: copies no record points to (the app was closed in the middle of a save) go when the database is made
+// again. The real thing runs in a browser (classroom-laptop/test/e2e); here, the rules it must keep.
+{
+  const store = readFileSync(resolve(repo, "src/lib/larkImports/store.ts"), "utf8");
+  const index = readFileSync(resolve(repo, "src/lib/larkImports/index.ts"), "utf8");
+  const rebuild = store.slice(store.indexOf("export async function rebuildLarkStore"));
+  ok("making the database again reads the records first, and refuses while a kept copy is still needed", rebuild.indexOf("getAll()") < rebuild.indexOf("deleteDatabase") && /rows\.some\(\(r\) => r\.blob\)\) return/.test(rebuild));
+  ok("every other call waits while it is made again", /if \(rebuilding\) await rebuilding/.test(store));
+  ok("it is never done under an unfinished upload", /snapshot\(\)\.some\(\(j\) => j\.phase !== "done"\)\) return;[\s\S]*rebuildLarkStore\(\)/.test(index));
+  ok("a kept copy of an ended or stale upload is removed with the left-overs", /row\.blob && over\.has\(row\.jobId\)/.test(store));
+}
+
 console.log("9. this laptop's recordings, and plug-and-go is gone");
 {
   const mem = new Map();
