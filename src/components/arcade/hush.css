@@ -109,6 +109,17 @@
 .hb-banner { position: absolute; left: 0; right: calc(var(--u) * 600); top: 34%; text-align: center; pointer-events: none; }
 .hb-banner .hb-d { font-size: calc(var(--u) * 120); line-height: 1; text-shadow: 0 calc(var(--u) * 5) 0 rgba(20, 16, 60, 0.9), 0 0 calc(var(--u) * 50) var(--c, #ffd166); animation: hb-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .hb-banner small, .hb-banner small.hb-d { display: block; font-size: calc(var(--u) * 46); line-height: 1.15; padding: 0 calc(var(--u) * 60); margin-top: calc(var(--u) * 10); color: #ffd166; text-shadow: 0 calc(var(--u) * 3) 0 rgba(20, 16, 60, 0.9), 0 0 calc(var(--u) * 24) rgba(0, 0, 0, 0.8); animation: hb-pop 0.5s 0.12s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+/* Lane Dash: three see-through buttons over the street (a tap picks the lane), and the spark count */
+.hb-banner.hb-wide { right: 0; }
+.hb-lanes { position: absolute; left: 0; right: 0; top: calc(var(--u) * 330); bottom: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; }
+.hb-lane { background: transparent; border: 0; padding: 0; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.hb-lane:focus-visible { outline: calc(var(--u) * 4) solid rgba(255, 255, 255, 0.5); outline-offset: calc(var(--u) * -8); }
+.hb-dash-count { position: absolute; right: calc(var(--u) * 48); bottom: calc(var(--u) * 40); text-align: right; pointer-events: none; }
+.hb-dash-count .hb-d { font-size: calc(var(--u) * 130); line-height: 0.9; text-shadow: 0 calc(var(--u) * 5) 0 rgba(20, 16, 60, 0.9), 0 0 calc(var(--u) * 50) var(--c, #ffd166); }
+.hb-dash-count small { display: block; font-size: calc(var(--u) * 30); letter-spacing: 0.14em; text-transform: uppercase; color: #fff; text-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.9); }
+.hb-dash-time { position: absolute; left: 20%; right: 20%; bottom: calc(var(--u) * 46); height: calc(var(--u) * 14); border-radius: 99px; background: rgba(10, 8, 30, 0.6); overflow: hidden; pointer-events: none; }
+.hb-dash-time b { display: block; height: 100%; border-radius: 99px; background: var(--c, #ffd166); transform-origin: left; animation: hb-drain linear both; }
+@keyframes hb-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .hb-ready { position: absolute; left: calc(var(--u) * 40); right: calc(var(--u) * 40); top: 24%; text-align: center; pointer-events: none; }
 .hb-ready .hb-name { font-size: calc(var(--u) * 110); line-height: 1; text-shadow: 0 calc(var(--u) * 5) 0 rgba(20, 16, 60, 0.9), 0 0 calc(var(--u) * 50) var(--c); animation: hb-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .hb-ready small { display: block; font-size: calc(var(--u) * 36); letter-spacing: 0.18em; color: var(--c); text-transform: uppercase; }
@@ -165,6 +176,7 @@
   .hb-crate { width: calc(var(--u) * 180); height: calc(var(--u) * 240); }
   .hb-crate-top { top: 18vh; }
   .hb-crate-top .hb-d { font-size: calc(var(--u) * 50); }
+  .hb-crate-top small { font-size: calc(var(--u) * 20); padding: 0 calc(var(--u) * 24); }
   .hb-prize { font-size: calc(var(--u) * 60) !important; }
   .hb-ready { top: 20vh; }
   .hb-ready .hb-name { font-size: calc(var(--u) * 70); }
