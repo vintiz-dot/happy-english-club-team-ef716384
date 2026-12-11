@@ -706,6 +706,9 @@ const SUITES = [
   // Boom Shot, the launcher in the arcade: the real forts stood and shot with the real physics, whole games; the
   // answer pays and the bells stay small beside it, a missed shot takes nothing, under ten the fort is kind.
   { name: "games arcade boom shot", file: "arcade-boom.test.mjs", migrations: [] },
+  // The monster modes of the arcade (Loudling Keep, Roar Ring): their rules as pure code, whole games many times
+  // over, the roster against the model files in public/arcade/monsters, and the class album.
+  { name: "games arcade monsters", file: "arcade-monsters.test.mjs", migrations: [] },
   // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
   // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
   { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },

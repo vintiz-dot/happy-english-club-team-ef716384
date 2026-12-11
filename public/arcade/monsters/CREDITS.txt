@@ -1,0 +1,26 @@
+Hushbreakers' monster modes (Loudling Keep, Roar Ring): what is in this folder and where it came from.
+
+The monsters: every .glb here except keep-kit.glb
+  "Ultimate Monsters" by Quaternius (quaternius.com). Licence: CC0 1.0 (public domain).
+  Source: the pack's own page, quaternius.com/packs/ultimatemonsters.html, and the same models as the author
+  publishes them one by one on Poly Pizza (poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6), where each
+  model's page names Quaternius and "Public Domain (CC0)". Downloaded 11 Dec 2026.
+  Changed here: renamed (the Loudlings' names are this app's own); the weapons some models held were removed;
+  only the animations the games use were kept; the colours were made matt and brighter.
+  Our file <- the pack's model:
+    tootle <- Mushnub, tootle-grown <- Mushnub Evolved, gigglet <- Pink Slime, rumblo <- Green Blob,
+    rumblo-grown <- Green Spiky Blob, purrum <- Cat, cluckoo <- Chicken, chirrup <- Pigeon, whoopa <- Birb,
+    blubbop <- Fish (blob), blubbop-grown <- Fish, yodel <- Yeti (blob), yodel-grown <- Yeti,
+    boomble <- Orc Enemy, boomble-grown <- Orc, ribbidum <- Frog, zingaroo <- Alien (blob), zingaroo-grown <- Alien,
+    bumblehum <- Armabee, bumblehum-grown <- Armabee Evolved, wobblehorn <- Alpaking,
+    wobblehorn-grown <- Alpaking Evolved, murmurl <- Glub, murmurl-grown <- Glub Evolved, jinglefang <- Goleling,
+    jinglefang-grown <- Goleling Evolved, whirloo <- Hywirl, crescenda <- Squidle, thumpet <- Bunny,
+    presto <- Wizard, kaboomba <- Dino, hullabaloo <- Monkroose, fortissimo <- Mushroom King, bighush <- Ghost.
+
+keep-kit.glb (the island: grass, towers, the castle, trees, hills, rocks, clouds)
+  KayKit Medieval Hexagon Pack 1.0, by Kay Lousberg (kaylousberg.com). Licence: CC0 1.0 (public domain).
+  Source: github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0
+  Changed here: forty-odd pieces of the pack put into one file with one texture.
+
+The road, the eggs, the Echo Heart, the sky, the water, the rings of song and the confetti are drawn by the app's
+own code (src/components/arcade/monsters): nothing else is downloaded.
