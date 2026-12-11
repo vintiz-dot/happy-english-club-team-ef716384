@@ -175,6 +175,7 @@ button.cf-line > .cf-lie { justify-self: start; margin: calc(var(--u) * 4) 0 0; 
 .cf-root .mg-report li { break-inside: avoid; } .cf-root .mg-report li i { width: calc(var(--u) * 120); }
 .mg-root[data-tall="true"] .mg-report ul.cf-two { columns: 1; }
 .cf-award { margin-top: calc(var(--u) * 8); padding-top: calc(var(--u) * 6); border-top: 1px solid rgba(255, 255, 255, 0.2); }
+.cf-award[data-many="true"] { margin-top: calc(var(--u) * 5); padding-top: calc(var(--u) * 4); }
 .cf-award b { display: block; color: var(--amber); font-size: calc(var(--u) * 21); }
 .cf-award small { font-size: calc(var(--u) * 15) !important; letter-spacing: 0.04em !important; text-transform: none !important; }
 .cf-scroll { margin: 0 calc(var(--u) * -6); padding: 0 calc(var(--u) * 6) calc(var(--u) * 6); }

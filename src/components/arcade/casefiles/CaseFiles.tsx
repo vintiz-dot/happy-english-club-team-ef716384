@@ -1360,7 +1360,7 @@ export function CaseFiles(p: ModeProps) {
                   <small>{solo ? "your gems" : place === 1 ? "Top detectives" : `Place ${place}`}</small>
                   <h3 className="hb-d">{solo ? (named ? me : "Detective") : c.name}</h3>
                   <div className="hb-d hb-gems"><span style={{ display: "inline-block", width: u(34), height: u(40), verticalAlign: "middle", marginRight: u(8) }}><Gem colour={c.colour} /></span>{c.gems}</div>
-                  {prizes.filter((a) => a.crew === c.id).map((a) => <div key={a.title} className="cf-award"><b>{a.title}</b><small>{a.why}</small></div>)}
+                  {prizes.filter((a) => a.crew === c.id).map((a, _i, mine) => <div key={a.title} className="cf-award" data-many={mine.length > 2 ? "true" : "false"}><b>{a.title}</b>{mine.length <= 2 && <small>{a.why}</small>}</div>)}
                 </div>
               ))}
             </div>
