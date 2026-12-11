@@ -70,6 +70,7 @@ const CONTEXT = {
     "/families/:id": "Families > a row (FamiliesList)",
     "/admin/classes/:id": "Classes > a class card (ClassesTab)",
     "/admin/tuition-review": "Home > alert queue 'bills needing review' (AdminAlerts); Finance > Tuition toolbar (TuitionToolbar)",
+    "/admin/voice-test-set": "Voices > 'Voice test set' (VoicesTab)",
     "/students/:id/tuition": "kept for old links; 'Open the bill' now opens /students/:id (checkProblems.ts)",
     "/teacher/dashboard": "breadcrumb 'Teacher' on any /teacher/* page (breadcrumbs.ts PARENT_PAGES)",
     "/games-preview": "Games > Games for home > 'Try these games yourself' (HomeGames)",

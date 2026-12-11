@@ -140,6 +140,7 @@ const TeacherLeaderboards = lazy(() => import("@/pages/TeacherLeaderboards"));
 // header pill and the account menu's section read it). Only the voice-* screens get the provider, so every other
 // screen renders exactly as before.
 const VoiceRollCall = lazy(() => import("@/pages/VoiceRollCall"));
+const AdminVoiceTestSet = lazy(() => import("@/pages/AdminVoiceTestSet"));
 const TeacherHighlights = lazy(() => import("@/pages/TeacherHighlights"));
 const VOICE_SCREEN = screen.startsWith("voice-");
 const VoiceAwardProvider = lazy(() => import("@/contexts/VoiceAwardContext").then((m) => ({ default: m.VoiceAwardProvider })));
@@ -197,6 +198,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/teacher/vocabulary-audit" element={<TeacherVocabularyAudit />} />
                   <Route path="/teacher/leaderboards" element={<TeacherLeaderboards />} />
                   <Route path="/teacher/voice-roll-call/:sessionId" element={<VoiceRollCall />} />
+                  <Route path="/admin/voice-test-set" element={<AdminVoiceTestSet />} />
                   <Route path="/teacher/highlights" element={<TeacherHighlights />} />
                   <Route path="/student/dashboard" element={<StudentDashboard />} />
                   <Route path="/student/assignments" element={<StudentAssignments />} />
