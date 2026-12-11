@@ -59,6 +59,19 @@ The owner asked for "more styles and themes like that so I can rotate the option
 - A mode that plays in the city sets `looks: true` in its `.mode.ts`; the Games page then shows the "City" choice. The default is "A different one each game", which never repeats the last game's look on that computer. A mode with its own scene leaves `looks` out and ignores the prop.
 - A new look is one more entry in `LOOKS`: keep its palette to one family of colours (a look with every colour in it reads the same as the others), give it a night sky (the Hush holds the city) and a brighter day sky (the city awake), and look at it in a headless picture before it ships.
 
+## Home Missions (the arcade's games at home)
+A mission is one of the arcade's games on the teacher's own question set, played by ONE child at home on a phone or a computer. It comes from the pitch the owner approved ("Build it", 11 Dec 2026) and stands under the owner's rule that only the teacher assigns a game.
+- **Only the teacher sets one** (Games page, "Missions: your questions at home"): a game, one of the teacher's saved sets, the answers (as each question says, everything aloud, or quiet), the level, an optional date. It is an `arcade_assignments` row with place `home` AND a set. One open mission a class and game.
+- **The database is the gate** (`20261211140000_arcade_missions.sql`). `arcade_mission(child, assignment)` hands out that one set's questions only to the child or their family, only while the assignment is open, and only if the child is in the class today. `arcade_mission_finish` keeps a finished game and holds what the page reports to what a game can bring (60 questions, 400 gems a question, 30 games a child a day). Nobody writes `arcade_mission_plays` directly. No class points and no money are written; do not add points without asking the owner.
+- **The answers reach the child's device.** The game judges on the device, so the set's answers and explanations are sent with the questions; a child who opens the browser's tools could read them. That is accepted for homework practice and is the reason a mission gives no points. Never send a set that is not assigned, and never open `arcade_sets` to a child's login.
+- **Nobody is there to judge** (`Plan.solo`, `soloPlan` in `levels.ts`; `soloWay`, `soloQuestions` in `ask.ts`). A question is asked only in a way the game can check: nothing acted out, a read-aloud or a talk only with a microphone, never a way that waits for a teacher. The card (`QuestionPanel`) has no teacher's keys at home; "I don't know" is an honest miss that leads to the hint, never a skip.
+- **The microphone still never marks a child wrong.** A spoken answer it does not catch is reported as `unheard`, and the same question comes back to tap or build with the hint ("We could not hear it. Try it this way!"). For the classes with the rescue, a second miss becomes "say it aloud" with the answer on screen and an "I said it" button.
+- **No microphone is normal at home.** None on the device, the teacher chose quiet, the youngest classes (unless the teacher chose "everything aloud"), or the day's listening is used up: every answer is then tapped, built or typed (`missionSetup` in `lib/arcade/mission.ts`). Listening at home uses the speech service the older home games use, and both share one daily limit (`speak_limits().seconds_a_day`); `arcade_mission` tells the page how many seconds are left.
+- **The teacher is told what fits before setting it** (`missionFit`): how many of the set's questions a child can be asked alone, with and without a microphone. A mission is ten questions at most and is not offered with fewer than three that fit.
+- **What comes back** is who has played (names in A to Z order, never by score), and one number for the class: the gems the whole class has brought home. Never a ranking of children.
+- **Which games.** A mode plays at home when its `.mode.ts` has `places: ["class", "home"]`. Only modes that ask every question through `QuestionGate` and have no teacher's key of their own may say so: Lane Dash and Boom Shot today. Crew Run stays on the class screen (its crates and its shout need the room).
+- The child's block is `components/arcade/home/Missions.tsx` (on `/student/games`, above the older home games); the teacher's is `components/arcade/teacher/Missions.tsx`. The Vietnamese beneath the child's lines is a draft, like the page's other Vietnamese.
+
 ## Shader and screen gotchas (learnt the slow way)
 - One NaN pixel plus bloom turns the whole picture black: clamp before `sqrt()` or `pow()` of an interpolated value, and never `pow()` a negative.
 - Keep the road matt; a shiny road throws the back light at the camera.
@@ -66,11 +79,14 @@ The owner asked for "more styles and themes like that so I can rotate the option
 
 ## Not proven yet (11 Dec 2026)
 - No child has played. The sound was written without being heard. Speed on the classroom laptop is not measured (about 300 draw calls, 55,000 triangles at medium; the headless test machine has no graphics card). A real microphone with real children is untried.
-- Not built yet: home Missions, crews answering at the same time, a beat-last-week bonus, spacing questions across lessons.
+- Home Missions were played only in a headless browser with a stand-in database and a typed stand-in for the microphone: a real phone (speed, touch), a real microphone at home and real children are untried.
+- Not built yet: Crew Run at home, class points for missions, crews answering at the same time, a beat-last-week bonus, spacing questions across lessons.
 
 ## Tests
 - `scripts/pgtest/arcade.test.mjs`: the sheet reader on the real template, judging, levels, the question rules, the shared price, a hundred whole Crew Run games.
 - `scripts/pgtest/arcade-db.test.mjs`: the migration against an in-process Postgres: who may keep, read, assign and play.
 - `scripts/pgtest/arcade-dash.test.mjs`: Lane Dash's rules over whole games: the dash's share of the gems, no blocks under ten, double for the crew behind, a missed question coming back.
 - `scripts/pgtest/arcade-boom.test.mjs`: Boom Shot: every fort stands until it is hit, hundreds of real shots come to rest, the same shots end the same way, the bells' share of the gems, the kind fort under ten, whole games.
+- `scripts/pgtest/arcade-missions.test.mjs`: the rules for one child alone: what can be asked with nobody to judge, the road when the microphone misses an answer, a mission's size, whole one-child games, and that the class screen's rules did not change.
+- `scripts/pgtest/arcade-missions-db.test.mjs`: the missions migration against an in-process Postgres: who gets a mission's questions and when, what is kept, who reads it, the shared microphone limit.
 - Headless play: mount the screen in a Vite page outside the repo, drive the world with `window.__hush.world.step(0.05)`, read `window.__hush.state()`, and click through the DOM (the automation's own clicks are too slow for the question clock).

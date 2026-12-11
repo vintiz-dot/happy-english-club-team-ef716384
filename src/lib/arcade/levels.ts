@@ -51,6 +51,12 @@ export interface Plan {
   keyWordPass: boolean;
   /** fewest words in an open talk */
   talkWords: number;
+  /**
+   * Nobody in the room judges: a mission at home (soloPlan below). The game is then the only judge, so a question
+   * is asked only in a way the game can check (ask.ts soloWay), and an answer the microphone did not catch is
+   * never a wrong mark: the same question comes back to tap or build.
+   */
+  solo?: boolean;
 }
 
 const PLANS: Plan[] = [
@@ -84,3 +90,12 @@ export function planFor(classLevel: number, shift: Shift = 0): Plan {
 }
 
 export const planOfBand = (band: Band): Plan => ({ ...PLANS[band] });
+
+/**
+ * A class's plan for one child playing alone at home. `mic` = a microphone is open on this device for this game
+ * (the page opens one only where the class's plan uses it, the teacher did not choose "quiet", and the day's
+ * listening time is not used up). Crates only give: there is no other crew to take from.
+ */
+export function soloPlan(plan: Plan, mic: boolean): Plan {
+  return { ...plan, solo: true, mic, gentle: true };
+}

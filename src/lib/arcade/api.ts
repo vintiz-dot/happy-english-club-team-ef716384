@@ -57,14 +57,14 @@ export async function archiveSet(id: string): Promise<void> {
   if (error) raise(error);
 }
 
-export interface Assignment { id: string; game: string; place: "class" | "home"; setId: string | null; dueOn: string | null; createdAt: string }
+export interface Assignment { id: string; game: string; place: "class" | "home"; setId: string | null; dueOn: string | null; createdAt: string; answers: GameAnswers; shift: number }
 
 /** The games set for a class now. */
 export async function listAssignments(classId: string): Promise<Assignment[]> {
-  const { data, error } = await db.from("arcade_assignments").select("id, game, place, set_id, due_on, created_at").eq("class_id", classId).is("ended_at", null).order("created_at");
+  const { data, error } = await db.from("arcade_assignments").select("id, game, place, set_id, due_on, created_at, answers, shift").eq("class_id", classId).is("ended_at", null).order("created_at");
   if (error) raise(error);
-  return ((data ?? []) as { id: string; game: string; place: "class" | "home"; set_id: string | null; due_on: string | null; created_at: string }[])
-    .map((r) => ({ id: r.id, game: r.game, place: r.place, setId: r.set_id, dueOn: r.due_on, createdAt: r.created_at }));
+  return ((data ?? []) as { id: string; game: string; place: "class" | "home"; set_id: string | null; due_on: string | null; created_at: string; answers: GameAnswers | null; shift: number | null }[])
+    .map((r) => ({ id: r.id, game: r.game, place: r.place, setId: r.set_id, dueOn: r.due_on, createdAt: r.created_at, answers: r.answers ?? "question", shift: r.shift ?? 0 }));
 }
 
 export async function assign(a: { classId: string; game: string; place: "class" | "home"; setId?: string | null; dueOn?: string | null; shift?: number; answers?: GameAnswers; clock?: ClockChoice }): Promise<void> {
@@ -110,11 +110,70 @@ export async function recentPlays(classId: string): Promise<Play[]> {
   });
 }
 
-export interface Assigned { classId: string; game: string; place: "class" | "home"; dueOn: string | null }
+export interface Assigned {
+  classId: string; game: string; place: "class" | "home"; dueOn: string | null;
+  /** the assignment itself, its question set's name, and how often this child has played it (after the update that brings missions) */
+  id: string | null; title: string | null; done: number;
+}
 
 /** What a child's teachers have set for them. Children see only these. */
 export async function assignedFor(studentId: string): Promise<Assigned[]> {
   const { data, error } = await db.rpc("arcade_assigned", { p_student: studentId });
   if (error) raise(error);
-  return (Array.isArray(data) ? data : []).map((r: { class_id: string; game: string; place: "class" | "home"; due_on: string | null }) => ({ classId: r.class_id, game: r.game, place: r.place, dueOn: r.due_on }));
+  return (Array.isArray(data) ? data : []).map((r: { class_id: string; game: string; place: "class" | "home"; due_on: string | null; id?: string; title?: string | null; done?: number }) => ({
+    classId: r.class_id, game: r.game, place: r.place, dueOn: r.due_on, id: r.id ?? null, title: r.title ?? null, done: Number(r.done) || 0,
+  }));
+}
+
+// ------------------------------------------------------------------ missions: an arcade game on a question set, at home
+// (migration 20261211140000_arcade_missions.sql; the database decides who may play and holds what a game can bring)
+
+export interface Mission {
+  id: string; classId: string; game: string; title: string; questions: Question[];
+  shift: -1 | 0 | 1; answers: GameAnswers; clock: ClockChoice; dueOn: string | null;
+  /** games this child has kept of this mission */
+  plays: number;
+  /** gems the whole class has brought home on it */
+  classGems: number;
+  /** seconds of listening left today for this child at home (shared with the older home games) */
+  micLeft: number;
+}
+
+/** A mission's questions, when the child presses Play. Refused unless the teacher set it for the child's class. */
+export async function openMission(studentId: string, assignmentId: string): Promise<Mission> {
+  const { data, error } = await db.rpc("arcade_mission", { p_student: studentId, p_assignment: assignmentId });
+  if (error) raise(error);
+  const r = (data ?? {}) as Record<string, unknown>;
+  const shift = Number(r.shift);
+  return {
+    id: String(r.id ?? assignmentId), classId: String(r.class_id ?? ""), game: String(r.game ?? ""), title: String(r.title ?? "Questions"),
+    questions: parseQuestions(r.questions), shift: shift === -1 || shift === 1 ? shift : 0,
+    answers: r.answers === "say" || r.answers === "quiet" ? r.answers : "question",
+    clock: r.clock === "off" || r.clock === "relaxed" || r.clock === "fast" ? r.clock : "auto",
+    dueOn: typeof r.due_on === "string" ? r.due_on : null, plays: Number(r.plays) || 0, classGems: Number(r.class_gems) || 0, micLeft: Number(r.mic_left) || 0,
+  };
+}
+
+export interface MissionKept { first: boolean; plays: number; gems: number; classGems: number }
+
+/** Keep one finished game of a mission. */
+export async function finishMission(g: { studentId: string; assignmentId: string; seconds: number; micSeconds: number; asked: number; right: number; gems: number }): Promise<MissionKept> {
+  const whole = (n: number) => Math.max(0, Math.round(Number.isFinite(n) ? n : 0));
+  const { data, error } = await db.rpc("arcade_mission_finish", {
+    p_student: g.studentId, p_assignment: g.assignmentId, p_seconds: whole(g.seconds), p_mic_seconds: whole(g.micSeconds),
+    p_asked: whole(g.asked), p_right: whole(g.right), p_gems: whole(g.gems),
+  });
+  if (error) raise(error);
+  const r = (data ?? {}) as Record<string, unknown>;
+  return { first: r.first === true, plays: Number(r.plays) || 0, gems: Number(r.gems) || 0, classGems: Number(r.class_gems) || 0 };
+}
+
+export interface MissionPlayed { assignmentId: string; studentId: string; asked: number; right: number; gems: number; playedAt: string }
+
+/** The teacher's page: the mission games a class's children have kept (who has played, never a ranking). */
+export async function missionPlays(classId: string): Promise<MissionPlayed[]> {
+  const { data, error } = await db.from("arcade_mission_plays").select("assignment_id, student_id, asked, rights, gems, played_at").eq("class_id", classId).order("played_at", { ascending: false }).limit(1000);
+  if (error) raise(error);
+  return ((data ?? []) as { assignment_id: string; student_id: string; asked: number; rights: number; gems: number; played_at: string }[])
+    .map((r) => ({ assignmentId: r.assignment_id, studentId: r.student_id, asked: r.asked, right: r.rights, gems: r.gems, playedAt: r.played_at }));
 }

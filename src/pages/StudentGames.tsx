@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
+import { Missions, missionsOf } from "@/components/arcade/home/Missions";
 import { EmptyState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
 import { FOCUS } from "@/components/aurelia/shared";
 import { asksLeftChildren, CHILD_PARAM, normalizeChildId } from "@/components/family/childSelection";
@@ -15,6 +16,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStudentProfile } from "@/contexts/StudentProfileContext";
 import { supabase } from "@/integrations/supabase/client";
 import { assignedFor, notReady } from "@/lib/arcade/api";
+import { HOME_GAMES } from "@/lib/arcade/types";
+import { givenName } from "@/lib/givenName";
 import { classBook } from "@/lib/lessonDecks/views";
 import { databaseStore } from "@/lib/speakGames/api";
 import { databasePip } from "@/lib/speakGames/pip";
@@ -104,7 +107,17 @@ export default function StudentGames() {
   const cls = list.find((c) => c.id === picked) ?? list[0] ?? null;
   const store = useMemo(() => (child && cls ? databaseStore(child, cls.id) : null), [child, cls]);
   const pip = useMemo(() => (child && cls ? databasePip(child, cls.id) : undefined), [child, cls]);
-  const allowed = useMemo(() => (set.data === null ? undefined : (set.data ?? []).filter((a) => a.place === "home" && a.classId === cls?.id).map((a) => a.game)), [set.data, cls?.id]);
+  // the older home games set for this class (the arcade's own games on a question set are the missions below)
+  const allowed = useMemo(() => (set.data === null ? undefined : (set.data ?? []).filter((a) => a.place === "home" && a.classId === cls?.id && HOME_GAMES.some((g) => g.id === a.game)).map((a) => a.game)), [set.data, cls?.id]);
+  // Missions: an arcade game on the teacher's question set, set for home for this class.
+  const missions = useMemo(() => missionsOf(set.data, cls?.id), [set.data, cls?.id]);
+  // the name the game calls the child by (a child's own login reads its own record)
+  const me = useQuery({
+    queryKey: ["arcade-mission-name", child],
+    enabled: !!child && missions.length > 0 && !childName,
+    staleTime: 60 * 60_000,
+    queryFn: async () => givenName((await supabase.from("students").select("full_name").eq("id", child!).maybeSingle()).data?.full_name ?? ""),
+  });
 
   if (view === "family") {
     return (
@@ -150,10 +163,17 @@ export default function StudentGames() {
             view === "own" && !own.isLoading && !child ? <EmptyState kind="none" title={<T k="noBook" />} /> : <SkeletonRows rows={4} label={sw("loading").en} />
           ) : !cls || !store ? (
             <EmptyState kind="none" title={<T k="noBook" />} body={<T k="noBook.body" />} />
-          ) : allowed && allowed.length === 0 ? (
-            <EmptyState kind="none" title={<T k="notSet" />} body={<T k="notSet.body" />} data-games-not-set />
           ) : (
-            <SpeakGames key={`${child}:${cls.id}`} store={store} pip={pip} storeKey={`${child}:${cls.id}`} cls={cls} nowDeckId={now.data?.[cls.id] ?? null} allowed={allowed} />
+            <>
+              {missions.length > 0 && (
+                <Missions key={`m:${child}:${cls.id}`} studentId={child} name={childName || me.data || ""} cls={cls} missions={missions} vi={vi} onChanged={() => { void set.refetch(); }} />
+              )}
+              {allowed && allowed.length === 0 ? (
+                missions.length === 0 && <EmptyState kind="none" title={<T k="notSet" />} body={<T k="notSet.body" />} data-games-not-set />
+              ) : (
+                <SpeakGames key={`${child}:${cls.id}`} store={store} pip={pip} storeKey={`${child}:${cls.id}`} cls={cls} nowDeckId={now.data?.[cls.id] ?? null} allowed={allowed} />
+              )}
+            </>
           )}
         </SpeakWords>
       </Page>
