@@ -13,7 +13,7 @@
  * letter that is in the word somewhere else, a dark tile for a letter that is not in it. Shape as well as colour,
  * so no child needs to tell the colours apart.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keysOf, nextWord, over, showClue, speller, standings, startVault, tryWord, vaultSummary, type Mark, type TryResult, type VaultState } from "@/lib/arcade/spellVault";
 import { loadWords } from "@/lib/arcade/words";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
@@ -22,6 +22,10 @@ import { Gem, tint } from "./HudBits";
 import type { ModeProps } from "./modes/mode";
 import "./hush.css";
 import "./spellVault.css";
+import type { VaultScene } from "./vault/VaultPlayer";
+
+// Remotion and the scenes load only when a Spell Vault game is open
+const VaultPlayer = lazy(() => import("./vault/VaultPlayer"));
 
 const KEYS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const MARK_WORD: Record<Mark, string> = { here: "right place", near: "in the word, another place", out: "not in the word" };
@@ -50,7 +54,17 @@ function chime(on: boolean, notes: number[], gap = 0.09) {
 }
 
 export function SpellVault(p: ModeProps) {
-  const [game, setGame] = useState<VaultState>(() => startVault({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, seed: p.seed ?? Math.floor(Math.random() * 1e9) + 1 }));
+  const seed = useMemo(() => p.seed ?? Math.floor(Math.random() * 1e9) + 1, [p.seed]);
+  // the class screen plays in crews, or one child alone (owner: "solo and team mode"); at home it is always one child
+  const [style, setStyle] = useState<"team" | "solo">(p.plan.solo || p.players.length <= 1 ? "solo" : "team");
+  const [soloId, setSoloId] = useState<string>(p.players[0]?.id ?? "");
+  const build = useCallback((st: "team" | "solo", who: string) => {
+    const one = p.players.find((x) => x.id === who) ?? p.players[0];
+    return st === "solo"
+      ? startVault({ players: one ? [one] : [], crews: 1, questions: p.questions, plan: p.plan, gates: p.gates, seed })
+      : startVault({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, seed });
+  }, [p.players, p.crews, p.questions, p.plan, p.gates, seed]);
+  const [game, setGame] = useState<VaultState>(() => build(style, soloId));
   const gameRef = useRef(game);
   gameRef.current = game;
   const set = useCallback((g: VaultState) => { gameRef.current = g; setGame(g); }, []);
@@ -78,7 +92,10 @@ export function SpellVault(p: ModeProps) {
   const voice = useRef<AbortController | null>(null);
 
   const plan = game.plan;
-  const solo = !!plan.solo;
+  /** one child plays: at home, or the class screen's solo game */
+  const solo = !!plan.solo || style === "solo";
+  const [intro, setIntro] = useState<VaultScene | null>(null);
+  const [lastGems, setLastGems] = useState(0);
   const r = game.round;
   const n = r?.target.word.length ?? 0;
   const crew = r ? game.crews[r.crew] : null;
@@ -113,6 +130,9 @@ export function SpellVault(p: ModeProps) {
     if (over(next)) { setPhase("podium"); return; }
     setPhase("play");
     const t = next.round!;
+    const first = next.crews[t.crew];
+    setIntro({ kind: "intro", props: { letters: t.target.word.length, tries: t.of, index: next.at + 1, total: next.words.length,
+      who: next.crews.length === 1 ? (first.members[0] ? `${first.members[0]}, go!` : "Your turn") : `${first.name} start`, colour: first.colour } });
     if (next.plan.readAloud && t.clue && t.target.clue) void speak([t.target.clue]);
   }, [set, speak]);
 
@@ -126,12 +146,13 @@ export function SpellVault(p: ModeProps) {
     set(state);
     if (!result.ok) {
       const bad = result as Extract<TryResult, { ok: false }>;
-      setNote({ text: bad.say, notWord: bad.why === "notword" && !solo ? tried.toLowerCase() : undefined });
+      setNote({ text: bad.say, notWord: bad.why === "notword" && !plan.solo ? tried.toLowerCase() : undefined });
       setShake((x) => x + 1);
       chime(sound, [196, 165], 0.12);
       return;
     }
     const good = result as Extract<TryResult, { ok: true }>;
+    setLastGems(good.gems);
     setTyped(""); setNote(null);
     if (good.solved) {
       chime(sound, [523, 659, 784, 1047]);
@@ -144,7 +165,7 @@ export function SpellVault(p: ModeProps) {
       const was = g.round.clue, now = state.round!.clue;
       if (!was && now && state.plan.readAloud) void speak([state.round!.target.clue]);
     }
-  }, [typed, words, set, solo, sound, speak]);
+  }, [typed, words, set, plan.solo, sound, speak]);
 
   // the word, spelled and said, after it is found or the rows run out
   useEffect(() => {
@@ -155,6 +176,7 @@ export function SpellVault(p: ModeProps) {
 
   const press = useCallback((k: string) => {
     if (phaseRef.current !== "play" || paused) return;
+    setIntro(null); // typing never waits for the scene (Apple: never lock out input)
     const g = gameRef.current.round;
     if (!g || g.done) return;
     if (k === "enter") { submit(); return; }
@@ -203,7 +225,7 @@ export function SpellVault(p: ModeProps) {
         const current = !done && row === r.rows.length && !r.done;
         const letters = done ? done.guess : current ? typed : "";
         return (
-          <div key={row} role="row" className="sv-row" data-current={current ? "true" : undefined} data-shake={current && shake ? shake % 2 : undefined}
+          <div key={row} role="row" className="sv-row" data-current={current ? "true" : undefined} data-win={done && r.done === "solved" && row === r.rows.length - 1 ? "true" : undefined} data-shake={current && shake ? shake % 2 : undefined}
             style={done ? tint(game.crews[done.crew].colour) : current && crew ? tint(crew.colour) : undefined}>
             {Array.from({ length: n }, (_, i) => {
               const ch = letters[i] ?? "";
@@ -267,6 +289,24 @@ export function SpellVault(p: ModeProps) {
             <p className="sv-soft">A word we do not know is handed back and costs no try. There is no clock: take your time.</p>
             {game.spare > 0 && <p className="sv-soft">{game.words.length - game.spare} of the words come from {solo ? "your teacher's" : "your"} questions (answers that are one word); {game.spare} more from the class's word list.</p>}
           </div>
+          {!plan.solo && p.players.length > 1 && (
+            <div className="sv-style" role="radiogroup" aria-label="How to play">
+              {(["team", "solo"] as const).map((st) => (
+                <button key={st} type="button" role="radio" aria-checked={style === st} className="sv-pill" data-on={style === st ? "true" : undefined}
+                  onClick={() => { setStyle(st); set(build(st, soloId)); }} data-sv-style={st}>
+                  {st === "team" ? `Teams: ${p.crews} crews take turns` : "Solo: one child plays"}
+                </button>
+              ))}
+            </div>
+          )}
+          {!plan.solo && style === "solo" && p.players.length > 1 && (
+            <div className="sv-who" role="radiogroup" aria-label="Who plays">
+              {p.players.map((k) => (
+                <button key={k.id} type="button" role="radio" aria-checked={soloId === k.id} className="sv-pill sv-small" data-on={soloId === k.id ? "true" : undefined}
+                  onClick={() => { setSoloId(k.id); set(build("solo", k.id)); }}>{k.name}</button>
+              ))}
+            </div>
+          )}
           {!solo && (
             <div className="hb-roster">
               {game.crews.map((c) => (
@@ -296,17 +336,20 @@ export function SpellVault(p: ModeProps) {
               <div className="sv-crews" aria-label="Crews">
                 {game.crews.map((c, i) => (
                   <div key={c.name} className="hb-glass hb-chip" style={{ ...tint(c.colour), borderColor: c.colour }} data-on={i === r.crew && !r.done ? "true" : "false"}>
-                    <span className="hb-d">{c.name.toUpperCase()}</span><Gem colour={c.colour} /><span className="hb-d">{c.gems.toLocaleString("en")}</span>
+                    <span className="hb-d">{c.name.toUpperCase()}</span><Gem colour={c.colour} /><span key={c.gems} className="hb-d sv-count">{c.gems.toLocaleString("en")}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="hb-glass hb-chip" style={tint(game.crews[0].colour)}><Gem colour={game.crews[0].colour} /><span className="hb-d">{game.crews[0].gems.toLocaleString("en")}</span></div>
+              <div className="hb-glass hb-chip" style={tint(game.crews[0].colour)}>
+                {game.crews[0].members[0] && <span className="hb-d">{game.crews[0].members[0].toUpperCase()}</span>}
+                <Gem colour={game.crews[0].colour} /><span key={game.crews[0].gems} className="hb-d sv-count">{game.crews[0].gems.toLocaleString("en")}</span>
+              </div>
             )}
             <div className="sv-tools">
               <button type="button" className="hb-tool" onClick={() => setPaused(true)}>Pause</button>
               <button type="button" className="hb-tool" onClick={() => setSound((s) => !s)}>{sound ? "Sound on" : "Sound off"}</button>
-              {!solo && <button type="button" className="hb-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen</button>}
+              {!plan.solo && <button type="button" className="hb-tool" onClick={() => void toggleFull(rootRef.current)}>Full screen</button>}
             </div>
           </header>
 
@@ -323,13 +366,13 @@ export function SpellVault(p: ModeProps) {
               ) : (
                 <>
                   <p className="sv-soft">The clue opens after {Math.ceil(r.of / 3)} {Math.ceil(r.of / 3) === 1 ? "try" : "tries"}.</p>
-                  {!solo && <button type="button" className="hb-tool" onClick={() => set(showClue(gameRef.current))}>Show the clue now</button>}
+                  {!plan.solo && <button type="button" className="hb-tool" onClick={() => set(showClue(gameRef.current))}>Show the clue now</button>}
                 </>
               )}
             </div>
             {!r.done && crew && (
-              <div className="sv-turn hb-glass" style={tint(crew.colour)} aria-live="polite">
-                {solo ? <span className="hb-name">Your turn</span> : <><small>{crew.name}</small><span className="hb-name">{speller(game)}</span><small>types the next word</small></>}
+              <div key={`${game.at}-${r.rows.length}`} className="sv-turn hb-glass" style={tint(crew.colour)} aria-live="polite">
+                {solo ? <span className="hb-name">{crew.members[0] ? `${crew.members[0]}, your turn` : "Your turn"}</span> : <><small>{crew.name}</small><span className="hb-name">{speller(game)}</span><small>types the next word</small></>}
               </div>
             )}
             {legend}
@@ -351,19 +394,24 @@ export function SpellVault(p: ModeProps) {
             {keyboard}
             {!r.done && <button type="button" className="hb-ghost sv-giveup" onClick={giveUp}>{solo ? "Show me the word" : "Open the vault (show the word)"}</button>}
           </footer>
+          {intro && phase === "play" && (
+            <div className="sv-intro" onPointerDown={() => setIntro(null)} data-sv-intro>
+              <Suspense fallback={null}><VaultPlayer scene={intro} onEnded={() => setIntro(null)} className="sv-scene" /></Suspense>
+              <span className="sv-skip">Tap or type to start</span>
+            </div>
+          )}
         </div>
       )}
 
       {phase === "reveal" && r && (
         <div className="sv-reveal" role="dialog" aria-label={r.done === "solved" ? "The vault is open" : "The word"}>
           <div className="hb-glass sv-reveal-card">
-            <div className="hb-d sv-reveal-head" data-solved={r.done === "solved" ? "true" : "false"}>
-              {r.done === "solved" ? "VAULT OPEN!" : "THE WORD WAS"}
-            </div>
-            {r.done === "solved" && <p className="sv-soft">{solo ? `Found in ${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}.` : `${game.crews[r.rows[r.rows.length - 1].crew].name} found it in try ${r.rows.length}. ${r.rows[r.rows.length - 1].by} spelled it.`}</p>}
-            <div className="sv-word">
-              {r.target.word.split("").map((c, i) => <span key={i} className="sv-tile hb-d" data-mark="here" style={{ animationDelay: `${i * 90}ms` }}>{c.toUpperCase()}</span>)}
-            </div>
+            <Suspense fallback={<div className="hb-d sv-reveal-head">{r.target.word.toUpperCase()}</div>}>
+              <VaultPlayer className="sv-scene"
+                scene={{ kind: "open", props: { word: r.target.word, solved: r.done === "solved", gems: r.done === "solved" ? lastGems : 0, colour: game.crews[r.done === "solved" ? r.rows[r.rows.length - 1].crew : r.crew].colour,
+                  line: r.done !== "solved" ? `${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}: this one stays for next time` : solo ? `Found in ${r.rows.length} ${r.rows.length === 1 ? "try" : "tries"}` : `${game.crews[r.rows[r.rows.length - 1].crew].name} · ${r.rows[r.rows.length - 1].by} spelled it in try ${r.rows.length}` } }} />
+            </Suspense>
+            <p className="sv-sr">{r.done === "solved" ? "The vault is open. " : "The word was "}{r.target.word}</p>
             {r.target.clue && <p className="sv-clue-text">{r.target.clue}</p>}
             {r.target.explain && <p className="sv-explain">{r.target.explain}</p>}
             <button type="button" className="hb-d hb-cta" onClick={() => { voice.current?.abort(); openWord(gameRef.current); }} autoFocus data-sv-next>
@@ -374,21 +422,11 @@ export function SpellVault(p: ModeProps) {
       )}
 
       {phase === "podium" && (
-        <div className="hb-center" style={{ justifyContent: "flex-start", paddingTop: "calc(var(--u) * 110)" }}>
-          <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>EVERY VAULT TRIED!</div>
-          <div className="hb-sub">{game.played.filter((x) => x.solved).length} of {game.played.length} words found · well played, {solo ? p.players[0]?.name || "you" : "everyone"}</div>
-          <div className="sv-found">
-            {game.played.map((x) => <span key={x.word} className="hb-glass" data-solved={x.solved ? "true" : "false"}>{x.word.toUpperCase()}</span>)}
-          </div>
-          <div className="hb-podium">
-            {standings(game).map((c, place) => (
-              <div key={c.name} className="hb-glass" style={tint(c.colour)}>
-                <small>{solo ? "your gems" : ["1st", "2nd", "3rd", "4th"][place]}</small>
-                <h3 className="hb-d">{c.name.toUpperCase()}</h3>
-                <div className="hb-d hb-gems">{c.gems.toLocaleString("en")}</div>
-              </div>
-            ))}
-          </div>
+        <div className="hb-center" style={{ justifyContent: "center" }}>
+          <Suspense fallback={null}>
+            <VaultPlayer className="sv-scene sv-finale" scene={{ kind: "finale", props: { words: game.played.map((x) => ({ word: x.word, solved: x.solved })), crews: standings(game).map((c) => ({ name: c.name, colour: c.colour, gems: c.gems })), solo } }} />
+          </Suspense>
+          <p className="sv-sr">{game.played.filter((x) => x.solved).length} of {game.played.length} words found. {standings(game).map((c) => `${c.name} ${c.gems} gems`).join(", ")}.</p>
           <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
             {saved === "saving" ? "Saving the game..." : saved === "saved" ? (solo ? "Saved. Your teacher can see that you played." : "This game is saved for the class.") : saved ? `Not saved: ${saved}` : ""}
           </div>
