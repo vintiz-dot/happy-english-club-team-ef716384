@@ -225,6 +225,22 @@ def test_a_named_child_is_offered_however_short():
     assert [g["suggested"] for g in gs] == ["kid-1"]
 
 
+def test_a_report_asks_at_most_12_questions_unless_named_children_need_more():
+    """Owner, 11 Dec 2026 (the outside review): at most 12 voice questions a report. The setting is 12 in both engines;
+    20 unnamed voices give the 12 longest; a named child's group is always one of the 12, however short."""
+    import voice as V
+    assert A.SETTINGS["max_groups"] == 12 and V.SETTINGS["max_groups"] == 12
+    vs = spread(21)
+    res = [unknown_clip(20.0 * i, 20.0 * i + 3.0 + 0.5 * i, "mic1", vs[i]) for i in range(20)]   # 3.0 s ... 12.5 s
+    gs = A.make_groups(res, rid=None)
+    assert len(gs) == 12 and min(g["seconds"] for g in gs) == 7.0
+    assert A.not_offered(res)[0] == 8
+    named = dict(unknown_clip(500.0, 501.1, "mic2", vs[20]), named="kid-1", tier="seat_short")
+    gs = A.make_groups(res + [named], rid=None)
+    assert len(gs) == 12 and [g["suggested"] for g in gs].count("kid-1") == 1
+    assert sorted(g["seconds"] for g in gs if not g["suggested"])[0] == 7.5      # the named child took one of the 12
+
+
 def test_at_most_max_groups_are_offered_the_longest_numbered_as_heard(monkeypatch):
     monkeypatch.setitem(A.SETTINGS, "max_groups", 3)
     vs = spread(6)

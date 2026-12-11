@@ -48,7 +48,12 @@ SETTINGS = {
     # window (voice.SETTINGS enrol_window_s). Their seconds still count as unknown speech ("probably one of mic N").
     # A named child's group and an enrolment group are always offered.
     "offer_min_s": 3.0,
-    "max_groups": 40,           # offered at most, the most seconds first (the database takes up to 200)
+    # At most 12 questions a report (owner, 11 Dec 2026, the outside review of the voice work; it was 40). Measured on
+    # the 7 reports whose questions were all answered (29 Nov - 10 Dec, 277 answers): put in this order (roll call and
+    # readings, then named children, then the most seconds) the first 12 of each report held 477 of the 693 seconds
+    # answered "one child", and the other 193 answers taught 216 s between them, mostly groups of 3-5 s. Enrolment
+    # groups and named children are still always offered, so a lesson with a long roll call can show more than 12.
+    "max_groups": 12,           # offered at most, the most seconds first (the database takes up to 200)
     # short utterances (owner, 28 Nov 2026): under short_s a voice alone never names; only a strong mic lead with
     # exactly ONE child seated at that mic does, else the seconds count for "one of the children at mic N"
     "short_s": 1.2,
