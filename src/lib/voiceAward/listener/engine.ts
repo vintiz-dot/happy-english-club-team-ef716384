@@ -8,7 +8,10 @@
  *              speech onset is scored against the teacher's own "HEC" samples (subsequence DTW).
  *              talk() (the talk key or button) starts a command with no wake word at all.
  *   recording  a command began: keep going until 900 ms of quiet or 7 s, then cut the clip
- *              (from just before the wake word to 200 ms after the last sound)
+ *              (from just before the wake word to 200 ms after the last sound).
+ *              After the talk key or button (11 Dec 2026, from the record of tries): a click or a
+ *              knock is not the first word (TALK_BLIP_FRAMES), and while little has been said the
+ *              teacher may pause for 1.8 s, not 0.9 s (TALK_SHORT_FRAMES).
  *   checking   who said it. The talk key: the teacher. On the teacher's clip-on mic
  *              (hooks.closeMic, 7 Dec 2026) loudness comes first: a command about as loud as
  *              the wearer usually is counts as the teacher. With a voiceprint the voice is
@@ -59,6 +62,22 @@ export const SPOT_PRE_ROLL_S = 0.5;
 export const SPOT_STALE_S = 5;
 /** After the talk key: how long to wait for the first word. */
 export const TALK_WAIT_S = 5;
+/**
+ * After the talk key or button: a sound with fewer speech frames than this (the 8 hangover frames
+ * included, so about 0.1 s of sound), followed by quiet, is not the first word: a mouse click, a key,
+ * a knock. The engine goes back to waiting for the first word. (10 Dec 2026, the record of tries: the
+ * Talk button's own click was taken for the command and the clip ended 0.9 s later, 485 ms long,
+ * before the teacher had spoken.)
+ */
+export const TALK_BLIP_FRAMES = 20;
+/**
+ * After the talk key or button: while fewer speech frames than this have been heard (1.2 s), the
+ * command ends only after TALK_SHORT_END_FRAMES of quiet, because a teacher who has said "add twenty"
+ * and stops to find the name is not finished. (10 Dec 2026: a 955 ms clip was sent after a 0.9 s pause.)
+ * Every whole command in the record is 2.2 s or longer and ends after the usual 0.9 s.
+ */
+export const TALK_SHORT_FRAMES = 120;
+export const TALK_SHORT_END_FRAMES = 180;
 /** On the clip-on with no voiceprint: a command this much quieter than the wearer is somebody else. */
 export const FAR_GAP_DB = 15;
 /** Feeds that failed in a row before the engine reports that the spotter stopped. */
@@ -167,6 +186,13 @@ export class ListenerEngine {
   /** The talk key: no speech heard yet since it was pressed. */
   private waitingSpeech = false;
   private talkFrame = 0;
+  /** Speech frames in the command being recorded (hangover frames included). */
+  private cmdSpeech = 0;
+
+  // what was heard while listening, for the record of tries (counts only, never sound)
+  private heardSpeechFrames = 0;
+  private heardHits = 0;
+  private heardHitsUnused = 0;
 
   // the phrase spotter's feed
   private spotOn = false;
@@ -263,18 +289,33 @@ export class ListenerEngine {
   get spotDropped(): number { return this.spotDrops; }
 
   /**
+   * What the engine has heard since it started, for the record of tries: seconds of speech (while it
+   * listened or recorded), wake phrases the spotter reported, how many of those started no command
+   * (too late, or a command was running), and pieces of sound the spotter could not keep up with.
+   */
+  heard(): { speechS: number; hits: number; hitsUnused: number; dropped: number } {
+    return { speechS: Math.round((this.heardSpeechFrames * MFCC_HOP) / RATE), hits: this.heardHits, hitsUnused: this.heardHitsUnused, dropped: this.spotDrops };
+  }
+
+  /**
    * The talk key or button (10 Dec 2026): a command starts now, with no wake word. Pressed again
-   * while it records: that was all (or, with nothing said yet, never mind).
-   *   started  recording; say the command
-   *   ended    the second press
+   * while it records: that was all. Pressed again with nothing said yet (11 Dec 2026): it goes on
+   * waiting, and the wait for the first word starts again. It used to mean "never mind", and a
+   * teacher who pressed twice then spoke to nothing (10 Dec 2026, the record of tries); saying
+   * nothing for TALK_WAIT_S is the "never mind".
+   *   started  recording (or still waiting for the first word); say the command
+   *   ended    the second press, after something was said
    *   busy     paused, stopped, or a spoken command is being recorded already
    */
   talk(by: "key" | "button" = "key"): "started" | "ended" | "busy" {
     if (this.stopped || this.paused) return "busy";
     if (this.phase === "recording") {
       if (this.trigger !== "key" && this.trigger !== "button") return "busy";
-      if (this.waitingSpeech) this.nothingSaid();
-      else this.finishClip();
+      if (this.waitingSpeech) {
+        this.talkFrame = this.nextFrame;
+        return "started";
+      }
+      this.finishClip();
       return "ended";
     }
     this.spotEpoch++;
@@ -284,6 +325,7 @@ export class ListenerEngine {
     this.phrase = null;
     this.phraseProb = null;
     this.waitingSpeech = true;
+    this.cmdSpeech = 0;
     this.talkFrame = this.nextFrame;
     this.wakeFrame = this.nextFrame;
     this.wakeEnd = this.nextFrame;
@@ -316,6 +358,7 @@ export class ListenerEngine {
     const speech = this.vad.update(db);
     if (speech) this.levels.push(db);
     if (speech) {
+      this.heardSpeechFrames++;
       if (this.speechRun === 0) this.gapBeforeRun = this.silenceRun;
       this.speechRun++; this.silenceRun = 0; this.lastSpeechFrame = f;
     } else {
@@ -327,13 +370,27 @@ export class ListenerEngine {
         if (speech && this.speechRun >= ONSET_DEBOUNCE) {
           // The first word after the talk key: the command starts here.
           this.waitingSpeech = false;
+          this.cmdSpeech = this.speechRun;
           this.wakeFrame = Math.max(this.talkFrame, f - this.speechRun + 1);
           this.wakeEnd = this.wakeFrame;
           this.clipStart = Math.max(0, this.wakeFrame * MFCC_HOP - Math.round(PRE_ROLL_S * RATE), this.total - this.cap + 1);
         } else if (((f - this.talkFrame) * MFCC_HOP) / RATE >= TALK_WAIT_S) this.nothingSaid();
         return;
       }
+      if (speech) this.cmdSpeech++;
       const elapsed = (f * MFCC_HOP + MFCC_FRAME - this.wakeFrame * MFCC_HOP) / RATE;
+      const manual = this.trigger === "key" || this.trigger === "button";
+      if (manual && elapsed < MAX_CLIP_S) {
+        if (this.silenceRun >= END_SILENCE_FRAMES && this.cmdSpeech < TALK_BLIP_FRAMES) {
+          // A click or a knock, then quiet: not the first word. Wait for it again; the wait still
+          // ends TALK_WAIT_S after the press (the next frame says "nothing said" if that has passed).
+          this.waitingSpeech = true;
+          this.cmdSpeech = 0;
+          return;
+        }
+        // Little said so far: the teacher may be looking for the name.
+        if (this.cmdSpeech < TALK_SHORT_FRAMES && this.silenceRun < TALK_SHORT_END_FRAMES) return;
+      }
       if (this.silenceRun >= END_SILENCE_FRAMES || elapsed >= MAX_CLIP_S) this.finishClip();
       return;
     }
@@ -406,7 +463,10 @@ export class ListenerEngine {
 
   private onSpotHit(h: SpotResult, epoch: number): void {
     const late = this.total - h.end > SPOT_STALE_S * RATE;
-    if (this.stopped || this.paused || epoch !== this.spotEpoch || this.phase !== "listening" || late || h.end <= this.spotFloor) {
+    if (this.stopped) return;
+    this.heardHits++;
+    if (this.paused || epoch !== this.spotEpoch || this.phase !== "listening" || late || h.end <= this.spotFloor) {
+      this.heardHitsUnused++;
       this.hooks.onSpot?.(h, false);
       return;
     }

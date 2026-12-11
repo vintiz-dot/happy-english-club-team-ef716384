@@ -19,6 +19,7 @@ import { rng } from "@/lib/arcade/judge";
 import type { Plan } from "@/lib/arcade/levels";
 import type { AnswerBy, GameAnswers, Question } from "@/lib/arcade/types";
 import type { Ear } from "@/lib/speakGames/listen";
+import { useGateLog } from "./GateLog";
 import { QuestionPanel, usable, type AskFx } from "./QuestionPanel";
 
 export interface GateResult {
@@ -62,8 +63,9 @@ export function QuestionGate(p: QuestionGateProps) {
   const [end, setEnd] = useState<GateResult | null>(null);
   const [shake, setShake] = useState(false);
   const sent = useRef(false);
+  const log = useGateLog();
 
-  const finish = (r: GateResult) => { if (sent.current) return; sent.current = true; p.onDone(r); };
+  const finish = (r: GateResult) => { if (sent.current) return; sent.current = true; log?.(r, p.who); p.onDone(r); };
   const result = (ok: boolean, a: Answer, skipped = false): GateResult => ({
     q: ask.q, ok, tryNo: ask.tryNo, together: ask.together, by: a.by ?? ask.way.by, teacher: !!a.teacher, skipped,
     credit: !ok ? 0 : ask.together ? 0.25 : ask.tryNo > 1 ? 0.5 : 1,

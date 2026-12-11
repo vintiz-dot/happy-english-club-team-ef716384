@@ -62,6 +62,8 @@ const SUITES = [
   { name: "voice phrase spotter", file: "voice-phrase-spotter.test.mjs", migrations: [] },
   { name: "voice no set-up and talk key", file: "voice-no-setup.test.mjs", migrations: [] },
   { name: "voice try record", file: "voice-try-log.test.mjs", migrations: ["20261210120000_voice_point_tries.sql"] },
+  // 11 Dec 2026: the listening service is asked with a thinking setting its model takes, a second time when slow.
+  { name: "voice award ask", file: "voice-award-ask.test.mjs", migrations: [] },
   // Voice points always on (1 Dec 2026): the state machine, microphone claims, the lesson-now rule, the resampler.
   { name: "voice always on", file: "voice-always-on.test.mjs", migrations: [] },
   { name: "lesson monitor voices view", file: "lesson-monitor-voices-view.test.mjs", migrations: [] },
@@ -699,6 +701,9 @@ const SUITES = [
   // and one price for an answer in every mode, Crew Run's rules; and the database side: sets, assigning by staff of
   // the class only, and a home game refused until the teacher has set it.
   { name: "games arcade", file: "arcade.test.mjs", migrations: [] },
+  // Phase 1 of the research review (11 Dec 2026): missed questions come back next game and right ones a week later,
+  // each child's record for the teacher only, every retry with a hint, and ages 4-6 never type or build.
+  { name: "games arcade learning rules", file: "arcade-record.test.mjs", migrations: [] },
   { name: "games arcade db", file: "arcade-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql"] },
   // Lane Dash, the three-lane runner in the arcade: the answer pays, the dash stays small beside it, speed scores
   // nothing, no blocks under ten, the crew behind earns double.

@@ -820,7 +820,7 @@ export function MidnightGuest(p: ModeProps) {
       {gateOpen && t && crew && rider && (
         <QuestionGate key={`${t.q.id}-${cs.asked}`} q={t.q} set={cs.questions} plan={cs.plan} answers={p.answers} ear={p.ear} paused={paused}
           who={{ name: solo && !named ? "Detective" : rider.name, group: solo ? "Detective" : crew.name, colour: crew.colour }}
-          label={t.claim ? "Set it right" : `Clue ${cs.round} · lock ${cs.lock + 1} of ${cs.locks}${t.double ? " · double" : ""}`}
+          label={t.claim ? "Set it right" : `Clue ${cs.round} · lock ${cs.lock + 1} of ${cs.locks}`}
           words={t.claim ? { right: "TRICK BEATEN!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it right" } : { right: "LOCK OPEN!", together: "TOGETHER!", missed: "THE LOCK IS FORCED", missedNote: "Listen to the answer. The clock moves.", say: "say it to open it" }}
           fx={{ duck: (on) => audioRef.current?.duck(on), hush: (on) => audioRef.current?.duck(on), tick: () => audioRef.current?.tick(), tap: () => audioRef.current?.tap() }}
           onDone={gateDone} />
@@ -832,7 +832,7 @@ export function MidnightGuest(p: ModeProps) {
             <div className="hb-face hb-d">{(solo && !named ? "D" : rider.name.trim().charAt(0)).toUpperCase()}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="hb-name hb-who-name">{solo && !named ? "Detective" : rider.name}</div>
-              <div className="hb-who-crew">{solo ? "Detective" : crew.name} · trust or trick?{t.double ? " · double" : ""}</div>
+              <div className="hb-who-crew">{solo ? "Detective" : crew.name} · trust or trick?</div>
             </div>
           </div>
           <div className="hb-rule" />

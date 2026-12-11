@@ -5,14 +5,18 @@
  * the sentence on screen, never sound) for the last seven days and says in one line whether voice
  * points works, and when it does not, the most frequent reason and what to do. The list under it is
  * the last tries, newest first. The words are in src/lib/voiceAward/tryLog.ts (summariseTries,
- * countTries, triesWords). Says nothing until the table exists.
+ * countTries, triesWords, triesWordsSince). Says nothing until the table exists.
+ *
+ * 11 Dec 2026: the verdict is on the tries made since the last change to voice points (TRY_RULES), so
+ * a fault that was fixed is not shown as a fault for seven more days; and the "listening" rows say how
+ * long it listened, how much speech its microphone heard and how often a spoken HEC command was heard.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { supabase } from "@/integrations/supabase/client";
-import { countTries, summariseTries, triesWords, type StoredTry, type TrySummary } from "@/lib/voiceAward/tryLog";
+import { listeningWords, sumListening, summariseTries, triesWordsSince, TRY_RULES, type StoredTry, type TrySummary } from "@/lib/voiceAward/tryLog";
 
 const DAYS = 7;
 const TRIGGER_WORDS: Record<string, string> = { phrase: "Said HEC", samples: "Said HEC (old way)", key: "Talk key", button: "Talk button" };
@@ -50,14 +54,16 @@ export function VoicePointsTries() {
   const q = useQuery({ queryKey: ["fix-it", "voice-point-tries"], queryFn: readTries, staleTime: 2 * 60_000, retry: false, refetchOnWindowFocus: false });
   if (q.isLoading || q.isError || q.data == null) return null;
   const tries = summariseTries(q.data.rows);
-  const w = triesWords(countTries(tries), DAYS);
+  // Judged by the tries made since the last change to voice points; older ones stay in the list below.
+  const w = triesWordsSince(tries, DAYS);
+  const heardLine = listeningWords(sumListening(q.data.rows));
   const tone = w.level === "ok" ? "success" : w.level === "act" ? "danger" : "neutral";
   const last = q.data.lastListening;
   const d = (last?.detail ?? {}) as { mic?: string; clipOn?: boolean; mode?: string };
   return (
     <Surface padding="sm" className="mb-6" role={w.level === "act" ? "alert" : "status"} aria-label="Voice points">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={tone}>{w.level === "ok" ? "Working" : w.level === "act" ? "Needs a look" : "Not used"}</StatusBadge>
+        <StatusBadge tone={tone}>{w.level === "ok" ? "Working" : w.level === "act" ? "Needs a look" : "Nothing to judge yet"}</StatusBadge>
         <span className="font-medium">{w.title}</span>
         <span className="text-sm text-hec-ink-soft">{w.why}</span>
       </div>
@@ -67,6 +73,7 @@ export function VoicePointsTries() {
           Last listened {when(last.happened_at)}{d.mic ? ` with "${d.mic}"` : ""}
           {d.clipOn === true ? " (the clip-on)" : d.clipOn === false ? " (not a clip-on: every card waits for a tap unless the teacher set up their voice)" : ""}
           {d.mode === "key" ? ". The listening model did not load there: only the talk key worked." : d.mode === "samples" ? ". The listening model did not load there: the old way of hearing HEC was used." : "."}
+          {heardLine ? ` ${heardLine}` : ""}
         </p>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
@@ -87,6 +94,7 @@ export function VoicePointsTries() {
               <span className="text-hec-ink-soft">{t.trigger ? TRIGGER_WORDS[t.trigger] ?? t.trigger : ""}</span>
               <span className={t.outcome === "saved" ? "font-medium" : undefined}>{OUTCOME_WORDS[t.outcome]}:</span>
               <span>{t.why}</span>
+              {t.v < TRY_RULES ? <span className="text-hec-ink-soft">(before the last update)</span> : !t.counts ? <span className="text-hec-ink-soft">(not counted)</span> : null}
             </li>
           ))}
         </ul>

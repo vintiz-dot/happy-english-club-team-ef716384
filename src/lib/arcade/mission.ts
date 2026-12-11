@@ -46,7 +46,7 @@ export function missionSetup(level: number, c: MissionChoices, set: Question[], 
   const plan = soloPlan(withChoices(base, { clock: base.seconds == null || c.clock === "auto" ? null : c.clock }), mic);
   // with no microphone every answer is by hand, whatever each question says
   const answers: GameAnswers = mic ? c.answers : "quiet";
-  const questions = soloQuestions(set, answers, mic);
+  const questions = soloQuestions(set, answers, mic, plan.band === 0);
   return { plan, questions, gates: Math.max(1, Math.min(MISSION.gates, Math.max(questions.length, 5))), answers, playable: questions.length >= MISSION.fewest };
 }
 

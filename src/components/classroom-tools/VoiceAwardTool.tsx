@@ -173,7 +173,7 @@ export function VoiceAwardTool() {
           )}
           {listening && (
             <QuietButton size="md" onClick={talk} aria-label="Talk: say a command now, without HEC">
-              <Mic className="h-4 w-4" aria-hidden /> {phase === "recording" ? "Done" : "Talk"}
+              <Mic className="h-4 w-4" aria-hidden /> {phase === "recording" ? "Listening… tap when done" : "Talk"}
             </QuietButton>
           )}
           <QuietButton size="md" onClick={openSetup}>

@@ -12,7 +12,6 @@
  *     three tenths of what the answer itself paid;
  *   - nothing is scored on speed: a dash lasts a fixed time, and a bump takes nothing away;
  *   - under ten (a gentle plan) the lanes hold no blocks at all;
- *   - the crew in last place earns double sparks, so no crew is out of the game;
  *   - a missed question returns a few turns later.
  *
  * Pure: the suite plays whole games with it (scripts/pgtest/arcade-dash.test.mjs).
@@ -55,7 +54,7 @@ export interface DashState {
   missed: { id: string; at: number }[];
   current: { q: Question; crew: number; rider: string } | null;
   /** the dash being run, with the gems its answer earned */
-  dash: (Course & { double: boolean; answerGems: number }) | null;
+  dash: (Course & { answerGems: number }) | null;
   last: { ok: boolean; gems: number; sparks: number; sparkGems: number } | null;
   log: DashLog[];
   rs: number;
@@ -90,7 +89,6 @@ export const riderOf = (s: DashState, id: string): DashRider | null => {
   for (const c of s.crews) for (const r of c.riders) if (r.id === id) return r;
   return null;
 };
-const lastPlace = (s: DashState, crew: number) => s.crews.length > 1 && s.crews.every((c) => c.id === crew || c.gems > s.crews[crew].gems);
 
 function pick(s: DashState): Question | null {
   const find = (id: string) => s.questions.find((q) => q.id === id) ?? null;
@@ -172,7 +170,7 @@ export function answered(state: DashState, a: DashAnswer): DashState {
   if (a.tryNo === 1 && !a.together) { crew.streak++; rider.right++; } else crew.streak = 0;
   crew.gems += gems; crew.fromAnswers += gems;
   const seconds = a.together ? DASH.together : a.tryNo > 1 ? DASH.retry : DASH.first;
-  s.dash = { ...course(seconds, s.plan.gentle, () => rand(s)), double: lastPlace(s, crew.id), answerGems: gems };
+  s.dash = { ...course(seconds, s.plan.gentle, () => rand(s)), answerGems: gems };
   s.last = { ok: true, gems, sparks: 0, sparkGems: 0 };
   s.phase = "dash";
   return s;
@@ -183,7 +181,7 @@ export function dashed(state: DashState, sparks: number): DashState {
   if (state.phase !== "dash" || !state.dash || !state.current) return state;
   const s = copy(state);
   const got = Math.max(0, Math.min(Math.round(sparks) || 0, s.dash!.sparks));
-  const worth = Math.min(got * DASH.sparkGems, Math.round(s.dash!.answerGems * DASH.share)) * (s.dash!.double ? 2 : 1);
+  const worth = Math.min(got * DASH.sparkGems, Math.round(s.dash!.answerGems * DASH.share));
   const crew = s.crews[s.current!.crew];
   crew.gems += worth; crew.fromSparks += worth;
   s.log[s.log.length - 1].sparks = got;
