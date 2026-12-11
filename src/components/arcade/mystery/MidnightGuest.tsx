@@ -19,8 +19,10 @@
  * Child-safe by design: the "crime" is a missing cake, a missing diamond, or a professor who is found safe.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { accuse, begin, classStars, crossExam, culpritOf, detectiveOf, fitGates, JOB_NAME, minutesLeft, proceed, release, resolve, rule, standings, start, summary, toneOf, type CaseState, type Clue } from "@/lib/arcade/mystery/case";
+import { accuse, begin, classStars, crossExam, culpritOf, detectiveOf, fitGates, JOB_NAME, minutesLeft, proceed, release, resolve, rule, standings, start, storyFor, summary, toneFor, toneOf, type CaseState, type Clue, type Tone } from "@/lib/arcade/mystery/case";
 import type { Suspect } from "@/lib/arcade/mystery/cast";
+import { bandFor, type Band } from "@/lib/arcade/levels";
+import { classLevel } from "@/lib/speakGames/level";
 import { groupShort } from "@/lib/arcade/mystery/clues";
 import { SKILL_LABEL, type Skill } from "@/lib/arcade/types";
 import type { ModeProps, ModeSummary } from "../modes/mode";
@@ -138,13 +140,53 @@ type Light = "on" | "dim" | "out" | "flicker";
 interface Says { by: number | "inspector"; text: string }
 
 export function MidnightGuest(p: ModeProps) {
-  const [cs, setCs] = useState<CaseState>(() => {
+  const seedRef = useRef(p.seed ?? Math.floor(Math.random() * 1e9) + 1);
+  const fresh = useCallback((tone: Tone | null): CaseState => {
     const f = fitGates(p.questions.length, p.gates, p.plan.band);
-    return start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, seed: p.seed ?? Math.floor(Math.random() * 1e9) + 1, size: f.size, locks: f.locks });
-  });
+    return start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, seed: seedRef.current, size: f.size, locks: f.locks, tone });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [cs, setCs] = useState<CaseState>(() => fresh(null));
+  // The murder story (owner, 11 Dec 2026: "Real murder, oldest classes only") is offered only to a class whose OWN
+  // level is in the two top bands, whatever level the teacher set for this game. undefined: still finding out.
+  const [ownBand, setOwnBand] = useState<Band | null | undefined>(() => (p.plan.band >= 2 ? undefined : null));
   const csRef = useRef(cs);
   csRef.current = cs;
   const set = useCallback((next: CaseState) => { if (next !== csRef.current) { phaseAt.current = Date.now(); csRef.current = next; setCs(next); } }, []);
+
+  // the class's own level, read once before the case is told; anything unknown or slow counts as a young class
+  useEffect(() => {
+    if (ownBand !== undefined) return;
+    let live = true;
+    const done = (b: Band | null) => {
+      if (!live) return;
+      live = false;
+      setOwnBand(b);
+      const story = storyFor(p.plan.band, b);
+      if (csRef.current.phase === "brief" && story !== csRef.current.tone) set(fresh(story));
+    };
+    const forced = (window as unknown as { __mg?: { ownLevel?: number } }).__mg?.ownLevel;
+    if (typeof forced === "number") { done(bandFor(forced)); return; }
+    if (!p.classId) { done(null); return; }
+    const timer = setTimeout(() => done(null), 2500);
+    void (async () => {
+      try {
+        const { supabase } = await import("@/integrations/supabase/client");
+        const { data } = await supabase.from("classes").select("curriculum, age_range").eq("id", p.classId!).maybeSingle();
+        done(data ? bandFor(classLevel(data.curriculum, data.age_range)) : null);
+      } catch { done(null); }
+    })();
+    return () => { live = false; clearTimeout(timer); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const finding = ownBand === undefined;
+  const findingRef = useRef(finding);
+  findingRef.current = finding;
+  const mayMurder = p.plan.band >= 2 && ownBand != null && ownBand >= 2;
+  /** the teacher's choice on the first card, before the case opens */
+  const chooseStory = useCallback((t: Tone) => {
+    if (csRef.current.phase !== "brief" || csRef.current.tone === t) return;
+    hush();
+    set(fresh(t));
+  }, [set, fresh]);
 
   const audioRef = useRef<MysteryAudio | null>(null);
   const seq = useRef<AbortController | null>(null);
@@ -260,9 +302,9 @@ export function MidnightGuest(p: ModeProps) {
 
   // the case is told
   useEffect(() => {
-    if (cs.phase !== "brief" || paused) return;
+    if (cs.phase !== "brief" || paused || finding) return;
     const ac = scene(async (signal) => {
-      setReady(false);
+      setReady(false); setBriefAt(0);
       setLine(`${cs.size} guests. One of them did it.`);
       await wait(600, signal);
       for (let i = 0; i < tone.brief.length && !signal.aborted; i++) {
@@ -277,7 +319,7 @@ export function MidnightGuest(p: ModeProps) {
       setReady(true);
     });
     return () => ac.abort();
-  }, [cs.phase, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cs.phase, paused, finding, cs.tone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a lock: who is up, and (final rounds) a guest shouts an answer first
   useEffect(() => {
@@ -510,7 +552,7 @@ export function MidnightGuest(p: ModeProps) {
 
   const go = useCallback(() => {
     const s = csRef.current;
-    if (s.phase !== "brief") return;
+    if (s.phase !== "brief" || findingRef.current) return;
     audioRef.current?.start();
     setSound(audioRef.current?.mode ?? "all");
     startedAt.current = Date.now();
@@ -719,12 +761,19 @@ export function MidnightGuest(p: ModeProps) {
         <div className="hb-glass hb-panel mg-card mg-brief">
           <div className="hb-lab">Hotel Midnight · {p.title}</div>
           <h2 className="mg-t" data-big="true">The Midnight Guest</h2>
-          <h2 className="mg-t">{tone.title}</h2>
+          <h2 className="mg-t">{finding ? "Opening the case file..." : tone.title}</h2>
           <div className="hb-rule" />
-          {tone.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
-          {briefAt >= 9 && <p data-soft="true">Answer the questions to open each clue. Read the clue. Send the innocent guests home. Catch {tone.culprit} before midnight!</p>}
+          {!finding && tone.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
+          {!finding && briefAt >= 9 && <p data-soft="true">Answer the questions to open each clue. Read the clue. Send the innocent guests home. Catch {tone.culprit} before midnight!</p>}
           <div className="hb-grow">
-            <button type="button" className="hb-d hb-go" onClick={go} autoFocus>OPEN THE CASE</button>
+            {mayMurder && (
+              <div className="mg-story" role="group" aria-label="The story for this class">
+                <small>Teacher: the story</small>
+                <button type="button" className="hb-tool" aria-pressed={cs.tone === "murder"} onClick={() => chooseStory("murder")}>A murder</button>
+                <button type="button" className="hb-tool" aria-pressed={cs.tone !== "murder"} onClick={() => chooseStory(toneFor(p.plan.band))}>Nobody is hurt</button>
+              </div>
+            )}
+            <button type="button" className="hb-d hb-go" onClick={go} disabled={finding} autoFocus>OPEN THE CASE</button>
             <div className="hb-keys" style={{ marginTop: u(10) }}>Teacher: <kbd>Space</kbd> start · <kbd>P</kbd> pause · <kbd>M</kbd> sound</div>
             <button type="button" className="hb-tool" style={{ marginTop: u(12), width: "100%" }} onClick={p.onClose}>Leave</button>
           </div>

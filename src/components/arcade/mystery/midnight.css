@@ -243,3 +243,8 @@
 
 /* the shared think ring: its word is wider than the ring in this card */
 .mg-root .hb-clock[aria-label="Think"] span { font-size: calc(var(--u) * 26); }
+
+/* the teacher's choice of story on the first card (only for the oldest classes) */
+.mg-story { display: flex; align-items: center; gap: calc(var(--u) * 10); margin-bottom: calc(var(--u) * 14); }
+.mg-story small { flex: 1; font-size: calc(var(--u) * 17); letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.7; }
+.mg-story .hb-tool[aria-pressed="true"] { border-color: var(--gold); color: var(--amber); box-shadow: 0 0 calc(var(--u) * 14) rgba(216, 169, 74, 0.35); }
