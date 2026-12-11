@@ -712,6 +712,9 @@ const SUITES = [
   // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
   // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
   { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },
+  // Spell Vault, the word grid (owner, 11 Dec 2026): rows follow the word, only real words spelled right use a row,
+  // letters lit fairly with repeated letters, gems for letters and words, whole games with the real word list.
+  { name: "games arcade spell vault", file: "arcade-vault.test.mjs", migrations: [] },
   // Home Missions (owner, 11 Dec 2026): an arcade game on the teacher's question set, played by one child at home.
   // The rules with nobody to judge (only what the game can check, the microphone never marks wrong), and the
   // database side: questions handed out only while the teacher's assignment is open, games kept by function only.
