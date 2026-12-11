@@ -75,8 +75,25 @@ export interface VoiceAwardParse {
   reason: string | null;
 }
 
+/**
+ * How the ask to the listening service went (11 Dec 2026), for the record of tries: numbers and
+ * the names of settings, never sound or words.
+ */
+export interface VoiceAwardService {
+  model: string;
+  /** The thinking setting the model took: "low", "minimal", "budget 0" or "default". */
+  level: string;
+  /** How many times the service was asked for this one command (a slow or failed ask is asked again). */
+  tries: number;
+  /** How long the ask that answered took, in ms. */
+  askMs: number;
+  finish?: string;
+  /** Tokens the model spent thinking before it answered. */
+  thoughts?: number;
+}
+
 export type VoiceAwardResponse =
-  | { ok: true; parse: VoiceAwardParse; ms: number }
+  | { ok: true; parse: VoiceAwardParse; ms: number; svc?: VoiceAwardService }
   | {
       ok: false;
       code:
@@ -87,6 +104,14 @@ export type VoiceAwardResponse =
         | "model_failed"
         | "rate_limited";
       error: string;
+      /**
+       * model_failed only (11 Dec 2026): "timeout" (no answer in time), "http_503" and the like,
+       * "cut_off" / "empty" (an answer with nothing usable in it), "no_key", "crashed".
+       */
+      why?: string;
+      tries?: number;
+      ms?: number;
+      model?: string;
     };
 
 /** A saved voice award, announced to the board overlay. */

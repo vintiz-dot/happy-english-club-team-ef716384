@@ -72,7 +72,7 @@ import {
   type SavedAward,
 } from "@/lib/voiceAward/flow";
 import type { ClipTrigger, CloseMicInfo, CommandClip, ListenerEvents, ListenerHandle, ListenerModule, ListenerState, RejectReason, VoiceprintProfile } from "@/lib/voiceAward/listenerApi";
-import { newTryId, TryLog, type TryRow, type TryStep } from "@/lib/voiceAward/tryLog";
+import { newTryId, TRY_RULES, TryLog, type TryRow, type TryStep } from "@/lib/voiceAward/tryLog";
 import { isTalkPress, readTalkKey, talkKeyOk, writeTalkKey } from "@/lib/voiceAward/talkKey";
 import {
   VOICE_AWARD_CANCEL_MS,
@@ -154,7 +154,20 @@ export interface VoiceCard {
    * too), or no voiceprint and the loudness on the clip-on could not settle it. The card waits.
    */
   unsure?: boolean;
+  /** The try (in the record of tries) this card came from: its save or cancel belongs to that try, whatever was heard since. */
+  tryInfo?: TryInfo;
 }
+
+/** One try in the record of tries: its steps share the id (tryLog.ts). */
+export interface TryInfo {
+  id: string;
+  trigger: ClipTrigger | null;
+  classId: string | null;
+  sessionId: string | null;
+}
+
+/** A beat of the listening record: how often, while it listens, voice points notes what it heard (counts only). */
+export const LISTEN_BEAT_MS = 15 * 60_000;
 
 /** The line on a card from a command that did not quite sound like the teacher. */
 export const UNSURE_VOICE_REASON = "That did not quite sound like you, so I am waiting. Tap Confirm (or say HEC yes) and I will learn your voice.";
@@ -307,7 +320,7 @@ export function useVoiceLevel(): number {
 export const OPEN_VOICE_TOOL_EVENT = "hec-open-voice-award-tool";
 
 const ALREADY_SAVED = "Already saved — say 'HEC undo' to remove it.";
-export const NO_LESSON_SENTENCE = "You have no lesson today yet, so I did nothing.";
+export const NO_LESSON_SENTENCE = "No lesson of today is open for points yet (they open 10 minutes before the start), so I did nothing.";
 const NOTICE_MS = 5000;
 const SAVED_KEY = (uid: string) => `hec-voice-award-saved:${uid}`;
 const QUERY_KEYS_AFTER_SAVE = [
@@ -461,7 +474,9 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   const stealRef = useRef<(() => void) | null>(null);
   /** The record of every try (tryLog.ts), and the try the steps now belong to. */
   const tryLogRef = useRef<TryLog | null>(null);
-  const tryRef = useRef<{ id: string; trigger: ClipTrigger | null; classId: string | null; sessionId: string | null }>({ id: newTryId(), trigger: null, classId: null, sessionId: null });
+  const tryRef = useRef<TryInfo>({ id: newTryId(), trigger: null, classId: null, sessionId: null });
+  /** The listening record: the listener of this stretch, when it was last noted and what it had heard by then. */
+  const beatRef = useRef<{ h: ListenerHandle; at: number; speechS: number; hits: number; hitsUnused: number; dropped: number } | null>(null);
   cardRef.current = card;
   profileRef.current = profile;
   chosenRef.current = chosenSession;
@@ -477,15 +492,20 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     setBusy(on ? "saving" : busyRef.current);
   }, []);
 
-  /** One step of the try in hand, for the record (numbers and the sentence on screen, never sound). */
-  const track = useCallback((step: TryStep, detail: Record<string, unknown> = {}) => {
-    const t = tryRef.current;
+  /**
+   * One step of a try, for the record (numbers and the sentence on screen, never sound). `of`: the try
+   * it belongs to. Without it, the try in hand (the last one heard), which is right only for what
+   * happens before anything is awaited: an answer or a save that comes seconds later names its own try
+   * (11 Dec 2026: a command said during the 3-second countdown of the one before took its "saved").
+   */
+  const track = useCallback((step: TryStep, detail: Record<string, unknown> = {}, of?: TryInfo) => {
+    const t = of ?? tryRef.current;
     tryLogRef.current?.add({ tryId: t.id, step, trigger: t.trigger, classId: t.classId, sessionId: t.sessionId, detail });
   }, []);
 
-  const log = useCallback((kind: VoiceCommandEntry["kind"], text: string) => {
+  const log = useCallback((kind: VoiceCommandEntry["kind"], text: string, of?: TryInfo) => {
     setCommands((prev) => [{ id: ++cmdId.current, at: Date.now(), kind, text }, ...prev].slice(0, 6));
-    track(kind, { text });
+    track(kind, { text }, of);
   }, [track]);
 
   // The record is written as this person, in small batches; what waits is sent when the page is hidden.
@@ -712,7 +732,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         const on = v !== "off";
         dispatch({ type: "PREF", on, chosen: v === "on" });
         if (!on && cardRef.current && cardRef.current.mode !== "saved" && !savingRef.current) {
-          log("cancelled", cardTitle(cardRef.current.award));
+          log("cancelled", cardTitle(cardRef.current.award), cardRef.current.tryInfo);
           closeCard();
         }
       },
@@ -905,7 +925,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const rows = lessonsQ.data;
     if (!c || c.mode === "saved" || savingRef.current || !rows) return;
     if (!lessonsOpenForPoints(rows, hanoiNow(tick)).some((r) => r.id === c.sessionId)) {
-      log("cancelled", cardTitle(c.award));
+      log("cancelled", cardTitle(c.award), c.tryInfo);
       closeCard();
       say("That lesson is over, so I closed the card. Nothing was saved.");
     }
@@ -913,7 +933,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* ---------------------------------------------- learn from a confirmed "not quite you" */
   const learnVoice = useCallback(
-    async (learn: NonNullable<VoiceCard["learn"]>) => {
+    async (learn: NonNullable<VoiceCard["learn"]>, of?: TryInfo) => {
       const p = profileRef.current.profile;
       if (!p || !userId || p.userId !== userId) return;
       const next = learnFromConfirmed(p, learn);
@@ -927,7 +947,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       profileRef.current = box;
       setProfile(box); // same createdAt: the listener is not restarted
       handleRef.current?.updateProfile?.(next);
-      log("saved", "Learnt your voice a little better from that command");
+      log("saved", "Learnt your voice a little better from that command", of);
     },
     [userId, log],
   );
@@ -978,7 +998,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         undone: false,
       });
       rememberSaved();
-      if (c.learn) void learnVoice(c.learn);
+      if (c.learn) void learnVoice(c.learn, c.tryInfo);
       // Show "Saved" for a moment, unless another card has taken the place.
       if (cardRef.current === c) {
         const done: VoiceCard = { ...c, mode: "saved" };
@@ -997,12 +1017,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         skill: a.skill,
         transactionId,
       });
-      log("saved", cardTitle(a));
+      log("saved", cardTitle(a), c.tryInfo);
       say(result.kept ? `Saved ${cardTitle(a)} on this device. The server is not answering; it will be sent by itself.` : `Saved ${cardTitle(a)}.`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "unknown error";
       if (cardRef.current === c) closeCard();
-      log("error", `Could not save ${cardTitle(a)}`);
+      log("error", `Could not save ${cardTitle(a)}`, c.tryInfo);
       say(`I could not save ${cardTitle(a)} (${msg}). Nothing was changed.`, "error");
     } finally {
       setSavingFlag(false);
@@ -1011,11 +1031,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* ----------------------------------------------------------------- undo */
   const doUndo = useCallback(
-    async (sessionId: string | null) => {
+    async (sessionId: string | null, of?: TryInfo) => {
       const found = lastUndoable(savedRef.current, { userId, sessionId });
       if (!found || !userId) {
         say(undoSentence(null));
-        log("ignored", "Undo: nothing to undo");
+        log("ignored", "Undo: nothing to undo", of);
         return;
       }
       if (savingRef.current) {
@@ -1053,7 +1073,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             sid = (rows ?? []).find((r) => r.created_at && Math.abs(Date.parse(r.created_at) - txAt) <= 10_000)?.id as string | undefined;
           }
           if (sid) await supabase.from("skill_assessments").delete().eq("id", sid);
-          else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`);
+          else log("ignored", `Left the ${found.skill} skill score in place: I could not be sure which row was the voice one`, of);
         }
         if (!removed) {
           // The row could not be deleted (or was never found): write the opposite instead.
@@ -1069,11 +1089,11 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         found.undone = true;
         rememberSaved();
         invalidate(found.classId);
-        log("undone", cardTitle(found));
+        log("undone", cardTitle(found), of);
         say(undoSentence(found));
       } catch (e) {
         const msg = e instanceof Error ? e.message : "unknown error";
-        log("error", `Could not undo ${cardTitle(found)}`);
+        log("error", `Could not undo ${cardTitle(found)}`, of);
         say(`I could not undo ${cardTitle(found)} (${msg}).`, "error");
       } finally {
         setSavingFlag(false);
@@ -1084,7 +1104,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
 
   /* ------------------------------------------------------ what was said */
   const openCard = useCallback(
-    (award: PendingAward, cid: string, sid: string, learn?: VoiceCard["learn"], unsure?: boolean) => {
+    (award: PendingAward, cid: string, sid: string, learn?: VoiceCard["learn"], unsure?: boolean, tryInfo?: TryInfo) => {
       clearTimer();
       const next: VoiceCard = {
         award,
@@ -1095,6 +1115,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         sessionId: sid,
         ...(learn ? { learn } : {}),
         ...(unsure ? { unsure: true } : {}),
+        ...(tryInfo ? { tryInfo } : {}),
       };
       cardRef.current = next;
       setCard(next);
@@ -1110,14 +1131,16 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
   );
 
   const handleResponse = useCallback(
-    (res: VoiceAwardResponse, asked: { classId: string; sessionId: string; learn?: VoiceCard["learn"]; unsure?: boolean }) => {
+    (res: VoiceAwardResponse, asked: { classId: string; sessionId: string; learn?: VoiceCard["learn"]; unsure?: boolean; tryInfo: TryInfo; waitedMs: number }) => {
+      const mine = asked.tryInfo;
       if (!res.ok) {
         // The app is not strict, so `!res.ok` does not narrow the union by itself.
         const bad = res as Extract<VoiceAwardResponse, { ok: false }>;
-        track("answer", { ok: false, code: bad.code });
+        // Why the service failed, and how long the teacher waited: "slow" and "broken" need different fixes.
+        track("answer", { ok: false, code: bad.code, why: bad.why, asks: bad.tries, ms: bad.ms, waitedMs: asked.waitedMs, model: bad.model }, mine);
         const msg = failureSentence(bad);
         say(msg, "error");
-        log("error", msg);
+        log("error", msg, mine);
         return;
       }
       // The lesson is over, or the person picked another one, while Gemini was thinking: that answer
@@ -1128,16 +1151,19 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         intent: res.parse.intent,
         confidence: res.parse.confidence,
         ms: res.ms,
+        waitedMs: asked.waitedMs,
         named: !!res.parse.studentId,
         points: res.parse.points ?? undefined,
         reason: res.parse.reason ?? undefined,
         ...(res.parse.intent !== "none" ? { heard: res.parse.heard } : { heardChars: (res.parse.heard ?? "").length }),
-      });
+        // How the ask went (11 Dec 2026): the model, its thinking setting, how many asks, the answering ask's time.
+        ...(res.svc ? { model: res.svc.model, level: res.svc.level, asks: res.svc.tries, askMs: res.svc.askMs, finish: res.svc.finish, thoughts: res.svc.thoughts } : {}),
+      }, mine);
       const rows = lessonsRef.current.rows;
       const stillOpen = !rows || lessonsOpenForPoints(rows, hanoiNow()).some((r) => r.id === asked.sessionId);
       const picked = chosenRef.current;
       if (!stillOpen || (picked && picked !== asked.sessionId)) {
-        log("ignored", "Dropped an answer: the class or lesson changed meanwhile");
+        log("ignored", "Dropped an answer: the class or lesson changed meanwhile", mine);
         return;
       }
       const c = cardRef.current && cardRef.current.mode !== "saved" ? cardRef.current : null;
@@ -1148,15 +1174,15 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         const who = asked.learn ? "That did not quite sound like you" : "I could not tell it was you";
         const msg = action.type === "save" ? `${who}, so I did not confirm. Tap Confirm.` : `${who}, so I did not undo. Tap Undo last.`;
         say(msg);
-        log("ignored", msg);
+        log("ignored", msg, mine);
         return;
       }
       switch (action.type) {
         case "show":
           say(null);
           if (unsure) {
-            openCard({ ...action.award, sure: false, reason: asked.learn ? UNSURE_VOICE_REASON : UNSURE_OPEN_REASON }, asked.classId, asked.sessionId, asked.learn, true);
-          } else openCard(action.award, asked.classId, asked.sessionId);
+            openCard({ ...action.award, sure: false, reason: asked.learn ? UNSURE_VOICE_REASON : UNSURE_OPEN_REASON }, asked.classId, asked.sessionId, asked.learn, true, mine);
+          } else openCard(action.award, asked.classId, asked.sessionId, undefined, undefined, mine);
           break;
         case "save":
           void saveCard();
@@ -1166,16 +1192,16 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
             say(ALREADY_SAVED);
             break;
           }
-          if (c) log("cancelled", cardTitle(c.award));
+          if (c) log("cancelled", cardTitle(c.award), c.tryInfo);
           closeCard();
           say("Cancelled.");
           break;
         case "undo":
-          void doUndo(asked.sessionId);
+          void doUndo(asked.sessionId, mine);
           break;
         case "say":
           say(action.message);
-          log("ignored", action.message);
+          log("ignored", action.message, mine);
           break;
       }
     },
@@ -1188,9 +1214,12 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       const learn: VoiceCard["learn"] =
         clip.unsure && clip.embedding ? { embedding: clip.embedding, score: clip.speakerScore, seconds: clip.durationMs / 1000 } : undefined;
       const unsure = !!clip.unsure;
+      // The try this clip belongs to: the one in hand now. Everything below names it, because another
+      // command may be heard (and become the try in hand) while this one is with the listening service.
+      let mine: TryInfo = tryRef.current;
       if (busyRef.current === "asking") {
-        track("not_sent", { reason: "busy", durationMs: clip.durationMs });
-        log("ignored", "Heard you while still working on the last command");
+        track("not_sent", { reason: "busy", durationMs: clip.durationMs }, mine);
+        log("ignored", "Heard you while still working on the last command", mine);
         return;
       }
       // Busy from here, before anything is awaited: a second clip heard while the lesson is being
@@ -1199,28 +1228,29 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       try {
         // Which lesson, by the server's rule, at the moment it was heard. None: nothing is sent anywhere.
         const pick = await resolveLesson();
-        if (pick.kind !== "one") track("not_sent", { reason: pick.kind === "none" ? "no_lesson" : pick.kind === "choose" ? "choose_class" : "lesson_unknown", durationMs: clip.durationMs });
+        if (pick.kind !== "one") track("not_sent", { reason: pick.kind === "none" ? "no_lesson" : pick.kind === "choose" ? "choose_class" : "lesson_unknown", durationMs: clip.durationMs }, mine);
         if (pick.kind === "none") {
           say(NO_LESSON_SENTENCE, "error");
-          log("ignored", NO_LESSON_SENTENCE);
+          log("ignored", NO_LESSON_SENTENCE, mine);
           return;
         }
         if (pick.kind === "unknown") {
           const msg = "I could not check which lesson is running, so I did nothing. Check the connection.";
           say(msg, "error");
-          log("error", msg);
+          log("error", msg, mine);
           return;
         }
         if (pick.kind === "choose") {
           const n = new Set(pick.lessons.map((l) => l.class_id)).size;
           const msg = `${n === 2 ? "Two" : "Several"} lessons are running: pick the class first.`;
           say(msg, "error");
-          log("ignored", msg);
+          log("ignored", msg, mine);
           return;
         }
         const cid = pick.lesson.class_id;
         const sid = pick.lesson.id;
-        tryRef.current = { ...tryRef.current, classId: cid, sessionId: sid };
+        mine = { ...mine, classId: cid, sessionId: sid };
+        if (tryRef.current.id === mine.id) tryRef.current = mine;
         const gap = clip.closeMic && clip.closeMic.clipDb !== null && clip.closeMic.refDb !== null ? clip.closeMic.refDb - clip.closeMic.clipDb : undefined;
         track("sent", {
           durationMs: clip.durationMs,
@@ -1232,7 +1262,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           clipOn: !!clip.closeMic,
           quieterByDb: gap,
           levelFrom: clip.closeMic?.ref,
-        });
+        }, mine);
         const body: VoiceAwardRequest = {
           classId: cid,
           sessionId: sid,
@@ -1240,20 +1270,21 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
           mime: "audio/wav",
           ...(clip.trigger === "key" || clip.trigger === "button" ? { trigger: clip.trigger } : {}),
         };
+        const sentAt = Date.now();
         const { data, error } = await supabase.functions.invoke("voice-award", { body });
         if (error || !data) {
-          track("answer", { ok: false, code: "unreachable" });
+          track("answer", { ok: false, code: "unreachable", waitedMs: Date.now() - sentAt }, mine);
           const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
           say(msg, "error");
-          log("error", msg);
+          log("error", msg, mine);
           return;
         }
-        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid, learn, unsure });
+        handleResponse(data as VoiceAwardResponse, { classId: cid, sessionId: sid, learn, unsure, tryInfo: mine, waitedMs: Date.now() - sentAt });
       } catch {
-        track("answer", { ok: false, code: "unreachable" });
+        track("answer", { ok: false, code: "unreachable" }, mine);
         const msg = "I could not reach the listening service. Check the connection, or use the buttons.";
         say(msg, "error");
-        log("error", msg);
+        log("error", msg, mine);
       } finally {
         setAsking(false);
       }
@@ -1274,9 +1305,10 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       clipOn: !!closeMic,
       quieterByDb: closeMic && closeMic.clipDb !== null && closeMic.refDb !== null ? closeMic.refDb - closeMic.clipDb : undefined,
     });
+    const manual = info?.trigger === "key" || info?.trigger === "button";
     if (reason === "nothing_said") say("I did not hear a command after the talk key.");
     // The old wake word fired on many a sound that was not HEC, so its short clips stay unsaid.
-    else if (reason === "too_short" && info?.trigger !== "samples") log("ignored", "Heard HEC, then nothing I could use");
+    else if (reason === "too_short" && info?.trigger !== "samples") log("ignored", manual ? "That was too short to be a command. Press Talk and say it again." : "Heard HEC, then nothing I could use");
     if (reason === "not_teacher") {
       const voice = typeof score === "number" && typeof threshold === "number" ? `voice match ${Math.round(score * 100)}%, needs ${Math.round(threshold * 100)}%` : "";
       // On the clip-on, say how much quieter it was than the wearer (7 Dec 2026).
@@ -1412,7 +1444,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         if (token !== startToken.current) return;
         // A new try: every step until the next one is heard belongs to it.
         tryRef.current = { id: newTryId(), trigger: info.trigger, classId: null, sessionId: null };
-        track("heard", { phrase: info.phrase, phraseProb: info.prob });
+        track("heard", { phrase: info.phrase, phraseProb: info.prob, v: TRY_RULES });
       },
       onLevel: (rms) => {
         if (token === startToken.current) setLevel(Math.max(0, Math.min(1, rms)));
@@ -1478,8 +1510,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       if (h.mode === "key") say("The listening model could not be loaded, so I cannot hear HEC. The talk key still works. Check the internet connection.", "error");
       // Before permission the microphones have no names, so the wanted one may not have been found.
       const used = h.stats().label;
-      tryRef.current = { id: newTryId(), trigger: null, classId: null, sessionId: null };
-      track("listening", { mode: h.mode ?? "phrase", mic: used ?? undefined, clipOn: isClipOnFor(userId)(used), voiceprint: !!p, wanted: wantLabel ?? undefined });
+      // Its own id, never the try in hand: a command may be on its way to the listening service.
+      track("listening", { mode: h.mode ?? "phrase", mic: used ?? undefined, clipOn: isClipOnFor(userId)(used), voiceprint: !!p, wanted: wantLabel ?? undefined, v: TRY_RULES }, { id: newTryId(), trigger: null, classId: null, sessionId: null });
       if (wantLabel && used && used !== wantLabel) {
         const id = await deviceIdForLabel(wantLabel);
         if (id && token === startToken.current) {
@@ -1752,16 +1784,77 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
         if (wantsLock(cur)) say("Voice points is not listening yet, so the talk key did nothing.", "error");
         return;
       }
+      // A press that starts nothing is still a try, so the record shows it (11 Dec 2026: presses made
+      // while the last command was being worked on left no trace).
+      const pressOnly = (reason: "busy" | "no_lesson", text: string, kind: "info" | "error") => {
+        const t: TryInfo = { id: newTryId(), trigger: by, classId: null, sessionId: null };
+        track("heard", { v: TRY_RULES }, t);
+        track("not_sent", { reason, atPress: true }, t);
+        say(text, kind);
+      };
       if (busyRef.current === "asking") {
-        say("Still working on the last command.");
+        pressOnly("busy", "Still working on the last command.", "info");
+        return;
+      }
+      // No lesson is open for points: say so now, not after five seconds of recording (10 Dec 2026,
+      // the record of tries: two tries before the day's first lesson each recorded 5 to 7 s first).
+      const rows = lessonsRef.current.rows;
+      if (rows && !lessonsOpenForPoints(rows, hanoiNow()).length) {
+        pressOnly("no_lesson", NO_LESSON_SENTENCE, "error");
         return;
       }
       const r = h.talk(by);
       if (r === "busy") say("I am already listening to a command.");
     },
-    [say],
+    [say, track],
   );
   const talk = useCallback(() => talkBy("button"), [talkBy]);
+
+  /* ------------------------------------------------- the listening record */
+  // The record of tries only knows a command that BEGAN. Whether voice points was listening in a
+  // lesson, with which microphone, whether that microphone heard anybody, and how often the wake
+  // phrase was heard, it could not say (11 Dec 2026: no row at all from the two lessons of 10 Dec).
+  // So while it listens, every LISTEN_BEAT_MS and when it stops, one "listening" row says so in
+  // counts: minutes, seconds of speech, wake phrases heard. Never sound. Nothing is written about a
+  // silent room outside lessons.
+  const noteListening = useCallback(() => {
+    const last = beatRef.current;
+    if (!last?.h.heard) return;
+    const now = Date.now();
+    const t = last.h.heard();
+    const mins = Math.round((now - last.at) / 60_000);
+    const speechS = Math.max(0, t.speechS - last.speechS);
+    const hits = Math.max(0, t.hits - last.hits);
+    const hitsUnused = Math.max(0, t.hitsUnused - last.hitsUnused);
+    const dropped = Math.max(0, t.dropped - last.dropped);
+    const rows = lessonsRef.current.rows;
+    // A lesson of this person's running now (an admin: any lesson), not merely open for points after class.
+    const lessonNow = !!rows && lessonsInWindow(mineNow(rows), hanoiNow()).length > 0;
+    // The listener was started afresh meanwhile: what the old one heard stops where it stopped.
+    const cur = handleRef.current;
+    const replaced = !!cur && cur !== last.h;
+    if (mins < 1 && !replaced) return; // too soon to say anything: it counts toward the next note
+    beatRef.current = replaced && cur.heard ? { h: cur, at: now, ...cur.heard() } : { h: last.h, at: now, ...t };
+    if (mins < 1 || (speechS < 1 && !hits && !lessonNow)) return; // a silent room outside lessons
+    track(
+      "listening",
+      { beat: true, mins, speechS, hits, hitsUnused, dropped, mic: last.h.stats().label ?? undefined, mode: last.h.mode ?? "phrase", lessonNow, ...(replaced ? { partial: true } : {}), v: TRY_RULES },
+      { id: newTryId(), trigger: null, classId: null, sessionId: null },
+    );
+  }, [track, mineNow]);
+  const listeningNow = ao.state === "listening";
+  useEffect(() => {
+    if (!listeningNow) return;
+    const h = handleRef.current;
+    if (!h?.heard) return;
+    beatRef.current = { h, at: Date.now(), ...h.heard() };
+    const t = window.setInterval(noteListening, LISTEN_BEAT_MS);
+    return () => {
+      window.clearInterval(t);
+      noteListening(); // the stretch ended (switched off, the microphone taken, the page closing)
+      beatRef.current = null;
+    };
+  }, [listeningNow, noteListening]);
   const setTalkKey = useCallback(
     (code: string | null) => {
       if (code !== null && code !== "" && !talkKeyOk(code)) return;
@@ -1845,7 +1938,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       say(ALREADY_SAVED);
       return;
     }
-    log("cancelled", cardTitle(c.award));
+    log("cancelled", cardTitle(c.award), c.tryInfo);
     closeCard();
     say("Cancelled.");
   }, [closeCard, log, say]);
@@ -1854,7 +1947,7 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
     const c = cardRef.current;
     // A card that is still open is cancelled; undo never removes an older award behind it.
     if (c && c.mode !== "saved") {
-      log("cancelled", cardTitle(c.award));
+      log("cancelled", cardTitle(c.award), c.tryInfo);
       closeCard();
       say("Cancelled.");
       return;
@@ -1864,7 +1957,8 @@ export function VoiceAwardProvider({ children }: { children: ReactNode }) {
       say(now.kind === "none" ? NO_LESSON_SENTENCE : "Several lessons are running: pick the class first.", "error");
       return;
     }
-    void doUndo(now.lesson.id);
+    // A tap, not a command: a try of its own in the record, so the "undone" lands on no spoken command.
+    void doUndo(now.lesson.id, { id: newTryId(), trigger: null, classId: now.lesson.class_id, sessionId: now.lesson.id });
   }, [closeCard, doUndo, log, say, lessonNowSync]);
   const openTool = useCallback(() => {
     window.dispatchEvent(new CustomEvent(OPEN_VOICE_TOOL_EVENT));

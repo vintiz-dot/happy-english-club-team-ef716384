@@ -12,6 +12,10 @@
 //     unsure. With a voiceprint the voice is compared as before;
 //   - the talk key: a command with no wake word, never unsure, never compared with a voiceprint; no speech in
 //     five seconds = nothing; pressed again = that was all;
+//   - the talk key, from the record of tries of 10 Dec 2026 (11 Dec): the button's own click is not the
+//     command (a 485 ms clip ended a try before the teacher spoke); a teacher who has said little may pause
+//     for 1.8 s (a 955 ms clip was sent after 0.9 s); pressed again with nothing said, it keeps waiting
+//     (a teacher who pressed twice then spoke to nothing);
 //   - silence is not fed to the spotter; a spotter that falls behind, fails or answers late never starts a command;
 //   - the talk key's rules (which keys, never while typing a letter, never with Ctrl);
 //   - the listening service is told when the clip may hold no wake word.
@@ -198,9 +202,9 @@ console.log("the talk key");
   await feed(quiet(K.TALK_WAIT_S + 0.3));
   ok("pressed, then nothing said for five seconds: never mind", ev.commands.length === 1 && ev.rejected.length === 1 && ev.rejected[0][0] === "nothing_said" && ev.rejected[0][4]?.trigger === "button" && ev.states[ev.states.length - 1] === "listening");
 
-  ok("pressed twice with nothing said: never mind at once", eng.talk("key") === "started" && eng.talk("key") === "ended" && ev.rejected.length === 2 && ev.rejected[1][0] === "nothing_said");
+  ok("pressed twice with nothing said: it keeps waiting, nothing is thrown away", eng.talk("key") === "started" && eng.talk("key") === "started" && ev.rejected.length === 1 && ev.heard.length === 3 && ev.states[ev.states.length - 1] === "recording");
 
-  eng.talk("key");
+  ok("and a third press is still the same wait", eng.talk("key") === "started" && ev.heard.length === 3);
   await feed(talkSound(1.5));
   ok("pressed again while talking: that was all", eng.talk("key") === "ended" && ev.commands.length === 2 && ev.commands[1].trigger === "key");
   await feed(quiet(1));
@@ -211,6 +215,88 @@ console.log("the talk key");
   eng.stop();
   ok("stopped: the key does nothing", eng.talk("key") === "busy");
 }
+console.log("the talk key, from the record of tries (11 Dec 2026)");
+{
+  const click = () => talkSound(0.03, 0.3);
+  {
+    // 10 Dec 2026 16:02:49Z: Talk pressed, the clip ended 0.87 s later, 485 ms long: the button's own click.
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("button");
+    await feed(join2(quiet(0.05), click(), quiet(1.5), talkSound(2), quiet(1.5)));
+    const c = ev.commands[0];
+    ok("the button's click, then the command 1.5 s later: one command, nothing thrown away", ev.commands.length === 1 && ev.rejected.length === 0 && c.trigger === "button");
+    ok("the clip is the command, without the click and the wait", c && c.durationMs >= 2000 && c.durationMs <= 2700, String(c?.durationMs));
+  }
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("button");
+    await feed(join2(quiet(0.05), click(), quiet(K.TALK_WAIT_S + 0.5)));
+    ok("a click and then nothing: 'nothing said' after five seconds, not 'too short' after one", ev.commands.length === 0 && ev.rejected.length === 1 && ev.rejected[0][0] === "nothing_said" && ev.states[ev.states.length - 1] === "listening");
+  }
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("key");
+    await feed(join2(click(), quiet(1), click(), quiet(1), talkSound(2), quiet(1.5)));
+    ok("two knocks before the command are both let go", ev.commands.length === 1 && ev.rejected.length === 0 && ev.commands[0].durationMs <= 2700, String(ev.commands[0]?.durationMs));
+  }
+  {
+    // 10 Dec 2026 16:03:17Z: a 955 ms clip was sent after a 0.9 s pause.
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("key");
+    await feed(join2(quiet(0.3), talkSound(0.6), quiet(1.3), talkSound(1.5)));
+    ok("'add twenty' ... 1.3 s to find the name ...: still the same command", ev.commands.length === 0 && ev.rejected.length === 0);
+    await feed(quiet(1.2));
+    const c = ev.commands[0];
+    ok("and it goes out whole, the pause inside it", ev.commands.length === 1 && c.durationMs >= 3300 && c.durationMs <= 4100, String(c?.durationMs));
+  }
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("key");
+    await feed(join2(quiet(0.3), talkSound(0.6), quiet(1.5)));
+    ok("a short word waits longer than 0.9 s for more", ev.commands.length === 0 && ev.rejected.length === 0);
+    await feed(quiet(0.6));
+    ok("and is sent after 1.8 s of quiet (a 'yes' to a card)", ev.commands.length === 1 && ev.commands[0].durationMs <= 1300, String(ev.commands[0]?.durationMs));
+  }
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("key");
+    await feed(join2(quiet(0.3), talkSound(2.2), quiet(1.1)));
+    ok("a whole command still ends after 0.9 s of quiet, as before", ev.commands.length === 1 && ev.commands[0].durationMs >= 2300 && ev.commands[0].durationMs <= 2900, String(ev.commands[0]?.durationMs));
+  }
+  {
+    const { ev, eng, feed } = rig(null, {});
+    await feed(quiet(1));
+    eng.talk("button");
+    await feed(quiet(4));
+    ok("pressed again after four silent seconds: the wait starts again", eng.talk("button") === "started" && ev.rejected.length === 0);
+    await feed(quiet(4));
+    ok("so four more silent seconds are not yet 'nothing said'", ev.rejected.length === 0 && ev.states[ev.states.length - 1] === "recording");
+    await feed(join2(talkSound(2), quiet(1.5)));
+    ok("and the command said then is heard", ev.commands.length === 1 && ev.commands[0].trigger === "button");
+  }
+  ok("the numbers: a knock is under 0.2 s, 'little said' is under 1.2 s and may pause 1.8 s", K.TALK_BLIP_FRAMES === 20 && K.TALK_SHORT_FRAMES === 120 && K.TALK_SHORT_END_FRAMES === 180 && K.TALK_SHORT_END_FRAMES > K.END_SILENCE_FRAMES);
+}
+
+console.log("what it heard, for the record of tries");
+{
+  const lead = quiet(2);
+  const spot = fakeSpot([{ at: lead.length + 1600 }]);
+  const { eng, feed } = rig(null, { spot });
+  await feed(lead);
+  const none = eng.heard();
+  ok("a silent room: no speech, no phrase", none.speechS === 0 && none.hits === 0 && none.hitsUnused === 0 && none.dropped === 0, JSON.stringify(none));
+  await feed(join2(talkSound(2), quiet(2)));
+  await tick();
+  const h = eng.heard();
+  ok("two seconds of talk with the phrase in it: speech counted in seconds, one phrase heard and used", h.speechS >= 2 && h.speechS <= 3 && h.hits === 1 && h.hitsUnused === 0, JSON.stringify(h));
+}
+
 {
   const lead = quiet(1);
   const spot = fakeSpot([{ at: lead.length + 1600 }]);
