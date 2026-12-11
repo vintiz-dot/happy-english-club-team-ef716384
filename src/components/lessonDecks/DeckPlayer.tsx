@@ -12,6 +12,7 @@ import { LISTENING_BANDS, RUBRIC } from "@/lib/lessonDecks/ieltsRubric";
 import { SlideView, SlideContext, WorksheetView, AssessmentView, type SlideCtx } from "./SlideView";
 import { useSpeech } from "./speech";
 import { FlipbookFrame, useFullscreen } from "./FlipbookFrame";
+import { openHttpUrl } from "@/lib/safeUrl";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ChevronLeft, ChevronRight, Shuffle, X, Timer, Pause, Play, Printer, Volume2, Turtle, ExternalLink, BookOpen, Drama, ArrowLeft, Maximize2, Minimize2 } from "lucide-react";
@@ -473,7 +474,7 @@ export function DeckPlayer({ deck, unit, roster, rosterNote, onClose, startAt = 
               </Tip>
               <Tip tip="Open the book in its own browser tab">
                 <Button size="icon" variant="ghost" className="h-8 w-8 rounded-full text-white hover:bg-white/20 hover:text-white" aria-label="Open in a new tab"
-                  onClick={() => window.open(book.url, "_blank", "noopener,noreferrer")}><ExternalLink className="h-4 w-4" /></Button>
+                  onClick={() => openHttpUrl(book.url)}><ExternalLink className="h-4 w-4" /></Button>
               </Tip>
               <Tip tip={<>Back to the slide. Key: <kbd className="font-semibold">Esc</kbd> (click outside the book first)</>}>
                 <Button size="sm" className="h-8 rounded-full" onClick={closeBook}><ArrowLeft className="h-4 w-4" />Slide</Button>

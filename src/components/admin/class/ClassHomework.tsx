@@ -133,7 +133,8 @@ const ClassHomework = ({ classId }: { classId: string }) => {
     try {
       const signedUrl = await files.signedUrl("homework", storageKey, 3600);
       if (!signedUrl) throw new Error("File not found, or not yours to open.");
-      window.open(signedUrl, "_blank");
+      // noopener: a file a family uploaded never gets a handle on this window (security review, 12 Dec 2026).
+      window.open(signedUrl, "_blank", "noopener,noreferrer");
     } catch (error: any) {
       console.error("Error opening file:", error);
       toast.error(error.message || "Failed to open file");

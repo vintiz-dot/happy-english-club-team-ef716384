@@ -30,4 +30,13 @@ function sameSite(url, site) {
   try { return new URL(url).origin === new URL(site).origin; } catch { return false; }
 }
 
-module.exports = { DEFAULTS, loadSettings, saveSettings, sameSite };
+/**
+ * Pure: may this link leave the app for Windows to open (security review, 12 Dec 2026)? Only a web page, an e-mail or a
+ * phone number. Windows hands any other scheme to whatever program claims it (file:, search-ms:, ms-*:, a share's
+ * \\server path), so a link on a page, or in a file someone uploaded, could start a program on the classroom laptop.
+ */
+function externalOk(url) {
+  try { return ["https:", "http:", "mailto:", "tel:"].includes(new URL(url).protocol); } catch { return false; }
+}
+
+module.exports = { DEFAULTS, loadSettings, saveSettings, sameSite, externalOk };
