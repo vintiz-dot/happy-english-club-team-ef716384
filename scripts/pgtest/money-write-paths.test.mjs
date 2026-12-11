@@ -393,6 +393,13 @@ console.log('\n2. every RPC called is pinned');
     // "Before you start" on the roll call (20261211194000, 11 Dec 2026): read before pinning. STABLE, staff of the lesson
     // only; counts quiet pieces in the newest pieces of the teacher's and the room's track. No money, writes nothing.
     lesson_recording_live_check: "read (staff of the lesson: is the recorder running and are the teacher's mic and the room mic heard)",
+    // The voice test set (20261211213000_voice_gold_set.sql, 11 Dec 2026): read before pinning. Admin only, no money and
+    // no points; an answer is kept in voice_gold_labels and names nobody anywhere else (voice-gold-set.test.mjs).
+    voice_gold_progress: 'read (admin only: how many turns are answered, agreed, disputed; numbers only)',
+    voice_gold_next: 'read (admin only: the next turn this person may answer, with the class list; never another answer)',
+    voice_gold_third_next: "read (admin only, someone who gave neither answer: a disputed turn and its two answers, not who gave them)",
+    voice_gold_label: 'no (admin only: this person\'s answer for one turn, changeable only while it is the only one)',
+    voice_gold_decide: 'no (admin only, someone who gave neither answer: the third look that settles a disputed turn)',
   };
   const added = [...rpcs.keys()].filter((r) => !(r in PINNED_RPCS)).map((r) => `${r} (${[...rpcs.get(r)].join(', ')})`);
   const gone = Object.keys(PINNED_RPCS).filter((r) => !rpcs.has(r));

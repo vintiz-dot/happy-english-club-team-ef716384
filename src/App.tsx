@@ -111,6 +111,7 @@ const LessonPack = lazy(() => import("./pages/LessonPack"));
 const TeacherPhoneMic = lazy(() => import("./pages/TeacherPhoneMic"));
 const LessonSpeakers = lazy(() => import("./pages/LessonSpeakers"));
 const VoiceRollCall = lazy(() => import("./pages/VoiceRollCall"));
+const AdminVoiceTestSet = lazy(() => import("./pages/AdminVoiceTestSet"));
 const TeacherSmartUpload = lazy(() => import("./pages/TeacherSmartUpload"));
 const StudentMyWork = lazy(() => import("./pages/StudentMyWork"));
 const StudentClassGallery = lazy(() => import("./pages/StudentClassGallery"));
@@ -276,6 +277,8 @@ function AppContent() {
                   <Route path="/teacher/recorder/phone" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherPhoneMic /></ProtectedRoute>} />
                   {/* Student works gallery: admin sees all; a teacher only their own window (database functions decide). */}
                   <Route path="/admin/student-work" element={<ProtectedRoute allowedRole="admin"><AdminStudentWork /></ProtectedRoute>} />
+                  {/* The hand-checked test set for naming by voice (11 Dec 2026): admins answer who speaks in short moments of kept lessons. */}
+                  <Route path="/admin/voice-test-set" element={<ProtectedRoute allowedRole="admin"><AdminVoiceTestSet /></ProtectedRoute>} />
                   <Route path="/teacher/highlights" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherHighlights /></ProtectedRoute>} />
                   <Route path="/teacher/my-student-works" element={<ProtectedRoute allowedRole="teacher"><TeacherStudentWorks /></ProtectedRoute>} />
                   <Route path="/teacher/smart-upload" element={<ProtectedRoute allowedRole={["teacher", "admin"]}><TeacherSmartUpload /></ProtectedRoute>} />

@@ -16,7 +16,7 @@
 export const APP_ROUTES: string[] = [
   "/", "/auth", "/.lovable/oauth/consent", "/auth/reset-password", "/claim", "/dashboard", "/watch/:token", "/r/:token", "/feedback",
   "/teacher/videos", "/students", "/students/:id", "/teachers", "/teachers/:id", "/classes", "/families", "/families/:id",
-  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId", "/board-preview/:style", "/games-preview",
+  "/admin", "/admin/classes/:id", "/admin/tuition-review", "/admin/enrollment-requests", "/admin/website-signups", "/admin/voice-test-set", "/students/:id/tuition", "/teacher/dashboard", "/board-window/:classId", "/board-preview/:style", "/games-preview",
   "/teacher/classes/:id", "/teacher/payroll", "/teacher/attendance", "/teacher/assignments", "/teacher/journal",
   "/teacher/exam-reports", "/teacher/level-defense", "/teacher/leaderboards", "/teacher/arcade", "/teacher/speak-games", "/teacher/resources", "/teacher/vocabulary-audit", "/teacher/books",
   "/teacher/language-support", "/teacher/lesson-reports", "/teacher/class-reports", "/teacher/speaking-journey", "/teacher/lesson-report/:sessionId", "/teacher/lesson-highlights/:sessionId", "/class-report/:sessionId", "/transcript-matching",
@@ -55,7 +55,7 @@ const ROUTE_LABELS: Record<string, string> = {
   speakers: "Who's speaking", tuition: "Tuition", "enrollment-requests": "Enrolment requests", "website-signups": "Website sign-ups", videos: "Video homework",
   "level-defense": "Level defence", resources: "Resources", "vocabulary-audit": "Vocabulary audit", books: "Lesson decks & books",
   "language-support": "Language support", "smart-upload": "Smart upload", "student-work": "Student work",
-  "my-student-works": "My student works", "tuition-review": "Tuition review", "transcript-matching": "Transcript matching",
+  "my-student-works": "My student works", "tuition-review": "Tuition review", "voice-test-set": "Voice test set", "transcript-matching": "Transcript matching",
   phone: "Phone microphone",
   "lesson-packs": "Lesson packs", "lesson-pack": "Lesson packs",
   games: "Speak & Play", arcade: "Games", "speak-games": "Speaking games", "games-preview": "Speak & Play preview",
