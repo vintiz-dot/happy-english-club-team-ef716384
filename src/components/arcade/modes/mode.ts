@@ -27,6 +27,8 @@ export interface ModeSummary {
 export interface ModeProps {
   /** the question set's name */
   title: string;
+  /** the class playing, when the page knows it (a mode may keep something for the class under it; never per child) */
+  classId?: string;
   /** the children who are here today; a mode shares them out into crews itself */
   players: ModePlayer[];
   questions: Question[];

@@ -55,6 +55,8 @@ export interface QuestionPanelProps {
   who: { name: string; group: string; colour: string };
   /** "Gate 3", "Hit the Hush", "Wave 2" */
   label: string;
+  /** the words beside the label for a spoken answer; Crew Run's gate says "say it to break it" */
+  sayLabel?: string;
   plan: Plan;
   /** a microphone opened on the teacher's tap, or null */
   ear: Ear | null;
@@ -287,7 +289,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
       {p.phase === "ask" ? (
         <>
           <div>
-            <div className="hb-lab">{p.label} · {t.together ? "say it together" : t.q.type === "fix" ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? "tap the answer" : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : "say it to break it"}</div>
+            <div className="hb-lab">{p.label} · {t.together ? "say it together" : t.q.type === "fix" ? "fix it" : t.q.type === "read" ? "read it aloud" : t.q.type === "act" ? "act it out" : t.q.type === "talk" ? "talk" : t.way.by === "tap" ? "tap the answer" : t.way.by === "type" ? "type the answer" : t.way.by === "build" ? "build the answer" : p.sayLabel ?? "say it to break it"}</div>
             <div className="hb-d hb-q" data-long={t.q.q.length > 70 ? "true" : "false"}>{t.together ? t.q.answer : t.q.q}</div>
             {t.frame && !t.together && <div className="hb-frame">{t.frame}</div>}
           </div>

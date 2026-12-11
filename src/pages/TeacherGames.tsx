@@ -157,7 +157,7 @@ export default function TeacherGames() {
     const Screen = screenOf(running.mode);
     return (
       <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
-        <Screen title={running.set.title} players={players} questions={running.set.questions} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
+        <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.set.questions} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
       </Suspense>
     );
   }

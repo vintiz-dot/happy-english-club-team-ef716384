@@ -50,7 +50,7 @@ export interface QuestionGateProps {
   /** the tests fix it; a real game leaves it out */
   seed?: number;
   /** headlines on the answer card; the defaults suit any game */
-  words?: { right?: string; together?: string; missed?: string; missedNote?: string };
+  words?: { right?: string; together?: string; missed?: string; missedNote?: string; say?: string };
   /** each answer as it comes in, before the rules act on it (for a flash or a sound) */
   onAnswer?: (a: Answer, ask: Ask) => void;
   onDone: (r: GateResult) => void;
@@ -84,7 +84,7 @@ export function QuestionGate(p: QuestionGateProps) {
     <QuestionPanel
       ask={ask} phase={end ? "echo" : "ask"} askKey={ask.q.id}
       echo={end ? { ok: end.ok, together: end.together, headline: end.ok ? (end.together ? w.together ?? "TOGETHER!" : w.right ?? "RIGHT!") : w.missed ?? "NOT THIS TIME", note: end.ok ? undefined : w.missedNote ?? "Listen to the answer." } : null}
-      who={p.who} label={p.label} plan={p.plan} ear={p.ear} paused={p.paused} shake={shake} fx={p.fx}
+      who={p.who} label={p.label} sayLabel={w.say ?? "say it"} plan={p.plan} ear={p.ear} paused={p.paused} shake={shake} fx={p.fx}
       onAnswer={onAnswer}
       onSkip={() => finish(result(false, { ok: false }, true))}
       onNext={() => { if (end) finish(end); }}
