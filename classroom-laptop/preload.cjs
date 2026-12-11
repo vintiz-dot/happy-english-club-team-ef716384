@@ -38,6 +38,16 @@ if (ipcRenderer.sendSync("hec:is-main")) {
       files: (token, root, rels) => ipcRenderer.invoke("hec:lark-files", String(token), String(root), Array.isArray(rels) ? rels.map(String) : []),
       clear: (root, files) => ipcRenderer.invoke("hec:lark-clear", String(root), Array.isArray(files) ? files.map((f) => ({ rel: String(f.rel), bytes: Number(f.bytes), lastModified: Number(f.lastModified) })) : []),
     },
+    // Voice points: the talk key from any window (lib/talkKey.cjs). Absent in an app from before 11 Dec 2026: the
+    // key then works only while the app's window is in front, as before.
+    talkKey: {
+      set: (code) => ipcRenderer.invoke("hec:talk-key-set", typeof code === "string" ? code : ""),
+      onPress: (cb) => {
+        const f = (_e, p) => { try { cb(p && typeof p.code === "string" ? p.code : "", p && p.where === "window" ? "window" : "anywhere"); } catch { /* the page's problem */ } };
+        ipcRenderer.on("hec:talk-key", f);
+        return () => ipcRenderer.removeListener("hec:talk-key", f);
+      },
+    },
     onDrives: (cb) => {
       const f = (_e, drives) => { try { cb(drives); } catch { /* the page's problem */ } };
       ipcRenderer.on("hec:drives", f);

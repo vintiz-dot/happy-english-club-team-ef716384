@@ -19,7 +19,7 @@ import { Keyboard, Mic, Undo2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useVoiceAward, useVoiceLevel } from "@/contexts/VoiceAwardContext";
 import { pillClickStarts } from "@/lib/voiceAward/alwaysOn";
-import { talkKeyLabel, talkKeyOk } from "@/lib/voiceAward/talkKey";
+import { talkKeyLabel, talkKeyOk, talkKeyReachWords } from "@/lib/voiceAward/talkKey";
 import { Hint, QuietButton, ToolCard } from "./studio/StudioKit";
 
 function timeOf(at: number): string {
@@ -51,6 +51,8 @@ export function VoiceAwardTool() {
     talk,
     talkKey,
     setTalkKey,
+    talkReach,
+    setPickingTalkKey,
     listenMode,
   } = useVoiceAward();
   const level = useVoiceLevel();
@@ -77,6 +79,12 @@ export function VoiceAwardTool() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [picking, setTalkKey]);
+  // While a new key is being picked, the laptop's app gives the old one back, so pressing it is seen here.
+  useEffect(() => {
+    setPickingTalkKey(picking);
+    return () => setPickingTalkKey(false);
+  }, [picking, setPickingTalkKey]);
+  const reachWords = talkKey ? talkKeyReachWords(talkReach, talkKeyLabel(talkKey)) : null;
 
   useEffect(() => {
     if (allowed && profileState === "unknown") void refreshProfile();
@@ -213,6 +221,12 @@ export function VoiceAwardTool() {
               </QuietButton>
             )}
           </div>
+        )}
+
+        {pref && !picking && reachWords && (
+          <p className="text-hec-small text-hec-ink-soft" data-talk-key-reach={talkReach}>
+            {reachWords}
+          </p>
         )}
 
         {commands.length > 0 && (
