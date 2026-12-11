@@ -28,7 +28,7 @@ export function Clock({ left, of, label, colour = "#ffd166" }: { left: number; o
         <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="9" />
         <circle cx="50" cy="50" r="42" fill="none" stroke={colour} strokeWidth="9" strokeLinecap="round" strokeDasharray="264" strokeDashoffset={264 * (1 - part)} style={{ transition: "stroke-dashoffset .25s linear" }} />
       </svg>
-      <span className="hb-d">{label ?? Math.ceil(left)}</span>
+      <span className="hb-d" data-word={label ? "true" : undefined}>{label ?? Math.ceil(left)}</span>
     </div>
   );
 }

@@ -30,6 +30,18 @@ The owner asked for "a subway surf with questions" (11 Dec 2026). It is an origi
 - **Under ten there are no blocks** (`plan.gentle`): sparks only, on a line that moves one lane at a time.
 - The crew in last place earns double sparks, the same rule as Crew Run's boss.
 
+## Boom Shot (the launcher, id `boom_shot`)
+The owner asked for "an angry bird version that also takes my questions" (11 Dec 2026). It is an original launcher in the Hushbreakers city: the Hush has caged the city's bells in forts of silence, and the crew fires booms (balls of sound) from a brass horn. Never the name, characters, art, sounds or look of another game: no birds, no pigs, no slingshot.
+- Rules are in `src/lib/arcade/boomShot.ts` (pure). The physics is `src/lib/arcade/boomSim.ts`: planck (Box2D, MIT), a side-on world in metres run in fixed steps, so it runs the same in a test as on the screen. The picture is `world/BoomStage.ts`, built on the street through `HushWorld.stage()`; the screen is `BoomShot.tsx`.
+- **The answer loads the horn.** A wall is a question asked through `QuestionGate`. Right first time loads two booms; right after the hint, or said together, loads one. A missed wall holds: no boom, and the question comes back later.
+- **Every turn has a fresh fort with three caged bells** (`fort(layout, gentle)`). A cage breaks when a boom strikes it or when it is knocked out of place (`SIM.moved`, `SIM.tipped`). A new fort shape must stand by itself and hold three cages; the suite stands and shoots every shape.
+- **Bells can never outweigh the answer.** A bell pays ten gems, capped at `BOOM.share` (30 %) of what the answer paid. Do not raise the cap.
+- **No clock on the aim, and a boom that frees nothing takes nothing away.** The screen then says the answer was right and that is what counts.
+- **Under ten** (`plan.gentle`): only the low forts, nearer the horn, a bigger boom, the whole flight shown as dots, and the horn already points at a cage (`firstAim`), so a child who only presses FIRE frees a bell.
+- The crew in last place frees bells for double.
+- Aim: drag anywhere and let go (down lifts the aim, back adds power), or the arrow keys and Space, or the FIRE button. A plain tap never fires.
+- `HushWorld.stage(cam, tick)` is for any mode that needs its own scene on the stopped street: it returns a group to build into, moves the camera (with a second place to stand for tall screens), and runs `tick` on every step. `endStage()` empties it.
+
 ## Shader and screen gotchas (learnt the slow way)
 - One NaN pixel plus bloom turns the whole picture black: clamp before `sqrt()` or `pow()` of an interpolated value, and never `pow()` a negative.
 - Keep the road matt; a shiny road throws the back light at the camera.
@@ -43,4 +55,5 @@ The owner asked for "a subway surf with questions" (11 Dec 2026). It is an origi
 - `scripts/pgtest/arcade.test.mjs`: the sheet reader on the real template, judging, levels, the question rules, the shared price, a hundred whole Crew Run games.
 - `scripts/pgtest/arcade-db.test.mjs`: the migration against an in-process Postgres: who may keep, read, assign and play.
 - `scripts/pgtest/arcade-dash.test.mjs`: Lane Dash's rules over whole games: the dash's share of the gems, no blocks under ten, double for the crew behind, a missed question coming back.
+- `scripts/pgtest/arcade-boom.test.mjs`: Boom Shot: every fort stands until it is hit, hundreds of real shots come to rest, the same shots end the same way, the bells' share of the gems, the kind fort under ten, whole games.
 - Headless play: mount the screen in a Vite page outside the repo, drive the world with `window.__hush.world.step(0.05)`, read `window.__hush.state()`, and click through the DOM (the automation's own clicks are too slow for the question clock).
