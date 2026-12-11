@@ -193,6 +193,24 @@ export interface TrySummary {
   counts: boolean;
   /** The rules it was made under (TRY_RULES at the time; 1 when the row says nothing). */
   v: number;
+  /* ---- for the class figures (11 Dec 2026); the rows say these only from that day on */
+  /** A lesson was running when it was heard. null: the row does not say (made before 11 Dec 2026). */
+  inLesson: boolean | null;
+  /** The talk key was pressed while another window was in front (the laptop's app heard it): where. */
+  where: string | null;
+  /** Was the lesson's register saved when it was said? null: no answer came back, or the row does not say. */
+  registerSaved: boolean | null;
+  /**
+   * Points for a child the register had as Absent or Excused: `waiting` for the register, `given`
+   * once it had the child in the lesson, `dropped` (register saved with the child away, too old, or
+   * the teacher's tap), `not_kept` (the command was not sure, so nothing waited). null: not such a try.
+   */
+  waited: "waiting" | "given" | "dropped" | "not_kept" | null;
+  /**
+   * It heard "HEC" and then there was no command in it, or it was not the teacher's voice: most
+   * likely the room, not a command. Only for a spoken try; a press of the talk key is never one.
+   */
+  falseTrigger: boolean;
 }
 
 export interface StoredTry extends TryRow {
@@ -211,13 +229,16 @@ const NOT_SENT_WORDS: Record<string, string> = {
 
 const REFUSAL_WORDS: Record<string, string> = {
   no_lesson: "The lesson is not open for points",
-  no_attendance: "The register was not taken yet",
+  no_attendance: "No child is on this lesson's register",
   not_teacher: "Not this class's teacher",
   bad_audio: "The clip could not be read",
   model_failed: "The listening service failed",
   rate_limited: "Too many commands in ten minutes",
   unreachable: "The listening service could not be reached",
 };
+
+const WAITING_WORDS = "The child is marked absent: the points wait for the register";
+const NOT_KEPT_WORDS = "The child is marked absent and the command was not sure, so nothing was kept";
 
 /** Not-sent reasons that are nobody's miss: nothing was there to save, or nothing was said. */
 const NOT_A_MISS: ReadonlySet<string> = new Set(["no_lesson", "nothing_said"]);
@@ -258,9 +279,21 @@ export function summariseTries(rows: StoredTry[]): TrySummary[] {
     const saved = has("saved"), undone = last("undone"), cancelled = last("cancelled"), notSent = has("not_sent");
     const answer = last("answer"), err = last("error"), ignored = last("ignored");
     const intent = answer ? text(answer.detail.intent) : "";
+    const waitRow = list.find((r) => r.step === "ignored" && r.detail.waiting === true);
+    const awayRow = list.find((r) => r.step === "ignored" && !!text(r.detail.away));
+    let waited: TrySummary["waited"] = null;
     if (undone) { outcome = "undone"; why = text(undone.detail.text) || "Undone"; }
     else if (saved) { outcome = "saved"; why = text(saved.detail.text) || "Saved"; }
-    else if (cancelled) { outcome = "cancelled"; why = text(cancelled.detail.text) || "Cancelled"; }
+    else if (cancelled) {
+      outcome = "cancelled";
+      why = text(cancelled.detail.text) || "Cancelled";
+      // Waiting points that were dropped: the child was not in the lesson, so nothing was missed.
+      if (text(cancelled.detail.dropped)) { waited = "dropped"; counts = false; }
+    }
+    // The child was marked Absent or Excused (11 Dec 2026): the points wait for the register...
+    else if (waitRow) { outcome = "open"; why = WAITING_WORDS; counts = false; waited = "waiting"; }
+    // ...unless the command was not sure: then nothing was kept.
+    else if (awayRow) { outcome = "not_understood"; why = NOT_KEPT_WORDS; waited = "not_kept"; }
     else if (notSent) {
       const reason = text(notSent.detail.reason);
       outcome = "dropped";
@@ -283,8 +316,15 @@ export function summariseTries(rows: StoredTry[]): TrySummary[] {
     else { outcome = "open"; why = "Heard; nothing more was recorded"; }
     // "HEC undo" and a tap on Undo are not awards: the award they removed has its own try.
     if (intent === "undo" || (undone && !saved)) counts = false;
+    if (saved && saved.detail.afterRegister === true && !undone) waited = "given";
     let v = 1;
     for (const r of list) if (typeof r.detail.v === "number" && r.detail.v > v) v = r.detail.v;
+    const heard = has("heard");
+    const spoken = trigger === "phrase" || trigger === "samples";
+    const notSentWhy = notSent ? text(notSent.detail.reason) : "";
+    const falseTrigger = spoken && !saved && !cancelled && !undone &&
+      (notSentWhy === "not_teacher" || notSentWhy === "too_short" || (!!answer && answer.detail.ok === true && intent === "none"));
+    const reg = list.find((r) => r.step === "answer" && typeof r.detail.registerSaved === "boolean");
     out.push({
       tryId: first.try_id,
       at: first.happened_at,
@@ -296,6 +336,11 @@ export function summariseTries(rows: StoredTry[]): TrySummary[] {
       why,
       counts,
       v,
+      inLesson: heard && typeof heard.detail.lessonNow === "boolean" ? heard.detail.lessonNow : null,
+      where: list.map((r) => (r.step === "heard" ? text(r.detail.where) : "")).find(Boolean) ?? null,
+      registerSaved: reg ? reg.detail.registerSaved === true : null,
+      waited,
+      falseTrigger,
     });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
@@ -344,7 +389,8 @@ export interface TriesWords {
 // is not the classroom's internet (10 Dec 2026: "check the internet connection" was shown for what
 // was the service's own time limit); only "could not be reached" is.
 const FIXES: [RegExp, string][] = [
-  [/register was not taken/i, "Take the register at the start of the lesson: voice points only knows children marked Present or Late."],
+  [/No child is on this lesson's register/i, "Check that the class has children enrolled for this lesson (Classes > the class > Students)."],
+  [/marked absent and the command was not sure/i, "Mark the child present or late on the register, then say the command again."],
   [/did not sound like the teacher/i, "Wear the clip-on mic and choose it as the teacher microphone in the class recorder, or use the talk key."],
   [/could not be reached/i, "Check the internet connection in the classroom."],
   [/lesson is not open for points/i, "Commands work from 10 minutes before a lesson until the end of that day. Check the lesson is on the timetable."],
@@ -462,4 +508,166 @@ export function listeningWords(sum: ListeningSum): string | null {
   const said = sum.hits === 0 ? "never heard \"HEC add ...\" said" : `heard a spoken HEC command ${sum.hits} ${sum.hits === 1 ? "time" : "times"}`;
   const deaf = sum.deafMins >= 15 ? ` For ${sum.deafMins} of those minutes a lesson was running and its microphone heard almost nobody: if that laptop was in the lesson, check which microphone it uses.` : "";
   return `It listened for ${time}, heard ${heardSpeech} and ${said}.${deaf}`;
+}
+
+/* ------------------------------------------------------------------ the class figures */
+
+/**
+ * What the outside review of 11 Dec 2026 asked to be measured in real lessons, from the record alone:
+ * how often a command works, how often the room sets it off, how often a point goes to the wrong
+ * child, whether the talk key works from another window, and what happens before the register is
+ * saved. Only tries whose rows say whether a lesson was running count (written from that day on).
+ *
+ * What the record cannot say: a "HEC" the laptop never heard leaves no row, so "said" counts the
+ * commands it heard. And "wrong child" is read from what the teacher did next (took the points back
+ * and gave the same points to another child within two minutes), which is a sign, not a proof.
+ */
+export interface ClassFigures {
+  /** Tries whose rows say whether a lesson was running. */
+  placed: number;
+  /** Of those, made while a lesson was running. */
+  inLesson: number;
+  /** Minutes it listened while a lesson was running (from the beats). */
+  lessonMins: number;
+  /** Spoken "HEC ..." commands heard in lessons, without the likely false triggers. */
+  said: { tries: number; saved: number };
+  /** Talk key or Talk button in lessons; `otherWindow`: pressed while another window was in front. */
+  key: { tries: number; saved: number; otherWindow: number; otherWindowSaved: number };
+  /** In lessons: it heard "HEC" and found no command, or not the teacher's voice. */
+  falseTriggers: number;
+  /** In lessons: cancelled before it saved, or undone after. */
+  takenBack: number;
+  /** Of those: the same points were saved for another child within two minutes. */
+  wrongChild: number;
+  /** Commands answered while the lesson's register was not saved yet, and after it was. */
+  beforeRegister: { tries: number; saved: number };
+  afterRegister: { tries: number; saved: number };
+  /** Points for a child marked away. */
+  waiting: { now: number; given: number; dropped: number; notKept: number };
+}
+
+export const WRONG_CHILD_WINDOW_MS = 2 * 60_000;
+
+/** "Bella +5 Speaking" -> the child and the points; null when the sentence is not an award's title. */
+export function awardInTitle(why: string): { name: string; points: number } | null {
+  const m = /^(?:Removed |Dropped )?(.+?) ([+\-\u2212]\d{1,3})(?=[ .:]|$)/.exec(why.trim());
+  if (!m) return null;
+  const points = Number(m[2].replace("\u2212", "-"));
+  return Number.isInteger(points) && points !== 0 ? { name: m[1].trim(), points } : null;
+}
+
+export function classFigures(list: TrySummary[], rows: StoredTry[]): ClassFigures {
+  const f: ClassFigures = {
+    placed: 0,
+    inLesson: 0,
+    lessonMins: 0,
+    said: { tries: 0, saved: 0 },
+    key: { tries: 0, saved: 0, otherWindow: 0, otherWindowSaved: 0 },
+    falseTriggers: 0,
+    takenBack: 0,
+    wrongChild: 0,
+    beforeRegister: { tries: 0, saved: 0 },
+    afterRegister: { tries: 0, saved: 0 },
+    waiting: { now: 0, given: 0, dropped: 0, notKept: 0 },
+  };
+  for (const r of rows) {
+    if (r.step === "listening" && r.detail.beat === true && r.detail.lessonNow === true && typeof r.detail.mins === "number") f.lessonMins += r.detail.mins;
+  }
+  const savedAwards = list
+    .filter((t) => t.outcome === "saved")
+    .map((t) => ({ t, a: awardInTitle(t.why), at: Date.parse(t.at) }))
+    .filter((x) => x.a && Number.isFinite(x.at));
+  for (const t of list) {
+    if (t.waited === "waiting") f.waiting.now++;
+    else if (t.waited === "given") f.waiting.given++;
+    else if (t.waited === "dropped") f.waiting.dropped++;
+    else if (t.waited === "not_kept") f.waiting.notKept++;
+    if (t.registerSaved !== null && t.counts && !t.falseTrigger) {
+      const side = t.registerSaved ? f.afterRegister : f.beforeRegister;
+      side.tries++;
+      if (t.outcome === "saved") side.saved++;
+    }
+    if (t.inLesson === null) continue;
+    f.placed++;
+    if (!t.inLesson) continue;
+    f.inLesson++;
+    const spoken = t.trigger === "phrase" || t.trigger === "samples";
+    if (t.falseTrigger) f.falseTriggers++;
+    else if (t.counts) {
+      const savedNow = t.outcome === "saved";
+      if (spoken) {
+        f.said.tries++;
+        if (savedNow) f.said.saved++;
+      } else if (t.trigger === "key" || t.trigger === "button") {
+        f.key.tries++;
+        if (savedNow) f.key.saved++;
+        if (t.where) {
+          f.key.otherWindow++;
+          if (savedNow) f.key.otherWindowSaved++;
+        }
+      }
+    }
+    // Taken back: a card cancelled before it saved, or an award undone (the row is on the undo's own try).
+    if ((t.outcome === "cancelled" && t.waited !== "dropped") || t.outcome === "undone") {
+      f.takenBack++;
+      const a = awardInTitle(t.why);
+      const at = Date.parse(t.at);
+      if (a && Number.isFinite(at) && savedAwards.some((x) =>
+        x.t.tryId !== t.tryId && x.t.userId === t.userId && x.t.sessionId === t.sessionId &&
+        x.at > at && x.at - at <= WRONG_CHILD_WINDOW_MS && x.a!.points === a.points && x.a!.name !== a.name)) f.wrongChild++;
+    }
+  }
+  return f;
+}
+
+const ofWords = (saved: number, tries: number) => `${saved} of ${tries} saved`;
+
+/** The figures as plain sentences for Fix it. Empty when there is nothing to say yet. */
+export function classFigureLines(f: ClassFigures): string[] {
+  const out: string[] = [];
+  const waitingAny = f.waiting.now + f.waiting.given + f.waiting.dropped + f.waiting.notKept > 0;
+  if (!f.inLesson) {
+    out.push(
+      f.lessonMins >= 15
+        ? `It listened through ${f.lessonMins} minutes of lessons and no command was made in them.`
+        : "No command has been made during a lesson since these figures started (11 Dec 2026), so there is nothing to count yet.",
+    );
+  } else {
+    out.push(
+      f.said.tries
+        ? `Said "HEC ...": ${ofWords(f.said.saved, f.said.tries)}. A HEC the laptop did not hear leaves no trace, so this counts the ones it heard.`
+        : "Said \"HEC ...\": no spoken command was heard in a lesson.",
+    );
+    if (f.key.tries) {
+      out.push(
+        `Talk key or Talk button: ${ofWords(f.key.saved, f.key.tries)}.` +
+          (f.key.otherWindow
+            ? ` ${f.key.otherWindow} ${f.key.otherWindow === 1 ? "was" : "were"} pressed while another window was in front (${ofWords(f.key.otherWindowSaved, f.key.otherWindow)}).`
+            : " None was pressed while another window was in front."),
+      );
+    } else out.push("Talk key or Talk button: not used in a lesson.");
+    const every = f.falseTriggers && f.lessonMins >= 15 ? `, about one every ${Math.max(1, Math.round(f.lessonMins / f.falseTriggers))} minutes of lessons` : "";
+    out.push(
+      f.falseTriggers
+        ? `The room set it off ${f.falseTriggers} ${f.falseTriggers === 1 ? "time" : "times"}${every} (it heard HEC, then no command or not the teacher's voice). None of these saved a point.`
+        : "The room did not set it off.",
+    );
+    out.push(
+      f.takenBack
+        ? `Taken back by the teacher: ${f.takenBack}. ${f.wrongChild ? `${f.wrongChild} of them ${f.wrongChild === 1 ? "looks" : "look"} like the wrong child (the same points went to another child within two minutes).` : "None looks like the wrong child."}`
+        : "No point was taken back, so none went to the wrong child that the teacher noticed.",
+    );
+  }
+  if (f.beforeRegister.tries || f.afterRegister.tries) {
+    out.push(
+      `Before the register was saved: ${f.beforeRegister.tries ? ofWords(f.beforeRegister.saved, f.beforeRegister.tries) : "no command"}. After it was saved: ${f.afterRegister.tries ? ofWords(f.afterRegister.saved, f.afterRegister.tries) : "no command"}.`,
+    );
+  }
+  if (waitingAny) {
+    out.push(
+      `Points for a child marked absent: ${f.waiting.now} waiting for the register, ${f.waiting.given} given once the child was marked present, ${f.waiting.dropped} dropped` +
+        (f.waiting.notKept ? `, ${f.waiting.notKept} not kept because the command was not sure.` : "."),
+    );
+  }
+  return out;
 }

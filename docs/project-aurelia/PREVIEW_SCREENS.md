@@ -122,7 +122,7 @@ refused and logged (ARASAAC lookups answer `[]`).
 `student-reports`, `student-mywork`, `student-gallery`, `student-videos`, `student-record`, `student-resources`,
 `student-reader`, `family`, `teacher`, `teacher-grid`, `teacher-attendance`, `teacher-drawer`, `teacher-grading`,
 `teacher-video`, `teacher-smart`, `teacher-payroll`, `admin-overview`, `admin-tuition`, `admin-payroll`,
-`admin-dialogs`, `aurelia-kit`, `aurelia-motion`, `aurelia-lesson`, `teacher-attendance-page` (their parameters
+`admin-dialogs`, `aurelia-kit`, `aurelia-motion`, `aurelia-lesson`, `aurelia-recording-check`, `teacher-attendance-page` (their parameters
 are listed at the top of `preview/visual-ux/main.tsx` and `fixtures.ts`).
 
 ## How to take a screenshot

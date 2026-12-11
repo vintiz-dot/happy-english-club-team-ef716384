@@ -40,6 +40,7 @@ import { ZaloReports } from "@/components/admin/fixit/ZaloReports";
 import { ParentLinks } from "@/components/admin/fixit/ParentLinks";
 import { ZaloBot } from "@/components/admin/fixit/ZaloBot";
 import { VoicePointsTries } from "@/components/admin/fixit/VoicePointsTries";
+import { RecordingChecks } from "@/components/admin/fixit/RecordingChecks";
 import { readVersions, serverForVersions } from "@/components/admin/fixit/versionsData";
 
 const db = supabase as unknown;
@@ -215,6 +216,8 @@ export default function FixItTab() {
       <TvPermissionCheck />
       {/* Voice points: did commands save in the last seven days, and when not, why (owner, 10 Dec 2026). */}
       <VoicePointsTries />
+      {/* Lesson recordings: was everything the voice work needs recorded in the last lessons (owner, 11 Dec 2026). */}
+      <RecordingChecks />
       <DatabaseCheck data={dbq.data} loading={dbq.isLoading} error={dbq.isError ? dbq.error : null} />
       <VersionsCheck data={vq.data} loading={vq.isLoading} error={vq.isError ? vq.error : null} server={serverForVersions(server.data, server.isError)}
         update={upd.isError ? undefined : upd.data} onUpdate={askUpdate} />

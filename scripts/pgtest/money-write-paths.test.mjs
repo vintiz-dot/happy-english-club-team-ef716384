@@ -365,6 +365,8 @@ console.log('\n2. every RPC called is pinned');
     ops__control_busy: 'read (service role only, from ops-control: how many lessons record and Lark uploads move now)',
     // The database server's memory, kept every half hour (20261210140000, 10 Dec 2026): read before pinning; no money.
     ops_db_memory_note: 'no (service role only, from ops-db-memory: one memory reading into ops_db_memory_samples, 30 days kept)',
+    ops_storage_backup_status: 'read (admin only: how many stored files have a backup copy, for Fix it)',
+    ops_storage_backup_todo: 'read (service role only, from storage-backup: the stored files still to copy to the backup bucket)',
     // Speaking games (20261211100000_speak_games.sql, 11 Dec 2026): read before pinning. No money anywhere; the two
     // finish functions write class points only, through the ledger, capped inside the function.
     speak_state: "read (the child, their family, their teacher or admin, enrolled in that class: skill, coins, streak, today's limits)",

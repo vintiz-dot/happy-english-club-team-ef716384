@@ -351,3 +351,6 @@ verify_jwt = false
 
 [functions.teach-pip]
 verify_jwt = true
+
+[functions.storage-backup]
+verify_jwt = true

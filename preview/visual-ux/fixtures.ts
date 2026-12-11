@@ -72,6 +72,7 @@ export const ROLE_OF: Record<Screen, "student" | "family" | "teacher" | "admin" 
   "aurelia-kit": "admin",
   "aurelia-motion": "admin",
   "aurelia-lesson": "teacher",
+  "aurelia-recording-check": "teacher",
   "teacher-attendance-page": "teacher",
 };
 export const PATH_OF: Record<Screen, string> = {
@@ -105,6 +106,7 @@ export const PATH_OF: Record<Screen, string> = {
   "aurelia-kit": "/aurelia/kit",
   "aurelia-motion": "/aurelia/motion",
   "aurelia-lesson": "/aurelia/lesson-workspace",
+  "aurelia-recording-check": "/aurelia/recording-check",
   "teacher-attendance-page": "/teacher/attendance",
 };
 
