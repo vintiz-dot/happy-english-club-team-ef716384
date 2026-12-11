@@ -15,6 +15,7 @@ import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog"
 import LessonPhotoCapture from "@/components/lessonReports/LessonPhotoCapture";
 import LessonPlanPicker from "@/components/lessonReports/LessonPlanPicker";
 import QuizLevelPanel from "@/components/lessonReports/QuizLevelPanel";
+import { ChildPartEvidence, ChildPartsStatus, WriteChildPartsButton } from "@/components/lessonReports/ChildPartEvidence";
 import { ErrorState, FOCUS, NAME, Page, PageHeader, Section, SkeletonText, StatusBadge, TextLink } from "@/components/aurelia";
 import { useMotionLevel } from "@/components/fx";
 import { LessonLifecycleChip, LessonWorkspace } from "@/components/lessonWorkspace/LessonWorkspace";
@@ -25,6 +26,7 @@ import {
   APPROVE_SECTION_ID, ApprovalBar, ApproveButton, CheckAgainButton, Dated, QuietAction, READINESS_ID, ReadinessStrip, goToSection,
 } from "@/components/lessonReports/ReportReadiness";
 import { cn } from "@/lib/utils";
+import { addLine, readChildrenMeta, staleReasons } from "@/lib/childPartEvidence";
 import { mmss } from "@/lib/lessonMonitor";
 import {
   FAMILY_PARTS, REPLACE_WORDS, approvalReplaces, approvalSummary, approvedMeanwhileWords, approvedNote, backTargetOf, hanoiDateTime, lessonDay,
@@ -36,8 +38,9 @@ import {
   type QuizQuestion, type Review,
 } from "@/lib/lessonReportApproval";
 import {
-  useApprovedReport, useApproveReport, useBuildDraft, useLessonDraft, useLessonInfo, useLessonPhotos,
-  useLessonRecords, useLessonReportTeacherCan, useReadApprovalNow, useReadApproverName, useReadWorkspaceAgain, type ApprovedReport,
+  useApprovedReport, useApproveReport, useBuildDraft, useChildPartsFreshness, useLessonDraft, useLessonInfo, useLessonPhotos,
+  useLessonRecords, useLessonReportTeacherCan, useReadApprovalNow, useReadApproverName, useReadWorkspaceAgain, useWriteChildParts,
+  type ApprovedReport,
 } from "@/hooks/useLessonReport";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -135,6 +138,14 @@ import { useAuth } from "@/hooks/useAuth";
  *   the words for who could have approved), and, when the page's approval stopped for it, only once the dialog has gone,
  *   with "Nothing was sent." in the same change. Its live region is atomic (ReportReadiness).
  * Nothing here changes what is sent or when: the approval call, its guard and the reads before it are unchanged.
+ *
+ * Each child's own part (owner, 11 Dec 2026: "it must contain real details from the class"): the draft function now
+ * writes a child's highlight from that child's own lines of the recording (supabase/functions/_lib/child-highlights.ts).
+ * "Each child" shows, staff only, what each part stood on (components/lessonReports/ChildPartEvidence) and has one
+ * action, "Write the children's parts again": the first draft is built before the teacher has named the lesson's
+ * voices, and this takes them in without rebuilding the rest. The page loads that run as it loads any rebuilt draft
+ * (the effect below is unchanged), so it asks first when the page holds edits. The approval is untouched: a child's
+ * evidence is never in a family's part (buildApproval copies a part field by field).
  */
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
 
@@ -149,6 +160,7 @@ const WORDS = {
   buildRefused: "The draft was not started. Nothing was changed, and families see what they saw before. Close this to see the details, then try again.",
   buildFailedTitle: "The draft could not be started",
   buildFailedBody: "Nothing was changed, and families see what they saw before. Try again; if it keeps failing, tell the office.",
+  childrenRefused: "The children's parts were not started. Nothing was changed, and families see what they saw before. Close this to see the details, then try again.",
   // The dialog's own button says "Try again" after a refusal (R9 Minor 7): it is not told to close first.
   approveRefused: "The report was not approved, and nothing was sent to families. Your edits are kept. Try again now, or press Not yet to read the details on the page.",
   approveFailedTitle: "The report was not approved",
@@ -175,6 +187,9 @@ function afterDialogClosed(fn: () => void) {
   };
   window.requestAnimationFrame(tick);
 }
+
+/** A text field that grows with what is in it, where the browser can (Chrome, Edge, Safari); elsewhere it scrolls. */
+const GROWS = "[field-sizing:content]";
 
 /** The element each fix target is, and the field the teacher lands on there. */
 const FIX_ID: Record<ReportFixTarget["part"], string> = {
@@ -293,6 +308,7 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   const approved = useApprovedReport(sessionId);
   const photos = useLessonPhotos(sessionId);
   const buildDraft = useBuildDraft(sessionId);
+  const writeChildren = useWriteChildParts(sessionId);
   const approve = useApproveReport(sessionId);
   const download = useClassReportDownload();
   const level = useMotionLevel();
@@ -508,6 +524,29 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
     runBuild().catch(() => { /* said on the page (buildFailure) */ });
   };
 
+  // Each child's part, written again from the lesson's voices, taps and mics as they are now (owner, 11 Dec 2026). The
+  // saved draft is kept and only the children's parts change. The page then loads that run as it loads a rebuilt draft,
+  // so edits made on this page go: asked first when there are any, and never otherwise (nothing to lose).
+  const [childrenOpen, setChildrenOpen] = useState(false);
+  const [childrenFailure, setChildrenFailure] = useState<{ detail: string | null } | null>(null);
+  const [childrenRun, setChildrenRun] = useState<number | null>(null);
+  const runChildren = async () => {
+    setChildrenFailure(null);
+    try {
+      const started = await writeChildren.mutateAsync(!!approved.data);
+      setChildrenRun(typeof started?.run === "number" ? started.run : null);
+    } catch (e: unknown) {
+      setChildrenFailure({ detail: serverDetail(e) });
+      throw new Error(WORDS.childrenRefused);
+    }
+    // Said only once the server has answered that it started.
+    toast.success("Writing the children's parts again. This takes about a minute.");
+  };
+  const onWriteChildren = () => {
+    if (touched) { setChildrenOpen(true); return; }
+    runChildren().catch(() => { /* said in Each child (childrenFailure) */ });
+  };
+
   const onApprove = async () => {
     if (!draft || !sessionId || !records.data) return;
     // Nothing new since the approval: the page holds the AI's draft, and approving it would replace the corrected
@@ -708,7 +747,14 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
   }
 
   const L = lesson.data;
-  const building = buildDraft.isPending || row?.status === "building";
+  const building = buildDraft.isPending || writeChildren.isPending || row?.status === "building";
+  // The run under way is the children's parts only (started from this page), so the page says that and not "the draft".
+  const childrenRunning = writeChildren.isPending || (row?.status === "building" && childrenRun !== null && row.run === childrenRun);
+  // How the children's parts were written, and what the recording has learnt since (voices named, mics added, the mic
+  // board): only the lesson's own teacher can read that, so for anyone else nothing is said.
+  const childrenMeta = useMemo(() => (draft ? readChildrenMeta(draft.sources) : null), [draft]);
+  const partsFreshness = useChildPartsFreshness(sessionId, loadedRun, onReport && !!childrenMeta);
+  const staleParts = childrenMeta ? staleReasons(childrenMeta.at, partsFreshness.data ?? null) : [];
 
   // The lesson's set-up: what it covered and its photos (staff only). With no draft they come first, because photos go
   // in before Build; with a draft they follow it, so the region opens with the report's state (C5, R8 Major 1).
@@ -797,7 +843,9 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
         <div role="status" aria-live="polite" aria-busy="true"
           className="flex items-start gap-3 rounded-hec-md border border-hec-line bg-hec-sunken p-4 text-hec-small text-hec-ink">
           <Hourglass aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-hec-ink-soft" />
-          <span>Building the draft from the lesson's transcript, photos, work and records. This takes a minute or two; this page updates by itself.</span>
+          <span>{childrenRunning
+            ? "Writing the children's parts again from the lesson's voices, taps and mics. This takes about a minute; this page updates by itself."
+            : "Building the draft from the lesson's transcript, photos, work and records. This takes a minute or two; this page updates by itself."}</span>
         </div>
       ) : row?.status === "failed" && !draft ? (
         <ErrorState title="The draft could not be built"
@@ -932,7 +980,15 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
               onChange={(v) => edit((d) => { d.class_focus = v; })} max={6} />
           </EditorSection>
 
-          <EditorSection id={FIX_ID.children} title="Each child" note="A family sees only their own child's part. Untick a child to leave them out.">
+          <EditorSection id={FIX_ID.children} title="Each child" note="A family sees only their own child's part. Untick a child to leave them out."
+            // Beside the heading from `sm` up. On a phone the heading's row has no room for it (the heading was squeezed
+            // into a column a few words wide), so there it is the section's first row.
+            action={canEdit ? <span className="hidden sm:block"><WriteChildPartsButton busy={building} running={childrenRunning} onClick={onWriteChildren} /></span> : undefined}>
+            {canEdit ? (
+              <div className="mb-3 sm:hidden"><WriteChildPartsButton busy={building} running={childrenRunning} onClick={onWriteChildren} /></div>
+            ) : null}
+            <ChildPartsStatus meta={childrenMeta} stale={staleParts} canEdit={canEdit} failure={childrenFailure}
+              onRetry={onWriteChildren} retrying={childrenRunning} />
             {classList === "failed" ? (
               <ErrorState className="mb-4" title="The class list could not be loaded"
                 body="Children show as “Child” until it loads, and the report cannot be approved without it. Nothing was sent to families."
@@ -971,15 +1027,23 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                       {s.work_ids.length > 0 && <StatusBadge tone="neutral" icon={null}>{s.work_ids.length} {s.work_ids.length === 1 ? "piece" : "pieces"} of work</StatusBadge>}
                       {!included && <span className="text-hec-caption text-hec-ink-soft">Left out: this family gets no part.</span>}
                     </div>
+                    {/* A child left out may still have lines tied to them ("marked absent, but ..."): said here, staff only. */}
+                    {!included && s.evidence?.note ? <p className="text-hec-caption text-hec-ink">{s.evidence.note}</p> : null}
                     {included && (
                       <>
                         {/* Every spoken name starts with the visible label and names the child (C4, R7 Minor 5). */}
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <Labelled label="Highlight"><Textarea rows={2} value={s.highlight} aria-label={`Highlight, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} /></Labelled>
-                          <Labelled label="Highlight in Vietnamese"><Textarea rows={2} value={s.highlight_vi} aria-label={`Highlight in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} /></Labelled>
-                          <Labelled label="Focus next"><Textarea rows={2} value={s.focus_next} aria-label={`Focus next, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} /></Labelled>
-                          <Labelled label="Focus next in Vietnamese"><Textarea rows={2} value={s.focus_next_vi} aria-label={`Focus next in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} /></Labelled>
+                          {/* A highlight with the child's own words runs to a few sentences: the field grows with its text
+                              where the browser can (field-sizing), and scrolls as before where it cannot. */}
+                          <Labelled label="Highlight"><Textarea rows={2} className={GROWS} value={s.highlight} aria-label={`Highlight, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight = e.target.value; })} /></Labelled>
+                          <Labelled label="Highlight in Vietnamese"><Textarea rows={2} className={GROWS} value={s.highlight_vi} aria-label={`Highlight in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].highlight_vi = e.target.value; })} /></Labelled>
+                          <Labelled label="Focus next"><Textarea rows={2} className={GROWS} value={s.focus_next} aria-label={`Focus next, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next = e.target.value; })} /></Labelled>
+                          <Labelled label="Focus next in Vietnamese"><Textarea rows={2} className={GROWS} value={s.focus_next_vi} aria-label={`Focus next in Vietnamese, ${name}`} onChange={(e) => edit((d) => { d.students[i].focus_next_vi = e.target.value; })} /></Labelled>
                         </div>
+                        {s.evidence ? (
+                          <ChildPartEvidence evidence={s.evidence} name={name} highlight={s.highlight} canAdd={canEdit && !!names[s.student_id]}
+                            onAdd={(text) => edit((d) => { Object.assign(d.students[i], addLine(d.students[i], names[s.student_id] ?? "", text)); })} />
+                        ) : null}
                         <Labelled label="Your comment for this family">
                           <Textarea rows={2} value={review.comments[s.student_id] ?? ""} aria-label={`Your comment for this family, ${name}`}
                             onChange={(e) => changeReview((r) => ({ ...r, comments: { ...r.comments, [s.student_id]: e.target.value } }))} />
@@ -1296,7 +1360,8 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
                   <Button variant={row ? "outline" : "default"} size={row ? "sm" : "default"} onClick={() => onBuild()} disabled={building} aria-busy={building || undefined}>
                     {building ? <Hourglass aria-hidden="true" className="h-4 w-4" />
                       : row ? <RefreshCw aria-hidden="true" className="hidden h-4 w-4 sm:block" /> : <Sparkles aria-hidden="true" className="h-4 w-4" />}
-                    {buildDraft.isPending ? "Starting the draft…" : row?.status === "building" ? "Building the draft…" : row ? "Rebuild" : "Build report"}
+                    {buildDraft.isPending ? "Starting the draft…" : childrenRunning ? "Writing the children's parts…"
+                      : row?.status === "building" ? "Building the draft…" : row ? "Rebuild" : "Build report"}
                   </Button>
                 )}
                 {approved.data && (
@@ -1332,6 +1397,18 @@ function LessonReportEditor({ sessionId }: { sessionId: string }) {
           actionLabel="Build a new draft"
           busyLabel="Starting the draft…"
           onConfirm={runBuild}
+        />
+        <ConfirmDestructiveDialog
+          open={childrenOpen}
+          onOpenChange={setChildrenOpen}
+          title="Write the children's parts again?"
+          description={approved.data
+            ? "Each child's highlight and focus are written again from the recording, and the rest of the draft goes back to how it was built: the edits made on this page are lost. Families keep seeing the approved report until you approve again."
+            : "Each child's highlight and focus are written again from the recording, and the rest of the draft goes back to how it was built: the edits made on this page are lost."}
+          keepLabel="Keep this draft"
+          actionLabel="Write them again"
+          busyLabel="Starting…"
+          onConfirm={runChildren}
         />
         <ConfirmDestructiveDialog
           // Replacing the approved version with a draft that lacks its corrections is a loss, said as one: the danger

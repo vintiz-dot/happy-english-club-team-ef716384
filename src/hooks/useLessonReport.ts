@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
 import { sendApproval, type ApprovalArgs } from "@/lib/lessonReportApproval";
+import type { PartsFreshness } from "@/lib/childPartEvidence";
 
 /**
  * Lesson reports, stage A (docs/LESSON_REPORTS.md): the staff side.
@@ -287,6 +288,57 @@ export function useBuildDraft(sessionId: string) {
       return data as { status: string; run: number };
     },
     onSettled: () => qc.invalidateQueries({ queryKey: key(sessionId, "draft") }),
+  });
+}
+
+/**
+ * Write each child's part again (owner, 11 Dec 2026): lesson-report-draft with `children_only`, which keeps the saved
+ * draft and writes only the children's highlights and focus again, from the lesson's voices, taps and mics as they are
+ * now (the teacher names voices after the first draft is built). The same claim as a build: one run at a time, six a
+ * day, and an approved report only with `redo`. The page loads the new run as it loads any rebuilt draft.
+ */
+export function useWriteChildParts(sessionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (redo: boolean) => {
+      const { data, error } = await supabase.functions.invoke("lesson-report-draft", { body: { session_id: sessionId, redo, children_only: true } });
+      if (error) throw new Error(await functionError(error));
+      return data as { status: string; run: number };
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key(sessionId, "draft") }),
+  });
+}
+
+/**
+ * What the children's parts may not know yet: when the lesson's transcript was last made, when its voices were named,
+ * and when the mic board last changed (src/lib/childPartEvidence.ts compares them with when the parts were written).
+ * Read as the signed-in person: only the lesson's own teacher can read the transcript's row (RLS), so anyone else gets
+ * null and the page says nothing. Read again whenever the page shows the report (`active`) and when it regains focus:
+ * voices are named on this same page, in Who spoke. Three small reads, no transcript body.
+ */
+export function useChildPartsFreshness(sessionId: string | undefined, run: number | null, active: boolean) {
+  return useQuery({
+    queryKey: key(sessionId, "child-parts-freshness", String(run ?? "")),
+    enabled: !!sessionId && run !== null && active,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    queryFn: async (): Promise<PartsFreshness | null> => {
+      const { data: reports, error } = await db.from("lesson_monitor_reports").select("id, made_at")
+        .eq("session_id", sessionId).order("made_at", { ascending: false }).limit(1);
+      const report = error ? null : reports?.[0] ?? null;
+      if (!report) return null;
+      const [groups, seats] = await Promise.all([
+        db.from("lesson_monitor_voice_groups").select("answer, answered_at").eq("report_id", report.id),
+        db.from("lesson_mic_seats").select("created_at").eq("session_id", sessionId).order("created_at", { ascending: false }).limit(1),
+      ]);
+      const rows: { answer: string | null; answered_at: string | null }[] = groups.error ? [] : groups.data ?? [];
+      return {
+        reportMadeAt: typeof report.made_at === "string" ? report.made_at : null,
+        answeredAt: rows.filter((g) => g.answer && g.answered_at).map((g) => String(g.answered_at)),
+        waiting: rows.filter((g) => !g.answer).length,
+        boardAt: seats.error ? null : seats.data?.[0]?.created_at ?? null,
+      };
+    },
   });
 }
 

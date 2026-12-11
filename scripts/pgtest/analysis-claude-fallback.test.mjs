@@ -45,8 +45,20 @@ ok("laptop requests the draft with from_monitor after saving", /"from_monitor": 
   && /def follow_class_report[\s\S]*?request_lesson_report/.test(ny));
 ok("service-key transcript read needs admin-only + from_monitor + no transcript via RLS", /!monitorBody && isAdminOnly && fromMonitor/.test(ld));
 // 30 Nov 2026 (d2859e4a): the read also takes recording_id, to see whether the class recorder started late.
+// 11 Dec 2026: it takes the report's id too, for the one other read made with that key (below).
 ok("service-key read is one lesson's report only",
-  /svc\.from\("lesson_monitor_reports"\)\.select\("body(, recording_id)?"\)\.eq\("session_id", sid\)\s*\.order\("made_at", \{ ascending: false \}\)\.limit\(1\)/.test(ld));
+  /svc\.from\("lesson_monitor_reports"\)\.select\("(id, )?body(, recording_id)?"\)\.eq\("session_id", sid\)\s*\.order\("made_at", \{ ascending: false \}\)\.limit\(1\)/.test(ld));
+// Each child's own part (11 Dec 2026): the same key also reads that ONE report's voice answers (which voice the
+// teacher named as whose, and how many still wait). With the report's own recording times (30 Nov 2026, the late
+// start), that is everything the key reads: three reads, all of that one report, no other table, no other lesson.
+ok("the service key reads that one report, its recording's times and its own voice answers, and nothing else",
+  (ld.match(/\bsvc\.from\(/g) ?? []).length === 1 && (ld.match(/SUPABASE_SERVICE_ROLE_KEY/g) ?? []).length === 1
+    && (ld.match(/\bmonitorReader\.from\(/g) ?? []).length === 1
+    && /monitorReader\.from\("class_recordings"\)\.select\("started_at, pre_start_ms, scheduled_start"\)\s*\.eq\("id", monitorRecording\)/.test(ld)
+    && (ld.match(/\breader\b[^\n]*\.from\(/g) ?? []).length === 1
+    && /a\.reader\.from\("lesson_monitor_voice_groups"\)\.select\("group_key, answer"\)\.eq\("report_id", a\.reportId\)/.test(ld)
+    && (ld.match(/\bmonitorReader\b/g) ?? []).length === 4
+    && /reader: monitorReader, sid, body: [^\n]*reportId: monitorId,/.test(ld));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
