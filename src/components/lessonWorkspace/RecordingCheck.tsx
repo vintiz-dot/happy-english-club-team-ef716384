@@ -1,5 +1,6 @@
 import { Section, StatusBadge, type HeadingLevel } from "@/components/aurelia";
-import { LEVEL_WORD, type CheckLevel, type RecordingHealth } from "@/lib/recordingHealth";
+import { LEVEL_WORD, type RecordingHealth } from "@/lib/recordingHealth";
+import { CHECK_PANEL as PANEL, CHECK_TONE as TONE } from "./checkLook";
 
 /**
  * "Recording check": the one verdict on a lesson's recording (Ready, Warning, Not ready) and the checks behind it,
@@ -14,15 +15,6 @@ export interface RecordingCheckProps {
   divided?: boolean;
   className?: string;
 }
-
-const TONE: Record<CheckLevel, "success" | "warn" | "danger" | "neutral"> = {
-  ready: "success", warning: "warn", not_ready: "danger", unknown: "neutral",
-};
-const PANEL: Record<"ready" | "warning" | "not_ready", string> = {
-  ready: "border-hec-line bg-hec-surface text-hec-ink",
-  warning: "border-hec-warn/40 bg-hec-warn-tint text-hec-warn",
-  not_ready: "border-hec-danger/40 bg-hec-danger-tint text-hec-danger",
-};
 
 export function RecordingCheck({ health, loading, headingAs = "h3", divided = true, className }: RecordingCheckProps) {
   if (!health && !loading) return null;

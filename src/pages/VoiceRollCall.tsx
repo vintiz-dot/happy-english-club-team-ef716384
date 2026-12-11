@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { PrintStatusList, useVoicePrintStatus } from "@/components/voiceRollCall/PrintStatusList";
+import { BeforeYouStart } from "@/components/voiceRollCall/BeforeYouStart";
 import { RollCallRunner } from "@/components/voiceRollCall/RollCallRunner";
 import { ReadingRunner } from "@/components/voiceRollCall/ReadingRunner";
 import { readingTodayKey, useVoiceReadingToday } from "@/components/voiceRollCall/useVoiceReadingToday";
@@ -410,6 +411,9 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
       The recorder is not running for this lesson. Start it first: {daily ? "the reading" : "the roll call"} is timed by the recording.
     </p>
   ) : null;
+  // 11 Dec 2026 (recording health first): the recorder, the teacher's and the room's microphone and the children's
+  // mics in one verdict; until its function is installed, or when its read fails, the notice above stands alone.
+  const beforeYouStart = <BeforeYouStart sessionId={sessionId} what={daily ? "reading" : "roll call"} fallback={recorderWarning} />;
   // Said again where the disabled buttons are, so a teacher far down the list knows why.
   const recorderFirst = recorderOff ? (
     <p className="mb-3 rounded-hec-md bg-hec-warn-tint px-3 py-2 text-hec-small text-hec-ink">{START_RECORDER_FIRST}</p>
@@ -448,6 +452,7 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
 
         {runner ?? (
           <>
+            {beforeYouStart}
             <Section title="How to run it" size="md" divided={false}>
               <ol className="list-decimal space-y-1 pl-5 text-hec-body text-hec-ink">
                 <li>The recorder is running and every Lark transmitter is on.</li>
@@ -457,7 +462,6 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
                 <li>After class, add the Lark mics as usual. On the lesson report, listen to each child's voice and confirm it: nothing is learned before you do.</li>
               </ol>
             </Section>
-            {recorderWarning}
             <Section title="Children" size="md">
               {rosterState ?? (
                 <>
@@ -550,7 +554,7 @@ function RollCallLesson({ sessionId, daily }: { sessionId: string; daily: boolea
       {!rt.applies && rt.whyNot === "no_lark" ? (
         <p role="status" className="rounded-hec-lg border border-hec-line bg-hec-sunken p-3 text-hec-small text-hec-ink">{READING_WHY_NOT.no_lark}</p>
       ) : null}
-      {recorderWarning}
+      {beforeYouStart}
 
       <Section title="Today's text" size="md" divided={false}
         description={todayScript ? `Text ${todayScript.id}: every child reads it today. A new text each lesson.` : undefined}>
