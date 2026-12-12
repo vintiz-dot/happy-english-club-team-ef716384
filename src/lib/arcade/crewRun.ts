@@ -21,6 +21,7 @@
 import { CREW_LOOKS, GEMS, gemsFor } from "./crews";
 import { afterMiss, secondsFor, type Answer, type Ask } from "./ask";
 import { shuffled, wayFor } from "./judge";
+import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "./order";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -151,7 +152,7 @@ export function start(cfg: Config): RunState {
   const s: RunState = {
     phase: "ready", plan: cfg.plan, answers: cfg.answers, mic: cfg.mic, questions: cfg.questions, crews: [], turn: 0, gate: 0,
     gates: Math.max(1, Math.min(Math.round(cfg.gates) || 12, 40, Math.max(1, cfg.questions.length))),
-    pool: cfg.questions.map((q) => q.id), missed: [], current: null, last: null, crates: null, picked: null, prize: null,
+    pool: spaceAnswers(cfg.questions).map((q) => q.id), missed: [], current: null, last: null, crates: null, picked: null, prize: null,
     sharpLeft: cfg.plan.gentle ? 0 : 2, boss: null, log: [], rs: (cfg.seed >>> 0) || 1,
   };
   const n = Math.max(1, Math.min(4, Math.round(cfg.crews) || 2, Math.max(1, cfg.players.length)));
@@ -173,25 +174,31 @@ const question = (s: RunState, id: string) => s.questions.find((q) => q.id === i
 
 /** The next question for this rider: a missed one whose turn has come back, else the unused one nearest their form. */
 function pickQuestion(s: RunState, form: number, boss: boolean): Question | null {
-  const due = s.missed.findIndex((m) => boss || s.gate - m.at >= 4);
+  const prevQ = s.current?.q ?? (s.log.length ? question(s, s.log[s.log.length - 1].q) : null);
+  const lastKey = answerKey(prevQ);
+  const due = pickDueIndex(s.missed, (id) => question(s, id), lastKey, (m) => boss || s.gate - m.at >= 4);
   if (due >= 0 && (boss || s.pool.length === 0 || s.gate % 4 === 0)) {
     const [m] = s.missed.splice(due, 1);
     return question(s, m.id);
   }
   if (s.pool.length) {
-    let best = 0, gap = 9;
-    s.pool.forEach((id, i) => { const g = Math.abs((question(s, id)?.level ?? 2) - form); if (g < gap) { gap = g; best = i; } });
+    const best = pickBestIndex(s.pool, (id) => question(s, id), lastKey, (q) => Math.abs((q.level ?? 2) - form));
     const [id] = s.pool.splice(best, 1);
     return question(s, id);
   }
-  if (s.missed.length) { const [m] = s.missed.splice(0, 1); return question(s, m.id); }
+  if (s.missed.length) {
+    const idx = pickDueIndex(s.missed, (id) => question(s, id), lastKey, () => true);
+    const [m] = s.missed.splice(Math.max(0, idx), 1);
+    return question(s, m.id);
+  }
   if (boss && s.questions.length) {
     // every question has been asked and answered: the fight is a review, of the ones missed most first
     const wrong = new Map<string, number>();
     for (const l of s.log) if (!l.ok) wrong.set(l.q, (wrong.get(l.q) ?? 0) + 1);
     const asked = new Set(s.log.filter((l) => l.boss).map((l) => l.q));
     const fresh = s.questions.filter((q) => !asked.has(q.id) && q.type !== "talk");
-    const from = fresh.length ? fresh : s.questions;
+    const nonRepeat = fresh.filter((q) => !lastKey || answerKey(q) === "" || answerKey(q) !== lastKey);
+    const from = nonRepeat.length ? nonRepeat : fresh.length ? fresh : s.questions;
     const top = from.slice().sort((a, b) => (wrong.get(b.id) ?? 0) - (wrong.get(a.id) ?? 0));
     const ties = top.filter((q) => (wrong.get(q.id) ?? 0) === (wrong.get(top[0].id) ?? 0));
     return ties[Math.floor(rand(s) * ties.length)];

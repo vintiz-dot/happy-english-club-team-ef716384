@@ -18,6 +18,7 @@
  */
 import { CREW_LOOKS, gemsFor } from "./crews";
 import { shuffled } from "./judge";
+import { answerKey, pickBestIndex, pickDueIndex, separateAdjacentAnswers, spaceAnswers } from "./order";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -75,9 +76,21 @@ export function start(cfg: DashConfig): DashState {
     total: Math.max(1, Math.min(Math.round(cfg.gates) || 12, 40, Math.max(1, cfg.questions.length))),
     pool: [], missed: [], current: null, dash: null, last: null, log: [], rs: (cfg.seed >>> 0) || 1,
   };
-  // easy questions first, then harder; the order inside a level is the seed's
+  // easy questions first, then harder; space matching answers across turns
   const order = shuffled(cfg.questions, () => rand(s));
-  s.pool = [1, 2, 3].flatMap((lv) => order.filter((q) => q.level === lv).map((q) => q.id));
+  const poolItems: Question[] = [];
+  let tailKey = "";
+  for (const lv of [1, 2, 3]) {
+    const spaced = spaceAnswers(order.filter((q) => q.level === lv), undefined, tailKey);
+    poolItems.push(...spaced);
+    for (let i = spaced.length - 1; i >= 0; i--) {
+      const k = answerKey(spaced[i]);
+      if (k) { tailKey = k; break; }
+    }
+  }
+  const rest = order.filter((q) => ![1, 2, 3].includes(q.level));
+  if (rest.length) poolItems.push(...spaceAnswers(rest, undefined, tailKey));
+  s.pool = separateAdjacentAnswers(poolItems).map((q) => q.id);
   const n = Math.max(1, Math.min(4, Math.round(cfg.crews) || 2, Math.max(1, cfg.players.length)));
   for (let i = 0; i < n; i++) s.crews.push({ id: i, ...CREW_LOOKS[i], riders: [], next: 0, gems: 0, fromAnswers: 0, fromSparks: 0, streak: 0 });
   shuffled(cfg.players, () => rand(s)).forEach((p, i) => s.crews[i % n].riders.push({ id: p.id, name: p.name, turns: 0, right: 0 }));
@@ -92,10 +105,18 @@ export const riderOf = (s: DashState, id: string): DashRider | null => {
 
 function pick(s: DashState): Question | null {
   const find = (id: string) => s.questions.find((q) => q.id === id) ?? null;
-  const due = s.missed.findIndex((m) => s.asked - m.at >= DASH.backAfter);
+  const prevQ = s.current?.q ?? (s.log.length ? find(s.log[s.log.length - 1].q) : null);
+  const lastKey = answerKey(prevQ);
+  const due = pickDueIndex(s.missed, find, lastKey, (m) => s.asked - m.at >= DASH.backAfter);
   if (due >= 0) return find(s.missed.splice(due, 1)[0].id);
-  if (s.pool.length) return find(s.pool.shift()!);
-  if (s.missed.length) return find(s.missed.shift()!.id);
+  if (s.pool.length) {
+    const idx = pickBestIndex(s.pool, find, lastKey, (_q, i) => i);
+    return find(s.pool.splice(idx, 1)[0]);
+  }
+  if (s.missed.length) {
+    const idx = pickDueIndex(s.missed, find, lastKey, () => true);
+    return find(s.missed.splice(Math.max(0, idx), 1)[0].id);
+  }
   return null;
 }
 
