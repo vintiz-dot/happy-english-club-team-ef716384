@@ -366,6 +366,18 @@ const SUITES = [
       "20261207020000_daily_checkin_points.sql",
     ],
   },
+  // Security review, 12 Dec 2026: a child's check-in, early bonus and class-cash request pay only what the school
+  // decides (1, 5, the class's rate), whatever the browser sent; a deposit gives back only cash the child holds.
+  {
+    name: "points only as earned",
+    file: "points-as-earned.test.mjs",
+    migrations: [
+      "20261023090000_homework_grading_integrity.sql",
+      "20261130090000_pay_early_and_checkin_points.sql",
+      "20261207020000_daily_checkin_points.sql",
+      "20261212020000_points_only_as_earned.sql",
+    ],
+  },
   // Video homework: families never see the AI draft, classmates never see
   // a score, a child cannot approve their own, and re-approving replaces.
   { name: "video homework rules", file: "video-homework-rules.test.mjs", migrations: [] },
