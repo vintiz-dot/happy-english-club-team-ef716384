@@ -101,7 +101,7 @@ export function Missions(p: MissionsProps) {
     try {
       const mission = await openMission(p.studentId, a.id);
       const level = classLevel(p.cls.curriculum, p.cls.ageRange);
-      if (missionWantsMic(level, mission, mission.micLeft)) {
+      if (!mode.noMic && missionWantsMic(level, mission, mission.micLeft)) {
         const e = p.earFor ? await p.earFor() : await openEar();
         // no microphone here is not an error at home: the mission is played by hand
         ear = e && typeof e !== "string" ? e : null;
@@ -143,7 +143,7 @@ export function Missions(p: MissionsProps) {
       <Suspense fallback={<div className="fixed inset-0 z-[70] grid place-items-center bg-[#0b0a1e] text-white" role="status">{WORDS.loading.en}</div>}>
         <Screen
           title={running.mission.title} classId={p.cls.id} players={[{ id: p.studentId, name: p.name || "You" }]} questions={running.setup.questions}
-          plan={running.setup.plan} look={running.look} crews={1} gates={running.setup.gates} answers={running.setup.answers} ear={running.ear}
+          plan={running.setup.plan} look={running.look} crews={1} gates={running.mode.lengths?.[1]?.value ?? running.setup.gates} answers={running.setup.answers} ear={running.ear}
           onSave={keep} onClose={close} seed={p.seed} quality={p.quality}
         />
       </Suspense>

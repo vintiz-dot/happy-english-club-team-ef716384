@@ -56,6 +56,15 @@ export interface Mode extends GameInfo {
   order: number;
   /** plays in the Hushbreakers city, so the teacher may pick its look (lib/arcade/looks.ts) */
   looks?: boolean;
+  /**
+   * Never listens: every answer is typed or tapped (Spell Vault). The Games page then opens no microphone and hides
+   * the choices about spoken answers, and a mission at home opens none either.
+   */
+  noMic?: boolean;
+  /** the teacher's "Length" choices when they are not questions (Spell Vault counts words); `gates` gets the value */
+  lengths?: { value: number; label: string }[];
+  /** the lowest band (levels.ts) the mode can be played at; the Games page says so and does not start it below */
+  minBand?: number;
   /** the screen, loaded only when a game starts */
   load: () => Promise<ComponentType<ModeProps>>;
 }

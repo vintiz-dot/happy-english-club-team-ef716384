@@ -23,3 +23,8 @@ code (src/components/arcade/world): nothing else is downloaded.
 
 Monster modes (Loudling Keep, Roar Ring): models and their licences are listed in public/arcade/monsters/CREDITS.txt
 (Quaternius Ultimate Monsters and KayKit Medieval Hexagon Pack, both CC0).
+
+words/english-3-10.txt
+  The ENABLE word list (Enhanced North American Benchmark Lexicon, by Alan Beale and M. Cooper), the words of 3 to 10
+  letters, one a line. Public domain. Source: github.com/dolph/dictionary (enable1.txt). Spell Vault uses it to
+  check that a try is a real English word; lib/arcade/words.ts adds a few British spellings it lacks.

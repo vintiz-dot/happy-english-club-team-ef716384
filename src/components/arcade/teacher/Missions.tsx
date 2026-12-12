@@ -15,6 +15,7 @@ import { BADGE_SUCCESS, BUTTON_QUIET, BUTTON_SECONDARY } from "@/components/stud
 import type { Assignment, MissionPlayed } from "@/lib/arcade/api";
 import type { Shift } from "@/lib/arcade/levels";
 import { missionFit, MISSION } from "@/lib/arcade/mission";
+import { wordsFrom } from "@/lib/arcade/spellVault";
 import type { GameAnswers, QuestionSet } from "@/lib/arcade/types";
 import { cn } from "@/lib/utils";
 
@@ -66,7 +67,9 @@ export function MissionsPanel(p: MissionsPanelProps) {
   const taken = !!mode && open.some((a) => a.game === mode.id);
   const fit = set ? missionFit(answers, set.questions) : null;
   const most = fit ? Math.max(fit.quiet, fit.aloud ?? 0) : 0;
-  const tooFew = !!fit && most < MISSION.fewest;
+  const tooFew = !mode?.noMic && !!fit && most < MISSION.fewest;
+  // Spell Vault hides words, not questions: the one-word answers of the set
+  const words = mode?.noMic && set ? wordsFrom(set.questions).length : null;
 
   const act = async (work: () => Promise<void>, done: string) => {
     setBusy(true); setSaid("");
@@ -105,6 +108,7 @@ export function MissionsPanel(p: MissionsPanelProps) {
               Finish by (optional)
               <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={cn(SELECT, "mt-1")} />
             </label>
+            {!mode?.noMic && (
             <fieldset>
               <legend className="mb-2 text-hec-small font-medium text-hec-ink">Answers</legend>
               <div className="flex flex-wrap gap-2">
@@ -113,6 +117,7 @@ export function MissionsPanel(p: MissionsPanelProps) {
                 ))}
               </div>
             </fieldset>
+            )}
             <fieldset>
               <legend className="mb-2 text-hec-small font-medium text-hec-ink">Level</legend>
               <div className="flex flex-wrap gap-2">
@@ -122,7 +127,12 @@ export function MissionsPanel(p: MissionsPanelProps) {
               </div>
             </fieldset>
           </div>
-          {fit && (
+          {words != null ? (
+            <p className="text-hec-small text-hec-ink-soft" data-arcade-mission-fit>
+              {words === 0 ? "None of these answers is one word, so a child gets words from the class's word list." : `${words} of these answers ${words === 1 ? "is one word" : "are one word"}: they are the hidden words, and the questions are the clues.`}
+              {words > 0 && words < 4 && " A game has 4 words, so the rest come from the class's word list."} Typed only: no microphone is used.
+            </p>
+          ) : fit && (
             <p className="text-hec-small text-hec-ink-soft" data-arcade-mission-fit>
               At home a child can be asked {fit.quiet} of these {fit.all} questions without a microphone{fit.aloud != null ? ` and ${fit.aloud} with one` : ""}.
               {(fit.quiet < fit.all || (fit.aloud != null && fit.aloud < fit.all)) && " Acting needs you watching, and reading aloud or a talk needs a microphone, so those are left out there."}

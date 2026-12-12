@@ -137,7 +137,12 @@ export default function TeacherGames() {
   useEffect(() => { setShift(0); setMic(null); setClock("auto"); }, [classId]);
 
   const base = useMemo(() => planFor(level, shift), [level, shift]);
-  const micOn = answers === "quiet" ? false : mic ?? base.mic;
+  // a mode with a lowest band (Spell Vault types every try) is not started for a class below it, whatever the shift
+  const tooYoung = mode?.minBand != null && planFor(level, 0).band < mode.minBand;
+  const micOn = mode?.noMic || answers === "quiet" ? false : mic ?? base.mic;
+  // a mode that counts its own length (Spell Vault: words) starts on its middle choice
+  const lengths = mode?.lengths ?? [{ value: 8, label: "Short: 8 questions" }, { value: 12, label: "Usual: 12" }, { value: 20, label: "Long: 20" }];
+  useEffect(() => { if (!lengths.some((l) => l.value === gates)) setGates(lengths[Math.min(1, lengths.length - 1)].value); }, [mode?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = useMemo(() => withChoices(base, { clock: base.seconds == null || clock === "auto" ? null : clock, mic: micOn }), [base, clock, micOn]);
   const sample = sampleFor(base.band);
   const all = useMemo(() => [...own, ...SAMPLE_SETS], [own]);
@@ -270,16 +275,16 @@ export default function TeacherGames() {
               <div className="grid gap-5 md:grid-cols-2">
                 <Choice<Shift> label={`Level (${name} plays at “${base.name}”)`} value={shift} onChange={setShift} options={[{ value: -1 as Shift, label: "Easier" }, { value: 0 as Shift, label: "The class's level" }, { value: 1 as Shift, label: "Harder" }]} />
                 <Choice<number> label="Crews" value={crews} onChange={setCrews} options={[2, 3, 4].map((n) => ({ value: n, label: `${n} crews` }))} />
-                <Choice<number> label="Length" value={gates} onChange={setGates} options={[{ value: 8, label: "Short: 8 questions" }, { value: 12, label: "Usual: 12" }, { value: 20, label: "Long: 20" }]} />
-                <Choice<GameAnswers> label="Answers" value={answers} onChange={setAnswers} options={[{ value: "question" as GameAnswers, label: "As each question says" }, { value: "say" as GameAnswers, label: "Everything aloud" }, { value: "quiet" as GameAnswers, label: "Quiet: tap, build, type" }]} />
-                {base.seconds != null && (
+                <Choice<number> label="Length" value={gates} onChange={setGates} options={lengths} />
+                {!mode?.noMic && <Choice<GameAnswers> label="Answers" value={answers} onChange={setAnswers} options={[{ value: "question" as GameAnswers, label: "As each question says" }, { value: "say" as GameAnswers, label: "Everything aloud" }, { value: "quiet" as GameAnswers, label: "Quiet: tap, build, type" }]} />}
+                {base.seconds != null && !mode?.noMic && (
                   <Choice<ClockChoice> label="Clock" value={clock} onChange={setClock} options={[{ value: "auto" as ClockChoice, label: "Usual" }, { value: "off" as ClockChoice, label: "No clock" }, { value: "relaxed" as ClockChoice, label: "Relaxed" }, { value: "fast" as ClockChoice, label: "Fast" }]} />
                 )}
                 {mode?.looks && (
                   <Choice<string> label="City" value={look} onChange={pickLook} options={[{ value: "surprise", label: "A different one each game" }, ...LOOKS.map((l) => ({ value: l.id, label: l.name }))]} />
                 )}
                 <Choice<"on" | "off"> label="Earlier questions" value={spaced ? "on" : "off"} onChange={(v) => setSpaced(v === "on")} options={[{ value: "on", label: "Bring some back" }, { value: "off", label: "Only this set" }]} />
-                {answers !== "quiet" && (
+                {answers !== "quiet" && !mode?.noMic && (
                   <Choice<"mic" | "teacher"> label="Spoken answers" value={micOn ? "mic" : "teacher"} onChange={(v) => setMic(v === "mic")} options={[{ value: "teacher", label: "I listen and press the key" }, { value: "mic", label: "The microphone listens too" }]} />
                 )}
               </div>
@@ -293,12 +298,19 @@ export default function TeacherGames() {
                 ].filter(Boolean).join(", ")}): remembering again after a gap is what makes it stick.`}
               </p>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={BUTTON_BRASS} disabled={opening || !mode || players.length < 1 || set.questions.length < 1} onClick={() => void start()} data-arcade-start>
+                <button type="button" className={BUTTON_BRASS} disabled={opening || !mode || players.length < 1 || set.questions.length < 1 || tooYoung} onClick={() => void start()} data-arcade-start>
                   {micOn && <Mic className="h-5 w-5" aria-hidden="true" />}Start the game
                 </button>
                 {problem && <button type="button" className={BUTTON_SECONDARY} onClick={() => launch(null)}>Play without the microphone</button>}
               </div>
-              {problem ? (
+              {tooYoung ? (
+                <p role="alert" className="text-hec-small text-hec-ink">{mode?.name.replace(/^Hushbreakers:\s*/i, "")} is for classes that read and write: every answer is typed, and the youngest classes never type in a game. Choose another game for {name}.</p>
+              ) : mode?.noMic ? (
+                <p className="text-hec-small text-hec-ink-soft">
+                  No microphone and no clock. The hidden words are the one-word answers in your set (the question is the clue); a set with too few is filled from a word list for the class's level.
+                  Every try must be a real English word, spelled right; a word the list does not know is handed back, and you can let it count.
+                </p>
+              ) : problem ? (
                 <p role="alert" className="text-hec-small text-hec-ink">The microphone could not be opened on this computer. You can still play: the children say their answers and you press the key.</p>
               ) : (
                 <p className="text-hec-small text-hec-ink-soft">
