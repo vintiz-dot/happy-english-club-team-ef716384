@@ -93,8 +93,9 @@ export function openAsk(q: Question, plan: Plan, answers: GameAnswers, set: Ques
     return ask;
   }
   ask.way = way;
-  // a spoken answer the microphone does not catch comes back in a way the game can check by itself
-  if (way.by === "say") ask.fallback = soloWay(q, "quiet", set, rand, false) ?? undefined;
+  // a spoken answer the microphone does not catch comes back in a way the game can check by itself: for ages 4-6
+  // that is a tap, never typing or word tiles (the floor was left out of this one call until 12 Dec 2026)
+  if (way.by === "say") ask.fallback = soloWay(q, "quiet", set, rand, false, young) ?? undefined;
   return ask;
 }
 

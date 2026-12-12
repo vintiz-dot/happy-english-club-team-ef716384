@@ -141,6 +141,17 @@ console.log("ages 4-6 never type or build (the floor for levels 0-1)");
   const home = M.missionSetup(0, { shift: 0, answers: "quiet", clock: "auto" }, set, false);
   ok("at home, ages 4-6: every question it keeps can be tapped", home.questions.length > 0 && home.questions.every((q) => A.soloWay(q, "quiet", set, J.rng(1), false, true)?.by === "tap"));
 
+  // Audit, 12 Dec 2026: at home, the way a spoken answer comes back when the microphone does not catch it was
+  // chosen with the floor left out, so a child of 4 to 6 was handed written word tiles to put in order.
+  const homeYoung = L.soloPlan(young, true), homeOlder = L.soloPlan(older, true);
+  const aloud = (plan) => set.map((q) => A.openAsk(q, plan, "say", set, J.rng(9), true));
+  const fy = aloud(homeYoung), fo = aloud(homeOlder);
+  ok("at home, ages 4-6, everything aloud: every question is said", fy.every((a) => a.way.by === "say"));
+  ok("...and comes back to TAP when the microphone misses it, never to type or build", fy.every((a) => a.fallback?.by === "tap"), fy.map((a) => a.fallback?.by).join(","));
+  A.afterMiss(fy[0], homeYoung, { ok: false, by: "say", unheard: true }, J.rng(2));
+  eq("the second try is the tapped one, with the hint", [fy[0].way.by, fy[0].tryNo, typeof fy[0].frame, fy[0].note], ["tap", 2, "string", "We could not hear it. Try it this way!"]);
+  ok("band 2 at home still comes back to build", fo.every((a) => a.way.by === "say") && fo.some((a) => a.fallback?.by === "build"), fo.map((a) => a.fallback?.by).join(","));
+
   // Audit, 12 Dec 2026: Crew Run picked each question's way of answering itself and never applied the floor.
   const kids = Array.from({ length: 6 }, (_, i) => ({ id: `k${i}`, name: `Child ${i}` }));
   const crewWays = (plan, answers, mic) => {
