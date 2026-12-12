@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { soundManager } from "@/lib/soundManager";
 import { studentCopy } from "@/lib/copy/student";
 import { useAgeBand } from "@/hooks/useAgeBand";
+import { executeDailyCheckIn } from "@/lib/loginStreak";
 
 interface LoginStreakData {
   currentStreak: number;
@@ -128,73 +129,56 @@ export function useLoginChallenge(studentId: string | undefined) {
     mutationFn: async () => {
       if (!studentId) throw new Error("No student ID");
 
-      // Check if already claimed today
-      const { data: todayReward } = await supabase
-        .from("daily_login_rewards")
-        .select("id")
-        .eq("student_id", studentId)
-        .eq("reward_date", today)
-        .maybeSingle();
-
-      if (todayReward) {
-        // Already claimed, just update homework check timestamp
-        await supabase
-          .from("student_login_streaks")
-          .upsert({
-            student_id: studentId,
-            last_homework_check: today,
-            updated_at: new Date().toISOString()
-          }, { onConflict: "student_id" });
-        return { alreadyClaimed: true };
-      }
-
-      // Award reward automatically
-      const { error: rewardError } = await supabase
-        .from("daily_login_rewards")
-        .insert({
-          student_id: studentId,
-          reward_date: today,
-          xp_awarded: 1
-        });
-
-      // The +1 point row is written by a database trigger on the reward insert above (migration 20261130090000),
-      // and only for the child's own login: a student's login may not write points itself.
-
-      // Update streak
-      const { data: streak } = await supabase
-        .from("student_login_streaks")
-        .select("*")
-        .eq("student_id", studentId)
-        .maybeSingle();
-
       // the day before the same Hanoi "today" (the streak compares the two, so both are the school's day)
       const yesterday = nowBangkok().subtract(1, "day").format("YYYY-MM-DD");
-      let newStreak = 1;
-      
-      if (streak?.last_login_date === yesterday) {
-        newStreak = (streak.current_streak || 0) + 1;
-      }
 
-      const newLongest = Math.max(newStreak, streak?.longest_streak || 0);
-
-      const { error: streakError } = await supabase
-        .from("student_login_streaks")
-        .upsert({
-          student_id: studentId,
-          current_streak: newStreak,
-          longest_streak: newLongest,
-          last_login_date: today,
-          last_homework_check: today,
-          updated_at: new Date().toISOString()
-        }, { onConflict: "student_id" });
-
-      // C2 STU (R5 m6): the client answers a refusal with { error } (it does not throw). Both writes above run exactly
-      // as before, in the same order; only then is either error raised, so the check-in is celebrated only when the
-      // server kept the sticker AND the streak.
-      if (rewardError) throw rewardError;
-      if (streakError) throw streakError;
-
-      return { xpAwarded: 1, newStreak, alreadyClaimed: false };
+      return executeDailyCheckIn(
+        {
+          hasRewardToday: async (id, day) => {
+            const { data, error } = await supabase
+              .from("daily_login_rewards")
+              .select("id")
+              .eq("student_id", id)
+              .eq("reward_date", day)
+              .maybeSingle();
+            if (error) throw error;
+            return !!data;
+          },
+          touchHomeworkCheck: async (id, day) => {
+            await supabase
+              .from("student_login_streaks")
+              .upsert({
+                student_id: id,
+                last_homework_check: day,
+                updated_at: new Date().toISOString(),
+              }, { onConflict: "student_id" });
+          },
+          insertDailyReward: async (id, day) => {
+            // The +1 point row is written by a database trigger on the reward insert (migration 20261130090000),
+            // and only for the child's own login: a student's login may not write points itself.
+            return supabase
+              .from("daily_login_rewards")
+              .insert({
+                student_id: id,
+                reward_date: day,
+                xp_awarded: 1,
+              });
+          },
+          readStreak: async (id) =>
+            supabase
+              .from("student_login_streaks")
+              .select("*")
+              .eq("student_id", id)
+              .maybeSingle(),
+          upsertStreak: async (row) =>
+            supabase
+              .from("student_login_streaks")
+              .upsert(row, { onConflict: "student_id" }),
+        },
+        studentId,
+        today,
+        yesterday,
+      );
     },
     onSuccess: (data) => {
       // Celebrated only when both writes were kept (C2 STU, R5 m6); said by the page when nothing covers it (R6 N3).
@@ -209,6 +193,7 @@ export function useLoginChallenge(studentId: string | undefined) {
       // nothing is said to the child: the week strip reads what the server holds
       console.error("Daily check-in not recorded:", error);
       queryClient.invalidateQueries({ queryKey: ["login-streak", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["student-total-points", studentId] });
     },
   });
 

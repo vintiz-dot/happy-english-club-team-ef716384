@@ -39,6 +39,25 @@ eq("byMic groups and lists the unseated", M.byMic(["a", "b", "c"], { a: 2, b: 2,
 eq("confirm writes one row per seated child", M.confirmRows("S", { a: 2, b: null }), [{ session_id: "S", student_id: "a", mic: 2 }]);
 eq("tapping the same mic clears it", M.setSeat({ a: 2 }, "a", 2), { a: null });
 eq("tapping another mic moves it", M.setSeat({ a: 2 }, "a", 3), { a: 3 });
+eq("MAX_PER_MIC is 2", M.MAX_PER_MIC, 2);
+eq("micCounts counts seated children per mic", M.micCounts({ a: 1, b: 1, c: 3, d: null }), { 1: 2, 2: 0, 3: 1, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 });
+eq("micFull checks capacity and optional excludeChildId", [
+  M.micFull({ a: 1, b: 1 }, 1),
+  M.micFull({ a: 1, b: 1 }, 2),
+  M.micFull({ a: 1, b: 1 }, 1, "a"),
+  M.micFull({ a: 1, b: 1 }, 1, "c"),
+], [true, false, false, true]);
+eq("a second child can join a mic with 1 child", M.setSeat({ a: 1 }, "b", 1), { a: 1, b: 1 });
+{
+  const full = { a: 1, b: 1, c: 2 };
+  const unchanged = M.setSeat(full, "c", 1);
+  ok("tapping a full mic is a no-op (returns seating unchanged)", unchanged === full && unchanged.c === 2);
+}
+eq("tapping own mic still clears even when mic is at capacity", M.setSeat({ a: 1, b: 1 }, "a", 1), { a: null, b: 1 });
+eq("tapping own mic still clears even if legacy state has >2 on that mic", M.setSeat({ a: 1, b: 1, c: 1 }, "a", 1), { a: null, b: 1, c: 1 });
+ok("micCapacityError refuses adding a 3rd child to a full mic", typeof M.micCapacityError({ a: 1, b: 1 }, [{ student_id: "c", mic: 1 }]) === "string");
+ok("micCapacityError refuses a batch with 3 children on one mic", typeof M.micCapacityError({}, [{ student_id: "a", mic: 2 }, { student_id: "b", mic: 2 }, { student_id: "c", mic: 2 }]) === "string");
+eq("micCapacityError allows swapping one child off a full mic and another onto it", M.micCapacityError({ a: 1, b: 1 }, [{ student_id: "a", mic: 2 }, { student_id: "c", mic: 1 }]), null);
 
 // ---- 2. the migration
 const PRELUDE = `

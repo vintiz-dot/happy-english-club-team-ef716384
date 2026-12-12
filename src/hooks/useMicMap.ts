@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { seatsAt, confirmRows, type Mic, type Seating, type SeatRow } from "@/lib/micMap";
+import { seatsAt, confirmRows, micCapacityError, micFull, MAX_PER_MIC, type Mic, type Seating, type SeatRow } from "@/lib/micMap";
 import { suggestBoard, type SeatSuggestion } from "@/lib/micBoardSuggest";
 import { presentChildren } from "@/lib/speakerMarks";
 
@@ -67,15 +67,22 @@ export function useMicMap(sessionId: string | undefined, classId: string | undef
 
   const save = useCallback(async (rows: { student_id: string; mic: Mic }[]) => {
     if (!sessionId || !rows.length) return null;
+    const capError = micCapacityError(current, rows);
+    if (capError) return capError;
     const { error } = await db.from("lesson_mic_seats").insert(rows.map((r) => ({ session_id: sessionId, ...r })));
     if (!error) await qc.invalidateQueries({ queryKey: key });
     return error ? (error.message as string) : null;
-  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sessionId, current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Confirm the whole board: one row per seated child, at now. */
   const confirm = useCallback((seating: Seating) => save(confirmRows(sessionId ?? "", seating).map(({ student_id, mic }) => ({ student_id, mic }))), [save, sessionId]);
   /** One child moved to a mic. */
-  const moveTo = useCallback((studentId: string, mic: Mic) => save([{ student_id: studentId, mic }]), [save]);
+  const moveTo = useCallback((studentId: string, mic: Mic) => {
+    if (micFull(current, mic, studentId)) {
+      return Promise.resolve(`Mic ${mic} already has ${MAX_PER_MIC} children (maximum ${MAX_PER_MIC} per mic).`);
+    }
+    return save([{ student_id: studentId, mic }]);
+  }, [save, current]);
 
   return { kids, current, suggested, suggestions, confirmed, loading: roster.isLoading || seats.isLoading, unavailable: !!seats.error || !!roster.error, confirm, moveTo };
 }

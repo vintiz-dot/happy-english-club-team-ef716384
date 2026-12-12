@@ -45,3 +45,32 @@ export function accountNoticeOf(openedAs: ResetIdentity | undefined, next: Reset
   if (next === null) return { kind: "signedOut" };
   return { kind: "changed", email: next.email };
 }
+
+/**
+ * True when the landing URL carries a Supabase recovery signal (implicit `#...type=recovery`,
+ * PKCE `?code=...`, or OTP `?token_hash=...`) and no provider error (KNOWN_ISSUES A31).
+ */
+export function hasRecoveryParams(hash: string, search: string): boolean {
+  const sources = [hash, search];
+  for (const raw of sources) {
+    if (!raw) continue;
+    const p = new URLSearchParams(raw.replace(/^[#?]/, ""));
+    if (p.get("error") || p.get("error_code") || p.get("error_description")) return false;
+  }
+  for (const raw of sources) {
+    if (!raw) continue;
+    const p = new URLSearchParams(raw.replace(/^[#?]/, ""));
+    const type = p.get("type");
+    if (type === "recovery") return true;
+    if ((p.get("code") || p.get("token_hash")) && (!type || type === "recovery")) return true;
+  }
+  return false;
+}
+
+/**
+ * Pure gate for whether `getSession()` on mount may open the reset form:
+ * requires a real session AND an active recovery flow (`PASSWORD_RECOVERY` event or recovery URL params).
+ */
+export function shouldReadyFromSession(hasSession: boolean, hasRecoveryFlow: boolean): boolean {
+  return hasSession && hasRecoveryFlow;
+}

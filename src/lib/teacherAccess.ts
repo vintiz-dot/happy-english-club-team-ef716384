@@ -134,8 +134,6 @@ export async function fetchAccessibleClasses(userId: string): Promise<Accessible
         : (row as any).classes;
       add(cls);
     }
-
-    return [...byId.values()];
   }
 
   const { data: ta, error: taError } = await supabase
@@ -145,25 +143,39 @@ export async function fetchAccessibleClasses(userId: string): Promise<Accessible
     .maybeSingle();
   if (taError) throw taError;
 
-  if (!ta) return [];
+  if (ta) {
+    const { data: assisting, error: assistingError } = await supabase
+      .from("session_participants")
+      .select(`sessions!inner(class_id, date, status, classes!inner(id, name, is_active))`)
+      .eq("teaching_assistant_id", ta.id)
+      .eq("participant_type", "teaching_assistant")
+      .neq("sessions.status", "Canceled")
+      .eq("sessions.classes.is_active", true)
+      .gte("sessions.date", window.from)
+      .lte("sessions.date", window.to);
+    if (assistingError) throw assistingError;
 
-  const { data: assisting, error: assistingError } = await supabase
-    .from("session_participants")
-    .select(`sessions!inner(class_id, date, status, classes!inner(id, name, is_active))`)
-    .eq("teaching_assistant_id", ta.id)
-    .eq("participant_type", "teaching_assistant")
-    .neq("sessions.status", "Canceled")
-    .eq("sessions.classes.is_active", true)
-    .gte("sessions.date", window.from)
-    .lte("sessions.date", window.to);
-  if (assistingError) throw assistingError;
+    for (const sp of assisting || []) {
+      const session: any = Array.isArray((sp as any).sessions)
+        ? (sp as any).sessions[0]
+        : (sp as any).sessions;
+      const cls: any = Array.isArray(session?.classes) ? session.classes[0] : session?.classes;
+      add(cls);
+    }
 
-  for (const sp of assisting || []) {
-    const session: any = Array.isArray((sp as any).sessions)
-      ? (sp as any).sessions[0]
-      : (sp as any).sessions;
-    const cls: any = Array.isArray(session?.classes) ? session.classes[0] : session?.classes;
-    add(cls);
+    const { data: standing, error: standingError } = await (supabase as any)
+      .from("class_teaching_assistants")
+      .select(`class_id, classes!inner(id, name, is_active)`)
+      .eq("teaching_assistant_id", ta.id)
+      .eq("classes.is_active", true);
+    if (standingError) throw standingError;
+
+    for (const row of standing || []) {
+      const cls: any = Array.isArray((row as any).classes)
+        ? (row as any).classes[0]
+        : (row as any).classes;
+      add(cls);
+    }
   }
 
   return [...byId.values()];

@@ -8,6 +8,7 @@
 
 export type BoardMic = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type SeatSource = "voice";
+export const MAX_PER_MIC = 2;
 
 export interface SeatSuggestion {
   mic: BoardMic | null;
@@ -46,8 +47,22 @@ function voiceHints(raw: unknown): Map<string, { mic: BoardMic; seconds: number 
 /** The suggested board for this lesson's children, from THIS lesson's report hints only (null: no report yet). */
 export function suggestBoard(childIds: string[], thisLessonHints: unknown): Record<string, SeatSuggestion> {
   const hints = voiceHints(thisLessonHints);
+  const candidates = childIds
+    .map((id, idx) => ({ id, idx, hint: hints.get(id) }))
+    .filter((c): c is { id: string; idx: number; hint: { mic: BoardMic; seconds: number } } => !!c.hint)
+    .sort((a, b) => b.hint.seconds - a.hint.seconds || a.idx - b.idx);
+
+  const counts = new Map<BoardMic, number>();
+  const assigned = new Map<string, { mic: BoardMic; seconds: number }>();
+  for (const c of candidates) {
+    const n = counts.get(c.hint.mic) ?? 0;
+    if (n >= MAX_PER_MIC) continue;
+    counts.set(c.hint.mic, n + 1);
+    assigned.set(c.id, c.hint);
+  }
+
   return Object.fromEntries(childIds.map((id) => {
-    const h = hints.get(id);
+    const h = assigned.get(id);
     return [id, h
       ? { mic: h.mic, source: "voice" as const, guess: true, why: `Voice heard mostly at mic ${h.mic} in this lesson` }
       : { mic: null, source: null, guess: false, why: "" }];

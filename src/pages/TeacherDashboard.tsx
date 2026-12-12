@@ -138,29 +138,27 @@ function TeacherDashboardInner() {
     queryFn: async () => {
       if (!user) return null;
 
-      // Try teacher first
       const { data: teacher } = await supabase
         .from("teachers")
         .select("*")
         .eq("user_id", user.id)
         .maybeSingle();
 
-      if (teacher) return { ...teacher, staffType: "teacher" as const };
-
-      // Try teaching assistant
       const { data: ta } = await supabase
         .from("teaching_assistants")
         .select("*")
         .eq("user_id", user.id)
         .maybeSingle();
 
-      if (ta) return { ...ta, staffType: "teaching_assistant" as const };
+      if (teacher) return { ...teacher, staffType: "teacher" as const, taId: ta?.id ?? null };
+      if (ta) return { ...ta, staffType: "teaching_assistant" as const, taId: ta.id };
 
       return null;
     },
   });
 
   const teacherId = teacherProfile?.id;
+  const taId = teacherProfile?.taId ?? null;
 
   // Today's lessons (one shared hook; a failed read is an error, not an empty day).
   const today = useTodayLessons();
@@ -288,11 +286,17 @@ function TeacherDashboardInner() {
   const unavailable = <span className="text-hec-body font-normal text-hec-ink-soft">Figure unavailable</span>;
 
   useEffect(() => {
-    if (!teacherId) return;
+    if (!teacherId && !taId) return;
 
-    const channel = supabase
-      .channel('teacher-dashboard-sessions')
-      .on(
+    const refresh = () => {
+      if (teacherId) queryClient.invalidateQueries({ queryKey: ["teacher-payroll", currentMonth, teacherId] });
+      // A lesson marked, moved or cancelled elsewhere: today's states follow (a reread, no write).
+      queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
+    };
+
+    const channel = supabase.channel('teacher-dashboard-sessions');
+    if (teacherProfile?.staffType === "teacher" && teacherId) {
+      channel.on(
         'postgres_changes',
         {
           event: '*',
@@ -300,18 +304,27 @@ function TeacherDashboardInner() {
           table: 'sessions',
           filter: `teacher_id=eq.${teacherId}`,
         },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["teacher-payroll", currentMonth, teacherId] });
-          // A lesson marked, moved or cancelled elsewhere: today's states follow (a reread, no write).
-          queryClient.invalidateQueries({ queryKey: [DAY_LESSONS_KEY] });
-        }
-      )
-      .subscribe();
+        refresh,
+      );
+    }
+    if (taId) {
+      channel.on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'session_participants',
+          filter: `teaching_assistant_id=eq.${taId}`,
+        },
+        refresh,
+      );
+    }
+    channel.subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [teacherId, currentMonth]);
+  }, [teacherId, taId, teacherProfile?.staffType, currentMonth]);
 
   const carryStyle = (key: string, classId: string | undefined) =>
     carrying === key && classId ? { viewTransitionName: carry(`class-${classId}`) } : undefined;
