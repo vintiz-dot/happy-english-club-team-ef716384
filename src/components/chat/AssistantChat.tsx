@@ -505,7 +505,7 @@ export function AssistantChat({ className }: { className?: string }) {
           </div>
         )}
         <div className="relative flex gap-2 items-end rounded-xl">
-          <WeatherCardAccent variant="composer" />
+          <WeatherCardAccent variant="composer" surface={ivory ? "light" : "dark"} />
           <Textarea
             ref={inputRef}
             aria-label="Your message"
