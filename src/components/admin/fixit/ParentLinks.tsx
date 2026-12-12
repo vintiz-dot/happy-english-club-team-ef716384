@@ -20,11 +20,16 @@
  *     account, on how many phones they signed in from the link, and whether a PIN is set or locked; "Reset PIN" lets a
  *     family that forgot it (or locked it with five wrong tries) choose a new one. The setting itself (PIN, link only,
  *     off) is the line above the list.
+ *
+ * UX audit, 12 Dec 2026: a lesson report's Approve and share says how many of the class's families have opened their page
+ * and links here with `?links=<class id>` (src/components/lessonReports/FamilyReach.tsx). The list then opens by class, on
+ * that class alone, with its "Send to ..." button; "Show every class" goes back to the whole list.
  * A database that has not had that migration yet answers with the older columns: the list still groups (by the names
  * it carries) and the sign-up parts stay out.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, Copy, KeyRound, Loader2, Send, Users } from "lucide-react";
 import { Section, StatusBadge, Surface } from "@/components/aurelia";
@@ -81,7 +86,10 @@ export function ParentLinks() {
   const rows = useQuery({ queryKey: KEY, queryFn: readRows, staleTime: 30_000, refetchInterval: 120_000, retry: false });
   const setting = useQuery({ queryKey: SETTING, queryFn: readSetting, staleTime: 60_000, retry: false });
   const [find, setFind] = useState("");
-  const [view, setView] = useState<View>("family");
+  // ?links=<class id>: opened from a lesson report on that class (see the note at the top)
+  const [params] = useSearchParams();
+  const [only, setOnly] = useState<string | null>(() => params.get("links"));
+  const [view, setView] = useState<View>(() => (params.get("links") ? "class" : "family"));
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -101,6 +109,8 @@ export function ParentLinks() {
     if (view === "class") return byClass(shown);
     return [{ key: "all", title: "", rows: shown, named: false }];
   }, [shown, view]);
+  // the class the address names, when the list is by class and has it (a class it does not have shows every class)
+  const focus = view === "class" && only ? groups.find((g) => g.key === `c:${only}`) ?? null : null;
 
   if (rows.isLoading || rows.data === "missing") return null;
   if (rows.isError) {
@@ -467,7 +477,13 @@ export function ParentLinks() {
         </ul>
       ) : (
         <div className="space-y-6">
-          {groups.map((g) => (
+          {focus ? (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-hec-ink-soft">
+              <span>Showing {focus.title} only.</span>
+              <Button size="sm" variant="ghost" onClick={() => setOnly(null)}>Show every class</Button>
+            </p>
+          ) : null}
+          {(focus ? [focus] : groups).map((g) => (
             <section key={g.key} aria-label={g.title}>
               {groupHeader(g)}
               <ul className="divide-y divide-hec-line">{g.rows.map((r) => childRow(r, g.key))}</ul>

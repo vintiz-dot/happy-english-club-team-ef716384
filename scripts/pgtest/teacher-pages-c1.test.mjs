@@ -161,8 +161,10 @@ eq("the home's hero links carry the class (and the lesson where the page takes i
   "/teacher/resources?class=cls-t1",
   "/teacher/assignments?tab=grade&class=cls-t1&session=ses%209%2Fx",
 ]);
-eq("while the lesson runs the leaderboard takes Resources' place, on this lesson", during.map((l) => l.label), ["Class roster", "Lesson deck", "Leaderboard", "Homework to grade"]);
+eq("while the lesson runs the leaderboard takes Resources' place, and the games Homework's (UX audit, 12 Dec 2026)", during.map((l) => l.label), ["Class roster", "Lesson deck", "Leaderboard", "Games"]);
 eq("...opened on the lesson", during[2].to, "/teacher/leaderboards?session=ses%209%2Fx");
+eq("...the Games page picks the running lesson itself", during[3].to, "/teacher/arcade");
+eq("before the lesson the fourth link is still Homework to grade", before[3].label, "Homework to grade");
 ok("the page builds them with heroLessonLinks, for a teacher only (a teaching assistant sees none)",
   /teacherProfile\?\.staffType === "teacher"\s*\?\s*\(l: DayLesson, state: LessonState\): LessonLink\[\] => heroLessonLinks\(l, state\.kind === "in_progress"\)\s*:\s*undefined/.test(home));
 const classPage = src("src/pages/TeacherClassDetail.tsx");
