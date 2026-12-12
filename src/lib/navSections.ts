@@ -119,10 +119,8 @@ export const TEACHER_GROUPS: NavGroup[] = [{
         { label: "Lesson decks & books", path: "/teacher/books", icon: "BookOpen", keywords: BOOKS, alsoOn: ["/teacher/books?*"] },
         { label: "Resources", path: "/teacher/resources", icon: "FolderOpen", alsoOn: ["/teacher/resources?*"] },
         { label: "Language support", path: "/teacher/language-support", icon: "Languages", keywords: LANG },
-        // Team Showdown on the big screen, and who has been speaking this week (owner, 10 Dec 2026).
-        { label: "Speaking games", path: "/teacher/speak-games", icon: "AudioLines", keywords: "game showdown speak play team fluency" },
-        // Every game in one place: play on the class screen, the question sets, what is set for home (owner, 11 Dec 2026).
-        { label: "Games", path: "/teacher/arcade", icon: "Gamepad2", keywords: GAMES_WORDS },
+        // Every game in one place (Choice 3, 12 Dec 2026): the arcade, Team Showdown, question sets, Teach Pip, and home missions.
+        { label: "Games", path: "/teacher/arcade", icon: "Gamepad2", keywords: `${GAMES_WORDS} showdown speak play team fluency`, alsoOn: ["/teacher/speak-games"] },
       ],
     },
     // Kept a single page: the recorder runs during lessons, so no tab strip is drawn above it.
@@ -174,10 +172,8 @@ export const ADMIN_GROUPS: NavGroup[] = [
     one("Lesson decks & books", "/teacher/books", "BookOpen", BOOKS, ["/teacher/books?*"]),
     one("Resources", "/teacher/resources", "FolderOpen", "materials files"),
     one("Language support", "/teacher/language-support", "Languages", LANG),
-    // Team Showdown on the big screen, and who has been speaking this week (owner, 10 Dec 2026).
-    one("Speaking games", "/teacher/speak-games", "AudioLines", "game showdown speak play team fluency"),
-    // Every game in one place: play on the class screen, the question sets, what is set for home (owner, 11 Dec 2026).
-    one("Games", "/teacher/arcade", "Gamepad2", GAMES_WORDS),
+    // Every game in one place (Choice 3, 12 Dec 2026): the arcade, Team Showdown, question sets, Teach Pip, and home missions.
+    one("Games", "/teacher/arcade", "Gamepad2", `${GAMES_WORDS} showdown speak play team fluency`, ["/teacher/speak-games"]),
     // Run sheets and each lesson's paper, with the printing switches (owner, 10 Dec 2026).
     one("Lesson packs", "/lesson-packs", "Printer", "run sheet print printer paper quiz homework teacher copy zalo plan automatic", ["/lesson-pack/*"]),
   ] },

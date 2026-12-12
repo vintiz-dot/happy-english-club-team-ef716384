@@ -166,3 +166,16 @@
 @media (prefers-reduced-motion: reduce) {
   .sv-intro, .sv-reveal-card, .sv-count, .sv-turn, .sv-key, .sv-tile::after, .sv-row[data-win] .sv-tile, .sv-tile[data-filled] { animation: none !important; }
 }
+html[data-hec-motion="off"] .sv-door,
+html[data-hec-motion="off"] .sv-tile,
+html[data-hec-motion="off"] .sv-row,
+html[data-hec-motion="off"] .sv-intro,
+html[data-hec-motion="off"] .sv-reveal-card,
+html[data-hec-motion="off"] .sv-count,
+html[data-hec-motion="off"] .sv-turn,
+html[data-hec-motion="off"] .sv-key,
+html[data-hec-motion="off"] .sv-tile::after { animation: none !important; transition: none !important; }
+html[data-hec-motion="calm"] .sv-door { animation: none !important; }
+.sv-clue, .sv-turn, .sv-reveal-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 calc(var(--u) * 14) calc(var(--u) * 34) rgba(4, 6, 20, 0.48);
+}

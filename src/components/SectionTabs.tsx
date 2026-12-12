@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { motionDur, useMotionLevel, useMotionLocked } from "@/components/fx/motion";
 import { useIvory } from "@/hooks/useIvory";
 import { cn } from "@/lib/utils";
 import { navProgress } from "@/lib/navProgress";
@@ -23,6 +24,34 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
   const scroller = useRef<HTMLDivElement>(null);
   const current = useRef<HTMLAnchorElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
+  const level = useMotionLevel();
+  const locked = useMotionLocked();
+  const still = !ivory || level === "off" || locked;
+  const lastSpot = useRef<{ sectionId: string; left: number; width: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const strip = scroller.current;
+    const tab = current.current;
+    if (!shown || !section || !strip || !tab) {
+      lastSpot.current = null;
+      return;
+    }
+    const sb = strip.getBoundingClientRect();
+    const tb = tab.getBoundingClientRect();
+    const spot = { sectionId: section.id, left: tb.left - sb.left + strip.scrollLeft, width: tb.width };
+    const from = lastSpot.current;
+    lastSpot.current = spot;
+    if (!from || from.sectionId !== spot.sectionId || still || spot.width <= 0) return;
+    const line = tab.querySelector<HTMLElement>("[data-sec-underline]");
+    if (!line || typeof line.animate !== "function") return;
+    const dx = from.left - spot.left;
+    const sx = from.width / spot.width;
+    if (Math.abs(dx) < 0.5 && Math.abs(sx - 1) < 0.01) return;
+    line.animate(
+      [{ transform: `translateX(${dx}px) scaleX(${sx})` }, { transform: "translateX(0) scaleX(1)" }],
+      { duration: motionDur.tab * 1000, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }, [shown, section, pathname, search, still]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -85,7 +114,7 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
                 >
                   {m.label}
                   {ivory && active ? (
-                    <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-hec-brass" />
+                    <span data-sec-underline aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 origin-left rounded-full bg-hec-brass" />
                   ) : null}
                 </Link>
               </li>

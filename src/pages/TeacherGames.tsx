@@ -1,9 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gamepad2, Mic } from "lucide-react";
 import Layout from "@/components/Layout";
 import { EmptyState, ErrorState, Page, PageHeader, SkeletonRows } from "@/components/aurelia";
+import { UnderlineTabs, UnderlineTabsContent } from "@/components/aurelia/UnderlineTabs";
 import { FOCUS } from "@/components/aurelia/shared";
+import { TeacherSpeakContent } from "./TeacherSpeakGames";
 import { GateLog, type GateReport } from "@/components/arcade/GateLog";
 import { MODES, type Mode, type ModeProps, type ModeSummary } from "@/components/arcade/modes";
 import { HomeGames } from "@/components/arcade/teacher/HomeGames";
@@ -65,6 +68,8 @@ function Choice<T extends string | number>(p: { label: string; value: T; options
  * the lesson in progress and plays with the children marked present in it, as the Spinner does.
  */
 export default function TeacherGames() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "speaking" ? "speaking" : "arcade";
   const qc = useQueryClient();
   const { user } = useAuth();
   const { lesson, ready } = useSpinnerLesson();
@@ -245,15 +250,25 @@ export default function TeacherGames() {
   return (
     <Layout title="Games">
       <Page variant="workspace">
-        <PageHeader title="Games" description="Play a game on the class screen with your own questions, keep your question sets, and choose which games a class may play at home. Only teachers can start or set a game." />
-        {classes.isError ? (
-          <ErrorState title="Your classes could not be loaded" onRetry={() => { void classes.refetch(); }} retrying={classes.isFetching} />
-        ) : loading ? (
-          <SkeletonRows rows={4} label="Loading the class" />
-        ) : !classId ? (
-          <EmptyState kind="none" title="No class to play with yet" />
-        ) : (
-          <div className="space-y-10">
+        <PageHeader title="Games" description="Play a game on the class screen with your own questions, keep your question sets, set games for home, or play Speaking games together." />
+        <UnderlineTabs
+          value={activeTab}
+          onValueChange={(v) => setSearchParams(v === "speaking" ? { tab: "speaking" } : {}, { replace: true })}
+          label="Games views"
+          items={[
+            { value: "arcade", label: "Class arcade" },
+            { value: "speaking", label: "Speaking games" },
+          ]}
+        >
+          <UnderlineTabsContent value="arcade" className="pt-6">
+            {classes.isError ? (
+              <ErrorState title="Your classes could not be loaded" onRetry={() => { void classes.refetch(); }} retrying={classes.isFetching} />
+            ) : loading ? (
+              <SkeletonRows rows={4} label="Loading the class" />
+            ) : !classId ? (
+              <EmptyState kind="none" title="No class to play with yet" />
+            ) : (
+              <div className="space-y-10">
             {(classes.data?.length ?? 0) > 1 && (
               <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
                 {classes.data!.map((c) => <button key={c.id} type="button" aria-pressed={classId === c.id} onClick={() => setPicked(c.id)} className={PILL(classId === c.id)}>{c.name}</button>)}
@@ -383,6 +398,11 @@ export default function TeacherGames() {
             )}
           </div>
         )}
+          </UnderlineTabsContent>
+          <UnderlineTabsContent value="speaking" className="pt-6">
+            <TeacherSpeakContent />
+          </UnderlineTabsContent>
+        </UnderlineTabs>
       </Page>
     </Layout>
   );

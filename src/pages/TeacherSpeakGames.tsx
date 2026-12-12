@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mic, Users } from "lucide-react";
 import Layout from "@/components/Layout";
@@ -34,7 +35,7 @@ interface WeekRow { student_id: string; said_right: number; plays: number; days:
  * (the teacher can pick another). The microphone is asked for by the teacher's tap on Start; without one the
  * game still runs and the teacher judges every answer.
  */
-export default function TeacherSpeakGames() {
+export function TeacherSpeakContent() {
   const qc = useQueryClient();
   const { role } = useAuth();
   const { lesson, ready } = useSpinnerLesson();
@@ -120,18 +121,15 @@ export default function TeacherSpeakGames() {
 
   const loading = !ready || classes.isLoading || (!!classId && (cls.isLoading || pool.isLoading));
   return (
-    <Layout title="Speaking games">
-      <Page variant="workspace">
-        <SpeakWords vi={false}>
-          <PageHeader title="Speaking games" description="A game on the big screen where every child takes a turn to speak. The tasks come from this class's own lessons." />
-          {classes.isError ? (
-            <ErrorState title="Your classes could not be loaded" onRetry={() => { void classes.refetch(); }} retrying={classes.isFetching} />
-          ) : loading ? (
-            <SkeletonRows rows={4} label="Loading the class" />
-          ) : !classId ? (
-            <EmptyState kind="none" title="No class to play with yet" />
-          ) : (
-            <div className="space-y-8">
+    <SpeakWords vi={false}>
+      {classes.isError ? (
+        <ErrorState title="Your classes could not be loaded" onRetry={() => { void classes.refetch(); }} retrying={classes.isFetching} />
+      ) : loading ? (
+        <SkeletonRows rows={4} label="Loading the class" />
+      ) : !classId ? (
+        <EmptyState kind="none" title="No class to play with yet" />
+      ) : (
+        <div className="space-y-8">
               {(classes.data?.length ?? 0) > 1 && (
                 <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
                   {classes.data!.map((c) => (
@@ -206,8 +204,10 @@ export default function TeacherSpeakGames() {
               </section>
             </div>
           )}
-        </SpeakWords>
-      </Page>
-    </Layout>
+    </SpeakWords>
   );
+}
+
+export default function TeacherSpeakGames() {
+  return <Navigate to="/teacher/arcade?tab=speaking" replace />;
 }
