@@ -33,10 +33,11 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
-import { safeParseJson, chunkArray } from "../_lib/text.ts";
+import { safeParseJson } from "../_lib/text.ts";
 import { callerHoldsClass } from "../_lib/auth.ts";
 import { requireSpender, STAFF_ROLES, type SpendGate } from "../_lib/ai-gate.ts";
 import { readEngineSegments, type EngineTranscript } from "../_lib/engine-segments.ts";
+import { formatVttTimestamp, labelInWaves, unlabelledNote } from "../_lib/lesson-audio-vtt.ts";
 
 // One run is a whole lesson through Whisper plus the speaker labeler, then
 // the analysis hand-off. Staff only; nothing calls this with the service-role
@@ -68,14 +69,7 @@ interface LabeledUtterance {
   end: number;
 }
 
-function formatVttTimestamp(totalSeconds: number): string {
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = Math.floor(totalSeconds % 60);
-  const ms = Math.round((totalSeconds - Math.floor(totalSeconds)) * 1000);
-  const pad = (n: number, len = 2) => String(n).padStart(len, "0");
-  return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(ms, 3)}`;
-}
+// formatVttTimestamp lives in _lib/lesson-audio-vtt.ts since 12 Dec 2026 (it wrote 754.9997 s as 00:12:34.1000).
 
 async function transcribeWithWhisper(
   key: string,
@@ -139,6 +133,14 @@ const SEGMENT_BATCH_LIMIT = 20; // ~2400 segments — far above what a 25MB
                                  // (Whisper's own cap) recording can hold
 const CONTEXT_TAIL = 8;          // raw preceding lines given to each batch
 const DIARIZE_CONCURRENCY = 8;   // parallel labeling calls per wave
+// 12 Dec 2026, the lesson monitor's own transcript only (a phone recording over 25 MB, up to 20,000 segments):
+// 20 batches no longer bound it, the clock does. The function has about 150 s in all and this path has no
+// download and no Whisper, so labelling may take 110 s; a new wave starts only while 40 s of that is left, and
+// every call is cut off when the 110 s are up, so the transcript is still saved and the analysis still starts.
+// The lines no call was made for, and the lines of a call that was cut off, are counted at the top of the
+// transcript (unlabelledNote) and in the log.
+const ENGINE_LABEL_BUDGET_MS = 110_000;
+const ENGINE_LABEL_WAVE_MS = 40_000;
 
 async function labelSegmentBatch(
   key: string,
@@ -146,7 +148,8 @@ async function labelSegmentBatch(
   rosterNames: string[],
   teacherNames: string[],
   prevContext: string,
-): Promise<Map<number, string>> {
+  leftMs: number | null = null,
+): Promise<Map<number, string> | null> {
   const listing = batch
     .map((s) => `[${s.id}] (${formatVttTimestamp(s.start).slice(3, 8)}) ${s.text}`)
     .join("\n");
@@ -156,6 +159,9 @@ async function labelSegmentBatch(
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      // Only the lesson monitor's long transcripts carry a clock (leftMs): a call still open when the labelling
+      // time is up is dropped here (its lines stay Unknown and are counted) instead of the whole function being killed.
+      ...(leftMs === null ? {} : { signal: AbortSignal.timeout(Math.max(1000, leftMs)) }),
       body: JSON.stringify({
         model: "gpt-4o",
         temperature: 0.1,
@@ -207,6 +213,11 @@ async function labelSegmentBatch(
       if (Number.isFinite(idx)) result.set(idx, String(l.speaker || "Unknown").trim());
     }
   } catch (e) {
+    // Cut off by the labelling clock (AbortSignal.timeout above): null, so these lines are counted in the note.
+    if (leftMs !== null && (e as Error)?.name === "TimeoutError") {
+      console.warn("segment batch labeling ran out of time, defaulting to Unknown");
+      return null;
+    }
     console.warn("segment batch labeling error, defaulting to Unknown:", (e as Error)?.message);
   }
   return result;
@@ -217,25 +228,26 @@ async function diarizeSegments(
   segments: WhisperSegment[],
   rosterNames: string[],
   teacherNames: string[],
-): Promise<LabeledUtterance[]> {
-  const batches = chunkArray(segments, SEGMENT_BATCH_SIZE).slice(0, SEGMENT_BATCH_LIMIT);
-  const labelById = new Map<number, string>();
-
-  // Raw lookback context is known upfront, so batches are independent.
-  const jobs = batches.map((batch, i) => ({
-    batch,
-    context: i === 0 ? "" : batches[i - 1].slice(-CONTEXT_TAIL).map((s) => s.text).join("\n"),
-  }));
-
-  // Bounded-parallel waves: fast enough to stay inside the function's time
-  // budget, without firing dozens of gpt-4o calls at once into a rate limit.
-  for (let i = 0; i < jobs.length; i += DIARIZE_CONCURRENCY) {
-    const wave = jobs.slice(i, i + DIARIZE_CONCURRENCY);
-    const results = await Promise.all(
-      wave.map((j) => labelSegmentBatch(key, j.batch, rosterNames, teacherNames, j.context)),
-    );
-    for (const m of results) for (const [id, speaker] of m) labelById.set(id, speaker);
-  }
+  fromEngine = false,
+): Promise<{ utterances: LabeledUtterance[]; note: string }> {
+  // Bounded-parallel waves (_lib/lesson-audio-vtt.ts): fast enough to stay inside the function's time
+  // budget, without firing dozens of gpt-4o calls at once into a rate limit. Raw lookback context is
+  // known upfront, so batches are independent. A Whisper upload is labelled as before (20 batches, no
+  // clock); the lesson monitor's segments get every batch the clock allows.
+  const { labelById, skipped, firstSkipped } = await labelInWaves(
+    segments,
+    {
+      batchSize: SEGMENT_BATCH_SIZE,
+      maxBatches: fromEngine ? null : SEGMENT_BATCH_LIMIT,
+      concurrency: DIARIZE_CONCURRENCY,
+      contextTail: CONTEXT_TAIL,
+      budgetMs: fromEngine ? ENGINE_LABEL_BUDGET_MS : null,
+      waveMs: ENGINE_LABEL_WAVE_MS,
+    },
+    (batch, context, leftMs) => labelSegmentBatch(key, batch, rosterNames, teacherNames, context, leftMs),
+  );
+  const note = unlabelledNote(skipped, segments.length, firstSkipped ? firstSkipped.start : null);
+  if (note) console.warn(`speaker labelling stopped early: ${skipped} of ${segments.length} segments left Unknown`);
 
   // Merge consecutive same-speaker segments into natural utterances,
   // keeping Whisper's own start (first segment) / end (last segment).
@@ -250,15 +262,16 @@ async function diarizeSegments(
       merged.push({ speaker, text: seg.text, start: seg.start, end: seg.end });
     }
   }
-  return merged;
+  return { utterances: merged, note };
 }
 
-function toLabeledVtt(utterances: LabeledUtterance[]): string {
+function toLabeledVtt(utterances: LabeledUtterance[], note = ""): string {
   const cues = utterances.map(
     (u) =>
       `${formatVttTimestamp(u.start)} --> ${formatVttTimestamp(u.end)}\n<v ${u.speaker}>${u.text.trim()}</v>`,
   );
-  return `WEBVTT\n\n${cues.join("\n\n")}\n`;
+  // `note` is one NOTE line (or nothing): the part of a very long recording whose speakers were not worked out.
+  return `WEBVTT\n\n${note ? `${note}\n\n` : ""}${cues.join("\n\n")}\n`;
 }
 
 /**
@@ -381,10 +394,10 @@ async function runAudioPipeline(sb: any, tr: any, key: string, given?: EngineTra
 
     // ── 4. Diarize: label each timestamped segment against the roster ─────
     await setStage("diarizing");
-    const utterances = await diarizeSegments(key, segments, rosterNames, teacherNames);
+    const { utterances, note } = await diarizeSegments(key, segments, rosterNames, teacherNames, !!given);
 
     // ── 5. Persist the labeled, timestamped transcript ─────────────────────
-    const vtt = toLabeledVtt(utterances);
+    const vtt = toLabeledVtt(utterances, note);
     const { error: updErr } = await sb
       .from("class_transcripts")
       .update({ raw_text: vtt, audio_duration_seconds: duration, processing_stage: "analyzing" })
