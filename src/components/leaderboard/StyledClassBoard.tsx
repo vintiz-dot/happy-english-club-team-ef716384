@@ -26,7 +26,8 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Loading } from "@/components/ui/loading";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { PodiumBoard, type BoardEntry, type PodiumBoardProps } from "@/components/shared/PodiumBoard";
+import { type BoardEntry, type PodiumBoardProps } from "@/components/shared/PodiumBoard";
+import { ObsidianBoard } from "./ObsidianBoard";
 import { isPerLesson, type ServerBoard } from "@/lib/leaderboard/board";
 import { cn } from "@/lib/utils";
 import { EveryoneList } from "./EveryoneList";
@@ -123,10 +124,23 @@ export function StyledClassBoard({
   const chosen = info?.style ?? "podium";
   const View = VIEWS[chosen];
 
-  // Anything that is not a display board, cannot be read at this size, or
-  // has no view registered falls back. The classic board is always correct.
+  // Default / Obsidian board (phones, default classes, and teacher live management).
+  // Responsive on phones, laptops, and classroom projectors with live awarding & weather.
   if (forceClassic || isMobile || !isDisplayBoard(chosen) || !View) {
-    return <PodiumBoard {...board} entries={entries} periodNote={isPerLesson(serverBoard) ? "Points per lesson" : undefined} />;
+    return (
+      <ObsidianBoard
+        {...board}
+        title={info?.name || "Leaderboard"}
+        periodLabel={label}
+        rows={rows}
+        entries={entries}
+        extras={extras}
+        activeCategory={activeCategory}
+        onCategoryChange={setActiveCategory}
+        fullscreen={fullscreen}
+        periodNote={isPerLesson(serverBoard) ? "Points per lesson" : undefined}
+      />
+    );
   }
 
   const view: BoardViewProps = {

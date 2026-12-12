@@ -30,10 +30,10 @@ export const BOARD_STYLE_INFO: Record<
   { name: string; audience: string; blurb: string }
 > = {
   podium: {
-    name: "Classic",
-    audience: "Any age",
+    name: "Obsidian (Default)",
+    audience: "Phones, laptops & projectors",
     blurb:
-      "The warm paper board. Calm, compact, and the only one that works properly on a phone.",
+      "Flagship dark glass board with prismatic leader highlights, rolling digits, live weather atmosphere, and quick-award controls.",
   },
   star: {
     name: "Star Board",
