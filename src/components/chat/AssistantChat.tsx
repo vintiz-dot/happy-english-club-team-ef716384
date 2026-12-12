@@ -42,7 +42,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles, Send, Loader2, RotateCcw, ShieldCheck, AlertCircle } from "lucide-react";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
-import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
+import { WeatherBackdrop, WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -352,7 +352,8 @@ export function AssistantChat({ className }: { className?: string }) {
         };
 
   return (
-    <div className={cn("flex flex-col min-h-0", className)}>
+    <div className={cn("relative flex flex-col min-h-0", className)}>
+      <WeatherBackdrop surface={ivory ? "light" : "dark"} placement="bottom" className="z-10" />
       {/* Transcript */}
       {/* Ivory: the scrolling transcript can be reached and scrolled with the keyboard. */}
       <div
@@ -484,7 +485,7 @@ export function AssistantChat({ className }: { className?: string }) {
       </div>
 
       {/* Composer */}
-      <div className={ivory ? "space-y-2 pt-3" : "pt-3 space-y-1.5"}>
+      <div className={ivory ? "relative z-20 space-y-2 pt-3" : "relative z-20 pt-3 space-y-1.5"}>
         {failed && (
           <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-hec-md border border-hec-warn/30 bg-hec-warn-tint px-3 py-2 text-hec-caption text-hec-ink">
             <AlertCircle className="h-4 w-4 shrink-0 text-hec-warn" aria-hidden />
