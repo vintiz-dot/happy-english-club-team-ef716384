@@ -18,7 +18,7 @@ import { archiveSet, assign, listAssignments, listSets, missionPlays, notReady, 
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { childRecords, mixIn, reviewPicks, type ItemResult, type Origins, type ReviewPick } from "@/lib/arcade/record";
-import { READY_BOOKS, curriculumToBookKey, listReadySets } from "@/lib/arcade/ready";
+import { READY_BOOKS, curriculumToBookKey, earlierReadyQuestions, listReadySets } from "@/lib/arcade/ready";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -230,7 +230,7 @@ export default function TeacherGames() {
     return (
       <GateLog.Provider value={onGate}>
         <Suspense fallback={<div className="fixed inset-0 grid place-items-center bg-[#0b0a1e] text-white" role="status">Loading the game</div>}>
-          <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
+          <Screen title={running.set.title} classId={classId ?? undefined} players={players} questions={running.questions} earlier={earlierReadyQuestions(running.set.id)} ear={running.ear} onSave={keep} onClose={close} {...running.props} />
         </Suspense>
       </GateLog.Provider>
     );
