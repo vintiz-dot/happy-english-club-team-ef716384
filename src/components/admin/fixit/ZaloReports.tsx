@@ -11,12 +11,18 @@
  *     first;
  *   - each family's Zalo number (typed here; 0912..., +84..., spaces all fine) and "No Zalo reports";
  *   - the last messages with what happened and why, and Send again for one that failed.
+ *
+ * Owner, 12 Dec 2026 ("the zalo list collapsible. it's too long"): the part folds to one line (Fold.tsx, words in
+ * src/lib/fixitFolds.ts reportsFoldWords), problems kept in sight; it opens by itself on the way back from Zalo's
+ * permission page. Inside, the recent messages are behind "Show recent messages" and are read only once shown.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageCircle } from "lucide-react";
 import { Section, StatusBadge, Surface } from "@/components/aurelia";
+import { FoldSection, useFold } from "@/components/admin/fixit/Fold";
+import { reportsFoldWords } from "@/lib/fixitFolds";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -89,7 +95,10 @@ export function ZaloReports() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: STATUS_KEY, queryFn: readStatus, staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const ready = !!status.data && status.data !== "missing";
-  const sends = useQuery({ queryKey: SENDS_KEY, queryFn: readSends, enabled: ready, staleTime: 30_000, refetchInterval: 60_000, retry: false });
+  const [backFromZalo] = useState(() => !!zaloCallbackFromUrl(window.location.href));
+  const fold = useFold(backFromZalo);
+  const [showSends, setShowSends] = useState(false);
+  const sends = useQuery({ queryKey: SENDS_KEY, queryFn: readSends, enabled: ready && showSends, staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const [showFamilies, setShowFamilies] = useState(false);
   const families = useQuery({ queryKey: FAMILIES_KEY, queryFn: readFamilies, enabled: ready && showFamilies, staleTime: 60_000, retry: false });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -145,12 +154,15 @@ export function ZaloReports() {
   const s = status.data as Status;
   const returnAddress = `${window.location.origin}/admin`;
   const mode = s.mode;
+  const words = reportsFoldWords(s, when);
 
   return (
-    <Section
+    <FoldSection
+      fold={fold}
       title="Lesson reports on Zalo"
+      summary={words.summary}
+      problems={words.problems}
       description="When a teacher approves a lesson report, each child's parents get a Zalo message with a button to the report. No sign-in needed."
-      divided
     >
       <Surface padding="sm" className="mb-4 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -197,7 +209,7 @@ export function ZaloReports() {
       <Settings s={s} returnAddress={returnAddress} busy={busy} act={act} />
 
       <div className="mt-4">
-        <Button size="sm" variant="ghost" onClick={() => setShowFamilies((v) => !v)}>
+        <Button size="sm" variant="ghost" aria-expanded={showFamilies} onClick={() => setShowFamilies((v) => !v)}>
           {showFamilies ? "Hide" : "Show"} parents' Zalo numbers ({s.families - s.families_with_number} missing)
         </Button>
         {showFamilies ? (
@@ -207,9 +219,11 @@ export function ZaloReports() {
         ) : null}
       </div>
 
-      <div className="mt-6 space-y-2">
-        <p className="text-sm font-medium">Recent messages</p>
-        {sends.isError ? <p className="text-sm text-hec-danger">{errText(sends.error)}</p>
+      <div className="mt-4 space-y-2">
+        <Button size="sm" variant="ghost" aria-expanded={showSends} onClick={() => setShowSends((v) => !v)}>
+          {showSends ? "Hide recent messages" : `Show recent messages${s.failed_7d ? ` (${s.failed_7d} not sent in 7 days)` : ""}`}
+        </Button>
+        {!showSends ? null : sends.isLoading ? <p className="text-sm text-hec-ink-soft">Loading…</p> : sends.isError ? <p className="text-sm text-hec-danger">{errText(sends.error)}</p>
           : !(sends.data ?? []).length ? <p className="text-sm text-hec-ink-soft">None yet. They appear here once a report is approved while Test or Live is on.</p>
           : (
             <ul className="space-y-1">
@@ -258,7 +272,7 @@ export function ZaloReports() {
           setAskLive(false);
         }}
       />
-    </Section>
+    </FoldSection>
   );
 }
 

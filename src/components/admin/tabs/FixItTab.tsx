@@ -236,18 +236,12 @@ export default function FixItTab() {
         <BankTransfers />
         <PaymentGaps />
       </div>
-      {/* Lesson reports to parents: each child's page once by Zalo, then free phone alerts (owner, 9 Dec 2026). */}
-      {linksFirst ? null : (
-        <div className="mb-10">
-          <ParentLinks />
-        </div>
-      )}
-      {/* Lesson reports to parents on Zalo by the school's free Zalo Bot (owner, 10 Dec 2026). */}
+      {/* Lesson reports to parents, each part folded to one line (owner, 12 Dec 2026: "the zalo list ... too long"):
+          each child's page once by Zalo, then free phone alerts (9 Dec); the free Zalo Bot (10 Dec); Zalo template
+          messages (9 Dec; parked: needs the paid OA plan). */}
       <div className="mb-10">
+        {linksFirst ? null : <ParentLinks />}
         <ZaloBot />
-      </div>
-      {/* Lesson reports to parents by Zalo template messages (owner, 9 Dec 2026; parked: needs the paid OA plan). */}
-      <div className="mb-10">
         <ZaloReports />
       </div>
 

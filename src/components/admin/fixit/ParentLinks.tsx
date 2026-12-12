@@ -26,20 +26,32 @@
  * that class alone, with its "Send to ..." button; "Show every class" goes back to the whole list.
  * A database that has not had that migration yet answers with the older columns: the list still groups (by the names
  * it carries) and the sign-up parts stay out.
+ *
+ * Owner, 12 Dec 2026: "in admin>fix it i need the zalo list collapsible. it's too long". The part folds to one line
+ * (src/components/admin/fixit/Fold.tsx; words in src/lib/fixitFolds.ts): pages opened, phones with alerts, and a locked
+ * PIN or a full link stay in sight while it is closed. It opens by itself when the address names a class (above).
+ * Inside, each family and each class folds too, to its own line: the family's children by name (or the class's size),
+ * how many pages were opened, a locked PIN or a full link, and its send button, so sending needs no unfolding. A family
+ * or class opens to its children's rows (Copy link, Test alert, Reset PIN, New link); a search opens every group it
+ * finds, and so does a list of one group.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, Copy, KeyRound, Loader2, Send, Users } from "lucide-react";
-import { Section, StatusBadge, Surface } from "@/components/aurelia";
+import { Bell, Check, ChevronRight, Copy, KeyRound, Loader2, Send, Users } from "lucide-react";
+import { FOCUS, Section, StatusBadge, Surface } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
+import { Disclosure, useMotionLevel } from "@/components/fx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { functionErrorMessage } from "@/lib/functionError";
 import { familyShareText } from "@/lib/parentAlerts";
 import { batchOpened, byClass, byFamily, namesList, sendBatches, type LinkGroup, type LinkRow } from "@/lib/parentLinkGroups";
+import { groupWords, linksFoldWords } from "@/lib/fixitFolds";
+import { cn } from "@/lib/utils";
+import { FoldSection, useFold } from "@/components/admin/fixit/Fold";
 
 const db = supabase as any;
 const KEY = ["fix-it", "parent-links"] as const;
@@ -97,6 +109,12 @@ export function ParentLinks() {
   const [run, setRun] = useState<Run | null>(null);
   // Children whose last New link could not sign the old link's phones out: the next press asks for it outright.
   const [owedSignOut, setOwedSignOut] = useState<string[]>([]);
+  // The whole part folds (closed unless the address names a class); so does each family or class inside it.
+  const fold = useFold(!!params.get("links"));
+  const ids = useId();
+  const motion = useMotionLevel();
+  // The groups whose fold was pressed away from how they start (see groupOpen below).
+  const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
 
   const list = useMemo(() => (rows.data && rows.data !== "missing" ? rows.data : []), [rows.data]);
   const shown = useMemo(() => {
@@ -111,6 +129,10 @@ export function ParentLinks() {
   }, [shown, view]);
   // the class the address names, when the list is by class and has it (a class it does not have shows every class)
   const focus = view === "class" && only ? groups.find((g) => g.key === `c:${only}`) ?? null : null;
+  const searching = find.trim() !== "";
+  // A new search, or another grouping, starts every group from how it starts.
+  useEffect(() => { setFlipped(new Set()); }, [searching, view]);
+  const words = useMemo(() => linksFoldWords(list), [list]);
 
   if (rows.isLoading || rows.data === "missing") return null;
   if (rows.isError) {
@@ -123,10 +145,7 @@ export function ParentLinks() {
 
   const mode = setting.data?.mode ?? null;
   const signupKnown = list.some((r) => r.has_account !== undefined && r.has_account !== null);
-  const opened = list.filter((r) => r.last_seen_at).length;
-  const alerted = list.filter((r) => r.phones > 0).length;
   const signedUp = list.filter((r) => (r.signed_phones ?? 0) > 0).length;
-  const locked = list.filter((r) => r.pin_locked).length;
 
   /** Every row's link, made where missing: one request for the lot when the database has it. */
   async function linksOf(batch: Row[]): Promise<Map<string, string>> {
@@ -356,27 +375,64 @@ export function ParentLinks() {
     );
   }
 
-  function groupHeader(g: LinkGroup) {
+  /** A family or class starts open while searching, on the class the address named, or when it is the only one. */
+  const startsOpen = searching || !!focus || groups.length === 1;
+  const groupOpen = (g: LinkGroup) => startsOpen !== flipped.has(g.key);
+  const flip = (key: string) => setFlipped((s) => {
+    const n = new Set(s);
+    if (n.has(key)) n.delete(key); else n.add(key);
+    return n;
+  });
+
+  function groupHeader(g: LinkGroup, open: boolean, panel: string) {
     const batches = sendBatches(g.rows);
     const waiting = batches.filter((b) => !batchOpened(b)).length;
-    const openedHere = g.rows.filter((r) => r.last_seen_at).length;
     const key = `group-${g.key}`;
+    const w = groupWords(g, view === "class" ? "class" : "family");
     return (
-      <div className="flex flex-col gap-2 border-b border-hec-line pb-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h3 className="font-display text-hec-h3 font-medium text-hec-ink">{g.title}</h3>
-          <p className="text-xs text-hec-ink-soft">
-            {plural(g.rows.length, "child", "children")} · {openedHere} of {g.rows.length} opened
-          </p>
-        </div>
-        {view === "family" && g.named && g.rows.length > 1 ? (
-          <Button size="sm" variant="outline" onClick={() => send(g.rows, key)} disabled={busy !== null}>
-            {busy === key ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Users aria-hidden="true" className="h-4 w-4" />}
-            Send all {g.rows.length} in one message
+      <div className="flex flex-col gap-1 border-b border-hec-line py-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <h3 className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panel}
+            onClick={() => flip(g.key)}
+            className={cn(
+              "-mx-2 flex min-h-hec-target w-[calc(100%+1rem)] items-center gap-2 rounded-hec-md px-2 py-1 text-left",
+              "transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken/60 active:bg-hec-sunken motion-reduce:transition-none",
+              FOCUS,
+            )}
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                "h-4 w-4 shrink-0 text-hec-ink-soft",
+                motion !== "off" && "transition-transform duration-hec-tab ease-hec motion-reduce:transition-none",
+                open && "rotate-90",
+              )}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-hec-h3 font-medium text-hec-ink">{g.title}</span>
+              <span className="block text-xs text-hec-ink-soft">{w.line}</span>
+            </span>
+            {w.locked || w.full ? (
+              <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                {w.locked ? <StatusBadge tone="danger">PIN locked</StatusBadge> : null}
+                {w.full ? <StatusBadge tone="warn">Link is full</StatusBadge> : null}
+              </span>
+            ) : null}
+          </button>
+        </h3>
+        {view === "family" && g.named ? (
+          <Button size="sm" variant="outline" className="ml-6 self-start sm:ml-0 sm:self-auto" onClick={() => send(g.rows, key)} disabled={busy !== null}>
+            {busy === key
+              ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+              : g.rows.length > 1 ? <Users aria-hidden="true" className="h-4 w-4" /> : <Send aria-hidden="true" className="h-4 w-4" />}
+            {g.rows.length > 1 ? `Send all ${g.rows.length} in one message` : "Send on Zalo"}
           </Button>
         ) : null}
         {view === "class" && g.named ? (
-          <Button size="sm" variant="outline" onClick={() => startRun(g)} disabled={busy !== null || run !== null}>
+          <Button size="sm" variant="outline" className="ml-6 self-start sm:ml-0 sm:self-auto" onClick={() => startRun(g)} disabled={busy !== null || run !== null}>
             <Users aria-hidden="true" className="h-4 w-4" />
             {waiting === 0
               ? `Send again to all ${plural(batches.length, "family", "families")}`
@@ -392,17 +448,18 @@ export function ParentLinks() {
   const now = run ? run.batches[run.at] : null;
 
   return (
-    <Section
+    <FoldSection
+      fold={fold}
       title="Parent report pages"
+      summary={words.summary}
+      problems={words.problems}
       description="Send each family their child's page once, on Zalo. After that, every approved lesson report pings the phones where a parent turned on alerts. Free: no Zalo plan, no phone numbers."
-      divided
     >
       <Surface padding="sm" className="mb-4 space-y-1 text-sm">
-        <p>
-          <strong>{opened}</strong> of {list.length} children's pages opened by a parent · <strong>{alerted}</strong> with alerts on
-          {signupKnown ? <> · <strong>{signedUp}</strong> signed in to the app from the page</> : null}
-          {locked ? <> · <strong className="text-hec-danger">{locked}</strong> with a locked PIN</> : null}.
-        </p>
+        {/* Pages opened and phones with alerts are on the part's own line above; a locked PIN is under it. */}
+        {signupKnown ? (
+          <p><strong>{signedUp}</strong> of {plural(list.length, "child", "children")} signed in to the app from the page.</p>
+        ) : null}
         <p className="text-hec-ink-soft">
           On your phone, Send on Zalo opens the share menu with the message ready: pick Zalo, then the parent. On a computer it copies the message.
           A parent on an iPhone adds the page to the home screen first; the page shows them how.
@@ -476,19 +533,29 @@ export function ParentLinks() {
           {shown.map((r) => childRow(r, "all"))}
         </ul>
       ) : (
-        <div className="space-y-6">
+        <div>
           {focus ? (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-hec-ink-soft">
               <span>Showing {focus.title} only.</span>
-              <Button size="sm" variant="ghost" onClick={() => setOnly(null)}>Show every class</Button>
+              <Button size="sm" variant="ghost" onClick={() => {
+                // the class stays open in the whole list if it was open here
+                setFlipped(groupOpen(focus) ? new Set([focus.key]) : new Set());
+                setOnly(null);
+              }}>Show every class</Button>
             </p>
           ) : null}
-          {(focus ? [focus] : groups).map((g) => (
-            <section key={g.key} aria-label={g.title}>
-              {groupHeader(g)}
-              <ul className="divide-y divide-hec-line">{g.rows.map((r) => childRow(r, g.key))}</ul>
-            </section>
-          ))}
+          {(focus ? [focus] : groups).map((g) => {
+            const open = groupOpen(g);
+            const panel = `${ids}-${g.key}`;
+            return (
+              <section key={g.key} aria-label={g.title}>
+                {groupHeader(g, open, panel)}
+                <Disclosure id={panel} open={open}>
+                  <ul className="divide-y divide-hec-line pb-3">{g.rows.map((r) => childRow(r, g.key))}</ul>
+                </Disclosure>
+              </section>
+            );
+          })}
         </div>
       )}
       {!shown.length ? <p className="py-3 text-sm text-hec-ink-soft">No child matches.</p> : null}
@@ -533,6 +600,6 @@ export function ParentLinks() {
           qc.invalidateQueries({ queryKey: KEY });
         }}
       />
-    </Section>
+    </FoldSection>
   );
 }
