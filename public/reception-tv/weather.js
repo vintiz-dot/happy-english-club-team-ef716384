@@ -79,7 +79,7 @@
     }
     if (kind === "fog" || kind === "cloudy") {
       return '<svg viewBox="0 0 1920 26" width="1920" height="26">' +
-        '<path d="M0 26 Q320 6 640 14 Q980 22 1320 8 Q1620 4 1920 26 Z" fill="rgba(215,230,246,0.28)"/>' +
+        '<path d="M0 26 Q220 4 440 12 Q680 20 960 6 Q1260 2 1540 13 Q1740 8 1920 26 Z" fill="rgba(215,232,252,0.44)"/>' +
         '</svg>';
     }
     var col = kind === "clear-day" ? "rgba(255,228,152,0.72)" : "rgba(208,232,255,0.58)";
@@ -102,8 +102,17 @@
       '</g></svg>';
   }
 
+  function cloudSvg() {
+    return '<svg viewBox="0 0 240 88" width="420" height="150">' +
+      '<defs><linearGradient id="tv-cl" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#e3f0ff" stop-opacity="0.46"/><stop offset="100%" stop-color="#8eb2de" stop-opacity="0.14"/>' +
+      '</linearGradient></defs>' +
+      '<path d="M36 74 H204 C220 74 230 64 230 52 C230 40 220 31 206 31 C204 16 190 6 172 6 C158 6 146 13 140 24 C133 14 120 8 104 8 C82 8 64 22 60 40 C56 38 50 37 44 37 C24 37 10 49 10 61 C10 69 21 74 36 74 Z" fill="url(#tv-cl)"/>' +
+      '</svg>';
+  }
+
   var state = { kind: isHanoiDay() ? "clear-day" : "clear-night", tempC: null, loaded: false };
-  var box = null, crest = null, frostL = null, frostR = null, pill = null, particles = [];
+  var box = null, crest = null, frostL = null, frostR = null, pill = null, particles = [], clouds = [];
   var frame = 0, timer = null, startAt = Date.now();
 
   function buildDom() {
@@ -129,6 +138,14 @@
         sway: 16 + seedRand(i * 2.3 + 4) * 36,
         phase: seedRand(i * 9.1 + 5) * 600
       });
+    }
+
+    for (var j = 0; j < 5; j++) {
+      var cel = doc.createElement("div");
+      cel.className = "wx-cloud";
+      cel.innerHTML = cloudSvg();
+      box.appendChild(cel);
+      clouds.push({ el: cel, x: j * 440, y: 40 + j * 145, speed: 0.7 + (j % 3) * 0.35 });
     }
 
     frostL = doc.createElement("div");
@@ -190,6 +207,16 @@
       put(crest, "scaleY(1)", 0.85 + 0.12 * Math.sin(frame * 0.08));
     }
 
+    for (i = 0; i < clouds.length; i++) {
+      var cl = clouds[i];
+      if (k === "cloudy" || k === "fog") {
+        x = ((cl.x + frame * 1.1 * cl.speed) % 2400) - 440;
+        put(cl.el, "translate3d(" + Math.round(x) + "px," + Math.round(cl.y + Math.sin(frame * 0.02 + i) * 10) + "px,0)", k === "fog" ? 0.62 : 0.48);
+      } else {
+        put(cl.el, "translate3d(-999px,0,0)", 0);
+      }
+    }
+
     for (i = 0; i < particles.length; i++) {
       p = particles[i];
       if (k === "snow") {
@@ -204,10 +231,10 @@
         op = y < 20 || y > 840 ? 0 : 0.65;
         put(p.el, "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0) rotate(13deg)", op);
       } else if (k === "fog" || k === "cloudy") {
-        if (i >= 8) { put(p.el, "translate3d(-999px,0,0)", 0); continue; }
-        x = ((p.x + frame * 0.55 * p.speed) % 2380) - 460;
-        y = 80 + i * 92;
-        put(p.el, "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0)", 0.55);
+        if (i >= 18) { put(p.el, "translate3d(-999px,0,0)", 0); continue; }
+        x = ((p.x + frame * 3.2 * p.speed) % 2060) - 100;
+        y = (p.y + frame * 0.35 * p.speed) % 860;
+        put(p.el, "translate3d(" + Math.round(x) + "px," + Math.round(y) + "px,0)", 0.58);
       } else if (k === "clear-day") {
         if (i >= 18) { put(p.el, "translate3d(-999px,0,0)", 0); continue; }
         x = p.x + Math.sin((frame + p.phase) * 0.018) * 32;

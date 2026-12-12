@@ -41,19 +41,19 @@ export function AuthFrame({
     dropFirstPaint(true);
   }, []);
   return (
-    <div className={cn("min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
+    <div className={cn("relative min-h-screen overflow-x-clip bg-hec-paper text-hec-ink lg:grid lg:grid-cols-12", className)}>
+      <WeatherBackdrop surface="light" className="z-20" />
       {/* ───── brand side (desktop) ───── */}
       {/* Composed like a cover: the masthead at the top, the mascot and the one editorial line anchored
           low on the same left edge, a hairline footer. It stays in view (sticky, one screen tall) when the
           form side is longer than the screen, so the line never scrolls away. */}
       <aside
         aria-label="Happy English Club"
-        className="relative hidden overflow-hidden border-r border-hec-line bg-hec-sunken p-12 lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-screen lg:flex-col lg:self-start lg:overflow-y-auto xl:col-span-6 xl:p-16"
+        className="relative z-10 hidden overflow-hidden border-r border-hec-line bg-hec-sunken p-12 lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-screen lg:flex-col lg:self-start lg:overflow-y-auto xl:col-span-6 xl:p-16"
       >
-        <WeatherBackdrop surface="light" density="light" />
-        <div className="relative z-10 flex items-center justify-between gap-3">
+        <div className="relative z-30 flex items-center justify-between gap-3">
           <SchoolName />
-          <WeatherPill />
+          <WeatherPill allowOverride />
         </div>
 
         {/* Round 3 (R2-AUTH Minor 11): centred between the masthead and the footer (my-auto), not pushed to the foot,
@@ -74,12 +74,13 @@ export function AuthFrame({
       </aside>
 
       {/* ───── form side ───── */}
-      <main className="flex min-h-screen flex-col px-4 py-6 sm:px-8 sm:py-10 lg:col-span-7 lg:justify-center lg:px-16 lg:py-12 xl:col-span-6">
-        <div className={cn("relative mx-auto w-full rounded-hec-lg", width === "md" ? "max-w-md" : "max-w-sm")}>
-          <WeatherCardAccent variant="auth" />
+      <main className="relative z-10 flex min-h-screen flex-col px-4 py-6 sm:px-8 sm:py-10 lg:col-span-7 lg:justify-center lg:px-16 lg:py-12 xl:col-span-6">
+        <div className={cn("relative mx-auto w-full rounded-2xl border border-hec-line bg-hec-raised/90 p-6 shadow-sm sm:p-7", width === "md" ? "max-w-md" : "max-w-sm")}>
+          <WeatherCardAccent variant="auth" surface="light" />
           {/* phone and tablet: the brand in one compact row */}
-          <div className="mb-8 lg:hidden">
+          <div className="mb-8 flex items-center justify-between gap-2 lg:hidden">
             <SchoolName size="sm" />
+            <WeatherPill allowOverride />
           </div>
           {/* Round 3 (R2-AUTH Minor 8): the Zalo / Facebook line comes BEFORE the form, as one quiet line, so a parent
               in an in-app browser reads it before signing in, not after it has misbehaved. */}
