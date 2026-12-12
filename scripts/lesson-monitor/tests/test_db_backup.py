@@ -98,7 +98,7 @@ def test_a_good_night_packs_keeps_and_hands_over(box, monkeypatch):
     assert info["ok"] is True and info["bytes"] == kept.stat().st_size and len(info["sha256"]) == 64
     assert (hand / f"{day}.tar.gz").read_bytes() == kept.read_bytes()
     assert not (data / "backup-work").exists(), "the plain SQL files are not left lying around"
-    assert [c[0][:2] for c in fake.calls] == [["docker", "inspect"]] + [["docker", "exec"]] * 3
+    assert [c[0][:2] for c in fake.calls] == [["docker", "inspect"]] + [["docker", "exec"]] * 4
 
 
 def test_without_the_copys_container_a_throwaway_one_is_used(box, monkeypatch):
