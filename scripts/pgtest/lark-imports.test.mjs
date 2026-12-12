@@ -357,6 +357,54 @@ console.log("=== the window that runs the uploads still runs them after the queu
   q1.stop();
 }
 
+// ---- 1f. a mic the server needs again is sent again (code review, 12 Dec 2026) -------------------------------------
+// The laptop finished transmitters 1 and 3; afterwards the server needs 3 again (its lark_raw_uploads row went
+// 'failed', or Fix it put it back to 'uploading' because a file was missing). The plan offers it and the teacher
+// presses Upload. Before: the new job copied the old job's 'done' for transmitter 3, so it began done, the server
+// was never asked and the card said "ready" for the week the job is kept.
+console.log("=== a finished upload added again is sent again: the old 'done' is not believed ===");
+{
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  const runs = [];
+  let hold = null;
+  const raw = {
+    async run(job, layouts, blobs, o) {
+      runs.push(layouts.map((l) => l.transmitter));
+      if (hold) await hold;
+      for (const l of layouts) { o.onState(l.transmitter, { kind: "done", chunks: 1, minutes: 1, raw: true }); o.onDone?.(l.transmitter); }
+      return {};
+    },
+  };
+  const q = tab({ store, keep, srv, raw });
+  await q.start(ME);
+  await q.add(addInput([1, 3]));
+  ok("the first upload ends done", await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  eq("transmitters 1 and 3 were sent", runs, [[1, 3]]);
+  let letGo;
+  hold = new Promise((r) => { letGo = r; });
+  await q.add(addInput([3]));
+  ok("transmitter 3 added again: the server is asked again", await until(() => runs.length === 2, 2000), JSON.stringify(runs));
+  eq("only transmitter 3 is sent again", runs, [[1, 3], [3]]);
+  ok("until the server has answered it is not shown as done", jobOf(q)?.phase !== "done" && jobOf(q)?.states?.[3]?.kind !== "done", `${jobOf(q)?.phase}, ${jobOf(q)?.states?.[3]?.kind}`);
+  ok("nor saved as done on the device", store.records.get(REC)?.states?.[3]?.kind !== "done");
+  letGo?.();
+  ok("and it ends done once the server has it", await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  q.stop();
+}
+{
+  // The 4-minute parts (no whole-file runner): the server is asked again too, and it skips the parts it holds.
+  const store = Q.memoryLarkStore(), keep = keeper("blob"), srv = server();
+  const q = tab({ store, keep, srv });
+  await q.start(ME);
+  await q.add(addInput([1]));
+  ok("parts: the first upload ends done", await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  await q.add(addInput([1]));
+  ok("parts: added again, the server checks transmitter 1 again", await until(() => srv.finished.length === 2, 2000), JSON.stringify(srv.finished));
+  eq("parts: nothing it already holds is uploaded again", srv.uploads.length, PARTS);
+  ok("parts: it ends done", await until(() => jobOf(q)?.phase === "done"), jobOf(q)?.phase);
+  q.stop();
+}
+
 // ---- 2. a reload carries on --------------------------------------------------------------------------------------
 console.log("=== a reload (or the deploy's reload) carries on by itself ===");
 for (const kind of ["blob", "handle"]) {

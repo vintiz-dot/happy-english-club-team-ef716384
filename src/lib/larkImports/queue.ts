@@ -614,10 +614,14 @@ export function makeLarkQueue(deps: LarkQueueDeps) {
       files.push({ key: f.key, name: f.name, relativePath: f.relativePath, bytes: f.bytes, lastModified: f.lastModified, transmitter: f.transmitter, device: f.device, kept });
     }
     inHand.set(id, hand);
-    const states: Record<number, TxState> = {};
-    if (old) for (const l of input.layouts) if (old.states[l.transmitter]?.kind === "done") states[l.transmitter] = old.states[l.transmitter];
+    // Every transmitter given here starts from nothing, also one the job before had as "done" (12 Dec 2026). That
+    // "done" used to be copied over, so a mic the server needed AGAIN (its lark_raw_uploads row went 'failed', or
+    // Fix it put it back to 'uploading' after a missing file) began done: the server was never asked, nothing was
+    // sent, and the card said it was ready for the week the job is kept. The server is the judge: lark_raw_begin
+    // answers a row it holds (uploaded, processing, done) unchanged and recorder_lark_begin lists the parts it
+    // has, so asking again for a mic that is really there costs one call and sends nothing twice.
     const rec: LarkJobRecord = {
-      id, userId, recordingId: input.recordingId, label: input.label, layouts: input.layouts, files, states,
+      id, userId, recordingId: input.recordingId, label: input.label, layouts: input.layouts, files, states: {},
       wanted: "run", addedAt: old?.addedAt ?? nowFn(), updatedAt: nowFn(),
     };
     const item = fresh(rec);
