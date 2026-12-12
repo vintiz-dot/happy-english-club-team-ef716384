@@ -41,6 +41,8 @@ export interface ModeProps {
   /** how many questions the game asks before its finale */
   gates: number;
   answers: GameAnswers;
+  /** words/questions from earlier units of a ready-made book set (passed by TeacherGames for Spell Vault). */
+  earlier?: Question[];
   /** a microphone opened on the teacher's tap, or null to play without one */
   ear: Ear | null;
   /** keep the finished game; a rejection is shown on the last screen in its own words */

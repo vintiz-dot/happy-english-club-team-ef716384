@@ -21,6 +21,7 @@ import { safeHttpUrl } from "@/lib/safeUrl";
 import { Gem, tint } from "./HudBits";
 import { useGateLog } from "./GateLog";
 import type { ModeProps } from "./modes/mode";
+import type { Question } from "@/lib/arcade/types";
 import "./hush.css";
 import "./spellVault.css";
 import type { VaultScene } from "./vault/VaultPlayer";
@@ -59,12 +60,16 @@ export function SpellVault(p: ModeProps) {
   // the class screen plays in crews, or one child alone (owner: "solo and team mode"); at home it is always one child
   const [style, setStyle] = useState<"team" | "solo">(p.plan.solo || p.players.length <= 1 ? "solo" : "team");
   const [soloId, setSoloId] = useState<string>(p.players[0]?.id ?? "");
+  // a ready-made book set in play: the words of the earlier units of the same book (the Games page passes them;
+  // read defensively, a mission at home and a teacher's own set have none)
+  const given = (p as ModeProps & { earlier?: Question[] }).earlier;
+  const earlier = Array.isArray(given) ? given : undefined;
   const build = useCallback((st: "team" | "solo", who: string) => {
     const one = p.players.find((x) => x.id === who) ?? p.players[0];
     return st === "solo"
-      ? startVault({ players: one ? [one] : [], crews: 1, questions: p.questions, plan: p.plan, gates: p.gates, seed })
-      : startVault({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, seed });
-  }, [p.players, p.crews, p.questions, p.plan, p.gates, seed]);
+      ? startVault({ players: one ? [one] : [], crews: 1, questions: p.questions, plan: p.plan, gates: p.gates, seed, earlier })
+      : startVault({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, seed, earlier });
+  }, [p.players, p.crews, p.questions, p.plan, p.gates, seed, earlier]);
   const [game, setGame] = useState<VaultState>(() => build(style, soloId));
   const gameRef = useRef(game);
   gameRef.current = game;
@@ -173,7 +178,7 @@ export function SpellVault(p: ModeProps) {
   const gateLog = useGateLog();
   useEffect(() => {
     if (phase !== "reveal" || !r || !gateLog || !r.target.from) return;
-    const q = p.questions.find((x) => x.id === r.target.from);
+    const q = p.questions.find((x) => x.id === r.target.from) ?? (r.target.src === "earlier" ? earlier?.find((x) => x.id === r.target.from) : undefined);
     if (!q) return;
     const solved = r.done === "solved";
     const last = r.rows[r.rows.length - 1];
@@ -302,7 +307,15 @@ export function SpellVault(p: ModeProps) {
             <p>The Hush has locked a word in the vault. Each row is one try: type a real English word with the right number of letters, spelled right.</p>
             {legend}
             <p className="sv-soft">A word we do not know is handed back and costs no try. There is no clock: take your time.</p>
-            {game.spare > 0 && <p className="sv-soft">{game.words.length - game.spare} of the words come from {solo ? "your teacher's" : "your"} questions (answers that are one word); {game.spare} more from the class's word list.</p>}
+            {(game.spare > 0 || game.review > 0) && (
+              <p className="sv-soft" data-sv-sources>
+                {game.words.length} {game.words.length === 1 ? "word" : "words"}: {[
+                  game.words.length - game.spare - game.review > 0 ? `${game.words.length - game.spare - game.review} from ${plan.solo ? "your teacher's" : "this"} set` : "",
+                  game.review > 0 ? `${game.review} coming back from ${game.review === 1 ? "an earlier unit" : "earlier units"}` : "",
+                  game.spare > 0 ? `${game.spare} from the class's word list` : "",
+                ].filter(Boolean).join(", ")}.
+              </p>
+            )}
           </div>
           {!plan.solo && p.players.length > 1 && (
             <div className="sv-style" role="radiogroup" aria-label="How to play">
