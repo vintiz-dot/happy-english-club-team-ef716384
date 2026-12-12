@@ -16,5 +16,7 @@ export interface GameProps {
   /** coins already saved, for power-ups */
   savedCoins: number;
   store: SpeakStore;
+  /** the child's best score in this game so far (0 or absent: none yet), to race against while playing */
+  best?: number;
   onEnd: (log: GameLog, seconds: number) => void;
 }
