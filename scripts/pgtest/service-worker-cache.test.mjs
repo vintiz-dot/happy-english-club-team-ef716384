@@ -52,5 +52,17 @@ const JS = "https://x.test/assets/TeacherDashboard-abc.js";
   const r = await get(w, JS);
   ok("a good cached script is served, and a page from the background refresh never overwrites it", r.body === "old" && w.store.get(JS).body === "old");
 }
+{
+  // Calendar links (11 Dec 2026): the worker leaves them to the network, so a stopped link is seen as stopped.
+  const CAL = "https://x.test/cal/0123456789abcdef0123456789abcdef.ics?peek=1";
+  const w = world({ cached: { [CAL]: res("BEGIN:VCALENDAR", "text/calendar") }, network: { [CAL]: res("Not found", "text/plain", 404) } });
+  let answered = false;
+  w.handlers.fetch({ request: { url: CAL, method: "GET", mode: "cors" }, respondWith: () => { answered = true; } });
+  ok("a calendar file is never answered from the cache (the worker steps aside)", answered === false);
+  const w2 = world({ network: { [CAL]: res("BEGIN:VCALENDAR", "text/calendar") } });
+  w2.handlers.fetch({ request: { url: CAL, method: "GET", mode: "cors" }, respondWith: () => {} });
+  await new Promise((r) => setTimeout(r, 5));
+  ok("and never kept", !w2.store.has(CAL));
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
