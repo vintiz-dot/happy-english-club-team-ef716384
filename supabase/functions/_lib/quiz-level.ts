@@ -143,9 +143,9 @@ export interface QuizSignal { date: string; teacher?: number | null; online?: { 
 
 /** The children's online scores count only with this many children... */
 export const ONLINE_MIN_CHILDREN = 3;
-/** ...and move the level at these averages. */
+/** ...and move the level at these averages (70-85% target -> <70% easier, >=85% harder; 70-85% about right). */
 export const ONLINE_EASY = 0.85;
-export const ONLINE_HARD = 0.5;
+export const ONLINE_HARD = 0.7;
 
 /**
  * The step from the class's last quizzes, newest first. Each quiz votes +1 (too easy: harder next time), 0 or -1
@@ -164,7 +164,7 @@ export function quizStep(signals: QuizSignal[]): { step: number; why: string[] }
     const o = s.online;
     if (o && o.n >= ONLINE_MIN_CHILDREN && Number.isFinite(o.pct)) {
       const pct = Math.round(o.pct * 100);
-      const v = o.pct >= ONLINE_EASY ? 1 : o.pct <= ONLINE_HARD ? -1 : 0;
+      const v = o.pct >= ONLINE_EASY ? 1 : o.pct < ONLINE_HARD ? -1 : 0;
       votes.push({ v, why: `${o.n} children scored ${pct}% on average on the quiz from ${s.date}` });
     }
   }

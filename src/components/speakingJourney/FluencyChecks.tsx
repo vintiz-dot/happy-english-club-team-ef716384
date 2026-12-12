@@ -18,11 +18,11 @@ type Hw = { id: string; title: string };
 type Sub = { student_id: string; homework_id: string; pronunciation: unknown; submitted_at: string };
 type Kid = { id: string; full_name: string | null };
 
-const TONE: Record<Trend, string> = { better: "text-emerald-700 dark:text-emerald-300", steady: "text-hec-ink-soft", worse: "text-rose-700 dark:text-rose-300" };
+const TONE: Record<Trend, string> = { better: "text-hec-leaf", steady: "text-hec-ink-soft", worse: "text-hec-danger" };
 
-export function FluencyChecks({ classId, nameOf }: { classId?: string; nameOf: (id: string) => string }) {
+export function FluencyChecks({ classId, studentId, nameOf }: { classId?: string; studentId?: string; nameOf: (id: string) => string }) {
   const q = useQuery({
-    queryKey: ["fluency-checks", classId ?? "all"],
+    queryKey: ["fluency-checks", classId ?? "all", studentId ?? "all"],
     queryFn: async () => {
       let hq = db.from("homeworks").select("id, title, class_id").ilike("title", "Fluency check%").eq("submission_type", "video").limit(500);
       if (classId) hq = hq.eq("class_id", classId);
@@ -30,14 +30,16 @@ export function FluencyChecks({ classId, nameOf }: { classId?: string; nameOf: (
       if (error) throw error;
       if (!hws?.length) return { rows: [] as FluencyCheckRow[], names: new Map<string, string>() };
       const titles = new Map<string, string>((hws as Hw[]).map((h) => [h.id, h.title]));
-      const { data: subs, error: e2 } = await db.from("video_submissions")
-        .select("student_id, homework_id, pronunciation, submitted_at").in("homework_id", [...titles.keys()]).limit(5000);
+      let sq = db.from("video_submissions")
+        .select("student_id, homework_id, pronunciation, submitted_at").in("homework_id", [...titles.keys()]);
+      if (studentId) sq = sq.eq("student_id", studentId);
+      const { data: subs, error: e2 } = await sq.limit(5000);
       if (e2) throw e2;
       const rows: FluencyCheckRow[] = ((subs ?? []) as Sub[]).map((s) => ({
         student_id: s.student_id, homework_id: s.homework_id, title: titles.get(s.homework_id) ?? "Fluency check",
         submitted_at: s.submitted_at, measures: measuresOf(s.pronunciation),
       }));
-      const ids = [...new Set(rows.map((r) => r.student_id))];
+      const ids = studentId ? [] : [...new Set(rows.map((r) => r.student_id))];
       const { data: kids } = ids.length ? await db.from("students").select("id, full_name").in("id", ids) : { data: [] };
       return { rows, names: new Map<string, string>(((kids ?? []) as Kid[]).map((k) => [k.id, k.full_name ?? "A child"])) };
     },
@@ -61,23 +63,29 @@ export function FluencyChecks({ classId, nameOf }: { classId?: string; nameOf: (
             <caption className="sr-only">Each child's fluency checks, oldest first, and the change from the first to the latest.</caption>
             <thead className="text-hec-ink-soft">
               <tr className="border-b border-hec-line">
-                <th scope="col" className="py-2 pr-3 font-medium">Child</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Checks (words a minute · long pauses a minute · words between pauses)</th>
+                {!studentId && <th scope="col" className="py-2 pr-3 font-medium">Child</th>}
+                <th scope="col" className="py-2 pr-3 font-medium">Checks (words a minute · long pauses a minute · runs)</th>
                 <th scope="col" className="py-2 font-medium">First to latest</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hec-line text-hec-ink">
               {kids.map((k) => (
                 <tr key={k.studentId} className="align-top">
-                  <td className="py-2 pr-3">
-                    <Link to={`/students/${k.studentId}?tab=journey`} className={cn("inline-flex min-h-hec-target items-center font-medium underline-offset-4 hover:underline", FOCUS)}>{name(k.studentId)}</Link>
-                  </td>
+                  {!studentId && (
+                    <td className="py-2 pr-3">
+                      <Link to={`/students/${k.studentId}?tab=journey`} className={cn("inline-flex min-h-hec-target items-center font-medium underline-offset-4 hover:underline", FOCUS)}>{name(k.studentId)}</Link>
+                    </td>
+                  )}
                   <td className="py-2 pr-3">
                     <ol className="space-y-1">
                       {k.checks.map((c) => (
                         <li key={c.homework_id} className="tabular-nums">
                           <span className="text-hec-ink-soft">{c.title.replace(/^Fluency check:\s*/, "")}: </span>
-                          {c.measures ? `${c.measures.words_per_minute} · ${c.measures.long_pauses_per_minute} · ${c.measures.mean_run_words}` : "not measured (no speech scores on this recording)"}
+                          {c.measures
+                            ? c.measures.words_per_minute > 0
+                              ? `${c.measures.words_per_minute} · ${c.measures.long_pauses_per_minute} · ${c.measures.mean_run_words}`
+                              : `${c.measures.speaking_seconds}s speech · ${c.measures.long_pauses_per_minute} pauses/min · ${c.measures.mean_run_seconds ?? c.measures.mean_run_words}s runs`
+                            : "not measured (no speech or pause scores on this recording)"}
                         </li>
                       ))}
                     </ol>

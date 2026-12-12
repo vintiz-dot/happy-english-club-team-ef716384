@@ -187,6 +187,80 @@ export function fluencyMeasures(times: { start: number; end: number }[]): Fluenc
   };
 }
 
+/**
+ * Pause measures from raw microphone audio without words or a transcript (Backlog 2.4, Conflict 4):
+ * measures speaking_seconds, long_pauses_per_minute (>= 1s silence), and mean_run_seconds
+ * (seconds of speech between pauses >= 0.25s).
+ */
+export interface AudioFluencyMeasures {
+  speaking_seconds: number;
+  long_pauses_per_minute: number;
+  mean_run_seconds: number;
+  total_seconds: number;
+}
+
+export function audioFluencyMeasures(rmsFrames: number[], frameSeconds: number): AudioFluencyMeasures | null {
+  if (!Array.isArray(rmsFrames) || !Number.isFinite(frameSeconds) || frameSeconds <= 0) return null;
+  const clean = rmsFrames.map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  if (clean.length === 0) return null;
+  const sorted = [...clean].sort((a, b) => a - b);
+  const floor = Math.min(0.03, Math.max(0.004, sorted[Math.floor(sorted.length * 0.15)] ?? 0.004));
+  const thr = Math.max(floor * 2.5, 0.015);
+  const active = clean.map((v) => v >= thr);
+  const first = active.indexOf(true);
+  const last = active.lastIndexOf(true);
+  if (first < 0 || last < first) return null;
+  const span = (last - first + 1) * frameSeconds;
+  if (!(span >= 10)) return null;
+
+  let speechFrames = 0;
+  let silentFrames = 0;
+  let runSpeechFrames = 0;
+  let longPauses = 0;
+  const runs: number[] = [];
+
+  for (let i = first; i <= last; i++) {
+    if (active[i]) {
+      if (silentFrames > 0) {
+        const gap = silentFrames * frameSeconds;
+        if (gap >= LONG_PAUSE_S) longPauses++;
+        if (gap >= RUN_PAUSE_S && runSpeechFrames > 0) {
+          runs.push(runSpeechFrames * frameSeconds);
+          runSpeechFrames = 0;
+        }
+        silentFrames = 0;
+      }
+      speechFrames++;
+      runSpeechFrames++;
+    } else {
+      silentFrames++;
+    }
+  }
+  if (runSpeechFrames > 0) runs.push(runSpeechFrames * frameSeconds);
+  if (runs.length === 0) return null;
+
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  const minutes = span / 60;
+  return {
+    speaking_seconds: Math.round(speechFrames * frameSeconds),
+    long_pauses_per_minute: r1(longPauses / minutes),
+    mean_run_seconds: r1(runs.reduce((a, b) => a + b, 0) / runs.length),
+    total_seconds: Math.round(span),
+  };
+}
+
+export function audioFluencyFromPcm(samples: Float32Array | number[], sampleRate: number, frameSeconds = 0.05): AudioFluencyMeasures | null {
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0 || !Number.isFinite(frameSeconds) || frameSeconds <= 0) return null;
+  const step = Math.max(1, Math.round(sampleRate * frameSeconds));
+  const rms: number[] = [];
+  for (let i = 0; i + step <= samples.length; i += step) {
+    let sum = 0;
+    for (let j = i; j < i + step; j++) sum += samples[j] * samples[j];
+    rms.push(Math.sqrt(sum / step));
+  }
+  return audioFluencyMeasures(rms, step / sampleRate);
+}
+
 const num = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;

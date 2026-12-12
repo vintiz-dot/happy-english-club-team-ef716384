@@ -67,7 +67,7 @@ eq("too easy twice: two steps; three times: still two (the most)", [L.quizStep([
 eq("too hard then too easy cancel out", L.quizStep([T("a", -1), T("b", 1)]).step, 0);
 eq("only the newest three count", L.quizStep([T("a", 0), T("b", 0), T("c", 0), T("d", 1)]).step, 0);
 eq("the teacher's word wins over the children's scores", L.quizStep([{ date: "a", teacher: -1, online: { n: 8, pct: 0.95 } }]).step, -1);
-eq("children's scores: 85% or more harder, 50% or less easier, between kept", [L.quizStep([O("a", 6, 0.9)]).step, L.quizStep([O("a", 6, 0.45)]).step, L.quizStep([O("a", 6, 0.7)]).step], [1, -1, 0]);
+eq("children's scores: 85% or more harder, under 70% easier, 70-85% kept", [L.quizStep([O("a", 6, 0.9)]).step, L.quizStep([O("a", 6, 0.65)]).step, L.quizStep([O("a", 6, 0.7)]).step, L.quizStep([O("a", 6, 0.84)]).step], [1, -1, 0, 0]);
 eq("fewer than 3 children online say nothing", L.quizStep([O("a", 2, 1)]), { step: 0, why: [] });
 eq("the scores are said in plain words", L.quizStep([O("2026-12-03", 6, 0.92)]).why, ["6 children scored 92% on average on the quiz from 2026-12-03"]);
 eq("a grade of 7/10 is 0.7; anything else is not a score", [L.gradeFraction("7/10"), L.gradeFraction(" 10 / 10 "), L.gradeFraction("A"), L.gradeFraction("3/0"), L.gradeFraction(null)], [0.7, 1, null, null, null]);
