@@ -136,7 +136,13 @@ export function TreasureTalk({ bank, skill, mastery, focusUnit, readAloud, ear, 
       <div className="mb-3 flex w-full max-w-2xl flex-col items-center gap-2" data-speak-trail>
         <ol className="flex flex-wrap justify-center gap-1.5" aria-label={en("tasks.left", { n: queue.length })}>
           {Array.from({ length: trail }, (_, i) => (
-            <li key={i} className={cn("h-2.5 w-6 rounded-full transition-colors duration-hec-2 ease-hec", i < cleared ? "bg-hec-brass-fill" : "bg-hec-line-strong", i === cleared && !still && "motion-safe:animate-pulse")} />
+            <li
+              key={i}
+              className={cn(
+                "h-2.5 rounded-full transition-all duration-hec-2 ease-hec",
+                i < cleared ? "w-6 bg-hec-brass-fill" : i === cleared ? (still ? "w-7 bg-hec-brass/60 ring-2 ring-hec-brass/30" : "w-8 bg-hec-brass/75 ring-2 ring-hec-brass/40") : "w-6 bg-hec-line-strong",
+              )}
+            />
           ))}
         </ol>
         {log.run > 0 && log.run < GOLDEN_RUN && !last && (

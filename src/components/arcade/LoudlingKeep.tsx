@@ -14,6 +14,8 @@
  * hurt and nobody loses: only crews are ranked, and the ending is always the whole class waking the Big Hush.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import { ITEMS, KEEP, answered, begin, buy, leaveShop, memberOf, offers, preview, roarDone, shopper, shouted, shown, standings, start, stars, summary, waveDone, type Bought, type Item, type KeepState } from "@/lib/arcade/modes/keep";
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
 import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
@@ -77,6 +79,7 @@ function ItemArt({ item }: { item: Item }) {
 }
 
 export function LoudlingKeep(p: LoudlingKeepProps) {
+  const still = useMotionLevel() !== "full";
   const micOn = usable(p.ear);
   const seed = useMemo(() => p.seed ?? Math.floor(Math.random() * 1e9) + 1, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [run, setRun] = useState<KeepState>(() => start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, seed, known: readAlbum(p.classId) }));
@@ -475,19 +478,19 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
         {albumOpen && <Album have={have} onClose={() => setAlbumOpen(false)} />}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "boss" && (
-          <div className="hb-ready kp-boss-in">
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in">
             <small>The last round</small>
             <div className="hb-d kp-boss-name">THE BIG HUSH!</div>
-            <small style={{ color: "#fff" }}>Sing it awake, crews!</small>
-          </div>
+            <small style={{ color: "var(--hb-white)" }}>Sing it awake, crews!</small>
+          </motion.div>
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "who" && t && crew && child && (
-          <div className="hb-ready" style={tint(crew.colour)}>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready" style={tint(crew.colour)}>
             <small>{t.boss ? "Sing to the Big Hush" : `Question ${questionNo} of ${roundSize}`} · {crew.name}</small>
             <div className="hb-name">{child.name}</div>
-            <small style={{ color: "#fff" }}>{t.boss ? "get ready!" : "answer for coins!"}</small>
-          </div>
+            <small style={{ color: "var(--hb-white)" }}>{t.boss ? "get ready!" : "answer for coins!"}</small>
+          </motion.div>
         )}
 
         {asking && t && crew && child && (
@@ -510,11 +513,11 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
         )}
 
         {run.phase === "shop" && lead?.beat === beat && lead.stage === "open" && (
-          <div className="hb-ready kp-open">
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-open">
             <small>Round {roundNo} is answered</small>
             <div className="hb-d kp-open-name">THE SHOP IS OPEN!</div>
-            <small style={{ color: "#fff" }}>{KEEP.pocket} coins of pocket money for every crew{buyerCrew && run.crews.length > 1 ? ` · first to choose: ${buyerCrew.name}` : ""}</small>
-          </div>
+            <small style={{ color: "var(--hb-white)" }}>{KEEP.pocket} coins of pocket money for every crew{buyerCrew && run.crews.length > 1 ? ` · first to choose: ${buyerCrew.name}` : ""}</small>
+          </motion.div>
         )}
 
         {shopping && buyerCrew && (
@@ -597,8 +600,8 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
             ) : (
               <div className="hb-d kp-tally-big"><span key={tally.woken} className="kp-tick">{tally.woken}</span> of {tally.of} awake</div>
             )}
-            {tally.done && tally.slipped > 0 && <small style={{ color: "#fff" }}>{tally.slipped} tiptoed past, fast asleep. You will wake them at the end.</small>}
-            {tally.done && tally.slipped === 0 && <small style={{ color: "#fff" }}>Every Hushling got its colour back.</small>}
+            {tally.done && tally.slipped > 0 && <small style={{ color: "var(--hb-white)" }}>{tally.slipped} tiptoed past, fast asleep. You will wake them at the end.</small>}
+            {tally.done && tally.slipped === 0 && <small style={{ color: "var(--hb-white)" }}>Every Hushling got its colour back.</small>}
             {tally.done && tally.woken > 0 && (
               <div className="kp-woke">
                 {run.wave.crews.map((c, i) => (c.woke > 0 ? (
@@ -612,14 +615,14 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
         )}
 
         {run.phase === "roar" && run.last && lastCrew && (
-          <div className="hb-banner kp-roar" style={{ ...tint(lastCrew.colour), right: 0 }} key={run.log.length}>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.88 }} animate={{ opacity: 1, scale: 1 }} transition={reward} className="hb-banner kp-roar" style={{ ...tint(lastCrew.colour), right: 0 }} key={run.log.length}>
             {run.last.ok ? (
               <>
                 <div className="hb-d">+{run.last.gems}</div>
                 <small className="hb-d">{lastCrew.name} sang to the Big Hush!{run.last.fullCrew ? " Everyone has had a turn: +100" : ""}</small>
               </>
-            ) : <small className="hb-d" style={{ color: "#d9b8ff" }}>Still sleepy. Everyone will wake it together!</small>}
-          </div>
+            ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>Still sleepy. Everyone will wake it together!</small>}
+          </motion.div>
         )}
 
         {run.phase === "shout" && (
@@ -638,12 +641,19 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
             <Stars count={starCount} />
             <div className="hb-sub">Your Loudlings woke {run.woken} of {run.walked} Hushlings · you woke the rest together</div>
             <div className="kp-end-row">
-              {standings(run).map((s) => (
-                <div key={s.crew.id} className="hb-glass kp-place" style={tint(s.crew.colour)}>
+              {standings(run).map((s, idx) => (
+                <motion.div
+                  key={s.crew.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass kp-place"
+                  style={tint(s.crew.colour)}
+                >
                   <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
                   <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
                   <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
             <AlbumButton have={have} faces={fresh.length ? fresh : [...have].slice(-5)} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />
@@ -656,7 +666,7 @@ export function LoudlingKeep(p: LoudlingKeepProps) {
 
         {run.phase !== "ready" && run.phase !== "podium" && run.phase !== "shout" && !shopping && (
           <div className="hb-foot">
-            <div className="hb-glass hb-chip kp-count"><span style={{ opacity: 0.7 }}>AWAKE</span><b className="hb-d" key={awakeNow}>{awakeNow}</b>{asleepNow > 0 && <><span style={{ opacity: 0.7 }}>ASLEEP</span><b className="hb-d" style={{ color: "#b9b4d6" }}>{asleepNow}</b></>}</div>
+            <div className="hb-glass hb-chip kp-count"><span style={{ opacity: 0.7 }}>AWAKE</span><b className="hb-d" key={awakeNow}>{awakeNow}</b>{asleepNow > 0 && <><span style={{ opacity: 0.7 }}>ASLEEP</span><b className="hb-d" style={{ color: "var(--hb-muted)" }}>{asleepNow}</b></>}</div>
             {nextUp && run.phase === "ask" && <div className="hb-glass hb-chip hb-next"><span style={{ opacity: 0.7 }}>NEXT UP</span><span className="hb-name" style={{ color: nextUp.colour }}>{nextUp.name}</span></div>}
           </div>
         )}

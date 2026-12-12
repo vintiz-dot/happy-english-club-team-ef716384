@@ -120,7 +120,10 @@ export function QuestionPanel(p: QuestionPanelProps) {
       const level = Math.min(1, (live.current.ear?.level() ?? 0) * 2.4);
       live.current.fx?.voice?.(level);
       const bars = waveRef.current?.children;
-      if (bars) for (let i = 0; i < bars.length; i++) (bars[i] as HTMLElement).style.height = `${8 + level * (40 + 52 * Math.abs(Math.sin(i * 1.7 + performance.now() / 130)))}%`;
+      if (bars) for (let i = 0; i < bars.length; i++) {
+        const sy = 0.08 + level * (0.4 + 0.52 * Math.abs(Math.sin(i * 1.7 + performance.now() / 130)));
+        (bars[i] as HTMLElement).style.transform = `scaleY(${sy.toFixed(3)})`;
+      }
     }, 70);
     return () => { clearInterval(id); live.current.fx?.voice?.(0); };
   }, [micOn, listening]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -302,7 +305,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
           <div className="hb-name hb-who-name">{p.who.name}</div>
           <div className="hb-who-crew">{p.who.group} · {t.together ? (solo ? "say it too" : "everyone") : "your turn"}</div>
         </div>
-        {p.phase === "ask" && (thinkLeft > 0 ? <Clock left={thinkLeft} of={plan.think} label="Think" colour="#5eeaff" /> : timeLeft != null && t.seconds ? <Clock left={timeLeft} of={t.seconds} /> : null)}
+        {p.phase === "ask" && (thinkLeft > 0 ? <Clock left={thinkLeft} of={plan.think} label="Think" colour="var(--hb-think)" /> : timeLeft != null && t.seconds ? <Clock left={timeLeft} of={t.seconds} /> : null)}
       </div>
       <div className="hb-rule" />
       {t.q.picture && <img className="hb-pic" src={t.q.picture} alt="" />}
@@ -380,7 +383,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
       ) : (
         <>
           <div>
-            <div className="hb-d hb-echo-head" style={{ color: p.echo?.ok ? "#b9ffb0" : "#d9b8ff" }}>{p.echo?.headline}</div>
+            <div className="hb-d hb-echo-head" style={{ color: p.echo?.ok ? "var(--hb-right)" : "var(--hb-soft-violet)" }}>{p.echo?.headline}</div>
             {p.echo?.note && <div className="hb-note">{p.echo.note}</div>}
           </div>
           {ans && (

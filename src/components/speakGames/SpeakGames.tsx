@@ -196,15 +196,15 @@ export function SpeakGames({
       </div>
 
       {/* the speaker rank: from everything ever said right, so it only grows (never a score, never a classmate) */}
-      <section className={cn(CARD, "flex items-center gap-4")} data-speak-rank>
-        <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hec-brass-fill text-hec-on-brass"><Award className="h-6 w-6" /></span>
+      <section className={cn(CARD, "flex items-center gap-4 shadow-hec-1 transition-shadow duration-hec-2 ease-hec hover:shadow-hec-2")} data-speak-rank>
+        <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hec-brass-fill text-hec-on-brass shadow-hec-1"><Award className="h-6 w-6" /></span>
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 text-hec-small text-hec-ink-soft">
             <T k="rank.title" noVi />
             <span className="font-display text-hec-h3 font-medium text-hec-ink">{en(rank.key as SpeakCopyKey)}</span>
           </p>
-          <div className="h-2 overflow-hidden rounded-full bg-hec-line" aria-hidden="true">
-            <div className="h-full rounded-full bg-hec-brass-fill transition-[width] duration-hec-3 ease-hec" style={{ width: `${Math.round(rank.share * 100)}%` }} />
+          <div className="h-2.5 overflow-hidden rounded-full bg-hec-line" aria-hidden="true">
+            <div className="h-full origin-left rounded-full bg-hec-brass-fill transition-transform duration-hec-3 ease-hec" style={{ transform: `scaleX(${Math.max(0.02, rank.share)})` }} />
           </div>
           <p className="text-hec-caption tabular-nums text-hec-ink-soft">
             {rank.nextKey ? <T k="rank.next" vars={{ n: rank.toNext, name: en(rank.nextKey as SpeakCopyKey) }} noVi /> : <T k="rank.top" noVi />}
@@ -224,9 +224,9 @@ export function SpeakGames({
       ) : games.length === 0 ? null : (
         <div className="grid gap-4 sm:grid-cols-2">
           {games.map((g) => (
-            <section key={g.game} className={cn(CARD, "flex flex-col gap-3")}>
+            <section key={g.game} className={cn(CARD, "flex flex-col gap-3 transition-all duration-hec-2 ease-hec hover:-translate-y-0.5 hover:shadow-hec-2")}>
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="inline-flex h-12 w-12 items-center justify-center rounded-hec-md bg-hec-brass-fill text-hec-on-brass">{g.icon}</span>
+                <span aria-hidden="true" className="inline-flex h-12 w-12 items-center justify-center rounded-hec-md bg-hec-brass-fill text-hec-on-brass shadow-hec-1">{g.icon}</span>
                 <h2 className="font-display text-hec-h2 font-medium text-hec-ink"><T k={g.name} /></h2>
               </div>
               <p className="flex-1 text-hec-body text-hec-ink-soft"><T k={g.body} /></p>
@@ -344,8 +344,8 @@ export function SpeakGames({
                   <span className="shrink-0 tabular-nums text-hec-ink-soft"><T k="unit.progress" vars={{ said: p.tried, all: p.tasks, kept: p.mastered }} noVi /></span>
                 </div>
                 <div className="relative mt-1 h-2 overflow-hidden rounded-full bg-hec-line" aria-hidden="true">
-                  <div className="absolute inset-y-0 left-0 rounded-full bg-hec-brass/40" style={{ width: `${p.tasks ? (p.tried / p.tasks) * 100 : 0}%` }} />
-                  <div className="absolute inset-y-0 left-0 rounded-full bg-hec-leaf" style={{ width: `${p.tasks ? (p.mastered / p.tasks) * 100 : 0}%` }} />
+                  <div className="absolute inset-0 origin-left rounded-full bg-hec-brass/40 transition-transform duration-hec-3 ease-hec" style={{ transform: `scaleX(${p.tasks ? p.tried / p.tasks : 0})` }} />
+                  <div className="absolute inset-0 origin-left rounded-full bg-hec-leaf transition-transform duration-hec-3 ease-hec" style={{ transform: `scaleX(${p.tasks ? p.mastered / p.tasks : 0})` }} />
                 </div>
               </li>
             );

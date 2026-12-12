@@ -9,6 +9,8 @@
  * a fixed few seconds, so nothing is won by being fast.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import { answered, begin, dashed, released, riderOf, standings, start, summary, type DashState } from "@/lib/arcade/laneDash";
 import { stopVoice } from "@/lib/speakGames/voice";
 import { Gem, tint } from "./HudBits";
@@ -20,6 +22,7 @@ import { HushWorld } from "./world/HushWorld";
 import "./hush.css";
 
 export function LaneDash(p: ModeProps) {
+  const still = useMotionLevel() !== "full";
   const micOn = usable(p.ear);
   const [run, setRun] = useState<DashState>(() => start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, answers: p.answers, seed: p.seed ?? Math.floor(Math.random() * 1e9) + 1 }));
   const runRef = useRef(run);
@@ -248,13 +251,23 @@ export function LaneDash(p: ModeProps) {
           </div>
         )}
 
-        {run.phase === "ask" && !atWall && t && crew && rider && (
-          <div className="hb-ready" style={tint(crew.colour)}>
-            <small>Wall {run.asked} · {crew.name}</small>
-            <div className="hb-name">{rider.name}</div>
-            <small style={{ color: "#fff" }}>get ready!</small>
-          </div>
-        )}
+        <AnimatePresence mode="wait">
+          {run.phase === "ask" && !atWall && t && crew && rider && (
+            <motion.div
+              key={`ready-${run.asked}-${rider.id}`}
+              initial={still ? false : { opacity: 0, scale: 0.9, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={still ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={soft}
+              className="hb-ready"
+              style={tint(crew.colour)}
+            >
+              <small>Wall {run.asked} · {crew.name}</small>
+              <div className="hb-name">{rider.name}</div>
+              <small style={{ color: "var(--hb-white)" }}>get ready!</small>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {run.phase === "ask" && atWall && t && crew && rider && (
           <QuestionGate
@@ -283,9 +296,16 @@ export function LaneDash(p: ModeProps) {
         )}
 
         {run.phase === "held" && crew && (
-          <div className="hb-banner hb-wide" style={tint(crew.colour)} key={`held-${run.asked}`}>
-            <small className="hb-d" style={{ color: "#d9b8ff" }}>The wall held. It comes back later.</small>
-          </div>
+          <motion.div
+            initial={still ? false : { opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={soft}
+            className="hb-banner hb-wide"
+            style={tint(crew.colour)}
+            key={`held-${run.asked}`}
+          >
+            <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>The wall held. It comes back later.</small>
+          </motion.div>
         )}
 
         {run.phase === "podium" && podiumShown && (
@@ -293,12 +313,19 @@ export function LaneDash(p: ModeProps) {
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>THE MILE IS AWAKE!</div>
             <div className="hb-sub">{run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · well played, {plan.solo ? p.players[0]?.name || "you" : "everyone"}</div>
             <div className="hb-podium">
-              {standings(run).map((s) => (
-                <div key={s.crew.id} className="hb-glass" style={tint(s.crew.colour)}>
+              {standings(run).map((s, idx) => (
+                <motion.div
+                  key={s.crew.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass"
+                  style={tint(s.crew.colour)}
+                >
                   <small>{plan.solo ? "your gems" : ["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
                   <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
                   <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">

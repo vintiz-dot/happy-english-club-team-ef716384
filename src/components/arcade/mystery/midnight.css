@@ -271,6 +271,15 @@
   .mg-flash { display: none; }
   .mg-shadow { display: none; }
 }
+html[data-hec-motion="off"] .mg-flash,
+html[data-hec-motion="off"] .mg-shadow { display: none; }
+html[data-hec-motion="off"] .mg-mote,
+html[data-hec-motion="off"] .mg-shade,
+html[data-hec-motion="off"] .mg-cell .mg-hang,
+html[data-hec-motion="off"] .mg-lock { animation: none !important; }
+html[data-hec-motion="calm"] .mg-mote,
+html[data-hec-motion="calm"] .mg-shade,
+html[data-hec-motion="calm"] .mg-cell[data-pick="true"] .mg-hang { animation: none !important; }
 
 /* the shared think ring: its word is wider than the ring in this card */
 .mg-root .hb-clock[aria-label="Think"] span { font-size: calc(var(--u) * 26); }

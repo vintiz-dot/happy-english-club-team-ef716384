@@ -71,9 +71,16 @@ export function PatternBlocks({ form, compact = false }: { form: CoachLesson["fo
 
 /** One example, big, with the words that matter lit and the slide's own note under it. */
 function ExampleCard({ text, note, marks }: CoachLesson["examples"][number]) {
+  const still = useMotionLevel() !== "full";
   const sides = noteSides(note);
   return (
-    <div className="w-full rounded-hec-lg border border-hec-line bg-hec-surface p-6 shadow-hec-2 sm:p-8" data-coach-example>
+    <motion.div
+      initial={still ? false : { opacity: 0, y: 12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={soft}
+      className="w-full rounded-hec-lg border border-hec-line bg-hec-surface p-6 shadow-hec-2 sm:p-8"
+      data-coach-example
+    >
       <p className="text-balance font-display text-hec-h1 font-medium text-hec-ink">
         {text.trim().split(/\s+/).map((w, i) => (
           // "a → b" in a slide is a sentence and what it becomes: drawn as two lines with the arrow between them
@@ -81,7 +88,18 @@ function ExampleCard({ text, note, marks }: CoachLesson["examples"][number]) {
             <span key={i} className="my-1 flex justify-center" aria-label="becomes"><ArrowDown className="h-6 w-6 text-hec-brass" aria-hidden="true" /></span>
           ) : (
             <span key={i}>
-              <span className={marks[i] ? "rounded-hec-sm bg-hec-brass/20 px-1 text-hec-brass" : undefined}>{w}</span>{" "}
+              {marks[i] ? (
+                <motion.span
+                  initial={still ? false : { scale: 0.88, opacity: 0.6 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(i % 6) }}
+                  className="inline-block rounded-hec-sm bg-hec-brass/20 px-1.5 text-hec-brass ring-1 ring-hec-brass/30"
+                >
+                  {w}
+                </motion.span>
+              ) : (
+                <span>{w}</span>
+              )}{" "}
             </span>
           )
         ))}
@@ -91,7 +109,7 @@ function ExampleCard({ text, note, marks }: CoachLesson["examples"][number]) {
           {sides ? (<><span>{sides.from}</span><ArrowRight className="h-5 w-5 text-hec-brass" aria-label="becomes" /><span className="font-medium text-hec-ink">{sides.to}</span></>) : note}
         </p>
       )}
-    </div>
+    </motion.div>
   );
 }
 
@@ -276,7 +294,7 @@ export function GrammarCoach({ rule, mastery, readAloud, ear, onEnd }: GameProps
           </div>
 
           {/* The way on stays in reach under a long screen: it holds to the bottom of the stage while the page scrolls. */}
-          <div className="sticky bottom-0 z-[5] flex w-full flex-col items-center gap-3 bg-hec-paper/95 py-3 backdrop-blur" data-coach-way>
+          <div className="sticky bottom-0 z-[5] flex w-full flex-col items-center gap-3 border-t border-hec-line/60 bg-hec-paper py-3" data-coach-way>
           <div className="flex flex-wrap items-center justify-center gap-2">
             {see > 0 && (
               <button type="button" className={BUTTON_QUIET} onClick={() => { hush(); setSee(see - 1); }} data-coach-back aria-label={en("grammar.see.back")}>

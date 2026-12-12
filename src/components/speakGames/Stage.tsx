@@ -24,10 +24,10 @@ export function Stage({ title, onQuit, bar, overlay, children }: { title: string
       <div data-hec-theme="ivory" data-speak-stage role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[70] flex flex-col overflow-y-auto bg-hec-paper text-hec-ink">
         {/* the task's seconds draining: transform only */}
         <style>{"@keyframes speak-drain{from{transform:scaleX(1)}to{transform:scaleX(0)}}"}</style>
-        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-hec-line bg-hec-paper/95 px-3 py-2 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-hec-line bg-hec-paper px-3 py-2 shadow-hec-1 sm:px-6">
           <button
             type="button" onClick={onQuit} aria-label={en("quit")} title={en("quit")}
-            className={cn("inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hec-line-strong bg-hec-raised text-hec-ink transition-colors duration-hec-1 ease-hec hover:bg-hec-sunken motion-safe:active:scale-95", FOCUS)}
+            className={cn("inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hec-line-strong bg-hec-raised text-hec-ink transition-all duration-hec-1 ease-hec hover:bg-hec-sunken motion-safe:active:scale-95", FOCUS)}
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

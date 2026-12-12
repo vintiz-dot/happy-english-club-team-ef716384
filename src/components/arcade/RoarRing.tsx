@@ -10,6 +10,8 @@
  * class waking the Big Hush together.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import { albumOf, answered, begin, memberOf, met, roarDone, shouted, standings, start, stars, summary, wokeDone, RING, type RingState, type Woke } from "@/lib/arcade/modes/ring";
 import { addToAlbum, readAlbum } from "@/lib/arcade/monsters/album";
 import { RARITY_NAME, loudling } from "@/lib/arcade/monsters/roster";
@@ -34,6 +36,7 @@ export const RING_SHOUT = "Wake up!";
 type Lead = { beat: string; stage: "giant" | "boss" | "who" | "go" };
 
 export function RoarRing(p: RoarRingProps) {
+  const still = useMotionLevel() !== "full";
   const micOn = usable(p.ear);
   const seed = useMemo(() => p.seed ?? Math.floor(Math.random() * 1e9) + 1, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [run, setRun] = useState<RingState>(() => start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, seed, known: readAlbum(p.classId) }));
@@ -367,14 +370,21 @@ export function RoarRing(p: RoarRingProps) {
           <>
             <div className="hb-crate-top"><div className="hb-d">MEET YOUR CHAMPIONS!</div><small>They grow when your crew answers right</small></div>
             <div className="rr-meet">
-              {run.crews.filter((c) => out.includes(c.id)).map((c) => {
+              {run.crews.filter((c) => out.includes(c.id)).map((c, idx) => {
                 const m = loudling(run.champs[c.id].monster);
                 return (
-                  <div key={c.id} className="hb-glass rr-meet-card" style={{ ...tint(c.colour), borderColor: c.colour }}>
+                  <motion.div
+                    key={c.id}
+                    initial={still ? false : { opacity: 0, y: 20, scale: 0.9 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                    className="hb-glass rr-meet-card"
+                    style={{ ...tint(c.colour), borderColor: c.colour }}
+                  >
                     <small>{c.name}</small>
                     <b className="hb-d">{m?.name ?? "?"}</b>
                     <span>“{m?.sound ?? ""}”</span>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -382,27 +392,27 @@ export function RoarRing(p: RoarRingProps) {
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "giant" && run.giant && (
-          <div className="hb-ready kp-boss-in">
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in">
             <small>{run.giant.n === 1 ? "A sleeping giant" : `Giant ${run.giant.n}`}</small>
             <div className="hb-d kp-boss-name">{run.giant.n === 1 ? "A SNORER!" : "ANOTHER SNORER!"}</div>
-            <small style={{ color: "#fff" }}>{run.giant.need} roars will wake it. Who is it?</small>
-          </div>
+            <small style={{ color: "var(--hb-white)" }}>{run.giant.need} roars will wake it. Who is it?</small>
+          </motion.div>
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "boss" && (
-          <div className="hb-ready kp-boss-in">
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready kp-boss-in">
             <small>The last round</small>
             <div className="hb-d kp-boss-name">THE BIG HUSH!</div>
-            <small style={{ color: "#fff" }}>Roar it awake, crews!</small>
-          </div>
+            <small style={{ color: "var(--hb-white)" }}>Roar it awake, crews!</small>
+          </motion.div>
         )}
 
         {run.phase === "ask" && lead?.beat === beat && lead.stage === "who" && t && crew && child && (
-          <div className="hb-ready" style={tint(crew.colour)}>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.9, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={soft} className="hb-ready" style={tint(crew.colour)}>
             <small>{t.boss ? "Roar at the Big Hush" : `Turn ${t.gate}`} · {crew.name}</small>
             <div className="hb-name">{child.name}</div>
-            <small style={{ color: "#fff" }}>answer for a roar!</small>
-          </div>
+            <small style={{ color: "var(--hb-white)" }}>answer for a roar!</small>
+          </motion.div>
         )}
 
         {(run.phase === "ask" || run.phase === "roar") && run.giant && !boss && !(lead?.beat === beat && lead.stage === "giant") && (
@@ -426,7 +436,7 @@ export function RoarRing(p: RoarRingProps) {
         )}
 
         {roar && roarCrew && run.last && (
-          <div className="hb-banner kp-roar" style={{ ...tint(roarCrew.colour), right: 0 }} key={`${run.log.length}:${grown ? "g" : ""}`}>
+          <motion.div initial={still ? false : { opacity: 0, scale: 0.88 }} animate={{ opacity: 1, scale: 1 }} transition={reward} className="hb-banner kp-roar" style={{ ...tint(roarCrew.colour), right: 0 }} key={`${run.log.length}:${grown ? "g" : ""}`}>
             {roar.power > 0 ? (
               <>
                 <div className="hb-d">+{run.last.gems}</div>
@@ -436,12 +446,12 @@ export function RoarRing(p: RoarRingProps) {
                   {run.last.fullCrew ? " Everyone has had a turn: +100" : ""}
                 </small>
               </>
-            ) : <small className="hb-d" style={{ color: "#d9b8ff" }}>{roar.boss ? "Still sleepy. Everyone will wake it together!" : "Snore... it sleeps on. That question comes back later."}</small>}
-          </div>
+            ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>{roar.boss ? "Still sleepy. Everyone will wake it together!" : "Snore... it sleeps on. That question comes back later."}</small>}
+          </motion.div>
         )}
 
         {card && woken && (
-          <div className="kp-card" data-rarity={card.rarity} style={tint(woken.colour)} role="status" key={card.n}>
+          <motion.div initial={still ? false : { opacity: 0, y: 28, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={reward} className="kp-card" data-rarity={card.rarity} style={tint(woken.colour)} role="status" key={card.n}>
             <div className="kp-card-top">
               <span className="kp-rarity">{RARITY_NAME[card.rarity]}</span>
               {card.isNew && <span className="hb-d kp-new">NEW!</span>}
@@ -449,10 +459,10 @@ export function RoarRing(p: RoarRingProps) {
             <div className="hb-d kp-card-name">{woken.name}</div>
             <div className="kp-card-says">“{woken.sound}”</div>
             <div className="kp-card-what">
-              <Gem colour="#ffd166" /><b className="hb-d">+{RING.wakeBonus}</b>
+              <Gem colour="var(--hb-gold)" /><b className="hb-d">+{RING.wakeBonus}</b>
               <span>for every crew: you woke it together!</span>
             </div>
-          </div>
+          </motion.div>
         )}
 
         {run.phase === "shout" && (
@@ -471,12 +481,19 @@ export function RoarRing(p: RoarRingProps) {
             <Stars count={starCount} />
             <div className="hb-sub">Your roars woke {run.wokenGiants.length} {run.wokenGiants.length === 1 ? "giant" : "giants"} · you woke the Big Hush together</div>
             <div className="kp-end-row">
-              {standings(run).map((s) => (
-                <div key={s.crew.id} className="hb-glass kp-place" style={tint(s.crew.colour)}>
+              {standings(run).map((s, idx) => (
+                <motion.div
+                  key={s.crew.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass kp-place"
+                  style={tint(s.crew.colour)}
+                >
                   <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
                   <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
                   <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
             <AlbumButton have={have} faces={fresh.length ? fresh : run.wokenGiants} fresh={fresh.length} onOpen={() => setAlbumOpen(true)} />

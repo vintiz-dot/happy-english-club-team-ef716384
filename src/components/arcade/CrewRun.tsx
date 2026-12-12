@@ -8,6 +8,8 @@
  * and praise names the crew and what it did.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import { answer, arrive, begin, pick, proceed, riderOf, shouted, skip, standings, start, summary, SHOUT, type RunState, type RunSummary, type RiderIn } from "@/lib/arcade/crewRun";
 import type { Plan } from "@/lib/arcade/levels";
 import type { GameAnswers, Question } from "@/lib/arcade/types";
@@ -32,6 +34,7 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =>
 });
 
 export function CrewRun(p: CrewRunProps) {
+  const still = useMotionLevel() !== "full";
   const micOn = usable(p.ear);
   const [run, setRun] = useState<RunState>(() => start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, answers: p.answers, mic: micOn, seed: p.seed ?? Math.floor(Math.random() * 1e9) + 1 }));
   const runRef = useRef(run);
@@ -357,13 +360,23 @@ export function CrewRun(p: CrewRunProps) {
           </div>
         )}
 
-        {run.phase === "ride" && t && crew && rider && (
-          <div className="hb-ready" style={tint(crew.colour)}>
-            <small>{t.boss ? "Hit the Hush" : `Gate ${t.gate}`} · {crew.name}</small>
-            <div className="hb-name">{rider.name}</div>
-            <small style={{ color: "#fff" }}>get ready!</small>
-          </div>
-        )}
+        <AnimatePresence mode="wait">
+          {run.phase === "ride" && t && crew && rider && (
+            <motion.div
+              key={`ride-${run.gate}-${rider.id}`}
+              initial={still ? false : { opacity: 0, scale: 0.9, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={still ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={soft}
+              className="hb-ready"
+              style={tint(crew.colour)}
+            >
+              <small>{t.boss ? "Hit the Hush" : `Gate ${t.gate}`} · {crew.name}</small>
+              <div className="hb-name">{rider.name}</div>
+              <small style={{ color: "var(--hb-white)" }}>get ready!</small>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {(run.phase === "gate" || run.phase === "echo") && t && crew && rider && (
           <QuestionPanel
@@ -380,32 +393,57 @@ export function CrewRun(p: CrewRunProps) {
         )}
 
         {run.phase === "echo" && run.last && lastCrew && (
-          <div className="hb-banner" style={tint(lastCrew.colour)} key={run.log.length}>
+          <motion.div
+            initial={still ? false : { opacity: 0, scale: 0.86, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={reward}
+            className="hb-banner"
+            style={tint(lastCrew.colour)}
+            key={run.log.length}
+          >
             {run.last.ok ? (
               <>
                 <div className="hb-d">+{run.last.gems}</div>
                 <small className="hb-d">{praise}{run.last.fullCrew ? " Every rider has had a turn: +100" : ""}</small>
               </>
-            ) : <small className="hb-d" style={{ color: "#d9b8ff" }}>Nearly. Listen to the answer.</small>}
-          </div>
+            ) : <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>Nearly. Listen to the answer.</small>}
+          </motion.div>
         )}
 
         {(run.phase === "crate" || run.phase === "prize") && lastCrew && (
           <>
-            <div className="hb-crate-top" style={tint(lastCrew.colour)} key={run.phase}>
+            <motion.div
+              initial={still ? false : { opacity: 0, y: -14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={soft}
+              className="hb-crate-top"
+              style={tint(lastCrew.colour)}
+              key={run.phase}
+            >
               {run.phase === "crate" ? (
                 <>
                   <div className="hb-d">{lastCrew.name.toUpperCase()}, PICK A CRATE!</div>
                   <small>{micOn && plan.mic ? "Say one, two or three" : "Tap one, or press 1, 2 or 3"}</small>
                 </>
               ) : <div className="hb-d hb-prize" role="status">{run.prize?.text}</div>}
-            </div>
+            </motion.div>
             {run.phase === "crate" && (
               <div className="hb-crates">
                 {[0, 1, 2].map((i) => (
-                  <button key={i} type="button" className="hb-crate" style={tint(["#39e6ff", "#ffd166", "#ff4fd8"][i])} onClick={() => choose(i)} aria-label={`Crate ${i + 1}`}>
+                  <motion.button
+                    key={i}
+                    type="button"
+                    className="hb-crate"
+                    initial={still ? false : { opacity: 0, y: 30, scale: 0.88 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ ...reward, delay: still ? 0 : stagger(i) }}
+                    whileTap={still ? undefined : { scale: 0.94 }}
+                    style={tint(["var(--hb-cyan)", "var(--hb-gold)", "var(--hb-pink)"][i])}
+                    onClick={() => choose(i)}
+                    aria-label={`Crate ${i + 1}`}
+                  >
                     <b className="hb-d">{i + 1}</b>
-                  </button>
+                  </motion.button>
                 ))}
               </div>
             )}
@@ -427,12 +465,19 @@ export function CrewRun(p: CrewRunProps) {
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>ECHO CITY IS AWAKE!</div>
             <div className="hb-sub">{firsts.filter((l) => l.ok).length} of {firsts.length} right first time · well played, everyone</div>
             <div className="hb-podium">
-              {standings(run).map((s) => (
-                <div key={s.crew.id} className="hb-glass" style={tint(s.crew.colour)}>
+              {standings(run).map((s, idx) => (
+                <motion.div
+                  key={s.crew.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass"
+                  style={tint(s.crew.colour)}
+                >
                   <small>{["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
                   <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
                   <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
