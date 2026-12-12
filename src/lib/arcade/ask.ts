@@ -7,7 +7,7 @@
  *
  * Pure: the suite loads it with judge.ts and levels.ts (scripts/pgtest/arcade.test.mjs).
  */
-import { frameOf, rng, tapOptions, wayFor, type Way } from "./judge";
+import { frameOf, judgeTap, rng, tapOptions, wayFor, type Way } from "./judge";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
 
@@ -121,8 +121,10 @@ export function afterMiss(ask: Ask, plan: Plan, a: Answer, rand: () => number): 
     // the tempting wrong answer, when the child fell for it: why it is wrong, before the second try
     if (q.trap && q.trapWhy && a.picked && a.picked.trim().toLowerCase() === q.trap.trim().toLowerCase()) ask.note = q.trapWhy;
     if (ask.way.by === "tap" && ask.way.options && ask.way.options.length > 2) {
-      // one wrong option goes: the one just tapped, or else any wrong one
-      const wrong = ask.way.options.filter((o) => !ask.struck.includes(o) && o !== a.picked);
+      // one wrong option goes: the one just tapped, or else any wrong one. Never the right one: a crossed-out option
+      // cannot be tapped, so a miss with nothing tapped (time up, "I don't know", the teacher's "Not yet") left the
+      // second try with no right answer one time in four (audit, 12 Dec 2026)
+      const wrong = ask.way.options.filter((o) => !ask.struck.includes(o) && o !== a.picked && !judgeTap(q, o).ok);
       if (a.picked && !ask.struck.includes(a.picked)) ask.struck.push(a.picked);
       else if (wrong.length > 1) ask.struck.push(wrong[Math.floor(rand() * wrong.length)]);
     }

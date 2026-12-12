@@ -100,6 +100,32 @@ console.log("every retry has a hint; the tempting wrong answer is explained");
   const b = A.openAsk(ch, plan, "question", [ch], rand, false);
   A.afterMiss(b, plan, { ok: false, picked: "dog" }, rand);
   eq("falling for the trap says why it is wrong, and that option goes", [b.note, b.struck], ["Two is more than one: add -s.", ["dog"]]);
+
+  // Audit, 12 Dec 2026: a miss with no option tapped (time ran out, "I don't know", the teacher's "Not yet") crossed
+  // out any option at random, the right one too: one time in four the second try could not be answered.
+  const four = { ...ch, id: "c4", options: ["dog", "dogs", "doges", "dogies"], trap: undefined, trapWhy: undefined };
+  const say = (answer, i) => ({ id: `s${i}`, q: `Picture ${i}`, type: "say", answer, accept: i === 0 ? ["A red apple."] : [], options: [], explain: "", picture: "", level: 1, seconds: null, keywords: [], by: "tap" });
+  const set = ["It's a red apple.", "It's a big dog.", "It's a small cat.", "I can see a bird."].map(say);
+  let lost = 0, gone = 0, kept = 0, tries = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const r = J.rng(seed);
+    for (const [q, from] of [[four, [four]], [set[0], set]]) {
+      for (const miss of [{ ok: false }, { ok: false, teacher: true }, { ok: false, by: "say", unheard: true }]) {
+        const x = A.openAsk(q, plan, "question", from, r, false);
+        if (x.way.by !== "tap") continue;
+        tries++;
+        A.afterMiss(x, plan, miss, r);
+        if (x.struck.some((o) => J.judgeTap(q, o).ok)) lost++;
+        if (x.struck.length === 1) gone++;
+        if (x.way.options.some((o) => !x.struck.includes(o) && J.judgeTap(q, o).ok)) kept++;
+      }
+    }
+  }
+  eq("a miss with nothing tapped never crosses out the right answer", [lost, tries > 2000], [0, true]);
+  eq("one wrong option still goes, and the right one can still be tapped", [gone, kept], [tries, tries]);
+  const three = A.openAsk(ch, plan, "question", [ch], rand, false);
+  A.afterMiss(three, plan, { ok: false }, rand);
+  ok("three options: a wrong one goes and a wrong one stays, so it is still a choice", three.struck.length === 1 && three.struck[0] !== "dogs" && three.way.options.filter((o) => !three.struck.includes(o)).length === 2, JSON.stringify(three.struck));
 }
 
 console.log("ages 4-6 never type or build (the floor for levels 0-1)");
