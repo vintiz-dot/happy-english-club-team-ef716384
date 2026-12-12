@@ -788,27 +788,55 @@
     return picFrame(url, cap, "pan-b");
   }
 
+  function obsStarSvg(sz) {
+    var s = sz || 46;
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" class="obs-star-svg" aria-hidden="true">' +
+      '<defs><linearGradient id="tvGem" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="#6de3ff"/><stop offset="48%" stop-color="#9b72cb"/><stop offset="100%" stop-color="#ffffff"/>' +
+      '</linearGradient></defs>' +
+      '<path d="M12 1.2 C12.95 7.9 16.1 11.05 22.8 12 C16.1 12.95 12.95 16.1 12 22.8 C11.05 16.1 7.9 12.95 1.2 12 C7.9 11.05 11.05 7.9 12 1.2 Z" fill="url(#tvGem)"/></svg>';
+  }
+
+  function padRk(n) {
+    if (n == null) return "\u2013";
+    return n < 10 ? "0" + n : String(n);
+  }
+
   function leaderboard(f) {
     var top = ranked(f.leaderboard).slice(0, 10);
+    var maxPts = Math.max(1, (top[0] && top[0].points) || 1);
     var order = [top[1], top[0], top[2]];
-    var heights = [160, 200, 125];
+    var heights = [166, 212, 134];
+    var tiers = ["pod-r2", "pod-r1", "pod-r3"];
     var pods = "";
     for (var i = 0; i < 3; i++) {
       var p = order[i];
       if (!p) { pods += '<div class="pod"></div>'; continue; }
-      pods += '<div class="pod rise d' + (i + 1) + '">' +
-        (p.rank === 1 ? '<div class="fx-glow" data-fx="halo" data-at="34"></div><div class="fx-burst" data-fx="confetti" data-at="34"></div><div class="fx-glint" data-fx="glint" data-r="135" data-at="44"></div><div class="crown" data-fx="drop" data-at="24">♛</div>' : "") +
-        photo(p, p.rank === 1 ? 170 : 140) +
-        '<div class="name">'  + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div>" +
-        '<div class="block" data-fx="grow' + (p.rank === 1 ? " sheen" : "") + '" data-at="' + [10, 4, 16][i] + '" style="height:' + heights[i] + 'px"><div class="rk" data-fx="stamp" data-at="' + [20, 14, 26][i] + '">' + p.rank + '</div><div class="pts" data-fx="row countup" data-at="' + [18, 12, 24][i] + '">' + fmt(p.points) + " pts</div></div></div>";
+      var isFirst = p.rank === 1;
+      var pct = Math.max(18, Math.round(((p.points || 0) / maxPts) * 100));
+      pods += '<div class="pod ' + tiers[i] + ' rise d' + (i + 1) + '">' +
+        (isFirst ? '<div class="fx-glow" data-fx="halo" data-at="34"></div><div class="fx-burst" data-fx="confetti" data-at="34"></div><div class="fx-glint" data-fx="glint" data-r="138" data-at="44"></div><div class="crown obs-crown" data-fx="drop" data-at="24">' + obsStarSvg(58) + '</div>' : "") +
+        photo(p, isFirst ? 168 : 136) +
+        '<div class="name">' + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div>" +
+        '<div class="block obs-block" data-fx="grow' + (isFirst ? " sheen" : "") + '" data-at="' + [10, 4, 16][i] + '" style="height:' + heights[i] + 'px">' +
+          '<div class="obs-rail"></div>' +
+          '<div class="rk" data-fx="stamp" data-at="' + [20, 14, 26][i] + '">' + padRk(p.rank) + "</div>" +
+          '<div class="pts" data-fx="row countup" data-at="' + [18, 12, 24][i] + '">' + fmt(p.points) + " pts</div>" +
+          '<div class="obs-pod-bar"><div class="obs-pod-fill" style="width:' + pct + '%"></div></div>' +
+        "</div></div>";
     }
     var rest = "";
     for (var j = 3; j < top.length; j++) {
       var r = top[j];
-      rest += '<div class="item card row" data-fx="slide" data-at="' + (24 + (j - 3) * 3) + '" style="-webkit-align-items:center;align-items:center"><div class="rk">' + r.rank + "</div>" + photo(r, 56) +
-        '<div style="margin-left:14px;min-width:0" class="grow"><div class="nm">' + esc(r.name) + '</div><div class="pt">' + fmt(r.points) + " pts</div></div></div>";
+      var rpct = Math.max(14, Math.round(((r.points || 0) / maxPts) * 100));
+      rest += '<div class="item obs-item card row" data-fx="slide" data-at="' + (24 + (j - 3) * 3) + '" style="-webkit-align-items:center;align-items:center">' +
+        '<div class="rk">' + padRk(r.rank) + "</div>" + photo(r, 56) +
+        '<div style="margin-left:14px;min-width:0" class="grow">' +
+          '<div class="row obs-item-head"><div class="nm grow">' + esc(r.name) + '</div><div class="pt">' + fmt(r.points) + " pts</div></div>" +
+          '<div class="obs-bar"><div class="obs-fill" data-fx="bar" data-at="' + (28 + (j - 3) * 3) + '" style="width:' + rpct + '%"></div></div>' +
+        "</div></div>";
     }
-    return '<div class="row podium" data-fx="beams" data-at="2">' + pods + '</div><div class="row wrap rest">' + rest + "</div>";
+    return '<div class="obs-stage"><div class="obs-aura"></div><div class="row podium" data-fx="beams" data-at="2">' + pods + '</div><div class="row wrap rest">' + rest + "</div></div>";
   }
 
   function boards(list) {
@@ -816,16 +844,24 @@
     for (var i = 0; i < list.length; i++) {
       var b = list[i], lines = "";
       var dense = b.top.length > 6;
+      var topPts = Math.max(1, (b.top[0] && b.top[0].points) || 1);
       for (var j = 0; j < b.top.length; j++) {
         var s = b.top[j];
         var at = 8 + i * 6 + j * 2;
-        lines += '<div class="line row" data-fx="row" data-at="' + at + '">' + '<div class="rk">' + rankText(s) + "</div>" + photo(s, dense ? 46 : 74) +
-          '<div class="nm grow">' + esc(s.name) + '</div><div class="pt" data-fx="count" data-at="' + (at + 4) + '">' + fmt(s.points) + "</div></div>";
+        var spct = Math.max(12, Math.round(((s.points || 0) / topPts) * 100));
+        lines += '<div class="line row' + (j === 0 && s.rank === 1 ? " obs-lead" : "") + '" data-fx="row" data-at="' + at + '">' +
+          '<div class="rk">' + (s.rank != null ? padRk(s.rank) : "\u2013") + "</div>" + photo(s, dense ? 46 : 70) +
+          '<div class="obs-bcol grow">' +
+            '<div class="row obs-bhead"><div class="nm grow">' + esc(s.name) + '</div><div class="pt" data-fx="count" data-at="' + (at + 4) + '">' + fmt(s.points) + "</div></div>" +
+            '<div class="obs-bar"><div class="obs-fill" style="width:' + spct + '%"></div></div>' +
+          "</div></div>";
       }
-      html += '<div class="board card col rise d' + (i + 1) + (dense ? " dense" : "") + '"><div class="bh">' + esc(b.class_name) + '</div><div class="bs">' +
+      html += '<div class="board obs-board card col rise d' + (i + 1) + (dense ? " dense" : "") + '">' +
+        '<div class="obs-rail"></div>' +
+        '<div class="bh">' + esc(b.class_name) + '</div><div class="bs">' +
         esc((b.curriculum || "") + (b.students ? " · " + b.students + " students" : "")) + "</div>" + lines + "</div>";
     }
-    return '<div class="row boards">' + html + "</div>";
+    return '<div class="obs-stage obs-stage-pad"><div class="obs-aura"></div><div class="row boards">' + html + "</div></div>";
   }
 
   function everyone(list, offset) {
@@ -834,13 +870,14 @@
       var lines = "";
       for (var j = 0; j < cols[c].length; j++) {
         var p = cols[c][j];
-        lines += '<div class="ev-line row" data-fx="row" data-at="' + (6 + c * 5 + j * 2) + '">' + '<div class="rk">' + rankText(p) + "</div>" + photo(p, 44) +
+        lines += '<div class="ev-line row' + (p.rank && p.rank <= 3 ? " obs-ev-top" : "") + '" data-fx="row" data-at="' + (6 + c * 5 + j * 2) + '">' +
+          '<div class="rk">' + (p.rank != null ? padRk(p.rank) : "\u2013") + "</div>" + photo(p, 44) +
           '<div class="grow ev-who"><div class="nm">' + esc(p.name) + '</div><div class="cls">' + esc(p.class_name || "") + "</div></div>" +
           '<div class="pt">' + fmt(p.points) + "</div></div>";
       }
-      html += '<div class="ev-col card col rise d' + (c + 1) + '">' + lines + "</div>";
+      html += '<div class="ev-col obs-ev card col rise d' + (c + 1) + '">' + lines + "</div>";
     }
-    return '<div class="findme rise" data-fx="nudge">Ba mẹ tìm tên con trên bảng nhé! <span class="en-s">Find your child on the board</span></div><div class="row everyone">' + html + "</div>";
+    return '<div class="obs-stage obs-stage-pad"><div class="obs-aura"></div><div class="findme obs-findme rise" data-fx="nudge">Ba mẹ tìm tên con trên bảng nhé! <span class="en-s">Find your child on the board</span></div><div class="row everyone">' + html + "</div></div>";
   }
 
   function champions(list) {
