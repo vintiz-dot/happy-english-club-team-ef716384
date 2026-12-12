@@ -30,6 +30,7 @@
  */
 import { CREW_LOOKS, gemsFor } from "../crews";
 import { shuffled } from "../judge";
+import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
 import type { Plan } from "../levels";
 import type { AnswerBy, Question } from "../types";
 import type { CaseFile, Contradiction, Evidence, ReportLine, Statement } from "./types";
@@ -194,7 +195,7 @@ export function start(cfg: Config): FileState {
   for (let i = 0; i < n; i++) s.crews.push({ id: i, ...CREW_LOOKS[i], riders: [], next: 0, gems: 0, streak: 0, leads: 0, catches: 0, brought: 0, slips: 0 });
   order.forEach((p, i) => s.crews[i % n].riders.push({ id: p.id, name: p.name, turns: 0, right: 0 }));
   for (const c of s.crews) if (!c.riders.length) c.riders.push({ id: `crew-${c.id}`, name: c.name, turns: 0, right: 0 });
-  s.pool = shuffled(cfg.questions.map((q) => q.id), () => rand(s));
+  s.pool = spaceAnswers(cfg.questions, () => rand(s)).map((q) => q.id);
   return s;
 }
 
@@ -212,18 +213,22 @@ function homeCap(s: FileState) {
 /** The next question: a missed one whose turn has come back, else the next of the shuffled set (which refills). */
 function pickQuestion(s: FileState): Question | null {
   if (!s.questions.length) return null;
-  const due = s.missed.findIndex((m) => s.asked - m.at >= 3);
+  const find = (id: string) => s.questions.find((q) => q.id === id) ?? null;
+  const prevQ = s.current?.q ?? (s.log.length ? find(s.log[s.log.length - 1].q) : null);
+  const lastKey = answerKey(prevQ);
+  const due = pickDueIndex(s.missed, find, lastKey, (m) => s.asked - m.at >= 3);
   let id: string | undefined;
   if (due >= 0 && (s.pool.length === 0 || s.asked % 2 === 0)) id = s.missed.splice(due, 1)[0].id;
   else {
     if (!s.pool.length) {
       const last = s.log.slice(-2).map((l) => l.q);
-      s.pool = shuffled(s.questions.map((q) => q.id).filter((q) => !last.includes(q)), () => rand(s));
-      if (!s.pool.length) s.pool = s.questions.map((q) => q.id);
+      const fresh = s.questions.filter((q) => !last.includes(q.id));
+      s.pool = spaceAnswers(fresh.length ? fresh : s.questions, () => rand(s), lastKey).map((q) => q.id);
     }
-    id = s.pool.shift();
+    const idx = pickBestIndex(s.pool, find, lastKey, (_q, i) => i);
+    id = s.pool.splice(idx, 1)[0];
   }
-  return s.questions.find((q) => q.id === id) ?? s.questions[0];
+  return find(id ?? "") ?? s.questions[0];
 }
 
 function nextTurn(s: FileState) {

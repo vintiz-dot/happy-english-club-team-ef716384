@@ -39,6 +39,7 @@
  */
 import { CREW_LOOKS, GEMS, gemsFor } from "../crews";
 import { shuffled } from "../judge";
+import { answerKey, pickBestIndex, pickDueIndex, spaceAnswers } from "../order";
 import type { Band, Plan } from "../levels";
 import type { AnswerBy, Question } from "../types";
 import { cleared, cluesFor, makeCast, type Cast, type JobId, type Size, type TraitId } from "./cast";
@@ -313,7 +314,7 @@ export function start(cfg: Config): CaseState {
   const s: CaseState = {
     phase: "brief", plan: cfg.plan, tone: toneAllowed(band, cfg.tone), size: f.size, rounds: f.rounds, locks: f.locks,
     questions: cfg.questions, cast: makeCast(f.size, seed), still: Array.from({ length: f.size }, (_, i) => i), round: 0, lock: 0,
-    crews: [], turn: 0, pool: cfg.questions.map((q) => q.id), missed: [], asked: 0, recent: [], current: null, last: null, clue: null, clueTries: 0,
+    crews: [], turn: 0, pool: spaceAnswers(cfg.questions).map((q) => q.id), missed: [], asked: 0, recent: [], current: null, last: null, clue: null, clueTries: 0,
     scare: null, sweep: null, pleas: null, pleasDone: false, strikes: 0,
     // the youngest band cannot lose the culprit: the clock is only there to be heard
     limit: band === 0 ? null : Math.max(4, Math.round(turns * (band === 1 ? 0.6 : band === 2 ? 0.5 : 0.45))),
@@ -342,28 +343,34 @@ const canTrick = (q: Question) => truthOf(q) != null && (!!q.trap || q.type === 
 
 /** The next question: a missed one whose turn has come back, else the unused one nearest the detective's form. */
 function pickQuestion(s: CaseState, form: number, cross: boolean): Question | null {
-  const due = s.missed.findIndex((m) => s.asked - m.at >= 4);
+  const prevQ = s.current?.q ?? (s.recent.length ? question(s, s.recent[s.recent.length - 1]) : null);
+  const lastKey = answerKey(prevQ);
+  const due = pickDueIndex(s.missed, (id) => question(s, id), lastKey, (m) => s.asked - m.at >= 4);
   if (due >= 0 && (s.pool.length === 0 || s.asked % 3 === 0)) {
     const [m] = s.missed.splice(due, 1);
     return question(s, m.id);
   }
   if (!s.pool.length && !s.missed.length) {
     // every question has been asked: they come round again, the ones just asked last
-    s.pool = shuffled(s.questions.map((q) => q.id).filter((id) => !s.recent.includes(id)), () => rand(s));
-    if (!s.pool.length) s.pool = s.questions.map((q) => q.id);
+    const fresh = s.questions.filter((q) => !s.recent.includes(q.id));
+    s.pool = spaceAnswers(fresh.length ? fresh : s.questions, () => rand(s), lastKey).map((q) => q.id);
   }
   if (s.pool.length) {
-    let best = 0, gap = 99;
-    s.pool.forEach((id, i) => {
-      const q = question(s, id);
-      // a guest needs a wrong answer to push: in the final rounds a question that has one comes first
-      const g = Math.abs((q?.level ?? 2) - form) + (cross && q && !canTrick(q) ? 5 : 0);
-      if (g < gap) { gap = g; best = i; }
-    });
+    // a guest needs a wrong answer to push: in the final rounds a question that has one comes first
+    const best = pickBestIndex(
+      s.pool,
+      (id) => question(s, id),
+      lastKey,
+      (q) => Math.abs((q.level ?? 2) - form) + (cross && !canTrick(q) ? 5 : 0),
+    );
     const [id] = s.pool.splice(best, 1);
     return question(s, id);
   }
-  if (s.missed.length) { const [m] = s.missed.splice(0, 1); return question(s, m.id); }
+  if (s.missed.length) {
+    const idx = pickDueIndex(s.missed, (id) => question(s, id), lastKey, () => true);
+    const [m] = s.missed.splice(Math.max(0, idx), 1);
+    return question(s, m.id);
+  }
   return null;
 }
 
