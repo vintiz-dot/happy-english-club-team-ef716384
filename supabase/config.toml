@@ -364,3 +364,8 @@ verify_jwt = false
 # Called by pg_cron (anon key + schedule_runner token) or an admin JWT.
 [functions.rebuild-kit]
 verify_jwt = true
+
+# Unified server-side neural TTS engine for all games and custom uploaded question sets (13 Dec 2026).
+# Gated inside by requireSpender (signed-in roles + synthesis rate budget).
+[functions.game-tts]
+verify_jwt = true
