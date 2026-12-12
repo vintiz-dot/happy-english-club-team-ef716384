@@ -355,7 +355,7 @@ export default function TeacherGames() {
               )}
             </section>
 
-            <QuestionSets sets={own} canSave={canSave} onSave={onSaveSet}
+            <QuestionSets sets={own} canSave={canSave} selectedMode={mode ? { id: mode.id, name: mode.name } : undefined} onSave={onSaveSet}
               onRename={async (id, title) => { if (id.startsWith("visit-")) setVisit((v) => v.map((s) => (s.id === id ? { ...s, title } : s))); else { await renameSet(id, title); await refreshSets(); } }}
               onRemove={async (id) => { if (id.startsWith("visit-")) setVisit((v) => v.filter((s) => s.id !== id)); else { await archiveSet(id); await refreshSets(); } }} />
             {!canSave && <p className="text-hec-small text-hec-ink-soft">Keeping question sets and setting games for home start with the next update of the app. Until then a sheet you upload plays on this visit only.</p>}

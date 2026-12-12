@@ -10,6 +10,7 @@ import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { FOCUS } from "@/components/aurelia/shared";
 import { BADGE_NEUTRAL, BADGE_WARN, BUTTON_BRASS, BUTTON_QUIET, BUTTON_SECONDARY, CARD } from "@/components/student/nova/ivory";
 import { readText, readXlsx, toRows, withoutExplanation, type SheetResult } from "@/lib/arcade/sheet";
+import { buildModeTemplateXlsx, modeTemplateFit, templateSpecFor } from "@/lib/arcade/templates";
 import { TYPE_LABEL, type QType, type Question, type QuestionSet } from "@/lib/arcade/types";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,8 @@ export interface QuestionSetsProps {
   sets: QuestionSet[];
   /** false while the database has no place for sets yet: a sheet can still be read and played on this visit */
   canSave: boolean;
+  /** the currently selected game mode on the Games page, used to tailor the downloaded template */
+  selectedMode?: { id: string; name: string };
   onSave: (set: { id?: string; title: string; questions: Question[] }) => Promise<void>;
   onRename: (id: string, title: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
@@ -39,12 +42,16 @@ export function csvOf(questions: Question[]): string {
   return "﻿" + toRows(questions).map((r) => r.map(cell).join(",")).join("\r\n");
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+function downloadBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function download(name: string, text: string) {
+  downloadBlob(name, new Blob([text], { type: "text/csv;charset=utf-8" }));
 }
 
 export function QuestionSets(p: QuestionSetsProps) {
@@ -79,20 +86,42 @@ export function QuestionSets(p: QuestionSetsProps) {
     try { await work(); setSaid(done); } catch (e) { setSaid(e instanceof Error ? e.message : "That did not work. Try once more."); } finally { setBusy(false); }
   };
 
+  const spec = templateSpecFor(p.selectedMode?.id);
+  const modeLabel = p.selectedMode?.name || spec.label;
+
+  const downloadModeTemplate = async () => {
+    setBusy(true); setSaid("");
+    try {
+      const bytes = await buildModeTemplateXlsx(spec.modeId);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      downloadBlob(spec.filename, new Blob([copy], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : "Could not build the template.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // a sheet with no question rows at all has one line to say so, which is not "a row left out"
   const left = draft && draft.result.rows > 0 ? draft.result.problems.filter((x) => !x.kept).length : 0;
   return (
     <section className="space-y-4" aria-labelledby="arcade-sets-title">
       <div>
         <h2 id="arcade-sets-title" className="font-display text-hec-h3 font-medium text-hec-ink">Your questions</h2>
-        <p className="mt-1 max-w-3xl text-hec-small text-hec-ink-soft">One row is one question, with its right answer and a short explanation. Every game can play every set.</p>
+        <p className="mt-1 max-w-3xl text-hec-small text-hec-ink-soft">
+          Template for <span className="font-medium text-hec-ink">{modeLabel}</span>: {spec.summary}
+        </p>
       </div>
       <input ref={file} type="file" accept=".xlsx,.csv,.tsv,.txt" className="sr-only" aria-label="Choose a spreadsheet of questions" data-arcade-file
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); }} />
       <div className="flex flex-wrap gap-3">
         <button type="button" className={BUTTON_BRASS} disabled={busy} onClick={() => { replacing.current = null; file.current?.click(); }}><Upload className="h-5 w-5" aria-hidden="true" />Upload a spreadsheet</button>
         <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => { setPasting((v) => !v); setDraft(null); }}>Paste rows</button>
-        <a className={BUTTON_SECONDARY} href={TEMPLATE} download data-arcade-template><Download className="h-5 w-5" aria-hidden="true" />Download the template</a>
+        <button type="button" className={BUTTON_SECONDARY} disabled={busy} onClick={() => { void downloadModeTemplate(); }} data-arcade-mode-template={spec.modeId}>
+          <Download className="h-5 w-5" aria-hidden="true" />Download {modeLabel} template
+        </button>
+        <a className={BUTTON_QUIET} href={TEMPLATE} download data-arcade-template>All-games template</a>
       </div>
 
       {pasting && !draft && (
@@ -123,6 +152,7 @@ export function QuestionSets(p: QuestionSetsProps) {
           {draft.result.questions.length > 0 && (
             <>
               <p className="text-hec-small text-hec-ink-soft">{kinds(draft.result.questions)}. First: “{draft.result.questions[0].q}”</p>
+              <p className="text-hec-small text-hec-ink">{modeTemplateFit(spec.modeId, draft.result.questions).note}</p>
               <div>
                 <label className="block text-hec-small font-medium text-hec-ink" htmlFor="arcade-set-title">Name of this set</label>
                 <input id="arcade-set-title" className={cn(FIELD, "mt-1 max-w-xl")} maxLength={120} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
