@@ -31,7 +31,7 @@ import {
 import { setClassBoardStyle, useClassBoardStyle, useInvalidateBoardStyle } from "./useClassBoardStyle";
 
 const SWATCH: Record<BoardStyle, { bg: string; ink: string; chip: string }> = {
-  podium: { bg: "#F2EDE4", ink: "#2A2418", chip: "#C8A45B" },
+  podium: { bg: "#06070B", ink: "#F4F7FC", chip: "#6DE3FF" },
   star: { bg: "#BDE6FB", ink: "#2A2140", chip: "#FFC83D" },
   arcade: { bg: "#2430C9", ink: "#FFFFFF", chip: "#FFC21A" },
   night: { bg: "#070A12", ink: "#E6F7D9", chip: "#B6F24A" },
@@ -144,9 +144,8 @@ export function BoardStylePicker({
       {/* The one thing a teacher needs to know before choosing, said once
           rather than repeated on all three cards. */}
       <p className="text-xs text-muted-foreground">
-        The three picture boards are built for a big screen. On a phone — which is how
-        most students check their points — the class automatically sees the Classic board
-        instead, so nobody is left squinting at a projector layout.
+        Obsidian works cleanly on phones, laptops, and classroom projectors with live awarding built in.
+        The three picture boards are built for big screens; on a phone, students automatically see Obsidian instead.
         {!canEdit && " Only an admin or a teacher of this class can change this."}
       </p>
     </div>

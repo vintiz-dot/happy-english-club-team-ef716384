@@ -213,7 +213,7 @@ export function ClassLeaderboardShared({
 
           if (rankChange > 0) {
             toast({
-              title: "🎉 Rank Improved!",
+              title: "Rank Improved",
               description: `${studentName} moved up ${rankChange} ${
                 rankChange === 1 ? "position" : "positions"
               } to #${currentRank}`,
@@ -326,7 +326,7 @@ export function ClassLeaderboardShared({
               </span>
             </Button>
           )}
-          {canSwapBoard && (
+          {canManagePoints && (
             <Button
               size="sm"
               variant="outline"

@@ -11,6 +11,7 @@
 import { lazy, useEffect, useMemo, useState, type ComponentType } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { BoardPlayer } from "@/components/leaderboard/remotion/BoardPlayer";
+import { ObsidianBoard } from "@/components/leaderboard/ObsidianBoard";
 import { BoardErrorBoundary } from "@/components/leaderboard/BoardErrorBoundary";
 import {
   BOARD_CATEGORIES,
@@ -120,6 +121,39 @@ export default function BoardPreview() {
 
   const rows = useMemo(() => buildRows(bonus, category), [bonus, category]);
   const extras = useMemo(() => buildExtras(rows), [rows]);
+
+  if (style === "obsidian" || style === "podium") {
+    const emptyPending = new Map<string, number>();
+    const emptySelection = new Map<string, { id: string; name: string; avatarUrl?: string | null }>();
+    return (
+      <div className="min-h-screen overflow-y-auto bg-[#040509] p-3 sm:p-6">
+        <div className="mx-auto max-w-5xl">
+          <BoardErrorBoundary>
+            <ObsidianBoard
+              title="Jupiter Standings"
+              periodLabel="December 2026"
+              rows={rows}
+              entries={[]}
+              extras={extras}
+              activeCategory={category}
+              onCategoryChange={setCategory}
+              classId="demo-class"
+              canManagePoints={params.get("teacher") === "1"}
+              currentStudentId={params.get("student") === "1" ? "demo-3" : undefined}
+              isEconomyMode={false}
+              economyCash={undefined}
+              pendingByStudent={emptyPending}
+              selectedStudents={emptySelection}
+              onToggleSelect={() => {}}
+              onOpenAnalytics={() => {}}
+              onDemoAward={(id, amt) => setBonus((b) => ({ ...b, [id]: (b[id] ?? 0) + amt }))}
+            />
+          </BoardErrorBoundary>
+        </div>
+      </div>
+    );
+  }
+
   const View = VIEWS[style as keyof typeof VIEWS] ?? HighScores;
 
   const view: BoardViewProps = {

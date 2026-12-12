@@ -1,0 +1,350 @@
+/* Flagship Gemini / Antigravity Obsidian Leaderboard */
+
+.obs-root {
+  background: #040509;
+  color: #f4f7fc;
+  position: relative;
+  isolation: isolate;
+  --obs-mx: 50%;
+  --obs-my: 22%;
+}
+
+/* Deep breathing 3-layer Gemini volumetric nebula */
+@keyframes obsNebulaOne {
+  0%, 100% { transform: translate3d(-5%, -3%, 0) scale(1); opacity: 0.72; }
+  50% { transform: translate3d(6%, 4%, 0) scale(1.1); opacity: 0.96; }
+}
+@keyframes obsNebulaTwo {
+  0%, 100% { transform: translate3d(5%, 2%, 0) scale(1.06); opacity: 0.52; }
+  50% { transform: translate3d(-6%, -5%, 0) scale(0.95); opacity: 0.84; }
+}
+@keyframes obsNebulaThree {
+  0%, 100% { transform: translate3d(0%, 4%, 0) scale(1); opacity: 0.28; }
+  50% { transform: translate3d(4%, -4%, 0) scale(1.14); opacity: 0.48; }
+}
+
+.obs-nebula-1 {
+  background: radial-gradient(ellipse 58% 48% at 24% 6%, rgba(66, 133, 244, 0.24), rgba(155, 114, 203, 0.1) 46%, transparent 74%);
+  animation: obsNebulaOne 15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.obs-nebula-2 {
+  background: radial-gradient(ellipse 55% 46% at 78% 12%, rgba(109, 227, 255, 0.17), rgba(155, 114, 203, 0.11) 44%, transparent 72%);
+  animation: obsNebulaTwo 19s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.obs-nebula-3 {
+  background: radial-gradient(ellipse 46% 36% at 50% 24%, rgba(217, 101, 112, 0.14), rgba(66, 133, 244, 0.06) 52%, transparent 76%);
+  animation: obsNebulaThree 13s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Precision architectural grid with radial fade */
+.obs-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 82% 66% at 50% 18%, #000 22%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 82% 66% at 50% 18%, #000 22%, transparent 100%);
+}
+
+/* Pointer-reactive specular spotlight */
+.obs-spotlight {
+  background: radial-gradient(
+    440px circle at var(--obs-mx) var(--obs-my),
+    rgba(109, 227, 255, 0.09),
+    rgba(155, 114, 203, 0.04) 38%,
+    transparent 70%
+  );
+}
+
+/* Sculpted obsidian glass monolith */
+.obs-card {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.068) 0%, rgba(17, 21, 34, 0.76) 48%, rgba(10, 12, 20, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.32s ease;
+}
+.obs-card:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.7),
+    0 0 30px rgba(66, 133, 244, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Authentic Gemini 4-color orbiting prismatic rim */
+@property --obs-rot {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes obsOrbit {
+  to { --obs-rot: 360deg; }
+}
+.obs-hero-shell {
+  position: relative;
+  border-radius: 22px;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--obs-rot),
+    rgba(255, 255, 255, 0.06) 0deg,
+    rgba(66, 133, 244, 0.98) 58deg,
+    rgba(155, 114, 203, 0.98) 116deg,
+    rgba(217, 101, 112, 0.92) 162deg,
+    rgba(109, 227, 255, 0.98) 212deg,
+    rgba(255, 255, 255, 0.78) 238deg,
+    rgba(255, 255, 255, 0.06) 288deg,
+    rgba(255, 255, 255, 0.06) 360deg
+  );
+  animation: obsOrbit 5.8s linear infinite;
+  box-shadow:
+    0 0 54px rgba(66, 133, 244, 0.22),
+    0 0 24px rgba(155, 114, 203, 0.16),
+    0 28px 66px rgba(0, 0, 0, 0.76);
+}
+.obs-hero-inner {
+  border-radius: 20.5px;
+  background: radial-gradient(
+    110% 85% at 50% -10%,
+    rgba(66, 133, 244, 0.22) 0%,
+    rgba(155, 114, 203, 0.08) 38%,
+    rgba(11, 14, 23, 0.96) 72%,
+    rgba(8, 10, 16, 0.99) 100%
+  );
+  position: relative;
+  overflow: hidden;
+}
+
+/* Continuous delicate specular sheen across #1 */
+@keyframes obsGlassSweep {
+  0%, 72% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  82% { opacity: 0.72; }
+  100% { transform: translateX(260%) skewX(-20deg); opacity: 0; }
+}
+.obs-hero-sheen {
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.095), rgba(109, 227, 255, 0.085), transparent);
+  animation: obsGlassSweep 7.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+/* Blur-to-sharp cinematic entrance */
+@keyframes obsBlurLift {
+  0% { opacity: 0; filter: blur(11px); transform: translate3d(0, 24px, 0) scale(0.96); }
+  100% { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0) scale(1); }
+}
+.obs-enter {
+  animation: obsBlurLift 0.72s cubic-bezier(0.16, 1, 0.3, 1) var(--obs-d, 0s) both;
+}
+
+/* Mechanical vertical digit odometer */
+.obs-odo-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  overflow: hidden;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.obs-odo-col {
+  display: inline-block;
+  height: 1.05em;
+  overflow: hidden;
+  position: relative;
+}
+.obs-odo-strip {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+.obs-odo-strip span {
+  height: 1.05em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Gemini 4-point star breathe */
+@keyframes obsStarBreathe {
+  0%, 100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 6px rgba(109, 227, 255, 0.45)); }
+  50% { transform: scale(1.13) rotate(14deg); filter: drop-shadow(0 0 12px rgba(155, 114, 203, 0.75)); }
+}
+.obs-star {
+  animation: obsStarBreathe 4.5s ease-in-out infinite;
+}
+
+/* Award specular flash + floating +N delta */
+@keyframes obsAwardSweep {
+  0% { transform: translateX(-115%) skewX(-16deg); opacity: 0; }
+  22% { opacity: 1; }
+  100% { transform: translateX(240%) skewX(-16deg); opacity: 0; }
+}
+.obs-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 52%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(109, 227, 255, 0.34),
+    rgba(155, 114, 203, 0.28),
+    rgba(217, 101, 112, 0.18),
+    transparent
+  );
+  animation: obsAwardSweep 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes obsDeltaFloat {
+  0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.75); filter: blur(4px); }
+  20% { opacity: 1; transform: translate3d(0, -4px, 0) scale(1.06); filter: blur(0); }
+  78% { opacity: 1; transform: translate3d(0, -18px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -34px, 0) scale(0.95); filter: blur(2px); }
+}
+.obs-delta {
+  animation: obsDeltaFloat 1.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Spectral gradient text */
+.obs-gem-text {
+  background: linear-gradient(95deg, #8ab4f8 0%, #c4a7ff 48%, #7ce8ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Luminous spectral progress filament */
+.obs-filament-track {
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  position: relative;
+}
+.obs-filament-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4285f4 0%, #9b72cb 54%, #6de3ff 100%);
+  position: relative;
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.obs-filament-fill::after {
+  content: "";
+  position: absolute;
+  right: -2.5px;
+  top: -2px;
+  width: 7.5px;
+  height: 7.5px;
+  border-radius: 999px;
+  background: #f2fbff;
+  box-shadow: 0 0 12px 3px rgba(109, 227, 255, 0.9);
+}
+
+/* Gliding frosted category tab indicator */
+.obs-tab-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.07));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: left 0.42s cubic-bezier(0.22, 1, 0.36, 1), width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+/* Takeover toast banner */
+@keyframes obsToastSlide {
+  0% { opacity: 0; transform: translate3d(-50%, -16px, 0) scale(0.92); filter: blur(6px); }
+  14% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); filter: blur(0); }
+  84% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: translate3d(-50%, -12px, 0) scale(0.96); filter: blur(4px); }
+}
+.obs-toast {
+  animation: obsToastSlide 3.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Antigravity frosted bottom dock */
+.obs-dock {
+  background: linear-gradient(180deg, rgba(22, 25, 35, 0.88) 0%, rgba(12, 14, 20, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+@keyframes obsDriftBuild {
+  0% { transform: scaleY(0.2); opacity: 0.4; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+.obs-drift {
+  transform-origin: 50% 100%;
+  animation: obsDriftBuild 4.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Spotlight #1 ceremony mode */
+.obs-dim {
+  transition: opacity 0.5s ease, filter 0.5s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.obs-root[data-spotlight="true"] .obs-dim {
+  opacity: 0.22;
+  filter: blur(2px) saturate(0.6);
+  transform: scale(0.985);
+}
+.obs-root[data-spotlight="true"] .obs-hero-col {
+  transform: scale(1.04) translateY(-4px);
+  z-index: 30;
+}
+.obs-spotlight-cone {
+  background: conic-gradient(
+    from 180deg at 50% -10%,
+    transparent 142deg,
+    rgba(109, 227, 255, 0.17) 170deg,
+    rgba(155, 114, 203, 0.15) 186deg,
+    transparent 218deg
+  );
+  opacity: 0;
+  transition: opacity 0.55s ease;
+  pointer-events: none;
+}
+.obs-root[data-spotlight="true"] .obs-spotlight-cone {
+  opacity: 1;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .obs-nebula-1,
+  .obs-nebula-2,
+  .obs-nebula-3,
+  .obs-hero-shell,
+  .obs-hero-sheen,
+  .obs-enter,
+  .obs-star,
+  .obs-drift {
+    animation: none !important;
+  }
+  .obs-odo-strip {
+    transition: none !important;
+  }
+}
+.obs-root[data-motion="off"] .obs-nebula-1,
+.obs-root[data-motion="off"] .obs-nebula-2,
+.obs-root[data-motion="off"] .obs-nebula-3,
+.obs-root[data-motion="off"] .obs-hero-shell,
+.obs-root[data-motion="off"] .obs-hero-sheen,
+.obs-root[data-motion="off"] .obs-enter,
+.obs-root[data-motion="off"] .obs-star,
+.obs-root[data-motion="off"] .obs-drift {
+  animation: none !important;
+}
