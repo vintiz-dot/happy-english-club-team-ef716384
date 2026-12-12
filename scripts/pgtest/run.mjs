@@ -761,6 +761,8 @@ const SUITES = [
   // database side: questions handed out only while the teacher's assignment is open, games kept by function only.
   { name: "games arcade missions", file: "arcade-missions.test.mjs", migrations: [] },
   { name: "games arcade missions db", file: "arcade-missions-db.test.mjs", migrations: ["20261211100000_speak_games.sql", "20261211120000_speak_grammar_coach.sql", "20261211130000_arcade_games.sql", "20261211140000_arcade_missions.sql"] },
+  // Ready-made book sets for Oxford Discover 1-4 and Reach Higher 3 (80 units).
+  { name: "games arcade ready sets", file: "arcade-ready.test.mjs", migrations: [] },
   // Each child's part of the lesson report from the child's own lines (owner, 11 Dec 2026: "it must contain real
   // details from the class"): whose line is whose, what may be quoted, every quote copied by the app, every sentence
   // the model writes held to a real line or dropped, the fixed rules when there is no model. Then the real

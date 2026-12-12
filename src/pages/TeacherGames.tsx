@@ -18,6 +18,7 @@ import { archiveSet, assign, listAssignments, listSets, missionPlays, notReady, 
 import { planFor, withChoices, type Shift } from "@/lib/arcade/levels";
 import { LOOKS, chooseLook } from "@/lib/arcade/looks";
 import { childRecords, mixIn, reviewPicks, type ItemResult, type Origins, type ReviewPick } from "@/lib/arcade/record";
+import { READY_BOOKS, curriculumToBookKey, listReadySets } from "@/lib/arcade/ready";
 import { SAMPLE_SETS, sampleFor } from "@/lib/arcade/sample";
 import type { GameAnswers, Question, QuestionSet } from "@/lib/arcade/types";
 import { classBook } from "@/lib/lessonDecks/views";
@@ -134,7 +135,7 @@ export default function TeacherGames() {
   // the look of the city: one the teacher picks, or a different one from the last game
   const [look, setLook] = useState<string>(() => { try { return localStorage.getItem("hush-look") ?? "surprise"; } catch { return "surprise"; } });
   const pickLook = (v: string) => { setLook(v); try { localStorage.setItem("hush-look", v); } catch { /* a private window: the choice lasts for this visit */ } };
-  useEffect(() => { setShift(0); setMic(null); setClock("auto"); }, [classId]);
+  useEffect(() => { setShift(0); setMic(null); setClock("auto"); setSetId(null); }, [classId]);
 
   const base = useMemo(() => planFor(level, shift), [level, shift]);
   // a mode with a lowest band (Spell Vault types every try) is not started for a class below it, whatever the shift
@@ -145,8 +146,19 @@ export default function TeacherGames() {
   useEffect(() => { if (!lengths.some((l) => l.value === gates)) setGates(lengths[Math.min(1, lengths.length - 1)].value); }, [mode?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = useMemo(() => withChoices(base, { clock: base.seconds == null || clock === "auto" ? null : clock, mic: micOn }), [base, clock, micOn]);
   const sample = sampleFor(base.band);
-  const all = useMemo(() => [...own, ...SAMPLE_SETS], [own]);
-  const set = all.find((s) => s.id === setId) ?? own[0] ?? sample;
+  const classReadyBook = useMemo(() => curriculumToBookKey(cls.data?.curriculum), [cls.data?.curriculum]);
+  const readyEntries = useMemo(() => listReadySets(), []);
+  const orderedBooks = useMemo(() => (
+    classReadyBook
+      ? [...READY_BOOKS.filter((b) => b.key === classReadyBook), ...READY_BOOKS.filter((b) => b.key !== classReadyBook)]
+      : [...READY_BOOKS]
+  ), [classReadyBook]);
+  const classReadyFirst = useMemo(
+    () => (classReadyBook ? readyEntries.find((e) => e.book === classReadyBook)?.set ?? null : null),
+    [classReadyBook, readyEntries],
+  );
+  const all = useMemo(() => [...own, ...readyEntries.map((e) => e.set), ...SAMPLE_SETS], [own, readyEntries]);
+  const set = all.find((s) => s.id === setId) ?? own[0] ?? classReadyFirst ?? sample;
 
   const players = useMemo(() => (pool.data?.students ?? []).map((s) => ({ id: s.id, name: s.label })), [pool.data]);
   const names = useMemo(() => new Map(players.map((x) => [x.id, x.name])), [players]);
@@ -268,6 +280,15 @@ export default function TeacherGames() {
                 <label className="block text-hec-small font-medium text-hec-ink" htmlFor="arcade-set">Questions</label>
                 <select id="arcade-set" className={cn(SELECT, "mt-1")} value={set.id} onChange={(e) => setSetId(e.target.value)}>
                   {own.length > 0 && <optgroup label="Your sets">{own.map((s) => <option key={s.id} value={s.id}>{s.title} ({s.questions.length})</option>)}</optgroup>}
+                  {orderedBooks.map((b) => {
+                    const units = readyEntries.filter((e) => e.book === b.key);
+                    const groupLabel = b.key === classReadyBook ? `${b.label} (this class)` : b.label;
+                    return (
+                      <optgroup key={b.key} label={groupLabel}>
+                        {units.map((u) => <option key={u.id} value={u.id}>{u.title} ({u.questionCount})</option>)}
+                      </optgroup>
+                    );
+                  })}
                   <optgroup label="Samples to try">{SAMPLE_SETS.map((s) => <option key={s.id} value={s.id}>{s.title} ({s.questions.length})</option>)}</optgroup>
                 </select>
               </div>
