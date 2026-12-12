@@ -18,6 +18,7 @@ export async function readBackups(): Promise<BackupRow[] | null> {
     at: String(r.at), ok: !!r.ok, bytes: r.bytes == null ? null : Number(r.bytes), error: r.error ?? null, runUrl: r.run_url ?? null,
     madeBy: r.made_by === "server" || r.made_by === "github" ? r.made_by : null,
     restore: r.restore && typeof r.restore === "object" ? r.restore : null,
+    gdrive: r.gdrive && typeof r.gdrive === "object" ? r.gdrive : null,
   }));
 }
 

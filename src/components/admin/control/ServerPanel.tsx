@@ -7,9 +7,13 @@
  *
  * Only the two that interrupt or replace something ask first (Restart the whole server, Make a fresh backup copy);
  * the rest are refused while a lesson is being worked on, so a press can never stop a report half-way.
+ *
+ * "Test last night's backup" (12 Dec 2026, owner: "how can i test to see that i can run the site safely if superbase
+ * goes down or locks me out?") has its own group, Nightly backup: it acts on the nightly copy, not on the live backup
+ * copy above it. Its result shows in Admin > Fix it, under the database backup.
  */
 import { useState } from "react";
-import { DatabaseBackup, ExternalLink, Power, RefreshCw, RotateCcw, Server } from "lucide-react";
+import { DatabaseBackup, ExternalLink, Power, RefreshCw, RotateCcw, Server, ShieldCheck } from "lucide-react";
 import { StatusBadge, Surface } from "@/components/aurelia";
 import { ConfirmDestructiveDialog } from "@/components/ConfirmDestructiveDialog";
 import { Button } from "@/components/ui/button";
@@ -25,8 +29,8 @@ import { CardIcon, ControlRow, Facts, Group, NoteLine, Rings } from "./parts";
 export const ORACLE_URL = "https://cloud.oracle.com/compute/instances?region=ap-singapore-1";
 
 type Note = { level: Level | "error"; text: string };
-type Where = "monitor" | "backup" | "server";
-const WHERE: Record<ServerCommand, Where> = { restart_monitor: "monitor", restart_backup: "backup", fresh_copy: "backup", reboot: "server" };
+type Where = "monitor" | "backup" | "nightly" | "server";
+const WHERE: Record<ServerCommand, Where> = { restart_monitor: "monitor", restart_backup: "backup", fresh_copy: "backup", test_backup: "nightly", reboot: "server" };
 
 const STANDBY_DOT: Record<string, string> = { ok: "bg-hec-leaf", wait: "bg-hec-warn", act: "bg-hec-danger", unknown: "bg-hec-line-strong" };
 
@@ -114,7 +118,7 @@ export function ServerPanel({
         : updateOpen
           ? "The buttons wait until the update is done."
           : !control && command !== undefined
-            ? "The restart buttons start working after one update: press Update the server first, between lessons."
+            ? "The other buttons start working after one update: press Update the server first, between lessons."
             : null;
 
   const footer = (where: Where, extra?: Note | null) => {
@@ -198,6 +202,12 @@ export function ServerPanel({
         </ControlRow>
         <ControlRow label={COMMAND_TEXT.fresh_copy.label} description={COMMAND_TEXT.fresh_copy.description}>
           {button("fresh_copy", "Make a copy…", DatabaseBackup)}
+        </ControlRow>
+      </Group>
+
+      <Group title="Nightly backup" footer={footer("nightly")}>
+        <ControlRow label={COMMAND_TEXT.test_backup.label} description={COMMAND_TEXT.test_backup.description}>
+          {button("test_backup", "Test now", ShieldCheck)}
         </ControlRow>
       </Group>
 

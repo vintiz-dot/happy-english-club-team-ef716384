@@ -1,6 +1,6 @@
 """The lesson server's buttons in Admin > Control center (owner, 9 Dec 2026: "i want a real control center").
 
-Beside "Update the server" (self_update.py) the page has four more buttons for this server, in the same shape:
+Beside "Update the server" (self_update.py) the page has five more buttons for this server, in the same shape:
 
   1. The page asks: ops_server_command_request (migration 20261210010000) records the ask. It is refused while this
      server works on a lesson, so a button never interrupts one.
@@ -13,6 +13,12 @@ Beside "Update the server" (self_update.py) the page has four more buttons for t
         restart_backup   restart the backup copy (its database container and its sync service)
         fresh_copy       make the backup copy again from the start
         reboot           restart the whole server
+        test_backup      test last night's backup (12 Dec 2026, the owner: "how can i test to see that i can run
+                         the site safely if superbase goes down or locks me out?"): start hec-backup-retest.service,
+                         which restores the newest copy kept on this server into a throwaway database, compares it
+                         and runs the rebuild drill (standby/db_backup.py --retest). The helper answers as soon as
+                         the test has started; the test's own result reaches Admin > Fix it later, through
+                         backup_hook.py. It never connects to the main database.
      then writes <data>/control/result.json (the ask's id, ok, a short note code).
   4. This service (or its next run, after a restart or a reboot) sends that result to the page
      (ops_server_command_done) and removes the file.
@@ -32,7 +38,7 @@ import time
 from pathlib import Path
 
 SERVER = "lesson-monitor"
-COMMANDS = ("restart_monitor", "restart_backup", "fresh_copy", "reboot")
+COMMANDS = ("restart_monitor", "restart_backup", "fresh_copy", "reboot", "test_backup")
 UNIT = Path("/etc/systemd/system/hec-monitor-control.path")
 HELPER_WAIT_S = 10 * 60      # a request still there after this: the helper is not coming
 RESULT_MAX_AGE_S = 24 * 3600
