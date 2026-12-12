@@ -3,7 +3,7 @@
 //
 // Runs hec-files/worker/src/index.ts directly (Node strips the types) against
 // a stand-in R2 bucket and a stand-in PostgREST that records every call.
-import { handle, sigV4, signLink, pathOk, tokenSubject, READ_SECONDS, PART_BYTES } from "../../hec-files/worker/src/index.ts";
+import { handle, sigV4, signLink, pathOk, tokenSubject, servedAs, FILE_SANDBOX, READ_SECONDS, PART_BYTES } from "../../hec-files/worker/src/index.ts";
 
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${x ? " :: " + x : ""}`); c ? pass++ : fail++; };
@@ -364,6 +364,47 @@ console.log("=== s3-keys (rclone in the HEC Classroom app) ===");
   db.rows = [{ owner: "someone-else", size_bytes: size, mime_type: "audio/wav" }];
   eq("already up, someone else's: 409", (await keys({ op: "s3-keys", bucket: "lark-raw", path, size })).status, 409);
   db.rows = undefined;
+}
+
+console.log("=== how a stored file is handed back (security review, 12 Dec 2026) ===");
+// An upload's type is the uploader's word. A child's or parent's "homework" named text/html, opened through the
+// school site's /hec-files address, would run as a page of the app and read a teacher's session. Only types a browser
+// shows without running anything are served as they are; the rest are downloads, and every answer but a PDF is sandboxed.
+{
+  const served = async (path, type, bytes = "<script>alert(1)</script>") => {
+    store.set(`homework/${path}`, { bytes: new TextEncoder().encode(bytes), type });
+    db.allowedRead = [path];
+    const link = (await (await sign({ op: "read", bucket: "homework", paths: [path] })).json()).urls[path];
+    const res = await handle(new Request(link), env);
+    return { status: res.status, type: res.headers.get("Content-Type"), cd: res.headers.get("Content-Disposition"),
+      csp: res.headers.get("Content-Security-Policy"), nosniff: res.headers.get("X-Content-Type-Options"), body: await res.text() };
+  };
+  let g = await served("submissions/h/s/page.html", "text/html");
+  eq("an HTML upload is a download, never a page", [g.status, g.type, /^attachment;/.test(g.cd ?? ""), g.csp, g.nosniff],
+    [200, "application/octet-stream", true, FILE_SANDBOX, "nosniff"]);
+  ok("under its own name", /filename="page\.html"/.test(g.cd) && /filename\*=UTF-8''page\.html/.test(g.cd), g.cd);
+  ok("and the bytes are unchanged", g.body === "<script>alert(1)</script>");
+  for (const [name, type] of [["x.svg", "image/svg+xml"], ["x.xml", "text/xml"], ["x.xhtml", "application/xhtml+xml"],
+    ["x.js", "text/javascript"], ["x.bin", "application/octet-stream"], ["x.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]]) {
+    g = await served(`submissions/h/s/${name}`, type);
+    eq(`${type}: download, sandboxed`, [g.type, /^attachment;/.test(g.cd ?? ""), g.csp], ["application/octet-stream", true, FILE_SANDBOX]);
+  }
+  for (const type of ["image/jpeg", "image/png", "image/webp", "audio/flac", "audio/mp4", "video/mp4", "video/quicktime", "text/plain", "application/json"]) {
+    g = await served(`submissions/h/s/inline.${type.split("/")[1]}`, type, "x");
+    eq(`${type}: shown as it is, sandboxed`, [g.type, g.cd, g.csp], [type, null, FILE_SANDBOX]);
+  }
+  g = await served("submissions/h/s/sheet.pdf", "application/pdf", "%PDF-1.4");
+  eq("a PDF opens in the browser's viewer (no sandbox: the viewers refuse to draw in one)", [g.type, g.cd, g.csp], ["application/pdf", null, null]);
+  eq("a type with odd case or parameters is judged by its name", servedAs(" Text/HTML; charset=utf-8", "a/b.htm").type, "application/octet-stream");
+  eq("no stored type at all is a download", servedAs(null, "a/b").type, "application/octet-stream");
+  ok("a name with quotes or Vietnamese stays one safe header",
+    /^attachment; filename="b_i _p.html"; filename\*=UTF-8''b%C3%A0i%20%22p.html$/.test(servedAs("text/html", "a/bài \"p.html").disposition ?? ""),
+    servedAs("text/html", "a/bài \"p.html").disposition);
+  r = await handle(new Request((await (await sign({ op: "read", bucket: "homework", paths: ["submissions/h/s/page.html"] })).json()).urls["submissions/h/s/page.html"],
+    { headers: { Range: "bytes=0-7" } }), env);
+  eq("a range of an HTML file is still a sandboxed download", [r.status, r.headers.get("Content-Type"), r.headers.get("Content-Security-Policy")],
+    [206, "application/octet-stream", FILE_SANDBOX]);
+  db.allowedRead = ["classes/c1/a.jpg"];
 }
 
 console.log("=== AWS Signature V4 (AWS's own GET example) ===");

@@ -225,6 +225,10 @@ console.log("\n3. which pages stay in the app");
   ok("another site opens in the browser", !S.sameSite("https://hanoienglish.com/", site));
   ok("a look-alike host", !S.sameSite("https://user.hanoienglish.com.evil.example/", site));
   ok("not a URL", !S.sameSite("javascript:alert(1)", site));
+  // Security review, 12 Dec 2026: only web, mail and phone links go out to Windows.
+  for (const u of ["https://hanoienglish.com/", "http://example.com/x", "mailto:a@b.c", "tel:+84123"]) ok(`goes out: ${u}`, S.externalOk(u));
+  for (const u of ["file:///C:/Windows/System32/calc.exe", "search-ms:query=x", "ms-settings:privacy", "ms-msdt:/id x",
+    "\\\\server\\share\\x.exe", "javascript:alert(1)", "vbscript:x", "", "not a url"]) ok(`stays in: ${u}`, !S.externalOk(u));
   const d = mkdtempSync(join(tmpdir(), "hec-settings-"));
   const f = join(d, "settings.json");
   S.saveSettings(f, { ...S.loadSettings(f), startWithWindows: false });

@@ -7,6 +7,7 @@ import { nowBangkok } from "@/lib/date";
 import { readPageContext, withClass } from "@/lib/teacherPageContext";
 import { LAST_CLASS_KEY, pickMaterialsClass, readMaterialsView, type MaterialsView } from "@/lib/materialsEntry";
 import { useToast } from "@/hooks/use-toast";
+import { openHttpUrl, safeHttpUrl } from "@/lib/safeUrl";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { ClassroomToolsLauncher } from "@/components/classroom-tools/ClassroomToolsLauncher";
@@ -156,6 +157,8 @@ export default function TeacherBooks() {
   const cleanAndSuggestUrl = (url: string): { url: string; warning?: string } => {
     let cleaned = url.trim();
     if (!cleaned) return { url: "" };
+    // Only a plain web address is kept (the database refuses anything else too).
+    if (!safeHttpUrl(cleaned)) return { url: "", warning: "Use a web address that starts with https://" };
 
     // Google Slides conversion
     if (cleaned.includes("docs.google.com/presentation")) {
@@ -390,6 +393,11 @@ export default function TeacherBooks() {
     // Apply suggestions if needed
     const finalUrlResult = cleanAndSuggestUrl(formUrl);
     const finalUrl = finalUrlResult.url;
+    if (!finalUrl) {
+      toast({ title: "Validation Error", description: finalUrlResult.warning ?? "Use a web address that starts with https://", variant: "destructive" });
+      setIsSubmitting(false);
+      return;
+    }
     const finalClassId = formClassId === "none" ? null : formClassId;
     // Sent only when set, so saving a plain link keeps working before migration 20261122092000.
     const bookFields: { edition?: string | null; page_offset?: number } =
@@ -638,7 +646,7 @@ export default function TeacherBooks() {
                       variant="outline"
                       size="icon"
                       className="shrink-0"
-                      onClick={() => window.open(activeBook.url, "_blank")}
+                      onClick={() => openHttpUrl(activeBook.url)}
                       title="Open directly in tab"
                       aria-label="Open directly in tab"
                     >

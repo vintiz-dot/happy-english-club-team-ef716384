@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { safeHttpUrl } from "@/lib/safeUrl";
 
 /**
  * The flipbook is another site's page in a frame, so the app cannot reach into it.
@@ -38,7 +39,11 @@ export function adCropFor(src: string, width: number, height: number): { side: n
 type FrameProps = { src: string; title: string; className?: string };
 
 /** The flipbook frame, sandboxed and with known ad strips cropped away. `className` sizes the box. */
-export function FlipbookFrame({ src, title, className }: FrameProps) {
+export function FlipbookFrame({ src: given, title, className }: FrameProps) {
+  // A book's link is typed in by a teacher and read by every teacher of the class and the admin. The frame runs its
+  // page's scripts with this site's origin allowed, so a "javascript:" link would run as whoever opens the deck: only a
+  // plain web address is ever framed (security review, 12 Dec 2026).
+  const src = safeHttpUrl(given) ?? "about:blank";
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
