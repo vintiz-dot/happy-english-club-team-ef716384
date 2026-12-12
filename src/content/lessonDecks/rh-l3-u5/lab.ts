@@ -699,7 +699,7 @@ export const rhL3U5Lab: UnitLab = {
             pictures: [
               { word: "crop / field", from: "Unit 4" },
               { word: "advertisement", from: "Unit 4" },
-              { word: "cycle", from: "Unit 3" },
+              { word: "root", from: "Unit 3" },
               { word: "seed", from: "Unit 3" },
               { word: "gift", from: "Unit 1" },
               { word: "volunteer", from: "Unit 1" },
@@ -1282,7 +1282,7 @@ export const rhL3U5Lab: UnitLab = {
               { word: "harvest", from: "Unit 4" },
               { word: "agriculture / farmer", from: "Unit 4" },
               { word: "seed", from: "Unit 3" },
-              { word: "cycle", from: "Unit 3" },
+              { word: "blossom", from: "Unit 3" },
               { word: "gift", from: "Unit 1" },
               { word: "volunteer", from: "Unit 1" },
             ],

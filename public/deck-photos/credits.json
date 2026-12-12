@@ -433,11 +433,11 @@
  },
  "cafeteria": {
   "photo": "cafeteria.jpg",
-  "file": "A school tray showing a reimbursable school breakfast for grades Kindergarten through 12 - MyPlate 20210805-FNS-UNC-0023.jpg",
-  "author": "U.S. Department of Agriculture",
-  "license": "Public domain",
-  "licenseUrl": "",
-  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/116039392"
+  "file": "Middle School Lunch.jpg",
+  "author": "woodleywonderworks",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/96170369"
  },
  "cake": {
   "photo": "cake.jpg",
@@ -814,6 +814,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/149525"
+ },
+ "crane (bird)": {
+  "photo": "crane-bird.jpg",
+  "file": "2017.07.04.-01-Wendisch Rietz--Kranich.jpg",
+  "author": "Andreas Eichler",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/77340649"
  },
  "crayon": {
   "photo": "crayon.jpg",
@@ -1214,6 +1222,14 @@
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/95268493"
+ },
+ "fall (drop)": {
+  "photo": "fall-drop.jpg",
+  "file": "Leaves Falling (50517913832).jpg",
+  "author": "John Brighenti from Rockville, MD, United States",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/124358752"
  },
  "farmer": {
   "photo": "farmer.jpg",
@@ -1975,6 +1991,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/308624"
  },
+ "letter (alphabet)": {
+  "photo": "letter-alphabet.jpg",
+  "file": "Wooden srcabble tiles.jpg",
+  "author": "WOKANDAPIX",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/99635742"
+ },
  "library": {
   "photo": "library.jpg",
   "file": "Austria - Göttweig Abbey - 2015.jpg",
@@ -2313,11 +2337,11 @@
  },
  "oil painting": {
   "photo": "oil-painting.jpg",
-  "file": "Pittura-Painting4.JPG",
-  "author": "Unknown",
-  "license": "CC BY-SA 3.0",
-  "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
-  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/56348"
+  "file": "Sunflowers - Vincent van Gogh (munich version).jpg",
+  "author": "GoldenArtists",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/156285102"
  },
  "onions": {
   "photo": "onions.jpg",
@@ -2729,11 +2753,11 @@
  },
  "raking leaves": {
   "photo": "raking-leaves.jpg",
-  "file": "Rake.jpg",
-  "author": "Unknown authorUnknown author",
-  "license": "Public domain",
-  "licenseUrl": "",
-  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/542046"
+  "file": "How to rake, blow and bag leaves 2 of 3.jpg",
+  "author": "Bigmouth1",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/61044498"
  },
  "rescue": {
   "photo": "rescue.jpg",
@@ -2902,6 +2926,14 @@
   "license": "CC BY-SA 3.0",
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1681347"
+ },
+ "scales (fish)": {
+  "photo": "scales-fish.jpg",
+  "file": "Fish scales.jpg",
+  "author": "Rajesh dangi at English Wikipedia",
+  "license": "CC BY 2.5",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/3794093"
  },
  "scientist": {
   "photo": "scientist.jpg",
@@ -3631,6 +3663,14 @@
   "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/760370"
  },
+ "triangle (instrument)": {
+  "photo": "triangle-instrument.jpg",
+  "file": "Triangel1.jpg",
+  "author": "Žiga",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/36567154"
+ },
  "trombone": {
   "photo": "trombone.jpg",
   "file": "Posaune.jpg",
@@ -3799,6 +3839,14 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0/de/deed.en",
   "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/42470970"
  },
+ "watch (look)": {
+  "photo": "watch-look.jpg",
+  "file": "Children watching TV (cropped).jpg",
+  "author": "Julian Tysoe",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/39375487"
+ },
  "watercolors": {
   "photo": "watercolors.jpg",
   "file": "Dolceacqua43 - Artista locale mentre dipinge un acquarello.jpg",
@@ -3881,11 +3929,11 @@
  },
  "winner": {
   "photo": "winner.jpg",
-  "file": "Medals.jpg",
-  "author": "Danielle Keller",
-  "license": "CC BY-SA 2.5",
-  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
-  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/1766291"
+  "file": "Fede Bessone League Winner Trophy 2022-23.jpg",
+  "author": "Jay959",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "page": "https://commons.wikimedia.org/wiki/Special:Redirect/page/137017376"
  },
  "winter": {
   "photo": "winter.jpg",

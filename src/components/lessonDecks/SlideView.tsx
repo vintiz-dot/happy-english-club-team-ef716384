@@ -5,7 +5,7 @@ import { MediaBar } from "./MediaBar";
 import type { Assessment, BookRef, CreativeTask, Deck, Mode, ScriptLine, Slide, Tier, TierLevel, Unit } from "@/lib/lessonDecks/types";
 import { BOTH_SPEAK, FluencyRounds, WritingText } from "./LabParts";
 import { ModelTalk, PictureRecall, WordPicture, WordStrip } from "./Pictures";
-import { picturesIn } from "@/lib/lessonDecks/pictures";
+import { picturesIn, unitKey } from "@/lib/lessonDecks/pictures";
 import { repeatWhere } from "@/lib/lessonDecks/lab";
 import type { FlipTarget } from "@/lib/lessonDecks/bookPages";
 import { RUBRIC, PEER_STEPS } from "@/lib/lessonDecks/ieltsRubric";
@@ -352,7 +352,7 @@ function SlideBody({ slide }: { slide: Slide }) {
           <H>{slide.title}</H>
           <Meta tag={slide.tag} mode={slide.mode} minutes={slide.minutes} book={slide.book} />
           <MediaBar media={slide.media} />
-          {slide.pictures?.length ? <PictureRecall pictures={slide.pictures} audience={audience} speak={speak} /> : null}
+          {slide.pictures?.length ? <PictureRecall pictures={slide.pictures} unit={unit} audience={audience} speak={speak} /> : null}
           <List items={slide.steps} ordered />
           {slide.prompts?.length ? (
             <div className="rounded-2xl border-2 border-dashed border-hec-line p-5">
@@ -380,7 +380,7 @@ function SlideBody({ slide }: { slide: Slide }) {
           <div className="grid gap-4 md:grid-cols-2">
             {slide.words.map((w, i) => (
               <div key={i} className="flex gap-4 rounded-2xl border border-hec-line bg-hec-surface p-4">
-                <WordPicture word={w.word} size={80} className="mt-1" />
+                <WordPicture word={w.word} where={unit ? unitKey(unit) : null} size={80} className="mt-1" />
                 <div className="min-w-0">
                   <p className="text-2xl md:text-3xl font-semibold text-hec-ink">{w.word}<Say text={w.word} label="Say the word" /></p>
                   <p className="text-lg text-hec-ink-soft">{w.meaning}</p>
@@ -449,7 +449,7 @@ function SlideBody({ slide }: { slide: Slide }) {
             </div>
           )}
           <MediaBar media={slide.media} />
-          <WordStrip items={picturesIn([...slide.frames, ...slide.prompts].join(" "), unitWords(unit))} />
+          <WordStrip items={picturesIn([...slide.frames, ...slide.prompts].join(" "), unitWords(unit), 6, unit ? unitKey(unit) : null)} />
           {slide.steps?.length ? <List items={slide.steps} ordered /> : null}
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 p-5">
@@ -640,7 +640,7 @@ function SlideBody({ slide }: { slide: Slide }) {
             </Chip>
           )}
           <p className="text-2xl font-medium text-amber-700 dark:text-amber-300">{slide.goal}</p>
-          <WordStrip items={picturesIn([...slide.chunks, ...(slide.prompts ?? [])].join(" "), unitWords(unit))} />
+          <WordStrip items={picturesIn([...slide.chunks, ...(slide.prompts ?? [])].join(" "), unitWords(unit), 6, unit ? unitKey(unit) : null)} />
           <List items={slide.steps} ordered />
           {slide.model && <ModelTalk model={slide.model} speak={speak} />}
           <FluencyRounds rounds={slide.rounds} audience={audience} eachSpeaker={BOTH_SPEAK.includes(slide.routine)} rotate={slide.rotate} />

@@ -31,7 +31,8 @@ const PC = await bundle("src/lib/lessonDecks/phraseCards.ts", "rv-phrasecards");
 const T = await bundle("src/lib/lessonDecks/talk.ts", "rv-talk");
 
 console.log("pictures");
-const files = Object.values(P.PICTURES);
+// A unit that means another thing by a word names its own photo (UNIT_PICTURES, below): those files count too.
+const files = [...Object.values(P.PICTURES), ...Object.values(P.UNIT_PICTURES).flatMap((m) => Object.values(m)).filter(Boolean)];
 const missing = [...new Set(files)].filter((n) => !existsSync(resolve(repo, "public/deck-photos", n)));
 ok(`every picture in pictures.ts is a file in public/deck-photos (${new Set(files).size} files)`, missing.length === 0, missing.slice(0, 5).join(", "));
 // Owner, 9 Dec 2026: "find real images". Every picture is a photo with a credit, or a colour swatch / shape we drew.
@@ -46,6 +47,40 @@ for (const w of ["adjective", "benefit", "behavior", "baton", "accurate"]) ok(`a
 eq("a word, its article and its case find the picture", [P.pictureFor("Eagle"), P.pictureFor("the eagle"), P.pictureFor("zzzz")], ["/deck-photos/eagle.jpg", "/deck-photos/eagle.jpg", null]);
 eq("pictures in a sentence: whole words, plurals, in order", P.picturesIn("Two eagles live in a nest near the pond.", ["pond", "nest", "eagle", "ant"]).map((p) => p.word), ["eagle", "nest", "pond"]);
 ok("no part-word match ('ant' is not in 'giant')", P.picturesIn("a giant tree", ["ant"]).length === 0);
+
+// One word, two meanings (12 Dec 2026; the owner's rule of 9 Dec 2026: no misleading pictures). The list was keyed by
+// the word alone, which put a wristwatch beside "watch: you look at something for a long time". A photo is now
+// looked up by the unit as well, and no unit may show a photo for a word until someone has looked at it beside
+// that unit's meaning: scripts/deck-pictures/checked.json lists what was looked at.
+console.log("pictures: one word, two meanings");
+const K = (curriculum, level, unit) => P.unitKey({ curriculum, level, unit });
+const OD = "oxford-discover-2e";
+eq("a unit that means another thing by a word shows its own photo, or none",
+  [P.pictureFor("watch", K(OD, 1, 8)), P.pictureFor("fall", K(OD, 1, 8)), P.pictureFor("fall", K(OD, 1, 7)), P.pictureFor("orange", K(OD, 1, 3)), P.pictureFor("triangle", K(OD, 1, 15)),
+    P.pictureFor("scales", K(OD, 2, 1)), P.pictureFor("fish", K(OD, 2, 11)), P.pictureFor("crane", K(OD, 2, 18)), P.pictureFor("letter", K(OD, 2, 5)), P.pictureFor("letter", K(OD, 3, 6)), P.pictureFor("cycle", K("reach-higher", 3, 3))],
+  ["watch-look.jpg", "fall-drop.jpg", "fall.jpg", "color-orange.svg", "triangle-instrument.jpg", "scales-fish.jpg", "fishing.jpg", "crane-bird.jpg", "letter.jpg", "letter-alphabet.jpg", null].map((n) => (n ? `/deck-photos/${n}` : null)));
+eq("with no unit, and in a unit with no line of its own, a word keeps its usual photo", [P.pictureFor("watch"), P.pictureFor("the eagle", K(OD, 1, 8)), P.pictureFor("watch", "no:such:unit")], ["/deck-photos/watch.jpg", "/deck-photos/eagle.jpg", "/deck-photos/watch.jpg"]);
+eq("a word whose only photo shows a related thing (an empty bedroom for \"go to bed\") has no photo in its unit", [P.pictureFor("go to bed", K(OD, 1, 18)), "go to bed" in P.picturesOf(K(OD, 1, 18))], [null, false]);
+eq("a picture-recall item is the word as the unit it comes from teaches it", [P.recallKey({ curriculum: OD, level: 1, unit: 9 }, "Unit 8"), P.recallKey({ curriculum: OD, level: 1, unit: 8 }, "This unit"), P.recallKey({ curriculum: OD, level: 1, unit: 8 }, undefined), P.recallKey({ curriculum: OD, level: 1, unit: 8 }, "last week"), P.recallKey(null, "Unit 8")],
+  [K(OD, 1, 8), K(OD, 1, 8), K(OD, 1, 8), null, null]);
+eq("the words-you-need strip uses the unit's photo", P.picturesIn("We watch a leaf fall.", ["watch", "fall", "leaf"], 6, K(OD, 1, 8)).map((p) => p.src), ["/deck-photos/watch-look.jpg", "/deck-photos/leaf.jpg", "/deck-photos/fall-drop.jpg"]);
+ok("the list as one unit sees it (the speaking games)", P.picturesOf(K(OD, 2, 18)).crane === "crane-bird.jpg" && P.picturesOf(K(OD, 2, 18)).eagle === "eagle.jpg" && !("cycle" in P.picturesOf(K("reach-higher", 3, 3))) && P.picturesOf(K(OD, 1, 1)) === P.PICTURES && P.picturesOf(null) === P.PICTURES && P.PICTURES.crane === "crane.jpg");
+const vocabOf = (u) => u.decks.flatMap((d) => d.slides.flatMap((s) => (s.kind === "vocab" ? s.words : [])));
+const stray = Object.entries(P.UNIT_PICTURES).flatMap(([k, m]) => {
+  const u = UNITS.find((x) => P.unitKey(x) === k);
+  const taught = new Set(u ? vocabOf(u).map((w) => w.word.toLowerCase()) : []);
+  return Object.keys(m).filter((w) => !taught.has(w)).map((w) => `${k}: ${w}`);
+});
+ok("every unit photo names a real unit and a word that unit teaches", stray.length === 0, stray.join(", "));
+const looked = JSON.parse(readFileSync(resolve(repo, "scripts/deck-pictures/checked.json"), "utf8")).units;
+const unseen = UNITS.flatMap((u) => {
+  const key = P.unitKey(u), seen = new Set(looked[key] ?? []);
+  return [...new Map(vocabOf(u).map((w) => [w.word.toLowerCase(), w])).values()].filter((w) => P.pictureFor(w.word, key) && !seen.has(w.word.toLowerCase()))
+    .map((w) => `${key} "${w.word}" (${w.meaning}) shows ${P.pictureFor(w.word, key)}`);
+});
+ok(`every pictured word was looked at beside its unit's meaning (scripts/deck-pictures/checked.json; ${Object.values(looked).flat().length} looked at)`, unseen.length === 0,
+  `${unseen.length} not looked at: ${unseen.slice(0, 4).join(" | ")}. Look at the photo beside the meaning; add the word to checked.json if it shows it, else give the unit its own photo or null in UNIT_PICTURES`);
+
 const od = UNITS.filter((u) => u.curriculum === "oxford-discover-2e");
 const vocab = new Set(od.flatMap((u) => u.decks.flatMap((d) => d.slides.flatMap((s) => (s.kind === "vocab" ? s.words.map((w) => w.word) : [])))));
 const pictured = [...vocab].filter((w) => P.pictureFor(w)).length;
@@ -80,7 +115,7 @@ for (const u of od) {
   // 4. Picture recall shows only pictured words, from earlier units or earlier lessons.
   for (const d of u.decks) for (const s of d.slides.filter((x) => x.kind === "activity" && x.pictures)) {
     ok(`${d.id}: picture recall has 4-6 pictured words, each from an earlier unit or earlier in this one`,
-      s.pictures.length >= 4 && s.pictures.length <= 6 && s.pictures.every((p) => P.pictureFor(p.word) && (p.from === "This unit" || Number(p.from?.replace("Unit ", "")) < u.unit)));
+      s.pictures.length >= 4 && s.pictures.length <= 6 && s.pictures.every((p) => P.pictureFor(p.word, P.recallKey(u, p.from)) && (p.from === "This unit" || Number(p.from?.replace("Unit ", "")) < u.unit)));
   }
 }
 const recalls = od.flatMap((u) => u.decks).filter((d) => d.slides.some((s) => s.pictures)).length;
@@ -119,7 +154,7 @@ for (const u of rh) {
   }
   for (const d of u.decks) for (const s of d.slides.filter((x) => x.kind === "activity" && x.pictures)) {
     ok(`${d.id}: picture recall has 4-6 pictured words, each from an earlier unit or earlier in this one`,
-      s.pictures.length >= 4 && s.pictures.length <= 6 && s.pictures.every((p) => P.pictureFor(p.word) && (p.from === "This unit" || Number(p.from?.replace("Unit ", "")) < u.unit)));
+      s.pictures.length >= 4 && s.pictures.length <= 6 && s.pictures.every((p) => P.pictureFor(p.word, P.recallKey(u, p.from)) && (p.from === "This unit" || Number(p.from?.replace("Unit ", "")) < u.unit)));
   }
 }
 const rhVocab = new Set(rh.flatMap((u) => u.decks.flatMap((d) => d.slides.flatMap((s) => (s.kind === "vocab" ? s.words.map((w) => w.word) : [])))));

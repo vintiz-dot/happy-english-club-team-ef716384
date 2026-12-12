@@ -15,6 +15,9 @@
 // candidates by eye, then add the line here; lesson-decks-revamp.test.mjs checks
 // every line points to a file that exists and has a credit.
 //
+// A word can mean two things ("watch" on a wrist, "watch" an ant): a photo is looked up by the unit as well as
+// the word. See UNIT_PICTURES below before you add a word that another unit already teaches.
+//
 // Pure; no imports (the pgtest suites load it).
 
 /** Where the photo credits are listed (the licences ask for attribution). */
@@ -461,28 +464,98 @@ export const PICTURES: Record<string, string> = {
   "zoo": "zoo.jpg",
 };
 
+/**
+ * One word, two meanings (12 Dec 2026; the owner's rule of 9 Dec 2026: no misleading pictures). The list above is
+ * keyed by the word alone, which put a wristwatch beside "watch: you look at something for a long time", weighing
+ * scales beside "scales: small hard pieces on a fish" and a building crane beside "crane: a tall bird". So a photo
+ * is looked up by the UNIT as well as the word: a unit that teaches a meaning the word's photo does not show names
+ * its own photo here, or null where no photo shows that meaning honestly. The key is unitKey(unit); every screen
+ * that shows a word's photo passes the unit the word is taught in.
+ *
+ * Nothing shows a photo for a unit's word until someone has looked at it beside that unit's meaning:
+ * scripts/deck-pictures/checked.json lists each unit's words that were looked at, and lesson-decks-revamp.test.mjs
+ * fails for a pictured word that is not there. So when a unit teaches a word that has a photo, read the unit's
+ * meaning of the word, look at the photo, and either add the word to that list or give the unit a line here.
+ */
+export const UNIT_PICTURES: Record<string, Record<string, string | null>> = {
+  // Discover 1
+  "oxford-discover-2e:1:3": { "orange": "color-orange.svg" }, // the colour ("the color of a carrot"); the word's photo is the fruit
+  "oxford-discover-2e:1:8": {
+    "watch": "watch-look.jpg", // to look at something for a long time; the word's photo is a wristwatch
+    "fall": "fall-drop.jpg", // to drop down to the ground; Unit 7's "fall" is the season, and keeps the word's photo
+  },
+  "oxford-discover-2e:1:15": { "triangle": "triangle-instrument.jpg" }, // the instrument that goes ting; the word's picture is the shape
+  "oxford-discover-2e:1:18": { "go to bed": null }, // to get into bed to sleep: no free photo shows it; the word's photo is an empty bedroom
+  // Discover 2
+  "oxford-discover-2e:2:1": { "scales": "scales-fish.jpg" }, // small hard pieces on a fish; the word's photo is scales for weighing
+  "oxford-discover-2e:2:11": { "fish": "fishing.jpg" }, // to catch fish with a line; the word's photo is the animals
+  "oxford-discover-2e:2:18": { "crane": "crane-bird.jpg" }, // the tall bird; the word's photo is the building machine
+  // Discover 3
+  "oxford-discover-2e:3:6": { "letter": "letter-alphabet.jpg" }, // a sign in the alphabet; Discover 2 Unit 5's "letter" is the one in an envelope
+  // Reach Higher 3
+  "reach-higher:3:3": { "cycle": null }, // a life cycle: no photo shows it; the word's photo is a person cycling
+};
+
+/** A unit's key in UNIT_PICTURES and in scripts/deck-pictures/checked.json: "oxford-discover-2e:2:18". */
+export const unitKey = (u: { curriculum: string; level: number; unit: number }): string => `${u.curriculum}:${u.level}:${u.unit}`;
+
+/**
+ * The unit a picture-recall item comes from: "This unit", or "Unit 5" of the same book. Null when it cannot be told
+ * (the word's usual photo is then used).
+ */
+export function recallKey(unit: { curriculum: string; level: number; unit: number } | null | undefined, from: string | undefined): string | null {
+  if (!unit) return null;
+  if (!from || /^this unit$/i.test(from.trim())) return unitKey(unit);
+  const m = /^unit (\d+)$/i.exec(from.trim());
+  return m ? unitKey({ ...unit, unit: Number(m[1]) }) : null;
+}
+
 const clean = (w: string) => w.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
 
-/** The photo for a word ("eagle" -> "/deck-photos/eagle.jpg"), or null when it has none. */
-export function pictureFor(word: string): string | null {
+function fileFor(word: string, where?: string | null): string | null {
   const w = clean(word);
-  const name = PICTURES[w] ?? PICTURES[w.replace(/^(a|an|the|to) /, "")];
+  const bare = w.replace(/^(a|an|the|to) /, "");
+  const own = where ? UNIT_PICTURES[where] : undefined;
+  if (own) for (const k of [w, bare]) if (Object.prototype.hasOwnProperty.call(own, k)) return own[k];
+  return PICTURES[w] ?? PICTURES[bare] ?? null;
+}
+
+/**
+ * The photo for a word ("eagle" -> "/deck-photos/eagle.jpg"), or null when it has none. `where` is the unit the
+ * word is taught in (unitKey): a unit that means another thing by the word gets its own photo, or none.
+ */
+export function pictureFor(word: string, where?: string | null): string | null {
+  const name = fileFor(word, where);
   return name ? `/deck-photos/${name}` : null;
+}
+
+const seenBy = new Map<string, Record<string, string>>();
+/** The whole list as one unit sees it, for code that takes the plain word list (the speaking games' bank). */
+export function picturesOf(where: string | null | undefined): Record<string, string> {
+  const own = where ? UNIT_PICTURES[where] : undefined;
+  if (!where || !own) return PICTURES;
+  let made = seenBy.get(where);
+  if (!made) {
+    made = { ...PICTURES };
+    for (const [word, file] of Object.entries(own)) { if (file) made[word] = file; else delete made[word]; }
+    seenBy.set(where, made);
+  }
+  return made;
 }
 
 /**
  * Pictures for the words of a list that appear in a text, in the order they
  * appear, at most `max`: the "words you need" strip on a talk slide. Matches
- * whole words only, and a word's plural ("nests" for "nest").
+ * whole words only, and a word's plural ("nests" for "nest"). `where` as in pictureFor.
  */
-export function picturesIn(text: string, words: string[], max = 6): { word: string; src: string }[] {
+export function picturesIn(text: string, words: string[], max = 6, where?: string | null): { word: string; src: string }[] {
   const t = ` ${clean(text).replace(/[^a-z' -]/g, " ")} `;
   const found: { word: string; src: string; at: number }[] = [];
   const seen = new Set<string>();
   for (const word of words) {
     const w = clean(word);
     if (seen.has(w) || w.includes("/")) continue;
-    const src = pictureFor(w);
+    const src = pictureFor(w, where);
     if (!src) continue;
     const forms = [w, `${w}s`, `${w}es`, w.endsWith("y") ? `${w.slice(0, -1)}ies` : ""].filter(Boolean);
     const at = Math.min(...forms.map((f) => { const i = t.indexOf(` ${f} `); return i < 0 ? Infinity : i; }));

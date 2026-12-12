@@ -1204,7 +1204,7 @@ export const rhL3U4Lab: UnitLab = {
             ],
             pictures: [
               { word: "seed", from: "Unit 3" },
-              { word: "cycle", from: "Unit 3" },
+              { word: "sprout", from: "Unit 3" },
               { word: "competition", from: "Unit 2" },
               { word: "ecosystem", from: "Unit 2" },
             ],

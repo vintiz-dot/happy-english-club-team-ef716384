@@ -1278,7 +1278,7 @@ export const rhL3U7Lab: UnitLab = {
               { word: "melt / freeze", from: "Unit 5" },
               { word: "wetland", from: "Unit 5" },
               { word: "seed", from: "Unit 3" },
-              { word: "cycle", from: "Unit 3" },
+              { word: "sprout", from: "Unit 3" },
             ],
             teacherNote: "Pictures only, words hidden: recalling a word from memory makes it stick far better than seeing it again (retrieval practice). The pictures come from last unit and from units further back (2 and 4 units ago) on purpose: the longer the gap, the more the recall helps. Let the children try first; give the first sound as a hint before you show the word. Aim for most children getting most of them. Added 9 Dec 2026 (fluency revamp).",
           },

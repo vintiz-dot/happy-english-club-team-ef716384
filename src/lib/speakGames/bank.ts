@@ -120,6 +120,11 @@ export function secondsFor(kind: SpeakKind, n: number): number {
 }
 
 type Pictures = Record<string, string>;
+/**
+ * The photo list, or how to get the list as ONE UNIT sees it: a word can mean two things ("watch" on a wrist,
+ * "watch" an ant), so the decks' photos are looked up by the unit as well as the word (pictures.ts picturesOf).
+ */
+type PicturesFor = Pictures | ((unit: Unit) => Pictures);
 
 /** Words that sound the same: a mistake between them cannot be heard, so it cannot be fixed aloud. */
 const SOUNDS: Record<string, string> = { youre: "your", theyre: "there", their: "there", too: "to", two: "to", whose: "whos", then: "than" };
@@ -263,7 +268,8 @@ function fromSlide(out: SpeakItem[], seen: Set<string>, deck: Deck, s: Slide, si
 }
 
 /** Every speaking task a unit's decks hold, in lesson order. `classLevel` is quiz-level's 0-8 for the class. */
-export function unitBank(unit: Unit, classLevel: number, pictures: Pictures = {}): SpeakItem[] {
+export function unitBank(unit: Unit, classLevel: number, picturesFor: PicturesFor = {}): SpeakItem[] {
+  const pictures = typeof picturesFor === "function" ? picturesFor(unit) : picturesFor;
   const size = sizeFor(classLevel);
   const out: SpeakItem[] = [];
   const seen = new Set<string>();
@@ -277,7 +283,7 @@ export function unitBank(unit: Unit, classLevel: number, pictures: Pictures = {}
 }
 
 /** Several units' tasks as one bank; a phrase taught in two units is kept once, under the earlier unit. */
-export function classBank(units: Unit[], classLevel: number, pictures: Pictures = {}): SpeakItem[] {
+export function classBank(units: Unit[], classLevel: number, pictures: PicturesFor = {}): SpeakItem[] {
   const seen = new Set<string>();
   const out: SpeakItem[] = [];
   for (const u of [...units].sort((a, b) => a.unit - b.unit)) {
