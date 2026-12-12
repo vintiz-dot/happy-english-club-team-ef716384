@@ -15,7 +15,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, Sparkles, Plus, Check, Pencil, Archive, RotateCcw, Ruler } from "lucide-react";
+import { Loader2, Sparkles, Plus, Check, Pencil, Archive, RotateCcw, Ruler, Volume2, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,7 +80,16 @@ function ItemEditor({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () =
       ...(d.id ? { id: d.id } : {}),
       item: { ...d, kind: d.skill === "writing" ? "writing" : "mcq", expected_words: d.expected_words ? Number(d.expected_words) : null },
     }),
-    onSuccess: () => { toast.success(d.id ? "Question saved" : "Question added to the drafts"); onSaved(); },
+    onSuccess: (res: any) => {
+      if (res?.audio_error) {
+        toast.warning(d.id ? "Question saved, but audio was not generated" : "Question added, but audio was not generated", {
+          description: res.audio_error,
+        });
+      } else {
+        toast.success(d.id ? "Question saved" : "Question added to the drafts");
+      }
+      onSaved();
+    },
     onError: (e: any) => toast.error("Not saved", { description: e.message }),
   });
   const writing = d.skill === "writing";
@@ -147,8 +156,12 @@ function ItemEditor({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () =
   );
 }
 
-function ItemCard({ it, selected, onSelect, onEdit, onDecide, busy }: {
-  it: any; selected: boolean; onSelect: (v: boolean) => void; onEdit: () => void; onDecide: (d: "approve" | "retire" | "restore") => void; busy: boolean;
+function ItemCard({ it, selected, onSelect, onEdit, onDecide, onGenerateAudio, busy, generatingAudio }: {
+  it: any; selected: boolean; onSelect: (v: boolean) => void; onEdit: () => void;
+  onDecide: (d: "approve" | "retire" | "restore") => void;
+  onGenerateAudio: () => void;
+  busy: boolean;
+  generatingAudio: boolean;
 }) {
   return (
     <li className="space-y-2 rounded-hec-md border border-hec-line p-3">
@@ -165,7 +178,24 @@ function ItemCard({ it, selected, onSelect, onEdit, onDecide, busy }: {
         ) : null}
       </div>
       {it.passage ? <p className="whitespace-pre-line rounded-hec-sm bg-hec-sunken p-2 text-hec-small text-hec-ink">{it.passage}</p> : null}
-      {it.audio_script ? <p className="whitespace-pre-line rounded-hec-sm bg-hec-sunken p-2 text-hec-small italic text-hec-ink">🔊 {it.audio_script}</p> : null}
+      {it.audio_script ? (
+        <div className="space-y-2 rounded-hec-sm bg-hec-sunken p-2 text-hec-small text-hec-ink">
+          <p className="whitespace-pre-line italic">{it.audio_script}</p>
+          {it.skill === "listening" && (
+            <div className="flex flex-wrap items-center gap-2">
+              {it.audio_url ? (
+                <audio controls preload="none" src={it.audio_url} className="h-9 max-w-full" />
+              ) : (
+                <span className="text-hec-caption text-hec-ink-soft">No generated audio file yet</span>
+              )}
+              <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy || generatingAudio} onClick={onGenerateAudio}>
+                {generatingAudio ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : it.audio_url ? <RefreshCw className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                {it.audio_url && it.audio_ready ? "Regenerate audio" : "Generate audio"}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
       <p className="text-hec-body font-medium text-hec-ink">{it.prompt}</p>
       {Array.isArray(it.options) ? (
         <ol className="grid gap-1 sm:grid-cols-2">
@@ -243,9 +273,49 @@ export function QuestionBankPanel({ isAdmin }: { isAdmin: boolean }) {
     onError: (e: any) => toast.error("Not re-measured", { description: e.message }),
   });
 
+  const [generatingItemId, setGeneratingItemId] = useState<string | null>(null);
+  const [batchAudioProgress, setBatchAudioProgress] = useState<string | null>(null);
+
+  const generateItemAudio = useMutation({
+    mutationFn: (id: string) => invoke({ action: "bank_generate_audio", id, force: true }),
+    onMutate: (id) => setGeneratingItemId(id),
+    onSuccess: () => { toast.success("Listening audio ready"); refresh(); },
+    onError: (e: any) => toast.error("Could not generate audio", { description: e.message }),
+    onSettled: () => setGeneratingItemId(null),
+  });
+
+  const generateMissingAudio = async () => {
+    setBatchAudioProgress("Generating audio…");
+    let totalGenerated = 0;
+    try {
+      for (let round = 0; round < 20; round++) {
+        const res = await invoke({ action: "bank_generate_audio", limit: 10 });
+        totalGenerated += Number(res.generated || 0);
+        if (res.error && !res.generated) throw new Error(res.error);
+        const rem = Number(res.remaining || 0);
+        if (rem <= 0 || Number(res.generated || 0) === 0) {
+          toast.success(
+            totalGenerated
+              ? `Generated audio for ${totalGenerated} listening question${totalGenerated === 1 ? "" : "s"}`
+              : "All listening questions already have audio",
+          );
+          break;
+        }
+        setBatchAudioProgress(`Generated ${totalGenerated} (${rem} left)…`);
+      }
+      refresh();
+    } catch (e: any) {
+      toast.error("Audio generation stopped", { description: e.message });
+      if (totalGenerated > 0) refresh();
+    } finally {
+      setBatchAudioProgress(null);
+    }
+  };
+
   const items: any[] = data?.items ?? [];
   const coverage = data?.coverage ?? {};
   const ready = data?.ready ?? {};
+  const missingAudioCount = Number(data?.missing_audio_count ?? 0);
   const cell = (l: string, k: string) => coverage[l]?.[k] ?? { live: 0, pretest: 0, draft: 0 };
   const lastRun = data?.last_run;
 
@@ -289,6 +359,19 @@ export function QuestionBankPanel({ isAdmin }: { isAdmin: boolean }) {
             </tbody>
           </table>
           <p className="pt-1 text-hec-caption text-hec-ink-soft">Each cell: checked · on trial · to check.</p>
+          {missingAudioCount > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-hec-md border border-hec-line bg-hec-sunken p-3">
+              <p className="text-hec-small text-hec-ink">
+                {missingAudioCount === 1
+                  ? "1 listening question still needs a generated audio file so every browser sounds the same."
+                  : `${missingAudioCount} listening questions still need generated audio files so every browser sounds the same.`}
+              </p>
+              <Button size="sm" variant="outline" className="min-h-hec-target" disabled={!!batchAudioProgress} onClick={() => { void generateMissingAudio(); }}>
+                {batchAudioProgress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
+                {batchAudioProgress ?? "Generate missing audio"}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -384,7 +467,9 @@ export function QuestionBankPanel({ isAdmin }: { isAdmin: boolean }) {
                 onSelect={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(it.id); else n.delete(it.id); return n; })}
                 onEdit={() => setEditing(fromItem(it))}
                 onDecide={(d) => decide.mutate({ ids: [it.id], decision: d })}
+                onGenerateAudio={() => generateItemAudio.mutate(it.id)}
                 busy={decide.isPending}
+                generatingAudio={generateItemAudio.isPending && generatingItemId === it.id}
               />
             ),
           )}

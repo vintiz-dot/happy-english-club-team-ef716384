@@ -91,14 +91,19 @@ import {
 import {
   cleanItem, itemRow, liveByLevel, loadBank, LIVE_BEFORE_PRETEST, pickWritingTasks, recalibrate, seenBy,
 } from "../_lib/defense-bank.ts";
+import {
+  clearItemAudio, ensureItemAudio, scriptAudioHash, signDefenseAudioUrls, ttsEnvFromDeno,
+} from "../_lib/defense-audio.ts";
 
 // 240, not 60: the adaptive test sends one call per question (up to 33 with
 // the unscored ones) and the page reads the state between them. The OpenAI
 // actions keep their own, tighter limit (SPEND).
 const GATE: SpendGate = { name: "cefr-defense", roles: SIGNED_IN_ROLES, limit: 240, windowMs: 10 * 60_000 };
-/** The actions that call OpenAI, per account. */
+/** The actions that call OpenAI / TTS, per account. */
 const SPEND = { limit: 20, windowMs: 10 * 60_000 };
-const SPENDING_ACTIONS = new Set(["mine_evidence", "generate_test", "start_test", "submit_stage", "submit_writing", "bank_draft"]);
+const SPENDING_ACTIONS = new Set([
+  "mine_evidence", "generate_test", "start_test", "submit_stage", "submit_writing", "bank_draft", "bank_generate_audio",
+]);
 /** At most this many children in one bulk change. */
 const BULK_LIMIT = 2000;
 const CHILD_SUBMITTED = "Submitted - your teacher will review your test.";
@@ -420,24 +425,50 @@ const childStandardized = (rows: any[]) =>
 
 /** The questions a set of running adaptive tests needs on screen: the one being asked, the writing tasks. */
 async function itemsFor(sb: any, tests: any[]): Promise<Map<string, any>> {
+  const activeMcqIds = new Set<string>();
   const ids = new Set<string>();
   for (const t of tests || []) {
     const st: CatState | null = t.engine === "cat" ? t.cat_state : null;
     if (!st || t.status === "graded") continue;
-    if (st.next?.item_id) ids.add(st.next.item_id);
+    if (st.next?.item_id) {
+      ids.add(st.next.item_id);
+      activeMcqIds.add(st.next.item_id);
+    }
     for (const w of st.writing_item_ids || []) ids.add(w);
   }
   if (!ids.size) return new Map();
-  const { data, error } = await sb.from("defense_items")
-    .select("id, kind, skill, passage, audio_script, prompt, options, expected_words").in("id", [...ids]);
+  const { data, error } = await sb.from("defense_items").select("*").in("id", [...ids]);
   if (error) console.error("cefr-defense: questions not read:", error.message);
-  return new Map((data || []).map((r: any) => [r.id, r]));
+  const rows = (data || []) as any[];
+  // Lazily generate and cache the MP3 audio for any active listening item that lacks up-to-date audio.
+  const ttsEnv = ttsEnvFromDeno();
+  for (const it of rows) {
+    if (!activeMcqIds.has(it.id) || it.skill !== "listening" || !it.audio_script) continue;
+    try {
+      const expected = await scriptAudioHash(it.audio_script);
+      if (!it.audio_path || it.audio_hash !== expected) {
+        const res = await ensureItemAudio(sb, it, ttsEnv);
+        if (res.audio_path) {
+          it.audio_path = res.audio_path;
+          it.audio_hash = res.audio_hash;
+        }
+      }
+    } catch (e) {
+      console.warn("cefr-defense: listening audio not generated:", e instanceof Error ? e.message : e);
+    }
+  }
+  const signed = await signDefenseAudioUrls(sb, rows.filter((r) => r.skill === "listening"), 1800);
+  for (const it of rows) {
+    if (it.audio_path && signed[it.audio_path]) it.audio_url = signed[it.audio_path];
+  }
+  return new Map(rows.map((r: any) => [r.id, r]));
 }
 
 /** A question as the child sees it: no key, no level, no difficulty. */
 const childItem = (it: any) => ({
   id: it.id, type: "mcq", skill: it.skill, passage: it.passage ?? null,
   audio_script: it.skill === "listening" ? it.audio_script : null,
+  audio_url: it.skill === "listening" ? (it.audio_url ?? null) : null,
   prompt: it.prompt, options: it.options,
 });
 
@@ -1227,9 +1258,41 @@ Deno.serve(async (req) => {
         const offset = Math.max(0, Number(body.offset) || 0);
         const { data: items, error: lErr } = await q.range(offset, offset + 49);
         if (lErr) throw lErr;
+        const pageItems = (items || []) as any[];
+        const signed = await signDefenseAudioUrls(sb, pageItems.filter((r) => r.skill === "listening"), 1800);
+        const enrichedItems = await Promise.all(pageItems.map(async (it) => {
+          if (it.skill !== "listening" || !it.audio_script) return it;
+          const expected = await scriptAudioHash(it.audio_script);
+          const ready = !!it.audio_path && it.audio_hash === expected;
+          return {
+            ...it,
+            audio_ready: ready,
+            audio_url: it.audio_path ? (signed[it.audio_path] ?? null) : null,
+          };
+        }));
+        let missingAudioCount = 0;
+        try {
+          const { data: listenRows, error: mErr } = await sb.from("defense_items")
+            .select("id, audio_script, audio_path, audio_hash")
+            .eq("skill", "listening").neq("status", "retired").limit(5000);
+          if (!mErr && listenRows) {
+            for (const lr of listenRows as any[]) {
+              if (!lr.audio_script) continue;
+              const expected = await scriptAudioHash(lr.audio_script);
+              if (!lr.audio_path || lr.audio_hash !== expected) missingAudioCount++;
+            }
+          }
+        } catch { /* audio columns may wait on pending migration */ }
         const { data: lastRun } = await sb.from("defense_calibration_runs").select("*").eq("trigger", "manual")
           .order("created_at", { ascending: false }).limit(1);
-        return respond({ success: true, coverage, ready, items: items || [], last_run: lastRun?.[0] ?? null });
+        return respond({
+          success: true,
+          coverage,
+          ready,
+          items: enrichedItems,
+          missing_audio_count: missingAudioCount,
+          last_run: lastRun?.[0] ?? null,
+        });
       }
 
       if (action === "bank_save") {
@@ -1237,13 +1300,23 @@ Deno.serve(async (req) => {
         if (typeof clean === "string") return respond({ success: false, error: clean }, 400);
         const row = itemRow(clean);
         const now = new Date().toISOString();
+        const ttsEnv = ttsEnvFromDeno();
         if (!body.id) {
           const { data, error } = await sb.from("defense_items")
             .insert({ ...row, source: "teacher", status: "draft", created_by: user.id }).select("*").single();
           if (error) throw error;
-          return respond({ success: true, item: data });
+          let audioError: string | null = null;
+          if (data?.skill === "listening") {
+            try {
+              const res = await ensureItemAudio(sb, data, ttsEnv);
+              if (res.audio_path) { data.audio_path = res.audio_path; data.audio_hash = res.audio_hash; }
+            } catch (e) {
+              audioError = e instanceof Error ? e.message : "Audio generation failed";
+            }
+          }
+          return respond({ success: true, item: data, ...(audioError ? { audio_error: audioError } : {}) });
         }
-        const { data: was } = await sb.from("defense_items").select("id, status").eq("id", String(body.id)).maybeSingle();
+        const { data: was } = await sb.from("defense_items").select("*").eq("id", String(body.id)).maybeSingle();
         if (!was) return respond({ success: false, error: "Question not found" }, 404);
         if (was.status === "retired") return respond({ success: false, error: "Restore the question before changing it" }, 400);
         // Changed words are a new question to measure: a checked one goes back to unscored (pretest) until answered again.
@@ -1256,7 +1329,18 @@ Deno.serve(async (req) => {
           updated_at: now,
         }).eq("id", was.id).select("*").single();
         if (error) throw error;
-        return respond({ success: true, item: data });
+        let audioError: string | null = null;
+        if (data?.skill === "listening") {
+          try {
+            const res = await ensureItemAudio(sb, data, ttsEnv);
+            if (res.audio_path) { data.audio_path = res.audio_path; data.audio_hash = res.audio_hash; }
+          } catch (e) {
+            audioError = e instanceof Error ? e.message : "Audio generation failed";
+          }
+        } else if (was.audio_path) {
+          await clearItemAudio(sb, was);
+        }
+        return respond({ success: true, item: data, ...(audioError ? { audio_error: audioError } : {}) });
       }
 
       if (action === "bank_review") {
@@ -1265,12 +1349,13 @@ Deno.serve(async (req) => {
         if (!ids.length || !["approve", "retire", "restore"].includes(decision)) {
           return respond({ success: false, error: "ids and a decision (approve, retire, restore) are required" }, 400);
         }
-        const { data: rows, error } = await sb.from("defense_items").select("id, kind, cefr_level, status, needs_review").in("id", ids);
+        const { data: rows, error } = await sb.from("defense_items").select("*").in("id", ids);
         if (error) throw error;
         const { data: liveRows } = await sb.from("defense_items").select("cefr_level").eq("kind", "mcq").eq("status", "live");
         const liveAt: Record<string, number> = {};
         for (const r of liveRows || []) liveAt[r.cefr_level] = (liveAt[r.cefr_level] ?? 0) + 1;
         const now = new Date().toISOString();
+        const ttsEnv = ttsEnvFromDeno();
         let changed = 0;
         for (const r of rows || []) {
           let patch: Record<string, unknown> | null = null;
@@ -1290,6 +1375,11 @@ Deno.serve(async (req) => {
           const { error: uErr } = await sb.from("defense_items").update({ ...patch, updated_at: now }).eq("id", r.id);
           if (uErr) throw uErr;
           changed++;
+          if (decision === "approve" && r.skill === "listening" && r.audio_script) {
+            try { await ensureItemAudio(sb, r, ttsEnv); } catch (e) {
+              console.warn("cefr-defense: approved listening audio skipped:", e instanceof Error ? e.message : e);
+            }
+          }
         }
         return respond({ success: true, changed });
       }
@@ -1348,9 +1438,78 @@ Deno.serve(async (req) => {
           rows.push({ ...itemRow(clean), source: "ai_draft", status: "draft", created_by: user.id });
         }
         if (!rows.length) return respond({ success: false, error: "The assistant's questions did not pass the checks; try again" }, 502);
-        const { data, error } = await sb.from("defense_items").insert(rows).select("id");
+        const { data, error } = await sb.from("defense_items").insert(rows).select("*");
         if (error) throw error;
+        if (skill === "listening" && data?.length) {
+          const ttsEnv = ttsEnvFromDeno();
+          const pool = [...data];
+          await Promise.all(Array.from({ length: Math.min(3, pool.length) }, async () => {
+            while (pool.length) {
+              const item = pool.shift();
+              if (!item) break;
+              try { await ensureItemAudio(sb, item, ttsEnv); } catch (e) {
+                console.warn("cefr-defense: draft listening audio skipped:", e instanceof Error ? e.message : e);
+              }
+            }
+          }));
+        }
         return respond({ success: true, drafted: data?.length ?? 0, refused });
+      }
+
+      if (action === "bank_generate_audio") {
+        const ttsEnv = ttsEnvFromDeno();
+        if (body.id) {
+          const { data: item, error: itErr } = await sb.from("defense_items").select("*").eq("id", String(body.id)).maybeSingle();
+          if (itErr) throw itErr;
+          if (!item) return respond({ success: false, error: "Question not found" }, 404);
+          if (item.skill !== "listening" || !item.audio_script) {
+            return respond({ success: false, error: "Only listening questions have audio" }, 400);
+          }
+          { const limited = overSpend(); if (limited) return limited; }
+          const res = await ensureItemAudio(sb, item, ttsEnv, { force: body.force === true });
+          const signed = await signDefenseAudioUrls(sb, [{ audio_path: res.audio_path }], 1800);
+          return respond({
+            success: true,
+            generated: res.generated ? 1 : 0,
+            audio_url: res.audio_path ? (signed[res.audio_path] ?? null) : null,
+          });
+        }
+        { const limited = overSpend(); if (limited) return limited; }
+        const limit = Math.max(1, Math.min(10, Number(body.limit) || 10));
+        const { data: listenRows, error: lErr } = await sb.from("defense_items")
+          .select("*").eq("skill", "listening").neq("status", "retired")
+          .order("created_at", { ascending: false }).limit(5000);
+        if (lErr) throw lErr;
+        const stale: any[] = [];
+        for (const it of (listenRows || []) as any[]) {
+          if (!it.audio_script) continue;
+          const expected = await scriptAudioHash(it.audio_script);
+          if (!it.audio_path || it.audio_hash !== expected) stale.push(it);
+        }
+        const batch = stale.slice(0, limit);
+        let generated = 0;
+        let failed = 0;
+        let firstError: string | null = null;
+        await Promise.all(Array.from({ length: Math.min(3, batch.length || 1) }, async () => {
+          while (batch.length) {
+            const it = batch.shift();
+            if (!it) break;
+            try {
+              const res = await ensureItemAudio(sb, it, ttsEnv);
+              if (res.generated) generated++;
+            } catch (e) {
+              failed++;
+              if (!firstError) firstError = e instanceof Error ? e.message : "Audio generation failed";
+            }
+          }
+        }));
+        return respond({
+          success: true,
+          generated,
+          failed,
+          remaining: Math.max(0, stale.length - generated),
+          ...(firstError ? { error: firstError } : {}),
+        });
       }
 
       if (action === "bank_calibrate") {
