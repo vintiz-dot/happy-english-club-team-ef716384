@@ -11,6 +11,13 @@
 // Versioning: re-closing a month does not overwrite. The active row is
 // marked superseded and a new version is inserted with a reason. The full
 // audit trail is preserved.
+//
+// One step (12 Dec 2026, code review H3): the supersede and the insert are
+// one SQL function, close_month_snapshots (20261212036000), so one
+// transaction. They used to be two calls from here, numbered from the active
+// row only: an insert that failed after the supersede left the month with no
+// active copy, and every retry was refused as "version 1 again". This
+// function no longer writes monthly_finance_snapshots itself.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.75.0";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
@@ -59,10 +66,10 @@ const InputSchema = z.object({
   supersedeReason: z.string().max(500).optional(),
 });
 
-type SnapshotInsert = {
+// One closing copy as close_month_snapshots takes it. The month, the version,
+// who closed it and why are the SQL function's: it numbers each copy itself.
+type SnapshotRow = {
   student_id: string;
-  month: string;
-  version: number;
   final_payable: number;
   base_amount: number;
   total_discount: number;
@@ -74,8 +81,6 @@ type SnapshotInsert = {
   carry_out_debt: number;
   session_count: number;
   source_payload: unknown;
-  closed_by: string | null;
-  close_reason: string | null;
 };
 
 function deriveFinalPayable(r: z.infer<typeof BulkResultSchema>): number {
@@ -128,26 +133,8 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { month, results, closeReason, supersedeReason } = InputSchema.parse(body);
     const closedBy = claims.user.id;
-    const allowSupersede = !!supersedeReason;
 
-    // Pull existing active snapshots for this month in one query so we can
-    // decide insert-vs-supersede per student without N round-trips.
-    const studentIds = results.map((r) => r.studentId);
-    const { data: existing, error: existingErr } = await supabase
-      .from("monthly_finance_snapshots")
-      .select("id, student_id, version")
-      .eq("month", month)
-      .in("student_id", studentIds)
-      .is("superseded_at", null);
-    if (existingErr) throw existingErr;
-
-    const existingByStudent = new Map<string, { id: string; version: number }>(
-      (existing ?? []).map((row: any) => [row.student_id, { id: row.id, version: row.version }]),
-    );
-
-    const inserts: SnapshotInsert[] = [];
-    const supersedeIds: string[] = [];
-    const skipped: string[] = [];
+    const rows: SnapshotRow[] = [];
     const failed: { studentId: string; reason: string }[] = [];
 
     for (const r of results) {
@@ -155,19 +142,9 @@ Deno.serve(async (req) => {
         failed.push({ studentId: r.studentId, reason: "Upstream calculate-tuition-bulk reported error" });
         continue;
       }
-      const prior = existingByStudent.get(r.studentId);
-      if (prior && !allowSupersede) {
-        skipped.push(r.studentId);
-        continue;
-      }
 
-      const nextVersion = (prior?.version ?? 0) + 1;
-      if (prior) supersedeIds.push(prior.id);
-
-      inserts.push({
+      rows.push({
         student_id: r.studentId,
-        month,
-        version: nextVersion,
         final_payable: deriveFinalPayable(r),
         base_amount: Math.round(Number(r.baseAmount ?? 0)),
         total_discount: Math.round(Number(r.totalDiscount ?? 0)),
@@ -179,41 +156,38 @@ Deno.serve(async (req) => {
         carry_out_debt: Math.round(Number(r.carry?.carryOutDebt ?? 0)),
         session_count: Math.round(Number(r.sessionCount ?? 0)),
         source_payload: r,
-        closed_by: closedBy,
-        close_reason: closeReason ?? null,
       });
     }
 
-    // Two-step write — supersede prior active rows, then insert new ones.
-    // We do supersede FIRST so the partial unique index doesn't reject the
-    // new inserts.
-    if (supersedeIds.length > 0) {
-      const { error: supersedeErr } = await supabase
-        .from("monthly_finance_snapshots")
-        .update({
-          superseded_at: new Date().toISOString(),
-          superseded_by: closedBy,
-          supersede_reason: supersedeReason ?? null,
-        })
-        .in("id", supersedeIds);
-      if (supersedeErr) throw supersedeErr;
-    }
-
-    let inserted: any[] = [];
-    if (inserts.length > 0) {
-      const { data, error: insertErr } = await supabase
-        .from("monthly_finance_snapshots")
-        .insert(inserts)
-        .select("id, student_id, version");
-      if (insertErr) throw insertErr;
-      inserted = data ?? [];
+    // One call, one transaction (12 Dec 2026, H3). close_month_snapshots
+    // decides per student under a lock: an active copy and no supersede
+    // reason is skipped; with a reason it is superseded; the new copy is
+    // numbered after EVERY copy the student has for the month, superseded
+    // ones included. If anything fails, nothing is superseded and nothing is
+    // inserted, so the month is never left without its active copies.
+    let insertedCount = 0;
+    let supersededCount = 0;
+    let skipped: string[] = [];
+    if (rows.length > 0) {
+      const { data: saved, error: saveErr } = await supabase.rpc("close_month_snapshots", {
+        p_month: month,
+        p_snapshots: rows,
+        p_closed_by: closedBy,
+        p_close_reason: closeReason ?? null,
+        p_supersede_reason: supersedeReason ?? null,
+      });
+      // A database error is a plain object, not an Error: say what it said.
+      if (saveErr) throw new Error(saveErr.message || "The month could not be saved. Nothing was changed.");
+      insertedCount = Number(saved?.inserted ?? 0);
+      supersededCount = Number(saved?.superseded ?? 0);
+      skipped = Array.isArray(saved?.skipped) ? saved.skipped.map(String) : [];
     }
 
     return new Response(
       JSON.stringify({
         month,
-        insertedCount: inserted.length,
-        supersededCount: supersedeIds.length,
+        insertedCount,
+        supersededCount,
         skippedCount: skipped.length,
         failedCount: failed.length,
         skipped,

@@ -136,8 +136,9 @@ const PINNED = {
   'supabase/functions/schedule-sessions/index.ts sessions delete': 1,
   'supabase/functions/schedule-sessions/index.ts sessions insert': 1,
   'supabase/functions/schedule-sessions/index.ts sessions update': 3,
-  'supabase/functions/snapshot-monthly-finance/index.ts monthly_finance_snapshots insert': 1,
-  'supabase/functions/snapshot-monthly-finance/index.ts monthly_finance_snapshots update': 1,
+  // Gone on 12 Dec 2026 (code review H3): snapshot-monthly-finance no longer writes monthly_finance_snapshots
+  // itself. Its supersede and its insert are one SQL function, close_month_snapshots (20261212036000; pinned
+  // with the RPCs below), so a close that fails part-way changes nothing (close-month-one-step.test.mjs).
   'supabase/functions/watch-sibling-threshold/index.ts sibling_discount_state upsert': 1,
   // create-family and update-enrollment-rate no longer write enrolments: since 23 Nov 2026 they go
   // through money_change_checked as the caller (D4 3B, gap G-13 closed; d4-functions-inputs.test.mjs).
@@ -230,6 +231,8 @@ console.log('\n2. every RPC called is pinned');
     record_admin_payment: 'payment: payments row + ledger legs + bill by compare-and-set under FOR UPDATE, one transaction (20261117121000)',
     record_family_payment: 'family payment: bills FOR UPDATE in id order, one transaction, service_role only (20261121130000)',
     close_payroll_month_apply: 'payroll close in one transaction (20261117153000)',
+    // Pinned 12 Dec 2026 (code review H3; read before pinning): no money moves, it freezes the month's figures.
+    close_month_snapshots: 'month close: the old closing copies superseded and the new ones inserted in one transaction, service_role only (20261212036000)',
     decide_tuition_reconciliation_item: 'tuition audit decision; moves money only via record_admin_payment (20261121100000)',
     approve_change_request: 'D4 approvals', change_approval_check: 'read', change_approval_status: 'D4 approvals', release_own_request: 'D4 approvals',
     economy_process: 'class economy: points ledger row and cash in one transaction, a handled request refused',
