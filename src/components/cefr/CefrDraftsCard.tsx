@@ -91,6 +91,8 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
   const refresh = (sid: string) => {
     queryClient.invalidateQueries({ queryKey: ["cefr-drafts"] });
     queryClient.invalidateQueries({ queryKey: ["cefr-growth", sid] });
+    queryClient.invalidateQueries({ queryKey: ["cefr-defense", sid] });
+    queryClient.invalidateQueries({ queryKey: ["level-defense-admin"] });
   };
 
   const approve = useMutation({
@@ -123,7 +125,9 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
   /** The draft whose discard is waiting for the teacher's confirmation (review R2 m4). */
   const [confirmDiscard, setConfirmDiscard] = useState<DraftRow | null>(null);
 
-  if (!isLoading && !error && drafts.length === 0) return null;
+  // Keep the card mounted while either confirmation dialog is still open/closing
+  // so Radix DismissableLayer / FocusScope never unmounts mid-transition.
+  if (!isLoading && !error && drafts.length === 0 && !confirm && !confirmDiscard) return null;
 
   return (
     <Card>
@@ -175,7 +179,7 @@ export function CefrDraftsCard({ studentId, classId }: Props) {
                 <Button size="sm" className="min-h-hec-target" disabled={busy} onClick={() => { approve.reset(); setConfirm(d); }}>
                   <CheckCircle2 className="h-4 w-4 mr-1" aria-hidden />Approve {level}…
                 </Button>
-                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy} onClick={() => setConfirmDiscard(d)}>
+                <Button size="sm" variant="outline" className="min-h-hec-target" disabled={busy} onClick={() => { discard.reset(); setConfirmDiscard(d); }}>
                   <XCircle className="h-4 w-4 mr-1" aria-hidden />Discard
                 </Button>
               </div>
