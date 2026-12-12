@@ -70,12 +70,22 @@ body { font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #f7f
   background: radial-gradient(circle, rgba(70,120,215,0.30) 0%, rgba(70,120,215,0.10) 40%, rgba(70,120,215,0) 70%); }
 .fx-spark { position: absolute; left: 0; top: 0; width: 4px; height: 4px; border-radius: 50%; background: #f6dc9c; box-shadow: 0 0 10px 3px rgba(243,213,140,0.55); }
 .fx-spark.big { width: 7px; height: 7px; box-shadow: 0 0 18px 5px rgba(243,213,140,0.45); }
+.fx-ray { position: absolute; left: 0; top: 0; width: 220px; height: 1320px; pointer-events: none;
+  background: -webkit-linear-gradient(left, rgba(226,192,120,0) 0%, rgba(226,192,120,0.08) 50%, rgba(226,192,120,0) 100%);
+  background: linear-gradient(90deg, rgba(226,192,120,0) 0%, rgba(226,192,120,0.08) 50%, rgba(226,192,120,0) 100%); }
+.fx-bokeh { position: absolute; left: 0; top: 0; width: 92px; height: 92px; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgba(226,192,120,0.22);
+  background: -webkit-radial-gradient(center, circle, rgba(226,192,120,0.08) 0%, rgba(226,192,120,0) 70%);
+  background: radial-gradient(circle, rgba(226,192,120,0.08) 0%, rgba(226,192,120,0) 70%); }
 /* the gold sweep between scenes: it crosses the scenes only, the header and the ticker stay steady */
 #fx-wipe { position: absolute; left: 0; top: 121px; width: 1920px; height: 879px; overflow: hidden; pointer-events: none; z-index: 20; }
 .fx-wipe-move { position: absolute; left: 0; top: 0; width: 1920px; height: 879px; }
 .fx-wipe-band { position: absolute; left: 560px; top: -220px; width: 700px; height: 1320px;
   background: -webkit-linear-gradient(left, rgba(7,19,48,0) 0%, rgba(7,19,48,0.94) 28%, rgba(11,27,58,0.97) 72%, rgba(226,192,120,0.35) 97%, rgba(226,192,120,0) 100%);
   background: linear-gradient(90deg, rgba(7,19,48,0) 0%, rgba(7,19,48,0.94) 28%, rgba(11,27,58,0.97) 72%, rgba(226,192,120,0.35) 97%, rgba(226,192,120,0) 100%); }
+.fx-wipe-glint { position: absolute; left: 1090px; top: -220px; width: 162px; height: 1320px;
+  background: -webkit-linear-gradient(left, rgba(226,192,120,0) 0%, rgba(247,227,176,0.22) 70%, rgba(246,220,156,0.48) 100%);
+  background: linear-gradient(90deg, rgba(226,192,120,0) 0%, rgba(247,227,176,0.22) 70%, rgba(246,220,156,0.48) 100%); }
 .fx-wipe-line { position: absolute; left: 1252px; top: -220px; width: 6px; height: 1320px; background: #f6dc9c; box-shadow: 0 0 40px 14px rgba(243,213,140,0.55), 0 0 120px 40px rgba(226,192,120,0.25); }
 /* the line that draws under the title in the header */
 #fx-titleline { position: absolute; left: 710px; top: 117px; width: 500px; height: 5px; border-radius: 3px; pointer-events: none;
