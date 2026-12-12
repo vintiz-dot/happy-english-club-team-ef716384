@@ -366,6 +366,18 @@ const SUITES = [
       "20261207020000_daily_checkin_points.sql",
     ],
   },
+  // Security review, 12 Dec 2026: a child's check-in, early bonus and class-cash request pay only what the school
+  // decides (1, 5, the class's rate), whatever the browser sent; a deposit gives back only cash the child holds.
+  {
+    name: "points only as earned",
+    file: "points-as-earned.test.mjs",
+    migrations: [
+      "20261023090000_homework_grading_integrity.sql",
+      "20261130090000_pay_early_and_checkin_points.sql",
+      "20261207020000_daily_checkin_points.sql",
+      "20261212020000_points_only_as_earned.sql",
+    ],
+  },
   // Video homework: families never see the AI draft, classmates never see
   // a score, a child cannot approve their own, and re-approving replaces.
   { name: "video homework rules", file: "video-homework-rules.test.mjs", migrations: [] },
@@ -512,7 +524,7 @@ const SUITES = [
   { name: "lesson monitor transcribes a recording stopped late", file: "lesson-monitor.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261127110000_lesson_monitor_report_voice_part.sql", "20261128180000_lesson_monitor_report_mics_part.sql", "20261130140000_transcribe_stopped_late_recordings.sql", "20261130170000_cover_from_counts_late_stopped.sql"] },
   { name: "lesson monitor review", file: "lesson-monitor-review.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql"] },
   // Lesson reports (21 Nov 2026): the contract, then each stage's migration (2026112113xxxx_lesson_report_*).
-  { name: "lesson reports", file: "lesson-reports.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121131000_lesson_report_family.sql", "20261121132000_lesson_report_quiz.sql", "20261202130000_lesson_report_approval_guard.sql", "20261202160000_lesson_report_approval_closes_the_old_door.sql", "20261209160000_review_quiz_grammar_writing.sql"] },
+  { name: "lesson reports", file: "lesson-reports.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261121130000_lesson_reports.sql", "20261121131000_lesson_report_family.sql", "20261121132000_lesson_report_quiz.sql", "20261202130000_lesson_report_approval_guard.sql", "20261202160000_lesson_report_approval_closes_the_old_door.sql", "20261209160000_review_quiz_grammar_writing.sql", "20261211220000_review_quiz_pre_readers.sql"] },
   // Who's speaking (21 Nov 2026): staff tap who talks during a recorded lesson.
   { name: "lesson monitor voiceprints", file: "lesson-monitor-voiceprints.test.mjs", migrations: ["20260717090000_audio_transcript_pipeline.sql", "20261111110000_ta_standing_assignments_and_homework_upload.sql", "20261112100000_class_recorder.sql", "20261117090000_lesson_monitor_pilot.sql", "20261120090000_lesson_monitor_cover_earlier.sql", "20261124120000_lesson_monitor_voiceprints.sql"] },
   // Speaking journey (owner, 5 Dec 2026): each child's spoken contribution per lesson, only what a person tied to the child.
@@ -646,6 +658,9 @@ const SUITES = [
   // Review quiz sized to each class (owner, 10 Dec 2026, "too easy"): the level from the class's book and ages, the
   // step from the last quizzes, the checks that drop guessable items, the warm up to stretch order.
   { name: "lesson quiz level", file: "lesson-quiz-level.test.mjs", migrations: [] },
+  // Research review, Phase 1 (owner, 11 Dec 2026): quiz levels 0 and 1 (Stars, Stars 2, Mars) listen, point, match and
+  // trace, with nothing written from memory: the checks on the draft, the photos, the child's screen, the paper sheet.
+  { name: "review quiz for children who cannot read yet", file: "quiz-floor.test.mjs", migrations: [] },
   // The teacher's "too easy / about right / too hard" on the quiz a lesson started with (owner, 10 Dec 2026).
   { name: "quiz level feel", file: "quiz-level-feel.test.mjs", migrations: ["20261210230000_quiz_level.sql"] },
   // The database server's memory, kept every half hour for the Fix it line (owner, 10 Dec 2026).
@@ -731,6 +746,9 @@ const SUITES = [
   // The Midnight Guest, the arcade's mystery game (owner, 11 Dec 2026): every guest unique and every clue halving the
   // room, every clue sentence, a guest's trap answers, the rules of the case, and 240 whole simulated games.
   { name: "games arcade mystery", file: "arcade-mystery.test.mjs", migrations: [] },
+  // Spell Vault, the word grid (owner, 11 Dec 2026): rows follow the word, only real words spelled right use a row,
+  // letters lit fairly with repeated letters, gems for letters and words, whole games with the real word list.
+  { name: "games arcade spell vault", file: "arcade-vault.test.mjs", migrations: [] },
   // Case Files, the arcade's investigation game (owner, 11 Dec 2026): every case proved fair by its checker (one
   // culprit, every innocent cleared, nothing to guess), the report out of 40, and 960 whole simulated games.
   { name: "games arcade case files", file: "arcade-casefiles.test.mjs", migrations: [] },

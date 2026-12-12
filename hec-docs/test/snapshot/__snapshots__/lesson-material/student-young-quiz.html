@@ -1,0 +1,243 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<title>Lesson Material</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>:root {
+  --color-paper: #FBF8F1;
+  --color-surface: #F4EEE0;
+  --color-surface-strong: #ECE3CE;
+  --color-ink: #14213D;
+  --color-ink-soft: #34405E;
+  --color-muted: #59617A;
+  --color-accent: #FFF200;
+  --color-accent-deep: #E9B300;
+  --color-gold: #B8975A;
+  --color-gold-ink: #7A5C1E;
+  --color-rule: #DCCFB4;
+  --color-positive: #2E6A4C;
+  --color-negative: #9A2F2A;
+  --font-family-display: "Cormorant Garamond", "Be Vietnam Pro", "Noto Sans Math", "Noto Sans Symbols 2", "Noto Emoji";
+  --font-family-body: "Be Vietnam Pro", "Noto Sans Math", "Noto Sans Symbols 2", "Noto Emoji";
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --size-xs: 7.5pt;
+  --size-sm: 8.5pt;
+  --size-base: 9.5pt;
+  --size-md: 11.5pt;
+  --size-lg: 14.5pt;
+  --size-xl: 18pt;
+  --size-2xl: 22.5pt;
+  --size-3xl: 28pt;
+  --leading-tight: 1.15;
+  --leading-body: 1.5;
+  --leading-loose: 1.7;
+  --space-1: 8pt;
+  --space-2: 16pt;
+  --space-3: 24pt;
+  --space-4: 32pt;
+  --space-5: 40pt;
+  --space-6: 48pt;
+  --space-8: 64pt;
+  --space-0-5: 4pt;
+  --page-width: 210mm;
+  --page-height: 297mm;
+  --page-margin-top: 20mm;
+  --page-margin-bottom: 22mm;
+  --page-margin-inner: 18mm;
+  --page-margin-outer: 18mm;
+  --border-hairline: 0.5pt;
+  --border-rule: 0.75pt;
+  --border-strong: 1.5pt;
+  --border-radius: 3pt;
+}
+</style>
+<link rel="stylesheet" href="/components/hec.css">
+<link rel="stylesheet" href="/components/css/addressee.css">
+<link rel="stylesheet" href="/components/css/avatar.css">
+<link rel="stylesheet" href="/components/css/bilingual.css">
+<link rel="stylesheet" href="/components/css/block-head.css">
+<link rel="stylesheet" href="/components/css/bullets.css">
+<link rel="stylesheet" href="/components/css/cell.css">
+<link rel="stylesheet" href="/components/css/closing-row.css">
+<link rel="stylesheet" href="/components/css/code-box.css">
+<link rel="stylesheet" href="/components/css/copy-mark.css">
+<link rel="stylesheet" href="/components/css/evidence-list.css">
+<link rel="stylesheet" href="/components/css/field.css">
+<link rel="stylesheet" href="/components/css/keepsake-card.css">
+<link rel="stylesheet" href="/components/css/level-badge.css">
+<link rel="stylesheet" href="/components/css/meta-stack.css">
+<link rel="stylesheet" href="/components/css/money-summary.css">
+<link rel="stylesheet" href="/components/css/money-table.css">
+<link rel="stylesheet" href="/components/css/name-line.css">
+<link rel="stylesheet" href="/components/css/ornament.css">
+<link rel="stylesheet" href="/components/css/payment-panel.css">
+<link rel="stylesheet" href="/components/css/photo-grid.css">
+<link rel="stylesheet" href="/components/css/phrases.css">
+<link rel="stylesheet" href="/components/css/prose.css">
+<link rel="stylesheet" href="/components/css/pull-quote.css">
+<link rel="stylesheet" href="/components/css/question-list.css">
+<link rel="stylesheet" href="/components/css/reorder-grid.css">
+<link rel="stylesheet" href="/components/css/sender.css">
+<link rel="stylesheet" href="/components/css/skill-matrix.css">
+<link rel="stylesheet" href="/components/css/stat-tile.css">
+<link rel="stylesheet" href="/components/css/steps.css">
+<link rel="stylesheet" href="/components/css/teacher-panel.css">
+<link rel="stylesheet" href="/components/css/tiers.css">
+<link rel="stylesheet" href="/components/css/title-aside.css">
+<link rel="stylesheet" href="/components/css/title-block.css">
+<style>
+@page {
+  size: A4;
+  margin: 20mm 18mm 22mm 18mm;
+  background: #FBF8F1;
+  @top-left {
+    content: "";
+    width: 9mm;
+    margin-bottom: 4mm;
+    background: url("/tenant/assets/logo.svg") left bottom / contain no-repeat;
+  }
+  @top-right {
+    content: "Recall check · Student copy";
+    vertical-align: bottom;
+    margin-bottom: 5mm;
+    font-family: "Be Vietnam Pro", "Noto Sans Math", "Noto Sans Symbols 2", "Noto Emoji";
+    font-size: 7.5pt;
+    letter-spacing: 0.04em;
+    color: #59617A;
+  }
+  @bottom-left {
+    content: "Learning, an endless journey to perfection";
+    vertical-align: top;
+    margin-top: 6mm;
+    font-family: "Cormorant Garamond", "Be Vietnam Pro", "Noto Sans Math", "Noto Sans Symbols 2", "Noto Emoji";
+    font-style: italic;
+    font-weight: 500;
+    font-size: 8.5pt;
+    color: #34405E;
+  }
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    vertical-align: top;
+    margin-top: 6mm;
+    font-family: "Be Vietnam Pro", "Noto Sans Math", "Noto Sans Symbols 2", "Noto Emoji";
+    font-size: 7.5pt;
+    color: #59617A;
+  }
+}
+@page :first {
+  @top-left { content: none; background: none; }
+  @top-right { content: none; }
+}
+</style>
+</head>
+<body class="doc doc--lesson-material variant--student">
+<header class="hdr" role="banner">
+  <div class="hdr__lockup">
+    <img class="hdr__logo" src="/tenant/assets/logo.svg" alt="Happy English Club logo">
+    <div class="hdr__brand">
+      <div class="hdr__name">Happy English Club</div>
+<div class="hdr__sub" lang="vi">Câu lạc bộ Tiếng Anh</div>    </div>
+  </div>
+  <div class="hdr__doc">
+    <div class="copy-mark">Student copy</div>
+
+    <div class="hdr__title">Worksheet</div>
+  </div>
+</header>
+<div class="hdr__rule" aria-hidden="true"><span></span></div>
+
+<section class="tblock" aria-label="Recall check">
+<p class="tblock__course">Stars · from the lesson on Thu 10 Dec</p>  <h1 class="doc-title tblock__title">Recall check</h1>
+<p class="tblock__details">For Sat 12 Dec, at the start of class</p></section>
+
+
+  <div class="nline">
+  <div class="nline__field nline__field--name"><span class="nline__label">Name</span><span class="nline__value">Student A</span></div>
+  <div class="nline__field nline__field--date"><span class="nline__label">Date</span><span class="nline__value"></span></div>
+  <div class="nline__score"><span class="nline__label">Score</span><span class="nline__blank"></span><span class="nline__of">/ 6</span></div>
+</div>
+
+
+
+<section class="blk" aria-label="Listen and do">
+  <div class="bhead">
+  <div class="bhead__n">01</div>
+  <div class="bhead__main">
+    <h2 class="bhead__title">Listen and do</h2>
+  </div>
+<ul class="bhead__chips"><li class="bhead__chip">No writing from memory</li></ul></div>
+
+  <div class="blk__body">
+
+<section class="qset">
+<p class="qset__instr">Your teacher says each one. / Cô giáo đọc từng câu.</p>  <ol class="qlist qlist--none">
+    <li class="q">
+      <span class="q__n">1</span>
+      <div class="q__body">
+        <p class="q__text">Listen. Circle the picture.</p>
+          <ul class="q__pics">
+<li class="q__pic"><img src="/deck-photos/dog.jpg" alt=""></li><li class="q__pic"><img src="/deck-photos/cat.jpg" alt=""></li><li class="q__pic"><img src="/deck-photos/bird.jpg" alt=""></li>          </ul>
+      </div>
+    </li>
+    <li class="q">
+      <span class="q__n">2</span>
+      <div class="q__body">
+        <p class="q__text">Listen. Circle the word.</p>
+          <ul class="q__words">
+<li class="q__word">hat</li><li class="q__word">mat</li><li class="q__word">cat</li>          </ul>
+      </div>
+    </li>
+    <li class="q">
+      <span class="q__n">3</span>
+      <div class="q__body">
+        <p class="q__text">Draw a line from each picture to its word.</p>
+        <div class="q__match">
+          <ul class="q__match-col">
+<li class="q__match-pic"><img src="/deck-photos/apple.jpg" alt=""><span class="q__dot" aria-hidden="true"></span></li><li class="q__match-pic"><img src="/deck-photos/banana.jpg" alt=""><span class="q__dot" aria-hidden="true"></span></li><li class="q__match-pic"><img src="/deck-photos/egg.jpg" alt=""><span class="q__dot" aria-hidden="true"></span></li>          </ul>
+          <ul class="q__match-col">
+<li class="q__match-word"><span class="q__dot" aria-hidden="true"></span><span>egg</span></li><li class="q__match-word"><span class="q__dot" aria-hidden="true"></span><span>apple</span></li><li class="q__match-word"><span class="q__dot" aria-hidden="true"></span><span>banana</span></li>          </ul>
+        </div>
+      </div>
+    </li>
+    <li class="q">
+      <span class="q__n">4</span>
+      <div class="q__body">
+        <p class="q__text">Trace the word.</p>
+<p class="q__trace">cat</p>      </div>
+    </li>
+    <li class="q">
+      <span class="q__n">5</span>
+      <div class="q__body">
+        <p class="q__text">Copy the word.</p>
+          <div class="q__copy"><p class="q__model">dog</p><div class="q__copy-line" role="presentation"></div></div>
+      </div>
+    </li>
+    <li class="q">
+      <span class="q__n">6</span>
+      <div class="q__body">
+        <p class="q__text">Answer your teacher.</p>
+          <ul class="q__pics">
+<li class="q__pic"><img src="/deck-photos/banana.jpg" alt=""></li>          </ul>
+        <ul class="q__opts">
+<li class="q__opt"><span class="q__box" aria-hidden="true"></span><span>Said it</span></li>        </ul>
+      </div>
+    </li>
+  </ol>
+</section>
+  </div>
+</section>
+
+<div class="closing">
+  
+  <p class="encourage">Mistakes are how good English is made.</p>
+
+<div class="colophon">Happy English Club · Stars · from the lesson on Thu 10 Dec · Student copy</div>
+</div>
+</body>
+</html>

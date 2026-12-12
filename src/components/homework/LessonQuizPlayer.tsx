@@ -20,9 +20,10 @@ import { cn } from "@/lib/utils";
 import { soundManager } from "@/lib/soundManager";
 import { fetchLessonQuiz, submitLessonQuiz } from "@/lib/lessonQuizApi";
 import {
-  isAnswered, KIND_HINT, piecesFor, resultHeadline, sentenceCount, SENTENCE_KINDS, startText, toggleOrderPiece, unansweredCount, wordCount,
+  FLOOR_KINDS, isAnswered, KIND_HINT, piecesFor, resultHeadline, sentenceCount, SENTENCE_KINDS, shownAnswer, startText, toggleOrderPiece, unansweredCount, wordCount,
   type LessonQuiz, type QuizAnswers, type QuizQuestion, type QuizSubmission,
 } from "@/lib/lessonQuiz";
+import QuizFloorQuestion from "./QuizFloorQuestion";
 
 /** The quiz behind a homework for this child, or null when it is not a review quiz. */
 export function useLessonQuiz(homeworkId: string, studentId: string) {
@@ -108,6 +109,13 @@ export default function LessonQuizPlayer({
           <p className="break-words text-hec-h3 font-medium text-hec-ink">{q.prompt}</p>
           {q.prompt_vi && <p className="break-words text-hec-body text-hec-ink-soft">{q.prompt_vi}</p>}
         </div>
+
+        {/* Children who cannot read or write yet: listen, match, trace, copy, say (QuizFloorQuestion). */}
+        {FLOOR_KINDS.includes(q.kind) && (
+          <QuizFloorQuestion q={q} answer={answers[q.id]} picked={picked[q.id] ?? []}
+            onAnswer={(a) => setAnswers((all) => ({ ...all, [q.id]: a }))}
+            onPicked={(next) => setPicked((p) => ({ ...p, [q.id]: next }))} />
+        )}
 
         {q.kind === "choice" && (
           <div className="grid gap-2">
@@ -271,14 +279,14 @@ function QuizResult({ quiz, result, onRetake }: { quiz: LessonQuiz; result: Quiz
                   {q.prompt_vi && <p className="break-words text-hec-small text-hec-ink-soft">{q.prompt_vi}</p>}
                 </div>
               </div>
-              {(!r.correct || q.kind === "write") && (
+              {(!r.correct || q.kind === "write") && shownAnswer(q.kind, r.your_answer) !== null && (
                 <p className="whitespace-pre-wrap break-words pl-7 text-hec-small text-hec-ink">
-                  You wrote: <span className="font-medium">{r.your_answer || "(nothing)"}</span>
+                  {q.kind === "listen" || q.kind === "match" ? "You chose: " : "You wrote: "}<span className="font-medium">{shownAnswer(q.kind, r.your_answer)}</span>
                 </p>
               )}
               {q.kind === "write" && <WriteChecks r={r} />}
               <p className="break-words pl-7 text-hec-small text-hec-ink">
-                {q.kind === "write" ? "A good example: " : "Answer: "}<span className="font-medium">{r.answer}</span>
+                {q.kind === "write" || q.kind === "say" ? "A good example: " : "Answer: "}<span className="font-medium">{r.answer}</span>
               </p>
               {(r.explain || r.explain_vi) && (
                 <div className="pl-7 text-hec-small text-hec-ink-soft">

@@ -23,8 +23,10 @@ export const CLASS_PART_SCHEMA = "hec-lesson-report/1";
 
 export type Met = "yes" | "partly" | "no" | "unknown";
 /** The review quiz kinds (20261209160000): fix / transform / combine are whole sentences, write a guided paragraph. */
-export type QuizKind = "choice" | "gap" | "order" | "fix" | "transform" | "combine" | "write";
+export type QuizKind = "choice" | "gap" | "order" | "fix" | "transform" | "combine" | "write" | "listen" | "match" | "trace" | "copy" | "say";
 export const SENTENCE_KINDS: QuizKind[] = ["fix", "transform", "combine"];
+/** For children who cannot read or write yet (20261211220000; supabase/functions/_lib/quiz-level.ts QuizFloor). */
+export const FLOOR_KINDS: QuizKind[] = ["listen", "match", "trace", "copy", "say"];
 export interface QuizCheck { label: string; label_vi: string; any: string[] }
 export interface EnVi { en: string; vi: string }
 export interface Quote { t: number; quote: string }
@@ -76,11 +78,17 @@ export interface QuizQuestion {
   frames?: string[]; min_words?: number; min_sentences?: number; checks?: QuizCheck[];
   /** Spaced recall: the date of the earlier lesson the item comes back from (staff only). */
   recycled_from?: string;
+  /** listen: the words said aloud, and whether the choices are photos or written words. */
+  heard?: string; show?: "picture" | "word";
+  /** say: the word whose photo is shown with the question. */
+  picture?: string;
 }
 /** How hard the drafted quiz is and what the app left out (supabase/functions/_lib/quiz-level.ts, cleanQuiz). Staff only. */
 export interface QuizLevel {
   level: number; base: number; step: number; band: string; why: string[];
-  made: { questions: number; warm: number; fix: number; stretch: number; write: number };
+  made: { questions: number; warm: number; fix: number; stretch: number; write: number;
+    /** A quiz for children who cannot read or write yet: how many of each kind it has. */
+    floor?: { listen: number; match: number; trace: number; copy: number; say: number } };
   left_out: { kind: string; prompt: string; why: string }[];
 }
 export interface Draft {
@@ -141,7 +149,7 @@ const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const enVi = (v: unknown): EnVi => { const o = obj(v); return { en: str(o.en), vi: str(o.vi) }; };
 const MET: Met[] = ["yes", "partly", "no", "unknown"];
-const KINDS: QuizKind[] = ["choice", "gap", "order", "fix", "transform", "combine", "write"];
+const KINDS: QuizKind[] = ["choice", "gap", "order", "fix", "transform", "combine", "write", ...FLOOR_KINDS];
 
 /** Whatever is saved in lesson_report_drafts.body, as a complete Draft (missing parts empty). */
 export function readDraft(body: unknown): Draft {
@@ -205,6 +213,8 @@ export function readDraft(body: unknown): Draft {
             checks: arr(q.checks).map((c) => { const o = obj(c); return { label: str(o.label), label_vi: str(o.label_vi), any: arr(o.any).map(str) }; }),
           } : {}),
           ...(str(q.recycled_from) ? { recycled_from: str(q.recycled_from) } : {}),
+          ...(q.kind === "listen" ? { heard: str(q.heard), show: (q.show === "word" ? "word" : "picture") as "picture" | "word" } : {}),
+          ...(q.kind === "say" && str(q.picture) ? { picture: str(q.picture) } : {}),
         };
       }),
       ...(readQuizLevel(quiz.level) ? { level: readQuizLevel(quiz.level)! } : {}),
@@ -240,7 +250,9 @@ function readQuizLevel(v: unknown): QuizLevel | null {
   const m = obj(l.made);
   return {
     level: num(l.level), base: num(l.base), step: num(l.step), band: str(l.band), why: arr(l.why).map(str).filter(Boolean),
-    made: { questions: num(m.questions), warm: num(m.warm), fix: num(m.fix), stretch: num(m.stretch), write: num(m.write) },
+    made: { questions: num(m.questions), warm: num(m.warm), fix: num(m.fix), stretch: num(m.stretch), write: num(m.write),
+      ...(Object.keys(obj(m.floor)).length ? { floor: { listen: num(obj(m.floor).listen), match: num(obj(m.floor).match),
+        trace: num(obj(m.floor).trace), copy: num(obj(m.floor).copy), say: num(obj(m.floor).say) } } : {}) },
     left_out: arr(l.left_out).map((x) => { const o = obj(x); return { kind: str(o.kind), prompt: str(o.prompt), why: str(o.why) }; }).filter((x) => x.why),
   };
 }
@@ -268,8 +280,15 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).sort().join("
 /** Why one question cannot be set as it stands (null: it can). */
 export function questionProblem(q: QuizQuestion): string | null {
   if (!q.prompt.trim()) return "has no question";
-  if (!q.answer.trim()) return "has no answer";
   const opts = q.options.map((o) => o.trim()).filter(Boolean);
+  // A match's answer is its words in order: the app writes it (cleanQuestion), so there is nothing to type.
+  if (q.kind === "match") return opts.length < 2 ? "needs at least two words to match" : new Set(opts.map((o) => o.toLowerCase())).size < opts.length ? "has the same word twice" : null;
+  if (!q.answer.trim()) return q.kind === "say" ? "has no model answer" : "has no answer";
+  if (q.kind === "listen") {
+    if (opts.length < 2) return "needs at least two things to choose from";
+    if (!opts.includes(q.answer.trim())) return "its answer is not one of the choices";
+  }
+  if ((q.kind === "trace" || q.kind === "copy") && q.answer.trim().split(/\s+/).length > 2) return `has more than a word to ${q.kind}`;
   if (q.kind === "choice") {
     if (opts.length < 2) return "needs at least two choices";
     if (!opts.includes(q.answer.trim())) return "its answer is not one of the choices";
@@ -316,8 +335,11 @@ function cleanQuestion(q: QuizQuestion, i: number) {
   const accepts = kind === "gap" || SENTENCE_KINDS.includes(kind);
   return {
     id: `q${i + 1}`, kind, prompt: q.prompt.trim(), prompt_vi: q.prompt_vi.trim(),
-    options: kind === "choice" || kind === "order" ? q.options.map((o) => o.trim()).filter(Boolean) : [],
-    answer: q.answer.trim(),
+    options: kind === "choice" || kind === "order" || kind === "listen" || kind === "match" ? q.options.map((o) => o.trim()).filter(Boolean) : [],
+    // A match is marked as the words in the pictures' order, joined by one space (lesson_quiz_mark).
+    answer: kind === "match" ? q.options.map((o) => o.trim()).filter(Boolean).join(" ") : q.answer.trim(),
+    ...(kind === "listen" ? { heard: (q.heard ?? "").trim() || q.answer.trim(), show: q.show === "word" ? "word" : "picture" } : {}),
+    ...(kind === "say" && q.picture?.trim() ? { picture: q.picture.trim().toLowerCase() } : {}),
     ...(accepts && q.accept?.length ? { accept: q.accept.map((a) => a.trim()).filter(Boolean) } : {}),
     ...(kind === "transform" && q.start?.trim() ? { start: q.start.trim() } : {}),
     ...(kind === "write" ? {
@@ -338,6 +360,10 @@ export function quizBodyText(questions: QuizQuestion[]): string {
     const lines = [`<strong>${i + 1}. ${esc(q.prompt)}</strong>${q.prompt_vi ? `<br>${esc(q.prompt_vi)}` : ""}`];
     if (q.kind === "choice" && q.options?.length) q.options.forEach((o, j) => lines.push(`${String.fromCharCode(65 + j)}. ${esc(o)}`));
     if (q.kind === "order" && q.options?.length) lines.push(`Put in order: ${q.options.map(esc).join(" / ")}`);
+    if (q.kind === "listen") lines.push(q.show === "word" ? "Listen and choose the word." : "Listen and choose the picture.");
+    if (q.kind === "match" && q.options?.length) lines.push(`Words: ${q.options.map(esc).join(" / ")}`);
+    if ((q.kind === "trace" || q.kind === "copy") && q.answer) lines.push(esc(q.answer));
+    if (q.kind === "say") lines.push("Answer aloud.");
     if (q.kind === "fix") lines.push("Find the mistake and write the sentence again.");
     if (q.kind === "transform" && q.start) lines.push(`Start with: ${esc(q.start)} ...`);
     if (q.kind === "write") {

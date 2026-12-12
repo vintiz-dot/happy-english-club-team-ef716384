@@ -10,7 +10,16 @@ import type { Audience } from "./audience";
 import { ROTATE_SAY, repeatWhere } from "./lab";
 import { GUIDE_INTRO, HOMEWORK_GUIDE } from "@/content/lessonDecks/hec-ielts/homeworkGuide";
 
-export type DocItem = { q: string; options?: string[]; answer?: string };
+export type DocItem = {
+  q: string; options?: string[]; answer?: string;
+  /** For children who cannot read or write yet (hec-docs question-list): photos to circle, photos and words to join,
+   * a word to trace or copy. `key` (the right one) and a photo's label print on the teacher copy only. */
+  layout?: "circle" | "match" | "trace" | "copy" | "say";
+  pictures?: { src: string; label?: string }[];
+  words?: string[];
+  model?: string;
+  key?: string;
+};
 export type DocBlock = {
   heading: string;
   eyebrow?: string;

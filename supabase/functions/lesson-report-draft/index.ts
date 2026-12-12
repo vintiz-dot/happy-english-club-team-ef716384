@@ -47,6 +47,7 @@ import {
   childPrompt, type ChildEngineInput, type ChildPart, type ChildRecord, type OwnedLine,
 } from "../_lib/child-highlights.ts";
 import { gradeFraction, quizPlan, type QuizSignal } from "../_lib/quiz-level.ts";
+import { PICTURE_WORDS } from "../_lib/picture-words.ts";
 import {
   cleanDraft,
   DRAFT_JSON_SCHEMA,
@@ -497,6 +498,8 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
     enrolled, workOwner, photos: photoMap, attendance, points,
     homework: setToday.map((h: any) => ({ homework_id: h.id, title: String(h.title ?? ""), due_date: h.due_date ?? null })),
     transcript, transcriptNote, workCount: ownWork.length, speaking, quizPlan: qPlan,
+    // Children who cannot read yet choose pictures: only words with a real photo may be asked that way.
+    pictureWords: qPlan.floor ? PICTURE_WORDS : null,
   };
 
   const evidence = {
@@ -513,7 +516,9 @@ async function build(asCaller: SupabaseClient, token: string, session: any, isAd
       level: qPlan.level, of: 8, band: qPlan.band, questions: qPlan.questions, warm: qPlan.warm, choice_max: qPlan.choice_max,
       fix: qPlan.fix, stretch: qPlan.stretch, order_min_words: qPlan.order_min_words,
       write_sentences: qPlan.write_sentences, write_words: qPlan.write_words, why: qPlan.why,
+      ...(qPlan.floor ? { floor: qPlan.floor } : {}),
     },
+    ...(qPlan.floor ? { quiz_pictures: PICTURE_WORDS } : {}),
     photos: [...photoMap].map(([id, p]) => ({ photo_id: id, kind: p.kind, caption: p.caption })),
     speaking_end: speaking && speaking.children.length ? { from_s: speaking.from_s, to_s: speaking.to_s, children: speaking.children } : null,
   };
