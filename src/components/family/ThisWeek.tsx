@@ -59,24 +59,24 @@ export function ThisWeek({
   return (
     <div className={cn("min-w-0", className)}>
       <p className="text-hec-caption font-medium text-hec-ink-soft">
-        {/* a short English label may be uppercase; the Vietnamese after it is not */}
-        <span className="uppercase tracking-wider">{familyCopy["week.title"].en}</span>
-        <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy["week.title"].vi}</span>
+        {/* Vietnamese first (never uppercase); a short English label after it may be uppercase */}
+        <span lang="vi">{familyCopy["week.title"].vi}</span>
+        <span className="font-normal uppercase tracking-wider text-hec-ink-faint"> · {familyCopy["week.title"].en}</span>
       </p>
       <div className="mt-3 max-w-prose space-y-3">
         {sentence.lines.map((l, i) => (
           <p key={i} className={cn("text-pretty", i === 0 ? "text-hec-body font-medium text-hec-ink" : "text-hec-body text-hec-ink")}>
-            {l.en}
-            <span lang="vi" className="mt-1 block text-hec-small font-normal text-hec-ink-soft">
-              {l.vi}
+            <span lang="vi">{l.vi}</span>
+            <span className="mt-1 block text-hec-small font-normal text-hec-ink-soft">
+              {l.en}
             </span>
           </p>
         ))}
         {sentence.caveat ? (
           <p className="text-pretty text-hec-small text-hec-ink-soft">
-            {sentence.caveat.en}
-            <span lang="vi" className="mt-1 block text-hec-caption text-hec-ink-faint">
-              {sentence.caveat.vi}
+            <span lang="vi">{sentence.caveat.vi}</span>
+            <span className="mt-1 block text-hec-caption text-hec-ink-faint">
+              {sentence.caveat.en}
             </span>
           </p>
         ) : null}

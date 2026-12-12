@@ -15,7 +15,15 @@ import { CHILD_PARAM, addressesChild, drawsOwnChildControl, normalizeChildId, se
 import { ageLine } from "@/components/family/SiblingLinks";
 import { ArrowLeft } from "lucide-react";
 
-function PickerWords({ entry, viClassName }: { entry: { en: string; vi: string }; viClassName: string }) {
+function PickerWords({ entry, viClassName, viFirst = false }: { entry: { en: string; vi: string }; viClassName: string; viFirst?: boolean }) {
+  if (viFirst) {
+    return (
+      <span className="inline-block">
+        <span lang="vi">{entry.vi}</span>
+        <span className={cn("block text-hec-small font-normal text-hec-ink-soft", viClassName)}>{entry.en}</span>
+      </span>
+    );
+  }
   return (
     <span className="inline-block">
       <span>{entry.en}</span>
@@ -164,10 +172,10 @@ export default function ProfilePicker() {
         >
           <div className="space-y-1">
             <DialogPrimitive.Title ref={titleRef} tabIndex={-1} className="font-display text-hec-h2 font-medium text-hec-ink outline-none">
-              <PickerWords entry={shellCopy["picker.title"]} viClassName="font-sans text-hec-body" />
+              <PickerWords entry={shellCopy["picker.title"]} viFirst={canLeave} viClassName="font-sans text-hec-body" />
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="text-hec-small text-hec-ink-soft">
-              <PickerWords entry={shellCopy["picker.body"]} viClassName="text-hec-caption text-hec-ink-faint" />
+              <PickerWords entry={shellCopy["picker.body"]} viFirst={canLeave} viClassName="text-hec-caption text-hec-ink-faint" />
             </DialogPrimitive.Description>
           </div>
           <ul className="space-y-2">
@@ -205,8 +213,17 @@ export default function ProfilePicker() {
                       </span>
                       {age ? (
                         <span className="block text-hec-caption tabular-nums text-hec-ink-soft">
-                          {age.en}
-                          <span lang="vi" className="text-hec-ink-faint"> · {age.vi}</span>
+                          {canLeave ? (
+                            <>
+                              <span lang="vi">{age.vi}</span>
+                              <span className="text-hec-ink-faint"> · {age.en}</span>
+                            </>
+                          ) : (
+                            <>
+                              {age.en}
+                              <span lang="vi" className="text-hec-ink-faint"> · {age.vi}</span>
+                            </>
+                          )}
                         </span>
                       ) : null}
                     </span>
@@ -225,7 +242,7 @@ export default function ProfilePicker() {
                 className="inline-flex min-h-hec-target w-full items-center justify-center gap-2 rounded-hec-md border border-hec-line-strong bg-hec-surface px-4 py-2 text-hec-body font-medium text-hec-ink transition-colors duration-hec-hover ease-hec hover:bg-hec-sunken focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hec-ring sm:w-auto"
               >
                 <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden />
-                <PickerWords entry={shellCopy["picker.back"]} viClassName="text-hec-caption text-hec-ink-soft" />
+                <PickerWords entry={shellCopy["picker.back"]} viFirst={canLeave} viClassName="text-hec-caption text-hec-ink-soft" />
               </button>
             </div>
           )}

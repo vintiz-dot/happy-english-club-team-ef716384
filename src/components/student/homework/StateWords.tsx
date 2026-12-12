@@ -11,10 +11,18 @@ import { useCopy } from "@/lib/copy/useCopy";
 import type { StudentCopyKey } from "@/lib/copy/student";
 import type { LineSpec } from "./homeworkLook";
 
-/** The badge's word (the child of a StatusBadge), with its Vietnamese beneath for the bands that read it. */
+/** The badge's word (the child of a StatusBadge), with its Vietnamese beneath for the bands that read it (Vietnamese first for family). */
 export function BadgeWords({ k }: { k: StudentCopyKey }) {
-  const { en, vi, beneath } = useCopy();
+  const { en, vi, beneath, viFirst } = useCopy();
   if (!beneath) return <>{en(k)}</>;
+  if (viFirst) {
+    return (
+      <span className="flex flex-col leading-tight">
+        <span lang="vi">{vi(k)}</span>
+        <span className="font-normal">{en(k)}</span>
+      </span>
+    );
+  }
   return (
     <span className="flex flex-col leading-tight">
       <span>{en(k)}</span>
@@ -23,10 +31,18 @@ export function BadgeWords({ k }: { k: StudentCopyKey }) {
   );
 }
 
-/** A date line's words, with its Vietnamese beneath in the caption for the bands that read it. */
+/** A date line's words, with its Vietnamese beneath in the caption for the bands that read it (Vietnamese first for family). */
 export function DateWords({ line }: { line: LineSpec }) {
-  const { en, vi, beneath } = useCopy();
+  const { en, vi, beneath, viFirst } = useCopy();
   if (!beneath) return <>{en(line.key, line.vars)}</>;
+  if (viFirst) {
+    return (
+      <span className="flex min-w-0 flex-col">
+        <span lang="vi">{vi(line.key, line.viVars ?? line.vars)}</span>
+        <span className="text-hec-caption">{en(line.key, line.vars)}</span>
+      </span>
+    );
+  }
   return (
     <span className="flex min-w-0 flex-col">
       <span>{en(line.key, line.vars)}</span>

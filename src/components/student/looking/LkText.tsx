@@ -12,12 +12,14 @@ export function LkText({
   k,
   vars,
   always,
+  viFirst,
   className,
   viClassName,
 }: {
   k: StudentCopyKey;
   vars?: Record<string, string | number>;
   always?: boolean;
+  viFirst?: boolean;
   className?: string;
   viClassName?: string;
 }) {
@@ -27,6 +29,7 @@ export function LkText({
       en={fill(entry.en, vars)}
       vi={fill(entry.vi, vars)}
       always={always}
+      viFirst={viFirst}
       className={cn("inline-block min-w-0 break-words", className)}
       viClassName={viClassName}
     />

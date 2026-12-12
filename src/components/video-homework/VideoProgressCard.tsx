@@ -146,8 +146,8 @@ export function VideoProgressCard({ studentId, forParent = false }: { studentId:
                 <span className="min-w-0 break-words">{s.title}</span>
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:shrink-0 sm:justify-end">
                   <span className="text-hec-caption tabular-nums text-hec-ink-soft">
-                    {dayEn(s.date)}
-                    <span lang="vi" className="text-hec-ink-faint"> · {dayVi(s.date)}</span>
+                    <span lang="vi">{dayVi(s.date)}</span>
+                    <span className="text-hec-ink-faint"> · {dayEn(s.date)}</span>
                   </span>
                   <Badge variant="secondary">
                     {GRADE_FAMILY[gradeForScore(s.score)] ? (

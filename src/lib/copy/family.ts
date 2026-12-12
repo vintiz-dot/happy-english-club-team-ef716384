@@ -118,6 +118,14 @@ export const familyCopy = {
   // ---- Aurelia FAM-HOME round 2 (29 Nov 2026)
   "home.srTitle": { en: "Family home", vi: "Trang gia đình", draft: true },
   "portrait.noLevel": { en: "No approved level yet", vi: "Chưa có trình độ được xác nhận", draft: true },
+  "portrait.goodNews.points": { en: "{name} has earned {points} points across all classes.", vi: "{name} đã đạt {points} điểm thưởng ở các lớp.", draft: true },
+  "portrait.goodNews.pointsOne": { en: "{name} has earned 1 point across all classes.", vi: "{name} đã đạt 1 điểm thưởng ở các lớp.", draft: true },
+  "portrait.goodNews.pointsBadge": { en: "{points} pts", vi: "{points} điểm", draft: true },
+  "portrait.goodNews.attended": { en: "{name} attended {present} lessons in the last 30 days.", vi: "{name} đã tham gia {present} buổi học trong 30 ngày qua.", draft: true },
+  "portrait.goodNews.attendedOne": { en: "{name} attended 1 lesson in the last 30 days.", vi: "{name} đã tham gia 1 buổi học trong 30 ngày qua.", draft: true },
+  "portrait.goodNews.attendedBadge": { en: "{present} attended", vi: "{present} buổi", draft: true },
+  "portrait.goodNews.lesson": { en: "A new class note from the teacher is ready below.", vi: "Bên dưới có ghi chú mới từ thầy cô.", draft: true },
+  "portrait.goodNews.ready": { en: "{name} is getting started with the class.", vi: "{name} đang bắt đầu hành trình học cùng lớp.", draft: true },
   "portrait.pointsUnit": { en: "points", vi: "điểm", draft: true },
   "portrait.asideLabel": { en: "{name}: points and reports", vi: "{name}: điểm thưởng và báo cáo", draft: true },
   "lesson.untitled": { en: "Lesson", vi: "Buổi học", draft: true },
@@ -440,6 +448,8 @@ export const familyCopy = {
   "childPage.videos.inVideos": { en: "In {n} videos", vi: "Trong {n} video", draft: true },
   "childPage.videos.play": { en: "Play {name}'s video", vi: "Xem video của {name}", draft: true },
   "childPage.videos.journeyLoading": { en: "Loading the speaking journey", vi: "Đang tải hành trình nói", draft: true },
+  "childPage.examReports.title": { en: "Exam reports", vi: "Kết quả kiểm tra", draft: true },
+  "childPage.examReports.sub": { en: "Reports posted by teachers, to read online or download as PDF.", vi: "Báo cáo do thầy cô đăng, để xem trực tuyến hoặc tải PDF.", draft: true },
 } as const satisfies Record<string, CopyEntry>;
 
 export type FamilyCopyKey = keyof typeof familyCopy;

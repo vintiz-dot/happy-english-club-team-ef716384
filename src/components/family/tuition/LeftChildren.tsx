@@ -90,11 +90,11 @@ export function LeftOwingNote({ kids }: { kids: LeftChild[] }) {
   const words = (
     <>
       <span className="min-w-0">
-        <span className={cn(NAME, "block font-medium underline decoration-hec-line-strong underline-offset-4 transition-colors duration-hec-hover ease-hec group-hover:decoration-hec-ink")}>
-          {fill(entry.en, vars)}
-        </span>
-        <span lang="vi" className={cn(NAME, "block text-hec-caption text-hec-ink-faint")}>
+        <span lang="vi" className={cn(NAME, "block font-medium underline decoration-hec-line-strong underline-offset-4 transition-colors duration-hec-hover ease-hec group-hover:decoration-hec-ink")}>
           {fill(entry.vi, vars)}
+        </span>
+        <span className={cn(NAME, "block text-hec-caption text-hec-ink-faint")}>
+          {fill(entry.en, vars)}
         </span>
       </span>
       <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-hec-ink-faint" />
@@ -177,25 +177,27 @@ export function LeftChildren({
                 <span className="min-w-0">
                   <span className={cn(NAME, "block text-hec-body font-medium")}>{kid.full_name}</span>
                   <span className="block text-hec-small tabular-nums text-hec-ink-soft">
-                    {en}
-                    {more > 0 ? ` ${fill(familyCopy["left.more"].en, { n: more })}` : ""}
-                    <span lang="vi" className="text-hec-ink-faint">
-                      {" · "}
+                    <span lang="vi">
                       {vi}
                       {more > 0 ? ` ${fill(familyCopy["left.more"].vi, { n: more })}` : ""}
                     </span>
+                    <span className="text-hec-ink-faint">
+                      {" · "}
+                      {en}
+                      {more > 0 ? ` ${fill(familyCopy["left.more"].en, { n: more })}` : ""}
+                    </span>
                   </span>
                   <StatusBadge tone={kid.owing === "owing" ? "warn" : "neutral"} className="mt-1">
-                    {familyCopy[OWING_KEY[kid.owing]].en}
-                    <span lang="vi" className="font-normal">
+                    <span lang="vi">{familyCopy[OWING_KEY[kid.owing]].vi}</span>
+                    <span className="font-normal">
                       {" · "}
-                      {familyCopy[OWING_KEY[kid.owing]].vi}
+                      {familyCopy[OWING_KEY[kid.owing]].en}
                     </span>
                   </StatusBadge>
                   {current ? (
                     <span className="sr-only">
                       {" "}
-                      ({familyCopy["switcher.viewing"].en} · <span lang="vi">{familyCopy["switcher.viewing"].vi}</span>)
+                      (<span lang="vi">{familyCopy["switcher.viewing"].vi}</span> · {familyCopy["switcher.viewing"].en})
                     </span>
                   ) : null}
                 </span>

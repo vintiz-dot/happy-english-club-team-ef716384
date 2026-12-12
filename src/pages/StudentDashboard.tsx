@@ -35,6 +35,7 @@ import { MeMore } from "@/components/student/home/MeMore";
 import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
+import { FamilyBi } from "@/components/family/FamilyBi";
 import { useRememberedChildShown } from "@/components/family/useRememberedChildShown";
 
 // The page arrives once: the home's <Page> carries the one entrance (fade and 8 px rise), and the greeting's
@@ -720,8 +721,14 @@ export default function StudentDashboard() {
                 <div className="mb-2 flex items-start gap-3">
                   <FileText className="mt-1.5 h-5 w-5 shrink-0 text-hec-ink-soft" aria-hidden />
                   <div className="min-w-0">
-                    <h1 className={CARD_TITLE}>My Exam Reports</h1>
-                    <p className="text-hec-small text-hec-ink-soft">Reports posted by your teachers, to read online or download as PDF.</p>
+                    <h1 className={CARD_TITLE}>
+                      {role === "family" ? <FamilyBi k="childPage.examReports.title" viClassName="font-sans" /> : "My Exam Reports"}
+                    </h1>
+                    <p className="text-hec-small text-hec-ink-soft">
+                      {role === "family"
+                        ? <FamilyBi k="childPage.examReports.sub" />
+                        : "Reports posted by your teachers, to read online or download as PDF."}
+                    </p>
                   </div>
                 </div>
                 <StudentExamReportsTab studentId={studentId} />

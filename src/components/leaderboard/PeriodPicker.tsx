@@ -43,7 +43,7 @@ const KINDS: Array<{ kind: PeriodKind; label: string; vi: string }> = [
 ];
 
 const bi = (k: "period.label" | "period.whichWeek" | "period.whichTerm" | "period.whichMonth", family: boolean) =>
-  family ? `${familyCopy[k].en} · ${familyCopy[k].vi}` : familyCopy[k].en;
+  family ? `${familyCopy[k].vi} · ${familyCopy[k].en}` : familyCopy[k].en;
 
 /** The default: this month. */
 export const THIS_MONTH: PeriodChoice = { kind: "month", anchor: null };
@@ -102,8 +102,14 @@ export function PeriodPicker({
                 FOCUS,
               )}
             >
-              {k.label}
-              {family ? <span lang="vi" className="block text-hec-caption font-normal opacity-80">{k.vi}</span> : null}
+              {family ? (
+                <>
+                  <span lang="vi">{k.vi}</span>
+                  <span className="block text-hec-caption font-normal opacity-80">{k.label}</span>
+                </>
+              ) : (
+                k.label
+              )}
             </button>
           );
         })}

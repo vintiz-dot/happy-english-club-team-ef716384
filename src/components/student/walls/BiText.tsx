@@ -14,6 +14,7 @@ export function BiText({
   className,
   viClassName,
   always,
+  viFirst,
 }: {
   entry: CopyEntry;
   vars?: Record<string, string | number>;
@@ -21,12 +22,14 @@ export function BiText({
   viClassName?: string;
   /** show the Vietnamese whatever the band: for a page that was bilingual for everyone before the bands */
   always?: boolean;
+  viFirst?: boolean;
 }) {
   return (
     <BiLines
       en={fill(entry.en, vars)}
       vi={fill(entry.vi, vars)}
       always={always}
+      viFirst={viFirst}
       className={cn("inline-block break-words", className)}
       viClassName={viClassName}
     />

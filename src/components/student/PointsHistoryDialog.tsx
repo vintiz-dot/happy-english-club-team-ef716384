@@ -155,8 +155,8 @@ function WeeklyChart({
         unit={<FamilyBi k="points.chartUnit" inline />}
         period={
           <span>
-            {periodEn}
-            <span lang="vi" className="text-hec-ink-faint"> · {periodViText}</span>
+            <span lang="vi">{periodViText}</span>
+            <span className="text-hec-ink-faint"> · {periodEn}</span>
           </span>
         }
         summary={summaryEn}
@@ -168,8 +168,8 @@ function WeeklyChart({
           <YAxis allowDecimals={false} {...t.axisProps} />
           <Tooltip
             {...t.tooltipProps}
-            labelFormatter={(label) => `${familyCopy["points.week"].en.replace("{date}", String(label))} · ${familyCopy["points.week"].vi.replace("{date}", String(label))}`}
-            formatter={(v) => [`${String(v)} ${unitEn} · ${String(v)} ${unitVi}`, ""]}
+            labelFormatter={(label) => `${familyCopy["points.week"].vi.replace("{date}", String(label))} · ${familyCopy["points.week"].en.replace("{date}", String(label))}`}
+            formatter={(v) => [`${String(v)} ${unitVi} · ${String(v)} ${unitEn}`, ""]}
           />
           <Bar dataKey="points" fill={t.series[0]} radius={[4, 4, 0, 0]} {...t.animationProps} />
         </BarChart>
@@ -236,8 +236,8 @@ export function PointsHistoryDialog({
             />
           </DialogTitle>
           <DialogDescription>
-            {familyCopy["points.description"].en}
-            <span lang="vi" className="block text-hec-caption">{familyCopy["points.description"].vi}</span>
+            <span lang="vi">{familyCopy["points.description"].vi}</span>
+            <span className="block text-hec-caption">{familyCopy["points.description"].en}</span>
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1">
@@ -261,12 +261,14 @@ export function PointsHistoryDialog({
           <EmptyState
             compact
             kind="none"
-            title={fill(familyCopy["points.none"].en, { period: data?.label ?? "this period" })}
-            body={
+            title={
               data?.labelVi ? (
                 <span lang="vi">{fill(familyCopy["points.none"].vi, { period: data.labelVi })}</span>
-              ) : undefined
+              ) : (
+                <span lang="vi">{fill(familyCopy["points.none"].vi, { period: "giai đoạn này" })}</span>
+              )
             }
+            body={fill(familyCopy["points.none"].en, { period: data?.label ?? "this period" })}
           />
         ) : (
           <>
@@ -295,8 +297,8 @@ export function PointsHistoryDialog({
               />
             ) : data!.truncated ? (
               <p className="text-hec-caption text-hec-ink-soft">
-                {familyCopy["points.chartTruncated"].en}
-                <span lang="vi" className="block">{familyCopy["points.chartTruncated"].vi}</span>
+                <span lang="vi">{familyCopy["points.chartTruncated"].vi}</span>
+                <span className="block">{familyCopy["points.chartTruncated"].en}</span>
               </p>
             ) : null}
             <ul className="divide-y divide-hec-line rounded-hec-md border border-hec-line">
@@ -309,19 +311,19 @@ export function PointsHistoryDialog({
                       <p className="whitespace-normal break-words text-hec-small text-hec-ink">
                         {r.homework_title || r.note || (
                           <>
-                            {cat.en}
-                            <span lang="vi" className="text-hec-ink-faint"> · {cat.vi}</span>
+                            <span lang="vi">{cat.vi}</span>
+                            <span className="text-hec-ink-faint"> · {cat.en}</span>
                           </>
                         )}
                       </p>
                       <p className="text-hec-caption tabular-nums text-hec-ink-soft">
-                        <time dateTime={day}>{dayEn(day)}</time>
-                        <span lang="vi" className="text-hec-ink-faint"> · {dayVi(day)}</span>
+                        <time dateTime={day} lang="vi">{dayVi(day)}</time>
+                        <span className="text-hec-ink-faint"> · {dayEn(day)}</span>
                         {" · "}
                         <span className="whitespace-normal break-words">{r.class_name}</span>
                         {" · "}
-                        {cat.en}
-                        <span lang="vi" className="text-hec-ink-faint"> · {cat.vi}</span>
+                        <span lang="vi">{cat.vi}</span>
+                        <span className="text-hec-ink-faint"> · {cat.en}</span>
                       </p>
                     </div>
                     <span

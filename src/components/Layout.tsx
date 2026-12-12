@@ -227,8 +227,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
     if (location.pathname.startsWith("/teacher/recorder")) return;
     // A recording's state stays in front of the name ("● RECORDING - ..."): the recorder writes it, we keep it.
     const prefix = /^(● RECORDING|◌ ARMED|⚠ NOT RECORDING|◌ WAITING FOR THE SERVER) - /.exec(document.title)?.[0] ?? "";
-    // C9 (R12-FAMILY, carried): a family's tab says the page in both languages, as its header and menu do.
-    const named = familyTitle ? `${familyTitle.en} · ${familyTitle.vi}` : shownTitle;
+    // C9 (R12-FAMILY, carried): a family's tab says the page in both languages, Vietnamese first.
+    const named = familyTitle ? `${familyTitle.vi} · ${familyTitle.en}` : shownTitle;
     document.title = `${prefix}${named} · Happy English Club`;
   }, [shownTitle, familyTitle?.en, familyTitle?.vi, location.pathname]);
 
@@ -317,8 +317,8 @@ const Layout = ({ children, title, hideNavigation = false }: LayoutProps) => {
                   {/* Not the page's h1 (each page has its own): the shell's name for where you are. */}
                   {/* C4 FAM (R7): a family's header says the page's name in both languages, as its menu does. */}
                   <p className="font-display text-hec-h3 font-medium text-hec-ink">
-                    {familyTitle ? familyTitle.en : shownTitle}
-                    {familyTitle ? <span lang="vi" className="block font-sans text-hec-caption font-normal text-hec-ink-soft">{familyTitle.vi}</span> : null}
+                    {familyTitle ? <span lang="vi">{familyTitle.vi}</span> : shownTitle}
+                    {familyTitle ? <span className="block font-sans text-hec-caption font-normal text-hec-ink-soft">{familyTitle.en}</span> : null}
                   </p>
                   {/* C9 (R12-FAMILY, carried): a family's header is two lines (the page, in both languages); the school's
                       name is the logo beside it and the tab's title. */}

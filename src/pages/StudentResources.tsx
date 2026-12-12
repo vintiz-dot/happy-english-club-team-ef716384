@@ -115,7 +115,7 @@ export default function StudentResources() {
   const hasSlides = enrolledClasses.some((c) => classBook(c.curriculum) !== null);
   const parentNothing = family && resources.length === 0;
   const listHidden = hasSlides && !isLoading && !isError && resources.length === 0;
-  const both = (a: string, b: string) => `${a} · ${b}`;
+  const both = (enText: string, viText: string) => `${viText} · ${enText}`;
   const reset = () => { setQuery(""); setClassFilter(null); setPage(1); };
 
   // C9 FAM: a family login with no child shown: what is true, in the parent's words (nothing of a child is read).
@@ -162,19 +162,21 @@ export default function StudentResources() {
                   t.en(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
                   t.vi(totalItems === 1 ? "res.countOne" : "res.countMany", { n: totalItems }),
                   t.beneath,
+                  undefined,
+                  family,
                 )
           }
         />
 
         {activeStudentId && hasSlides && (
           <Suspense fallback={<SkeletonRows rows={3} label={en("lk.loading")} />}>
-            <LessonSlidesShelf studentId={activeStudentId} classes={enrolledClasses} beneath={family || t.beneath} />
+            <LessonSlidesShelf studentId={activeStudentId} classes={enrolledClasses} beneath={family || t.beneath} viFirst={family} />
           </Suspense>
         )}
 
         {!listHidden && (hasSlides ? (
           <h2 className="font-display text-xl font-semibold text-hec-ink">
-            {readingLine("More from your teachers", "Tài liệu khác từ thầy cô", family || t.beneath)}
+            {readingLine("More from your teachers", "Tài liệu khác từ thầy cô", family || t.beneath, undefined, family)}
           </h2>
         ) : null)}
 
@@ -202,7 +204,7 @@ export default function StudentResources() {
                 onClick={() => { setClassFilter(null); setPage(1); }}
                 className={chip(!classFilter)}
               >
-                {readingLine(t.en("res.all"), t.vi("res.all"), t.beneath)}
+                {readingLine(t.en("res.all"), t.vi("res.all"), t.beneath, undefined, family)}
               </button>
               {enrolledClasses.map((c) => (
                 <button
@@ -274,7 +276,7 @@ export default function StudentResources() {
               className="min-h-hec-target gap-2 px-6"
             >
               <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
-              {readingLine(t.en("res.back"), t.vi("res.back"), t.beneath)}
+              {readingLine(t.en("res.back"), t.vi("res.back"), t.beneath, undefined, family)}
             </Button>
             <span className="rounded-hec-sm bg-hec-sunken px-3 py-2 text-hec-small font-medium tabular-nums text-hec-ink-soft">
               {currentPage} / {totalPages}
@@ -286,7 +288,7 @@ export default function StudentResources() {
               onClick={() => setPage((p) => p + 1)}
               className="min-h-hec-target gap-2 px-6"
             >
-              {readingLine(t.en("res.next"), t.vi("res.next"), t.beneath)}
+              {readingLine(t.en("res.next"), t.vi("res.next"), t.beneath, undefined, family)}
               <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
             </Button>
           </nav>

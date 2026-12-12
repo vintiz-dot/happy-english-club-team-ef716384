@@ -43,19 +43,28 @@ type Vars = Record<string, string | number>;
 
 /** English, and whether the Vietnamese goes beneath it (always for early and young; the device switch for the rest). */
 export function useReadingCopy() {
-  const { viBeneath, band } = useAgeBand();
+  const { viBeneath, viFirst, band } = useAgeBand();
   return {
     en: (k: StudentReadingKey, vars?: Vars) => fill(studentReadingCopy[k].en, vars),
     vi: (k: StudentReadingKey, vars?: Vars) => fill(studentReadingCopy[k].vi, vars),
     beneath: viBeneath,
+    viFirst: viFirst ?? false,
     /** early and young: bigger tap targets and shorter labels. */
     small: band === "early" || band === "young",
     teen: band === "teen",
   };
 }
 
-/** English with the Vietnamese beneath in the small type, when the band asks for it. Wraps; never truncates. */
-export function readingLine(en: ReactNode, vi: string, beneath: boolean, className?: string) {
+/** Bilingual line that wraps and never truncates (Vietnamese first when `viFirst` is true). */
+export function readingLine(en: ReactNode, vi: string, beneath: boolean, className?: string, viFirst = false) {
+  if (beneath && viFirst) {
+    return createElement(
+      "span",
+      { className: ["inline-block min-w-0 max-w-full break-words", className].filter(Boolean).join(" ") },
+      createElement("span", { lang: "vi" }, vi),
+      createElement("span", { className: "block text-hec-small font-normal text-hec-ink-soft" }, en),
+    );
+  }
   return createElement(
     "span",
     { className: ["inline-block min-w-0 max-w-full break-words", className].filter(Boolean).join(" ") },

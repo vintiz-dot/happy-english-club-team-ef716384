@@ -75,7 +75,20 @@ function Heading({ k, label, count, viClassName }: { k: StudentCopyKey; label?: 
  * halfway between "To do" and "Cần làm", belonging to neither. Same quiet figure as the strip's own.
  */
 function TabWords({ k, count }: { k: StudentCopyKey; count?: number }) {
-  const { en, vi, beneath } = useCopy();
+  const { en, vi, beneath, viFirst } = useCopy();
+  if (viFirst && beneath) {
+    return (
+      <span className="inline-block">
+        <span lang="vi">
+          {vi(k)}
+          {count !== undefined && <span className="ml-2 tabular-nums text-hec-ink-faint">{count.toLocaleString("en-US")}</span>}
+        </span>
+        <span className="block text-hec-small font-normal text-hec-ink-soft">
+          {en(k)}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className="inline-block">
       <span>
@@ -147,7 +160,7 @@ export interface HomeworkViewProps {
 
 export function HomeworkView(p: HomeworkViewProps) {
   const { band } = useAgeBand();
-  const { en, vi, beneath } = useCopy();
+  const { en, vi, beneath, viFirst } = useCopy();
   const queryClient = useQueryClient();
   const oldId = useId();
   const { assignments, groups, todoCount, isLoading, isError } = p;
@@ -189,16 +202,24 @@ export function HomeworkView(p: HomeworkViewProps) {
     return second ? `${first} ${second}` : first;
   };
   // R13 A5: pretty, so the line never ends on one word ("...có hạn hôm / nay.")
-  const sentence = (
-    <>
-      <span className="block text-pretty">{say(en)}</span>
-      {beneath && (
-        <span lang="vi" className="block text-pretty text-hec-small text-hec-ink-soft">
+  const sentence =
+    viFirst || forParent ? (
+      <>
+        <span lang="vi" className="block text-pretty">
           {say(vi, true)}
         </span>
-      )}
-    </>
-  );
+        <span className="block text-pretty text-hec-small text-hec-ink-soft">{say(en)}</span>
+      </>
+    ) : (
+      <>
+        <span className="block text-pretty">{say(en)}</span>
+        {beneath && (
+          <span lang="vi" className="block text-pretty text-hec-small text-hec-ink-soft">
+            {say(vi, true)}
+          </span>
+        )}
+      </>
+    );
 
   const errorBlock = forParent ? (
     <ErrorState

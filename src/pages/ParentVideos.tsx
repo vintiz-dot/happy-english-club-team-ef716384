@@ -69,7 +69,7 @@ export default function ParentVideos() {
 
         {isLoading && (
           <div className="space-y-6">
-            <SkeletonCard lines={3} label={familyCopy["videos.loading"].en} />
+            <SkeletonCard lines={3} label={`${familyCopy["videos.loading"].vi} · ${familyCopy["videos.loading"].en}`} />
           </div>
         )}
 
@@ -96,8 +96,8 @@ export default function ParentVideos() {
             body={<FamilyBi k="videos.failedBody" viClassName="text-hec-caption" />}
             onRetry={() => refetch()}
             retrying={isFetching}
-            retryLabel={`${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`}
-            retryingLabel={`${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`}
+            retryLabel={`${familyCopy["home.retry"].vi} · ${familyCopy["home.retry"].en}`}
+            retryingLabel={`${familyCopy["home.retrying"].vi} · ${familyCopy["home.retrying"].en}`}
           />
         )}
 
@@ -121,7 +121,7 @@ export default function ParentVideos() {
               </div>
               {v.grade && (
                 <StatusBadge tone="brass" className="shrink-0">
-                  {familyCopy["videos.grade"].en}: {v.grade}
+                  <span lang="vi">{familyCopy["videos.grade"].vi}</span> · {familyCopy["videos.grade"].en}: {v.grade}
                 </StatusBadge>
               )}
             </div>

@@ -72,7 +72,7 @@ import {
 import { motionDur, useMotionLevel } from "@/components/fx/motion";
 import { UnreadAlert } from "@/components/family/NeedsYouCard";
 import { greetingKey } from "@/components/family/FamilyGreeting";
-import { FamilyBi } from "@/components/family/FamilyBi";
+import { FamilyBi, biText } from "@/components/family/FamilyBi";
 import { ChildPortrait } from "@/components/family/portrait/ChildPortrait";
 import { PortraitSkeleton } from "@/components/family/portrait/PortraitSkeleton";
 import { FamilyAssistant } from "@/components/family/portrait/FamilyAssistant";
@@ -554,8 +554,8 @@ function portraitExtraOf(c: ChildSummary): PortraitExtra {
   };
 }
 
-const RETRY_LABEL = `${familyCopy["home.retry"].en} · ${familyCopy["home.retry"].vi}`;
-const RETRYING_LABEL = `${familyCopy["home.retrying"].en} · ${familyCopy["home.retrying"].vi}`;
+const RETRY_LABEL = biText("home.retry");
+const RETRYING_LABEL = biText("home.retrying");
 
 export default function FamilyDashboard() {
   const { user } = useAuth();
@@ -666,16 +666,19 @@ export default function FamilyDashboard() {
       <Page variant="workspace" enter={false} className="space-y-6 px-0 pt-0 sm:px-0 lg:space-y-8 lg:px-0 lg:pt-4">
         {/* One quiet greeting line, not a hero: the child's name in the band is the page's display line. */}
         <h1 className="text-hec-small font-medium text-hec-ink-soft">
-          {familyCopy[greetingKey()].en}
-          <span lang="vi" className="font-normal text-hec-ink-faint"> · {familyCopy[greetingKey()].vi}</span>
-          <span className="sr-only"> · {familyCopy["home.srTitle"].en}</span>
+          <span lang="vi">{familyCopy[greetingKey()].vi}</span>
+          <span className="font-normal text-hec-ink-faint"> · {familyCopy[greetingKey()].en}</span>
+          <span className="sr-only">
+            {" "}
+            · <span lang="vi">{familyCopy["home.srTitle"].vi}</span> · {familyCopy["home.srTitle"].en}
+          </span>
         </h1>
 
         {/* C6 FAM: also while the home asks whether children who have left are on record (never a guess meanwhile;
             that wait is drawn by NobodyStudying below with the same skeleton). */}
         {isLoading && (
           <PortraitSkeleton
-            label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`}
+            label={biText("home.loading")}
             tabs={expectTabs}
           />
         )}
@@ -700,7 +703,7 @@ export default function FamilyDashboard() {
         <NobodyStudying
           empty={empty}
           page="home"
-          pending={<PortraitSkeleton label={`${familyCopy["home.loading"].en} · ${familyCopy["home.loading"].vi}`} tabs={expectTabs} />}
+          pending={<PortraitSkeleton label={biText("home.loading")} tabs={expectTabs} />}
           onRetryRoster={() => {
             void refetch();
           }}
@@ -712,13 +715,13 @@ export default function FamilyDashboard() {
         {/* C1 FAM (R4 accessibility): the panel changes wholesale on a tab switch, so the new child is said once. */}
         {ready && children.length > 1 && selected ? (
           <p className="sr-only" aria-live="polite">
-            {switched ? fill(familyCopy["home.showing"].en, { name: selected.full_name }) : ""}
+            {switched ? biText("home.showing", { name: selected.full_name }) : ""}
           </p>
         ) : null}
 
         {ready && children.length > 1 && selected && (
           <UnderlineTabs
-            label={`${familyCopy["home.chooseChild"].en} · ${familyCopy["home.chooseChild"].vi}`}
+            label={biText("home.chooseChild")}
             items={children.map((kid) => {
               const age = ageLine(dobOf(kid.id));
               return {
@@ -729,8 +732,8 @@ export default function FamilyDashboard() {
                     <span className="block">{kid.full_name}</span>
                     {age ? (
                       <span className="block text-hec-caption font-normal tabular-nums text-hec-ink-faint">
-                        {age.en}
-                        <span lang="vi"> · {age.vi}</span>
+                        <span lang="vi">{age.vi}</span>
+                        <span> · {age.en}</span>
                       </span>
                     ) : reserveAge ? (
                       // R6 Minor 1: the age line's place, held (empty), so the tabs keep one height

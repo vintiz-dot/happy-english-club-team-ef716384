@@ -9,9 +9,9 @@ import type { InvoiceData, BankInfo } from "@/lib/invoice/types";
 import { tryMakeDocument, invoiceDocData, downloadBlob } from "@/lib/hecDocs";
 import { familyTuitionCopy, type FamilyTuitionCopyKey } from "@/lib/copy/familyTuition";
 
-/** C5 FAM (R8 Minor 6): one key's words, English with the Vietnamese after it when the family's page asks for both. */
+/** C5 FAM (R8 Minor 6): one key's words, Vietnamese first with the English after it when the family's page asks for both. */
 const words = (k: FamilyTuitionCopyKey, bilingual: boolean) =>
-  bilingual ? `${familyTuitionCopy[k].en} · ${familyTuitionCopy[k].vi}` : familyTuitionCopy[k].en;
+  bilingual ? `${familyTuitionCopy[k].vi} · ${familyTuitionCopy[k].en}` : familyTuitionCopy[k].en;
 
 interface InvoiceDownloadButtonProps {
   /** C4 FAM: the family's page says every word in Vietnamese too. Staff screens keep the English. */
@@ -96,8 +96,14 @@ export function InvoiceDownloadButton({
           <Download className="h-4 w-4" />
         )}
         <span className="ml-2">
-          {familyTuitionCopy["invoice.download"].en}
-          {bilingual ? <span lang="vi"> · {familyTuitionCopy["invoice.download"].vi}</span> : null}
+          {bilingual ? (
+            <>
+              <span lang="vi">{familyTuitionCopy["invoice.download"].vi}</span>
+              <span> · {familyTuitionCopy["invoice.download"].en}</span>
+            </>
+          ) : (
+            familyTuitionCopy["invoice.download"].en
+          )}
         </span>
       </Button>
 
@@ -108,10 +114,24 @@ export function InvoiceDownloadButton({
               <div className="flex justify-end gap-2 mb-4 no-print">
                 <Button onClick={handlePrint} disabled={making}>
                   {making && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                  {familyTuitionCopy["invoice.print"].en}{bilingual ? <span lang="vi"> · {familyTuitionCopy["invoice.print"].vi}</span> : null}
+                  {bilingual ? (
+                    <>
+                      <span lang="vi">{familyTuitionCopy["invoice.print"].vi}</span>
+                      <span> · {familyTuitionCopy["invoice.print"].en}</span>
+                    </>
+                  ) : (
+                    familyTuitionCopy["invoice.print"].en
+                  )}
                 </Button>
                 <Button variant="outline" onClick={() => setShowPreview(false)}>
-                  {familyTuitionCopy["invoice.close"].en}{bilingual ? <span lang="vi"> · {familyTuitionCopy["invoice.close"].vi}</span> : null}
+                  {bilingual ? (
+                    <>
+                      <span lang="vi">{familyTuitionCopy["invoice.close"].vi}</span>
+                      <span> · {familyTuitionCopy["invoice.close"].en}</span>
+                    </>
+                  ) : (
+                    familyTuitionCopy["invoice.close"].en
+                  )}
                 </Button>
               </div>
               <InvoicePrintView invoice={invoiceData} bankInfo={bankInfo} />

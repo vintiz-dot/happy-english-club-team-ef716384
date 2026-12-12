@@ -17,7 +17,7 @@ import {
  */
 const db = supabase as any;
 
-export function MySpeakingJourney({ studentId }: { studentId: string }) {
+export function MySpeakingJourney({ studentId, viFirst = false }: { studentId: string; viFirst?: boolean }) {
   const [period, setPeriod] = useState<PeriodKey>("2m");
   const [custom, setCustom] = useState<Range | undefined>(undefined);
   const today = hanoiToday();
@@ -36,24 +36,39 @@ export function MySpeakingJourney({ studentId }: { studentId: string }) {
   const rows = q.data ?? [];
 
   return (
-    <Section as="h2" title="Speaking journey · Hành trình nói"
-      description="How much your child spoke in recorded lessons, counted only when the teacher tied the speech to them. · Thời gian con nói trong các buổi học được ghi âm, chỉ tính khi giáo viên xác nhận đó là con.">
+    <Section
+      as="h2"
+      title={viFirst ? "Hành trình nói · Speaking journey" : "Speaking journey · Hành trình nói"}
+      description={
+        viFirst
+          ? "Thời gian con nói trong các buổi học được ghi âm, chỉ tính khi giáo viên xác nhận đó là con. · How much your child spoke in recorded lessons, counted only when the teacher tied the speech to them."
+          : "How much your child spoke in recorded lessons, counted only when the teacher tied the speech to them. · Thời gian con nói trong các buổi học được ghi âm, chỉ tính khi giáo viên xác nhận đó là con."
+      }
+    >
       <div className="space-y-6">
-        <PeriodPicker bilingual value={period} range={range}
+        <PeriodPicker bilingual viFirst={viFirst} value={period} range={range}
           onChange={(k) => { setPeriod(k); if (k === "custom") setCustom(range); }}
           onCustom={(r) => setCustom(r)} />
         {q.isLoading ? (
-          <SkeletonRows rows={3} label="Loading the speaking journey" />
+          <SkeletonRows rows={3} label={viFirst ? "Đang tải hành trình nói · Loading the speaking journey" : "Loading the speaking journey"} />
         ) : q.error ? (
           <ErrorState title="The speaking journey could not be loaded" body="Nothing was changed." onRetry={() => void q.refetch()} retrying={q.isFetching} />
         ) : !rows.some((r) => inRange(r, range)) ? (
-          <EmptyState kind="none" compact title="No recorded lessons in this period · Chưa có buổi học được ghi âm"
-            body="Lessons appear here after the class is recorded and the teacher has checked who spoke. · Buổi học sẽ hiện ở đây sau khi lớp được ghi âm và giáo viên đã kiểm tra ai nói." />
+          <EmptyState
+            kind="none"
+            compact
+            title={viFirst ? "Chưa có buổi học được ghi âm · No recorded lessons in this period" : "No recorded lessons in this period · Chưa có buổi học được ghi âm"}
+            body={
+              viFirst
+                ? "Buổi học sẽ hiện ở đây sau khi lớp được ghi âm và giáo viên đã kiểm tra ai nói. · Lessons appear here after the class is recorded and the teacher has checked who spoke."
+                : "Lessons appear here after the class is recorded and the teacher has checked who spoke. · Buổi học sẽ hiện ở đây sau khi lớp được ghi âm và giáo viên đã kiểm tra ai nói."
+            }
+          />
         ) : (
-          <JourneyDetail audience="family" range={range}
+          <JourneyDetail audience="family" viFirst={viFirst} range={range}
             rows={rows.filter((r) => inRange(r, range))} beforeRows={rows.filter((r) => inRange(r, before))} />
         )}
-        <HowCounted title="How this is counted · Cách tính" />
+        <HowCounted title={viFirst ? "Cách tính · How this is counted" : "How this is counted · Cách tính"} />
       </div>
     </Section>
   );

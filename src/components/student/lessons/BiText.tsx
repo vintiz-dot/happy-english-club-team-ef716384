@@ -7,10 +7,11 @@ import { cn } from "@/lib/utils";
 import { BiLines } from "@/components/student/band/Bi";
 import { studentLessonsCopy, type StudentLessonsKey } from "@/lib/copy/studentLessons";
 
-export function BiText({ k, className, viClassName, always }: {
+export function BiText({ k, className, viClassName, always, viFirst }: {
   k: StudentLessonsKey; className?: string; viClassName?: string;
   /** show the Vietnamese whatever the band (a page every reader gets in both languages) */
   always?: boolean;
+  viFirst?: boolean;
 }) {
   const entry = studentLessonsCopy[k];
   return (
@@ -18,6 +19,7 @@ export function BiText({ k, className, viClassName, always }: {
       en={entry.en}
       vi={entry.vi}
       always={always}
+      viFirst={viFirst}
       className={cn("inline-block min-w-0 break-words", className)}
       viClassName={viClassName}
     />
