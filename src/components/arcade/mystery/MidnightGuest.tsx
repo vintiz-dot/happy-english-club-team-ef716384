@@ -31,7 +31,7 @@ import { accuse, begin, classStars, crossExam, culpritOf, detectiveOf, fitGates,
 import type { Suspect } from "@/lib/arcade/mystery/cast";
 import { bandFor, type Band } from "@/lib/arcade/levels";
 import { classLevel } from "@/lib/speakGames/level";
-import { groupShort } from "@/lib/arcade/mystery/clues";
+import { groupName, groupShort } from "@/lib/arcade/mystery/clues";
 import { SKILL_LABEL, type Skill } from "@/lib/arcade/types";
 import type { ModeProps, ModeSummary } from "../modes/mode";
 import { QuestionGate } from "../QuestionGate";
@@ -40,6 +40,8 @@ import { Gem, tint } from "../HudBits";
 import { Portrait, PortraitDefs, type Mood } from "./Portrait";
 import { MysteryAudio, type SoundMode } from "./sound";
 import { hush, speak, wait } from "./voices";
+import { ClueVideoPlayer } from "./ClueVideoPlayer";
+import { TraitIcon, traitTag } from "./ClueVisuals";
 import "../hush.css";
 import "./midnight.css";
 
@@ -253,6 +255,7 @@ export function MidnightGuest(p: ModeProps) {
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState<SoundMode>("all");
   const [asking, setAsking] = useState(false);
+  const [showClueVideo, setShowClueVideo] = useState(false);
   const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
   const [plus, setPlus] = useState<Record<number, { n: number; k: number }>>({});
 
@@ -384,6 +387,7 @@ export function MidnightGuest(p: ModeProps) {
     if (cs.phase !== "clue" || !cs.clue || paused) return;
     const clue = cs.clue;
     const again = cs.clueTries > 0;
+    setShowClueVideo(band <= 1 || again);
     const ac = scene(async (signal) => {
       setReady(false); setSays(null); setMsg(null);
       if (!again) { audioRef.current?.paper(); await wait(650, signal); }
@@ -805,6 +809,7 @@ export function MidnightGuest(p: ModeProps) {
           <div className="hb-rule" />
           {!finding && tone.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
           {!finding && briefAt >= 9 && <p data-soft="true">Answer the questions to open each clue. Read the clue. Send the innocent guests home. Catch {tone.culprit} before midnight!</p>}
+          {!finding && <ClueVideoPlayer clip={{ kind: "midnight-howto", props: { solo } }} label="How to play The Midnight Guest" />}
           <div className="hb-grow">
             {mayMurder && (
               <div className="mg-story" role="group" aria-label={solo ? "The story" : "The story for this class"}>
@@ -899,6 +904,30 @@ export function MidnightGuest(p: ModeProps) {
             <small>{band === 0 ? "Look and listen" : "A note under the door"}</small>
             <Lit text={clue.text} words={cs.clueTries > 0 ? clue.key : []} />
           </div>
+          {!clue.accuse && (
+            <div className="mg-guide">
+              <span>WHO IS SAFE? Tap the group that does NOT match the clue.</span>
+              <button type="button" className="hb-tool" onClick={() => setShowClueVideo((v) => !v)}>
+                {showClueVideo ? "Hide video" : "Watch clue video"}
+              </button>
+            </div>
+          )}
+          {!clue.accuse && showClueVideo && (
+            <ClueVideoPlayer
+              clip={{
+                kind: "midnight-clue",
+                props: {
+                  trait: clue.trait,
+                  value: clue.value,
+                  clueText: clue.text,
+                  keepLabel: groupName(clue.trait, clue.value, band),
+                  sendLabel: groupName(clue.trait, !clue.value, band),
+                  band,
+                },
+              }}
+              label="Clue visual guide"
+            />
+          )}
           <div className="hb-lab">{clue.accuse ? `Who is ${tone.culprit}? Point!` : band === 0 ? "Who can go home?" : "Who is innocent? Send them home."}</div>
           <div className="mg-groups" role="group">
             {clue.accuse
@@ -911,7 +940,8 @@ export function MidnightGuest(p: ModeProps) {
               : clue.groups.map((g, i) => (
                 <button key={String(g.value)} type="button" className="mg-group" disabled={!ready} onClick={() => send(g.value)} onMouseEnter={() => setLit(g.ids)} onMouseLeave={() => setLit(null)} onFocus={() => setLit(g.ids)} onBlur={() => setLit(null)}>
                   <b className="hb-d">{i + 1}</b>{faces(g.ids)}
-                  <span>{g.name}<small>{g.ids.length} {g.ids.length === 1 ? "guest" : "guests"} go home</small></span>
+                  <TraitIcon trait={clue.trait} value={g.value} size={44} />
+                  <span><em className="mg-tag">{traitTag(clue.trait, g.value, band)}</em> {g.name}<small>{g.ids.length} {g.ids.length === 1 ? "guest" : "guests"} go home</small></span>
                 </button>
               ))}
           </div>
@@ -931,6 +961,18 @@ export function MidnightGuest(p: ModeProps) {
           <div className={`mg-note ${band === 0 ? "" : "mg-type"}`} data-pic={band === 0 ? "true" : "false"} data-long={clue.text.length > 78 ? "true" : "false"} style={{ animation: "none" }}>
             <Lit text={clue.text} words={clue.key} />
           </div>
+          {!clue.accuse && (
+            <div className="mg-sweep-vis">
+              <div className="mg-sweep-chip" data-kind="stay">
+                <TraitIcon trait={clue.trait} value={clue.value} size={38} />
+                <div><small>STAYS ON WALL</small><b>{traitTag(clue.trait, clue.value, band)}</b></div>
+              </div>
+              <div className="mg-sweep-chip" data-kind="safe">
+                <TraitIcon trait={clue.trait} value={!clue.value} size={38} />
+                <div><small>SAFE — WENT HOME</small><b>{traitTag(clue.trait, !clue.value, band)}</b></div>
+              </div>
+            </div>
+          )}
           <div>
             <div className="hb-lab">What it means</div>
             <div className="mg-why">{clue.explain}</div>

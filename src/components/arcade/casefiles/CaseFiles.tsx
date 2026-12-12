@@ -45,6 +45,8 @@ import { Gem, tint } from "../HudBits";
 import { Portrait, PortraitDefs, type Mood } from "../mystery/Portrait";
 import { MysteryAudio, type SoundMode } from "../mystery/sound";
 import { hush, speak, wait } from "../mystery/voices";
+import { ClueVideoPlayer } from "../mystery/ClueVideoPlayer";
+import { StepIcon } from "../mystery/ClueVisuals";
 import { EvidenceCard, EvidenceDoc, docText } from "./Paper";
 import "../hush.css";
 import "../mystery/midnight.css";
@@ -849,6 +851,7 @@ export function CaseFiles(p: ModeProps) {
         <div className="hb-rule" />
         {!finding && f.brief.slice(0, briefAt).map((b) => <p key={b}>{b}</p>)}
         {!finding && briefAt >= 9 && <p data-soft="true">{f.mission} {band === 0 ? "" : "Every right answer earns a lead. Then write your report."}</p>}
+        {!finding && <ClueVideoPlayer clip={{ kind: "casefiles-howto", props: { solo } }} label="How to play Case Files" />}
       </>
     );
     foot = (
@@ -901,6 +904,11 @@ export function CaseFiles(p: ModeProps) {
     const byGuest = f.suspects.map((s) => ({ s, qs: avail.questions.filter((q) => q.by === s.id) })).filter((x) => x.qs.length);
     head = (
       <>
+        <div className="cf-steps" aria-hidden="true">
+          <span className="cf-step" data-on="true"><StepIcon kind="folder" size={18} /> 1. Open Lead</span>
+          <span className="cf-step"><StepIcon kind="compare" size={18} /> 2. Check Truth</span>
+          <span className="cf-step"><StepIcon kind="accuse" size={18} /> 3. Catch a Lie</span>
+        </div>
         <div className="hb-who" style={crew ? tint(crew.colour) : undefined}>
           <div className="hb-face hb-d">{(solo && !named ? "D" : (solo ? me : crew?.name ?? "D").trim().charAt(0)).toUpperCase()}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -909,14 +917,15 @@ export function CaseFiles(p: ModeProps) {
           </div>
         </div>
         <div className="hb-rule" />
-        <p><b className="cf-amber">Open a sealed card</b>{stage.tall ? "" : " on the board"}{avail.evidence.length ? (stage.tall ? ":" : ` (${avail.evidence.length}).`) : ": none left."}</p>
+        <div className="cf-tip"><StepIcon kind="clue" size={20} /> <span>Tap a glowing envelope for proof, or tap a guest to ask where they were.</span></div>
+        <p className="cf-row-head"><StepIcon kind="folder" size={20} /> <b className="cf-amber">Open a sealed card</b>{stage.tall ? "" : " on the board"}{avail.evidence.length ? (stage.tall ? ":" : ` (${avail.evidence.length}).`) : ": none left."}</p>
         {/* on a phone the board's cards are too small to read, so the sealed ones are listed here */}
         {stage.tall && avail.evidence.length > 0 && (
           <div className="cf-seals">
             {avail.evidence.map((e) => <button key={e.id} type="button" className="cf-line cf-seal" data-open={e.id} onClick={() => doOpen(e.id)}>{e.title}</button>)}
           </div>
         )}
-        {byGuest.length > 0 && <p><b className="cf-amber">Or question a guest:</b></p>}
+        {byGuest.length > 0 && <p className="cf-row-head"><StepIcon kind="chat" size={20} /> <b className="cf-amber">Or question a guest:</b></p>}
         <div className="cf-guests">
           {byGuest.map(({ s, qs }) => (
             <button key={s.id} type="button" className="cf-guest" data-guest={s.id} onClick={() => setPeek({ kind: "suspect", id: s.id })}>
@@ -935,6 +944,11 @@ export function CaseFiles(p: ModeProps) {
   } else if (cs.phase === "read" && reading) {
     head = (
       <>
+        <div className="cf-steps" aria-hidden="true">
+          <span className="cf-step"><StepIcon kind="folder" size={18} /> 1. Open Lead</span>
+          <span className="cf-step" data-on="true"><StepIcon kind="compare" size={18} /> 2. Check Truth</span>
+          <span className="cf-step"><StepIcon kind="accuse" size={18} /> 3. Catch a Lie</span>
+        </div>
         <div className="hb-lab">{readEv ? "New evidence" : `${nameOf(readSt?.by ?? "")} answers`}</div>
         {readEv && <EvidenceDoc key={readEv.id} e={readEv} gist={ready} still={!!cs.lastCatch} />}
         {readSt && (
@@ -944,6 +958,7 @@ export function CaseFiles(p: ModeProps) {
             {ready && readSt.focus && band > 0 && <div><span className="mg-focus">{readSt.focus}</span></div>}
           </>
         )}
+        <div className="cf-tip"><StepIcon kind="compare" size={20} /> <span>Compare what guests said vs. evidence cards. Does anything disagree?</span></div>
       </>
     );
     foot = (
@@ -963,7 +978,13 @@ export function CaseFiles(p: ModeProps) {
     const e = evidenceOf(f, c.evidence)!;
     head = (
       <>
+        <div className="cf-steps" aria-hidden="true">
+          <span className="cf-step"><StepIcon kind="folder" size={18} /> 1. Open Lead</span>
+          <span className="cf-step"><StepIcon kind="compare" size={18} /> 2. Check Truth</span>
+          <span className="cf-step" data-on="true"><StepIcon kind="accuse" size={18} /> 3. Catch a Lie</span>
+        </div>
         <div className="hb-d hb-echo-head" style={{ color: "#b9ffb0" }}>{band === 0 ? "YOU SAW IT!" : band === 1 ? "A LIE!" : "CAUGHT OUT!"}</div>
+        <ClueVideoPlayer clip={{ kind: "casefiles-proof", props: { who: nameOf(st.by), said: st.text, evidenceTitle: e.title, why: c.why } }} label="Why this proves a lie" />
         <div><div className="hb-lab">{nameOf(st.by)} said</div><div className="mg-why cf-struck">“{st.text}”</div></div>
         <div><div className="hb-lab">{e.title} shows</div><div className="mg-why">{c.why}</div></div>
         {ready && <div className="mg-says cf-quote" data-long={c.reply.length > 60 ? "true" : "false"}><b>{nameOf(st.by)} says now</b>“{c.reply}”</div>}
