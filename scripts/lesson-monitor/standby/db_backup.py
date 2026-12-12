@@ -18,6 +18,12 @@ What one run does (as root, because the dump runs inside the backup copy's Docke
      (backup_hook.py). A run that fails after TRIES tries hands over only the reason, in plain words.
 
 Nothing here writes to the main database. Its log: journalctl -u hec-db-backup
+
+`db_backup.py --retest` (12 Dec 2026, the "Test last night's backup" button; hec-backup-retest.service): no dump and
+no connection to the main database at all. It takes the newest copy kept here, restores it in the throwaway test
+database, compares it with the fingerprint of main that was kept beside the copy when it was made, runs the rebuild
+drill (rebuild_drill.py: can the school run from this copy with no Supabase?) and hands the result to the lesson
+monitor as retest-YYYY-MM-DD.json. Its log: journalctl -u hec-backup-retest
 """
 from __future__ import annotations
 
@@ -48,9 +54,13 @@ HAND_USER = os.environ.get("HEC_BACKUP_HAND_USER", "hecmon")
 IMAGE = os.environ.get("HEC_STANDBY_IMAGE", "supabase/postgres:17.6.1.054")
 DUMP = HERE / "dump"
 PARTS = ("roles", "schema", "data")
-EXTRA_PARTS = ("cron",)  # packed when made (11 Dec 2026): the scheduled jobs, which pg_dump leaves out
+# Packed when made. cron (11 Dec 2026): the scheduled jobs, which pg_dump leaves out. authstorage and
+# authstorage_changes (12 Dec 2026): Supabase's own sign-in and file tables as main has them, and what this app
+# added there (the access rules on stored files, the new-account trigger); see portable.py and docs/BACKUPS.md.
+EXTRA_PARTS = ("cron", "authstorage", "authstorage_changes")
 KEEP_DAILY = 14
 KEEP_MONTHLY = 12
+FINGERPRINT_END = ".fingerprint.json"
 TRIES = 3
 TRY_GAP_S = int(os.environ.get("HEC_BACKUP_TRY_GAP_S", 15 * 60))
 BUSY_WAIT_S = int(os.environ.get("HEC_BACKUP_BUSY_WAIT_S", 3 * 3600))
@@ -58,6 +68,7 @@ BUSY_LOOK_S = 5 * 60
 PART_TIMEOUT_S = 30 * 60
 MIN_DATA_BYTES = 1_000_000
 RESTORE_TEST = os.environ.get("HEC_RESTORE_TEST", "1") != "0"
+REBUILD_DRILL = os.environ.get("HEC_REBUILD_DRILL", "1") != "0"
 HANOI = timedelta(hours=7)
 
 
@@ -170,7 +181,10 @@ class Snapshot:
                 return None
             rows = self.conn.execute(
                 "SELECT format('SELECT cron.schedule(%L, %L, %L);', jobname, schedule, command) || "
-                "CASE WHEN active THEN '' ELSE format(' UPDATE cron.job SET active = false WHERE jobname = %L;', jobname) END "
+                # A job that is switched off on main (12 Dec 2026: through pg_cron's own alter_job, which the job's
+                # owner may always call; an UPDATE of cron.job needs rights on that table).
+                "CASE WHEN active THEN '' ELSE format(' SELECT cron.alter_job((SELECT jobid FROM cron.job "
+                "WHERE jobname = %L), active := false);', jobname) END "
                 "FROM cron.job WHERE jobname IS NOT NULL ORDER BY jobname").fetchall()
             head = ("-- The scheduled jobs (pg_cron) of the live database, read in the same moment as data.sql.\n"
                     "-- Restore: after data.sql, in a project where pg_cron is switched on (Database > Extensions).\n"
@@ -185,6 +199,9 @@ class Snapshot:
             return None
         try:
             import restore_test
+            # The same search path on both sides: type and function names in the fingerprint are then written out in
+            # full the same way (12 Dec 2026: six auth tables looked different only because of this).
+            self.conn.execute(restore_test.FINGERPRINT_PATH)
             return json.loads(self.conn.execute(restore_test.FINGERPRINT_SQL).fetchone()[0])
         except Exception as e:  # noqa: BLE001
             log(f"backup: could not read main's fingerprint ({str(e)[:150]})")
@@ -199,9 +216,38 @@ class Snapshot:
         self.conn = None
 
 
+def portable_parts(work: Path) -> dict | None:
+    """After the dumps: take the pg_attver lines out of schema.sql and authstorage.sql, and split authstorage.sql into
+    Supabase's baseline (kept under that name) and the app's own rules (authstorage_changes.sql). Returns the counts,
+    or None when authstorage.sql could not be split (the backup then goes without those two files and says so)."""
+    import portable
+    try:
+        cut = portable.strip_attver(work / "schema.sql")
+    except OSError as e:
+        log(f"backup: could not clean schema.sql ({str(e)[:120]})")
+        cut = 0
+    src = work / "authstorage.sql"
+    if not src.exists():
+        return {"attver_lines": cut}
+    try:
+        cut += portable.strip_attver(src)
+        base, changes, n = portable.split_authstorage(src.read_text(encoding="utf-8"))
+        if n["entries"] == 0:
+            raise ValueError("no pg_dump headings in authstorage.sql")
+        (work / "authstorage_changes.sql").write_text(changes, encoding="utf-8")
+        src.write_text(base, encoding="utf-8")
+        return {"attver_lines": cut, "file_rules": n["policies"], "side_triggers": n["triggers"]}
+    except Exception as e:  # noqa: BLE001: never lose the night's backup over this
+        log(f"backup: could not split authstorage.sql ({str(e)[:150]}); the copy goes without it")
+        src.unlink(missing_ok=True)
+        (work / "authstorage_changes.sql").unlink(missing_ok=True)
+        return None
+
+
 def make_files(work: Path, hosts: list[str], password: str) -> str | None:
-    """roles, schema, data into work/; None when all three are there and pass the checks. Also, for the restore test,
-    authstorage.sql and main-fingerprint.json (both left out of the packed file)."""
+    """roles, schema, data into work/; None when all three are there and pass the checks. Also cron.sql,
+    authstorage.sql and authstorage_changes.sql (packed with them when made) and, for the restore test,
+    main-fingerprint.json (never packed)."""
     running = container_running()
     why = "No pooler address to try"
     for host in hosts:
@@ -216,8 +262,15 @@ def make_files(work: Path, hosts: list[str], password: str) -> str | None:
             cron = snap.cron_sql() if why is None else None
             if cron:
                 (work / "cron.sql").write_text(cron, encoding="utf-8")
-            if why is None and snap.id:
-                if dump_part("authstorage", host, password, work / "authstorage.sql", running, snap.id) is None:
+            if why is None:
+                side = dump_part("authstorage", host, password, work / "authstorage.sql", running, snap.id)
+                if side:
+                    log(f"backup: could not read the sign-in and file definitions ({side}); the copy goes without them")
+                    (work / "authstorage.sql").unlink(missing_ok=True)
+                made = portable_parts(work)
+                if made:
+                    (work / "portable.json").write_text(json.dumps(made))
+                if snap.id and (work / "authstorage.sql").exists():
                     fp = snap.fingerprint()
                     if fp:
                         (work / "main-fingerprint.json").write_text(json.dumps(fp))
@@ -231,18 +284,32 @@ def make_files(work: Path, hosts: list[str], password: str) -> str | None:
     return why
 
 
-def restore_check(work: Path) -> dict | None:
-    """The nightly restore test (restore_test.py); None when there is nothing to compare with tonight."""
+def restore_check(work: Path, need_fingerprint: bool = True) -> dict | None:
+    """The nightly restore test (restore_test.py) and, on the restored copy, the rebuild drill (rebuild_drill.py);
+    None when there is nothing to compare with tonight. need_fingerprint=False (--retest): a copy whose fingerprint
+    of main was not kept is still restored and drilled, and the result says compared: false."""
     fp = work / "main-fingerprint.json"
-    if not fp.exists() or not (work / "authstorage.sql").exists():
+    if not (work / "authstorage.sql").exists() or (need_fingerprint and not fp.exists()):
         return None
     import restore_test
     os.chmod(work, 0o755)  # the test container's postgres user reads the files (read-only mount)
     for p in work.iterdir():
         os.chmod(p, 0o644)
-    result = restore_test.run(work, json.loads(fp.read_text()), IMAGE)
+    drill = None
+    if REBUILD_DRILL:
+        try:
+            import rebuild_drill
+            drill = rebuild_drill.run
+        except Exception as e:  # noqa: BLE001
+            log(f"backup: the rebuild drill is not here ({str(e)[:120]})")
+    result = restore_test.run(work, json.loads(fp.read_text()) if fp.exists() else None, IMAGE, drill=drill)
+    result["tested_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     log(f"backup: restore test {'passed' if result.get('ok') else 'FAILED'} in {result.get('took_s')} s: "
         f"{result.get('tables')} tables, {result.get('rows')} rows; {result.get('problems')}")
+    d = result.get("drill")
+    if isinstance(d, dict):
+        log(f"backup: rebuild drill {'passed' if d.get('ok') else 'FAILED'} in {d.get('took_s')} s: "
+            f"{[s.get('k') for s in d.get('steps', []) if not s.get('ok')] or 'every step'}")
     return result
 
 
@@ -279,7 +346,35 @@ def prune(folder: Path, keep: int) -> list[str]:
     gone = files[:-keep] if keep > 0 else files
     for p in gone:
         p.unlink(missing_ok=True)
+    # Main's fingerprint kept beside a copy (fingerprint_beside) goes when its copy goes.
+    kept = {p.name[:-len(".tar.gz")] for p in files if p not in gone}
+    for f in folder.glob(f"*{FINGERPRINT_END}"):
+        if f.name[:-len(FINGERPRINT_END)] not in kept:
+            f.unlink(missing_ok=True)
     return [p.name for p in gone]
+
+
+def fingerprint_beside(archive: Path) -> Path:
+    """Where main's fingerprint for one kept copy lives: daily/YYYY-MM-DD.fingerprint.json. It is what the restore
+    test compared that night; kept here (never packed, never handed over) so a test asked for from the page
+    (--retest) can compare the same copy again without touching the main database."""
+    return archive.with_name(archive.name[:-len(".tar.gz")] + FINGERPRINT_END)
+
+
+def keep_fingerprint(work: Path, archive: Path) -> None:
+    src = work / "main-fingerprint.json"
+    dest = fingerprint_beside(archive)
+    try:
+        if not src.exists():
+            dest.unlink(missing_ok=True)  # a copy made again today without one: the old one is of another moment
+            return
+        fd, tmp = tempfile.mkstemp(dir=archive.parent, prefix=".fp.")
+        with os.fdopen(fd, "wb") as f:
+            f.write(src.read_bytes())
+            os.fchmod(f.fileno(), 0o600)
+        os.replace(tmp, dest)
+    except OSError as e:
+        log(f"backup: could not keep main's fingerprint beside the copy ({str(e)[:120]})")
 
 
 def _owner() -> tuple[int, int] | None:
@@ -366,6 +461,7 @@ def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | No
             return {"ok": False, "error": why}, None
         daily = BACKUPS / "daily" / f"{day}.tar.gz"
         size, sha = pack(work, daily)
+        keep_fingerprint(work, daily)
         monthly = day.endswith("-01")
         if monthly:
             m = BACKUPS / "monthly" / f"{day[:7]}.tar.gz"
@@ -375,9 +471,11 @@ def run_once(day: str, password: str, hosts: list[str]) -> tuple[dict, Path | No
         prune(BACKUPS / "monthly", KEEP_MONTHLY)
         out = {"ok": True, "bytes": size, "sha256": sha, "monthly": monthly,
                "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        parts = [p for p in PARTS + EXTRA_PARTS if (work / f"{p}.sql").exists()]
         if RESTORE_TEST:
             restored = restore_check(work)
             if restored is not None:
+                restored["parts"] = parts  # which files the packed copy holds (Fix it warns when one is missing)
                 out["restore"] = restored
         return out, daily
     finally:
@@ -426,5 +524,102 @@ def main(sleep=time.sleep) -> int:
     return 0 if result["ok"] else 1
 
 
+# ---------------------------------------------------------------------------------------------- the test from the page
+
+_DAY_FILE = re.compile(r"^\d{4}-\d{2}-\d{2}\.tar\.gz$")
+OLD_COPY = ("This copy was made before 12 Dec 2026 and has no sign-in and file definitions (authstorage.sql), so it "
+            "cannot be rebuilt outside Supabase. Tonight's copy will have them.")
+NO_COPY = "No backup copy is kept on the lesson server yet. The first one is made tonight at 03:23."
+
+
+def newest_archive(folder: Path) -> Path | None:
+    """The newest nightly copy kept here (daily/YYYY-MM-DD.tar.gz; the names sort by date). Links and half-written
+    files (they start with a dot) are never taken."""
+    if not folder.is_dir():
+        return None
+    files = sorted(p for p in folder.iterdir() if _DAY_FILE.match(p.name) and p.is_file() and not p.is_symlink())
+    return files[-1] if files else None
+
+
+def unpack(archive: Path, work: Path) -> list[str]:
+    """Only the files a copy may hold (<part>.sql, plain files), written by name into work/: no folders, no links,
+    nothing else, whatever the archive says. Returns the parts found, in the backup's order."""
+    wanted = {f"{part}.sql": part for part in PARTS + EXTRA_PARTS}
+    found: set[str] = set()
+    with tarfile.open(archive, "r:gz") as t:
+        for m in t:
+            if not m.isfile() or m.name not in wanted:
+                continue
+            src = t.extractfile(m)
+            if src is None:
+                continue
+            with open(work / m.name, "wb") as out:
+                shutil.copyfileobj(src, out, 1 << 20)
+            found.add(wanted[m.name])
+    return [part for part in PARTS + EXTRA_PARTS if part in found]
+
+
+def retest_once(archive: Path, work: Path) -> dict:
+    """Restore one kept copy in the throwaway test database, compare it with main's fingerprint from the night it
+    was made (when that was kept), and run the rebuild drill. Never touches the main database."""
+    parts = unpack(archive, work)
+    stamp = {"retest": True, "parts": parts, "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    missing = [part for part in PARTS if part not in parts]
+    if missing:
+        return {"ok": False, "compared": False, "problems": [f"The copy is missing {', '.join(m + '.sql' for m in missing)}"],
+                **stamp}
+    if "authstorage" not in parts:
+        return {"ok": False, "compared": False, "problems": [OLD_COPY], **stamp}
+    fp = fingerprint_beside(archive)
+    if fp.is_file() and not fp.is_symlink():
+        shutil.copyfile(fp, work / "main-fingerprint.json")
+    result = restore_check(work, need_fingerprint=False)
+    if result is None:  # cannot happen after the checks above; never hand over nothing
+        return {"ok": False, "compared": False, "problems": ["The test could not start"], **stamp}
+    result.update(retest=True, parts=parts)
+    return result
+
+
+def hand_retest(day: str, result: dict, folder: Path | None = None) -> bool:
+    """retest-YYYY-MM-DD.json for the lesson monitor (backup_hook.py): it writes the result on the newest backup's
+    row, where Admin > Fix it reads it. No file goes with it: the copy is already in Cloudflare."""
+    folder = folder or HAND
+    if folder.is_symlink() or not folder.is_dir():
+        log(f"backup: no hand-over folder {folder}; the test result stays in this log only")
+        return False
+    _put(folder, f"retest-{day}.json", lambda f: f.write(json.dumps({"day": day, "retest": True, "restore": result}).encode()))
+    return True
+
+
+def retest() -> int:
+    """`--retest`: the "Test last night's backup" button. 0 when the copy passed, 1 when it did not or could not run."""
+    sb.DATA.mkdir(parents=True, exist_ok=True)
+    lock = open(sb.DATA / "backup.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        log("backup: the nightly backup is running right now and tests its own copy; no second test")
+        return 0
+    archive = newest_archive(BACKUPS / "daily")
+    if archive is None:
+        day = hanoi_day(datetime.now(timezone.utc))
+        log("backup: no copy is kept here yet; nothing to test")
+        hand_retest(day, {"ok": False, "compared": False, "retest": True, "parts": [], "problems": [NO_COPY],
+                          "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        return 1
+    day = archive.name[:-len(".tar.gz")]
+    work = sb.DATA / "retest-work"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, mode=0o700)
+    try:
+        t0 = time.time()
+        result = retest_once(archive, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    log(f"backup: test of the {day} copy {'passed' if result.get('ok') else 'FAILED'} in {time.time() - t0:.0f} s")
+    hand_retest(day, result)
+    return 0 if result.get("ok") else 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(retest() if "--retest" in sys.argv[1:] else main())

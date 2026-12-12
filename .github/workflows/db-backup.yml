@@ -1,24 +1,46 @@
 name: Database backup
 run-name: Database backup by hand
 
-# A copy of the whole database (owner, 8 Dec 2026: "build the nightly backup"). The Supabase free plan keeps no backups.
+# A copy of the whole database, made here by hand: the stand-in for a night the lesson server cannot make it.
 #
 # THE NIGHTLY COPY IS MADE BY THE ORACLE LESSON SERVER since 10 Dec 2026 (scripts/lesson-monitor/standby/db_backup.py,
 # hec-db-backup.timer, 03:23 Hanoi; migration 20261210130000). GitHub never started this workflow's timer, nor any
-# other workflow's, in this repository (actions/runs?event=schedule: 0), so the timer is gone from here. This
-# workflow stays as the by-hand way: Actions > Database backup > Run workflow makes a copy now, the same files.
+# other workflow's, in this repository (actions/runs?event=schedule: 0), so there is no timer here. This workflow is
+# the by-hand way: Actions > Database backup > Run workflow makes a copy now. Use it when Admin > Fix it says there
+# has been no database backup for more than a day and the lesson server cannot be brought back (owner, 12 Dec 2026:
+# "i need a second storage system that stores copies of the live data everyday incase i loose oracle, and superbase").
 #
-#   - Three files made with the Supabase CLI, as Supabase's own backup guide does: roles.sql, schema.sql and data.sql
-#     (all tables, sign-in accounts with their passwords' hashes, the file list of Storage). Packed as one .tar.gz.
-#   - Sent to the PRIVATE R2 bucket hec-backups: daily/YYYY-MM-DD.tar.gz, kept 14 days (a rule on the bucket deletes
-#     older ones), and on the 1st of each month also monthly/YYYY-MM.tar.gz, kept.
-#   - Each run writes a row to public.ops_backups (20261208235000), which Admin > Fix it shows.
-# Not copied: the files inside Supabase Storage (photos, avatars, about 400 MB), only their list. Recordings are in R2.
+#   - THE SAME COPY AS THE SERVER'S, MADE BY THE SAME CODE (12 Dec 2026): scripts/lesson-monitor/standby/by_hand.py
+#     runs db_backup.run_once on this machine. Until then this workflow used the Supabase CLI and its copy had three
+#     files only: no scheduled jobs (cron.sql), none of the access rules the app keeps on stored files
+#     (authstorage_changes.sql), nothing to rebuild outside Supabase with (authstorage.sql), and a schema.sql that
+#     still carried the "pg_attver" lines the first real restore test stopped on. Now it holds all six files, and the
+#     restore test and the rebuild drill run here too (in Docker on this machine), as they do on the server.
+#   - Sent to the PRIVATE R2 bucket hec-backups: daily/YYYY-MM-DD.tar.gz (the Hanoi date; it replaces a copy the
+#     server already stored for that date), kept 14 days (a rule on the bucket deletes older ones), and on the 1st of
+#     each month also monthly/YYYY-MM.tar.gz, kept.
+#   - Each run writes a row to public.ops_backups (20261208235000) with the restore test's result
+#     (ops_backups.restore, 20261211193000), which Admin > Fix it shows.
+#   - It does not start while a lesson is recording or a Lark upload is moving (reading the whole database slows the
+#     small main server), unless the box is ticked.
+# Not copied here: the files inside Supabase Storage (photos, videos, documents). Edge function storage-backup copies
+# those to the same bucket every hour (storage/<bucket>/<path>, 20261211193000). Recordings are in R2 already.
 #
-# Secrets (both already there for the automatic deploys): SUPABASE_DB_URL (deploy.yml) and CLOUDFLARE_API_TOKEN (R2).
-# Restore: docs/BACKUPS.md.
+# THIS REPOSITORY IS PUBLIC AND SO ARE THESE LOGS. Nothing read from the database and none of its error texts may
+# appear in a log line, an annotation or the summary page: by_hand.py prints fixed words and counts only, the real
+# reason for a failure goes on the Fix it row (admins only), and the last step shows the database's error as its
+# five-character code, never its words. Keep it so when changing a step.
+#
+# Secrets (both already there for the automatic deploys): SUPABASE_DB_URL (deploy.yml; the session pooler address
+# with the database password in it, docs/DEPLOYS.md) and CLOUDFLARE_API_TOKEN (R2).
+# Restore: docs/BACKUPS.md. Running the school without Supabase: docs/RUN_WITHOUT_SUPABASE.md.
 on:
   workflow_dispatch:
+    inputs:
+      during_lesson:
+        description: "Run even while a lesson is recording (reading the whole database can slow the lesson)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,14 +56,12 @@ jobs:
   backup:
     name: Copy the database to R2
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          # A fixed version, not "latest": "latest" asks GitHub's API for the newest release on every run, and
-          # shared runners hit its rate limit ("Failed to resolve latest Supabase CLI release", 9 Dec 2026: three
-          # deploys in a row left edge functions undeployed). Raise it on purpose when a newer CLI is needed.
-          version: 3.5.0
+          python-version: "3.12"
 
       - name: Check the keys are there
         env:
@@ -52,33 +72,34 @@ jobs:
           if [ -z "$SUPABASE_DB_URL" ]; then echo "why=The database key SUPABASE_DB_URL is missing in GitHub" >> "$GITHUB_ENV"; exit 1; fi
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "why=The Cloudflare key CLOUDFLARE_API_TOKEN is missing in GitHub" >> "$GITHUB_ENV"; exit 1; fi
 
+      - name: Get the lesson server's tools
+        run: |
+          fail() { echo "why=$1" >> "$GITHUB_ENV"; echo "::error title=Backup not made::$1"; exit 1; }
+          # The same library version range the server installs (standby/setup_standby.sh).
+          pip install -q "psycopg[binary]>=3.2,<3.4" || fail "Could not install the database library on GitHub's machine; press Re-run jobs"
+          # The same database image the server dumps and restores with, downloaded here so a failure says so.
+          image=$(python3 scripts/lesson-monitor/standby/by_hand.py --image) || fail "Could not read which database tools the copy needs"
+          docker pull -q "$image" || fail "Could not download the database tools from Docker Hub; press Re-run jobs in a few minutes"
+
       - name: Make the copy
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DURING_LESSON: ${{ inputs.during_lesson }}
         run: |
-          set -o pipefail
-          mkdir -p out && cd out
-          fail() { echo "why=$1" >> "$GITHUB_ENV"; echo "::error title=Backup not made::$1"; exit 1; }
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f roles.sql --role-only 2> err.txt || fail "Could not read the roles: $(tail -c 300 err.txt | tr '\n' ' ')"
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f schema.sql 2> err.txt || fail "Could not read the tables: $(tail -c 300 err.txt | tr '\n' ' ')"
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f data.sql --use-copy --data-only 2> err.txt || fail "Could not read the data: $(tail -c 300 err.txt | tr '\n' ' ')"
-          # A copy that looks empty is worse than none: it would sit there looking fine.
-          size=$(stat -c %s data.sql)
-          [ "$size" -gt 1000000 ] || fail "The copy is too small ($size bytes): something went wrong while reading"
-          grep -q '^COPY "public"."students"\|^COPY public.students' data.sql || fail "The copy has no students table"
-          grep -q '^COPY "auth"."users"\|^COPY auth.users' data.sql || fail "The copy has no sign-in accounts"
-          day=$(date -u -d '+7 hours' +%F)   # the Hanoi date
-          echo "day=$day" >> "$GITHUB_ENV"
-          tar -czf "../hec-db-$day.tar.gz" roles.sql schema.sql data.sql
-          ls -l roles.sql schema.sql data.sql "../hec-db-$day.tar.gz"
-          echo "bytes=$(stat -c %s ../hec-db-$day.tar.gz)" >> "$GITHUB_ENV"
+          # by_hand.py says what happened in fixed words and counts (public log), and leaves for the next steps:
+          # day, bytes, archive (and why, when it failed) in GITHUB_ENV; why.txt and restore.json (private) in --out.
+          flag=""
+          if [ "$DURING_LESSON" = "true" ]; then flag="--during-lesson"; fi
+          python3 scripts/lesson-monitor/standby/by_hand.py --out "$RUNNER_TEMP/hec-backup" $flag
 
       - name: Send it to R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           fail() { echo "why=$1" >> "$GITHUB_ENV"; echo "::error title=Backup not stored::$1"; exit 1; }
-          put() { npx --yes wrangler@4 r2 object put "$BUCKET/$1" --file "hec-db-$day.tar.gz" --content-type application/gzip --remote 2> err.txt \
+          [ -n "${archive:-}" ] && [ -f "$archive" ] || fail "The copy was made but its file is not on GitHub's machine"
+          ls -l "$archive"
+          put() { npx --yes wrangler@4 r2 object put "$BUCKET/$1" --file "$archive" --content-type application/gzip --remote 2> err.txt \
                   || fail "Could not store it in R2 ($1): $(tail -c 300 err.txt | tr '\n' ' ')"; }
           put "daily/$day.tar.gz"
           echo "key=daily/$day.tar.gz" >> "$GITHUB_ENV"
@@ -97,12 +118,31 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -n "$SUPABASE_DB_URL" ] || exit 0
+          # Not started because a lesson was recording: nothing was tried, so there is nothing to write down.
+          if [ "${skip_row:-}" = "1" ]; then exit 0; fi
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-          why="${why:-Stopped before it finished; open the run for the reason}"
+          out="$RUNNER_TEMP/hec-backup"
+          mkdir -p "$out"
+          # The real reason and the restore test's result are private (they can name tables and rows): they go from
+          # by_hand.py's two files straight onto the row, never through the log.
+          private=""; restore=""
+          if [ -f "$out/why.txt" ]; then private=$(cat "$out/why.txt"); fi
+          if [ -f "$out/restore.json" ]; then restore=$(cat "$out/restore.json"); fi
+          why="${private:-${why:-Stopped before it finished; open the run for the reason}}"
           [ "$OK" = "true" ] && why=""
-          # Values go in as psql variables (:'name'), never pasted into the SQL text.
-          psql -X -q -w -v ON_ERROR_STOP=1 -d "$SUPABASE_DB_URL" \
-            -v ok="$OK" -v bytes="${bytes:-}" -v k="${key:-}" -v why="$why" -v url="$RUN_URL" <<'SQL' || echo "::warning::Could not write the result for Fix it (are 20261208235000_ops_backups.sql and 20261210130000_db_backup_on_server.sql in yet?)"
-          INSERT INTO public.ops_backups (ok, bytes, object_key, error, run_url, made_by)
-          VALUES (:'ok'::boolean, NULLIF(:'bytes', '')::bigint, NULLIF(:'k', ''), NULLIF(left(:'why', 500), ''), :'url', 'github');
+          # Values go in as psql variables (:'name'), never pasted into the SQL text. The restore result is kept only
+          # when it is a JSON object of at most 20,000 bytes, the rule ops_backup_note applies to the server's.
+          # The database's answer to a failure is shown as its code only (the statement carries the private values).
+          psql -X -q -w -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d "$SUPABASE_DB_URL" \
+            -v ok="$OK" -v bytes="${bytes:-}" -v k="${key:-}" -v why="$why" -v url="$RUN_URL" -v restore="$restore" 2> "$out/row.err" <<'SQL' || { code=$(grep -m1 -oE '^ERROR:  [0-9A-Z]{5}$' "$out/row.err" || true); echo "::warning::Could not write the result for Fix it (${code:-the database did not answer}). Are 20261208235000_ops_backups.sql, 20261210130000_db_backup_on_server.sql and 20261211193000_backup_restore_and_files.sql in?"; }
+          -- MATERIALIZED and the nested CASE: the text is turned into JSON only after it is known to be JSON. Written
+          -- as a plain constant the database would try the conversion while planning, whatever a CASE says, and an
+          -- empty or cut-off file would then lose the whole row (found by running this step against a real database).
+          WITH v AS MATERIALIZED (SELECT :'restore'::text AS t)
+          INSERT INTO public.ops_backups (ok, bytes, object_key, error, run_url, made_by, restore)
+          SELECT :'ok'::boolean, NULLIF(:'bytes', '')::bigint, NULLIF(:'k', ''), NULLIF(left(:'why', 500), ''), :'url', 'github',
+                 CASE WHEN pg_input_is_valid(v.t, 'jsonb') THEN
+                   CASE WHEN jsonb_typeof(v.t::jsonb) = 'object' AND octet_length(v.t::jsonb::text) <= 20000 THEN v.t::jsonb END
+                 END
+          FROM v;
           SQL

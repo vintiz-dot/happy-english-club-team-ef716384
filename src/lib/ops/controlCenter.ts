@@ -367,7 +367,12 @@ export function overallWords(levels: Level[]): { level: Level; title: string } {
 
 // ------------------------------------------------------------------------------------------------- the buttons
 
-export type ServerCommand = "restart_monitor" | "restart_backup" | "fresh_copy" | "reboot";
+/**
+ * test_backup (12 Dec 2026, owner: "how can i test to see that i can run the site safely if superbase goes down or locks
+ * me out?"): the lesson server rebuilds the school from last night's backup in a throwaway database and checks it
+ * (standby/db_backup.py --retest). The result goes to Admin > Fix it, under the database backup.
+ */
+export type ServerCommand = "restart_monitor" | "restart_backup" | "fresh_copy" | "reboot" | "test_backup";
 
 export interface CommandText {
   label: string;
@@ -413,6 +418,17 @@ export const COMMAND_TEXT: Record<ServerCommand, CommandText> = {
     busy: "Asking…",
     tone: "confirm",
     confirm: true,
+  },
+  // No "are you sure?": it interrupts nothing and replaces nothing, and it is refused while a lesson is worked on.
+  test_backup: {
+    label: "Test last night's backup",
+    description: "Rebuilds the school from last night's copy on the lesson server and checks sign-in, class lists and bills. Takes about 3 minutes and does not touch the live database.",
+    confirmTitle: "Test last night's backup?",
+    confirmBody: "The lesson server rebuilds the school from last night's copy in a throwaway database, then checks that sign-in works and that an admin, a teacher and a student account see what they should. It takes about 3 minutes, between lessons only. The live database is not touched.",
+    confirmAction: "Test it",
+    busy: "Asking…",
+    tone: "confirm",
+    confirm: false,
   },
   reboot: {
     label: "Restart the whole server",
@@ -487,7 +503,12 @@ const NOTE_WORDS: Record<string, string> = {
   no_backup: "the backup copy is not set up on the server",
   unknown_command: "the server does not know this button yet; press Update the server",
   not_taken: "the server was busy for 30 minutes",
+  no_test: "the server needs one update before it can run this test; press Update the server",
+  test_failed: "the test did not start on the server",
 };
+
+/** How long after "testing" the page still says the result is on its way (the test takes about 3 minutes). */
+export const TEST_RESULT_SOON_MS = 5 * 60_000;
 
 /** The newest button press, while it matters (on its way, or finished in the last 2 hours). Null otherwise. */
 export function commandProgress(row: CommandRow | null | undefined, now: number): { level: Level; text: string } | null {
@@ -499,6 +520,11 @@ export function commandProgress(row: CommandRow | null | undefined, now: number)
   if (!Number.isFinite(end) || now - end > 2 * 3600_000) return null;
   const when = agoWords(row.finishedAt ?? row.askedAt, now);
   if (row.state === "done") {
+    // The server answers "testing" when the test has started, not when it has finished: say where its result shows.
+    if (row.note === "testing") {
+      const soon = now - end < TEST_RESULT_SOON_MS;
+      return { level: "ok", text: `${label}: started ${when}. ${soon ? "The result shows in Fix it, under the database backup, in about 3 minutes." : "Its result is in Fix it, under the database backup."}` };
+    }
     const extra = row.note === "copying" ? " The backup line turns green once the new copy is live." : row.note === "rebooting" ? " It is back once it checks in again." : "";
     return { level: "ok", text: `${label}: done ${when}.${extra}` };
   }
@@ -658,7 +684,7 @@ export function controlLogWords(row: { at: string; action: string; ok: boolean; 
     if (row.action === "server_control") {
       return { when, what, ok: row.ok, result: row.ok ? "Asked" : commandAnswerWords({ ok: false, reason, doing: typeof d.doing === "string" ? d.doing : undefined }).text };
     }
-    const okWords = reason === "copying" ? "Started a fresh copy" : reason === "rebooting" ? "Restarting" : "Done";
+    const okWords = reason === "copying" ? "Started a fresh copy" : reason === "rebooting" ? "Restarting" : reason === "testing" ? "Started the test" : "Done";
     return { when, what, ok: row.ok, result: row.ok ? okWords : (NOTE_WORDS[reason ?? ""] ?? reason ?? "Did not work").replace(/^./, (c) => c.toUpperCase()) };
   }
   if (row.action === "db_restart") {

@@ -11,6 +11,16 @@ account (the one login the main database and the hec-files Worker already trust)
   not ok  the reason is written down as it is.
 
 A day already sent but not yet written down (the database did not answer) is not sent again: <day>.stored says so.
+
+A test of last night's copy asked by hand (owner, 12 Dec 2026: "how can i test to see that i can run the site safely
+if superbase goes down or locks me out?"; Admin > Control center, "Test last night's backup" -> control.py ->
+server/control.sh -> hec-backup-retest.service -> db_backup.py --retest) leaves only its result here, as
+retest-YYYY-MM-DD.json ({day, retest: true, restore: {...}}): no file comes with it, and nothing goes to Cloudflare.
+ops_backup_retest_note puts that result on the newest good backup's row, where Fix it reads it, and the file goes.
+A database that does not have that function yet: the result is dropped and that is said once. Any other failure: the
+file stays for the next look, GIVE_UP_S at most. While the same night's own hand-over (<day>.json) is still waiting
+here, its test waits too, so the result lands on that night's row and not on the night before's.
+
 Nothing here ever stops the lesson work: every error is swallowed, and said once in the log as a code.
 """
 from __future__ import annotations
@@ -24,6 +34,7 @@ from pathlib import Path
 
 GIVE_UP_S = 12 * 3600
 _DAY = re.compile(r"^(\d{4}-\d{2}-\d{2})\.json$")
+_RETEST = re.compile(r"^retest-(\d{4}-\d{2}-\d{2})\.json$")  # a by-hand test's result; never matches a night's name
 _SAID: set[str] = set()
 
 
@@ -53,6 +64,11 @@ def keys_for(day: str, monthly: bool) -> list[str]:
     return [f"daily/{day}.tar.gz"] + ([f"monthly/{day[:7]}.tar.gz"] if monthly else [])
 
 
+def _no_function(e: Exception, name: str) -> bool:
+    """The database's way of saying it has no such function (yet): a 404, or the function's name in the refusal."""
+    return name in str(getattr(e, "message", "") or e) or getattr(e, "status", None) == 404
+
+
 def _note(api, ok: bool, size, key, error, restore=None) -> None:
     args = {"p_ok": ok, "p_bytes": size, "p_key": key, "p_error": error}
     if isinstance(restore, dict):  # the nightly restore test (standby/restore_test.py; 5-argument note, 20261211193000)
@@ -60,7 +76,7 @@ def _note(api, ok: bool, size, key, error, restore=None) -> None:
             api.rpc("ops_backup_note", {**args, "p_restore": restore})
             return
         except Exception as e:  # noqa: BLE001: a database without the 5-argument note yet: note without it
-            if "ops_backup_note" not in str(getattr(e, "message", "") or e) and getattr(e, "status", None) != 404:
+            if not _no_function(e, "ops_backup_note"):
                 raise
     api.rpc("ops_backup_note", args)
 
@@ -75,6 +91,13 @@ def one(api, log, here: Path, day: str, now=time.time) -> str:
     except (OSError, ValueError):
         _drop(info_f, file_f, sent_f)
         _once(log, f"{day} hand-over unreadable; dropped")
+        return "bad"
+
+    if info.get("retest"):
+        # A by-hand test's result under a night's name (it belongs in retest-<day>.json): it has no "ok", so below it
+        # would be written down as a night whose backup failed. Only this file goes; a night's own copy is not touched.
+        _drop(info_f)
+        _once(log, f"{day} is a test's result under a night's name; dropped")
         return "bad"
 
     if not info.get("ok"):
@@ -118,13 +141,63 @@ def one(api, log, here: Path, day: str, now=time.time) -> str:
     return "noted_ok"
 
 
+def retest(api, log, here: Path, day: str, now=time.time) -> str:
+    """Write down one by-hand test of a night's copy (retest-<day>.json). Returns what happened: noted, no_row,
+    no_function, waiting, gave_up, bad. It never sends a file anywhere (there is none), and a refusal or a silence
+    from the database never leaves here."""
+    f = here / f"retest-{day}.json"
+    try:
+        info = json.loads(f.read_text(encoding="utf-8"))
+        restore = info.get("restore") if isinstance(info, dict) else None
+        if not isinstance(restore, dict):
+            raise ValueError("no restore result")
+    except (OSError, ValueError):
+        _drop(f)
+        _once(log, f"test of {day} unreadable; dropped")
+        return "bad"
+    try:
+        row = api.rpc("ops_backup_retest_note", {"p_restore": restore})
+    except Exception as e:  # noqa: BLE001: never stop the lesson work for a test's result
+        if _no_function(e, "ops_backup_retest_note"):
+            _drop(f)
+            _once(log, "the database does not take a test's result yet (no ops_backup_retest_note); dropped")
+            return "no_function"
+        code = type(e).__name__ + ":" + str(getattr(e, "status", ""))
+        try:
+            age = now() - f.stat().st_mtime
+        except OSError:
+            age = GIVE_UP_S
+        if age < GIVE_UP_S:
+            _once(log, f"test of {day} not written down yet ({code}); tried again at the next look")
+            return "waiting"
+        _drop(f)
+        log(f"backup: the test of {day}'s copy could not be written down for {GIVE_UP_S // 3600} hours ({code}); dropped")
+        return "gave_up"
+    _drop(f)
+    how = "passed" if restore.get("ok") is True else "FAILED"
+    if row is None:  # the function's answer when no good backup is written down yet, or the result is over its size limit
+        log(f"backup: the test of {day}'s copy {how}, but the database had no good backup's row to put it on; dropped")
+        return "no_row"
+    log(f"backup: the test of {day}'s copy {how}; written down for Fix it")
+    return "noted"
+
+
 def look(api, log, where: Path | None = None, now=time.time) -> None:
     try:
         here = where or folder()
         if here.is_symlink() or not here.is_dir():
             return
         days = sorted(m.group(1) for f in here.iterdir() if (m := _DAY.match(f.name)) and _plain(f))
-        for day in days:
-            one(api, log, here, day, now)
+        try:
+            for day in days:
+                one(api, log, here, day, now)
+        except Exception as e:  # noqa: BLE001: said as before; a night that cannot be written down holds no test but its own
+            _once(log, f"look failed error_{type(e).__name__.lower()}:{getattr(e, 'status', '')}")
+        # By-hand tests after the nights, and a night's test only once that night is written down (its hand-over
+        # gone): ops_backup_retest_note puts the result on the newest good row.
+        tests = sorted(m.group(1) for f in here.iterdir() if (m := _RETEST.match(f.name)) and _plain(f))
+        for day in tests:
+            if not _plain(here / f"{day}.json"):
+                retest(api, log, here, day, now)
     except Exception as e:  # noqa: BLE001: never stop the lesson work for the backup
         _once(log, f"look failed error_{type(e).__name__.lower()}:{getattr(e, 'status', '')}")
