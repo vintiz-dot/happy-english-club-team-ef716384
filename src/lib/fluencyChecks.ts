@@ -27,6 +27,7 @@ export interface FluencyCheckRow {
     words_per_minute: number;
     long_pauses_per_minute: number;
     mean_run_words: number;
+    mean_run_seconds?: number;
     speaking_seconds: number;
     words: number;
   } | null;
@@ -55,16 +56,27 @@ const SPEED_STEP = 8; // words per minute
 
 const trend = (delta: number, step: number): Trend => (delta >= step ? "better" : delta <= -step ? "worse" : "steady");
 
-/** Reads a stored pronunciation summary's fluency_measures, or null. */
+/** Reads stored word-timed fluency_measures, else audio-only pause measures (Backlog 2.4), else null. */
 export function measuresOf(pronunciation: unknown): FluencyCheckRow["measures"] {
-  const m = (pronunciation as { fluency_measures?: unknown } | null)?.fluency_measures as Record<string, unknown> | null | undefined;
-  if (!m) return null;
-  const n = (k: string) => Number(m[k]);
-  const out = {
-    words_per_minute: n("words_per_minute"), long_pauses_per_minute: n("long_pauses_per_minute"),
-    mean_run_words: n("mean_run_words"), speaking_seconds: n("speaking_seconds"), words: n("words"),
-  };
-  return Object.values(out).every(Number.isFinite) ? out : null;
+  const p = pronunciation as { fluency_measures?: unknown; audio_fluency_measures?: unknown } | null;
+  const m = p?.fluency_measures as Record<string, unknown> | null | undefined;
+  if (m) {
+    const n = (k: string) => Number(m[k]);
+    const out = {
+      words_per_minute: n("words_per_minute"), long_pauses_per_minute: n("long_pauses_per_minute"),
+      mean_run_words: n("mean_run_words"), speaking_seconds: n("speaking_seconds"), words: n("words"),
+    };
+    if (Object.values(out).every(Number.isFinite)) return out;
+  }
+  const a = p?.audio_fluency_measures as Record<string, unknown> | null | undefined;
+  if (a) {
+    const n = (k: string) => Number(a[k]);
+    const spk = n("speaking_seconds"), lp = n("long_pauses_per_minute"), runSec = n("mean_run_seconds");
+    if (Number.isFinite(spk) && Number.isFinite(lp) && Number.isFinite(runSec)) {
+      return { words_per_minute: 0, long_pauses_per_minute: lp, mean_run_words: runSec, mean_run_seconds: runSec, speaking_seconds: spk, words: 0 };
+    }
+  }
+  return null;
 }
 
 export function childChecks(rows: FluencyCheckRow[]): ChildChecks[] {

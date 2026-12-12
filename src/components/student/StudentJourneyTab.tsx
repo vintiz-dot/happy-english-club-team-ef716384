@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PeriodPicker } from "@/components/speakingJourney/PeriodPicker";
 import { JourneyDetail } from "@/components/speakingJourney/JourneyDetail";
 import { HowCounted } from "@/components/speakingJourney/HowCounted";
+import { FluencyChecks } from "@/components/speakingJourney/FluencyChecks";
 import { supabase } from "@/integrations/supabase/client";
 import { lessonDay } from "@/lib/lessonWorkspace";
 import { readDecision } from "@/lib/lessonHighlights";
@@ -214,6 +215,8 @@ export function StudentJourneyTab({
               </div>
             )}
           </Section>
+
+          <FluencyChecks studentId={studentId} nameOf={() => given} />
 
           <Section as="h2" title="Everything checked by a teacher"
             description="Homework, videos, class work, scores, words, levels, tests, reports and highlights. Only what a person marked, approved or recorded; AI drafts never appear here.">

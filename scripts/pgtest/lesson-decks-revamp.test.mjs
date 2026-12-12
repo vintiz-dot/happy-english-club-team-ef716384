@@ -195,6 +195,18 @@ const span = w20.at(-1).end - w20[0].start;
 eq("speed, long pauses and runs", m, { words_per_minute: Math.round(20 / (span / 60)), long_pauses_per_minute: Math.round((2 / (span / 60)) * 10) / 10, mean_run_words: Math.round((20 / 7) * 10) / 10, speaking_seconds: Math.round(span), words: 20 });
 const az = [{ Duration: 140000000, NBest: [{ PronunciationAssessment: { AccuracyScore: 90, FluencyScore: 80 }, Words: w20.map((w, i) => ({ Word: `w${i}`, Offset: Math.round(w.start * 1e7), Duration: Math.round((w.end - w.start) * 1e7), PronunciationAssessment: { AccuracyScore: 90, ErrorType: "None" } })) }] }];
 eq("Azure's word times feed the summary", VH.aggregatePronunciation(az).fluency_measures, m);
+// Backlog 2.4: audio-only pause measures from mic energy (0.1s frames: 2s speech, 1.5s pause, 3s speech, 0.4s pause, 2s speech, 1.2s pause, 2s speech = 12.1s span)
+const rms = [
+  ...Array(20).fill(0.08), ...Array(15).fill(0.002),
+  ...Array(30).fill(0.08), ...Array(4).fill(0.002),
+  ...Array(20).fill(0.08), ...Array(12).fill(0.002),
+  ...Array(20).fill(0.08),
+];
+const am = VH.audioFluencyMeasures(rms, 0.1);
+eq("audio-only pause measures without transcript: speech seconds, long pauses/min, run duration", am, {
+  speaking_seconds: 9, long_pauses_per_minute: 9.9, mean_run_seconds: 2.3, total_seconds: 12,
+});
+eq("silent audio returns null for audioFluencyMeasures", VH.audioFluencyMeasures(Array(200).fill(0.002), 0.1), null);
 
 console.log("fluency checks view");
 const row = (s, d, wpm, p, r) => ({ student_id: s, homework_id: `${s}${d}`, title: "Fluency check: X", submitted_at: d, measures: { words_per_minute: wpm, long_pauses_per_minute: p, mean_run_words: r, speaking_seconds: 60, words: wpm } });
