@@ -22,6 +22,7 @@ const A = await bundle("src/lib/arcade/ask.ts", "arcade-record-ask");
 const L = await bundle("src/lib/arcade/levels.ts", "arcade-record-levels");
 const J = await bundle("src/lib/arcade/judge.ts", "arcade-record-judge");
 const M = await bundle("src/lib/arcade/mission.ts", "arcade-record-mission");
+const CR = await bundle("src/lib/arcade/crewRun.ts", "arcade-record-crewrun");
 
 const now = new Date("2026-12-20T10:00:00Z");
 const ago = (d) => new Date(now.getTime() - d * 86_400_000).toISOString();
@@ -139,6 +140,32 @@ console.log("ages 4-6 never type or build (the floor for levels 0-1)");
   ok("band 2 keeps the teacher's choice", ways(older, "question").some((w) => w === "type" || w === "build"), ways(older, "question").join(","));
   const home = M.missionSetup(0, { shift: 0, answers: "quiet", clock: "auto" }, set, false);
   ok("at home, ages 4-6: every question it keeps can be tapped", home.questions.length > 0 && home.questions.every((q) => A.soloWay(q, "quiet", set, J.rng(1), false, true)?.by === "tap"));
+
+  // Audit, 12 Dec 2026: Crew Run picked each question's way of answering itself and never applied the floor.
+  const kids = Array.from({ length: 6 }, (_, i) => ({ id: `k${i}`, name: `Child ${i}` }));
+  const crewWays = (plan, answers, mic) => {
+    const seen = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = CR.begin(CR.start({ players: kids, crews: 2, questions: set, plan, gates: 4, answers, mic, seed }));
+      let steps = 0;
+      while (s.phase !== "podium" && steps++ < 200) {
+        if (s.phase === "ride") s = CR.arrive(s);
+        else if (s.phase === "gate") { seen.push(s.current.way); s = CR.answer(s, { ok: true, teacher: true }); }
+        else if (s.phase === "echo" || s.phase === "prize") s = CR.proceed(s);
+        else if (s.phase === "crate") s = CR.pick(s, 0);
+        else if (s.phase === "shout") s = CR.shouted(s);
+      }
+    }
+    return seen;
+  };
+  const by = (ws) => [...new Set(ws.map((w) => w.by))].sort().join(",");
+  const y1 = crewWays(young, "question", false), y2 = crewWays(young, "quiet", false), y3 = crewWays(L.withChoices(young, { mic: true }), "question", true);
+  ok("Crew Run, band 0, the teacher's own type/build choice: tapped or said instead", y1.length > 150 && y1.every((w) => w.by === "tap" || w.by === "say"), by(y1));
+  ok("Crew Run, band 0, a quiet game: tapped", y2.every((w) => w.by === "tap"), by(y2));
+  ok("Crew Run, band 0, the microphone on: still never typed or built", y3.every((w) => w.by === "tap" || w.by === "say"), by(y3));
+  ok("Crew Run, band 0: an answer to tap comes with its options", y1.filter((w) => w.by === "tap").every((w) => Array.isArray(w.options) && w.options.length >= 3));
+  const o1 = crewWays(older, "question", false);
+  ok("Crew Run, band 2 keeps the teacher's choice", o1.some((w) => w.by === "type") && o1.some((w) => w.by === "build"), by(o1));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

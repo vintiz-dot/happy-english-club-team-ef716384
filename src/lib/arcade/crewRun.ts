@@ -19,7 +19,7 @@
  * the same thing. Randomness comes from the seed alone.
  */
 import { CREW_LOOKS, GEMS, gemsFor } from "./crews";
-import { afterMiss, secondsFor, type Answer, type Ask } from "./ask";
+import { afterMiss, floorWay, secondsFor, type Answer, type Ask } from "./ask";
 import { shuffled, wayFor } from "./judge";
 import type { Plan } from "./levels";
 import type { AnswerBy, GameAnswers, Question } from "./types";
@@ -206,7 +206,10 @@ function nextTurn(s: RunState, boss: boolean): boolean {
   if (!q) return false;
   crew.next = (crew.next + 1) % crew.riders.length;
   rider.turns++;
-  const way = wayFor(q, s.answers, s.questions, () => rand(s), s.mic && s.plan.mic);
+  // the floor for ages 4-6 as on every other question card (ask.ts floorWay): never typed, never word tiles. Crew
+  // Run picks the way itself and left the floor out until the audit of 12 Dec 2026.
+  const mic = s.mic && s.plan.mic;
+  const way = floorWay(wayFor(q, s.answers, s.questions, () => rand(s), mic), q, s.questions, () => rand(s), s.plan.band === 0, mic);
   s.current = { gate: s.gate, crew: crew.id, rider: rider.id, q, way, tryNo: 1, seconds: secondsFor(s.plan, q), frame: null, struck: [], boss, together: false };
   return true;
 }
