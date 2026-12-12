@@ -1,0 +1,128 @@
+/* HEC reception display: live Hanoi weather overlay (weather.js).
+   Written for webOS 3.0 (Chromium 38): no CSS variables, no grid, no gap,
+   -webkit- prefixes paired cleanly. All per-frame movement is transform & opacity. */
+
+#fx-weather {
+  position: absolute;
+  left: 0;
+  top: 120px;
+  width: 1920px;
+  height: 880px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 14;
+}
+
+#fx-weather .wx-p {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+#fx-weather.wx-snow .wx-p {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f4f9ff;
+  box-shadow: 0 0 10px 2px rgba(215, 236, 255, 0.7);
+}
+#fx-weather.wx-snow .wx-p.big {
+  width: 13px;
+  height: 13px;
+  box-shadow: 0 0 14px 3px rgba(215, 236, 255, 0.8);
+}
+
+#fx-weather.wx-rain .wx-p,
+#fx-weather.wx-storm .wx-p {
+  width: 2px;
+  height: 36px;
+  border-radius: 2px;
+  background: -webkit-linear-gradient(top, rgba(186, 224, 255, 0) 0%, rgba(205, 234, 255, 0.72) 100%);
+  background: linear-gradient(to bottom, rgba(186, 224, 255, 0) 0%, rgba(205, 234, 255, 0.72) 100%);
+}
+#fx-weather.wx-rain .wx-p.big,
+#fx-weather.wx-storm .wx-p.big {
+  width: 3px;
+  height: 52px;
+}
+
+#fx-weather.wx-fog .wx-p,
+#fx-weather.wx-cloudy .wx-p {
+  width: 460px;
+  height: 96px;
+  border-radius: 50%;
+  background: -webkit-radial-gradient(center, ellipse, rgba(215, 230, 248, 0.16) 0%, rgba(215, 230, 248, 0) 70%);
+  background: radial-gradient(ellipse at center, rgba(215, 230, 248, 0.16) 0%, rgba(215, 230, 248, 0) 70%);
+}
+
+#fx-weather.wx-clear-day .wx-p {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: -webkit-radial-gradient(center, circle, rgba(255, 235, 175, 0.9) 0%, rgba(226, 192, 120, 0) 70%);
+  background: radial-gradient(circle, rgba(255, 235, 175, 0.9) 0%, rgba(226, 192, 120, 0) 70%);
+}
+
+#fx-weather.wx-clear-night .wx-p {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f5f9ff;
+  box-shadow: 0 0 10px 2px rgba(206, 230, 255, 0.7);
+}
+
+/* Signature snowdrift / rain-film / sunlit rim sitting along the top of the bottom ticker bar */
+#wx-crest {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1920px;
+  height: 26px;
+  pointer-events: none;
+  z-index: 15;
+  -webkit-transform-origin: 50% 100%;
+  transform-origin: 50% 100%;
+}
+#wx-crest svg {
+  display: block;
+  width: 1920px;
+  height: 26px;
+}
+
+/* Crystalline frosted corners on the lower edges above the ticker */
+#fx-weather .wx-frost-bl,
+#fx-weather .wx-frost-br {
+  position: absolute;
+  bottom: 0;
+  width: 260px;
+  height: 160px;
+  pointer-events: none;
+  opacity: 0.72;
+}
+#fx-weather .wx-frost-bl { left: 0; }
+#fx-weather .wx-frost-br {
+  right: 0;
+  -webkit-transform: scaleX(-1);
+  transform: scaleX(-1);
+}
+
+/* Live weather pill tucked cleanly beside the clock */
+#wx-pill {
+  position: absolute;
+  right: 260px;
+  top: 40px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  font-size: 19px;
+  font-weight: 600;
+  color: #f7f1e3;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(226, 192, 120, 0.38);
+  white-space: nowrap;
+  z-index: 5;
+}
+#wx-pill b {
+  color: #e2c078;
+  font-weight: 700;
+}
