@@ -7,21 +7,20 @@
  * Aurelia STU-HOME: the same forms inside the centred reading column (BandHome). The greeting moved above the next
  * thing, so homework is the first thing after it on a phone; the ribbon waits until the level is read (it showed
  * Level 1 while loading).
+ * UX audit (owner, 12 Dec 2026: "implement any fixes"): the home is three things, the next thing, the teacher's game
+ * and the child's stars (the level ribbon, the week's stickers and the class wallet). The week's path, the badge shelf
+ * and the class podium are under Me > Achievements (MeMore.tsx); the home was about 3.4 phone screens long.
  */
 import { useEffect, useState } from "react";
 import { Bi } from "@/components/student/band/Bi";
 import { MascotCompanion } from "@/components/student/MascotCompanion";
-import { BadgeShelf } from "@/components/student/home/BadgeShelf";
 import { NextThing } from "@/components/student/home/NextThing";
 import { HomeGameCard, useHomeGames } from "@/components/student/home/HomeGames";
 import { gameWaiting } from "@/lib/arcade/homeGames";
-import { WeekPath } from "@/components/student/home/WeekPath";
 import { WeekStrip } from "@/components/student/home/WeekStrip";
-import { ClassBlocks } from "@/components/student/home/ClassBlocks";
 import { ClassWallets } from "@/components/student/home/ClassWallets";
 import { InkRing } from "@/components/fx/InkRing";
 import { SoundToggle } from "@/components/student/home/SoundToggle";
-import { CARD } from "@/components/student/nova/ivory";
 import { useCopy } from "@/lib/copy/useCopy";
 import { levelTitleFor, levelTitleViFor } from "@/components/student/levelTitle";
 import { HomeGreeting } from "./HomeGreeting";
@@ -129,35 +128,8 @@ export function YoungHome({ data }: { data: HomeData }) {
 
       <HomeGameCard lines={games} band="young" />
 
-      <WeekPath data={data} />
-
-      {/* The medallions read the points AND the badges' own read: placeholders while either is out, the reason with
-          Retry when either failed, "not earned" only after both answered (R1 finding 8; round 3, R2 finding 4). */}
-      <section className={CARD}>
-        {/* Round 5 (R4 finding 9): a failed streak read leaves only its three badges "could not check"; the week
-            strip below carries the streak's Retry, so the shelf names the reason without a second button. */}
-        <BadgeShelf
-          ready={!!data.levelAnswered && data.achievementAnswered && (data.streakReady || data.streakFailed)}
-          failed={data.classPointsFailed || data.achievementError}
-          retrying={!!data.levelRetrying || data.achievementRetrying}
-          onRetry={() => {
-            if (data.classPointsFailed) data.onRetryLevel?.();
-            if (data.achievementError) data.onRetryAchievement();
-          }}
-          streakFailed={data.streakFailed}
-          totalXp={data.totalXp}
-          homeworkCompleted={data.achievement.homeworkCompleted}
-          perfectAttendanceWeeks={data.achievement.perfectWeeks}
-          currentStreak={data.streak}
-          longestStreak={data.longestStreak}
-          classesAttended={data.achievement.classesAttended}
-          featuredBadgeId={data.featuredBadgeId ?? undefined}
-          onFeatureBadge={data.onFeatureBadge}
-          lockedLimit={3}
-          placeholders={4}
-        />
-      </section>
-
+      {/* The stars: the week's stickers (the level ribbon is in the greeting) and the class wallet. The badge shelf,
+          the week's path and the class podium are under Me > Achievements. */}
       <WeekStrip
         week={data.weekActivity}
         best={data.longestStreak}
@@ -166,7 +138,6 @@ export function YoungHome({ data }: { data: HomeData }) {
         retrying={data.streakRetrying}
         onRetry={data.onRetryStreak}
       />
-      <ClassBlocks band="young" enrolledClasses={data.enrolledClasses} studentId={data.studentId} />
       <ClassWallets studentId={data.studentId} enrolledClasses={data.enrolledClasses} classPoints={data.classPoints} pointsFailed={data.classPointsFailed} />
     </>
   );

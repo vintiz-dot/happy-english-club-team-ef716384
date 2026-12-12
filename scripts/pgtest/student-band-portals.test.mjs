@@ -1163,7 +1163,8 @@ try {
       && /send\.isError && !send\.isPending && <FailPanel title="quiz\.sendFailTitle" body="quiz\.sendFailBody"/.test(quizSrc));
 
   console.log("R13 A6: one way to write a day, from the home to the sheet");
-  const homeFiles = ["src/components/student/home/NextThing.tsx", "src/components/student/home/HomeSections.tsx",
+  // (HomeSections.tsx left this list on 12 Dec 2026: "Also open", its only due line, is gone from every home)
+  const homeFiles = ["src/components/student/home/NextThing.tsx",
     "src/components/student/home/HomeGreeting.tsx", "src/components/student/homework/HomeworkView.tsx", "src/pages/StudentRecord.tsx"];
   const dueWritten = homeFiles.map((f) => [f, read(f)]);
   ok("no due line on the child's path is written with the home's old forms (viShortDate 'T2 30/11', shortDay, a format of its own)",

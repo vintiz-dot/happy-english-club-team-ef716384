@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { LookChoice } from "@/components/student/band/LookChoice";
 import { GrownUps } from "@/components/student/home/GrownUps";
 import { BandHome, HOME_PAGE_FIT, MeLinksGate, MovingUpGate, useEnterOnce } from "@/components/student/home/BandHome";
+import { MeMore } from "@/components/student/home/MeMore";
 import type { HomeData } from "@/components/student/home/types";
 import { givenName } from "@/lib/givenName";
 import { FamilyNoChildShown } from "@/components/family/FamilyNoChildShown";
@@ -664,6 +665,10 @@ export default function StudentDashboard() {
                   </p>
                 )}
               </div>
+
+              {/* What left the home (UX audit, owner, 12 Dec 2026): the week, the challenges, the level journey and the
+                  class, by band (none for early, whose home keeps its three doors) */}
+              <MeMore data={home} />
 
               <Split
                 phoneOrder="main-first"
