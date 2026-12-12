@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMicMap } from "@/hooks/useMicMap";
-import { byMic, isMic, setSeat, shownMics, type Mic as MicN, type Seating } from "@/lib/micMap";
+import { byMic, isMic, MAX_PER_MIC, micCounts, micFull, setSeat, shownMics, type Mic as MicN, type Seating } from "@/lib/micMap";
 import { suggestionSummary } from "@/lib/micBoardSuggest";
 
 /**
@@ -100,6 +100,7 @@ export function MicMapBoard({ sessionId, classId, afterClass = false, onSaved }:
   const showSuggestion = (id: string) => !editing && !map.confirmed && !(id in taps) && !!map.suggestions[id]?.mic && draft[id] === map.suggestions[id].mic;
   const tappedEarlier = !editing && !map.confirmed && Object.values(taps).some((m) => !!m);
   const choices = shownMics([...Object.values(draft), ...Object.values(map.current)]);
+  const counts = micCounts(draft);
   const sum = !editing && !map.confirmed ? suggestionSummary(map.suggestions) : null;
 
   return (
@@ -129,14 +130,26 @@ export function MicMapBoard({ sessionId, classId, afterClass = false, onSaved }:
               ) : null}
             </span>
             <div className="flex flex-wrap gap-2" role="group" aria-label={`Mic for ${k.full_name}`}>
-              {choices.map((m) => (
-                <button key={m} type="button" aria-pressed={draft[k.student_id] === m}
-                  onClick={() => tap(k.student_id, m)}
-                  className={cn("h-12 w-12 rounded-xl border-2 text-lg font-semibold touch-manipulation select-none",
-                    draft[k.student_id] === m ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted")}>
-                  {m}
-                </button>
-              ))}
+              {choices.map((m) => {
+                const selected = draft[k.student_id] === m;
+                const full = micFull(draft, m, k.student_id);
+                const disabled = full && !selected;
+                const count = counts[m] ?? 0;
+                return (
+                  <button key={m} type="button" aria-pressed={selected} disabled={disabled}
+                    aria-label={disabled ? `Mic ${m} (full, ${count}/${MAX_PER_MIC})` : selected ? `Mic ${m} (selected)` : `Mic ${m}`}
+                    onClick={() => tap(k.student_id, m)}
+                    className={cn("min-h-12 min-w-12 px-2 py-1 rounded-xl border-2 text-lg font-semibold touch-manipulation select-none flex flex-col items-center justify-center",
+                      selected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : disabled
+                          ? "border-hec-line bg-hec-sunken text-hec-ink-faint cursor-not-allowed opacity-60"
+                          : "border-border bg-card hover:bg-muted")}>
+                    <span>{m}</span>
+                    {disabled ? <span className="text-hec-caption font-medium tabular-nums text-hec-ink-faint">{count}/{MAX_PER_MIC}</span> : null}
+                  </button>
+                );
+              })}
             </div>
           </li>
         ))}
@@ -157,15 +170,33 @@ export function MovedToMic({ sessionId, classId, childId, childName }: { session
   const [busy, setBusy] = useState(false);
   if (map.unavailable) return null;
   const now = map.current[childId];
+  const counts = micCounts(map.current);
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`${childName} moved to mic`}>
       <span className="text-sm text-hec-ink-soft">{childName} moved to mic</span>
-      {shownMics().map((m) => (
-        <Button key={m} variant={now === m ? "default" : "outline"} className="min-h-11 min-w-11 px-3" disabled={busy || now === m}
-          onClick={async () => { setBusy(true); const e = await map.moveTo(childId, m as MicN); setBusy(false); if (e) toast.error(`Not saved: ${e}`); else toast.success(`${childName} is at mic ${m}`); }}>
-          {m}
-        </Button>
-      ))}
+      {shownMics().map((m) => {
+        const isHere = now === m;
+        const full = micFull(map.current, m, childId);
+        const count = counts[m] ?? 0;
+        const disabled = busy || isHere || (full && !isHere);
+        return (
+          <Button key={m} variant={isHere ? "default" : "outline"} className="min-h-11 min-w-11 px-3 gap-1" disabled={disabled}
+            aria-label={full && !isHere ? `Mic ${m} (full, ${count}/${MAX_PER_MIC})` : `Mic ${m}`}
+            onClick={async () => {
+              if (micFull(map.current, m, childId) && !isHere) {
+                toast.error(`Mic ${m} is full (${count}/${MAX_PER_MIC})`);
+                return;
+              }
+              setBusy(true);
+              const e = await map.moveTo(childId, m as MicN);
+              setBusy(false);
+              if (e) toast.error(`Not saved: ${e}`); else toast.success(`${childName} is at mic ${m}`);
+            }}>
+            <span>{m}</span>
+            {full && !isHere ? <span className="text-hec-caption text-hec-ink-faint tabular-nums">{count}/{MAX_PER_MIC}</span> : null}
+          </Button>
+        );
+      })}
     </div>
   );
 }

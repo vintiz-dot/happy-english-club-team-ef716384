@@ -51,7 +51,49 @@ export function confirmRows(sessionId: string, seating: Seating): { session_id: 
   return Object.entries(seating).filter(([, m]) => !!m).map(([student_id, m]) => ({ session_id: sessionId, student_id, mic: m as Mic }));
 }
 
-/** Tap on a mic for a child: tapping the child's own mic again clears the seat. */
+export const MAX_PER_MIC = 2;
+
+/** Number of seated children currently assigned to each mic. */
+export function micCounts(seating: Seating): Record<Mic, number> {
+  const counts = Object.fromEntries(MICS.map((m) => [m, 0])) as Record<Mic, number>;
+  for (const m of Object.values(seating)) {
+    if (isMic(m)) counts[m] += 1;
+  }
+  return counts;
+}
+
+/** True when `mic` already has MAX_PER_MIC seated children (excluding `excludeChildId` if given). */
+export function micFull(seating: Seating, mic: Mic, excludeChildId?: string): boolean {
+  let n = 0;
+  for (const [id, m] of Object.entries(seating)) {
+    if (m === mic && id !== excludeChildId) n += 1;
+  }
+  return n >= MAX_PER_MIC;
+}
+
+/** Returns a clear error message if applying `rows` to `current` would put more than MAX_PER_MIC children on any touched mic. */
+export function micCapacityError(current: Seating, rows: { student_id: string; mic: Mic }[]): string | null {
+  const next: Seating = { ...current };
+  const touched = new Set<Mic>();
+  for (const r of rows) {
+    next[r.student_id] = r.mic;
+    touched.add(r.mic);
+  }
+  const counts = micCounts(next);
+  for (const m of touched) {
+    if (counts[m] > MAX_PER_MIC) {
+      return `Mic ${m} already has ${MAX_PER_MIC} children (maximum ${MAX_PER_MIC} per mic).`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Tap on a mic for a child: tapping the child's own mic again clears the seat.
+ * Tapping a full mic (MAX_PER_MIC other children already seated there) is a no-op.
+ */
 export function setSeat(seating: Seating, childId: string, mic: Mic): Seating {
-  return { ...seating, [childId]: seating[childId] === mic ? null : mic };
+  if (seating[childId] === mic) return { ...seating, [childId]: null };
+  if (micFull(seating, mic, childId)) return seating;
+  return { ...seating, [childId]: mic };
 }

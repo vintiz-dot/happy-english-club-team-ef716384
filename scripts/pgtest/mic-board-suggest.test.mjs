@@ -32,6 +32,28 @@ eq("the guess says why", r.a.why, "Voice heard mostly at mic 3 in this lesson");
 eq("junk hints are ignored", pick(S.suggestBoard(["a"], [null, 3, { suggested: "a", mic: "room", seconds: 9 }, { suggested: "a", mic: "mic2" }])), { a: [null, null, false] });
 eq("hints that are not a list are ignored", pick(S.suggestBoard(["a"], { a: 1 })), { a: [null, null, false] });
 eq("summary counts", S.suggestionSummary(r), { guesses: 2, none: 1 });
+eq("MAX_PER_MIC is 2", S.MAX_PER_MIC, 2);
+
+const capped = S.suggestBoard(["a", "b", "c", "d"], [
+  { suggested: "c", mic: "mic2", seconds: 10 },
+  { suggested: "a", mic: "mic2", seconds: 50 },
+  { suggested: "d", mic: "mic2", seconds: 5 },
+  { suggested: "b", mic: "mic2", seconds: 30 },
+  { suggested: "z-absent", mic: "mic2", seconds: 99 },
+]);
+eq("at most 2 strongest candidates placed per mic; absent child does not consume a slot; extras left unseated",
+  pick(capped),
+  { a: [2, "voice", true], b: [2, "voice", true], c: [null, null, false], d: [null, null, false] });
+eq("capped summary counts", S.suggestionSummary(capped), { guesses: 2, none: 2 });
+
+const tied = S.suggestBoard(["first", "second", "third"], [
+  { suggested: "third", mic: "mic1", seconds: 20 },
+  { suggested: "second", mic: "mic1", seconds: 20 },
+  { suggested: "first", mic: "mic1", seconds: 20 },
+]);
+eq("ties break deterministically by childIds order within the 2-child cap",
+  pick(tied),
+  { first: [1, "voice", true], second: [1, "voice", true], third: [null, null, false] });
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

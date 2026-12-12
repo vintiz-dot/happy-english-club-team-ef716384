@@ -221,6 +221,8 @@ const SUITES = [
   { name: "defend starter bank", file: "defend-starter-bank.test.mjs", migrations: [] },
   // The public sign-up form offers no staff role (audit F-01).
   { name: "signup form (F-01)", file: "signup-form.test.mjs", migrations: [] },
+  // Bug audit fixes (A31 recovery flow, A34/Minor 5 login streak, Minor 7b teacher+TA class access).
+  { name: "bug audit fixes", file: "bug-audit-fixes.test.mjs", migrations: [] },
   // Nor this: the assistant's chat function, run against a stand-in for
   // PostgREST that knows the real schema, and a scripted model. It checks
   // what the model is told about who is asking, and that every tool's

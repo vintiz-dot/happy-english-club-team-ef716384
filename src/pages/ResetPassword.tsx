@@ -12,7 +12,7 @@ import { AuthFrame, AuthHeading } from "@/components/auth/AuthFrame";
 import { AuthField, FormAlert, PasswordInput } from "@/components/auth/AuthField";
 import { BiLine, authEn, authText } from "@/components/auth/BiLine";
 import { describeAuthError, type AuthErrorWords } from "@/components/auth/authErrors";
-import { accountChangeOf, accountNoticeOf, identityOf, type ResetAccountChange, type ResetIdentity } from "@/components/auth/resetAccount";
+import { accountChangeOf, accountNoticeOf, hasRecoveryParams, identityOf, shouldReadyFromSession, type ResetAccountChange, type ResetIdentity } from "@/components/auth/resetAccount";
 
 const LINK_BUTTON = cn(
   "inline-flex min-h-hec-target items-center rounded-hec-sm px-1 text-left text-hec-small font-semibold text-hec-brass underline-offset-4 hover:underline",
@@ -80,6 +80,10 @@ const ResetPassword = () => {
   /** The person the form opened for: the notice is said against them, and goes when they are back. */
   const openedAsRef = useRef<ResetIdentity | undefined>(undefined);
   const [accountChange, setAccountChange] = useState<ResetAccountChange | null>(null);
+  // A31: only a real recovery flow (PASSWORD_RECOVERY event or recovery URL params) may open the reset form.
+  const recoveryFlowRef = useRef(
+    typeof window !== "undefined" && hasRecoveryParams(window.location.hash, window.location.search),
+  );
   const doneRef = useRef<HTMLDivElement>(null);
 
   // Wait for Supabase to process the recovery token from the URL hash.
@@ -106,6 +110,7 @@ const ResetPassword = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (event === "PASSWORD_RECOVERY") {
+          recoveryFlowRef.current = true;
           setReady(true);
           setFromRecovery(true);
         }
@@ -115,11 +120,11 @@ const ResetPassword = () => {
       },
     );
 
-    // Also check if we already have a session (e.g. page refresh after
-    // the recovery token was consumed).
+    // Also check if we already have a session from a recovery flow (e.g. PKCE
+    // code exchange or recovery params consumed during client init).
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
-        setReady(true);
+        if (shouldReadyFromSession(true, recoveryFlowRef.current)) setReady(true);
         // An event that already named someone is the newer word; getSession only fills in when none has.
         if (!identityRef.current) take(data.session);
       }

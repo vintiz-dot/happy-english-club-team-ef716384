@@ -34,16 +34,15 @@ export interface DayLesson {
 
 export const DAY_LESSONS_KEY = "teacher-lessons-on";
 
-type StaffRef = { id: string; type: "teacher" | "teaching_assistant" } | null;
+type StaffRoles = { teacherId: string | null; taId: string | null };
 
-async function resolveStaff(userId: string): Promise<StaffRef> {
+async function resolveStaffRoles(userId: string): Promise<StaffRoles> {
   const { data: teacher, error: tErr } = await supabase
     .from("teachers")
     .select("id")
     .eq("user_id", userId)
     .maybeSingle();
   if (tErr) throw tErr;
-  if (teacher) return { id: teacher.id, type: "teacher" };
 
   const { data: ta, error: taErr } = await supabase
     .from("teaching_assistants")
@@ -51,8 +50,8 @@ async function resolveStaff(userId: string): Promise<StaffRef> {
     .eq("user_id", userId)
     .maybeSingle();
   if (taErr) throw taErr;
-  if (ta) return { id: ta.id, type: "teaching_assistant" };
-  return null;
+
+  return { teacherId: teacher?.id ?? null, taId: ta?.id ?? null };
 }
 
 function toLesson(s: any): DayLesson | null {
@@ -82,31 +81,37 @@ export function useTodayLessons(date?: string) {
     queryKey: [DAY_LESSONS_KEY, userId, day],
     enabled: !!userId,
     queryFn: async () => {
-      const staff = await resolveStaff(userId as string);
-      if (!staff) return [];
+      const { teacherId, taId } = await resolveStaffRoles(userId as string);
+      if (!teacherId && !taId) return [];
 
-      if (staff.type === "teaching_assistant") {
+      const byId = new Map<string, DayLesson>();
+      const add = (lesson: DayLesson | null) => {
+        if (lesson && !byId.has(lesson.id)) byId.set(lesson.id, lesson);
+      };
+
+      if (teacherId) {
+        const { data, error } = await supabase
+          .from("sessions")
+          .select("id, date, start_time, end_time, status, notes, class_id, teacher_id, classes!inner(id, name)")
+          .eq("teacher_id", teacherId)
+          .eq("date", day)
+          .order("start_time", { ascending: true });
+        if (error) throw error;
+        for (const s of data || []) add(toLesson(s));
+      }
+
+      if (taId) {
         const { data, error } = await supabase
           .from("session_participants")
           .select("sessions!inner(id, date, start_time, end_time, status, notes, class_id, teacher_id, classes!inner(id, name))")
-          .eq("teaching_assistant_id", staff.id)
+          .eq("teaching_assistant_id", taId)
           .eq("participant_type", "teaching_assistant")
           .eq("sessions.date", day);
         if (error) throw error;
-        const rows = (data || [])
-          .map((sp: any) => toLesson(one(sp.sessions)))
-          .filter((l): l is DayLesson => l !== null);
-        return rows.sort((a, b) => a.start_time.localeCompare(b.start_time));
+        for (const sp of data || []) add(toLesson(one((sp as any).sessions)));
       }
 
-      const { data, error } = await supabase
-        .from("sessions")
-        .select("id, date, start_time, end_time, status, notes, class_id, teacher_id, classes!inner(id, name)")
-        .eq("teacher_id", staff.id)
-        .eq("date", day)
-        .order("start_time", { ascending: true });
-      if (error) throw error;
-      return (data || []).map((s: any) => toLesson(s)).filter((l): l is DayLesson => l !== null);
+      return [...byId.values()].sort((a, b) => a.start_time.localeCompare(b.start_time));
     },
   });
 }

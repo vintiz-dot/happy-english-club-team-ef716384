@@ -31,7 +31,6 @@ export function isVideoWork(submission: any): boolean {
  * error state) instead of reading as "no classes" and so "nothing to grade".
  */
 export async function fetchGradingClassIds(userId: string): Promise<string[]> {
-  // Try teacher first
   const { data: teacher, error: teacherError } = await supabase
     .from("teachers")
     .select("id")
@@ -39,13 +38,23 @@ export async function fetchGradingClassIds(userId: string): Promise<string[]> {
     .maybeSingle();
   if (teacherError) throw teacherError;
 
+  const { data: ta, error: taError } = await supabase
+    .from("teaching_assistants")
+    .select("id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (taError) throw taError;
+
+  if (!teacher && !ta) return [];
+
+  const PAGE = 1000;
+  const ids = new Set<string>();
+
   if (teacher) {
     // Read in pages of 1,000 (the server's row limit): one read answered at most 1,000 sessions, so a teacher with
     // more lost the classes of the rest, and their work was neither listed nor counted (C2 TCH code review: the
     // home's "N to grade" and its "All graded" Seal now rest on this read). Same table, column and filter; only
     // paged, in a stable order, until a page comes back short.
-    const PAGE = 1000;
-    const ids = new Set<string>();
     for (let from = 0; ; from += PAGE) {
       const { data: page, error } = await supabase
         .from("sessions")
@@ -57,34 +66,31 @@ export async function fetchGradingClassIds(userId: string): Promise<string[]> {
       for (const s of page || []) if (s.class_id) ids.add(s.class_id);
       if (!page || page.length < PAGE) break;
     }
-    return Array.from(ids);
   }
 
-  // Try TA
-  const { data: ta, error: taError } = await supabase
-    .from("teaching_assistants")
-    .select("id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (taError) throw taError;
+  if (ta) {
+    // Paged like the teacher's sessions above (same table, columns and filters).
+    for (let from = 0; ; from += PAGE) {
+      const { data: spData, error } = await supabase
+        .from("session_participants")
+        .select("sessions!inner(class_id)")
+        .eq("teaching_assistant_id", ta.id)
+        .eq("participant_type", "teaching_assistant")
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      for (const sp of (spData || []) as any[]) if (sp.sessions?.class_id) ids.add(sp.sessions.class_id);
+      if (!spData || spData.length < PAGE) break;
+    }
 
-  if (!ta) return [];
-
-  // Paged like the teacher's sessions above (same table, columns and filters).
-  const PAGE = 1000;
-  const ids = new Set<string>();
-  for (let from = 0; ; from += PAGE) {
-    const { data: spData, error } = await supabase
-      .from("session_participants")
-      .select("sessions!inner(class_id)")
-      .eq("teaching_assistant_id", ta.id)
-      .eq("participant_type", "teaching_assistant")
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw error;
-    for (const sp of (spData || []) as any[]) if (sp.sessions?.class_id) ids.add(sp.sessions.class_id);
-    if (!spData || spData.length < PAGE) break;
+    const { data: standing, error: ctaError } = await (supabase as any)
+      .from("class_teaching_assistants")
+      .select("class_id")
+      .eq("teaching_assistant_id", ta.id);
+    if (ctaError) throw ctaError;
+    for (const row of standing || []) if (row.class_id) ids.add(row.class_id);
   }
+
   return Array.from(ids);
 }
 

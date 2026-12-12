@@ -48,7 +48,7 @@ export function useAssignmentClasses() {
       // A failed read is a failure, not "no classes" (R2 ruling M4).
       if (teacherError) throw teacherError;
 
-      let classIds: string[] = [];
+      const classIdSet = new Set<string>();
 
       if (teacher) {
         const { data: sessions, error } = await supabase
@@ -57,18 +57,20 @@ export function useAssignmentClasses() {
           .eq("teacher_id", teacher.id);
         if (error) throw error;
 
-        classIds = [...new Set(sessions?.map(s => s.class_id) || [])];
-      } else {
-        // Try TA
-        const { data: ta, error: taError } = await supabase
-          .from("teaching_assistants")
-          .select("id")
-          .eq("user_id", session.user.id)
-          .maybeSingle();
-        if (taError) throw taError;
+        for (const s of sessions || []) {
+          if (s.class_id) classIdSet.add(s.class_id);
+        }
+      }
 
-        if (!ta) return [];
+      // Also check TA assignments (even if this user also has a teachers row).
+      const { data: ta, error: taError } = await supabase
+        .from("teaching_assistants")
+        .select("id")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      if (taError) throw taError;
 
+      if (ta) {
         const { data: spData, error } = await supabase
           .from("session_participants")
           .select("sessions!inner(class_id)")
@@ -76,8 +78,23 @@ export function useAssignmentClasses() {
           .eq("participant_type", "teaching_assistant");
         if (error) throw error;
 
-        classIds = [...new Set((spData || []).map((sp: any) => sp.sessions?.class_id).filter(Boolean))] as string[];
+        for (const sp of spData || []) {
+          const cid = (sp as any).sessions?.class_id;
+          if (cid) classIdSet.add(cid);
+        }
+
+        const { data: standing, error: standingError } = await (supabase as any)
+          .from("class_teaching_assistants")
+          .select("class_id")
+          .eq("teaching_assistant_id", ta.id);
+        if (standingError) throw standingError;
+
+        for (const row of standing || []) {
+          if (row.class_id) classIdSet.add(row.class_id);
+        }
       }
+
+      const classIds = [...classIdSet];
 
       if (classIds.length === 0) return [];
 
