@@ -10,6 +10,7 @@
  * after making a track. Every press and its answer is logged (ops_fix_log) and listed at the bottom.
  */
 import { useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, ExternalLink, Loader2, RefreshCw, Wrench } from "lucide-react";
 import { EmptyState, ErrorState, Page, PageHeader, Section, SkeletonRows, StatusBadge, Surface } from "@/components/aurelia";
@@ -181,6 +182,10 @@ export default function FixItTab() {
 
   const issues = health?.issues ?? [];
   const working = health?.working ?? [];
+  // Opened from a lesson report's "Send families their page" (?links=<class id>, UX audit 12 Dec 2026): the parent
+  // report pages come first, on that class, so nothing above them has to load or be scrolled past.
+  const [params] = useSearchParams();
+  const linksFirst = !!params.get("links");
   const lessonNames = useMemo(() => {
     const m: Record<string, string> = {};
     for (const i of issues) m[i.recordingId] = i.lesson;
@@ -206,6 +211,11 @@ export default function FixItTab() {
         )}
       />
 
+      {linksFirst ? (
+        <div className="mb-10">
+          <ParentLinks />
+        </div>
+      ) : null}
       {needsSql.length ? <MigrationNote which={needsSql} auto={!!dbq.data?.auto} /> : null}
       {server.data && !server.data.missing ? <ServerLine row={server.data.row} /> : null}
       <DbMemoryCheck />
@@ -227,9 +237,11 @@ export default function FixItTab() {
         <PaymentGaps />
       </div>
       {/* Lesson reports to parents: each child's page once by Zalo, then free phone alerts (owner, 9 Dec 2026). */}
-      <div className="mb-10">
-        <ParentLinks />
-      </div>
+      {linksFirst ? null : (
+        <div className="mb-10">
+          <ParentLinks />
+        </div>
+      )}
       {/* Lesson reports to parents on Zalo by the school's free Zalo Bot (owner, 10 Dec 2026). */}
       <div className="mb-10">
         <ZaloBot />

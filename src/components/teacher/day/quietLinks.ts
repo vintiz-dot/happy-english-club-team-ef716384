@@ -6,7 +6,9 @@
  * Why always four. Below xl the links are a two-column grid: five made 2 + 2 + 1, a link alone on the third row,
  * and an odd last link spanning both columns looks exactly like one standing alone (R9 N1, R10 N2: "Leaderboard"
  * alone at 390 and 1024, the 1024 card 44 px taller than R9's). So the hero always has four: while the lesson runs,
- * Leaderboard takes Resources' place (the class page's Materials tab and the menu keep Resources one tap away).
+ * Leaderboard takes Resources' place (the class page's Materials tab and the menu keep Resources one tap away), and
+ * Games takes Homework to grade's (UX audit, 12 Dec 2026: grading waits until after class, a game is played in it; the
+ * menu and the home's "to grade" count keep grading one tap away).
  * Two rows of two below xl, which is R9's height at 1024 (its wrapping row put five as 3 + 2); one row of four from
  * xl, each column as wide as its link (`auto` tracks, packed to the start, to the end from 2xl where the card's
  * actions sit on the right). The daily voice reading, when a Lark lesson has one, is a line of its own under the
@@ -19,6 +21,8 @@
  *   Resources        ?class=<class>                               ("For class" filter)
  *   Leaderboard      ?session=<lesson>                            (the lesson's class, in Live while it runs; only then)
  *   Assignments      ?tab=grade&class=<class>&session=<lesson>    (the class; the note names the lesson)
+ *   Games            (none)                                       (the Games page opens on the lesson running now itself:
+ *                                                                 useSpinnerLesson, the class tools' own pick)
  * The page passes them for a teacher only: a teaching assistant sees no new action (TeacherDashboard).
  */
 
@@ -51,7 +55,9 @@ export function heroLessonLinks(lesson: { id: string; class_id: string }, runnin
     running
       ? { label: "Leaderboard", to: `/teacher/leaderboards?session=${ses}` }
       : { label: "Resources", to: `/teacher/resources?class=${cls}` },
-    { label: "Homework to grade", to: `/teacher/assignments?tab=grade&class=${cls}&session=${ses}` },
+    running
+      ? { label: "Games", to: "/teacher/arcade" }
+      : { label: "Homework to grade", to: `/teacher/assignments?tab=grade&class=${cls}&session=${ses}` },
   ];
 }
 
