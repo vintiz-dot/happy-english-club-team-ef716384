@@ -42,6 +42,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles, Send, Loader2, RotateCcw, ShieldCheck, AlertCircle } from "lucide-react";
 import { familyCopy, type FamilyCopyKey } from "@/lib/copy/family";
 import { dur, ease, useMotionLevel } from "@/components/fx/motion";
+import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -503,7 +504,8 @@ export function AssistantChat({ className }: { className?: string }) {
             </Button>
           </div>
         )}
-        <div className="flex gap-2 items-end">
+        <div className="relative flex gap-2 items-end rounded-xl">
+          <WeatherCardAccent variant="composer" />
           <Textarea
             ref={inputRef}
             aria-label="Your message"

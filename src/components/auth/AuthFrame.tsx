@@ -18,6 +18,7 @@ import { AuthMark } from "./AuthMark";
 import { BiLine } from "./BiLine";
 import { InAppBrowserNote } from "./InAppBrowserNote";
 import { SchoolName } from "./SchoolMark";
+import { WeatherBackdrop, WeatherCardAccent, WeatherPill } from "@/components/fx/WeatherAtmosphere";
 
 // C1: the one school mark of the front door and the system screens lives in ./SchoolMark (the gold HEC logo, no
 // white disc); re-exported here so existing imports keep working.
@@ -47,9 +48,13 @@ export function AuthFrame({
           form side is longer than the screen, so the line never scrolls away. */}
       <aside
         aria-label="Happy English Club"
-        className="relative hidden border-r border-hec-line bg-hec-sunken p-12 lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-screen lg:flex-col lg:self-start lg:overflow-y-auto xl:col-span-6 xl:p-16"
+        className="relative hidden overflow-hidden border-r border-hec-line bg-hec-sunken p-12 lg:sticky lg:top-0 lg:col-span-5 lg:flex lg:h-screen lg:flex-col lg:self-start lg:overflow-y-auto xl:col-span-6 xl:p-16"
       >
-        <SchoolName />
+        <WeatherBackdrop surface="light" density="light" />
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <SchoolName />
+          <WeatherPill />
+        </div>
 
         {/* Round 3 (R2-AUTH Minor 11): centred between the masthead and the footer (my-auto), not pushed to the foot,
             so there is no 230 px dead band under the masthead on a laptop screen. */}
@@ -70,7 +75,8 @@ export function AuthFrame({
 
       {/* ───── form side ───── */}
       <main className="flex min-h-screen flex-col px-4 py-6 sm:px-8 sm:py-10 lg:col-span-7 lg:justify-center lg:px-16 lg:py-12 xl:col-span-6">
-        <div className={cn("mx-auto w-full", width === "md" ? "max-w-md" : "max-w-sm")}>
+        <div className={cn("relative mx-auto w-full rounded-hec-lg", width === "md" ? "max-w-md" : "max-w-sm")}>
+          <WeatherCardAccent variant="auth" />
           {/* phone and tablet: the brand in one compact row */}
           <div className="mb-8 lg:hidden">
             <SchoolName size="sm" />

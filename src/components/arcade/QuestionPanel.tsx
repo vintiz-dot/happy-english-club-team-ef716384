@@ -31,6 +31,7 @@ import { spokenWords } from "@/lib/speakGames/hear";
 import type { Ear } from "@/lib/speakGames/listen";
 import { sayAloud, stopVoice } from "@/lib/speakGames/voice";
 import { Clock, MicDot, Wave, tint } from "./HudBits";
+import { WeatherCardAccent } from "@/components/fx/WeatherAtmosphere";
 import "./hush.css";
 
 /** What the card tells the world and the sound around it; a mode wires only what it has. */
@@ -299,6 +300,7 @@ export function QuestionPanel(p: QuestionPanelProps) {
   const ans = shownAnswer(t.q);
   return (
     <div className={`hb-glass hb-panel${p.shake ? " hb-shake" : ""}`} style={tint(p.who.colour)} data-ask={p.phase}>
+      <WeatherCardAccent variant="arcade" />
       <div className="hb-who">
         <div className="hb-face hb-d">{p.who.name.trim().charAt(0).toUpperCase()}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
