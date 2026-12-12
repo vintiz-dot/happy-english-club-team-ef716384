@@ -34,6 +34,12 @@ export const studentDefendCopy = {
   "defend.cat.listen": { en: "Listen", vi: "Nghe", draft: true },
   "defend.cat.listenAgain": { en: "Listen again ({n} left)", vi: "Nghe lại (còn {n} lần)", draft: true },
   "defend.cat.listenUsed": { en: "You have listened twice", vi: "Con đã nghe hai lần", draft: true },
+  "defend.cat.playing": { en: "Playing…", vi: "Đang phát…", draft: true },
+  "defend.cat.audioFailed": {
+    en: "The sound couldn't load. Check the internet and press Listen again.",
+    vi: "Chưa tải được âm thanh. Con hãy kiểm tra mạng rồi bấm Nghe lại.",
+    draft: true,
+  },
   "defend.cat.listenFirst": { en: "Press Listen, then choose your answer.", vi: "Con bấm Nghe, rồi chọn đáp án.", draft: true },
   "defend.cat.noSpeech": {
     en: "This device can't play the listening. Use a computer or tablet with sound, or ask your teacher.",

@@ -7,11 +7,13 @@
  * back and no right/wrong shown: that is how an adaptive test works, and the
  * child never sees an estimate (only their teacher's approved level, later).
  *
- * Listening questions are read aloud by the device's own voice (no audio is
- * stored or uploaded), at most twice. The writing is kept on this device
- * until it is sent, like the staged test's answers.
+ * Listening questions play a pre-generated MP3 audio file (`audio_url`) so
+ * every browser and device hears the exact same voices, at most twice; if an
+ * item has no generated audio yet, it falls back to the device voice. The
+ * writing is kept on this device until it is sent, like the staged test's
+ * answers.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Loader2, PenLine, Volume2, ArrowRight } from "lucide-react";
@@ -30,6 +32,7 @@ export interface CatChildItem {
   skill: string;
   passage: string | null;
   audio_script: string | null;
+  audio_url?: string | null;
   prompt: string;
   options: string[];
 }
@@ -79,14 +82,30 @@ export function CatTestRunner({
   const item = test.active_item;
   const [choice, setChoice] = useState<number | null>(null);
   const [plays, setPlays] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [audioError, setAudioError] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const draftKey = `hec-defend-writing:${test.id}`;
   const [writing, setWriting] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem(draftKey) ?? "{}") ?? {}; } catch { return {}; }
   });
 
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setPlaying(false);
+    speech.stop();
+  };
+
   // A new question starts clean.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the question changes
-  useEffect(() => { setChoice(null); setPlays(0); speech.stop(); }, [item?.id]);
+  useEffect(() => { setChoice(null); setPlays(0); setAudioError(false); stopAudio(); }, [item?.id]);
+  useEffect(() => () => stopAudio(), []);
   useEffect(() => {
     if (!Object.keys(writing).length) return;
     try { localStorage.setItem(draftKey, JSON.stringify(writing)); } catch { /* storage off */ }
@@ -120,14 +139,34 @@ export function CatTestRunner({
     onError: onFailed("defend.toast.sendFailed"),
   });
 
-  const isListening = item?.skill === "listening" && !!item.audio_script;
-  const lines = useMemo(() => (isListening ? scriptLines(item!.audio_script!) : []), [isListening, item]);
-  const play = () => {
-    if (!speech.supported || plays >= MAX_PLAYS) return;
+  const isListening = item?.skill === "listening" && (!!item.audio_url || !!item.audio_script);
+  const hasRecordedAudio = !!item?.audio_url;
+  const canPlay = hasRecordedAudio || speech.supported;
+  const lines = useMemo(() => (isListening && !hasRecordedAudio && item?.audio_script ? scriptLines(item.audio_script) : []), [isListening, hasRecordedAudio, item]);
+  const play = async () => {
+    if (!canPlay || playing || plays >= MAX_PLAYS) return;
+    if (hasRecordedAudio && item?.audio_url) {
+      setAudioError(false);
+      stopAudio();
+      const audio = new Audio(item.audio_url);
+      audioRef.current = audio;
+      audio.onended = () => { setPlaying(false); audioRef.current = null; };
+      audio.onerror = () => { setPlaying(false); setAudioError(true); audioRef.current = null; };
+      setPlaying(true);
+      try {
+        await audio.play();
+        setPlays((p) => p + 1);
+      } catch {
+        setPlaying(false);
+        setAudioError(true);
+        audioRef.current = null;
+      }
+      return;
+    }
     speech.speakScript(lines);
     setPlays((p) => p + 1);
   };
-  const mustListen = isListening && speech.supported && plays === 0;
+  const mustListen = isListening && canPlay && plays === 0;
 
   if (test.phase === "writing") {
     return (
@@ -201,14 +240,21 @@ export function CatTestRunner({
         <p className="text-hec-caption font-medium uppercase tracking-wider text-hec-ink-soft">{item.skill}</p>
         {isListening && (
           <div className="space-y-1">
-            {speech.supported ? (
-              <Button type="button" variant="outline" className="min-h-hec-target" onClick={play} disabled={plays >= MAX_PLAYS}>
+            {canPlay ? (
+              <Button type="button" variant="outline" className="min-h-hec-target" onClick={() => { void play(); }} disabled={playing || plays >= MAX_PLAYS}>
                 <Volume2 className="h-4 w-4" aria-hidden />
-                {plays === 0 ? en("defend.cat.listen") : plays < MAX_PLAYS ? en("defend.cat.listenAgain", { n: MAX_PLAYS - plays }) : en("defend.cat.listenUsed")}
+                {playing
+                  ? en("defend.cat.playing")
+                  : plays === 0
+                    ? en("defend.cat.listen")
+                    : plays < MAX_PLAYS
+                      ? en("defend.cat.listenAgain", { n: MAX_PLAYS - plays })
+                      : en("defend.cat.listenUsed")}
               </Button>
             ) : (
               <p className="text-hec-small text-hec-danger">{en("defend.cat.noSpeech")}{vi("defend.cat.noSpeech")}</p>
             )}
+            {audioError ? <p className="text-hec-small text-hec-danger">{en("defend.cat.audioFailed")}{vi("defend.cat.audioFailed")}</p> : null}
             {mustListen ? <p className="text-hec-caption text-hec-ink-soft">{en("defend.cat.listenFirst")}{vi("defend.cat.listenFirst")}</p> : null}
           </div>
         )}
