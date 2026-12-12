@@ -167,7 +167,68 @@
 @keyframes hb-rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(calc(var(--u) * -40)); opacity: 0; } }
 @keyframes hb-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 @keyframes hb-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(calc(var(--u) * -10)); } 75% { transform: translateX(calc(var(--u) * 10)); } }
+@keyframes hb-clock-urgent { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 calc(var(--u) * 6) rgba(255, 130, 92, 0.45)); } 50% { transform: scale(1.08); filter: drop-shadow(0 0 calc(var(--u) * 18) rgba(255, 130, 92, 0.9)); } }
+@keyframes hb-gem-glint { 0%, 72%, 100% { opacity: 0.35; } 84% { opacity: 0.92; } }
 .hb-shake { animation: hb-shake 0.3s 2; }
+
+/* Gemini motion & luminous arcade polish (all colours keyed from CSS variables so TSX stays hex-free) */
+.hb-root {
+  --hb-think: #5eeaff;
+  --hb-right: #b9ffb0;
+  --hb-soft-violet: #d9b8ff;
+  --hb-gold: #ffd166;
+  --hb-cyan: #39e6ff;
+  --hb-pink: #ff4fd8;
+  --hb-muted: #b9b4d6;
+  --hb-white: #ffffff;
+}
+.hb-glass {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 calc(var(--u) * 12) calc(var(--u) * 34) rgba(5, 6, 20, 0.48);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+.hb-panel {
+  background-image: radial-gradient(circle at 18% 8%, rgba(255, 255, 255, 0.08), transparent 52%), linear-gradient(165deg, rgba(20, 22, 54, 0.9), rgba(10, 11, 30, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 calc(var(--u) * 44) color-mix(in srgb, var(--c, #5eeaff) 26%, transparent), 0 calc(var(--u) * 20) calc(var(--u) * 56) rgba(3, 4, 16, 0.65);
+}
+.hb-opt {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.2s ease;
+}
+.hb-opt:hover:not(:disabled) {
+  transform: translateY(calc(var(--u) * -2));
+  box-shadow: 0 calc(var(--u) * 8) calc(var(--u) * 22) rgba(0, 0, 0, 0.35), 0 0 calc(var(--u) * 18) rgba(94, 234, 255, 0.22);
+}
+.hb-opt:active:not(:disabled), .hb-go:active:not(:disabled), .hb-tile:active:not(:disabled) { transform: scale(0.97); }
+.hb-go {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 calc(var(--u) * 8) calc(var(--u) * 26) rgba(94, 234, 255, 0.28);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, filter 0.2s ease;
+}
+.hb-go:hover:not(:disabled) {
+  transform: translateY(calc(var(--u) * -2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 calc(var(--u) * 12) calc(var(--u) * 34) rgba(94, 234, 255, 0.45);
+}
+.hb-wave i {
+  height: 100%;
+  transform-origin: bottom;
+  transform: scaleY(0.1);
+  will-change: transform;
+  transition: transform 75ms linear;
+}
+.hb-clock { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.hb-clock[data-urgent="true"] { animation: hb-clock-urgent 0.72s ease-in-out infinite; }
+.hb-gem-glint { animation: hb-gem-glint 3.4s ease-in-out infinite; }
+.hb-crate {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 calc(var(--u) * 34) color-mix(in srgb, var(--c, #ffd166) 38%, transparent);
+}
+.hb-crate:hover {
+  transform: translateY(calc(var(--u) * -10)) scale(1.03);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 calc(var(--u) * 54) var(--c, #ffd166);
+}
+.hb-podium > div {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 calc(var(--u) * 32) color-mix(in srgb, var(--c, #ffd166) 28%, transparent);
+}
 
 /* a tall screen: the panel goes under the scene */
 @media (max-aspect-ratio: 1/1) {
@@ -202,3 +263,8 @@
 @media (prefers-reduced-motion: reduce) {
   .hb-root *, .hb-root *::before { animation-duration: 0.01s !important; transition-duration: 0.01s !important; }
 }
+html[data-hec-motion="off"] .hb-root *,
+html[data-hec-motion="off"] .hb-root *::before { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition-duration: 0.01s !important; }
+html[data-hec-motion="calm"] .hb-cta,
+html[data-hec-motion="calm"] .hb-clock[data-urgent="true"],
+html[data-hec-motion="calm"] .hb-gem-glint { animation: none !important; }

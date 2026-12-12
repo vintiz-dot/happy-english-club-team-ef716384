@@ -47,7 +47,7 @@ export const MicDot = ({ off }: { off?: boolean }) => (
 export const Wave = forwardRef<HTMLDivElement, { bars?: number }>(function Wave({ bars = 30 }, ref) {
   return (
     <div className="hb-wave" ref={ref} aria-hidden="true">
-      {Array.from({ length: bars }, (_, i) => <i key={i} style={{ height: "8%" }} />)}
+      {Array.from({ length: bars }, (_, i) => <i key={i} />)}
     </div>
   );
 });

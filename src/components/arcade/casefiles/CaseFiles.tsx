@@ -26,6 +26,8 @@
  * with the card under it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { motion } from "framer-motion";
+import { reward, stagger, useMotionLevel } from "@/components/fx/motion";
 import { caseFor } from "@/lib/arcade/casefiles/cases";
 import {
   ask as askMove, available, awards, begin, challenge, contradictionOf, detectiveOf, evidenceAsk, evidenceOf, linesOf, minutesLeft, open as openMove, pass, proceed,
@@ -100,6 +102,7 @@ function ClockFace({ left, strike }: { left: number; strike: boolean }) {
 }
 
 export function CaseFiles(p: ModeProps) {
+  const still = useMotionLevel() !== "full";
   const seedRef = useRef(p.seed ?? Math.floor(Math.random() * 1e9) + 1);
   const band = p.plan.band;
   const fresh = useCallback((cover: Cover): FileState =>
@@ -1355,13 +1358,21 @@ export function CaseFiles(p: ModeProps) {
               {cs.ending === "caught" ? `${solo ? "You" : "The whole class"} proved it was ${who.name}: ${cs.score.total} out of ${cs.score.of} for the report.` : `It was ${who.name}. The report scored ${cs.score.total} out of ${cs.score.of}. Next time, ${solo ? "detective" : "detectives"}!`}
             </p>
             <div className="mg-ranks">
-              {standings(cs).map(({ crew: c, place }) => (
-                <div key={c.id} className="hb-glass mg-rank" style={tint(c.colour)} data-place={place}>
+              {standings(cs).map(({ crew: c, place }, idx) => (
+                <motion.div
+                  key={c.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass mg-rank"
+                  style={tint(c.colour)}
+                  data-place={place}
+                >
                   <small>{solo ? "your gems" : place === 1 ? "Top detectives" : `Place ${place}`}</small>
                   <h3 className="hb-d">{solo ? (named ? me : "Detective") : c.name}</h3>
                   <div className="hb-d hb-gems"><span style={{ display: "inline-block", width: u(34), height: u(40), verticalAlign: "middle", marginRight: u(8) }}><Gem colour={c.colour} /></span>{c.gems}</div>
                   {prizes.filter((a) => a.crew === c.id).map((a, _i, mine) => <div key={a.title} className="cf-award" data-many={mine.length > 2 ? "true" : "false"}><b>{a.title}</b>{mine.length <= 2 && <small>{a.why}</small>}</div>)}
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="mg-report">

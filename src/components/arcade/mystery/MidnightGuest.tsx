@@ -25,6 +25,8 @@
  * small one (32 guests), and on an upright phone the hall is on top with the card under it (stageNow below).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { motion } from "framer-motion";
+import { reward, stagger, useMotionLevel } from "@/components/fx/motion";
 import { accuse, begin, classStars, crossExam, culpritOf, detectiveOf, fitGates, JOB_NAME, minutesLeft, proceed, release, resolve, rule, standings, start, storyFor, summary, toneFor, toneOf, type CaseState, type Clue, type Tone } from "@/lib/arcade/mystery/case";
 import type { Suspect } from "@/lib/arcade/mystery/cast";
 import { bandFor, type Band } from "@/lib/arcade/levels";
@@ -162,6 +164,7 @@ type Light = "on" | "dim" | "out" | "flicker";
 interface Says { by: number | "inspector"; text: string }
 
 export function MidnightGuest(p: ModeProps) {
+  const still = useMotionLevel() !== "full";
   const seedRef = useRef(p.seed ?? Math.floor(Math.random() * 1e9) + 1);
   const fresh = useCallback((tone: Tone | null): CaseState => {
     const f = fitGates(p.questions.length, p.gates, p.plan.band, !!p.plan.solo);
@@ -1000,12 +1003,20 @@ export function MidnightGuest(p: ModeProps) {
                 : `${who.name} got away at midnight. Next time, ${solo ? "detective" : "detectives"}!`}
             </p>
             <div className="mg-ranks">
-              {standings(cs).map(({ crew: c, place }) => (
-                <div key={c.id} className="hb-glass mg-rank" style={tint(c.colour)} data-place={place}>
+              {standings(cs).map(({ crew: c, place }, idx) => (
+                <motion.div
+                  key={c.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass mg-rank"
+                  style={tint(c.colour)}
+                  data-place={place}
+                >
                   <small>{solo ? "your gems" : place === 1 ? "Top detectives" : `Place ${place}`}</small>
                   <h3 className="hb-d">{solo ? (named ? me : "Detective") : c.name}</h3>
                   <div className="hb-d hb-gems"><span style={{ display: "inline-block", width: u(34), height: u(40), verticalAlign: "middle", marginRight: u(8) }}><Gem colour={c.colour} /></span>{c.gems}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="mg-report">

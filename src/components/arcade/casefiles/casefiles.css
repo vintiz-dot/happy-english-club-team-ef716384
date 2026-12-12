@@ -224,3 +224,10 @@ button.cf-line > .cf-lie { justify-self: start; margin: calc(var(--u) * 4) 0 0; 
 @media (prefers-reduced-motion: reduce) {
   .cf-ev, .cf-doc, .cf-sheet, .cf-over { animation: none !important; }
 }
+html[data-hec-motion="off"] .cf-ev,
+html[data-hec-motion="off"] .cf-doc,
+html[data-hec-motion="off"] .cf-sheet,
+html[data-hec-motion="off"] .cf-over,
+html[data-hec-motion="off"] .cf-suspect[data-canask="true"] .cf-plate { animation: none !important; }
+html[data-hec-motion="calm"] .cf-board[data-picking="true"] .cf-ev[data-sealed="true"]:not(:disabled),
+html[data-hec-motion="calm"] .cf-suspect[data-canask="true"] .cf-plate { animation: none !important; }

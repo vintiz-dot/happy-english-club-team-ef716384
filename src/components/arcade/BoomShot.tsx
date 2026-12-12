@@ -10,6 +10,8 @@
  * that frees nothing takes nothing away.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { reward, soft, stagger, useMotionLevel } from "@/components/fx/motion";
 import { BOOM, answered, begin, bellsWorth, landed, released, riderOf, standings, start, summary, type BoomState } from "@/lib/arcade/boomShot";
 import { BoomSim, SIM, angleOf, firstAim } from "@/lib/arcade/boomSim";
 import { stopVoice } from "@/lib/speakGames/voice";
@@ -26,6 +28,7 @@ interface Aim { deg: number; power: number }
 const clampPower = (v: number) => Math.max(0, Math.min(1, v));
 
 export function BoomShot(p: ModeProps) {
+  const still = useMotionLevel() !== "full";
   const micOn = usable(p.ear);
   const [run, setRun] = useState<BoomState>(() => start({ players: p.players, crews: p.crews, questions: p.questions, plan: p.plan, gates: p.gates, answers: p.answers, seed: p.seed ?? Math.floor(Math.random() * 1e9) + 1 }));
   const runRef = useRef(run);
@@ -322,13 +325,23 @@ export function BoomShot(p: ModeProps) {
           </div>
         )}
 
-        {run.phase === "ask" && !atWall && t && crew && rider && (
-          <div className="hb-ready" style={tint(crew.colour)}>
-            <small>Wall {run.asked} · {crew.name}</small>
-            <div className="hb-name">{rider.name}</div>
-            <small style={{ color: "#fff" }}>get ready!</small>
-          </div>
-        )}
+        <AnimatePresence mode="wait">
+          {run.phase === "ask" && !atWall && t && crew && rider && (
+            <motion.div
+              key={`ready-${run.asked}-${rider.id}`}
+              initial={still ? false : { opacity: 0, scale: 0.9, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={still ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={soft}
+              className="hb-ready"
+              style={tint(crew.colour)}
+            >
+              <small>Wall {run.asked} · {crew.name}</small>
+              <div className="hb-name">{rider.name}</div>
+              <small style={{ color: "var(--hb-white)" }}>get ready!</small>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {run.phase === "ask" && atWall && t && crew && rider && (
           <QuestionGate
@@ -380,18 +393,32 @@ export function BoomShot(p: ModeProps) {
               <small>bells free</small>
             </div>
             {tally && (
-              <div className="hb-banner hb-wide" style={tint(crew.colour)} key={`tally-${run.asked}`}>
+              <motion.div
+                initial={still ? false : { opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={reward}
+                className="hb-banner hb-wide"
+                style={tint(crew.colour)}
+                key={`tally-${run.asked}`}
+              >
                 <div className="hb-d">{tally.bells === 0 ? "SO CLOSE!" : tally.bells === 1 ? "1 BELL FREE!" : `${tally.bells} BELLS FREE!`}</div>
                 <small className="hb-d">{tally.bells === 0 ? "The answer was right, and that is what counts." : `+${tally.worth} gems for ${crew.name}`}</small>
-              </div>
+              </motion.div>
             )}
           </>
         )}
 
         {run.phase === "held" && crew && (
-          <div className="hb-banner hb-wide" style={tint(crew.colour)} key={`held-${run.asked}`}>
-            <small className="hb-d" style={{ color: "#d9b8ff" }}>The wall held. It comes back later.</small>
-          </div>
+          <motion.div
+            initial={still ? false : { opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={soft}
+            className="hb-banner hb-wide"
+            style={tint(crew.colour)}
+            key={`held-${run.asked}`}
+          >
+            <small className="hb-d" style={{ color: "var(--hb-soft-violet)" }}>The wall held. It comes back later.</small>
+          </motion.div>
         )}
 
         {run.phase === "podium" && podiumShown && (
@@ -399,12 +426,19 @@ export function BoomShot(p: ModeProps) {
             <div className="hb-d hb-title" style={{ fontSize: "calc(var(--u) * 96)" }}>THE BELLS ARE RINGING!</div>
             <div className="hb-sub">{run.log.filter((l) => l.ok && l.tryNo === 1 && !l.together).length} of {run.log.length} right first time · {run.crews.reduce((n, c) => n + c.bells, 0)} bells set free · well played, {plan.solo ? p.players[0]?.name || "you" : "everyone"}</div>
             <div className="hb-podium">
-              {standings(run).map((s) => (
-                <div key={s.crew.id} className="hb-glass" style={tint(s.crew.colour)}>
+              {standings(run).map((s, idx) => (
+                <motion.div
+                  key={s.crew.id}
+                  initial={still ? false : { opacity: 0, y: 24, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...reward, delay: still ? 0 : stagger(idx) }}
+                  className="hb-glass"
+                  style={tint(s.crew.colour)}
+                >
                   <small>{plan.solo ? "your gems" : ["1st", "2nd", "3rd", "4th"][s.place - 1]}</small>
                   <h3 className="hb-d">{s.crew.name.toUpperCase()}</h3>
                   <div className="hb-d hb-gems">{s.crew.gems.toLocaleString("en")}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="hb-keys" style={{ marginTop: "calc(var(--u) * 20)" }} role="status">
